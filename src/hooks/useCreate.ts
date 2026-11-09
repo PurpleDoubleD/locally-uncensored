@@ -137,6 +137,8 @@ import {
 import {
   characterImagePrompt, characterImageSize, characterRunPlan, characterVideoLaneEmpty, CHARACTER_VIDEO_LANES, withCharacterLora, withoutCharacterLoras,
 } from '../lib/character-run'
+import { castRegions, castRunProblem } from '../lib/character-cast'
+import type { CharacterRegion } from '../api/character-regions'
 import { defaultLoraStrength } from '../lib/lora-strength'
 import { fetchGalleryItemBlob } from '../components/create/experimental/galleryUrl'
 import { LongRunStopped, longVideoRequest, runLongVideo, type ClipItem } from '../lib/long-video-run'
@@ -292,6 +294,8 @@ interface RunOpts {
   continueFrom?: { video: string; overlap: number }
   /** One pass with context windows past the native length (B18). */
   contextWindows?: boolean
+  /** C55: two or three characters, each in its own area of the picture. */
+  regions?: CharacterRegion[]
 }
 
 /** The long clip fields of one run, as the workflow builder takes them. */
@@ -887,8 +891,10 @@ export function useCreate() {
       // sees no pixels, so the name of a file and the prompt of a gallery
       // picture are what it can check.
       const provenance = state.intent() === '3d' ? threeDProvenance(state) : ''
+      // C55: every character's own prompt is a prompt too.
+      const castPrompts = (opts.regions ?? []).map((r) => r.prompt).join(' ')
       const verdict = checkPromptSafety(
-        `${typedPrompt} ${state.musicLyrics} ${state.triggerWord} ${state.videoShots.join(' ')} ${provenance}`,
+        `${typedPrompt} ${state.musicLyrics} ${state.triggerWord} ${state.videoShots.join(' ')} ${provenance} ${castPrompts}`,
         { negative: state.negativePrompt },
       )
       if (verdict.blocked) {
@@ -2062,6 +2068,9 @@ export function useCreate() {
         // Qwen-Image 2.1: the text encoder picked in the advanced settings.
         // The builder reads it for that family only.
         ...(state.qwenTextEncoder !== 'auto' ? { qwenTextEncoder: state.qwenTextEncoder } : {}),
+        // C55: the cast, each character with its LoRA in its own area. Only
+        // LU's own builder knows it (no own workflow, no old graph below).
+        ...(opts.regions?.length ? { characterRegions: opts.regions } : {}),
       }
 
       let workflow: ComfyApiGraph = {}
@@ -2207,7 +2216,7 @@ export function useCreate() {
       }
 
       // Check for custom workflow assignment — but verify it's compatible with the model
-      let customWf = localOp || isUpscale ? null : useWorkflowStore.getState().getWorkflowForModel(activeModel, imageModelType)
+      let customWf = localOp || isUpscale || opts.regions?.length ? null : useWorkflowStore.getState().getWorkflowForModel(activeModel, imageModelType)
       if (customWf) {
         // An own workflow has no slot for the painted mask (injectParameters),
         // so a masked edit runs on LU's graph, which reads it or refuses.
@@ -2251,8 +2260,8 @@ export function useCreate() {
           if (dynErr instanceof Error && dynErr.name === 'WorkflowUnavailableError') {
             throw dynErr
           }
-          // The legacy graphs are text to image: a mask would be lost in them.
-          if (maskFilename || !legacyBuilderFits(imageModelType, mode === 'video')) throw dynErr
+          // The legacy graphs are text to image: a mask or a cast would be lost in them.
+          if (maskFilename || !legacyBuilderFits(imageModelType, mode === 'video') || opts.regions?.length) throw dynErr
           // Fallback to legacy builders if dynamic fails
           console.warn('[useCreate] Dynamic builder failed, using legacy:', dynErr)
           builderUsed = 'legacy'
@@ -3028,6 +3037,23 @@ export function useCreate() {
         }
         return
       }
+    }
+    // C55: two or three characters in one picture, each LoRA in its own
+    // area (lib/character-cast, api/character-regions). A cast that cannot
+    // run here says why instead of running one character.
+    const regions = s.backend === 'local'
+      ? castRegions(s.selectedCharacter, s.castLead, s.castExtras, (f) => s.loraStrengths[f] ?? defaultLoraStrength(f))
+      : null
+    if (regions) {
+      const intent = s.intent()
+      const lane = imageLaneModels(s.imageModelList, intent)
+      const model = lane.some((m) => m.name === s.imageModel) ? s.imageModel : (lane[0]?.name ?? s.imageModel)
+      const problem = castRunProblem(regions, {
+        intent, mac, imageModelType: s.imageModelList.find((m) => m.name === model)?.type ?? classifyModel(model),
+      })
+      if (problem) { s.setError(problem); return }
+      await runOnce({ selectedLoras: withoutCharacterLoras(s.selectedLoras) }, { regions })
+      return
     }
     // W32: Images per run in batches of Batch size, one ComfyUI run after the
     // other, each with its own seed, into the same gallery; Stop ends the

@@ -10,6 +10,10 @@ export interface FakeComfy {
   schedulers?: string[]
   /** Files in models/upscale_models (Enhance Image). */
   upscaleModels?: string[]
+  /** Diffusion models in models/diffusion_models (UNETLoader). */
+  unets?: string[]
+  /** Text encoders (CLIPLoader). */
+  clips?: string[]
   /** The image model the stored Create state starts on. */
   imageModel: string
 }
@@ -35,6 +39,11 @@ export async function bootWithFakeComfy(page: Page, comfy: FakeComfy) {
       LoraLoader: { input: { required: { lora_name: combo(c.loras) } } },
       VAELoader: { input: { required: { vae_name: combo(c.vaes ?? ['ae.safetensors']) } } },
       KSampler: { input: { required: { sampler_name: combo(c.samplers ?? ['euler']), scheduler: combo(c.schedulers ?? ['simple']) } } },
+      ...(c.unets ? {
+        UNETLoader: { input: { required: { unet_name: combo(c.unets), weight_dtype: combo(['default']) } } },
+        CLIPLoader: { input: { required: { clip_name: combo(c.clips ?? []), type: combo(['qwen_image']) } } },
+        EmptySD3LatentImage: { input: { required: {} } },
+      } : {}),
     }
     if (c.upscaleModels) nodes.UpscaleModelLoader = { input: { required: { model_name: combo(c.upscaleModels) } } }
     bridge.invoke = (command, args) => {
