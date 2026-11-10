@@ -72,8 +72,8 @@ describe('two characters in one picture', () => {
     expect(of(wf, 'SolidMask')).toHaveLength(0)
   })
 
-  it('puts each LoRA on its own masked area, never on the model', async () => {
-    const wf = await buildDynamicWorkflow(run([anna, boris]), 'zimage')
+  it("'areas' hooks each LoRA onto its own masked area, never on the model", async () => {
+    const wf = await buildDynamicWorkflow(run([anna, boris], { characterMode: 'areas' }), 'zimage')
     expect(of(wf, 'LoraLoader')).toHaveLength(0)
     const hooks = of(wf, 'CreateHookLoraModelOnly').map(([, v]) => v.inputs ?? {})
     expect(hooks).toEqual([
@@ -127,12 +127,19 @@ describe('two characters in one picture', () => {
     expect(err.message).toMatch(/Z Image/)
   })
 
-  it('an older ComfyUI without hook nodes is told to update', async () => {
+  it('an older ComfyUI without hook nodes is told to update for a hooked mode', async () => {
     const { CreateHookLoraModelOnly: _gone, ...older } = NODES
     vi.mocked(getAllNodeInfo).mockResolvedValue(older as never)
-    const err = await buildDynamicWorkflow(run([anna, boris]), 'zimage').catch((e) => e)
+    const err = await buildDynamicWorkflow(run([anna, boris], { characterMode: 'areas' }), 'zimage').catch((e) => e)
     expect(err).toBeInstanceOf(WorkflowUnavailableError)
     expect(err.message).toMatch(/CreateHookLoraModelOnly/)
+  })
+
+  it('the default needs no hook node at all', async () => {
+    const { CreateHookLoraModelOnly: _gone, ...older } = NODES
+    vi.mocked(getAllNodeInfo).mockResolvedValue(older as never)
+    const wf = await buildDynamicWorkflow(run([anna, boris]), 'zimage')
+    expect(of(wf, 'LoraLoaderModelOnly').map(([, v]) => v.inputs?.lora_name)).toEqual([ANNA, BORIS])
   })
 
   it("'areas' is one pass, no paint-over", async () => {
@@ -163,8 +170,14 @@ describe('two characters in one picture', () => {
     expect((decode.inputs!.samples as [string, number])[0]).toBe(samplers[2][0])
   })
 
-  it("the default is 'areas+refine': hooks in the first pass, then the paint-over", async () => {
+  it("the default is 'refine': no hooks, a composition pass, then one paint-over per character", async () => {
     const wf = await buildDynamicWorkflow(run([anna, boris]), 'zimage')
+    expect(of(wf, 'CreateHookLoraModelOnly')).toHaveLength(0)
+    expect(of(wf, 'KSampler')).toHaveLength(3)
+  })
+
+  it("'areas+refine' still hooks the first pass, then paints over", async () => {
+    const wf = await buildDynamicWorkflow(run([anna, boris], { characterMode: 'areas+refine' }), 'zimage')
     expect(of(wf, 'CreateHookLoraModelOnly')).toHaveLength(2)
     expect(of(wf, 'KSampler')).toHaveLength(3)
   })

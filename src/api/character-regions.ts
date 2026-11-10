@@ -36,9 +36,12 @@ export interface CharacterRegion {
 
 /** Nodes the regional run needs, all in core ComfyUI. */
 export const CHARACTER_REGION_NODES = [
-  'CreateHookLoraModelOnly', 'ConditioningSetProperties', 'ConditioningCombine',
+  'ConditioningSetProperties', 'ConditioningCombine',
   'SolidMask', 'MaskComposite', 'FeatherMask', 'InvertMask',
 ] as const
+
+/** Only the modes that hook a LoRA into an area need this one. */
+export const CHARACTER_HOOK_NODES = ['CreateHookLoraModelOnly'] as const
 
 /** How much the scene prompt still counts inside a character's area. Some,
  *  so light, style and the background stay one picture across the areas;
@@ -217,6 +220,10 @@ export function addCharacterRefine(workflow: ComfyApiGraph, input: RefineInput):
   return { latent, n }
 }
 
-/** The mode a cast runs in unless a run asks for another. Set from the box
- *  comparison of 09.11.2026 (uebergabe-310/P-P-MULTI-CHARACTER.md). */
-export const DEFAULT_CAST_MODE: CastMode = 'areas+refine'
+/** The mode a cast runs in unless a run asks for another. 'refine' is the
+ *  only mode without hook LoRAs: in the real run of 10.11.2026 one hooked
+ *  Z-Image pass did not finish in 45 minutes, and ComfyUI's hooks still have
+ *  open bugs with quantized models and low VRAM
+ *  (uebergabe-310/P-P-MULTI-CHARACTER.md). The plain LoRA loader runs at
+ *  normal speed. */
+export const DEFAULT_CAST_MODE: CastMode = 'refine'

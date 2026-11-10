@@ -22,7 +22,7 @@ import {
 } from './comfyui-nodes'
 import type { ComfyApiGraph, ComfyInputValue, ComfyNodeInputs } from '../types/comfy-graph'
 import {
-  addCharacterRefine, addCharacterRegions, castProblem, CHARACTER_REFINE_NODES, CHARACTER_REGION_NODES, DEFAULT_CAST_MODE,
+  addCharacterRefine, addCharacterRegions, castProblem, CHARACTER_HOOK_NODES, CHARACTER_REFINE_NODES, CHARACTER_REGION_NODES, DEFAULT_CAST_MODE,
   type CharacterRegion, type PlacedRegion,
 } from './character-regions'
 
@@ -1877,7 +1877,12 @@ export async function buildDynamicWorkflow(
     const problem = castProblem(regions)
     if (problem) throw new WorkflowUnavailableError(problem, strategy)
     const castMode = gp.characterMode ?? DEFAULT_CAST_MODE
-    const needed = [...CHARACTER_REGION_NODES, ...(castMode === 'areas' ? [] : CHARACTER_REFINE_NODES)]
+    const hooked = castMode !== 'refine'
+    const needed = [
+      ...CHARACTER_REGION_NODES,
+      ...(hooked ? CHARACTER_HOOK_NODES : []),
+      ...(castMode === 'areas' ? [] : CHARACTER_REFINE_NODES),
+    ]
     const missing = needed.filter((c) => !allNodes[c])
     if (missing.length > 0) {
       throw new WorkflowUnavailableError(
@@ -1885,12 +1890,12 @@ export async function buildDynamicWorkflow(
         strategy, undefined, { needsComfyUpdate: true },
       )
     }
-    const installed = nodeComboOptions(allNodes, 'CreateHookLoraModelOnly', 'lora_name')
+    const installed = nodeComboOptions(allNodes, hooked ? 'CreateHookLoraModelOnly' : 'LoraLoaderModelOnly', 'lora_name')
     const files = resolveLoraNames(regions.map((r) => r.lora), installed)
     castFiles = regions.map((r, i) => ({ ...r, lora: files[i] }))
     const placed = addCharacterRegions(workflow, {
       regions: castFiles,
-      hooks: castMode !== 'refine',
+      hooks: hooked,
       scene: params.prompt,
       width: params.width,
       height: params.height,
