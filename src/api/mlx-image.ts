@@ -534,6 +534,8 @@ export function buildMlxImageModels(catalog: MlxImageModel[]): ClassifiedModel[]
         ...(imageModelBringsItsEngine(m.family) && m.userSampling !== true ? { ownSampling: true } : {}),
         // Only what the backend says takes a stack gets one in Create.
         ...(m.loras === true ? { mlxLoras: true } : {}),
+        // 3.1.4: a FLUX.2 Klein character runs on the Klein pack.
+        ...(m.id.startsWith('flux2') ? { loraFamily: 'flux2' as const } : {}),
       } satisfies ClassifiedModel
     })
 }

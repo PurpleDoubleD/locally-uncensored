@@ -42,6 +42,9 @@ export interface CharacterRunInput {
   hasMask: boolean
   /** Image and Edit: the type of the model the run takes. */
   imageModelType: ModelType
+  /** Image and Edit: the family its LoRAs belong to where that is not its
+   *  type (the Mac's FLUX.2 Klein pack, 3.1.4). */
+  imageLoraFamily?: ModelType
   /** Image and Edit: whether a model of the character's family is installed. */
   baseInstalled: boolean
   /** Video: the video model the run takes ('' for the lanes with their own model). */
@@ -74,7 +77,7 @@ export function characterRunPlan(input: CharacterRunInput): CharacterRunPlan {
   if (!file || !input.character) return { kind: 'none' }
   if (CHARACTER_IMAGE_LANES.has(input.intent)) {
     if (input.intent === 'edit' && input.hasMask) return { kind: 'error', message: EDIT_MASK_NO_CHARACTER }
-    const block = characterRunBlock(file, input.imageModelType, input.baseInstalled)
+    const block = characterRunBlock(file, input.imageModelType, input.baseInstalled, input.imageLoraFamily)
     return block ? { kind: 'error', message: block } : { kind: 'image', file }
   }
   if (!CHARACTER_VIDEO_LANES.has(input.intent)) return { kind: 'none' }

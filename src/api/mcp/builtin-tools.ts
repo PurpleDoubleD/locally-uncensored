@@ -33,6 +33,11 @@ import { applyEdits, closestLines, editsFromArgs, type EditSpec } from '../../li
 import { sliceFileReadResult } from '../../lib/file-read-window'
 import { writeTodos, summarizeTodos } from '../../stores/todoStore'
 import { isMlxImageHost, generateMlxImageDataUrl, listMlxImageModels, mlxModelType, type MlxImageModel } from '../mlx-image'
+
+/** The family a Mac model takes a trained LoRA of. FLUX.2 Klein opens on
+ *  Create's 1024 px value set (`mlxModelType` says 'sdxl'), but a FLUX.2
+ *  Klein character (3.1.4) is made for it. */
+const mlxLoraFamily = (m: Pick<MlxImageModel, 'id' | 'defaultSize'>) => (m.id.startsWith('flux2') ? 'flux2' : mlxModelType(m))
 import { isMlxEnhancer } from '../../lib/image-engines'
 import { listMlxLoras } from '../mlx-loras'
 import { askedLoraNames, loraFamily, macToolLoras, type ToolLora } from '../../lib/mac-tool-loras'
@@ -2080,7 +2085,7 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
     // static import of the create store pulls api/comfyui in at module load
     // and closes an import cycle through the tool registry.
     const { useCreateStore } = await import('../../stores/createStore')
-    const fitting = family ? installed.filter((m) => mlxModelType(m) === family.family) : []
+    const fitting = family ? installed.filter((m) => mlxLoraFamily(m) === family.family) : []
     // A13: with an input picture the default is a model that edits; the
     // engine refuses an image on any other, and without one the input used
     // to be dropped in silence.
@@ -2094,7 +2099,7 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
       ? `Error: ${model.name} makes pictures from text only and cannot change an input picture. Use a model that edits: ${editing.join(', ')}, or leave the model out.`
       : 'Error: No installed model on this Mac edits pictures, so the input picture cannot be used. Install Qwen-Image 2.1 in the Model Manager, or call without inputImage for a new picture from text.'
   }
-  if (family && mlxModelType(model) !== family.family) {
+  if (family && mlxLoraFamily(model) !== family.family) {
     return `Error: This LoRA was trained for ${family.label}, and ${model.name} is not a ${family.label} model. Install a ${family.label} model in the Model Manager or leave the model out.`
   }
   if (loras.length > 0 && !model.loras) {

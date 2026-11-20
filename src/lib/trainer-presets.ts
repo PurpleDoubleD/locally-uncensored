@@ -96,15 +96,18 @@ function gb(mib: number): string {
 export function trainVramSuggestion(
   cardGb: number | null,
   preset: TrainVramPreset,
+  /** 3.1.4: the floors of the picked base (lib/train-bases.ts `vramGb`).
+   *  Missing: Z-Image's, as before. */
+  floorsMib: Record<TrainVramPreset, number> = TRAIN_VRAM_FLOOR_MIB,
 ): { text: string; switchTo?: TrainVramPreset } | null {
   if (cardGb === null || cardGb <= 0) return null
   const cardMib = cardGb * 1024
-  if (cardMib < TRAIN_VRAM_FLOOR_MIB['low-vram']) {
-    return { text: `This card has ${gb(cardMib)}, less than local training needs even with Low VRAM (about 8 GB). Cloud mode trains the same character without this limit.` }
+  if (cardMib < floorsMib['low-vram']) {
+    return { text: `This card has ${gb(cardMib)}, less than local training needs even with Low VRAM (about ${Math.ceil(floorsMib['low-vram'] / 1024)} GB). Cloud mode trains the same character without this limit.` }
   }
-  if (preset === 'standard' && cardMib < TRAIN_VRAM_FLOOR_MIB.standard) {
+  if (preset === 'standard' && cardMib < floorsMib.standard) {
     return {
-      text: `This card has ${gb(cardMib)}. Normal training needs ${gb(TRAIN_VRAM_FLOOR_MIB.standard)}, Low VRAM is made for cards like this one, and a run started on Normal switches to it on its own.`,
+      text: `This card has ${gb(cardMib)}. Normal training needs ${gb(floorsMib.standard)}, Low VRAM is made for cards like this one, and a run started on Normal switches to it on its own.`,
       switchTo: 'low-vram',
     }
   }

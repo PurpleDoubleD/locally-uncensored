@@ -27,7 +27,7 @@ describe('baseDownloadRunning', () => {
 
   it('is asked by the panel on mount, before the button decides what it says', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'components', 'create', 'experimental', 'SpecialIntentControls.tsx'), 'utf8')
-    const mount = src.indexOf('if (live && baseDownloadRunning(prog)) setBusy(\'bases\')')
+    const mount = src.indexOf('if (live && baseDownloadRunning(prog, baseRef.current)) setBusy(\'bases\')')
     const button = src.indexOf("'Download base files'")
     expect(mount).toBeGreaterThan(0)
     expect(button).toBeGreaterThan(mount)
@@ -59,7 +59,7 @@ describe('baseDownloadPercent', () => {
 
   it('feeds the note under the button', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'components', 'create', 'experimental', 'SpecialIntentControls.tsx'), 'utf8')
-    expect(src).toContain('const pct = baseDownloadPercent(prog, fetching.length ? fetching.map((f) => f.filename) : undefined)')
+    expect(src).toContain('const pct = baseDownloadPercent(prog, fetching.length ? fetching.map((f) => f.filename) : undefined, baseRef.current)')
     expect(src).toContain('Downloading base files (${pct}% of ${size})...')
     expect(src).not.toContain('about 19 GB')
   })

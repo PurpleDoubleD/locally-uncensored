@@ -57,13 +57,20 @@ const PHOTO_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 /// The trigger word out of a local character's file name. The same pattern
 /// as `parseLocalCharacterLora` in src/api/trainer.ts, on the base name.
+///
+/// 3.1.4: any base the trainer writes (`char_<trigger>_<base>`), not only
+/// Z-Image (`trainer::TRAIN_BASE_SUFFIXES`).
 pub(crate) fn trigger_of(file: &str) -> Option<String> {
     let base = file.trim().rsplit(['/', '\\']).next()?;
     let lower = base.to_ascii_lowercase();
-    if !lower.starts_with("char_") || !lower.ends_with("_zimage.safetensors") {
+    if !lower.starts_with("char_") {
         return None;
     }
-    let inner = &base["char_".len()..base.len() - "_zimage.safetensors".len()];
+    let tail = crate::commands::trainer::TRAIN_BASE_SUFFIXES
+        .iter()
+        .map(|s| format!("_{s}.safetensors"))
+        .find(|t| lower.ends_with(t.as_str()))?;
+    let inner = &base["char_".len()..base.len() - tail.len()];
     (!inner.is_empty()).then(|| inner.to_string())
 }
 
@@ -621,6 +628,10 @@ mod tests {
         assert_eq!(trigger_of("sub\\char_x_zimage.safetensors").as_deref(), Some("x"));
         assert_eq!(trigger_of("anna.safetensors"), None);
         assert_eq!(trigger_of("char__zimage.safetensors"), None);
+        assert_eq!(trigger_of("char_anna_flux2klein.safetensors").as_deref(), Some("anna"));
+        assert_eq!(trigger_of("char_anna_b_krea2.safetensors").as_deref(), Some("anna_b"));
+        assert_eq!(trigger_of("style_anna_krea2.safetensors"), None);
+        assert_eq!(trigger_of("char_anna_sdxl.safetensors"), None);
     }
 
     #[test]

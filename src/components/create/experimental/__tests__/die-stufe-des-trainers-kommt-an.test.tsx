@@ -134,13 +134,13 @@ describe('die gewaehlte Zahl erreicht den Lauf', () => {
   it('der Auftrag an den Trainer traegt die Zahl der Stufe', async () => {
     await startCharacterTraining('t3char', 't3char', 't3char', 400)
     expect(backendCall).toHaveBeenCalledWith('start_character_training', {
-      setId: 't3char', name: 't3char', triggerWord: 't3char', steps: 400, preset: null, kind: null,
+      setId: 't3char', name: 't3char', triggerWord: 't3char', steps: 400, preset: null, kind: null, base: null,
     })
   })
 
   it('der Absendeweg nimmt die Zahl aus dem Store, nicht eine eigene', () => {
     const hook = readFileSync(resolve(__dirname, '../../../..', 'hooks/useCreate.ts'), 'utf8')
-    expect(hook).toContain('await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind)')
+    expect(hook).toContain('await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind, state.trainBase)')
   })
 
   it('und der Trainer legt sie auf die Befehlszeile', () => {

@@ -43,7 +43,8 @@
 //! `LU_REAL_CANCEL_AFTER` (seconds into an install or a video),
 //! `LU_REAL_CANCEL_AT_STEP` (an image), `LU_REAL_NAME` (the name the result is
 //! kept under), `LU_REAL_OUT` (the folder for results and the record),
-//! `LU_REAL_ANY_POWER` (`1`: do not wait for mains), `LU_REAL_3D_MODEL` (`triposr` or
+//! `LU_REAL_ANY_POWER` (`1`: do not wait for mains), `LU_REAL_TRAIN_BASE` (the
+//! base model of `train_run`, e.g. `flux2klein`), `LU_REAL_3D_MODEL` (`triposr` or
 //! `sf3d`, the 3D model of `mesh_run` and `mesh_text`), `LU_REAL_TEXTURE` (the
 //! texture side of Stable Fast 3D) and `LU_REAL_RUN_HOME`
 //! (an absolute folder the run takes as the app's data, config and cache
@@ -1185,10 +1186,16 @@ fn train_run() {
     let state = state();
     let none = json!({});
     let trigger = var("LU_REAL_NAME").unwrap_or_else(|| "luxfox".to_string());
+    // `LU_REAL_TRAIN_BASE` (3.1.4): the base model, as `lib/train-bases.ts`
+    // names it. Missing is Z-Image, which trains on the Turbo pack.
+    let train_base = var("LU_REAL_TRAIN_BASE");
     wait_for_mains();
-    let status = mlx::train::train_status(state, &none).expect("mlx_train_status");
+    let status = mlx::train::train_status(state, &json!({ "trainBase": train_base })).expect("mlx_train_status");
     println!("mlx_train_status {status}");
-    assert!(status["base"].is_string(), "no Z-Image Turbo pack: {status}");
+    if train_base.is_none() {
+        assert!(status["base"].is_string(), "no Z-Image Turbo pack: {status}");
+    }
+    assert!(status["trainBaseRefusal"].is_null(), "this Mac does not train the base: {status}");
 
     let folder = var("LU_REAL_IMAGES").expect("LU_REAL_IMAGES names the folder of the photos");
     let mut photos: Vec<PathBuf> = std::fs::read_dir(&folder)
@@ -1216,7 +1223,7 @@ fn train_run() {
         mlx::train::train_stage(state, &json!({ "set": trigger, "data": data, "caption": caption })).expect("mlx_train_stage");
     }
 
-    let args = json!({ "set": trigger, "trigger": trigger, "steps": number::<u32>("LU_REAL_STEPS"), "run": "real-run" });
+    let args = json!({ "set": trigger, "trigger": trigger, "steps": number::<u32>("LU_REAL_STEPS"), "run": "real-run", "trainBase": train_base });
     println!("mlx_train_start {args}");
     let available_before = available_memory_gb();
     let started = Instant::now();

@@ -32,6 +32,7 @@
 //! whole model and is refused beside an image, a track or a video.
 
 use super::mflux::{self, Pack};
+use crate::commands::trainer::TrainBase;
 use crate::commands::{bad_request, internal, CmdResult};
 use crate::os_error;
 use crate::state::AppState;
@@ -87,6 +88,77 @@ const LAYERS: [&str; 7] = [
 ];
 const BLOCKS: u32 = 30;
 
+/// 3.1.4: FLUX.2 Klein on the Mac. The engine trains the undistilled base
+/// (`models/flux2/README.md` at 0.22.0: "Training also supports
+/// `flux2-klein-base-4b`"), and the LoRA runs on the distilled Klein 4B pack
+/// Create already makes pictures with: both are the same model with the
+/// same layer names (checked on the two files' headers, 20.11.2026).
+/// The weights come from Black Forest Labs' own repository at one commit,
+/// licence Apache 2.0, the engine's own file patterns
+/// (`flux2_weight_definition.py` `get_download_patterns`). Sizes as the hub
+/// lists them on 20.11.2026; the transformer's sha256 is `e1096746...a473bb6`.
+pub(crate) const FLUX2_BASE_REPO: &str = "black-forest-labs/FLUX.2-klein-base-4B";
+pub(crate) const FLUX2_BASE_REVISION: &str = "a3b4f4849157f664bdbc776fd7453c2783562f4d";
+pub(crate) const FLUX2_BASE_DIR: &str = "flux2-klein-base-4b-train";
+pub(crate) const FLUX2_BASE_BYTES: u64 = 7_751_109_744 + 4_967_215_360 + 3_077_766_632 + 168_120_878;
+const FLUX2_BASE_PATTERNS: [&str; 9] = [
+    "vae/*.safetensors",
+    "vae/*.json",
+    "transformer/*.safetensors",
+    "transformer/*.json",
+    "text_encoder/*.safetensors",
+    "text_encoder/*.json",
+    "tokenizer/**",
+    "added_tokens.json",
+    "chat_template.jinja",
+];
+/// The three big files of the base, with their size, for "is it whole".
+const FLUX2_BASE_FILES: [(&str, u64); 4] = [
+    ("transformer/diffusion_pytorch_model.safetensors", 7_751_109_744),
+    ("text_encoder/model-00001-of-00002.safetensors", 4_967_215_360),
+    ("text_encoder/model-00002-of-00002.safetensors", 3_077_766_632),
+    ("vae/diffusion_pytorch_model.safetensors", 168_120_878),
+];
+/// FLUX.2 Klein 4B: five double and twenty single blocks (the base file's
+/// own header). The layers are the ones of the engine's example.
+const FLUX2_DOUBLE_BLOCKS: u32 = 5;
+const FLUX2_SINGLE_BLOCKS: u32 = 20;
+const FLUX2_DOUBLE_LAYERS: [&str; 12] = [
+    "attn.to_q",
+    "attn.to_k",
+    "attn.to_v",
+    "attn.to_out",
+    "attn.add_q_proj",
+    "attn.add_k_proj",
+    "attn.add_v_proj",
+    "attn.to_add_out",
+    "ff.linear_in",
+    "ff.linear_out",
+    "ff_context.linear_in",
+    "ff_context.linear_out",
+];
+const FLUX2_SINGLE_LAYERS: [&str; 2] = ["attn.to_qkv_mlp_proj", "attn.to_out"];
+
+/// The bases a Mac trains: Z-Image (the Turbo pack) and FLUX.2 Klein (the
+/// base it fetches once). The others are refused with their reason.
+fn mac_refusal(base: TrainBase) -> Option<&'static str> {
+    match base {
+        TrainBase::ZImage | TrainBase::Flux2Klein => None,
+        TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it."),
+        TrainBase::Krea2 => Some("Krea 2 cannot be trained on a Mac: LU makes no Krea 2 pictures on a Mac, so the result would have nowhere to run."),
+        TrainBase::Ideogram4 => Some("Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it."),
+    }
+}
+
+fn flux2_base_dir(root: &Path) -> PathBuf {
+    root.join(FLUX2_BASE_DIR)
+}
+
+fn flux2_base_ready(root: &Path) -> bool {
+    let dir = flux2_base_dir(root);
+    FLUX2_BASE_FILES.iter().all(|(f, bytes)| std::fs::metadata(dir.join(f)).is_ok_and(|m| m.len() == *bytes))
+}
+
 /// What Create offers (`TRAIN_PRESETS`), and what a run is held inside of,
 /// as on Windows (`start_character_training`).
 const DEFAULT_STEPS: u32 = 1200;
@@ -139,8 +211,8 @@ fn base_pack(root: &Path) -> Option<&'static Pack> {
 /// The file a run writes: a character's, as the Windows trainer names it
 /// (`parseLocalCharacterLora` in `src/api/trainer.ts`), or since 3.0.9 (P8)
 /// a style's (`TrainKind::output_name`).
-fn trained_file(kind: crate::commands::trainer::TrainKind, name: &str) -> String {
-    format!("{}.safetensors", kind.output_name(name))
+fn trained_file(kind: crate::commands::trainer::TrainKind, name: &str, base: TrainBase) -> String {
+    format!("{}.safetensors", kind.output_name(name, base))
 }
 
 fn memory_refusal(total_bytes: u64) -> Option<String> {
@@ -163,7 +235,15 @@ pub(crate) fn refusal() -> Option<&'static str> {
 
 // ── Status ────────────────────────────────────────────────────────────
 
-pub fn train_status(_state: &AppState, _args: &Value) -> CmdResult {
+#[derive(Deserialize, Default)]
+struct StatusArgs {
+    #[serde(default, rename = "trainBase")]
+    train_base: Option<String>,
+}
+
+pub fn train_status(_state: &AppState, args: &Value) -> CmdResult {
+    let a: StatusArgs = serde_json::from_value(args.clone()).unwrap_or_default();
+    let train_base = TrainBase::from_arg(a.train_base.as_deref());
     let root = mflux::models_root();
     let base = base_pack(&root);
     Ok(json!({
@@ -174,6 +254,10 @@ pub fn train_status(_state: &AppState, _args: &Value) -> CmdResult {
         "minRamGB": MIN_RAM_GB,
         "memoryRefusal": memory_refusal(crate::commands::system::total_memory_bytes()),
         "running": busy(),
+        "trainBase": train_base.suffix(),
+        "trainBaseRefusal": mac_refusal(train_base),
+        "flux2BaseReady": flux2_base_ready(&root),
+        "flux2BaseBytes": FLUX2_BASE_BYTES,
     }))
 }
 
@@ -280,6 +364,37 @@ fn epochs_for(steps: u32, photos: usize) -> u32 {
     steps.div_ceil(photos).max(1)
 }
 
+/// The FLUX.2 Klein config: the base model's own schedule (50 steps, the
+/// engine's default for a base model), every noise level drawn, the same
+/// memory savers as Z-Image, and the base held at 8 bits while it learns
+/// (the engine's tip for a 32-36 GB Mac).
+fn flux2_config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value {
+    let mut targets: Vec<Value> = FLUX2_DOUBLE_LAYERS
+        .iter()
+        .map(|layer| json!({ "module_path": format!("transformer_blocks.{{block}}.{layer}"), "blocks": { "start": 0, "end": FLUX2_DOUBLE_BLOCKS }, "rank": RANK }))
+        .collect();
+    targets.extend(FLUX2_SINGLE_LAYERS.iter().map(|layer| {
+        json!({ "module_path": format!("single_transformer_blocks.{{block}}.{layer}"), "blocks": { "start": 0, "end": FLUX2_SINGLE_BLOCKS }, "rank": RANK })
+    }));
+    json!({
+        "model": "flux2-klein-base-4b",
+        "model_path": model_path,
+        "data": data,
+        "seed": 42,
+        "steps": 50,
+        "guidance": 1.0,
+        "quantize": 8,
+        "max_resolution": RESOLUTION,
+        "gradient_checkpointing": true,
+        "low_ram": true,
+        "cache_limit_gb": CACHE_LIMIT_GB,
+        "training_loop": { "num_epochs": epochs, "batch_size": 1, "timestep_low": 0, "timestep_high": 50, "timestep_type": "sigmoid" },
+        "optimizer": { "name": "AdamW", "learning_rate": LEARNING_RATE },
+        "checkpoint": { "save_frequency": 1_000_000, "output_path": out },
+        "lora_layers": { "targets": targets },
+    })
+}
+
 /// The training config the engine reads (`TrainingSpec.from_conf`).
 fn config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value {
     let targets: Vec<Value> = LAYERS
@@ -318,10 +433,29 @@ fn config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value
 /// The job the runner reads.
 fn job_json(root: &Path, config: &Path, work: &Path, output: &Path, photos: usize) -> Value {
     json!({
+        "family": "zimage",
         "adapter_dir": adapter_dir(root),
         "adapter_file": ADAPTER_FILE,
         "adapter_repo": ADAPTER_REPO,
         "adapter_revision": ADAPTER_REVISION,
+        "images": photos,
+        "config": config,
+        "work": work,
+        "output": output,
+    })
+}
+
+/// The job of a FLUX.2 Klein run: the base is fetched into its folder at
+/// one commit on the first run, like the Z-Image adapter.
+fn flux2_job_json(root: &Path, config: &Path, work: &Path, output: &Path, photos: usize) -> Value {
+    json!({
+        "family": "flux2",
+        "base_repo": FLUX2_BASE_REPO,
+        "base_revision": FLUX2_BASE_REVISION,
+        "base_dir": flux2_base_dir(root),
+        "base_patterns": FLUX2_BASE_PATTERNS,
+        "base_ready": flux2_base_ready(root),
+        "base_bytes": FLUX2_BASE_BYTES,
         "images": photos,
         "config": config,
         "work": work,
@@ -340,22 +474,51 @@ def say(**kw):
     print("LU-TRAIN " + json.dumps(kw), flush=True)
 
 job = json.loads(Path(sys.argv[sys.argv.index("--lu-train-job") + 1]).read_text())
-adapter = Path(job["adapter_dir"]) / job["adapter_file"]
+flux2 = job.get("family") == "flux2"
 try:
-    if not adapter.is_file():
-        say(phase="adapter")
-        from huggingface_hub import hf_hub_download
-        hf_hub_download(repo_id=job["adapter_repo"], filename=job["adapter_file"], revision=job["adapter_revision"], local_dir=job["adapter_dir"])
-    say(phase="load")
+    if flux2:
+        if not job["base_ready"]:
+            import threading, os
+            say(phase="base", done=0, total=job["base_bytes"])
+            # The hub's bar counts files, not bytes: for minutes it says
+            # nothing while 16 GB come in, and the app ends a run that is
+            # silent for ten minutes. The bytes on disk go out every 15 s.
+            fetched = threading.Event()
+            def on_disk():
+                while not fetched.wait(15):
+                    n = 0
+                    for d, _, files in os.walk(job["base_dir"]):
+                        for f in files:
+                            try:
+                                n += os.path.getsize(os.path.join(d, f))
+                            except OSError:
+                                pass
+                    say(phase="base", done=n, total=job["base_bytes"])
+            threading.Thread(target=on_disk, daemon=True).start()
+            from huggingface_hub import snapshot_download
+            try:
+                snapshot_download(repo_id=job["base_repo"], revision=job["base_revision"], allow_patterns=job["base_patterns"], local_dir=job["base_dir"])
+            finally:
+                fetched.set()
+    else:
+        adapter = Path(job["adapter_dir"]) / job["adapter_file"]
+        if not adapter.is_file():
+            say(phase="adapter")
+            from huggingface_hub import hf_hub_download
+            hf_hub_download(repo_id=job["adapter_repo"], filename=job["adapter_file"], revision=job["adapter_revision"], local_dir=job["adapter_dir"])
+    say(phase="load", family=job.get("family", "zimage"))
     from mflux.models.common.training.runner import TrainingRunner
-    from mflux.models.z_image.training_adapter.z_image_training_adapter import ZImageTrainingAdapter
-    TrainingRunner.ZIMAGE_TURBO_TRAINING_ADAPTER = str(adapter)
+    if flux2:
+        from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2TrainingAdapter as Adapter
+    else:
+        from mflux.models.z_image.training_adapter.z_image_training_adapter import ZImageTrainingAdapter as Adapter
+        TrainingRunner.ZIMAGE_TURBO_TRAINING_ADAPTER = str(adapter)
     total = int(job["images"])
-    encode = ZImageTrainingAdapter.encode_data
+    encode = Adapter.encode_data
     def encode_said(self, *, data_id, **kw):
         say(phase="encode", done=data_id, total=total)
         return encode(self, data_id=data_id, **kw)
-    ZImageTrainingAdapter.encode_data = encode_said
+    Adapter.encode_data = encode_said
     trained, spec = TrainingRunner.train(config_path=job["config"], resume_path=None)
     say(phase="save")
     part = Path(job["work"]) / "lora.safetensors"
@@ -509,8 +672,24 @@ impl Runs {
                     view.phase = "Downloading the training adapter (340 MB, one time)".to_string();
                     view.percent = view.percent.max(1);
                 }
+                "base" => {
+                    let (done, total) = (said["done"].as_u64().unwrap_or(0), said["total"].as_u64().unwrap_or(0));
+                    let gb = |b: u64| b as f64 / 1_073_741_824.0;
+                    view.phase = if done > 0 && total > 0 {
+                        format!("Downloading FLUX.2 Klein base 4B ({:.1} of {:.0} GB, one time)", gb(done.min(total)), gb(total))
+                    } else {
+                        "Downloading FLUX.2 Klein base 4B (about 16 GB, one time)".to_string()
+                    };
+                    // The download is the first few percent of the bar.
+                    let share = (done.min(total) * 3).checked_div(total).unwrap_or(0) as u32;
+                    view.percent = view.percent.max(1 + share);
+                }
                 "load" => {
-                    view.phase = "Loading Z-Image Turbo".to_string();
+                    view.phase = if said["family"].as_str() == Some("flux2") {
+                        "Loading FLUX.2 Klein base 4B".to_string()
+                    } else {
+                        "Loading Z-Image Turbo".to_string()
+                    };
                     view.percent = view.percent.max(4);
                 }
                 "encode" => {
@@ -688,6 +867,9 @@ struct StartArgs {
     /// "style" for a style / concept LoRA; missing is a character.
     #[serde(default)]
     kind: Option<String>,
+    /// The base model (`lib/train-bases.ts`); missing is Z-Image.
+    #[serde(default, rename = "trainBase")]
+    train_base: Option<String>,
 }
 
 pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
@@ -697,13 +879,26 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     if trigger.is_empty() {
         return Err(bad_request("Pick a trigger word first, e.g. davechar. It becomes the token that summons your character."));
     }
+    let train_base = TrainBase::from_arg(a.train_base.as_deref());
+    if let Some(why) = mac_refusal(train_base) {
+        return Err(bad_request(why));
+    }
+    let flux2 = train_base == TrainBase::Flux2Klein;
     let root = mflux::models_root();
     if !mflux::engine_ready() {
         return Err(bad_request("The MLX image engine is not set up. Install Z-Image Turbo in the Model Manager first."));
     }
-    let Some(base) = base_pack(&root) else {
-        return Err(bad_request("Training on a Mac needs Z-Image Turbo. Install it in the Model Manager first."));
+    // Z-Image trains on the Turbo pack Create runs; FLUX.2 Klein on its
+    // base, which the run fetches itself when it is not there.
+    let base_dir = if flux2 {
+        flux2_base_dir(&root)
+    } else {
+        match base_pack(&root) {
+            Some(p) => root.join(p.dir),
+            None => return Err(bad_request("Training on a Mac needs Z-Image Turbo. Install it in the Model Manager first.")),
+        }
     };
+    let base_name = base_dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     if let Some(refusal) = memory_refusal(crate::commands::system::total_memory_bytes()) {
         return Err(bad_request(refusal));
     }
@@ -738,20 +933,34 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     let work = runs_root(&root).join(&job);
     let loras = crate::commands::mlx_loras::loras_root();
     let kind = crate::commands::trainer::TrainKind::from_arg(a.kind.as_deref());
-    let output = loras.join(trained_file(kind, &trigger));
+    let output = loras.join(trained_file(kind, &trigger, train_base));
     let config = work.join("config.json");
     let job_file = work.join("job.json");
     let written = std::fs::create_dir_all(&work)
         .and_then(|_| std::fs::create_dir_all(&loras))
-        .and_then(|_| std::fs::write(&config, config_json(&root.join(base.dir), &data, &work.join("checkpoints"), epochs).to_string()))
-        .and_then(|_| std::fs::write(&job_file, job_json(&root, &config, &work, &output, photos).to_string()));
+        .and_then(|_| {
+            let conf = if flux2 {
+                flux2_config_json(&base_dir, &data, &work.join("checkpoints"), epochs)
+            } else {
+                config_json(&base_dir, &data, &work.join("checkpoints"), epochs)
+            };
+            std::fs::write(&config, conf.to_string())
+        })
+        .and_then(|_| {
+            let job = if flux2 {
+                flux2_job_json(&root, &config, &work, &output, photos)
+            } else {
+                job_json(&root, &config, &work, &output, photos)
+            };
+            std::fs::write(&job_file, job.to_string())
+        });
     if let Err(e) = written {
         let why = format!("Could not prepare the training: {}", os_error::english(&e));
         RUNS.conclude(&Err(why.clone()));
         let _ = std::fs::remove_dir_all(&work);
         return Err(internal(why));
     }
-    tracing::info!("[train] {} on {}: {photos} photos, {epochs} epochs", trigger, base.dir);
+    tracing::info!("[train] {} on {}: {photos} photos, {epochs} epochs", trigger, base_name);
     let pid_file = run_pid_file(&root);
     let child = match start(&RUNS, run_command(&root, &work, &job_file), &pid_file) {
         Ok(child) => child,
@@ -777,7 +986,7 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
         "ok": true,
         "jobId": job,
         "pid": pid,
-        "base": base.dir,
+        "base": base_name,
         "photos": photos,
         "epochs": epochs,
         "steps": epochs * photos as u32,
@@ -875,17 +1084,63 @@ mod tests {
     #[test]
     fn a_character_is_the_file_the_use_shelf_reads() {
         // `parseLocalCharacterLora` in src/api/trainer.ts.
-        assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox"), "char_luxfox_zimage.safetensors");
+        assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox", TrainBase::ZImage), "char_luxfox_zimage.safetensors");
     }
 
     #[test]
     fn a_style_is_a_file_of_its_own_beside_the_characters() {
         use crate::commands::trainer::TrainKind;
         // `parseLocalStyleLora` in src/api/trainer.ts; the shelf skips it.
-        assert_eq!(trained_file(TrainKind::Style, "inkwash"), "style_inkwash_zimage.safetensors");
+        assert_eq!(trained_file(TrainKind::Style, "inkwash", TrainBase::ZImage), "style_inkwash_zimage.safetensors");
         let start = &production()[production().find("pub async fn train_start").unwrap()..];
         assert!(start.contains("TrainKind::from_arg(a.kind.as_deref())"));
-        assert!(start.contains("loras.join(trained_file(kind, &trigger))"));
+        assert!(start.contains("loras.join(trained_file(kind, &trigger, train_base))"));
+    }
+
+    #[test]
+    fn a_mac_trains_z_image_and_flux2_klein_and_says_why_not_the_others() {
+        assert!(mac_refusal(TrainBase::ZImage).is_none());
+        assert!(mac_refusal(TrainBase::Flux2Klein).is_none());
+        for b in [TrainBase::Qwen21, TrainBase::Krea2, TrainBase::Ideogram4] {
+            assert!(mac_refusal(b).is_some_and(|w| w.contains("cannot be trained on a Mac")), "{b:?}");
+        }
+        assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox", TrainBase::Flux2Klein), "char_luxfox_flux2klein.safetensors");
+        let start = &production()[production().find("pub async fn train_start").unwrap()..];
+        assert!(start.contains("if let Some(why) = mac_refusal(train_base)"), "the run refuses before it loads anything");
+    }
+
+    #[test]
+    fn the_flux2_run_trains_the_base_at_8_bits_on_every_block_of_klein_4b() {
+        let conf = flux2_config_json(Path::new("/m/base"), Path::new("/d"), Path::new("/o"), 20);
+        assert_eq!(conf["model"], "flux2-klein-base-4b");
+        assert_eq!(conf["quantize"], 8);
+        assert_eq!(conf["steps"], 50);
+        assert_eq!(conf["training_loop"]["timestep_high"], 50);
+        assert_eq!(conf["gradient_checkpointing"], true);
+        let targets = conf["lora_layers"]["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), FLUX2_DOUBLE_LAYERS.len() + FLUX2_SINGLE_LAYERS.len());
+        assert!(targets.iter().any(|t| t["module_path"] == "transformer_blocks.{block}.attn.to_q" && t["blocks"]["end"] == 5));
+        assert!(targets.iter().any(|t| t["module_path"] == "single_transformer_blocks.{block}.attn.to_qkv_mlp_proj" && t["blocks"]["end"] == 20));
+        // The base comes from Black Forest Labs at one commit, and the job
+        // knows how much it is so the panel can count it.
+        assert_eq!(FLUX2_BASE_REPO, "black-forest-labs/FLUX.2-klein-base-4B");
+        assert_eq!(FLUX2_BASE_REVISION.len(), 40);
+        assert_eq!(FLUX2_BASE_BYTES, FLUX2_BASE_FILES.iter().map(|(_, b)| b).sum::<u64>());
+        let job = flux2_job_json(Path::new("/r"), Path::new("/c"), Path::new("/w"), Path::new("/o.safetensors"), 5);
+        assert_eq!(job["family"], "flux2");
+        assert_eq!(job["base_revision"], FLUX2_BASE_REVISION);
+        assert_eq!(job["base_bytes"], FLUX2_BASE_BYTES);
+    }
+
+    #[test]
+    fn a_long_base_download_is_not_mistaken_for_a_hung_run() {
+        // The hub's bar counts 16 files and is silent while 16 GB come in:
+        // the first real run on a Mac was ended by the ten-minute stall check.
+        assert!(RUNNER.contains("say(phase=\"base\", done=n, total=job[\"base_bytes\"])"));
+        assert!(RUNNER.contains("fetched.wait(15)"));
+        let runs = Runs::new();
+        runs.note(r#"LU-TRAIN {"phase":"base","done":4294967296,"total":17179869184}"#);
+        assert_eq!(runs.view().phase, "Downloading FLUX.2 Klein base 4B (4.0 of 16 GB, one time)");
     }
 
     #[test]

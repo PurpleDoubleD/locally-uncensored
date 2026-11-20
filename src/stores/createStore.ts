@@ -10,6 +10,7 @@ import type { FixupPrompt } from '../lib/render-fixups'
 import { persist } from 'zustand/middleware'
 import { safeJSONStorage } from '../lib/storage-quota'
 import { TRAIN_STEPS_DEFAULT, TRAIN_VRAM_PRESET_DEFAULT, isTrainVramPreset, type TrainVramPreset } from '../lib/trainer-presets'
+import { TRAIN_BASE_DEFAULT, isTrainBaseId, type TrainBaseId } from '../lib/train-bases'
 import { TRAIN_KIND_DEFAULT, isTrainKind, trainPresetsFor, trainStepsDefaultFor, type TrainKind } from '../lib/train-kind'
 import { TRAIN_CAPTION_MAX } from '../lib/train-captions'
 import { isMobile } from '../lib/device-kind'
@@ -526,6 +527,9 @@ export interface CreateState {
   /** 3.0.8 D20: the local trainer's recipe, Normal or Low VRAM. Persisted:
    *  it follows the card, which does not change between sessions. */
   trainVramPreset: TrainVramPreset
+  /** 3.1.4: the base model a local run trains for. Persisted; Z-Image is
+   *  the default and what an older blob means. */
+  trainBase: TrainBaseId
   /** A41 / GitHub #260: the sentence of a run that switched itself from
    *  Normal to Low VRAM because the card is too small for Normal. Shown
    *  under the trainer while it is set. Runtime only. */
@@ -837,6 +841,7 @@ export interface CreateState {
   setTrainSteps: (n: number) => void
   setTrainCaption: (name: string, text: string) => void
   setTrainVramPreset: (p: TrainVramPreset) => void
+  setTrainBase: (b: TrainBaseId) => void
   setTrainNotice: (text: string | null) => void
   setTrainKind: (k: TrainKind) => void
   setTrainStyleTrigger: (on: boolean) => void
@@ -1352,6 +1357,7 @@ export const useCreateStore = create<CreateState>()(
       trainSteps: TRAIN_STEPS_DEFAULT,
       trainCaptions: {} as Record<string, string>,
       trainVramPreset: TRAIN_VRAM_PRESET_DEFAULT as TrainVramPreset,
+      trainBase: TRAIN_BASE_DEFAULT as TrainBaseId,
       trainNotice: null as string | null,
       trainKind: TRAIN_KIND_DEFAULT as TrainKind,
       trainStyleTrigger: true,
@@ -1768,6 +1774,7 @@ export const useCreateStore = create<CreateState>()(
         return { trainCaptions }
       }),
       setTrainVramPreset: (p) => set({ trainVramPreset: isTrainVramPreset(p) ? p : TRAIN_VRAM_PRESET_DEFAULT }),
+      setTrainBase: (b) => set({ trainBase: isTrainBaseId(b) ? b : TRAIN_BASE_DEFAULT }),
       setTrainNotice: (text) => set({ trainNotice: text && text.trim() ? text.trim() : null }),
       // The steps follow the mode: each has its own three presets, and a
       // number of the other mode would match none of the switch's options.
@@ -2340,6 +2347,7 @@ export const useCreateStore = create<CreateState>()(
         triggerWord: state.triggerWord,
         trainSteps: state.trainSteps,
         trainVramPreset: state.trainVramPreset,
+        trainBase: state.trainBase,
         trainKind: state.trainKind,
         trainStyleTrigger: state.trainStyleTrigger,
         // Studio: the picked step's option values are a preference like the
@@ -2410,6 +2418,8 @@ export const useCreateStore = create<CreateState>()(
         if ('loraLanes' in safe) safe.loraLanes = sanitizeLoraLanes(safe.loraLanes)
         // 3.0.8 D20: an unknown recipe name would reach the trainer as text.
         if ('trainVramPreset' in safe && !isTrainVramPreset(safe.trainVramPreset)) safe.trainVramPreset = TRAIN_VRAM_PRESET_DEFAULT
+        // 3.1.4: the base picks the trainer's files and the LoRA's name.
+        if ('trainBase' in safe && !isTrainBaseId(safe.trainBase)) safe.trainBase = TRAIN_BASE_DEFAULT
         // 3.0.9 P8: same for the mode, it picks the LoRA's file name.
         if ('trainKind' in safe && !isTrainKind(safe.trainKind)) safe.trainKind = TRAIN_KIND_DEFAULT
         if ('trainStyleTrigger' in safe && typeof safe.trainStyleTrigger !== 'boolean') safe.trainStyleTrigger = true

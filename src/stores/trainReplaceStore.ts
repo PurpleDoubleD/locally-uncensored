@@ -51,7 +51,14 @@ export const useTrainReplaceStore = create<TrainReplaceState>((set, get) => ({
 /** The existing character a new run with `trigger` would overwrite, or null.
  *  Case does not count: the Mac's file system treats char_Luxfox and
  *  char_luxfox as one file. */
-export function characterThisWouldReplace(trigger: string, existing: { triggerWord: string }[]): string | null {
+export function characterThisWouldReplace(
+  trigger: string,
+  existing: { triggerWord: string; id?: string }[],
+  /** 3.1.4: the base of the new run. Its file is `char_<trigger>_<base>`, so
+   *  only a character of the same base is overwritten. Missing: any base. */
+  base?: string,
+): string | null {
   const t = trigger.toLowerCase()
-  return existing.find((c) => c.triggerWord.toLowerCase() === t)?.triggerWord ?? null
+  const tail = base ? `_${base.toLowerCase()}.safetensors` : null
+  return existing.find((c) => c.triggerWord.toLowerCase() === t && (!tail || !c.id || c.id.toLowerCase().endsWith(tail)))?.triggerWord ?? null
 }

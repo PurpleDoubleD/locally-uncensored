@@ -72,7 +72,8 @@ test('mac with Z-Image Turbo: Train new trains the character locally and it land
   // GPU" and the model chip named the picked image model, "MLX SD Turbo".
   await expect(page.getByText("Training runs on this Mac and lands the character in the Mac's LoRA folder.")).toBeVisible()
   await expect(page.getByText(/runs on your GPU/)).toHaveCount(0)
-  await expect(page.getByTestId('mac-train-base')).toHaveText('Trains on Z-Image Turbo')
+  // 3.1.4: the chip is the base picker, on Z-Image unless another is picked.
+  await expect(page.getByRole('button', { name: 'Base model to train for' })).toHaveText('Z-Image')
   await expect(controls).toContainText('4/100 photos')
 
   await page.getByRole('button', { name: /^Create$/ }).last().click()

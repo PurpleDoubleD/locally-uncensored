@@ -190,12 +190,13 @@ impl TrainKind {
         }
     }
 
-    /// The trained file's stem. `char_<name>_zimage` is what the Use shelf
+    /// The trained file's stem. `char_<name>_<base>` is what the Use shelf
     /// reads (`parseLocalCharacterLora`); a style must not land there.
-    pub(crate) fn output_name(self, name: &str) -> String {
+    pub(crate) fn output_name(self, name: &str, base: TrainBase) -> String {
+        let suffix = base.suffix();
         match self {
-            TrainKind::Character => format!("char_{name}_zimage"),
-            TrainKind::Style => format!("style_{name}_zimage"),
+            TrainKind::Character => format!("char_{name}_{suffix}"),
+            TrainKind::Style => format!("style_{name}_{suffix}"),
         }
     }
 
@@ -213,16 +214,290 @@ impl TrainKind {
     }
 }
 
+/// 3.1.4 (Character Studio bases, 20.11.2026): the model a run trains for.
+/// Z-Image stays the default; an older frontend sends nothing and gets it.
+///
+/// Every recipe below is read from musubi-tuner at the pinned tag
+/// (`MUSUBI_TAG`, v0.3.4): `docs/flux_2.md`, `docs/krea2.md`,
+/// `docs/ideogram4.md` and the scripts they name. The files are the
+/// Comfy-Org repackages, whose diffusion model is byte for byte the
+/// publisher's own (same LFS sha256, checked on the hub 20.11.2026):
+/// FLUX.2 Klein base 4B = black-forest-labs/FLUX.2-klein-base-4B
+/// `flux-2-klein-base-4b.safetensors`, Krea 2 RAW = krea/Krea-2-Raw
+/// `raw.safetensors`.
+///
+/// Qwen-Image 2.1 has no trainer in any musubi release: its scripts
+/// (`qwen_image_21_*`) are on the development branch only (PR #1145 and
+/// #1165, Oct 2026). Ideogram 4 trains with v0.3.4, but LU has no image path
+/// for it yet, so a run would end in a file nothing here can use. Both are
+/// refused with the reason (`refusal`) rather than forced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrainBase {
+    ZImage,
+    Flux2Klein,
+    Qwen21,
+    Krea2,
+    Ideogram4,
+}
+
+/// Every file suffix a trained LoRA can carry, for the readers of the name
+/// (`character_files::trigger_of`).
+pub(crate) const TRAIN_BASE_SUFFIXES: [&str; 5] = ["zimage", "flux2klein", "qwenimage21", "krea2", "ideogram4"];
+
+impl TrainBase {
+    /// The id the frontend sends (`lib/train-bases.ts`); anything else, a
+    /// missing value from an older frontend included, is Z-Image.
+    pub(crate) fn from_arg(arg: Option<&str>) -> Self {
+        match arg.map(str::trim) {
+            Some("flux2klein") => TrainBase::Flux2Klein,
+            Some("qwenimage21") => TrainBase::Qwen21,
+            Some("krea2") => TrainBase::Krea2,
+            Some("ideogram4") => TrainBase::Ideogram4,
+            _ => TrainBase::ZImage,
+        }
+    }
+
+    /// The last part of the file name, `char_<name>_<suffix>`.
+    pub(crate) fn suffix(self) -> &'static str {
+        match self {
+            TrainBase::ZImage => "zimage",
+            TrainBase::Flux2Klein => "flux2klein",
+            TrainBase::Qwen21 => "qwenimage21",
+            TrainBase::Krea2 => "krea2",
+            TrainBase::Ideogram4 => "ideogram4",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            TrainBase::ZImage => "Z-Image",
+            TrainBase::Flux2Klein => "FLUX.2 Klein 4B",
+            TrainBase::Qwen21 => "Qwen-Image 2.1",
+            TrainBase::Krea2 => "Krea 2",
+            TrainBase::Ideogram4 => "Ideogram 4",
+        }
+    }
+
+    /// Why this trainer does not train the base, or None when it does.
+    pub(crate) fn refusal(self) -> Option<&'static str> {
+        match self {
+            TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained locally: the trainer LU uses (musubi-tuner) has it only in its development branch, not in a release."),
+            TrainBase::Ideogram4 => Some("Ideogram 4 cannot be trained locally: LU has no Ideogram 4 image model to use the result with."),
+            _ => None,
+        }
+    }
+
+    /// The musubi script family: `<prefix>_cache_latents.py`,
+    /// `<prefix>_cache_text_encoder_outputs.py`, `<prefix>_train_network.py`.
+    fn script_prefix(self) -> &'static str {
+        match self {
+            TrainBase::ZImage => "zimage",
+            TrainBase::Flux2Klein => "flux_2",
+            TrainBase::Qwen21 => "qwen_image_21",
+            TrainBase::Krea2 => "krea2",
+            TrainBase::Ideogram4 => "ideogram4",
+        }
+    }
+
+    fn script(self, step: &str) -> String {
+        format!("src/musubi_tuner/{}_{step}.py", self.script_prefix())
+    }
+
+    /// `--model_version` where the script needs one (docs/flux_2.md:
+    /// "it is recommended to use klein base 4B or 9B" for training).
+    fn model_version_args(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::Flux2Klein => &["--model_version", "klein-base-4b"],
+            _ => &[],
+        }
+    }
+
+    /// The diffusion model, text encoder and VAE files, each resolved by
+    /// exact name like `DIT_CANDIDATES`.
+    fn dit_candidates(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::ZImage => DIT_CANDIDATES,
+            TrainBase::Flux2Klein => &["flux-2-klein-base-4b.safetensors"],
+            TrainBase::Qwen21 => &["qwen_image_2.1_bf16.safetensors"],
+            TrainBase::Krea2 => &["krea2_raw_bf16.safetensors"],
+            TrainBase::Ideogram4 => &["ideogram4_fp8_scaled.safetensors"],
+        }
+    }
+
+    fn te_candidates(self) -> &'static [&'static str] {
+        match self {
+            // The Qwen3 4B of Z-Image, the same file (docs/flux_2.md: "If you
+            // already have the weights for Qwen3 4B used in Z-Image, you can
+            // use them as is"; same sha256 in Comfy-Org/Flux-2-Klein-4B).
+            TrainBase::ZImage | TrainBase::Flux2Klein => TE_CANDIDATES,
+            TrainBase::Qwen21 => &["qwen3vl_8b_bf16.safetensors"],
+            TrainBase::Krea2 => &["qwen3vl_4b_bf16.safetensors"],
+            TrainBase::Ideogram4 => &["qwen3vl_8b_fp8_scaled.safetensors"],
+        }
+    }
+
+    fn vae_candidates(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::ZImage => VAE_CANDIDATES,
+            TrainBase::Flux2Klein | TrainBase::Ideogram4 => &["flux2-vae.safetensors"],
+            TrainBase::Qwen21 => &["qwen_image_2.1_vae_bf16.safetensors"],
+            TrainBase::Krea2 => &["qwen_image_vae.safetensors"],
+        }
+    }
+
+    /// What the panel downloads per slot: file, models subfolder, bytes
+    /// (hub sizes read 20.11.2026; the frontend carries the URL and sha256).
+    fn downloads(self) -> [(&'static str, &'static str, u64); 3] {
+        match self {
+            TrainBase::ZImage => BASE_DOWNLOADS,
+            TrainBase::Flux2Klein => [
+                ("flux-2-klein-base-4b.safetensors", "diffusion_models", 7_751_105_712),
+                ("qwen_3_4b.safetensors", "text_encoders", 8_044_982_048),
+                ("flux2-vae.safetensors", "vae", 336_211_292),
+            ],
+            TrainBase::Qwen21 => [
+                ("qwen_image_2.1_bf16.safetensors", "diffusion_models", 14_230_280_616),
+                ("qwen3vl_8b_bf16.safetensors", "text_encoders", 17_534_334_616),
+                ("qwen_image_2.1_vae_bf16.safetensors", "vae", 675_509_688),
+            ],
+            TrainBase::Krea2 => [
+                ("krea2_raw_bf16.safetensors", "diffusion_models", 26_283_332_608),
+                ("qwen3vl_4b_bf16.safetensors", "text_encoders", 8_875_719_384),
+                ("qwen_image_vae.safetensors", "vae", 253_806_246),
+            ],
+            TrainBase::Ideogram4 => [
+                ("ideogram4_fp8_scaled.safetensors", "diffusion_models", 9_280_741_285),
+                ("qwen3vl_8b_fp8_scaled.safetensors", "text_encoders", 10_588_637_512),
+                ("flux2-vae.safetensors", "vae", 336_211_292),
+            ],
+        }
+    }
+
+    /// Step 1's own arguments after `--vae`.
+    fn latent_cache_args(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::Flux2Klein => &["--model_version", "klein-base-4b", "--vae_dtype", "bfloat16"],
+            TrainBase::Ideogram4 => &["--vae_dtype", "bfloat16"],
+            _ => &[],
+        }
+    }
+
+    /// Step 2's own arguments after `--text_encoder` and `--batch_size`:
+    /// the text encoder in fp8 where the script offers it. Krea 2's cache
+    /// script has no fp8 switch (its `--text_encoder_dtype` defaults to
+    /// bf16); Ideogram 4's encoder file is fp8 already.
+    fn te_cache_args(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::ZImage => &["--fp8_llm"],
+            TrainBase::Flux2Klein => &["--model_version", "klein-base-4b", "--fp8_text_encoder"],
+            TrainBase::Ideogram4 => &["--text_cache_dtype", "bf16"],
+            _ => &[],
+        }
+    }
+
+    /// `--blocks_to_swap` per recipe. Standard keeps about half the blocks
+    /// on the card, Low VRAM the most the model allows: Z-Image 28 (30 - 2),
+    /// FLUX.2 Klein 4B 13 (docs/flux_2.md table, with fp8), Krea 2 26
+    /// (28 - 2, docs/krea2.md), Ideogram 4 33 (34 - 1, its own check).
+    fn blocks_to_swap(self, preset: TrainPreset) -> &'static str {
+        match (self, preset) {
+            (TrainBase::ZImage, p) => p.blocks_to_swap(),
+            (TrainBase::Flux2Klein, TrainPreset::Standard) => "6",
+            (TrainBase::Flux2Klein, TrainPreset::LowVram) => "13",
+            (TrainBase::Krea2, TrainPreset::Standard) => "14",
+            (TrainBase::Krea2, TrainPreset::LowVram) => "26",
+            (TrainBase::Ideogram4, TrainPreset::Standard) => "17",
+            (TrainBase::Ideogram4, TrainPreset::LowVram) => "33",
+            (TrainBase::Qwen21, TrainPreset::Standard) => "16",
+            (TrainBase::Qwen21, TrainPreset::LowVram) => "45",
+        }
+    }
+
+    /// Timestep sampling, flow shift and learning rate, as each doc's
+    /// example run writes them.
+    fn schedule_args(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::ZImage => &["--timestep_sampling", "shift", "--weighting_scheme", "none", "--discrete_flow_shift", "2.0", "--learning_rate", "1e-4"],
+            TrainBase::Flux2Klein => &["--timestep_sampling", "flux2_shift", "--weighting_scheme", "none", "--learning_rate", "1e-4"],
+            TrainBase::Krea2 => &["--timestep_sampling", "krea2_shift", "--weighting_scheme", "none", "--learning_rate", "1e-4"],
+            TrainBase::Ideogram4 => &["--timestep_sampling", "ideogram4_shift", "--weighting_scheme", "none", "--learning_rate", "1e-4"],
+            TrainBase::Qwen21 => &["--timestep_sampling", "shift", "--weighting_scheme", "none", "--discrete_flow_shift", "3.0", "--learning_rate", "1e-4"],
+        }
+    }
+
+    fn network_module(self) -> &'static str {
+        match self {
+            TrainBase::ZImage => "networks.lora_zimage",
+            TrainBase::Flux2Klein => "networks.lora_flux_2",
+            TrainBase::Qwen21 => "networks.lora_qwen_image_21",
+            TrainBase::Krea2 => "networks.lora_krea2",
+            TrainBase::Ideogram4 => "networks.lora_ideogram4",
+        }
+    }
+
+    /// Whether the train step gets `--fp8_base --fp8_scaled`. Ideogram 4 is
+    /// published in fp8 only and is always loaded that way (docs/ideogram4.md).
+    fn quantizes_dit(self) -> bool {
+        self != TrainBase::Ideogram4
+    }
+
+    /// Which of the three files the train step itself reads. Krea 2 and
+    /// Ideogram 4 take the cached text and latents only.
+    fn train_reads_te_and_vae(self) -> bool {
+        matches!(self, TrainBase::ZImage | TrainBase::Flux2Klein)
+    }
+
+    /// Z-Image's LoRA needs musubi's Diffusers conversion before ComfyUI
+    /// loads it (docs/zimage.md). FLUX.2 and Krea 2 keep the publisher's own
+    /// module names, which ComfyUI maps as `lora_unet_<key>` for any model
+    /// (comfy/lora.py `model_lora_keys_unet`), so their file is copied as is.
+    fn converts_for_comfy(self) -> bool {
+        self == TrainBase::ZImage
+    }
+
+    /// The card memory each recipe asks for, with fp8 weights on. Z-Image's
+    /// Standard floor is the measured one; every other number is derived
+    /// from the trainer's docs and the file sizes, NOT measured on a card:
+    /// - FLUX.2 Klein base 4B: a 7.8 GB DiT (3.9 GB as fp8) and the same
+    ///   Qwen3 4B encoder as Z-Image, so no more than Z-Image's 6B recipe.
+    /// - Krea 2 RAW: a 26.3 GB DiT (13.1 GB as fp8) and a bf16 Qwen3-VL 4B
+    ///   encoder of 8.9 GB in the cache step (the script has no fp8 switch).
+    ///   docs/krea2.md fits *inference* on 24 GB with fp8 and block swap;
+    ///   with half the blocks swapped 16 GB is the honest guess, 12 GB with
+    ///   26 blocks swapped (the encoder step alone needs about 10).
+    /// - Ideogram 4: a 9.3 GB fp8 DiT and a 10.6 GB fp8 Qwen3-VL 8B encoder,
+    ///   the encoder step decides: 12 GB at least.
+    fn vram_floor_mib(self, preset: TrainPreset) -> u64 {
+        match (self, preset) {
+            (TrainBase::ZImage | TrainBase::Flux2Klein, TrainPreset::Standard) => TRAINER_VRAM_FLOOR_MIB_FP8,
+            (TrainBase::ZImage | TrainBase::Flux2Klein, TrainPreset::LowVram) => TRAINER_VRAM_FLOOR_MIB_LOW_VRAM_FP8,
+            (TrainBase::Krea2, TrainPreset::Standard) => 15 * 1024,
+            (TrainBase::Krea2, TrainPreset::LowVram) => 11 * 1024,
+            (TrainBase::Ideogram4, TrainPreset::Standard) => 15 * 1024,
+            (TrainBase::Ideogram4, TrainPreset::LowVram) => 11 * 1024,
+            (TrainBase::Qwen21, TrainPreset::Standard) => 23 * 1024,
+            (TrainBase::Qwen21, TrainPreset::LowVram) => 11 * 1024,
+        }
+    }
+}
+
 /// The floor `vram_verdict` checks against, coupled to the precision that
 /// will actually run: a card refused for lacking fp8-recipe memory when fp8
 /// storage is in fact on (or the reverse) was praezisionsblind, exactly the
 /// Runde-2 review's finding. Without fp8 storage the Low VRAM recipe has no
 /// evidence of its own either, so it keeps the conservative floor.
+#[cfg(test)]
 fn vram_floor_mib(precision: &TrainPrecision, preset: TrainPreset) -> u64 {
-    match (precision.fp8, preset) {
-        (false, _) => TRAINER_VRAM_FLOOR_MIB_NO_FP8,
-        (true, TrainPreset::Standard) => TRAINER_VRAM_FLOOR_MIB_FP8,
-        (true, TrainPreset::LowVram) => TRAINER_VRAM_FLOOR_MIB_LOW_VRAM_FP8,
+    vram_floor_mib_for(TrainBase::ZImage, precision, preset)
+}
+
+/// The same per base. Without fp8 storage every base keeps the conservative
+/// 24 GB floor (or its own recipe's, where that is higher).
+fn vram_floor_mib_for(base: TrainBase, precision: &TrainPrecision, preset: TrainPreset) -> u64 {
+    if precision.fp8 {
+        base.vram_floor_mib(preset)
+    } else {
+        TRAINER_VRAM_FLOOR_MIB_NO_FP8.max(base.vram_floor_mib(TrainPreset::Standard))
     }
 }
 
@@ -250,8 +525,14 @@ const BASE_DOWNLOADS: [(&str, &str, u64); 3] = [
 
 /// The base downloads still missing, in the order of `BASE_DOWNLOADS`, given
 /// which of the three slots (diffusion model, text encoder, VAE) resolved.
+#[cfg(test)]
 fn missing_bases(present: [bool; 3]) -> Vec<serde_json::Value> {
-    BASE_DOWNLOADS
+    missing_bases_for(TrainBase::ZImage, present)
+}
+
+/// The same for the files of `base`.
+fn missing_bases_for(base: TrainBase, present: [bool; 3]) -> Vec<serde_json::Value> {
+    base.downloads()
         .iter()
         .zip(present)
         .filter(|(_, found)| !found)
@@ -2345,25 +2626,40 @@ pub(crate) fn runtime_library_missing(tail: &str) -> bool {
 /// The card's memory as the probe reports it, against the floor the CHOSEN
 /// precision actually needs (Nachbesserung Runde 2: a fixed floor was
 /// precision-blind, see `vram_floor_mib`).
+#[cfg(test)]
 pub(crate) fn vram_verdict(vram_mib: Option<u64>, precision: &TrainPrecision, preset: TrainPreset) -> Option<String> {
+    vram_verdict_for(TrainBase::ZImage, vram_mib, precision, preset)
+}
+
+/// `vram_verdict` for the base the run trains. Z-Image keeps its sentences
+/// word for word; the other bases say their floor is an estimate, because it
+/// is one (`TrainBase::vram_floor_mib`).
+pub(crate) fn vram_verdict_for(base: TrainBase, vram_mib: Option<u64>, precision: &TrainPrecision, preset: TrainPreset) -> Option<String> {
     let mib = vram_mib?;
-    let floor = vram_floor_mib(precision, preset);
+    let floor = vram_floor_mib_for(base, precision, preset);
     if mib >= floor {
         return None;
     }
     let card = mib as f64 / 1024.0;
     let need = floor as f64 / 1024.0;
+    let zimage = base == TrainBase::ZImage;
     // A card the Low VRAM recipe would take: say so, that is the way out on
     // the same machine (D20).
-    if preset == TrainPreset::Standard && mib >= vram_floor_mib(precision, TrainPreset::LowVram) {
+    if preset == TrainPreset::Standard && mib >= vram_floor_mib_for(base, precision, TrainPreset::LowVram) {
+        let why = if zimage {
+            "it was proven on a 12 GB card with fp8 weights and block swapping".to_string()
+        } else {
+            format!("that is the estimate for {} with fp8 weights and block swapping", base.label())
+        };
         return Some(format!(
-            "This card has {card:.0} GB of memory and the Normal training recipe needs {need:.0} GB: it was proven on a 12 GB card with fp8 weights and block swapping. Switch the trainer to Low VRAM in the Train tab and press Create again, or train the same character in Cloud mode.",
+            "This card has {card:.0} GB of memory and the Normal training recipe needs {need:.0} GB: {why}. Switch the trainer to Low VRAM in the Train tab and press Create again, or train the same character in Cloud mode.",
         ));
     }
-    let recipe = match (precision.fp8, preset) {
-        (true, TrainPreset::Standard) => "it was proven on a 12 GB card with fp8 weights and block swapping",
-        (true, TrainPreset::LowVram) => "even with the Low VRAM recipe the text encoder and the model's working set need that much",
-        (false, _) => "without fp8 weight storage this needs noticeably more headroom",
+    let recipe = match (precision.fp8, preset, zimage) {
+        (true, TrainPreset::Standard, true) => "it was proven on a 12 GB card with fp8 weights and block swapping".to_string(),
+        (true, TrainPreset::Standard, false) => format!("that is the estimate for {} with fp8 weights and block swapping", base.label()),
+        (true, TrainPreset::LowVram, _) => "even with the Low VRAM recipe the text encoder and the model's working set need that much".to_string(),
+        (false, _, _) => "without fp8 weight storage this needs noticeably more headroom".to_string(),
     };
     Some(format!(
         "This card has {card:.0} GB of memory and the local training recipe needs {need:.0} GB: {recipe}, and below that the first training step runs out of memory after both cache steps. Character Studio in Cloud mode trains the same character without this limit.",
@@ -2374,16 +2670,21 @@ pub(crate) fn vram_verdict(vram_mib: Option<u64>, precision: &TrainPrecision, pr
 /// (a 10 GB RTX 3080) used to end the run with "switch to Low VRAM". The run
 /// now switches itself and says so: the sentence returned here is the
 /// notice the panel shows for the whole run. None when nothing changes.
+#[cfg(test)]
 pub(crate) fn low_vram_fallback(vram_mib: Option<u64>, precision: &TrainPrecision, preset: TrainPreset) -> Option<String> {
+    low_vram_fallback_for(TrainBase::ZImage, vram_mib, precision, preset)
+}
+
+pub(crate) fn low_vram_fallback_for(base: TrainBase, vram_mib: Option<u64>, precision: &TrainPrecision, preset: TrainPreset) -> Option<String> {
     let mib = vram_mib?;
     if preset != TrainPreset::Standard
-        || vram_verdict(vram_mib, precision, TrainPreset::Standard).is_none()
-        || vram_verdict(vram_mib, precision, TrainPreset::LowVram).is_some()
+        || vram_verdict_for(base, vram_mib, precision, TrainPreset::Standard).is_none()
+        || vram_verdict_for(base, vram_mib, precision, TrainPreset::LowVram).is_some()
     {
         return None;
     }
     let card = mib as f64 / 1024.0;
-    let need = vram_floor_mib(precision, TrainPreset::Standard) as f64 / 1024.0;
+    let need = vram_floor_mib_for(base, precision, TrainPreset::Standard) as f64 / 1024.0;
     Some(format!(
         "This card has {card:.0} GB and Normal training needs {need:.0} GB, so this run uses Low VRAM: 512 px, slower steps, slightly softer detail.",
     ))
@@ -2763,7 +3064,9 @@ fn provision_trainer_env(
 pub fn character_trainer_status(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
+    base: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    let base = TrainBase::from_arg(base.as_deref());
     let root = trainer_root(&app);
     let comfy = active_comfy_dir(state.inner());
     // File presence only, plus the one thing files cannot tell us. A torch
@@ -2777,9 +3080,9 @@ pub fn character_trainer_status(
         && musubi_installed(&root)
         && !state.trainer_env_broken.load(Ordering::SeqCst);
     let engine = crate::commands::comfy_folders::cached();
-    let dit = resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), DIT_CANDIDATES, "diffusion_models");
-    let te = resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), TE_CANDIDATES, "text_encoders");
-    let vae = resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), VAE_CANDIDATES, "vae");
+    let dit = resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), base.dit_candidates(), "diffusion_models");
+    let te = resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), base.te_candidates(), "text_encoders");
+    let vae = resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), base.vae_candidates(), "vae");
     let install = state.trainer_install.lock().unwrap();
     // K5 point 3/5: `customized` lets the frontend say the truth about where
     // this install target actually is instead of assuming the default, and
@@ -2793,7 +3096,9 @@ pub fn character_trainer_status(
     Ok(serde_json::json!({
         "envReady": env_ready,
         "basesReady": dit.is_some() && te.is_some() && vae.is_some(),
-        "missingBases": missing_bases([dit.is_some(), te.is_some(), vae.is_some()]),
+        "missingBases": missing_bases_for(base, [dit.is_some(), te.is_some(), vae.is_some()]),
+        "base": base.suffix(),
+        "baseRefusal": base.refusal(),
         "dit": dit.map(|p| p.to_string_lossy().to_string()),
         "textEncoder": te.map(|p| p.to_string_lossy().to_string()),
         "vae": vae.map(|p| p.to_string_lossy().to_string()),
@@ -2960,6 +3265,7 @@ struct TrainStep<'a> {
     out_name: &'a str,
     precision: TrainPrecision,
     preset: TrainPreset,
+    base: TrainBase,
 }
 
 /// Step 3, the train itself: the venv's own python runs musubi's trainer, the
@@ -2990,29 +3296,29 @@ struct TrainStep<'a> {
 /// minus its guesses about the machine. `--mixed_precision bf16` was already
 /// among the script's own arguments; musubi passes it to `Accelerator`.
 fn training_command(vpy: &str, repo: &Path, step: &TrainStep<'_>) -> Command {
+    let base = step.base;
     let mut cmd = foreign_system_command(vpy);
     // What `--num_cpu_threads_per_process 1` used to set, nothing more.
-    cmd.current_dir(repo).env("OMP_NUM_THREADS", "1").arg("src/musubi_tuner/zimage_train_network.py").args([
-        "--dit", step.dit,
-        "--vae", step.vae,
-        "--text_encoder", step.text_encoder,
-        "--dataset_config", step.dataset,
-    ]);
+    cmd.current_dir(repo).env("OMP_NUM_THREADS", "1").arg(base.script("train_network"));
+    cmd.args(base.model_version_args());
+    cmd.args(["--dit", step.dit, "--vae", step.vae]);
+    if base.train_reads_te_and_vae() {
+        cmd.args(["--text_encoder", step.text_encoder]);
+    }
+    cmd.args(["--dataset_config", step.dataset]);
     cmd.args(["--sdpa", "--mixed_precision", step.precision.mixed_precision]);
-    if step.precision.fp8 {
+    if step.precision.fp8 && base.quantizes_dit() {
         cmd.args(["--fp8_base", "--fp8_scaled"]);
     }
-    cmd.args([
-        "--blocks_to_swap", step.preset.blocks_to_swap(),
-        "--timestep_sampling", "shift", "--weighting_scheme", "none", "--discrete_flow_shift", "2.0",
-        "--optimizer_type", step.precision.optimizer_type, "--learning_rate", "1e-4", "--gradient_checkpointing",
-    ]);
+    cmd.args(["--blocks_to_swap", base.blocks_to_swap(step.preset)]);
+    cmd.args(base.schedule_args());
+    cmd.args(["--optimizer_type", step.precision.optimizer_type, "--gradient_checkpointing"]);
     if step.preset.offloads_activations() {
         cmd.arg("--gradient_checkpointing_cpu_offload");
     }
     cmd.args([
         "--max_data_loader_n_workers", "2", "--persistent_data_loader_workers",
-        "--network_module", "networks.lora_zimage", "--network_dim", step.preset.network_dim(),
+        "--network_module", base.network_module(), "--network_dim", step.preset.network_dim(),
         "--network_alpha", step.preset.network_alpha(),
         "--max_train_steps", step.steps,
         "--save_precision", step.precision.save_precision,
@@ -3036,9 +3342,15 @@ pub fn start_character_training(
     steps: Option<u32>,
     preset: Option<String>,
     kind: Option<String>,
+    base: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let preset = TrainPreset::from_arg(preset.as_deref());
     let kind = TrainKind::from_arg(kind.as_deref());
+    let base = TrainBase::from_arg(base.as_deref());
+    if let Some(why) = base.refusal() {
+        set_status(&state.trainer_run, "error", why);
+        return Err("base_not_trainable".to_string());
+    }
     {
         let mut run = state.trainer_run.lock().unwrap();
         if run.status == "running" {
@@ -3061,7 +3373,7 @@ pub fn start_character_training(
         return Err("invalid arguments".to_string());
     }
     let steps = steps.unwrap_or(1200).clamp(100, 4000);
-    push_log(&state.trainer_run, &format!("Trainer setting: {}.", preset.label()));
+    push_log(&state.trainer_run, &format!("Trainer setting: {}, base model {}.", preset.label(), base.label()));
 
     let root = trainer_root(&app);
     let comfy = active_comfy_dir(state.inner());
@@ -3075,14 +3387,19 @@ pub fn start_character_training(
     let python_bin = state.python_bin.lock().unwrap().clone();
     let engine = crate::commands::comfy_folders::cached();
     let (Some(dit), Some(te), Some(vae)) = (
-        resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), DIT_CANDIDATES, "diffusion_models"),
-        resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), TE_CANDIDATES, "text_encoders"),
-        resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), VAE_CANDIDATES, "vae"),
+        resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), base.dit_candidates(), "diffusion_models"),
+        resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), base.te_candidates(), "text_encoders"),
+        resolve_base_file(&root, comfy.as_deref(), engine.as_ref(), base.vae_candidates(), "vae"),
     ) else {
+        let names: Vec<&str> = base.downloads().iter().map(|d| d.0.trim_end_matches(".safetensors")).collect();
         set_status(
             &state.trainer_run,
             "error",
-            "The Z-Image training base files are missing (z_image_bf16 / qwen_3_4b / ae). Get them from the Model Manager, then train again.",
+            &format!(
+                "The {} training base files are missing ({}). Press Download base files in the Train tab, then train again.",
+                base.label(),
+                names.join(" / "),
+            ),
         );
         return Err("bases_missing".to_string());
     };
@@ -3254,7 +3571,7 @@ pub fn start_character_training(
         // The card's memory, before ten minutes of caching: below the
         // recipe's own floor the run dies in the first training step.
         let mut preset = preset;
-        if let Some(note) = low_vram_fallback(vram_mib, &precision, preset) {
+        if let Some(note) = low_vram_fallback_for(base, vram_mib, &precision, preset) {
             preset = TrainPreset::LowVram;
             if let Err(e) = fs::write(&toml_path, dataset_toml(&img_dir, &cache_dir, repeats, preset)) {
                 set_status(&run, "error", &format!("could not write dataset config: {}", os_error::english(&e)));
@@ -3265,7 +3582,7 @@ pub fn start_character_training(
             }
             set_status(&run, "running", &note);
         }
-        if let Some(msg) = vram_verdict(vram_mib, &precision, preset) {
+        if let Some(msg) = vram_verdict_for(base, vram_mib, &precision, preset) {
             set_status(&run, "error", &msg);
             return;
         }
@@ -3289,11 +3606,10 @@ pub fn start_character_training(
         // 1) latent cache
         set_status(&run, "running", "Step 1/4: Caching image latents...");
         let mut c1 = foreign_system_command(&vpy_s);
-        c1.current_dir(&repo).args([
-            "src/musubi_tuner/zimage_cache_latents.py",
-            "--dataset_config", &toml_s,
-            "--vae", &vae_s,
-        ]);
+        c1.current_dir(&repo)
+            .arg(base.script("cache_latents"))
+            .args(["--dataset_config", &toml_s, "--vae", &vae_s])
+            .args(base.latent_cache_args());
         apply_trainer_cache_env(&mut c1, &root, cache_customized);
         if let Some(d) = &device {
             pin_trainer_gpu(&mut c1, d);
@@ -3310,13 +3626,10 @@ pub fn start_character_training(
         // 2) text-encoder cache (fp8 keeps the 4B Qwen TE inside 12 GB)
         set_status(&run, "running", "Step 2/4: Caching text encoder outputs...");
         let mut c2 = foreign_system_command(&vpy_s);
-        c2.current_dir(&repo).args([
-            "src/musubi_tuner/zimage_cache_text_encoder_outputs.py",
-            "--dataset_config", &toml_s,
-            "--text_encoder", &te_s,
-            "--batch_size", preset.text_encoder_batch(),
-            "--fp8_llm",
-        ]);
+        c2.current_dir(&repo)
+            .arg(base.script("cache_text_encoder_outputs"))
+            .args(["--dataset_config", &toml_s, "--text_encoder", &te_s, "--batch_size", preset.text_encoder_batch()])
+            .args(base.te_cache_args());
         apply_trainer_cache_env(&mut c2, &root, cache_customized);
         if let Some(d) = &device {
             pin_trainer_gpu(&mut c2, d);
@@ -3354,7 +3667,7 @@ pub fn start_character_training(
         }
         set_status(&run, "running", &format!("Step 3/4: Training ({steps} steps). This runs for a while, the counter follows every step."));
         let steps_s = steps.to_string();
-        let out_name = kind.output_name(&lora_name);
+        let out_name = kind.output_name(&lora_name, base);
         let out_dir_s = out_dir.to_string_lossy().to_string();
         let mut c3 = training_command(&vpy_s, &repo, &TrainStep {
             dit: &dit_s,
@@ -3366,6 +3679,7 @@ pub fn start_character_training(
             out_name: &out_name,
             precision,
             preset,
+            base,
         });
         apply_trainer_cache_env(&mut c3, &root, cache_customized);
         if let Some(d) = &device {
@@ -3382,7 +3696,11 @@ pub fn start_character_training(
         }
         // 4) convert to the Diffusers key layout ComfyUI loads, straight into
         // the loras dir (musubi's documented `--target other` conversion).
-        set_status(&run, "running", "Step 4/4: Converting the LoRA for ComfyUI...");
+        set_status(&run, "running", if base.converts_for_comfy() {
+            "Step 4/4: Converting the LoRA for ComfyUI..."
+        } else {
+            "Step 4/4: Saving the LoRA to the LoRA folder..."
+        });
         let trained = out_dir.join(format!("{out_name}.safetensors"));
         if !trained.exists() {
             set_status(&run, "error", "Training finished but the LoRA file was not written.");
@@ -3390,19 +3708,26 @@ pub fn start_character_training(
         }
         let _ = fs::create_dir_all(&loras_dir);
         let final_path = loras_dir.join(format!("{out_name}.safetensors"));
-        let mut c4 = foreign_system_command(&vpy_s);
-        c4.current_dir(&repo).args([
-            "src/musubi_tuner/convert_lora.py",
-            "--input", &trained.to_string_lossy(),
-            "--output", &final_path.to_string_lossy(),
-            "--target", "other",
-        ]);
-        apply_trainer_cache_env(&mut c4, &root, cache_customized);
-        if let Some(d) = &device {
-            pin_trainer_gpu(&mut c4, d);
-        }
-        if let Err(e) = run_streamed(c4, "lora convert", &run, &cancel, &pid_slot) {
-            end_failed_run(&run, &e, vram_mib);
+        if base.converts_for_comfy() {
+            let mut c4 = foreign_system_command(&vpy_s);
+            c4.current_dir(&repo).args([
+                "src/musubi_tuner/convert_lora.py",
+                "--input", &trained.to_string_lossy(),
+                "--output", &final_path.to_string_lossy(),
+                "--target", "other",
+            ]);
+            apply_trainer_cache_env(&mut c4, &root, cache_customized);
+            if let Some(d) = &device {
+                pin_trainer_gpu(&mut c4, d);
+            }
+            if let Err(e) = run_streamed(c4, "lora convert", &run, &cancel, &pid_slot) {
+                end_failed_run(&run, &e, vram_mib);
+                return;
+            }
+        } else if let Err(e) = fs::copy(&trained, &final_path) {
+            // FLUX.2 and Krea 2 keep the module names ComfyUI maps itself
+            // (`TrainBase::converts_for_comfy`): the file goes over as it is.
+            set_status(&run, "error", &format!("could not copy the LoRA into the LoRA folder: {}", os_error::english(&e)));
             return;
         }
         // The set's photos now belong to this file: Edit hands them out as
@@ -4887,6 +5212,7 @@ mod tests {
                 out_name: "char_dave_zimage",
                 precision: super::train_precision_for_capability(Some((8, 9))),
                 preset: super::TrainPreset::Standard,
+                base: super::TrainBase::ZImage,
             },
         );
         super::trainer_child_env(&mut cmd);
@@ -4919,6 +5245,7 @@ mod tests {
                 out_name: "char_dave_zimage",
                 precision: super::train_precision_for_capability(Some((8, 9))),
                 preset: super::TrainPreset::Standard,
+                base: super::TrainBase::ZImage,
             },
         );
         assert_eq!(
@@ -5009,6 +5336,7 @@ mod tests {
                 out_name: "char_dave_zimage",
                 precision: super::train_precision_for_capability(Some((8, 6))),
                 preset: super::TrainPreset::Standard,
+                base: super::TrainBase::ZImage,
             },
         );
         let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
@@ -5985,6 +6313,10 @@ mod captions_and_low_vram_tests {
     }
 
     fn args_for(preset: TrainPreset) -> Vec<String> {
+        args_for_base(preset, TrainBase::ZImage)
+    }
+
+    fn args_for_base(preset: TrainPreset, base: TrainBase) -> Vec<String> {
         let cmd = training_command(
             "/tmp/venv/bin/python",
             Path::new("/tmp/musubi-tuner"),
@@ -5998,6 +6330,7 @@ mod captions_and_low_vram_tests {
                 out_name: "char_dave_zimage",
                 precision: train_precision_for_capability(Some((8, 6))),
                 preset,
+                base,
             },
         );
         cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect()
@@ -6151,8 +6484,8 @@ mod captions_and_low_vram_tests {
         let src = include_str!("trainer.rs");
         let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
-        let at = run.find("low_vram_fallback(vram_mib, &precision, preset)").expect("the run asks");
-        let verdict = run.find("vram_verdict(vram_mib, &precision, preset)").expect("then the verdict");
+        let at = run.find("low_vram_fallback_for(base, vram_mib, &precision, preset)").expect("the run asks");
+        let verdict = run.find("vram_verdict_for(base, vram_mib, &precision, preset)").expect("then the verdict");
         assert!(at < verdict, "the switch comes before the refusal");
         let between = &run[at..verdict];
         assert!(between.contains("preset = TrainPreset::LowVram"));
@@ -6169,9 +6502,9 @@ mod captions_and_low_vram_tests {
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         assert!(run.contains("TrainPreset::from_arg(preset.as_deref())"));
         assert!(run.contains("dataset_toml(&img_dir, &cache_dir, repeats, preset)"));
-        assert!(run.contains("vram_verdict(vram_mib, &precision, preset)"));
+        assert!(run.contains("vram_verdict_for(base, vram_mib, &precision, preset)"));
         assert!(run.contains("preset.text_encoder_batch()"));
-        assert!(run.contains("            preset,\n        });"), "the training step gets the preset");
+        assert!(run.contains("            preset,\n            base,\n        });"), "the training step gets the preset and the base");
     }
 
     #[test]
@@ -6181,8 +6514,8 @@ mod captions_and_low_vram_tests {
         assert_eq!(TrainKind::from_arg(Some("character")), TrainKind::Character);
         assert_eq!(TrainKind::from_arg(Some("pose")), TrainKind::Character);
         assert_eq!(TrainKind::from_arg(None), TrainKind::Character, "an older frontend sends nothing");
-        assert_eq!(TrainKind::Character.output_name("anna"), "char_anna_zimage");
-        assert_eq!(TrainKind::Style.output_name("inkwash"), "style_inkwash_zimage");
+        assert_eq!(TrainKind::Character.output_name("anna", TrainBase::ZImage), "char_anna_zimage");
+        assert_eq!(TrainKind::Style.output_name("inkwash", TrainBase::ZImage), "style_inkwash_zimage");
         // The Use shelf and the Edit references read `char_..._zimage`; a style
         // must not look like one (character_files.rs `trigger_of`).
         assert!(crate::commands::character_files::trigger_of("style_inkwash_zimage.safetensors").is_none());
@@ -6197,10 +6530,130 @@ mod captions_and_low_vram_tests {
         let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         assert!(run.contains("TrainKind::from_arg(kind.as_deref())"));
-        assert!(run.contains("let out_name = kind.output_name(&lora_name);"));
+        assert!(run.contains("let out_name = kind.output_name(&lora_name, base);"));
         assert!(!run.contains("format!(\"char_{lora_name}_zimage\")"));
         let marker = run.find("write_training_marker").expect("the marker call");
         assert!(run[..marker].ends_with("if kind == TrainKind::Character {\n            crate::commands::character_files::"), "only a character's photos become references");
+    }
+
+    // ── 3.1.4: the base models ──────────────────────────────────────────
+
+    #[test]
+    fn the_base_arrives_as_text_and_anything_unknown_is_z_image() {
+        assert_eq!(TrainBase::from_arg(Some("flux2klein")), TrainBase::Flux2Klein);
+        assert_eq!(TrainBase::from_arg(Some(" krea2 ")), TrainBase::Krea2);
+        assert_eq!(TrainBase::from_arg(Some("ideogram4")), TrainBase::Ideogram4);
+        assert_eq!(TrainBase::from_arg(Some("qwenimage21")), TrainBase::Qwen21);
+        assert_eq!(TrainBase::from_arg(Some("sdxl")), TrainBase::ZImage);
+        assert_eq!(TrainBase::from_arg(None), TrainBase::ZImage, "an older frontend sends nothing");
+        for b in [TrainBase::ZImage, TrainBase::Flux2Klein, TrainBase::Qwen21, TrainBase::Krea2, TrainBase::Ideogram4] {
+            assert_eq!(TrainBase::from_arg(Some(b.suffix())), b, "the suffix is the id the frontend sends");
+            assert!(super::TRAIN_BASE_SUFFIXES.contains(&b.suffix()));
+        }
+    }
+
+    #[test]
+    fn the_file_name_carries_the_base_and_z_image_keeps_its_name() {
+        assert_eq!(TrainKind::Character.output_name("anna", TrainBase::ZImage), "char_anna_zimage");
+        assert_eq!(TrainKind::Character.output_name("anna", TrainBase::Flux2Klein), "char_anna_flux2klein");
+        assert_eq!(TrainKind::Style.output_name("ink", TrainBase::Krea2), "style_ink_krea2");
+        assert_eq!(
+            crate::commands::character_files::trigger_of("char_anna_flux2klein.safetensors").as_deref(),
+            Some("anna"),
+        );
+    }
+
+    #[test]
+    fn z_image_keeps_its_exact_recipe() {
+        let args = args_for(TrainPreset::Standard);
+        assert_eq!(args.first().map(String::as_str), Some("src/musubi_tuner/zimage_train_network.py"));
+        assert_eq!(value_of(&args, "--network_module"), Some("networks.lora_zimage"));
+        assert_eq!(value_of(&args, "--discrete_flow_shift"), Some("2.0"));
+        assert_eq!(value_of(&args, "--timestep_sampling"), Some("shift"));
+        assert_eq!(value_of(&args, "--text_encoder"), Some("/m/qwen.safetensors"));
+        assert!(!args.iter().any(|a| a == "--model_version"));
+        assert_eq!(TrainBase::ZImage.downloads(), super::BASE_DOWNLOADS);
+        assert_eq!(TrainBase::ZImage.dit_candidates(), super::DIT_CANDIDATES);
+        assert!(TrainBase::ZImage.refusal().is_none());
+        assert!(TrainBase::ZImage.converts_for_comfy());
+        assert_eq!(TrainBase::ZImage.te_cache_args(), ["--fp8_llm"]);
+    }
+
+    #[test]
+    fn flux2_klein_trains_the_base_4b_with_its_own_script_and_module() {
+        let args = args_for_base(TrainPreset::Standard, TrainBase::Flux2Klein);
+        assert_eq!(args.first().map(String::as_str), Some("src/musubi_tuner/flux_2_train_network.py"));
+        assert_eq!(value_of(&args, "--model_version"), Some("klein-base-4b"));
+        assert_eq!(value_of(&args, "--network_module"), Some("networks.lora_flux_2"));
+        assert_eq!(value_of(&args, "--timestep_sampling"), Some("flux2_shift"));
+        assert_eq!(value_of(&args, "--text_encoder"), Some("/m/qwen.safetensors"), "the train step requires it (docs/flux_2.md)");
+        assert!(args.iter().any(|a| a == "--fp8_base") && args.iter().any(|a| a == "--fp8_scaled"));
+        // 13 is the Klein 4B maximum with fp8 (docs/flux_2.md table).
+        assert_eq!(value_of(&args_for_base(TrainPreset::LowVram, TrainBase::Flux2Klein), "--blocks_to_swap"), Some("13"));
+        // The real file name on the hub has a hyphen the doc leaves out.
+        assert_eq!(TrainBase::Flux2Klein.dit_candidates(), ["flux-2-klein-base-4b.safetensors"]);
+        assert_eq!(TrainBase::Flux2Klein.te_candidates(), super::TE_CANDIDATES, "the Qwen3 4B of Z-Image is shared");
+        assert!(!TrainBase::Flux2Klein.converts_for_comfy());
+        assert!(TrainBase::Flux2Klein.refusal().is_none());
+    }
+
+    #[test]
+    fn krea2_trains_raw_without_the_text_encoder_in_the_train_step() {
+        let args = args_for_base(TrainPreset::Standard, TrainBase::Krea2);
+        assert_eq!(args.first().map(String::as_str), Some("src/musubi_tuner/krea2_train_network.py"));
+        assert_eq!(value_of(&args, "--network_module"), Some("networks.lora_krea2"));
+        assert_eq!(value_of(&args, "--timestep_sampling"), Some("krea2_shift"));
+        assert!(!args.iter().any(|a| a == "--text_encoder"), "only needed for samples (docs/krea2.md)");
+        // Krea 2 refuses plain fp8: both flags or none.
+        assert!(args.iter().any(|a| a == "--fp8_base") && args.iter().any(|a| a == "--fp8_scaled"));
+        assert_eq!(value_of(&args_for_base(TrainPreset::LowVram, TrainBase::Krea2), "--blocks_to_swap"), Some("26"));
+        assert_eq!(TrainBase::Krea2.dit_candidates(), ["krea2_raw_bf16.safetensors"]);
+        assert!(TrainBase::Krea2.te_cache_args().is_empty(), "the cache script has no fp8 switch");
+        assert!(TrainBase::Krea2.refusal().is_none());
+    }
+
+    #[test]
+    fn ideogram4_and_qwen21_are_refused_with_their_reason_but_ideogram4_has_a_recipe() {
+        assert!(TrainBase::Qwen21.refusal().unwrap().contains("development branch"));
+        assert!(TrainBase::Ideogram4.refusal().unwrap().contains("no Ideogram 4 image model"));
+        let args = args_for_base(TrainPreset::LowVram, TrainBase::Ideogram4);
+        assert_eq!(args.first().map(String::as_str), Some("src/musubi_tuner/ideogram4_train_network.py"));
+        assert!(!args.iter().any(|a| a == "--fp8_base"), "the DiT is published in fp8 and loaded as such");
+        assert_eq!(value_of(&args, "--blocks_to_swap"), Some("33"));
+        assert_eq!(value_of(&args, "--timestep_sampling"), Some("ideogram4_shift"));
+    }
+
+    #[test]
+    fn each_base_has_its_own_floor_and_z_image_keeps_the_measured_one() {
+        let fp8 = train_precision_for_capability(Some((8, 6)));
+        let twelve = Some(12 * 1024);
+        assert!(super::vram_verdict_for(TrainBase::ZImage, twelve, &fp8, TrainPreset::Standard).is_none());
+        assert!(super::vram_verdict_for(TrainBase::Flux2Klein, twelve, &fp8, TrainPreset::Standard).is_none());
+        let krea = super::vram_verdict_for(TrainBase::Krea2, twelve, &fp8, TrainPreset::Standard).expect("Krea 2 Normal needs more than 12 GB");
+        assert!(krea.contains("estimate for Krea 2"), "{krea}");
+        assert!(super::vram_verdict_for(TrainBase::Krea2, twelve, &fp8, TrainPreset::LowVram).is_none());
+        assert!(super::low_vram_fallback_for(TrainBase::Krea2, twelve, &fp8, TrainPreset::Standard).is_some(), "a 12 GB card falls back to Low VRAM for Krea 2");
+        assert!(super::vram_verdict_for(TrainBase::Krea2, Some(8 * 1024), &fp8, TrainPreset::LowVram).is_some());
+        // Z-Image's sentences are unchanged.
+        assert_eq!(
+            super::vram_verdict_for(TrainBase::ZImage, Some(8 * 1024), &fp8, TrainPreset::Standard),
+            super::vram_verdict(Some(8 * 1024), &fp8, TrainPreset::Standard),
+        );
+    }
+
+    #[test]
+    fn the_run_resolves_and_reports_the_files_of_its_base() {
+        let src = include_str!("trainer.rs");
+        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
+        assert!(run.contains("let base = TrainBase::from_arg(base.as_deref());"));
+        assert!(run.contains("base.refusal()"));
+        for slot in ["base.dit_candidates()", "base.te_candidates()", "base.vae_candidates()"] {
+            assert!(run.contains(slot), "{slot}");
+        }
+        assert!(run.contains(".arg(base.script(\"cache_latents\"))"));
+        assert!(run.contains(".arg(base.script(\"cache_text_encoder_outputs\"))"));
+        assert!(!run.contains("DIT_CANDIDATES"), "the run must not fall back to the Z-Image files");
     }
 }
 

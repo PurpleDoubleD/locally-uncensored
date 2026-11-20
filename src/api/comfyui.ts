@@ -231,6 +231,10 @@ export interface ClassifiedModel {
    *  reach it (a pack of the Mac's second image engine that is tuned to one
    *  count, lib/image-engines). Absent everywhere else. */
   ownSampling?: boolean
+  /** The family a trained character LoRA of this model belongs to, where it
+   *  is not `type`: the Mac's FLUX.2 Klein pack opens on Create's 1024 px
+   *  value set ('sdxl') and runs a FLUX.2 Klein character (3.1.4). */
+  loraFamily?: ModelType
   /** A run with this model takes the LoRA stack from the Mac's LoRA folder
    *  (a pack of the Mac's second image engine, lib/image-engines). Absent
    *  everywhere else: on a ComfyUI host the stack is ComfyUI's. */
