@@ -854,7 +854,8 @@ pub(crate) fn with_probe_gap_hint(plan: WheelPlan, hint: Option<String>) -> Whee
 /// exactly like LU ignoring the card.
 pub(crate) fn post_install_gpu_line(index: Option<&str>, sees_gpu: Option<bool>, os: &str) -> Option<String> {
     let index = index?;
-    if sees_gpu != Some(false) {
+    // The processor build (GH #266, Linux): it was never meant to see a card.
+    if sees_gpu != Some(false) || index.contains("/whl/cpu") {
         return None;
     }
     let why = if index.contains("rocm") && os == "windows" {

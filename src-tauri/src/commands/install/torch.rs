@@ -13,6 +13,7 @@
 //! überhaupt eine eigene Funktion ist: die beiden dürfen nie
 //! auseinanderlaufen.
 
+use std::path::Path;
 use std::process::Stdio;
 
 #[cfg(target_os = "windows")]
@@ -124,6 +125,29 @@ pub(crate) fn pytorch_pip_args(index_url: Option<&str>, packages: &[&str]) -> Ve
 /// ([`torch_python_preflight`]) needs those two separately, and re-deriving
 /// them from the combined arg list would be a second copy of the exact
 /// assembly `pytorch_pip_args` already does.
+/// PyTorch's own index for the processor build.
+pub(crate) const LINUX_CPU_INDEX: &str = "https://download.pytorch.org/whl/cpu";
+
+/// The index for a plan that settled on the processor (`None` from
+/// `resolve_plan`, which means plain PyPI).
+///
+/// GH #266 (Kali Linux, no card LU could see): on Windows and macOS plain
+/// PyPI serves the processor build, so `None` meant what the panel says,
+/// "installing the processor build of PyTorch". On Linux x86_64 plain PyPI
+/// serves the CUDA build: 2.15.0+cu132 plus about 3 GB of nvidia-* wheels on
+/// a machine without an NVIDIA driver. That build asks the driver for a card
+/// whenever anything calls `torch.cuda.is_available()`, ComfyUI's own
+/// `comfy_kitchen` does so at import even under `--cpu`, and a driver stack
+/// that crashes on that question takes every start down with it. The
+/// processor build from PyTorch's own index never asks. Every other platform
+/// and every plan that named a card keeps exactly the index it had.
+pub(crate) fn processor_index_for(index: Option<&'static str>, os: &str, arch: &str) -> Option<&'static str> {
+    match (index, os, arch) {
+        (None, "linux", "x86_64") => Some(LINUX_CPU_INDEX),
+        (index, _, _) => index,
+    }
+}
+
 pub(crate) fn plan_pytorch_install() -> (Vec<String>, String, Option<String>, Vec<String>) {
     // 3.0.8: the plan knows Intel Arc too, and is the same plan the settings
     // show as "what LU installs here", so the line and the install agree.
@@ -133,6 +157,7 @@ pub(crate) fn plan_pytorch_install() -> (Vec<String>, String, Option<String>, Ve
     // and then the sentence in "Step 2/3" has to be the fallback's, not the
     // one the plan set out with.
     let (index, packages, note) = torch_wheels::resolve_plan(&plan);
+    let index = processor_index_for(index, std::env::consts::OS, std::env::consts::ARCH);
     let gpu_info = match index {
         Some(url) => format!("{note} ({url})"),
         None => note,
@@ -627,6 +652,7 @@ pub(crate) fn no_compatible_interpreter_message(
 
 /// What the caller should do about the venv it is about to build (or is
 /// already using) for the PyTorch install.
+#[derive(Debug)]
 pub(crate) enum TorchPythonDecision {
     /// This interpreter serves torch fine, or the check could not be made
     /// (offline, index unreachable, version probe failed) and therefore
@@ -972,10 +998,13 @@ pub(crate) fn base_for_new_venv(
                 .map(|p| p.unwrap_or_default())
         }
         TorchPythonDecision::UseOwn { current_version, own_version } => {
+            // Two callers reach this arm: PyTorch has no wheel for any Python
+            // here, or another package ComfyUI needs has none for this one
+            // (GH #266, `avoid_mismatched_python`). The sentence fits both.
             say(&format!(
-                "No Python on this machine has a PyTorch wheel for it yet (the default one is \
-                 {}.{}), so LU sets up its own Python {}.{} for ComfyUI. The Pythons already \
-                 installed stay as they are.",
+                "No Python on this machine fits ComfyUI's packages (the default one is {}.{}), so \
+                 LU sets up its own Python {}.{} for ComfyUI. The Pythons already installed stay \
+                 as they are.",
                 current_version.0, current_version.1, own_version.0, own_version.1
             ));
             match super::base_python::machine_or_own(None, |v| v == own_version, progress, super::base_python::FOR_PYTORCH)? {
@@ -987,9 +1016,164 @@ pub(crate) fn base_for_new_venv(
     }
 }
 
+/// GH #266: what Install and Repair build from, once a package of this
+/// ComfyUI has been found to have no build for a Python version.
+///
+/// `choose_torch_python` only asks whether PyTorch serves a Python. When
+/// another package ComfyUI needs has no build for it, the hint the user reads
+/// says "Press Repair environment: LU rebuilds with a Python that has the
+/// wheels", and Repair then asked PyTorch again, got the same Python, and
+/// built the same broken environment. `marker` is the version recorded next to
+/// requirements.txt (`env_check::read_python_mismatch`); a decision that would
+/// land on it again becomes LU's own Python, or a refusal that says why.
+///
+/// The note is the line for the panel, said before the build starts.
+pub(crate) fn avoid_mismatched_python(
+    marker: Option<(u32, u32)>,
+    decision: TorchPythonDecision,
+    default_version: Option<(u32, u32)>,
+    own_version: Option<(u32, u32)>,
+) -> (TorchPythonDecision, Option<String>) {
+    let Some(bad) = marker else {
+        return (decision, None);
+    };
+    let would_use = match &decision {
+        TorchPythonDecision::Proceed => default_version,
+        TorchPythonDecision::UseInstead { chosen_version, .. } => Some(*chosen_version),
+        TorchPythonDecision::UseOwn { .. } | TorchPythonDecision::Blocked(_) => return (decision, None),
+    };
+    if would_use != Some(bad) {
+        return (decision, None);
+    }
+    match own_version {
+        Some(own) if own != bad => (
+            TorchPythonDecision::UseOwn { current_version: bad, own_version: own },
+            Some(format!(
+                "An earlier run found that a package ComfyUI needs has no build for Python {}.{}, \
+                 so this environment is built from LU's own Python {}.{} instead.",
+                bad.0, bad.1, own.0, own.1
+            )),
+        ),
+        _ => (
+            TorchPythonDecision::Blocked(format!(
+                "A package ComfyUI needs has no build for Python {}.{}, the Python LU would use \
+                 here, and LU has no other Python to build ComfyUI's environment from on this \
+                 system. Send the log from this panel, so the next LU can bring one.",
+                bad.0, bad.1
+            )),
+            None,
+        ),
+    }
+}
+
+/// [`avoid_mismatched_python`] for a build about to start in `comfy_dir` from
+/// `default_python`. Reads the marker, and only when there is one asks the
+/// interpreter for its version, so a healthy folder pays nothing.
+pub(crate) fn decide_with_mismatch(
+    comfy_dir: &Path,
+    decision: TorchPythonDecision,
+    default_python: &str,
+    say: &dyn Fn(&str),
+) -> TorchPythonDecision {
+    let marker = super::env_check::read_python_mismatch(comfy_dir);
+    if marker.is_none() {
+        return decision;
+    }
+    let (decision, note) = avoid_mismatched_python(
+        marker,
+        decision,
+        python_version_tuple(default_python),
+        crate::private_python::version_here(),
+    );
+    if let Some(note) = note {
+        say(&note);
+    }
+    decision
+}
+
+/// The refusal for Install over an existing venv whose Python a package of
+/// this ComfyUI has no build for. Install never rebuilds that venv, Repair does.
+pub(crate) fn existing_venv_mismatch(comfy_dir: &Path, venv_py: &str) -> Option<String> {
+    let bad = super::env_check::read_python_mismatch(comfy_dir)?;
+    (python_version_tuple(venv_py) == Some(bad)).then(|| {
+        format!(
+            "This ComfyUI's environment runs on Python {}.{}, and a package ComfyUI needs has no \
+             build for that version. Press Repair environment in Settings: it rebuilds the \
+             environment from another Python and leaves models and custom nodes alone.",
+            bad.0, bad.1
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── GH #266: a package without a build for this Python ─────────────────
+
+    #[test]
+    fn a_python_without_builds_for_comfyuis_packages_is_not_chosen_again() {
+        let (d, note) = avoid_mismatched_python(Some((3, 14)), TorchPythonDecision::Proceed, Some((3, 14)), Some((3, 12)));
+        match d {
+            TorchPythonDecision::UseOwn { current_version, own_version } => {
+                assert_eq!(current_version, (3, 14));
+                assert_eq!(own_version, (3, 12));
+            }
+            other => panic!("expected LU's own Python, got {other:?}"),
+        }
+        let note = note.expect("the panel says why");
+        assert!(note.contains("3.14") && note.contains("3.12"), "{note}");
+
+        // A replacement the torch check found that is the same version.
+        let (d, _) = avoid_mismatched_python(
+            Some((3, 13)),
+            TorchPythonDecision::UseInstead { path: "/usr/bin/python3.13".into(), current_version: (3, 15), chosen_version: (3, 13) },
+            Some((3, 15)),
+            Some((3, 12)),
+        );
+        assert!(matches!(d, TorchPythonDecision::UseOwn { .. }), "{d:?}");
+    }
+
+    #[test]
+    fn linux_x86_64_without_a_card_gets_the_processor_build_and_nothing_else_changes() {
+        assert_eq!(processor_index_for(None, "linux", "x86_64"), Some(LINUX_CPU_INDEX));
+        // Windows and macOS: plain PyPI is the processor build there already.
+        assert_eq!(processor_index_for(None, "windows", "x86_64"), None);
+        assert_eq!(processor_index_for(None, "macos", "aarch64"), None);
+        // Linux ARM keeps what it had.
+        assert_eq!(processor_index_for(None, "linux", "aarch64"), None);
+        // A plan that named a card is never touched.
+        let rocm = Some("https://download.pytorch.org/whl/rocm7.2");
+        assert_eq!(processor_index_for(rocm, "linux", "x86_64"), rocm);
+        let cu = Some("https://download.pytorch.org/whl/cu130");
+        assert_eq!(processor_index_for(cu, "windows", "x86_64"), cu);
+
+        // The args pip gets for it, and the line after the install stays quiet.
+        let args = pytorch_pip_args(processor_index_for(None, "linux", "x86_64"), torch_wheels::TORCH_TRIO);
+        let at = args.iter().position(|a| a == "--index-url").expect("an index");
+        assert_eq!(args[at + 1], LINUX_CPU_INDEX);
+        assert_eq!(torch_wheels::post_install_gpu_line(Some(LINUX_CPU_INDEX), Some(false), "linux"), None);
+    }
+
+    #[test]
+    fn the_marker_changes_nothing_when_the_python_is_another_one() {
+        let (d, note) = avoid_mismatched_python(Some((3, 14)), TorchPythonDecision::Proceed, Some((3, 12)), Some((3, 12)));
+        assert!(matches!(d, TorchPythonDecision::Proceed));
+        assert!(note.is_none());
+        let (d, note) = avoid_mismatched_python(None, TorchPythonDecision::Proceed, Some((3, 14)), Some((3, 12)));
+        assert!(matches!(d, TorchPythonDecision::Proceed));
+        assert!(note.is_none());
+    }
+
+    #[test]
+    fn without_an_own_python_the_marker_refuses_instead_of_looping() {
+        let (d, _) = avoid_mismatched_python(Some((3, 14)), TorchPythonDecision::Proceed, Some((3, 14)), None);
+        let TorchPythonDecision::Blocked(msg) = d else { panic!("{d:?}") };
+        assert!(msg.contains("3.14"), "{msg}");
+        // LU's own Python is the broken version itself: same refusal.
+        let (d, _) = avoid_mismatched_python(Some((3, 12)), TorchPythonDecision::Proceed, Some((3, 12)), Some((3, 12)));
+        assert!(matches!(d, TorchPythonDecision::Blocked(_)), "{d:?}");
+    }
 
     // ── GH #211 ────────────────────────────────────────────────────────────
 

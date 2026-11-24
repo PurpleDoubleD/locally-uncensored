@@ -50,6 +50,24 @@ use super::git::{windows_git_install_hint, windows_git_probe, WindowsGitState};
 #[cfg(target_os = "windows")]
 use super::CREATE_NO_WINDOW;
 
+/// Whether a rebuild whose new environment failed its check should put the
+/// old one back.
+///
+/// GH #266: LU 3.1.2 died half way through the PyTorch download and left a
+/// venv holding nothing but pip. Its start dies on the first import
+/// (`No module named 'yaml'`), which is what sends the user to Repair. A
+/// repair whose new environment then fails its check put exactly that carcass
+/// back, so every further press of the button ended where it began. A retired
+/// venv without PyTorch is not an environment anyone can return to. `None`
+/// (there was no old venv) keeps the old behaviour: nothing to restore, the
+/// half built one is cleared.
+pub(crate) fn retired_is_worth_restoring(retired: Option<&Path>) -> bool {
+    match retired {
+        None => true,
+        Some(dir) => crate::commands::process::prefix_has_torch(dir),
+    }
+}
+
 /// GH #98 (2026-08-14): ComfyUI installed once, then died at
 /// import time on every start. His torch lived in the SHARED system Python's
 /// site-packages, where anything the user ever pip-installed can break us,
@@ -221,6 +239,9 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
         // dead end (Discord 14.10.2026, a machine with only 3.15). Fetched
         // here, before the old venv is touched, like everything above.
         let decision = super::torch::choose_torch_python(&python_bin, torch_index.as_deref(), &torch_package_refs, "press \"Repair environment\" again", true);
+        // GH #266: the hint that sent the user here promises another Python
+        // when a package has no build for this one. This keeps the promise.
+        let decision = super::torch::decide_with_mismatch(&comfy_dir, decision, &python_bin, &|line| update("installing", line));
         let progress = crate::private_python::StatusProgress { status: &install_status, cancel: &cancel_flag };
         let chosen_python = match super::torch::base_for_new_venv(decision, &python_bin, &progress, &|line| update("installing", line)) {
             Ok(path) => path,
@@ -498,6 +519,25 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
                     "Repair cancelled during the environment check. Your previous environment \
                      was restored.",
                     &install_status,
+                );
+                return;
+            }
+            Err(e) if !retired_is_worth_restoring(retired.as_deref()) => {
+                // GH #266: the environment set aside has no PyTorch at all, the
+                // carcass a download that died half way leaves behind. Putting
+                // it back would bring back the very start that sent the user
+                // here ("No module named 'yaml'"), so the new one, which got
+                // further, stays.
+                error!("comfyui env repair: new environment failed its check, old one had no torch");
+                finish_rebuild(&comfy_dir, retired.clone());
+                update(
+                    "error",
+                    &format!(
+                        "The new environment was built, but it does not start yet. The previous \
+                         environment had no PyTorch in it at all, so the new one stays in its \
+                         place.\n\n{}",
+                        e
+                    ),
                 );
                 return;
             }
@@ -2527,5 +2567,40 @@ mod git_preflight_call_site_guard {
             "git_download_preflight() (byte {at_preflight}) must run before \
              git pull --ff-only (byte {at_pull}), not after"
         );
+    }
+}
+
+/// GH #266: a repair whose new environment fails its check puts the old one
+/// back only when the old one was an environment at all.
+#[cfg(test)]
+mod carcass_restore_guard {
+    use super::retired_is_worth_restoring;
+
+    #[test]
+    fn a_venv_with_torch_is_restored_and_a_pip_only_carcass_is_not() {
+        let tmp = tempfile::tempdir().unwrap();
+        let carcass = tmp.path().join("venv.lu-old-1");
+        // What LU 3.1.2 left after the download died: pip and nothing else.
+        std::fs::create_dir_all(carcass.join("lib").join("python3.14").join("site-packages").join("pip")).unwrap();
+        assert!(!retired_is_worth_restoring(Some(&carcass)));
+
+        let real = tmp.path().join("venv.lu-old-2");
+        std::fs::create_dir_all(real.join("lib").join("site-packages").join("torch")).unwrap();
+        assert!(retired_is_worth_restoring(Some(&real)));
+
+        // No old venv at all keeps the old behaviour.
+        assert!(retired_is_worth_restoring(None));
+    }
+
+    #[test]
+    fn the_carcass_arm_sits_before_the_restoring_arm() {
+        let src = include_str!("comfy_repair.rs");
+        let needle = |head: &str, tail: &str| format!("{head}{tail}");
+        let carcass = needle("Err(e) if !retired_is_worth_restoring(", "retired.as_deref()) => {");
+        let restore = needle("error!(\"comfyui env repair built an environment", " that does not import\");");
+        let at_carcass = src.find(&carcass).expect("the carcass arm is gone");
+        let at_restore = src.find(&restore).expect("the restoring arm is gone");
+        assert!(at_carcass < at_restore, "the restoring arm comes first and swallows the carcass case");
+        assert_eq!(src.matches(&carcass).count(), 1);
     }
 }
