@@ -203,6 +203,32 @@ describe('the composer while dictating', () => {
     expect(take.finish + take.cancel).toBe(0)
   })
 
+  it('the Send button while dictating ends the take, waits for the words and sends all of it', async () => {
+    const onSend = vi.fn()
+    composer(onSend, 'Note:')
+    const send = screen.getByRole('button', { name: 'Send message' }) as HTMLButtonElement
+    expect(send.disabled).toBe(false)
+    fireEvent.click(send)
+    expect(take.finish).toBe(1)
+    expect(take.endOnSend).toBe(0)
+    expect(onSend).not.toHaveBeenCalled()
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('Note: hello from the mic'))
+    expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('the Send button is live while dictating into an empty field, and a double click sends once', async () => {
+    const onSend = vi.fn()
+    composer(onSend)
+    const send = screen.getByRole('button', { name: 'Send message' }) as HTMLButtonElement
+    expect(send.disabled).toBe(false)
+    fireEvent.click(send)
+    fireEvent.click(send)
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('hello from the mic'))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(take.finish).toBe(1)
+  })
+
   it('the Send button still works and gets no click event as its text', () => {
     const onSend = vi.fn()
     const view = render(<ChatInput onSend={(text) => onSend(text)} onStop={() => {}} isGenerating={false} modelReady={() => true} />)

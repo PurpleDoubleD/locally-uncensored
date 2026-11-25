@@ -807,18 +807,26 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
       setInput(dictationBaseRef.current)
       return true
     }
-    if (dictationKeyBusyRef.current) return true
+    finishDictation(action === 'finish-send')
+    return true
+  }
+
+  // End the running take as a click on the microphone does, wait for its
+  // words, and with `send` send the field with them. Enter and the Send
+  // button both come here while recording (3.1.4: the Send button used to
+  // send what the field showed and drop the rest of the take).
+  const finishDictation = (send: boolean) => {
+    if (dictationKeyBusyRef.current) return
     dictationKeyBusyRef.current = true
     void (async () => {
       try {
         const words = await voiceRef.current?.finish()
-        if (action !== 'finish-send' || words == null) return
+        if (!send || words == null) return
         handleSendRef.current(words ? withDictation(words) : inputRef.current)
       } finally {
         dictationKeyBusyRef.current = false
       }
     })()
-    return true
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1403,8 +1411,10 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
               </button>
             ) : (
               <button
-                onClick={() => handleSend()}
-                disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0) || isTranscribing || !!waitingForLocalLane}
+                onClick={() => (isVoiceRecording ? finishDictation(true) : handleSend())}
+                // While a take records the field may still be empty: its words
+                // come when the take ends, so Send is live then too.
+                disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0 && !isVoiceRecording) || isTranscribing || !!waitingForLocalLane}
                 className="lu-control lu-control--icon lu-primary w-full h-full"
                 aria-label="Send message"
                 title={composerHint(enterMode, isMacOS())}
