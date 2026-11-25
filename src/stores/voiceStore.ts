@@ -9,6 +9,10 @@ import type { AgentWorkspace } from "../types/agent-workspace"
 interface VoiceState {
   // Transient state (not persisted)
   isRecording: boolean;
+  /** When the running take delivered its first real sound (ms epoch), null
+   *  before that and between takes. Until then the microphone button shows
+   *  that it is starting and no trace is drawn (3.1.4). */
+  micLiveAt: number | null;
   isTranscribing: boolean;
   isSpeaking: boolean;
   transcript: string;
@@ -101,6 +105,7 @@ interface VoiceState {
 
   // Actions
   setRecording: (recording: boolean) => void;
+  setMicLive: (at: number | null) => void;
   setTranscribing: (transcribing: boolean) => void;
   setSpeaking: (speaking: boolean) => void;
   setTranscript: (transcript: string) => void;
@@ -151,6 +156,7 @@ export const useVoiceStore = create<VoiceState>()(
     (set) => ({
       // Transient state
       isRecording: false,
+      micLiveAt: null,
       isTranscribing: false,
       isSpeaking: false,
       transcript: "",
@@ -188,7 +194,9 @@ export const useVoiceStore = create<VoiceState>()(
       ...VOICE_WORK_DEFAULTS,
 
       // Actions
-      setRecording: (recording) => set({ isRecording: recording }),
+      // A take that ends takes its "live" mark with it.
+      setRecording: (recording) => set(recording ? { isRecording: true } : { isRecording: false, micLiveAt: null }),
+      setMicLive: (at) => set({ micLiveAt: at }),
       setTranscribing: (transcribing) => set({ isTranscribing: transcribing }),
       setSpeaking: (speaking) => set({ isSpeaking: speaking }),
       setTranscript: (transcript) => set({ transcript }),
@@ -211,6 +219,7 @@ export const useVoiceStore = create<VoiceState>()(
       resetTransient: () =>
         set({
           isRecording: false,
+          micLiveAt: null,
           isTranscribing: false,
           isSpeaking: false,
           transcript: "",

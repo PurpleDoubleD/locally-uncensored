@@ -80,21 +80,20 @@ for (const theme of ['dark', 'light'] as const) {
     // A waveform, not one block: the bars stand at different heights.
     await expect.poll(async () => new Set((await bars(page)).map((h) => h.toFixed(2))).size).toBeGreaterThan(3)
     await expect(page.getByTestId('mic-level-clock')).toHaveText('0:02', { timeout: 5_000 })
-    await page.waitForTimeout(1_500)
-    await expect(page.getByTestId('mic-level-quiet')).toHaveCount(0)
     await shot(page, `mic-sprache-${theme}`)
 
     await page.getByRole('button', { name: 'Stop recording' }).click()
     await expect(trace).toHaveCount(0)
   })
 
-  test(`a silent microphone stays flat and says so after a few seconds (${theme})`, async ({ page }) => {
+  test(`a silent microphone stays flat and says nothing about it (${theme})`, async ({ page }) => {
     await boot(page, 'silent')
     if (theme === 'light') await page.getByRole('button', { name: 'Light Mode' }).click()
     await page.getByRole('button', { name: 'Start voice input' }).click()
-    await expect(page.getByTestId('mic-level-trace')).toBeVisible()
-    await expect(page.getByTestId('mic-level-quiet')).toHaveCount(0)
-    await expect(page.getByTestId('mic-level-quiet')).toHaveText('No sound from mic', { timeout: 6_000 })
+    // Exact zeros: the button spins for the grace time, then the flat trace shows.
+    await expect(page.getByTestId('mic-level-trace')).toBeVisible({ timeout: 5_000 })
+    await page.waitForTimeout(3_500)
+    await expect(page.getByTestId('mic-level-trace')).not.toContainText(/sound|heard/i)
     expect(Math.max(...(await bars(page)))).toBeLessThan(0.1)
     await shot(page, `mic-stille-${theme}`)
   })

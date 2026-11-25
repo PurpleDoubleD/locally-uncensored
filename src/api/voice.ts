@@ -840,7 +840,65 @@ function encodeWav(samples: Int16Array, sampleRate: number): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
-export function createAudioRecorder(): AudioRecorder {
+/**
+ * The AudioContext of the next take, built the moment the pointer goes down
+ * on the microphone, before getUserMedia is even asked (3.1.4, "the
+ * microphone needs 2 to 3 seconds"). No microphone is opened here: warming
+ * shows no recording indicator and switches no headset.
+ *
+ * Measured in Chrome on a MacBook (25.11.2026, six runs each, press to the
+ * first block with sound): a context kept between takes and suspended in
+ * between took about 120 ms LONGER to wake than a fresh one takes to build,
+ * so every take still gets its own context and closes it at the end, which
+ * also lets the audio device go.
+ */
+let sharedAudioCtx: AudioContext | null = null;
+
+function audioContextClass(): typeof AudioContext | undefined {
+  if (typeof window === "undefined") return undefined;
+  return window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+}
+
+export function warmAudio(): AudioContext | null {
+  try {
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      const Ctx = audioContextClass();
+      if (!Ctx) return null;
+      sharedAudioCtx = new Ctx();
+    }
+    if (sharedAudioCtx.state === "suspended") void sharedAudioCtx.resume?.().catch(() => {});
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** For tests: forget the shared context. */
+export function resetSharedAudio(): void {
+  sharedAudioCtx = null;
+}
+
+/** True when a block of samples holds anything but digital silence: a
+ *  microphone that is really delivering has at least its noise floor, one
+ *  that is still switching on hands out exact zeros. */
+function holdsSound(samples: Float32Array): boolean {
+  for (let i = 0; i < samples.length; i++) if (samples[i] !== 0) return true;
+  return false;
+}
+
+/** A device that hands out only exact zeros this long is taken as running
+ *  anyway: a microphone muted in hardware or behind a noise gate stays at
+ *  zero, and the user then sees the flat trace instead of a spinner that
+ *  never ends. A headset switching on stays within it. */
+export const SILENT_START_GRACE_MS = 1500;
+
+export interface AudioRecorderOptions {
+  /** Called once per take: with the first block that holds real sound, or
+   *  after SILENT_START_GRACE_MS of blocks of exact zeros. */
+  onFirstAudio?: () => void;
+}
+
+export function createAudioRecorder(options: AudioRecorderOptions = {}): AudioRecorder {
   let audioCtx: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let processor: ScriptProcessorNode | null = null;
@@ -850,6 +908,8 @@ export function createAudioRecorder(): AudioRecorder {
   let inputRate = 48000;
   let recording = false;
   let lastLevel = 0;
+  let heard = false;
+  let firstBlockAt = 0;
 
   const buildWav = (): Blob | null => {
     if (!pcmChunks.length) return null;
@@ -866,20 +926,37 @@ export function createAudioRecorder(): AudioRecorder {
     start: async () => {
       pcmChunks = [];
       lastLevel = 0;
-      stream = await openMicrophone();
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioCtx = new Ctx();
+      heard = false;
+      firstBlockAt = 0;
+      // The context first (it may be warm already), then the microphone.
+      audioCtx = warmAudio();
+      if (!audioCtx) throw new DOMException("This window cannot record audio.", "NotSupportedError");
+      try {
+        stream = await openMicrophone();
+      } catch (err) {
+        // No take: the context does not keep the audio device awake.
+        try { void audioCtx.close(); } catch { /* noop */ }
+        if (sharedAudioCtx === audioCtx) sharedAudioCtx = null;
+        audioCtx = null;
+        throw err;
+      }
       inputRate = audioCtx.sampleRate;
       source = audioCtx.createMediaStreamSource(stream);
       // ScriptProcessor is deprecated but works reliably in WebView2 without the
-      // AudioWorklet module-loading dance. 4096-frame buffer ≈ 85 ms at 48 kHz.
-      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      // AudioWorklet module-loading dance. 2048-frame buffer ≈ 43 ms at 48 kHz,
+      // so the first block, and with it the trace, arrives that much sooner.
+      processor = audioCtx.createScriptProcessor(2048, 1, 1);
       processor.onaudioprocess = (e) => {
         if (!recording) return;
         // Copy — the underlying buffer is reused by the audio thread.
         const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
         pcmChunks.push(chunk);
         lastLevel = pcmLevel(chunk);
+        if (!firstBlockAt) firstBlockAt = Date.now();
+        if (!heard && (holdsSound(chunk) || Date.now() - firstBlockAt >= SILENT_START_GRACE_MS)) {
+          heard = true;
+          try { options.onFirstAudio?.(); } catch { /* the take goes on */ }
+        }
       };
       // Route through a zero-gain node so onaudioprocess fires WITHOUT echoing
       // the mic to the speakers.
@@ -907,6 +984,7 @@ export function createAudioRecorder(): AudioRecorder {
         try { mute?.disconnect(); } catch { /* noop */ }
         try { stream?.getTracks().forEach((t) => t.stop()); } catch { /* noop */ }
         try { void audioCtx?.close(); } catch { /* noop */ }
+        if (sharedAudioCtx === audioCtx) sharedAudioCtx = null;
         processor = null; source = null; mute = null; audioCtx = null; stream = null;
         resolve(wav);
       });

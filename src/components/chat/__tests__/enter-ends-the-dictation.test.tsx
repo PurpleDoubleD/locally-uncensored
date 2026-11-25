@@ -18,6 +18,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useImperativeHandle, type Ref } from 'react'
 import { dictationKeyAction } from '../../../lib/enter-key'
 import { useSettingsStore } from '../../../stores/settingsStore'
+import { useVoiceStore } from '../../../stores/voiceStore'
 
 /** What the fake microphone will hand back when the take ends. */
 const take = vi.hoisted(() => ({ words: 'hello from the mic', finish: 0, cancel: 0, endOnSend: 0, delayMs: 30 }))
@@ -40,7 +41,8 @@ vi.mock('../VoiceButton', () => ({
         return take.words
       },
     }))
-    return <button type="button" onClick={() => onRecordingChange?.(true)}>fake start</button>
+    // A take that starts and hears its first sound at once.
+    return <button type="button" onClick={() => { onRecordingChange?.(true); useVoiceStore.getState().setMicLive(Date.now()) }}>fake start</button>
   },
 }))
 
@@ -56,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useSettingsStore.getState().updateSettings({ enterKey: 'send' })
+  useVoiceStore.getState().setMicLive(null)
 })
 
 function composer(onSend: (text: string) => void, typed = '') {
@@ -177,6 +180,16 @@ describe('the composer while dictating', () => {
     expect(screen.queryByTestId('mic-level-trace')).toBeNull()
     await new Promise((r) => setTimeout(r, 60))
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('a started take puts the focus into the field, so Enter and Escape reach it', () => {
+    const view = render(<ChatInput onSend={() => {}} onStop={() => {}} isGenerating={false} modelReady={() => true} />)
+    const field = view.container.querySelector('textarea[data-lu-composer]') as HTMLTextAreaElement
+    const mic = screen.getByText('fake start')
+    mic.focus()
+    expect(document.activeElement).toBe(mic)
+    act(() => { fireEvent.click(mic) })
+    expect(document.activeElement).toBe(field)
   })
 
   it('without a take Enter and Escape do what they always did', () => {

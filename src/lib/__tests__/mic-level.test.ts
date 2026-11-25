@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BAR_FLOOR, HEARD_LEVEL, LEVEL_HISTORY, QUIET_AFTER_MS,
-  barHeight, emptyHistory, formatClock, isQuiet, pushLevel,
+  BAR_FLOOR, HEARD_LEVEL, LEVEL_HISTORY,
+  barHeight, emptyHistory, formatClock, pushLevel,
 } from '../mic-level'
 
 /** The live trace of the microphone (David, 14.11.2026): the pure numbers. */
@@ -29,11 +29,6 @@ describe('mic level trace', () => {
     expect(barHeight(0.1)).toBeGreaterThan(0.35)
     expect(barHeight(0.5)).toBeGreaterThan(0.8)
     expect(barHeight(1)).toBe(1)
-  })
-
-  it('says quiet only after a few seconds without sound', () => {
-    expect(isQuiet(1000, 1000 + QUIET_AFTER_MS - 1)).toBe(false)
-    expect(isQuiet(1000, 1000 + QUIET_AFTER_MS)).toBe(true)
   })
 
   it('shows the running time like a clock', () => {

@@ -191,8 +191,10 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   const imageJob = useRef({ busy: false, epoch: 0 })
   const fileJob = useRef({ busy: false })
   const [isVoiceRecording, setIsVoiceRecording] = useState(false)
-  // When the take started, for the running time of the live trace.
-  const [recordingSince, setRecordingSince] = useState(0)
+  // When the take delivered its first real sound: the trace and its running
+  // time start there, never before (3.1.4, nobody talks into a microphone
+  // that is not recording yet; until then the button spins).
+  const micLiveAt = useVoiceStore((s) => s.micLiveAt)
   const voiceRef = useRef<VoiceButtonHandle>(null)
   // Slash-command autocomplete (v2.5.3). When the input is a lone "/token", show
   // the matching agent commands; ↑/↓ to move, Enter/Tab to pick, Esc to dismiss.
@@ -1188,7 +1190,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             onKeyDown={handleKeyDown}
             onBlur={() => setTimeout(() => { setCmdMenu([]); setMention(null) }, 120)}
             onPaste={handlePaste}
-            placeholder={disabled ? "Unavailable" : isGenerating && onSteer ? "Add to the task, the agent reads it after this step…" : isDragOver ? "Drop files here..." : isTranscribing ? "Transcribing..." : isVoiceRecording ? "Recording..." : composerPlaceholder(enterMode, isMacOS())}
+            placeholder={disabled ? "Unavailable" : isGenerating && onSteer ? "Add to the task, the agent reads it after this step…" : isDragOver ? "Drop files here..." : isTranscribing ? "Transcribing..." : isVoiceRecording ? (micLiveAt === null ? "Starting microphone..." : "Recording...") : composerPlaceholder(enterMode, isMacOS())}
             disabled={disabled}
             rows={1}
             className="lu-fokus-am-kasten w-full bg-transparent resize-none text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-none text-[12px] leading-relaxed max-h-[200px] disabled:opacity-50 scrollbar-thin"
@@ -1222,7 +1224,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
         {/* The live trace of the microphone while a take runs (14.11.2026):
             a line of its own under the text, so the action row keeps its
             room; moves with the voice, says so when nothing arrives. */}
-        {isVoiceRecording && <MicLevelTrace since={recordingSince} className="px-3 pb-1.5" />}
+        {isVoiceRecording && micLiveAt !== null && <MicLevelTrace since={micLiveAt} className="px-3 pb-1.5" />}
         <div className="@container">
         <div className="flex flex-nowrap items-center gap-1 px-2 py-1.5 min-h-[38px] border-t border-gray-200 dark:border-white/[0.05] @max-[26rem]:flex-wrap">
           {/* Clip button */}
@@ -1253,7 +1255,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             onRecordingChange={(r) => {
               if (r) {
                 dictationBaseRef.current = input
-                setRecordingSince(Date.now())
+                // The keys that end a take (Enter, Escape) belong to the field.
+                // After a click on the microphone the focus sat on the button
+                // (Chromium, WebView2) or nowhere (WebKit), so Enter never
+                // reached the composer (3.1.4). Not on a touch screen, where
+                // the focus would open the keyboard over the dictation.
+                const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+                if (!coarse) textareaRef.current?.focus({ preventScroll: true })
               }
               setIsVoiceRecording(r)
             }}

@@ -492,6 +492,7 @@ export const CHAT_STRINGS = {
   voice: {
     dictate: 'Dictate',
     tapToStop: 'Tap to stop',
+    starting: 'Starting microphone',
     level: 'Microphone level',
     hearing: 'LU hears you',
     quiet: 'Nothing heard yet',

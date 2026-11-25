@@ -1,6 +1,7 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react"
 import { Mic, MicOff, Loader2 } from "lucide-react"
 import { useVoice } from "../../hooks/useVoice"
+import { warmAudio } from "../../api/voice"
 import { platformText } from "../../lib/platform-text"
 import { useVoiceStore } from "../../stores/voiceStore"
 import { useSettingsStore } from "../../stores/settingsStore"
@@ -61,6 +62,16 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
   // take is stopped and transcribed just under the cap instead.
   const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wasRecordingRef = useRef(false)
+  // From the press until the first real sound the button spins: nobody talks
+  // into a microphone that is not recording yet (3.1.4). The trace in the
+  // composer appears only with that sound.
+  const micLiveAt = useVoiceStore((s) => s.micLiveAt)
+  const [startingAt, setStartingAt] = useState<number | null>(null)
+  // How long the last start took, press to first sound, for checks.
+  const [startMs, setStartMs] = useState<number | null>(null)
+  // A take started on pointer down: the click that follows the same press is
+  // not a second press.
+  const pressedAtRef = useRef(0)
 
   useEffect(() => {
     // The startup probe (App.tsx) can run before the persistent Whisper server
@@ -84,6 +95,7 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
   useEffect(() => {
     if (wasRecordingRef.current && !isRecording) {
       if (autoStopRef.current) { clearTimeout(autoStopRef.current); autoStopRef.current = null }
+      setStartingAt(null)
       onRecordingChange?.(false)
     }
     wasRecordingRef.current = isRecording
@@ -92,8 +104,16 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
 
   useEffect(() => () => { if (autoStopRef.current) clearTimeout(autoStopRef.current) }, [])
 
+  // The first real sound ends the start.
+  useEffect(() => {
+    if (micLiveAt === null || startingAt === null) return
+    setStartMs(Math.max(0, micLiveAt - startingAt))
+    setStartingAt(null)
+  }, [micLiveAt, startingAt])
+
   const finishRecording = async (): Promise<string> => {
     if (autoStopRef.current) { clearTimeout(autoStopRef.current); autoStopRef.current = null }
+    setStartingAt(null)
     onRecordingChange?.(false)
     const transcript = (await stopRecording()).trim()
     if (transcript) {
@@ -104,6 +124,7 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
 
   const dropTake = () => {
     if (autoStopRef.current) { clearTimeout(autoStopRef.current); autoStopRef.current = null }
+    setStartingAt(null)
     if (!useVoiceStore.getState().isRecording) return
     onRecordingChange?.(false)
     void cancelRecording()
@@ -128,12 +149,16 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
     if (isRecording) {
       await finishRecording()
     } else {
+      // A press while the microphone is still being asked for: one take.
+      if (startingAt !== null) return
+      setStartingAt(Date.now())
       onRecordingChange?.(true)
       const ok = await startRecording((interim) => onInterim?.(interim))
       // Roll back the composer's "Recording…" state when the mic never
       // started (permission denied / no input device) — otherwise Enter-to-
       // send stays blocked with no recovery path.
       if (!ok) {
+        setStartingAt(null)
         onRecordingChange?.(false)
         return
       }
@@ -185,10 +210,31 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
     )
   }
 
+  // The take starts when the pointer goes down, not when it comes up: the
+  // press itself is a tenth of a second the microphone can already use. The
+  // shared AudioContext wakes in the same moment (api/voice.ts, warmAudio).
+  // A keyboard press still comes as a click.
+  const onPointerDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0 || disabled || isTranscribing || isRecording) return
+    warmAudio()
+    pressedAtRef.current = Date.now()
+    void handleClick()
+  }
+  const onClick = () => {
+    if (Date.now() - pressedAtRef.current < 1500) { pressedAtRef.current = 0; return }
+    void handleClick()
+  }
+  const starting = startingAt !== null && micLiveAt === null
+
   return (
     <div className="relative shrink-0">
       <button
-        onClick={handleClick}
+        onPointerDown={onPointerDown}
+        // A press does not pull the focus onto the button: the composer puts
+        // it into the field when the take starts, so Enter and Escape land
+        // there (3.1.4). A keyboard press keeps working as before.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
         disabled={disabled}
         // Das Mikrofon war bis hierher die einzige eigene Formsprache der
         // Composer-Leiste (Audit Welle 3): `p-1.5 rounded-lg` ergab Radius
@@ -198,11 +244,13 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
         // Klassenkette. composer-grammar.test.ts zaehlt diese Datei mit.
         className="lu-control lu-control--icon"
         aria-pressed={isRecording}
+        aria-busy={starting || undefined}
         data-voice-button
-        aria-label={isRecording ? "Stop recording" : "Start voice input"}
+        data-start-ms={startMs ?? undefined}
+        aria-label={starting ? "Starting microphone" : isRecording ? "Stop recording" : "Start voice input"}
       >
-        {isRecording && <span className="lu-control__pulse" aria-hidden="true" />}
-        <Mic size={14} />
+        {isRecording && !starting && <span className="lu-control__pulse" aria-hidden="true" />}
+        {starting ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}
       </button>
       {sttError && (
         <div
