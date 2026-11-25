@@ -1223,6 +1223,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::voice_loop::voice_loop_set_voice,
             #[cfg(desktop)]
+            commands::voice_loop::voice_loop_install_language,
+            #[cfg(desktop)]
             commands::voice_loop::voice_loop_stop,
             #[cfg(desktop)]
             commands::voice_loop::voice_loop_uninstall,

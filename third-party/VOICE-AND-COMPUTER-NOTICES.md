@@ -53,6 +53,70 @@ Pocket TTS ships more voices than LU offers. Left out on purpose: "cosette" (Exp
 | michael | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav | when the user picks this voice, revision e041936c7547 |
 | paul | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav | when the user picks this voice, revision e041936c7547 |
 | vera | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav | when the user picks this voice, revision e041936c7547 |
+| Kyutai Pocket TTS, German | CC-BY-4.0 | https://huggingface.co/kyutai/pocket-tts-without-voice-cloning | when read-aloud installs German, revision e041936c7547 |
+| alba, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| anna, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| azelma, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| charles, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| eponine, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| eve, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| fantine, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| george, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| jane, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| javert, German | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| marius, German | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| mary, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| michael, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| paul, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| vera, German | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav | when read-aloud installs German, for the chosen voice, revision e041936c7547 |
+| Kyutai Pocket TTS, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/pocket-tts-without-voice-cloning | when read-aloud installs Spanish, revision e041936c7547 |
+| alba, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| anna, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| azelma, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| charles, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| eponine, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| eve, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| fantine, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| george, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| jane, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| javert, Spanish | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| marius, Spanish | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| mary, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| michael, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| paul, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| vera, Spanish | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav | when read-aloud installs Spanish, for the chosen voice, revision e041936c7547 |
+| Kyutai Pocket TTS, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/pocket-tts-without-voice-cloning | when read-aloud installs Portuguese, revision e041936c7547 |
+| alba, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| anna, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| azelma, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| charles, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| eponine, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| eve, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| fantine, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| george, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| jane, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| javert, Portuguese | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| marius, Portuguese | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| mary, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| michael, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| paul, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| vera, Portuguese | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav | when read-aloud installs Portuguese, for the chosen voice, revision e041936c7547 |
+| Kyutai Pocket TTS, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/pocket-tts-without-voice-cloning | when read-aloud installs Italian, revision e041936c7547 |
+| alba, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| anna, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| azelma, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| charles, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| eponine, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| eve, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| fantine, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| george, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| jane, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| javert, Italian | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| marius, Italian | CC0-1.0 | https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| mary, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| michael, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| paul, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
+| vera, Italian | CC-BY-4.0 | https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav | when read-aloud installs Italian, for the chosen voice, revision e041936c7547 |
 | Silero VAD (ONNX) | MIT | https://github.com/snakers4/silero-vad | inside the pipecat-ai package |
 | Smart Turn v3.2 (CPU, ONNX) | BSD-2-Clause | https://huggingface.co/pipecat-ai/smart-turn-v3 | inside the pipecat-ai package |
 | Holo 3.1 9B (GGUF, Q4_K_M, with projector) | Apache-2.0 | https://huggingface.co/Hcompany/Holo-3.1-9B, conversion from https://huggingface.co/mradermacher/Holo-3.1-9B-GGUF | only when the user downloads it from the model catalog |

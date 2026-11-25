@@ -623,6 +623,7 @@ export async function backendCall<T = unknown>(
     engine_key_for: { path: "/local-api/engine-key-for", method: "POST" },
     voice_loop_start: { path: "/local-api/voice-loop-start", method: "POST" },
     voice_loop_set_voice: { path: "/local-api/voice-loop-set-voice", method: "POST" },
+    voice_loop_install_language: { path: "/local-api/voice-loop-install-language", method: "POST" },
     voice_loop_stop: { path: "/local-api/voice-loop-stop", method: "POST" },
     // The "Whole computer" grant of a voice session lives in the Rust file
     // jail. The dev server has none to give and answers 501.

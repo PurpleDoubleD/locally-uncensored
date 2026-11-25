@@ -412,6 +412,24 @@ pub struct VoiceChoice {
     pub installed: bool,
 }
 
+/// Another language read-aloud can speak (3.1.4).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageChoice {
+    /// The name the sidecar knows the language by: german, spanish, ...
+    pub name: String,
+    /// ISO 639-1 code, as the interface tells the language of a text.
+    pub code: String,
+    pub license: String,
+    pub attribution: Option<String>,
+    /// The speech model and the file of the chosen voice.
+    pub bytes: u64,
+    /// What installing it would still download.
+    pub download_bytes: u64,
+    /// Both are on disk and verified, so reading in it downloads nothing.
+    pub installed: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PythonNeed {
@@ -459,6 +477,8 @@ pub struct Requirements {
     pub voice: String,
     /// Every voice LU offers.
     pub voices: Vec<VoiceChoice>,
+    /// The other languages read-aloud can speak, with the chosen voice.
+    pub languages: Vec<LanguageChoice>,
     /// Everything that is still to be downloaded. Contains the estimate for
     /// the packages when they are not installed yet.
     pub download_bytes: u64,
@@ -496,6 +516,7 @@ pub fn requirements(
             installed: entry.files.iter().all(|f| is_verified(dirs, &marker, f)),
         })
         .collect();
+    let languages = language_choices(dirs, &all_models, &marker, &voice);
 
     let mut download = 0u64;
     let mut disk = 0u64;
@@ -572,11 +593,47 @@ pub fn requirements(
         models: model_needs,
         voice,
         voices,
+        languages,
         download_bytes: download,
         disk_bytes_needed,
         disk_bytes_free: free,
         enough_space: free.is_none_or(|f| f >= disk_bytes_needed),
     })
+}
+
+/// What a file of the list still costs: nothing when it is verified, the rest
+/// when part of it is on disk.
+fn missing_bytes(dirs: &VoiceDirs, marker: &Marker, file: &manifest::ModelFile) -> u64 {
+    if is_verified(dirs, marker, file) {
+        return 0;
+    }
+    let dest = model_path(dirs, &file.path);
+    let on_disk = if has_size(&dest, file.remote.size) {
+        file.remote.size
+    } else {
+        std::fs::metadata(layout::twin(&dest)).map(|m| m.len().min(file.remote.size)).unwrap_or(0)
+    };
+    file.remote.size - on_disk
+}
+
+fn language_choices(dirs: &VoiceDirs, all: &ModelManifest, marker: &Marker, voice: &str) -> Vec<LanguageChoice> {
+    all.languages()
+        .filter_map(|entry| {
+            let name = entry.language_name()?;
+            let parts = all.language_parts(name, voice)?;
+            let installed = parts.files().all(|f| is_verified(dirs, marker, f));
+            let download_bytes = parts.files().map(|f| missing_bytes(dirs, marker, f)).sum();
+            Some(LanguageChoice {
+                name: name.to_string(),
+                code: entry.language.clone().unwrap_or_default(),
+                license: entry.license.clone(),
+                attribution: entry.attribution.clone(),
+                bytes: parts.total_bytes(),
+                download_bytes,
+                installed,
+            })
+        })
+        .collect()
 }
 
 /// Megabytes the way the setup panel counts them (formatBytes in the
@@ -1023,9 +1080,89 @@ fn select_voice_from(
             marker.verified_models.insert(file.path.clone(), file.remote.sha256.clone());
             marker.save(dirs)?;
         }
+        // An installed language reads in the chosen voice too: its file for
+        // that language comes along, a few megabytes each.
+        for language in all_models.languages() {
+            let Some(name) = language.language_name() else { continue };
+            if !language.files.iter().all(|f| is_verified(dirs, &marker, f)) {
+                continue;
+            }
+            let Some(entry) = all_models.language_voice(name, voice) else { continue };
+            for file in &entry.files {
+                if is_verified(dirs, &marker, file) {
+                    continue;
+                }
+                marker.verified_models.remove(&file.path);
+                let what = format!("the voice {voice} for {name} ({})", file.path);
+                fetch_blocking(&runtime, job, &file.remote, &model_path(dirs, &file.path), &what, &mut |_| {})
+                    .map_err(voice_wording)?;
+                marker.verified_models.insert(file.path.clone(), file.remote.sha256.clone());
+                marker.save(dirs)?;
+            }
+        }
     }
     marker.voice = voice.to_string();
     marker.save(dirs)
+}
+
+/// Install `language` for read-aloud: its speech model and the file of the
+/// chosen voice, under the same rules as every model of the setup (resumable,
+/// verified against the sha256 of the list). The engine has to be installed:
+/// this adds a language, it is not a way into the setup.
+pub fn run_language_install(dirs: &VoiceDirs, sidecar_dir: &Path, job: &InstallJob, language: &str) -> Result<(), String> {
+    let all_models = ModelManifest::load(sidecar_dir)?;
+    let engine_installed = installed(dirs, sidecar_dir).complete;
+    install_language_from(dirs, &all_models, engine_installed, language, job)
+}
+
+fn install_language_from(
+    dirs: &VoiceDirs,
+    all_models: &ModelManifest,
+    engine_installed: bool,
+    language: &str,
+    job: &InstallJob,
+) -> Result<(), String> {
+    if !engine_installed {
+        return Err("The voice engine is not installed. Install it first, then add the language.".to_string());
+    }
+    let marker = Marker::load(dirs);
+    let voice = all_models.resolve_voice(&marker.voice);
+    let parts = all_models
+        .language_parts(language, &voice)
+        .ok_or_else(|| format!("LU has no read-aloud language named {language}."))?;
+    let need: u64 = parts.files().map(|f| missing_bytes(dirs, &marker, f)).sum();
+    if need > 0 {
+        if let Some(free) = free_space(dirs) {
+            if free < need + SPACE_RESERVE {
+                return Err(format!(
+                    "Not enough free space for this language. It needs about {} MB on the drive that holds {}, and {} MB are free.",
+                    megabytes(need + SPACE_RESERVE),
+                    dirs.root.display(),
+                    megabytes(free)
+                ));
+            }
+        }
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("The language could not be downloaded: {}.", os_error::io_english(&e)))?;
+    let mut marker = marker;
+    ensure_models(dirs, &parts, job, &runtime, &mut marker, false)
+}
+
+/// Install a language in the background, as the one job of the voice setup,
+/// so its progress and its Cancel are those of the setup. False when a job
+/// is already running.
+pub fn spawn_language_install(dirs: VoiceDirs, sidecar_dir: PathBuf, job: InstallJob, language: String) -> bool {
+    if !job.begin() {
+        return false;
+    }
+    std::thread::spawn(move || {
+        let result = run_language_install(&dirs, &sidecar_dir, &job, &language);
+        job.finish(result);
+    });
+    true
 }
 
 /// The download errors speak of the setup. Here the user picked a voice.
@@ -1385,6 +1522,105 @@ mod tests {
         assert_eq!(need.models_bytes, 900 + 300);
         assert_eq!(need.models[1].id, "tts-voice-paul");
         assert_eq!(chosen_voice(&dirs, sidecar.path()), "paul");
+    }
+
+    /// The three voices plus German: its speech model, its tokenizer and a
+    /// file per voice, all fetched from `url`.
+    fn with_german(base: &str, url: &str, data: &[u8]) -> String {
+        let file = |path: &str| format!(r#"{{"path":"{path}","url":"{url}","size":{},"sha256":"{}"}}"#, data.len(), sha(data));
+        let mut extra = vec![format!(
+            r#"{{"id":"tts-language-german","role":"tts-language","name":"Pocket TTS, German","language":"de","license":"CC-BY-4.0","revision":"r","files":[{},{}]}}"#,
+            file("tts/de/model.bin"),
+            file("tts/de/tok.bin")
+        )];
+        for name in ["alba", "anna", "paul"] {
+            extra.push(format!(
+                r#"{{"id":"tts-language-voice-german-{name}","role":"tts-language-voice","name":"{name}, German","license":"CC0-1.0","revision":"r","files":[{}]}}"#,
+                file(&format!("tts/de/{name}.bin"))
+            ));
+        }
+        let cut = base.rfind("]}").unwrap();
+        format!("{},{}]}}", &base[..cut], extra.join(","))
+    }
+
+    #[test]
+    fn another_language_is_offered_with_the_chosen_voice_and_is_not_part_of_the_setup() {
+        let (a, b, c) = (body(100, 1), body(200, 2), body(300, 3));
+        let german = body(1000, 5);
+        let sidecar = sidecar_with(&with_german(
+            &model_and_voices(["https://e.org/a", "https://e.org/b", "https://e.org/c"], [&a, &b, &c]),
+            "https://e.org/de",
+            &german,
+        ));
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = VoiceDirs::at(tmp.path().join("voice"));
+        let need = requirements(&dirs, sidecar.path(), Ok("aarch64-apple-darwin"), Some(u64::MAX)).unwrap();
+        // The setup is the speech model and alba, as before.
+        assert_eq!(need.models_bytes, 900 + 100);
+        assert!(need.models.iter().all(|m| !m.role.starts_with("tts-language")));
+        assert_eq!(need.languages.len(), 1);
+        let de = &need.languages[0];
+        assert_eq!((de.name.as_str(), de.code.as_str()), ("german", "de"));
+        assert_eq!((de.bytes, de.download_bytes, de.installed), (3000, 3000, false));
+
+        // Installed with the engine: the setup is complete without German.
+        fake_python_and_packages(&dirs, sidecar.path());
+        let mut marker = Marker::load(&dirs);
+        place(&dirs, &mut marker, "tts/model.bin", &body(900, 9));
+        place(&dirs, &mut marker, "tts/alba.bin", &a);
+        place(&dirs, &mut marker, "tts/de/model.bin", &german);
+        marker.save(&dirs).unwrap();
+        assert!(installed(&dirs, sidecar.path()).complete);
+        let need = requirements(&dirs, sidecar.path(), Ok("aarch64-apple-darwin"), Some(u64::MAX)).unwrap();
+        assert_eq!((need.languages[0].download_bytes, need.languages[0].installed), (2000, false));
+        assert_eq!(need.download_bytes, 0);
+    }
+
+    #[test]
+    fn a_language_is_installed_with_the_file_of_the_chosen_voice_only_and_only_on_an_installed_engine() {
+        let server_rt = server_runtime();
+        let german = body(50_000, 5);
+        let server = server_rt.block_on(test_server::start(german.clone()));
+        let (a, b, c) = (body(100, 1), body(200, 2), body(300, 3));
+        let all = loopback_manifest(&with_german(
+            &model_and_voices(["http://127.0.0.1:9/a", "http://127.0.0.1:9/b", "http://127.0.0.1:9/c"], [&a, &b, &c]),
+            &server.url,
+            &german,
+        ));
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = VoiceDirs::at(tmp.path().join("voice"));
+        let mut marker = Marker::default();
+        place(&dirs, &mut marker, "tts/model.bin", &body(900, 9));
+        place(&dirs, &mut marker, "tts/anna.bin", &b);
+        marker.voice = "anna".into();
+        marker.save(&dirs).unwrap();
+        let job = InstallJob::default();
+
+        let err = install_language_from(&dirs, &all, false, "german", &job).unwrap_err();
+        assert!(err.contains("not installed"), "{err}");
+        assert!(!model_path(&dirs, "tts/de/model.bin").exists());
+        assert!(install_language_from(&dirs, &all, true, "klingon", &job).unwrap_err().contains("klingon"));
+
+        install_language_from(&dirs, &all, true, "german", &job).unwrap();
+        for path in ["tts/de/model.bin", "tts/de/tok.bin", "tts/de/anna.bin"] {
+            assert_eq!(std::fs::read(model_path(&dirs, path)).unwrap(), german, "{path}");
+            assert!(Marker::load(&dirs).verified_models.contains_key(path), "{path}");
+        }
+        assert!(!model_path(&dirs, "tts/de/alba.bin").exists());
+        assert!(!model_path(&dirs, "tts/de/paul.bin").exists());
+
+        // Picking another voice brings its German file along.
+        let before = server.ranges.lock().unwrap().len();
+        let paul_server = server_rt.block_on(test_server::start(c.clone()));
+        let all = loopback_manifest(&with_german(
+            &model_and_voices(["http://127.0.0.1:9/a", "http://127.0.0.1:9/b", &paul_server.url], [&a, &b, &c]),
+            &server.url,
+            &german,
+        ));
+        select_voice_from(&dirs, &all, true, "paul", &job).unwrap();
+        assert_eq!(std::fs::read(model_path(&dirs, "tts/de/paul.bin")).unwrap(), german);
+        assert_eq!(server.ranges.lock().unwrap().len(), before + 1, "only the voice file of German");
+        assert_eq!(Marker::load(&dirs).voice, "paul");
     }
 
     #[test]

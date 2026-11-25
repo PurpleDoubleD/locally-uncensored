@@ -25,6 +25,7 @@ export function registerVoiceLoopStubs(routes: RouteMount): void {
     '/local-api/voice-loop-status',
     '/local-api/voice-loop-start',
     '/local-api/voice-loop-set-voice',
+    '/local-api/voice-loop-install-language',
     '/local-api/voice-loop-stop',
     '/local-api/voice-loop-uninstall',
     // The key of the LU Engine lives in the Rust process (engine_key.rs);
