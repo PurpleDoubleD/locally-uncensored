@@ -387,6 +387,9 @@ pub(crate) fn process_read_bytes(pid: u32) -> Option<u64> {
         .and_then(|v| v.trim().parse().ok())
 }
 
+/// Whether `process_read_bytes` can measure on this platform at all.
+const HAS_READ_PROBE: bool = cfg!(any(target_os = "windows", target_os = "linux"));
+
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub(crate) fn process_read_bytes(_pid: u32) -> Option<u64> {
     None
@@ -966,7 +969,12 @@ fn pip_install_streaming_with_retry_using(
                     if tick.is_multiple_of(5) {
                         let total = announced_total.load(Ordering::Relaxed);
                         if total > 0 {
-                            if let Some(read) = process_read_bytes(pid) {
+                            // macOS has no cheap counter of what a process
+                            // read from the network: there the wheels pip is
+                            // through with are the progress, so the bar moves
+                            // wheel by wheel instead of standing at 0 B.
+                            let probe = if HAS_READ_PROBE { process_read_bytes(pid) } else { Some(0) };
+                            if let Some(read) = probe {
                                 let (base, since) =
                                     *io_baseline.get_or_insert((read, Instant::now()));
                                 // A child that exits takes its counter along.

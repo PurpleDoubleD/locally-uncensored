@@ -58,6 +58,24 @@ fn packages_meter(done: u64, announced: u64, unpacking: bool) -> (u64, u64) {
     (done, announced.max(PACKAGES_DOWNLOAD_ESTIMATE))
 }
 
+/// Bytes done, bytes in all and speed while pip downloads.
+///
+/// pip's own count moves only where LU can read what the process took off the
+/// network (Windows, Linux). On macOS there is no such counter and the step
+/// stood at "0 B of 319.5 MB" for minutes while pip fetched (test app,
+/// 25.11.2026). pip writes each wheel into its cache as it comes in, so the
+/// growth of the cache is the download, measured on disk. The larger count
+/// wins, never past the total.
+fn download_meter(pip_done: u64, pip_total: u64, pip_speed: u64, cache: DiskMeter) -> (u64, u64, u64) {
+    let (done, total) = packages_meter(pip_done, pip_total, false);
+    let cached = cache.now.saturating_sub(cache.base);
+    if cached > done {
+        (cached.min(total), total, cache.rate)
+    } else {
+        (done, total, pip_speed)
+    }
+}
+
 /// The unpacking half of the packages step: pip prints nothing while it
 /// writes the wheels into the environment, so the environment is measured on
 /// disk instead, against what the packages take there. Never an empty step.
@@ -224,6 +242,8 @@ pub struct InstallJob {
     pip: Arc<Mutex<InstallState>>,
     /// The environment on disk during the packages step.
     disk: Arc<Mutex<DiskMeter>>,
+    /// pip's download cache during the packages step.
+    cache: Arc<Mutex<DiskMeter>>,
 }
 
 impl InstallJob {
@@ -277,8 +297,9 @@ impl InstallJob {
                 snap.bytes_per_second = disk.rate;
                 snap.message = UNPACKING_HEADLINE.to_string();
             } else {
-                (snap.bytes_done, snap.bytes_total) = packages_meter(pip.download_progress, pip.download_total, false);
-                snap.bytes_per_second = pip.download_speed.max(0.0) as u64;
+                let cache = *self.cache.lock().unwrap_or_else(|e| e.into_inner());
+                (snap.bytes_done, snap.bytes_total, snap.bytes_per_second) =
+                    download_meter(pip.download_progress, pip.download_total, pip.download_speed.max(0.0) as u64, cache);
             }
             let skip = pip.logs.len().saturating_sub(30);
             snap.detail = pip.logs.iter().skip(skip).cloned().collect();
@@ -932,19 +953,39 @@ impl Drop for EnvironmentWatch {
     }
 }
 
+/// pip writes in bursts: over a second and a half the cache often does not
+/// grow at all, and the speed (and with it the time left) blinked to nothing
+/// (test app, 25.11.2026). The speed is taken over the last fifteen seconds.
+const RATE_WINDOW: Duration = Duration::from_secs(15);
+
+/// Bytes per second between the oldest and the newest sample within `window`;
+/// older samples are dropped, the newest is the last one pushed.
+fn rate_over(samples: &mut std::collections::VecDeque<(Instant, u64)>, window: Duration) -> u64 {
+    let Some(&(newest_at, newest)) = samples.back() else { return 0 };
+    while samples.len() > 2 && newest_at.duration_since(samples[1].0) >= window {
+        samples.pop_front();
+    }
+    let (oldest_at, oldest) = samples[0];
+    let secs = newest_at.duration_since(oldest_at).as_secs_f64();
+    if secs <= 0.0 {
+        return 0;
+    }
+    (newest.saturating_sub(oldest) as f64 / secs) as u64
+}
+
 fn watch_environment(venv: PathBuf, meter: Arc<Mutex<DiskMeter>>) -> EnvironmentWatch {
     let stop = Arc::new(AtomicBool::new(false));
     let base = tree_bytes(&venv);
     *meter.lock().unwrap_or_else(|e| e.into_inner()) = DiskMeter { base, now: base, rate: 0 };
     let flag = stop.clone();
     std::thread::spawn(move || {
-        let mut mark = (Instant::now(), base);
+        let mut samples: std::collections::VecDeque<(Instant, u64)> = std::collections::VecDeque::new();
+        samples.push_back((Instant::now(), base));
         while !flag.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(1500));
             let now = tree_bytes(&venv);
-            let secs = mark.0.elapsed().as_secs_f64().max(0.001);
-            let rate = (now.saturating_sub(mark.1) as f64 / secs) as u64;
-            mark = (Instant::now(), now);
+            samples.push_back((Instant::now(), now));
+            let rate = rate_over(&mut samples, RATE_WINDOW);
             let mut m = meter.lock().unwrap_or_else(|e| e.into_inner());
             m.now = now;
             m.rate = rate;
@@ -973,6 +1014,7 @@ fn ensure_packages(
     marker.save(dirs)?;
 
     let _watch = watch_environment(dirs.venv(), job.disk.clone());
+    let _cache_watch = watch_environment(dirs.pip_cache(), job.cache.clone());
     let python = dirs.venv_python().to_string_lossy().to_string();
     let args = pip_args(&requirements, &dirs.pip_cache());
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -1502,6 +1544,42 @@ mod tests {
         let snap = job.snapshot();
         assert_eq!((snap.bytes_done, snap.bytes_total, snap.bytes_per_second), (250_000, PACKAGES_DISK_ESTIMATE, 40_000_000));
         assert_eq!(snap.message, UNPACKING_HEADLINE);
+    }
+
+    #[test]
+    fn the_speed_is_taken_over_a_window_so_a_quiet_moment_does_not_zero_it() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut samples: std::collections::VecDeque<(Instant, u64)> =
+            [(at(0), 0), (at(3), 900_000), (at(6), 900_000)].into_iter().collect();
+        // Nothing came in for the last three seconds, the speed stays.
+        assert_eq!(rate_over(&mut samples, Duration::from_secs(15)), 150_000);
+        // Samples older than the window go.
+        samples.push_back((at(30), 3_900_000));
+        assert_eq!(rate_over(&mut samples, Duration::from_secs(15)), 125_000);
+        assert_eq!(samples.len(), 2);
+        assert_eq!(rate_over(&mut std::collections::VecDeque::new(), Duration::from_secs(15)), 0);
+    }
+
+    #[test]
+    fn the_download_half_counts_the_cache_where_pip_counts_nothing() {
+        let quiet = DiskMeter::default();
+        // Windows and Linux: pip's own count stands.
+        assert_eq!(download_meter(40_000_000, 0, 2_000_000, quiet), (40_000_000, PACKAGES_DOWNLOAD_ESTIMATE, 2_000_000));
+        // macOS: pip counts nothing, the cache grows by what came in.
+        let cache = DiskMeter { base: 5_000, now: 8_005_000, rate: 330_000 };
+        assert_eq!(download_meter(0, 0, 0, cache), (8_000_000, PACKAGES_DOWNLOAD_ESTIMATE, 330_000));
+        // Never past the total.
+        let full = DiskMeter { base: 0, now: PACKAGES_DOWNLOAD_ESTIMATE * 2, rate: 1 };
+        assert_eq!(download_meter(0, 0, 0, full).0, PACKAGES_DOWNLOAD_ESTIMATE);
+
+        let job = InstallJob::default();
+        job.begin();
+        job.enter(Phase::Packages, "Installing the voice packages, about 319 MB.");
+        *job.cache.lock().unwrap() = cache;
+        let snap = job.snapshot();
+        assert_eq!((snap.bytes_done, snap.bytes_per_second), (8_000_000, 330_000));
+        assert!(snap.bytes_total >= PACKAGES_DOWNLOAD_ESTIMATE);
     }
 
     #[test]
