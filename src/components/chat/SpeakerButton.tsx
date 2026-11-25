@@ -3,6 +3,9 @@ import { Volume2, VolumeX } from "lucide-react"
 import { useVoice } from "../../hooks/useVoice"
 import { useVoiceStore } from "../../stores/voiceStore"
 import { HINWEIS_TEXT } from "../../lib/hinweis"
+import { formatBytes } from "../../lib/formatters"
+import { cancelReadAloudSetup, useReadAloudSetupStore } from "../../stores/readAloudSetupStore"
+import { isTauri } from "../../api/backend"
 
 interface Props {
   text: string
@@ -15,13 +18,17 @@ export function SpeakerButton({ text }: Props) {
   // error, instead of speaking in another voice without a word.
   const fallbackReason = useVoiceStore((s) => (s.ttsMode !== "piper" ? s.ttsFallbackReason : null))
   const [pressed, setPressed] = useState(false)
+  // 3.1.4: the download the first read-aloud starts, shown at this answer.
+  const setup = useReadAloudSetupStore((s) => (s.offer?.text === text ? s : null))
+  const setupError = useReadAloudSetupStore((s) => (s.errorText === text ? s.error : null))
+  const pocketMode = useVoiceStore((s) => s.ttsMode === "pocket") && isTauri()
 
   // Show the read-aloud button only when the feature is on AND some TTS engine
   // is usable: an external HTTP engine (#58), local neural Piper, or the
   // browser's system voices as fallback. Availability is reactive: the boot
   // probe (App.tsx) and the Settings install both push it into the store, so
   // this lights up without a per-message probe.
-  if (!ttsEnabled || (!ttsExternalReady && !ttsAvailable && !ttsSupported)) return null
+  if (!ttsEnabled || (!ttsExternalReady && !pocketMode && !ttsAvailable && !ttsSupported)) return null
 
   const handleClick = () => {
     if (isSpeaking) {
@@ -47,7 +54,19 @@ export function SpeakerButton({ text }: Props) {
     >
       {isSpeaking ? <VolumeX size={12} /> : <Volume2 size={12} />}
     </button>
-    {pressed && fallbackReason && (
+    {setup && (
+      <span role="status" className={`t-micro leading-snug max-w-[20rem] inline-flex items-center gap-1.5 ${HINWEIS_TEXT.ruhig}`}>
+        <span>
+          {setup.message}
+          {setup.bytesTotal > 0 && ` ${formatBytes(setup.bytesDone)} of ${formatBytes(setup.bytesTotal)}`}
+        </span>
+        <button onClick={cancelReadAloudSetup} className="underline hover:text-gray-300">Cancel</button>
+      </span>
+    )}
+    {!setup && setupError && (
+      <span role="status" className={`t-micro leading-snug max-w-[18rem] ${HINWEIS_TEXT.fehler}`}>{setupError}</span>
+    )}
+    {!setup && pressed && fallbackReason && (
       <span role="status" className={`t-micro leading-snug max-w-[18rem] ${HINWEIS_TEXT.fehler}`}>
         {fallbackReason}
       </span>
