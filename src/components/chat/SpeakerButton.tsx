@@ -58,7 +58,8 @@ export function SpeakerButton({ text }: Props) {
       <span role="status" className={`t-micro leading-snug max-w-[20rem] inline-flex items-center gap-1.5 ${HINWEIS_TEXT.ruhig}`}>
         <span>
           {setup.message}
-          {setup.bytesTotal > 0 && ` ${formatBytes(setup.bytesDone)} of ${formatBytes(setup.bytesTotal)}`}
+          {setup.bytesTotal > 0 && ` ${formatBytes(setup.bytesDone)} of ${formatBytes(setup.bytesTotal)}.`}
+          {setup.offer && setup.offer.bytes > 0 && ` About ${formatBytes(setup.offer.bytes)} in all.`}
         </span>
         <button onClick={cancelReadAloudSetup} className="underline hover:text-gray-300">Cancel</button>
       </span>

@@ -8,9 +8,9 @@ import { useDownloadStore } from '../../stores/downloadStore'
 import { isPermanentDownloadError } from '../../api/discover'
 import { useMlxInstallStore, mlxInstallLane } from '../../stores/mlxInstallStore'
 import { useInstallJobsStore } from '../../stores/installJobsStore'
-import { isLiveJob, jobLine } from '../../lib/install-jobs'
+import { isLiveJob, jobLine, jobSecondsLeft } from '../../lib/install-jobs'
 import { isMlxImageHost } from '../../api/mlx-image'
-import { formatBytes } from '../../lib/formatters'
+import { formatBytes, formatEta } from '../../lib/formatters'
 import { HINWEIS_TEXT, PUNKT_FARBE } from '../../lib/hinweis'
 import { trayAfterPulse, trayBundles, bundleVerdict, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
 import { ContextMenu } from '../ui/ContextMenu'
@@ -453,6 +453,7 @@ export function DownloadBadge() {
                           {formatBytes(job.progress)} / {formatBytes(job.total)}
                           <span className="ml-1.5 text-blue-400">{Math.round(prog)}%</span>
                           {job.speed > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(job.speed)}/s</span>}
+                          {jobSecondsLeft(job) !== null && <span className="ml-1.5 text-gray-400">{formatEta(jobSecondsLeft(job)!)} left</span>}
                         </p>
                       </div>
                     )}

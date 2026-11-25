@@ -36,3 +36,16 @@ describe('the installs the Downloads tray lists', () => {
     expect(jobLine(job('x', 'error'))).toBe('The install did not finish.')
   })
 })
+
+describe('the time left of an install row (David, 25.11.2026)', () => {
+  it('is the rest at the current speed', async () => {
+    const { jobSecondsLeft } = await import('../install-jobs')
+    expect(jobSecondsLeft({ progress: 100, total: 1100, speed: 50 })).toBe(20)
+  })
+  it('is not said without a total, a speed or anything left', async () => {
+    const { jobSecondsLeft } = await import('../install-jobs')
+    expect(jobSecondsLeft({ progress: 0, total: 0, speed: 50 })).toBeNull()
+    expect(jobSecondsLeft({ progress: 10, total: 100, speed: 0 })).toBeNull()
+    expect(jobSecondsLeft({ progress: 100, total: 100, speed: 9 })).toBeNull()
+  })
+})

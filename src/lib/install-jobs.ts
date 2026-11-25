@@ -47,6 +47,16 @@ export function visibleJobs(raw: readonly InstallJob[], memory: JobMemory): { jo
   return { jobs, memory: { seen, dismissed } }
 }
 
+/**
+ * Seconds until a row is done at its current speed, or null when that cannot
+ * be said (no total, no speed, nothing left). David, 25.11.2026: every
+ * download shows a bar, MB of MB, a speed and the time left.
+ */
+export function jobSecondsLeft(job: Pick<InstallJob, 'progress' | 'total' | 'speed'>): number | null {
+  if (job.total <= 0 || job.speed <= 0 || job.progress >= job.total) return null
+  return (job.total - job.progress) / job.speed
+}
+
 /** The status line of a row. */
 export function jobLine(job: InstallJob): string {
   if (job.status === 'cancelling') return 'Stopping…'

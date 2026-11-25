@@ -58,6 +58,41 @@ fn packages_meter(done: u64, announced: u64, unpacking: bool) -> (u64, u64) {
     (done, announced.max(PACKAGES_DOWNLOAD_ESTIMATE))
 }
 
+/// The unpacking half of the packages step: pip prints nothing while it
+/// writes the wheels into the environment, so the environment is measured on
+/// disk instead, against what the packages take there. Never an empty step.
+fn unpack_meter(base: u64, now: u64) -> (u64, u64) {
+    let grown = now.saturating_sub(base);
+    (grown.min(PACKAGES_DISK_ESTIMATE), PACKAGES_DISK_ESTIMATE)
+}
+
+/// What the environment holds on disk now, in bytes. Symlinks are not followed.
+fn tree_bytes(path: &Path) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![path.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                total += meta.len();
+            }
+        }
+    }
+    total
+}
+
+/// The size of the environment while pip runs: where it started, where it is,
+/// and how fast it grows.
+#[derive(Default, Clone, Copy)]
+struct DiskMeter {
+    base: u64,
+    now: u64,
+    rate: u64,
+}
+
 /// Has pip moved on from downloading to unpacking? Read from its own lines,
 /// newest first: a run that downloads again after an earlier one unpacked
 /// (pip upgrades itself first) is downloading.
@@ -187,6 +222,8 @@ pub struct InstallJob {
     cancel: Arc<AtomicBool>,
     /// The existing pip runner reports into this shape.
     pip: Arc<Mutex<InstallState>>,
+    /// The environment on disk during the packages step.
+    disk: Arc<Mutex<DiskMeter>>,
 }
 
 impl InstallJob {
@@ -234,8 +271,15 @@ impl InstallJob {
         snap.logs = st.logs.iter().cloned().collect();
         if snap.status == JobStatus::Running && snap.phase == Phase::Packages {
             let pip = self.pip.lock().unwrap_or_else(|e| e.into_inner());
-            (snap.bytes_done, snap.bytes_total) = packages_meter(pip.download_progress, pip.download_total, unpacking(&pip.logs));
-            snap.bytes_per_second = pip.download_speed.max(0.0) as u64;
+            if unpacking(&pip.logs) {
+                let disk = *self.disk.lock().unwrap_or_else(|e| e.into_inner());
+                (snap.bytes_done, snap.bytes_total) = unpack_meter(disk.base, disk.now);
+                snap.bytes_per_second = disk.rate;
+                snap.message = UNPACKING_HEADLINE.to_string();
+            } else {
+                (snap.bytes_done, snap.bytes_total) = packages_meter(pip.download_progress, pip.download_total, false);
+                snap.bytes_per_second = pip.download_speed.max(0.0) as u64;
+            }
             let skip = pip.logs.len().saturating_sub(30);
             snap.detail = pip.logs.iter().skip(skip).cloned().collect();
         }
@@ -874,6 +918,41 @@ fn packages_headline(in_place: bool) -> String {
     }
 }
 
+/// The headline while pip writes the packages into the environment.
+const UNPACKING_HEADLINE: &str = "Unpacking the voice packages into place.";
+
+/// Measures the environment on disk every second and a half until dropped.
+struct EnvironmentWatch {
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for EnvironmentWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+fn watch_environment(venv: PathBuf, meter: Arc<Mutex<DiskMeter>>) -> EnvironmentWatch {
+    let stop = Arc::new(AtomicBool::new(false));
+    let base = tree_bytes(&venv);
+    *meter.lock().unwrap_or_else(|e| e.into_inner()) = DiskMeter { base, now: base, rate: 0 };
+    let flag = stop.clone();
+    std::thread::spawn(move || {
+        let mut mark = (Instant::now(), base);
+        while !flag.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1500));
+            let now = tree_bytes(&venv);
+            let secs = mark.0.elapsed().as_secs_f64().max(0.001);
+            let rate = (now.saturating_sub(mark.1) as f64 / secs) as u64;
+            mark = (Instant::now(), now);
+            let mut m = meter.lock().unwrap_or_else(|e| e.into_inner());
+            m.now = now;
+            m.rate = rate;
+        }
+    });
+    EnvironmentWatch { stop }
+}
+
 fn ensure_packages(
     dirs: &VoiceDirs,
     sidecar_dir: &Path,
@@ -893,6 +972,7 @@ fn ensure_packages(
     marker.requirements_sha256.clear();
     marker.save(dirs)?;
 
+    let _watch = watch_environment(dirs.venv(), job.disk.clone());
     let python = dirs.venv_python().to_string_lossy().to_string();
     let args = pip_args(&requirements, &dirs.pip_cache());
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -1394,7 +1474,7 @@ mod tests {
         assert_eq!(packages_meter(3_700, 3_700, false), (3_700, PACKAGES_DOWNLOAD_ESTIMATE));
         // The total only grows past the estimate when pip announces more than expected.
         assert_eq!(packages_meter(10, PACKAGES_DOWNLOAD_ESTIMATE + 5, false), (10, PACKAGES_DOWNLOAD_ESTIMATE + 5));
-        // Unpacking has no numbers.
+        // Unpacking is measured on disk instead (unpack_meter).
         assert_eq!(packages_meter(320_000_000, 320_000_000, true), (0, 0));
 
         let lines = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -1403,6 +1483,47 @@ mod tests {
         // pip upgraded itself first, then the real run downloads.
         assert!(!unpacking(&lines(&["Installing collected packages: pip", "Successfully installed pip-25", "Downloading av-19.0.1 (28.1 MB)"])));
         assert!(!unpacking(&[]));
+    }
+
+    #[test]
+    fn unpacking_is_a_step_of_its_own_with_a_bar_measured_on_disk() {
+        // David, 25.11.2026: every step shows a bar, MB of MB, a speed and the
+        // time left. pip prints nothing while it unpacks, so the environment
+        // on disk is the measure.
+        assert_eq!(unpack_meter(100, 100), (0, PACKAGES_DISK_ESTIMATE));
+        assert_eq!(unpack_meter(100, 600_000_100), (600_000_000, PACKAGES_DISK_ESTIMATE));
+        assert_eq!(unpack_meter(0, PACKAGES_DISK_ESTIMATE * 2), (PACKAGES_DISK_ESTIMATE, PACKAGES_DISK_ESTIMATE));
+
+        let job = InstallJob::default();
+        job.begin();
+        job.enter(Phase::Packages, "Installing the voice packages, about 319 MB.");
+        job.pip.lock().unwrap().logs.extend(["Downloading torch-2.14.1 (80.1 MB)".to_string(), "Installing collected packages: torch".to_string()]);
+        *job.disk.lock().unwrap() = DiskMeter { base: 1_000, now: 251_000, rate: 40_000_000 };
+        let snap = job.snapshot();
+        assert_eq!((snap.bytes_done, snap.bytes_total, snap.bytes_per_second), (250_000, PACKAGES_DISK_ESTIMATE, 40_000_000));
+        assert_eq!(snap.message, UNPACKING_HEADLINE);
+    }
+
+    #[test]
+    fn the_environment_is_measured_while_it_grows_and_no_longer_after() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("lib/site")).unwrap();
+        std::fs::write(tmp.path().join("lib/site/a.py"), vec![0u8; 1000]).unwrap();
+        assert_eq!(tree_bytes(tmp.path()), 1000);
+        let meter = Arc::new(Mutex::new(DiskMeter::default()));
+        let watch = watch_environment(tmp.path().to_path_buf(), meter.clone());
+        assert_eq!(meter.lock().unwrap().base, 1000);
+        std::fs::write(tmp.path().join("lib/site/b.so"), vec![0u8; 5000]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while meter.lock().unwrap().now < 6000 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(meter.lock().unwrap().now, 6000);
+        drop(watch);
+        std::thread::sleep(Duration::from_millis(1700));
+        std::fs::write(tmp.path().join("lib/site/c.so"), vec![0u8; 5000]).unwrap();
+        std::thread::sleep(Duration::from_millis(1700));
+        assert_eq!(meter.lock().unwrap().now, 6000, "the watch stops when the step ends");
     }
 
     #[test]

@@ -188,7 +188,10 @@ fn collect(state: &AppState) -> Vec<InstallJob> {
     jobs.extend(job_from_slot("mesh3d", "3D model", &state.install_mesh3d().snapshot()));
     let voice = state.voice_loop.job.snapshot();
     if let Ok(v) = serde_json::to_value(&voice) {
-        jobs.extend(from_value("voice-loop", "Voice mode", &v, "message", "bytes_done", "bytes_total", "bytes_per_second"));
+        // The snapshot is serialized in camelCase (it is the setup panel's
+        // answer too). Read with snake_case keys, every step of the Voice
+        // setup stood in the tray without a bar, a size or a speed.
+        jobs.extend(from_value("voice-loop", "Voice mode", &v, "message", "bytesDone", "bytesTotal", "bytesPerSecond"));
     }
     #[cfg(desktop)]
     {
@@ -308,6 +311,22 @@ pub async fn cancel_install_job(app: tauri::AppHandle, id: String) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voice_setup_shows_its_bytes_and_speed_in_the_tray() {
+        // The snapshot is camelCase; read with snake_case keys every Voice
+        // step stood in the tray with no bar (David, 25.11.2026).
+        let job = crate::commands::voice_loop::install::InstallJob::default();
+        job.begin();
+        let mut v = serde_json::to_value(job.snapshot()).unwrap();
+        v["bytesDone"] = 120.into();
+        v["bytesTotal"] = 400.into();
+        v["bytesPerSecond"] = 30.into();
+        let row = from_value("voice-loop", "Voice mode", &v, "message", "bytesDone", "bytesTotal", "bytesPerSecond").unwrap();
+        assert_eq!((row.progress, row.total, row.speed), (120, 400, 30));
+        let src = include_str!("install_jobs.rs");
+        assert!(src.contains(r#""message", "bytesDone", "bytesTotal", "bytesPerSecond")"#));
+    }
 
     fn st(status: &str) -> InstallState {
         InstallState { status: status.to_string(), ..InstallState::default() }

@@ -392,7 +392,7 @@ export function SpeechSettings() {
         apply to Piper. */}
     <div className="flex items-center justify-between gap-2">
       <span className="text-[0.7rem] text-gray-500 flex items-center gap-1">
-        Voice {voiceBusy && <Loader2 size={10} className="animate-spin text-gray-500" />}
+        {voiceSettings.ttsMode === 'pocket' && isTauri() ? 'Piper voice' : 'Voice'} {voiceBusy && <Loader2 size={10} className="animate-spin text-gray-500" />}
       </span>
       <select
         value={voiceSettings.piperVoice}
