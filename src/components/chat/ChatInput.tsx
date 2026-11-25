@@ -11,7 +11,7 @@ import { ComputerNote } from '../computer/ComputerNote'
 import { dismissComputerStop } from '../../api/computer-use'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { composerHint, composerPlaceholder, composerSends, enterKeyMode } from '../../lib/enter-key'
+import { composerHint, composerPlaceholder, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
 import { isMacOS } from '../../lib/device-kind'
 import { useUIStore } from '../../stores/uiStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -623,10 +623,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   // Write a dictation transcript (interim or final) into the input as
   // base + transcript; the layout effect above sizes the field. NEVER sends,
   // because the user reviews and presses Send (2026-06-06).
-  const applyDictation = (text: string) => {
+  const withDictation = (text: string) => {
     const base = dictationBaseRef.current
     const sep = base && !/\s$/.test(base) ? ' ' : ''
-    setInput(base + sep + text)
+    return base + sep + text
+  }
+  const applyDictation = (text: string) => {
+    setInput(withDictation(text))
   }
 
   // Synchronous double-fire guard (2026-06-20: "ok generiere jetzt" landed
@@ -635,9 +638,11 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   // / a held Enter) both pass the checks below and send the identical message
   // twice. A short monotonic lock closes that window.
   const sendLockRef = useRef<SendLock>({ at: 0, message: '' })
-  const handleSend = () => {
+  // `field` is the field as it reads after a dictation Enter ended: the words
+  // were written with setInput a moment ago and this render has not seen them.
+  const handleSend = (field: string = input) => {
     // Enter ends the last word as a space would, so an emoticon there turns.
-    const trimmed = (emojiOn ? turnOnSend(input) : input).trim()
+    const trimmed = (emojiOn ? turnOnSend(field) : field).trim()
     // CA U2: during a run, a plain message waits for the run to read it after
     // its current step. Attachments and commands still wait for the run's end.
     if (isGenerating && onSteer && trimmed && !trimmed.startsWith('/') && images.length === 0 && files.length === 0 && media.length === 0 && !disabled) {
@@ -773,6 +778,47 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     textareaRef.current?.focus()
   }
 
+  // The latest render's send and field, for a dictation Enter that resolves
+  // after the take was transcribed (images or a run may have changed meanwhile).
+  const handleSendRef = useRef(handleSend)
+  handleSendRef.current = handleSend
+  const inputRef = useRef(input)
+  inputRef.current = input
+  const dictationKeyBusyRef = useRef(false)
+
+  // Enter while the microphone records (3.1.4, from the field: only another
+  // click on the microphone ended a dictation). Cause: the key went the send
+  // path. With 'Enter sends' handleSend saw an empty field (cloud dictation
+  // writes its words only when the take ends, local dictation every 1.4 s)
+  // and did nothing; with words in the field it sent those and DROPPED the
+  // take (endOnSend), so what was still being said was lost. With 'Enter adds a line' it only broke the
+  // line. Now the key ends the take as the microphone does; the send key
+  // then sends the field with the new words, plain Enter in the newline mode
+  // leaves them in the field, Escape drops the take.
+  const handleDictationKey = (e: React.KeyboardEvent): boolean => {
+    if (!isVoiceRecording) return false
+    const action = dictationKeyAction({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }, enterMode)
+    if (action === 'none') return false
+    e.preventDefault()
+    if (action === 'cancel') {
+      voiceRef.current?.cancel()
+      setInput(dictationBaseRef.current)
+      return true
+    }
+    if (dictationKeyBusyRef.current) return true
+    dictationKeyBusyRef.current = true
+    void (async () => {
+      try {
+        const words = await voiceRef.current?.finish()
+        if (action !== 'finish-send' || words == null) return
+        handleSendRef.current(words ? withDictation(words) : inputRef.current)
+      } finally {
+        dictationKeyBusyRef.current = false
+      }
+    })()
+    return true
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // A Backspace right after a turn takes it back: the emoticon as typed.
     const turn = emojiTurnRef.current
@@ -834,11 +880,11 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
         }
       }
     }
+    if (handleDictationKey(e)) return
     if (composerSends({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }, enterMode)) {
       e.preventDefault()
       // While the last words are still being transcribed, Enter waits for
-      // them. While recording it sends what the field shows and ends the
-      // take, as the Send button does.
+      // them.
       if (isTranscribing) return
       handleSend()
     }
@@ -1349,7 +1395,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
               </button>
             ) : (
               <button
-                onClick={handleSend}
+                onClick={() => handleSend()}
                 disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0) || isTranscribing || !!waitingForLocalLane}
                 className="lu-control lu-control--icon lu-primary w-full h-full"
                 aria-label="Send message"

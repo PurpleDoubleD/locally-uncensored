@@ -186,7 +186,7 @@ describe('the level of the microphone', () => {
   // web too, so the meter starts on every device (it was phone only, L18).
   it('the hook hands the level out and starts the meter on every device', () => {
     expect(hookSource).toMatch(/getLevel: voiceLevel,/)
-    expect(hookSource).toMatch(/const stream = await startRecorderWithStream\(recorder\);\s+dropMeter\(meterRef\);\s+meterRef\.current = stream \? startLevelMeter\(stream\) : null;/)
+    expect(hookSource).toMatch(/const stream = await startRecorderWithStream\(recorder\);\s+dropMeter\(meterRef\);\s+meterRef\.current = meterFor\(recorder, stream\);/)
     expect(hookSource).not.toMatch(/if \(isMobile\(\)\) \{\s+\/\/[^\n]*\n\s+const stream = await startRecorderWithStream/)
     expect(hookSource).not.toMatch(/\} else \{\s+await recorder\.start\(\);\s+\}/)
   })

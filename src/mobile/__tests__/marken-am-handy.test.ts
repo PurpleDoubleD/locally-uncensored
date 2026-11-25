@@ -253,7 +253,9 @@ describe('the Beta mark', () => {
 
   it('the phone has neither of the other Beta surfaces, so nothing is left unmarked', () => {
     // Voice (the spoken session of the desktop) and computer control: no file of the phone app draws them.
-    const imports = files(SRC).filter((path) => /from '[./]+\/components\/(voice|computer)\//.test(readFileSync(path, 'utf8')))
+    // The microphone trace of a dictation (components/voice/MicLevelTrace.tsx) is not that surface: the phone
+    // chat shares it with the desktop composer since 3.1.4, so it is the one file of the folder left out here.
+    const imports = files(SRC).filter((path) => /from '[./]+\/components\/(voice\/(?!MicLevelTrace')|computer\/)/.test(readFileSync(path, 'utf8')))
     expect(imports).toEqual([])
     // Create in chat is locked on the phone (lib/create-order-surface.ts).
     expect(readFileSync(join(SRC, '../lib/create-order-surface.ts'), 'utf8')).toContain('return !isMobile()')

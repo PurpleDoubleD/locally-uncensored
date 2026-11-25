@@ -34,6 +34,12 @@ export interface VoiceButtonHandle {
   /** The message was sent while recording: end the take, keep nothing of it
    *  back. The words already in the field went out with the message. */
   endOnSend: () => void
+  /** End the take as a click on the microphone does and hand back its words,
+   *  trimmed ('' when nothing was heard); null when no take was running. The
+   *  words have reached `onTranscript` before this resolves. */
+  finish: () => Promise<string | null>
+  /** Drop the running take without words (Escape). */
+  cancel: () => void
 }
 
 interface Props {
@@ -86,25 +92,34 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
 
   useEffect(() => () => { if (autoStopRef.current) clearTimeout(autoStopRef.current) }, [])
 
-  const finishRecording = async () => {
+  const finishRecording = async (): Promise<string> => {
     if (autoStopRef.current) { clearTimeout(autoStopRef.current); autoStopRef.current = null }
     onRecordingChange?.(false)
-    const transcript = await stopRecording()
-    if (transcript.trim()) {
-      onTranscript(transcript.trim())
+    const transcript = (await stopRecording()).trim()
+    if (transcript) {
+      onTranscript(transcript)
     }
+    return transcript
+  }
+
+  const dropTake = () => {
+    if (autoStopRef.current) { clearTimeout(autoStopRef.current); autoStopRef.current = null }
+    if (!useVoiceStore.getState().isRecording) return
+    onRecordingChange?.(false)
+    void cancelRecording()
   }
 
   // Sent while recording (David, 15.10.2026): the take went on after the
   // send, and the button that ends it was greyed out with the answer
   // running, so only a stop of the answer got the microphone back.
   useImperativeHandle(ref, () => ({
-    endOnSend: () => {
-      if (autoStopRef.current) { clearTimeout(autoStopRef.current); autoStopRef.current = null }
-      if (!useVoiceStore.getState().isRecording) return
-      onRecordingChange?.(false)
-      void cancelRecording()
+    endOnSend: dropTake,
+    // Enter while recording (3.1.4): the same end as a click on the microphone.
+    finish: async () => {
+      if (!useVoiceStore.getState().isRecording) return null
+      return finishRecording()
     },
+    cancel: dropTake,
   }))
 
   const handleClick = async () => {

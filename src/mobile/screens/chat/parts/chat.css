@@ -763,10 +763,14 @@ html.m-kb-open[data-m-room] .m-app .m-chat-editing {
   color: var(--m-t3);
   font-size: var(--m-text-caption);
 }
-.m-app .m-chat-meter-clock {
-  font-family: var(--m-font-mono);
-  font-size: var(--m-text-mono);
+.m-app .m-chat-meter-trace {
+  flex: 0 1 auto;
   color: var(--m-t2);
+  font-size: var(--m-text-caption);
+}
+/* The bars of the shared trace (components/voice/MicLevelTrace.tsx) take the recording colour here. */
+.m-app .m-chat-meter-trace [data-testid='mic-level-bars'] {
+  color: var(--m-err);
 }
 .m-app .m-chat-meter-hint {
   flex: 1 1 5rem;

@@ -377,6 +377,31 @@ export function startLevelMeter(stream: MediaStream): LevelMeter | null {
   }
 }
 
+/**
+ * Report the level the recorder measures on its own samples (3.1.4), the
+ * same smoothing as the analyser. Null when the recorder has no such reading.
+ */
+export function startRecorderMeter(recorder: Pick<AudioRecorder, "level">): LevelMeter | null {
+  const read = recorder.level;
+  if (typeof read !== "function") return null;
+  const timer = setInterval(() => {
+    let now = 0;
+    try { now = read(); } catch { now = 0; }
+    setMicLevel(now >= micLevel ? now : micLevel * 0.6 + now * 0.4);
+  }, LEVEL_INTERVAL_MS);
+  return {
+    stop: () => {
+      clearInterval(timer);
+      setMicLevel(0);
+    },
+  };
+}
+
+/** The recorder's own reading first; an analyser on the stream where it has none. */
+export function meterFor(recorder: Pick<AudioRecorder, "level">, stream: MediaStream | null): LevelMeter | null {
+  return startRecorderMeter(recorder) ?? (stream ? startLevelMeter(stream) : null);
+}
+
 function dropMeter(ref: { current: LevelMeter | null }): void {
   const meter = ref.current;
   ref.current = null;
@@ -730,7 +755,7 @@ export function useVoice() {
         // (the live trace in every composer, 14.11.2026).
         const stream = await startRecorderWithStream(recorder);
         dropMeter(meterRef);
-        meterRef.current = stream ? startLevelMeter(stream) : null;
+        meterRef.current = meterFor(recorder, stream);
         store.setRecording(true);
         store.setTranscript("");
 

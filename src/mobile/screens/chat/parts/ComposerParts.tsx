@@ -15,6 +15,7 @@ import { usePhoneMeterStore } from '../../../../stores/phoneMeterStore'
 import { computeContextFill } from '../../../../lib/token-usage'
 import { useActiveContextWindow } from '../../../../hooks/useActiveContextWindow'
 import { useVoiceLevel } from '../../../../hooks/useVoice'
+import { MicLevelTrace } from '../../../../components/voice/MicLevelTrace'
 import { useChatStore } from '../../../../stores/chatStore'
 import { useModelStore } from '../../../../stores/modelStore'
 import { useSendSizeStore } from '../../../../stores/sendSizeStore'
@@ -132,10 +133,13 @@ export function LevelBars({ since }: { since: number }) {
   )
 }
 
-/** Shown instead of the text field while the microphone records. The whole area stops the take. */
+/**
+ * Shown instead of the text field while the microphone records. The whole area stops the take.
+ * The trace is the one of the desktop and web composer (3.1.4): the same waveform, running time and
+ * "No sound from mic" everywhere a dictation runs.
+ */
 export function DictationMeter(props: { since: number; transcribing: boolean; onStop: () => void }) {
   const { since, transcribing, onStop } = props
-  const clock = useClock(transcribing ? null : since)
   if (transcribing) {
     return (
       <div className="m-chat-meter" role="status" data-testid="m-chat-dictation" data-state="transcribing">
@@ -146,8 +150,7 @@ export function DictationMeter(props: { since: number; transcribing: boolean; on
   }
   return (
     <button type="button" className="m-chat-meter" aria-label={S.voice.stop} data-testid="m-chat-dictation" data-state="recording" data-el="C2.7" onClick={onStop}>
-      <LevelBars since={since} />
-      <span className="m-chat-meter-clock">{clock}</span>
+      <MicLevelTrace since={since} className="m-chat-meter-trace" />
       <span className="m-chat-meter-hint">{S.voice.tapToStop}</span>
     </button>
   )

@@ -75,3 +75,25 @@ export function editShortcuts(mode: EnterKeyMode, mac: boolean): { save: string;
     ? { save: 'Enter', resend: `${m}+Enter`, hint: 'Enter saves, Shift+Enter adds a line' }
     : { save: `${m}+Enter`, resend: `${m}+Shift+Enter`, hint: `${m}+Enter saves, Enter adds a line` }
 }
+
+/**
+ * What a key in the composer does while the microphone records (3.1.4, from
+ * the field: Enter did nothing to a running dictation, only another click on
+ * the microphone ended it).
+ *
+ *  - 'finish-send': the key that sends ends the take, waits for its words and
+ *    sends the field with them.
+ *  - 'finish': plain Enter in the 'newline' mode ends the take and leaves the
+ *    words in the field.
+ *  - 'cancel': Escape drops the take; the field goes back to what it held
+ *    before the dictation, nothing is sent.
+ *  - 'none': Shift+Enter (a new line, as always), a key of an input method,
+ *    and every other key.
+ */
+export type DictationKeyAction = 'finish-send' | 'finish' | 'cancel' | 'none'
+
+export function dictationKeyAction(e: KeyLike, mode: EnterKeyMode): DictationKeyAction {
+  if (e.key === 'Escape' && !e.isComposing) return 'cancel'
+  if (!isEnter(e) || e.shiftKey) return 'none'
+  return composerSends(e, mode) ? 'finish-send' : 'finish'
+}

@@ -742,6 +742,32 @@ export interface AudioRecorder {
   /** 16 kHz mono WAV of everything captured so far (for streaming interim STT). */
   snapshot: () => Blob | null;
   isRecording: () => boolean;
+  /** Loudness of the newest captured block, 0 to 1 (see pcmLevel). Optional:
+   *  a recorder without it is metered through an analyser of its own. */
+  level?: () => number;
+}
+
+/**
+ * Pure: the loudness of one block of float samples (-1 to 1) as a level from
+ * 0 to 1, on the same scale as `levelFromSamples` in hooks/useVoice.ts (root
+ * mean square, stretched by 4, since quiet speech sits at a few percent).
+ *
+ * Measured on the samples that go into the take (3.1.4): the trace in the
+ * composer then shows exactly what is recorded. The analyser it had before
+ * listened on a second AudioContext of its own, which on a webview that keeps
+ * a context suspended, or that does not let getUserMedia be wrapped, stayed
+ * flat while the take itself had the voice.
+ */
+export function pcmLevel(samples: ArrayLike<number>): number {
+  const n = samples.length;
+  if (!n) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const v = samples[i];
+    sum += v * v;
+  }
+  const rms = Math.sqrt(sum / n);
+  return Math.max(0, Math.min(1, Number.isFinite(rms) ? rms * 4 : 0));
 }
 
 const STT_TARGET_RATE = 16000;
@@ -823,6 +849,7 @@ export function createAudioRecorder(): AudioRecorder {
   let pcmChunks: Float32Array[] = [];
   let inputRate = 48000;
   let recording = false;
+  let lastLevel = 0;
 
   const buildWav = (): Blob | null => {
     if (!pcmChunks.length) return null;
@@ -838,6 +865,7 @@ export function createAudioRecorder(): AudioRecorder {
   return {
     start: async () => {
       pcmChunks = [];
+      lastLevel = 0;
       stream = await openMicrophone();
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       audioCtx = new Ctx();
@@ -849,7 +877,9 @@ export function createAudioRecorder(): AudioRecorder {
       processor.onaudioprocess = (e) => {
         if (!recording) return;
         // Copy — the underlying buffer is reused by the audio thread.
-        pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
+        pcmChunks.push(chunk);
+        lastLevel = pcmLevel(chunk);
       };
       // Route through a zero-gain node so onaudioprocess fires WITHOUT echoing
       // the mic to the speakers.
@@ -870,6 +900,7 @@ export function createAudioRecorder(): AudioRecorder {
     stop: () => {
       return new Promise<Blob>((resolve) => {
         recording = false;
+        lastLevel = 0;
         const wav = buildWav() || new Blob([], { type: "audio/wav" });
         try { processor?.disconnect(); } catch { /* noop */ }
         try { source?.disconnect(); } catch { /* noop */ }
@@ -884,5 +915,7 @@ export function createAudioRecorder(): AudioRecorder {
     snapshot: () => buildWav(),
 
     isRecording: () => recording,
+
+    level: () => (recording ? lastLevel : 0),
   };
 }

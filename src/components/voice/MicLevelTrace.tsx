@@ -47,8 +47,9 @@ export function useMicActivity(since: number): MicActivity {
  * The live trace while a dictation records: a slim waveform from the real
  * microphone level, the running time, and "No sound from mic" when nothing
  * has arrived for a few seconds. Neutral grey; the bars take `currentColor`,
- * so the host decides the tone. Shared by the desktop composer and the web
- * composer; the phone draws the same `useMicActivity` numbers.
+ * so the host decides the tone. One trace for every dictation: the desktop
+ * and web composer (Chat, Agent, Code all use ChatInput) and the phone chat
+ * (DictationMeter) since 3.1.4.
  */
 export function MicLevelTrace({ since, className = '' }: { since: number; className?: string }) {
   const { history, quiet, clock } = useMicActivity(since)
@@ -56,6 +57,8 @@ export function MicLevelTrace({ since, className = '' }: { since: number; classN
     <div
       data-testid="mic-level-trace"
       data-quiet={quiet ? '' : undefined}
+      // The loudest reading on the trace, 0 to 100: for checks, not for show.
+      data-peak={Math.round(Math.max(0, ...history) * 100)}
       className={`flex min-w-0 items-center gap-2 t-micro tabular-nums text-gray-500 dark:text-gray-400 ${className}`}
     >
       <span
