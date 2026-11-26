@@ -15,18 +15,25 @@
 //! Matrix, their own clone) has no marker and keeps the old behaviour, a
 //! fast-forward pull of its own branch, or no update at all without git.
 //!
-//! Model gates on the TypeScript side (`dynamic-workflow.ts`) ask for up to
-//! ComfyUI 0.37.0 today; the pin has to stay at or above the highest of them.
+//! Model gates on the TypeScript side ("needs ComfyUI X or newer" in
+//! `src/api`) ask for up to ComfyUI 0.45.0 today (MiniMax H3 Image); the pin
+//! has to stay at or above the highest of them, or "Update ComfyUI" can never
+//! open the gate for an LU install. A test below reads the gates.
 
 use std::path::Path;
 
 /// Where ComfyUI comes from.
 pub(crate) const COMFYUI_REPO_URL: &str = "https://github.com/comfyanonymous/ComfyUI.git";
 
-/// The ComfyUI release LU installs and updates its own install to. v0.42.4
-/// is the release of 22.10.2026; it carries `--use-ck-attention` (0.32.0+,
-/// see commands/comfy_attention.rs) and every node the model gates ask for.
-pub(crate) const COMFYUI_PINNED_TAG: &str = "v0.42.4";
+/// The ComfyUI release LU installs and updates its own install to.
+///
+/// 314-PINS, 26.11.2026: raised from v0.42.4 (22.10.2026) to v0.46.0
+/// (18.11.2026), the newest published release, because MiniMax H3 Image
+/// needs 0.45.0 (MiniMaxH3ImageConditioning, PR #17655) and the old pin kept
+/// every LU install below it. NEEDS THE GPU RUN ON THE WINDOWS BOX BEFORE
+/// THE MERGE: 0.46.0 has not rendered on a GPU in LU yet (the H3 Image graphs
+/// were accepted by /prompt on 0.46.0 on a Mac CPU, 313-H3-IMAGE).
+pub(crate) const COMFYUI_PINNED_TAG: &str = "v0.46.0";
 
 /// The marker's name inside `.git`.
 const LU_INSTALL_MARKER: &str = "lu-installed";
@@ -156,10 +163,38 @@ mod tests {
 
     #[test]
     fn the_pin_is_the_checked_release() {
-        assert_eq!(COMFYUI_PINNED_TAG, "v0.42.4");
-        assert_eq!(pinned_clone_args(), ["--branch", "v0.42.4", "https://github.com/comfyanonymous/ComfyUI.git"]);
+        assert_eq!(COMFYUI_PINNED_TAG, "v0.46.0");
+        assert_eq!(pinned_clone_args(), ["--branch", "v0.46.0", "https://github.com/comfyanonymous/ComfyUI.git"]);
         // Never shallow: an update to a later tag must not need a reclone.
         assert!(!pinned_clone_args().iter().any(|a| a.starts_with("--depth") || *a == "--single-branch"));
+    }
+
+    fn version_of(s: &str) -> (u32, u32, u32) {
+        let mut parts = s.trim_start_matches('v').split('.').map(|p| p.parse::<u32>().unwrap());
+        (parts.next().unwrap(), parts.next().unwrap(), parts.next().unwrap())
+    }
+
+    /// 314-PINS: the pin is at or above every "needs ComfyUI X or newer"
+    /// the model gates say. Below it, "Update ComfyUI" sets an LU install to
+    /// a release the gate still refuses, and the model never runs.
+    #[test]
+    fn the_pin_opens_every_model_gate() {
+        let api = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/api");
+        let pin = version_of(COMFYUI_PINNED_TAG);
+        let mut highest = (0, 0, 0);
+        for file in ["dynamic-workflow.ts", "vram-handoff.ts", "qwen-enhancer.ts"] {
+            let text = std::fs::read_to_string(api.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+            for (at, _) in text.match_indices("needs ComfyUI ") {
+                let rest = &text[at + "needs ComfyUI ".len()..];
+                let ver: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+                let ver = ver.trim_end_matches('.');
+                if ver.split('.').count() == 3 {
+                    highest = highest.max(version_of(ver));
+                }
+            }
+        }
+        assert!(highest >= (0, 45, 0), "the MiniMax H3 Image gate (0.45.0) was not found");
+        assert!(pin >= highest, "pin {COMFYUI_PINNED_TAG} is below the gate {highest:?}");
     }
 
     #[test]
