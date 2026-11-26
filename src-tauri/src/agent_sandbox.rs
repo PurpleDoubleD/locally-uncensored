@@ -104,6 +104,7 @@ fn store(s: Setting) -> Result<(), String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Support {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Seatbelt,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Bubblewrap,
@@ -339,6 +340,9 @@ pub fn fenceable(home: &Path, workspace: &Path) -> bool {
 
 // ─── Seatbelt ───
 
+// Linux run 26.11.: without this the Linux build warned (dead code), and
+// CI runs clippy with -D warnings on Linux and Windows.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// A string literal for an SBPL profile.
