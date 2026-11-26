@@ -4062,15 +4062,32 @@ async fn fetch_pinned_cloudflared(cf_path: &std::path::Path, marker_path: &std::
     std::fs::create_dir_all(dir).map_err(|e| format!("mkdir: {}", os_error::english(&e)))?;
 
     println!("[Tunnel] Downloading cloudflared {} from {}", pin::CLOUDFLARED_VERSION, asset.url);
+    // No deadline for the whole file: on a slow line 55 MB take longer than
+    // two minutes, and the tray shows that it is still moving. A line that
+    // goes silent for a minute ends the download.
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .read_timeout(std::time::Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client.get(asset.url).send().await.map_err(|e| format!("Download failed: {}", os_error::english(&e)))?;
+    let mut resp = client.get(asset.url).send().await.map_err(|e| format!("Download failed: {}", os_error::english(&e)))?;
     if !resp.status().is_success() {
         return Err(format!("Download HTTP {}", resp.status()));
     }
-    let bytes = resp.bytes().await.map_err(|e| os_error::english(&e))?;
+    // The tray row: MB of MB and the speed (install_jobs.rs). The total is
+    // the pinned size, so the bar is right before the first byte.
+    let row = pin::begin_download(asset.bytes);
+    let mut bytes: Vec<u8> = Vec::with_capacity(asset.bytes as usize);
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download failed: {}", os_error::english(&e)))? {
+        // The pinned file has one exact size. More than that is not it, and
+        // nothing past it is kept in memory.
+        if bytes.len() as u64 + chunk.len() as u64 > asset.bytes {
+            return Err(format!("cloudflared {} is larger than the pinned {} bytes", pin::CLOUDFLARED_VERSION, asset.bytes));
+        }
+        bytes.extend_from_slice(&chunk);
+        row.advance(bytes.len() as u64);
+    }
+    drop(row);
     pin::verify_download(&bytes, asset)?;
 
     let staged = dir.join(if cfg!(windows) { "cloudflared.new.exe" } else { "cloudflared.new" });

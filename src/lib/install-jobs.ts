@@ -47,6 +47,15 @@ export function visibleJobs(raw: readonly InstallJob[], memory: JobMemory): { jo
   return { jobs, memory: { seen, dismissed } }
 }
 
+/**
+ * Seconds until a download is through, from what is left and the speed.
+ * Null when there is nothing to count: no total, no speed yet, or done.
+ */
+export function jobSecondsLeft(job: Pick<InstallJob, 'progress' | 'total' | 'speed'>): number | null {
+  if (!(job.total > 0) || !(job.speed > 0) || job.progress >= job.total) return null
+  return Math.ceil((job.total - job.progress) / job.speed)
+}
+
 /** The status line of a row. */
 export function jobLine(job: InstallJob): string {
   if (job.status === 'cancelling') return 'Stopping…'

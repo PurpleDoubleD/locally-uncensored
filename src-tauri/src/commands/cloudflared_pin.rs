@@ -24,6 +24,61 @@ pub(crate) const CLOUDFLARED_VERSION: &str = "2026.11.2";
 /// clients away.
 pub(crate) const CLOUDFLARED_PUBLISHED: &str = "2026-11-23";
 
+/// The running download as the Downloads tray shows it: bytes of bytes, the
+/// speed, and from those the time left.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DownloadView {
+    pub running: bool,
+    pub done: u64,
+    pub total: u64,
+    pub speed: u64,
+}
+
+static DOWNLOAD: std::sync::Mutex<DownloadView> =
+    std::sync::Mutex::new(DownloadView { running: false, done: 0, total: 0, speed: 0 });
+
+pub(crate) fn download_view() -> DownloadView {
+    *DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The download is a tray row for as long as this value lives, also when the
+/// download ends in an error.
+pub(crate) struct DownloadRow {
+    started: std::time::Instant,
+}
+
+pub(crate) fn begin_download(total: u64) -> DownloadRow {
+    *DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner()) = DownloadView { running: true, done: 0, total, speed: 0 };
+    DownloadRow { started: std::time::Instant::now() }
+}
+
+impl DownloadRow {
+    /// `done` bytes have arrived. The speed is the average since the start:
+    /// the file is some 40 to 55 MB, too short for a window to pay off.
+    pub(crate) fn advance(&self, done: u64) {
+        let speed = average_speed(done, self.started.elapsed());
+        let mut view = DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
+        view.done = done;
+        view.speed = speed;
+    }
+}
+
+impl Drop for DownloadRow {
+    fn drop(&mut self) {
+        *DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner()) = DownloadView::default();
+    }
+}
+
+/// Bytes per second over `elapsed`. Nothing in the first quarter second, when
+/// one early chunk would read as a wild number.
+pub(crate) fn average_speed(done: u64, elapsed: std::time::Duration) -> u64 {
+    let ms = elapsed.as_millis() as u64;
+    if ms < 250 {
+        return 0;
+    }
+    done.saturating_mul(1000) / ms
+}
+
 /// One cloudflared download: where it lives, its exact size and its SHA-256.
 /// `tgz` marks the macOS files, which are a gzip tarball around the binary;
 /// `inner_sha256` is the SHA-256 of that binary, checked after unpacking.
@@ -163,6 +218,29 @@ mod tests {
                 assert_ne!(inner, asset.sha256, "{file}");
             }
         }
+    }
+
+    #[test]
+    fn the_speed_is_the_average_and_waits_for_a_quarter_second() {
+        use std::time::Duration;
+        assert_eq!(average_speed(1_000_000, Duration::from_millis(100)), 0);
+        assert_eq!(average_speed(1_000_000, Duration::from_millis(500)), 2_000_000);
+        assert_eq!(average_speed(0, Duration::from_secs(3)), 0);
+        assert_eq!(average_speed(u64::MAX, Duration::from_secs(1)), u64::MAX / 1000);
+    }
+
+    #[test]
+    fn the_download_is_a_row_only_while_it_runs() {
+        assert!(!download_view().running);
+        {
+            let row = begin_download(CF_LINUX_X64.bytes);
+            row.advance(1024);
+            let view = download_view();
+            assert!(view.running);
+            assert_eq!((view.done, view.total), (1024, CF_LINUX_X64.bytes));
+        }
+        // Dropped, as on the error path: no row stays behind.
+        assert_eq!(download_view(), DownloadView::default());
     }
 
     #[test]

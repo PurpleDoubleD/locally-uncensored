@@ -217,12 +217,29 @@ fn collect(state: &AppState) -> Vec<InstallJob> {
     {
         jobs.extend(from_value("abliterate", "Abliteration model", &abliterate, "phaseLabel", "step", "total", "rateBps"));
     }
-    for (id, label) in crate::install_state::activities() {
+    #[cfg(desktop)]
+    {
+        let tunnel = crate::commands::cloudflared_pin::download_view();
+        if tunnel.running {
+            jobs.push(InstallJob {
+                id: "cloudflared".to_string(),
+                label: "Internet tunnel".to_string(),
+                status: "running".to_string(),
+                phase: format!("Downloading cloudflared {}", crate::commands::cloudflared_pin::CLOUDFLARED_VERSION),
+                progress: tunnel.done,
+                total: tunnel.total,
+                speed: tunnel.speed,
+                can_cancel: false,
+                note: NO_STOP.to_string(),
+            });
+        }
+    }
+    for (id, label, phase) in crate::install_state::activities() {
         jobs.push(InstallJob {
             id,
             label,
             status: "running".to_string(),
-            phase: String::new(),
+            phase,
             progress: 0,
             total: 0,
             speed: 0,
