@@ -138,6 +138,10 @@ describe('the Parakeet line in Settings, Voice', () => {
     const { container } = render(createElement(SpeechSettings))
     expect(await screen.findByText('312 MB of 721 MB, 8.4 MB/s, ~49s left')).toBeTruthy()
     expect(container.querySelector('[data-parakeet-progress]')).not.toBeNull()
+    // The percent stands once, next to the stop button. The bar used to add
+    // its own under it, so the row read "43 %" twice (Mac run 26.11.).
+    const percents = (container.textContent ?? '').match(/43\s?%/g) ?? []
+    expect(percents).toHaveLength(1)
   })
 
   it('speed and time left wait for the first measurement', () => {

@@ -4,9 +4,11 @@ import { MOTION_S } from './motion'
 interface Props {
   progress: number // 0-100
   label?: string
+  /** False where the row already says the percent next to the bar. */
+  showPercent?: boolean
 }
 
-export function ProgressBar({ progress, label }: Props) {
+export function ProgressBar({ progress, label, showPercent = true }: Props) {
   return (
     <div className="w-full">
       {label && <p className="text-sm text-gray-400 mb-1">{label}</p>}
@@ -19,7 +21,7 @@ export function ProgressBar({ progress, label }: Props) {
           transition={{ duration: MOTION_S.slow }}
         />
       </div>
-      <p className="text-xs text-gray-500 mt-1 text-right">{Math.round(progress)}%</p>
+      {showPercent && <p className="text-xs text-gray-500 mt-1 text-right">{Math.round(progress)}%</p>}
     </div>
   )
 }

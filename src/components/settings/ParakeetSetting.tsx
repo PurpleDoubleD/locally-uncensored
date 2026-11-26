@@ -112,7 +112,7 @@ export function ParakeetSetting() {
       </div>
       {job.running && job.total_bytes > 0 && (
         <div data-parakeet-progress>
-          <ProgressBar progress={percentOf(job.done_bytes, job.total_bytes)} />
+          <ProgressBar progress={percentOf(job.done_bytes, job.total_bytes)} showPercent={false} />
           <p className="t-micro text-gray-500 tabular-nums">{progressText(job.done_bytes, job.total_bytes, job.bytes_per_second ?? 0)}</p>
         </div>
       )}
