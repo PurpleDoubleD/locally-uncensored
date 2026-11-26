@@ -48,7 +48,7 @@ Take the latest build from [Releases](https://github.com/PurpleDoubleD/locally-u
 | Windows 10 and 11 | [`Locally.Uncensored_3.1.2_x64-setup.exe`](https://github.com/PurpleDoubleD/locally-uncensored/releases/latest/download/Locally.Uncensored_3.1.2_x64-setup.exe) (NSIS, recommended) or [`Locally.Uncensored_3.1.2_x64_en-US.msi`](https://github.com/PurpleDoubleD/locally-uncensored/releases/latest/download/Locally.Uncensored_3.1.2_x64_en-US.msi) | Tested every release, signed auto update channel |
 | Linux | [`Locally.Uncensored_3.1.2_amd64.AppImage`](https://github.com/PurpleDoubleD/locally-uncensored/releases/latest/download/Locally.Uncensored_3.1.2_amd64.AppImage), [`Locally.Uncensored_3.1.2_amd64.deb`](https://github.com/PurpleDoubleD/locally-uncensored/releases/latest/download/Locally.Uncensored_3.1.2_amd64.deb) or [`Locally.Uncensored-3.1.2-1.x86_64.rpm`](https://github.com/PurpleDoubleD/locally-uncensored/releases/latest/download/Locally.Uncensored-3.1.2-1.x86_64.rpm) | Built on every release |
 | macOS 14 or newer, Apple Silicon (Beta) | [`LU_3.1.2_aarch64.dmg`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.2/LU_3.1.2_aarch64.dmg) | Signed with an Apple Developer ID and notarized by Apple. Intel Macs are not supported. The app has run on one Mac so far. Voice has been tried by hand in the app on a Mac and works. Computer control is in the Mac app but not fully tested yet on macOS. Remote Access and the automatic update are not confirmed on macOS |
-| Android 7.0 or newer (arm64) | [`LU-3.1.2-Android.apk`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.2/LU-3.1.2-Android.apk) | The phone app. Not in the Play Store yet: install the file from this page. SHA-256 `1f5812deb0974e36315351d7fb8a2266a1a05f119ce810857ac1f7d17f490edd` |
+| Android 7.0 or newer (arm64) | [`LU-3.1.3-Android.apk`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.3/LU-3.1.3-Android.apk) | The phone app. Not in the Play Store yet: install the file from this page. SHA-256 `4806c4624d5bd95cbcda883e3b369f1a858c8378286a88ac1f65a4f4a6c522fc` |
 
 <!-- MAC: the macOS row above is the one place in this file that says whether there is a Mac build. This is the Mac version of the row. It is true only for the .dmg that the release run built, signed and notarized, so it goes out after that run is green. -->
 
@@ -68,9 +68,9 @@ Current release: **v3.1.2** (November 2026). Every change since 1.0.0 is in [CHA
 
 ## Mobile app (Android, iPhone)
 
-LU is also available as an app for your phone. The current APK comes from the 3.1.2 release.
+LU is also available as an app for your phone. The current APK comes from the 3.1.3 release.
 
-- **Android:** download `LU-3.1.2-Android.apk` from the [3.1.2 release](https://github.com/PurpleDoubleD/locally-uncensored/releases/tag/v3.1.2). Needs Android 7.0 or newer on a 64-bit (arm64) phone. Allow installing apps from your browser or file app when Android asks. SHA-256: `1f5812deb0974e36315351d7fb8a2266a1a05f119ce810857ac1f7d17f490edd`
+- **Android:** download `LU-3.1.3-Android.apk` from the [3.1.3 release](https://github.com/PurpleDoubleD/locally-uncensored/releases/tag/v3.1.3). Needs Android 7.0 or newer on a 64-bit (arm64) phone. Allow installing apps from your browser or file app when Android asks. SHA-256: `4806c4624d5bd95cbcda883e3b369f1a858c8378286a88ac1f65a4f4a6c522fc`
 - **iPhone:** in review at the App Store.
 - **Google Play:** coming later.
 

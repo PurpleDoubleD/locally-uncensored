@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Locally Uncensored — Developer Setup (Linux/macOS)
-# Runs LU in dev-mode (Vite at localhost:5173). For the installed
+# Runs LU in dev-mode (Vite at localhost:5273). For the installed
 # desktop experience, build with `npm run tauri:build` or grab the
 # AppImage/deb/rpm from Releases once a build is posted for your OS.
 
@@ -17,7 +17,7 @@ NC='\033[0m'
 echo ""
 echo -e "${YELLOW}   +---------------------------------------------------------------+${NC}"
 echo -e "${YELLOW}   | This script starts Locally Uncensored in DEVELOPER mode.     |${NC}"
-echo -e "${YELLOW}   | It runs via Vite at http://localhost:5173 in your browser,   |${NC}"
+echo -e "${YELLOW}   | It runs via Vite at http://localhost:5273 in your browser,   |${NC}"
 echo -e "${YELLOW}   | which has fewer features than a standalone desktop build.    |${NC}"
 echo -e "${YELLOW}   |                                                               |${NC}"
 echo -e "${YELLOW}   | Just want to USE the app? Download the installer instead:    |${NC}"
@@ -142,14 +142,14 @@ echo -e "    ${GREEN}═══════════════════�
 echo -e "    ${GREEN}Setup complete! Starting app...${NC}"
 echo -e "    ${GREEN}═══════════════════════════════════════════${NC}"
 echo ""
-echo -e "    ${DIM}Opening http://localhost:5173 in your browser...${NC}"
+echo -e "    ${DIM}Opening http://localhost:5273 in your browser...${NC}"
 echo ""
 
 # Try to open browser
 if check_cmd xdg-open; then
-    xdg-open http://localhost:5173 &>/dev/null &
+    xdg-open http://localhost:5273 &>/dev/null &
 elif check_cmd open; then
-    open http://localhost:5173
+    open http://localhost:5273
 fi
 
 npm run dev

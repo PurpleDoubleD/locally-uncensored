@@ -11,6 +11,6 @@ start "" /b cmd /c "cd /d "%~dp0" && npm run dev >nul 2>nul"
 
 :: Wait for server, then open browser
 timeout /t 3 /nobreak >nul
-start "" http://localhost:5173
+start "" http://localhost:5273
 
 exit

@@ -28,7 +28,7 @@ npm run tauri:dev
 
 # Browser-only — no Rust, no Tauri shell. Fast feedback for pure UI tweaks.
 # Tauri invokes (backendCall, auto-update, filesystem access) do NOT work here.
-npm run dev           # serves at http://localhost:5173
+npm run dev           # serves at http://localhost:5273
 
 # Production build — emits a signed .exe / .msi / .AppImage / .deb / .rpm into
 # src-tauri/target/release/bundle/. Use when you want to test a real installer.
@@ -98,9 +98,9 @@ says so (GH #207).
 #### ComfyUI CORS when you run your own instance
 
 If you already have a ComfyUI running **outside** LU (e.g. a long-lived homelab
-instance) and you point `npm run tauri:dev` at it, Vite on `:5173` won't match
+instance) and you point `npm run tauri:dev` at it, Vite on `:5273` won't match
 ComfyUI's origin check and you'll see `403` on `/prompt` + a console warning:
-`request with non matching host and origin localhost:8188 != localhost:5173`.
+`request with non matching host and origin localhost:8188 != localhost:5273`.
 
 Start your ComfyUI with:
 
