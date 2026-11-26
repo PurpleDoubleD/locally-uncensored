@@ -57,6 +57,7 @@ describe('installCustomNodes (#72)', () => {
     expect(mockedCall).toHaveBeenCalledWith('install_custom_node', {
       repoUrl: 'https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite',
       nodeName: 'ComfyUI-VideoHelperSuite',
+      commit: CUSTOM_NODE_REGISTRY.videohelpersuite.commit,
     })
   })
 

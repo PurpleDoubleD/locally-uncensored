@@ -809,10 +809,12 @@ export interface CustomNodeEntry {
   /**
    * A tested commit of the pack. The installer puts the checkout on exactly
    * this commit (fresh clone or one that is already there) instead of the
-   * head of the repository. Only for a pack whose head was seen broken, with
-   * the date and the reason next to it. To release a pin, delete the field:
-   * the next install goes back to the default branch and pulls
-   * (custom_nodes.rs, return_to_default_branch).
+   * head of the repository. Every pack carries one (314-PINS, 26.11.2026):
+   * an unpinned clone runs whatever the head of a foreign repository is that
+   * day, requirements included. Move a pin forward by hand, with the date
+   * and the reason next to it. Deleting the field releases the pin: the next
+   * install goes back to the default branch and pulls (custom_nodes.rs,
+   * return_to_default_branch), and a test in lu_node_packs.rs turns red.
    */
   commit?: string
   /**
@@ -826,32 +828,46 @@ export interface CustomNodeEntry {
   providesPrefixes?: string[]
 }
 
+// The six video packs below were pinned on 26.11.2026 (314-PINS) to the head
+// of their repository that day, with the commit date next to each. That is a
+// supply chain pin, not a render test: it keeps a later push to a foreign
+// repository from reaching LU users unseen.
 export const CUSTOM_NODE_REGISTRY: Record<string, CustomNodeEntry> = {
   'animatediff-evolved': {
     repo: 'https://github.com/Kosinkadink/ComfyUI-AnimateDiff-Evolved',
     name: 'ComfyUI-AnimateDiff-Evolved',
     requiredNodes: ['ADE_LoadAnimateDiffModel', 'ADE_ApplyAnimateDiffModelSimple', 'ADE_UseEvolvedSampling'],
     providesPrefixes: ['ADE_'],
+    // head of 26.11.2026, committed 28.07.2026
+    commit: '9257651221002dcba0a12f9cff37e1944e58fb60',
   },
   'cogvideox-wrapper': {
     repo: 'https://github.com/kijai/ComfyUI-CogVideoXWrapper',
     name: 'ComfyUI-CogVideoXWrapper',
     requiredNodes: ['CogVideoXModelLoader', 'CogVideoXCLIPLoader', 'CogVideoXTextEncode', 'CogVideoXEmptyLatents', 'CogVideoXSampler', 'CogVideoXVAEDecode'],
+    // head of 26.11.2026, committed 07.08.2025
+    commit: 'fdb8abd2790b5459ddc7066c31861bb0b62e988b',
   },
   'framepack-wrapper': {
     repo: 'https://github.com/kijai/ComfyUI-FramePackWrapper',
     name: 'ComfyUI-FramePackWrapper',
     requiredNodes: ['LoadFramePackModel', 'FramePackSampler'],
+    // head of 26.11.2026, committed 13.01.2026
+    commit: 'a0eeaa6993e835e158062cfa1c436a19ab332b2c',
   },
   'pyramidflow-wrapper': {
     repo: 'https://github.com/kijai/ComfyUI-PyramidFlowWrapper',
     name: 'ComfyUI-PyramidFlowWrapper',
     requiredNodes: ['PyramidFlowModelLoader', 'PyramidFlowVAELoader', 'PyramidFlowTextEncode', 'PyramidFlowSampler', 'PyramidFlowDecode'],
+    // head of 26.11.2026, committed 15.11.2024
+    commit: '426e3653048575dd1d1d49763a1e02fcfccf5078',
   },
   'allegro': {
     repo: 'https://github.com/bombax-xiaoice/ComfyUI-Allegro',
     name: 'ComfyUI-Allegro',
     requiredNodes: ['AllegroModelLoader', 'AllegroTextEncode', 'AllegroSampler', 'AllegroDecoder'],
+    // head of 26.11.2026, committed 13.05.2025
+    commit: '482b9fbc7b730c6ad0555e2fc0436c62d7807f04',
   },
   // VHS_VideoCombine · the ONLY ComfyUI node that produces actual .mp4 video
   // output. Without it, the workflow falls back to SaveAnimatedWEBP which
@@ -865,6 +881,8 @@ export const CUSTOM_NODE_REGISTRY: Record<string, CustomNodeEntry> = {
     name: 'ComfyUI-VideoHelperSuite',
     requiredNodes: ['VHS_VideoCombine', 'VHS_LoadVideo'],
     providesPrefixes: ['VHS_'],
+    // head of 26.11.2026, committed 24.11.2026
+    commit: '775ae691ecbab6a6d09a2c186f95d130cf8a10d3',
   },
   // Background removal (Create → Remove Background). ComfyUI-RMBG registers the
   // `RMBG` node · the exact class the capability probe + workflow builder look

@@ -13,6 +13,7 @@ import { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { CUSTOM_NODE_REGISTRY } from '../../../api/model-bundles'
 
 const FIX = join(process.cwd(), 'src/api/__tests__/fixtures/comfy-ui')
 const fixture = (name: string) => readFileSync(join(FIX, name), 'utf8')
@@ -87,6 +88,7 @@ describe('Workflows view, missing node packs', () => {
     await screen.findByText(/Installed. Restart ComfyUI to load the new nodes/)
     expect(calls.find((c) => c.cmd === 'install_custom_node')?.args).toEqual({
       repoUrl: 'https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite', nodeName: 'ComfyUI-VideoHelperSuite',
+      commit: CUSTOM_NODE_REGISTRY.videohelpersuite.commit,
     })
 
     fireEvent.click(screen.getByText('Open node packs'))
