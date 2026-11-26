@@ -18,6 +18,12 @@ use sha2::{Digest, Sha256};
 /// and digest) on 26.11.2026, release published 23.11.2026.
 pub(crate) const CLOUDFLARED_VERSION: &str = "2026.11.2";
 
+/// The day Cloudflare published that release (UTC, YYYY-MM-DD). Move it
+/// together with the version: `scripts/check-pin-age.mjs` reads it and says
+/// when the pin is older than 45 days, because trycloudflare turns old
+/// clients away.
+pub(crate) const CLOUDFLARED_PUBLISHED: &str = "2026-11-23";
+
 /// One cloudflared download: where it lives, its exact size and its SHA-256.
 /// `tgz` marks the macOS files, which are a gzip tarball around the binary;
 /// `inner_sha256` is the SHA-256 of that binary, checked after unpacking.
@@ -157,6 +163,19 @@ mod tests {
                 assert_ne!(inner, asset.sha256, "{file}");
             }
         }
+    }
+
+    #[test]
+    fn the_publish_day_is_a_real_date_for_the_age_check() {
+        let day = chrono::NaiveDate::parse_from_str(CLOUDFLARED_PUBLISHED, "%Y-%m-%d")
+            .expect("CLOUDFLARED_PUBLISHED must read YYYY-MM-DD");
+        // cloudflared versions are year.month.patch: the two must agree.
+        let (year, month) = {
+            let mut parts = CLOUDFLARED_VERSION.split('.');
+            (parts.next().unwrap(), parts.next().unwrap())
+        };
+        assert_eq!(day.format("%Y").to_string(), year);
+        assert_eq!(day.format("%-m").to_string(), month);
     }
 
     #[test]

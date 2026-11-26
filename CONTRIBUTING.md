@@ -95,6 +95,18 @@ the app builds, but the LU Engine, its embeddings server and the Neuron
 tweaker cannot start. LU treats an empty or non-program file as no engine and
 says so (GH #207).
 
+#### Pins that move with a release
+
+LU downloads a few things at fixed versions with a checksum. Before a release,
+look at each of them and move the ones that are due:
+
+| What | Where | How to move it |
+|------|-------|----------------|
+| cloudflared (internet tunnel) | `src-tauri/src/commands/cloudflared_pin.rs` | Read version, publish day, asset size and `digest` of the five files from the GitHub API of `cloudflare/cloudflared`. trycloudflare turns old clients away, so `node scripts/check-pin-age.mjs --strict` fails above 45 days. Start a real tunnel once after moving it. |
+| llama.cpp (LU Engine) | `scripts/build-llama.sh` | Change the tag, rebuild, run `--check` and the Metal shader check. |
+| ComfyUI | `src-tauri/src/commands/install/comfy_pin.rs` | Only after a real render on a GPU with the new version. |
+| Video node packs | `src-tauri/src/commands/install/lu_node_packs.rs` | `git ls-remote <repo> HEAD`, then one real workflow per pack. |
+
 #### ComfyUI CORS when you run your own instance
 
 If you already have a ComfyUI running **outside** LU (e.g. a long-lived homelab
