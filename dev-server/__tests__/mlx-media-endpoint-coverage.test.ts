@@ -243,6 +243,9 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     // polled only behind isTauri(), and a row to stop only comes from that
     // poll. The browser build installs nothing.
     'cancel_install_job', 'install_jobs',
+    // The agent sandbox (314, lib/agent-core/shell-sandbox.ts): read and set
+    // only behind isTauri(); the browser build runs no agent commands of its own.
+    'agent_sandbox_set', 'agent_sandbox_status',
     // What the trainer setup would load (TrainerDownloadLine). The same
     // install has no dev route either (install_character_trainer below), and
     // without an answer the line stays away.

@@ -502,7 +502,7 @@ fn may_be_a_picked_root(norm: &Path) -> Result<(), String> {
 /// trusting a path the WebView sent us, which is the hole being closed. That
 /// sentence is only honest for a folder a pick CAN allow, which is what the
 /// order above guarantees.
-fn check_workspace_root(root: &Path) -> Result<(), String> {
+pub(crate) fn check_workspace_root(root: &Path) -> Result<(), String> {
     let norm = lexical_normalize(root);
     if is_app_work_dir(&norm) {
         return Ok(());

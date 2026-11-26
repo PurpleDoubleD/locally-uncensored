@@ -841,7 +841,12 @@ mod tests {
         // A line that names the folder without keeping anything in it. The
         // agent's file tools list the app's own folders as closed to the
         // agent, and the cache folder is one of them.
-        let named_only = [("commands/filesystem.rs", "crate::os_paths::cache_dir(),")];
+        // The agent sandbox's temp and package caches (314) are throwaway by
+        // design: a cleaning tool that empties them costs one download.
+        let named_only = [
+            ("commands/filesystem.rs", "crate::os_paths::cache_dir(),"),
+            ("agent_sandbox.rs", "let base = crate::os_paths::cache_dir().join(\"agent-sandbox\");"),
+        ];
         let call = ["cache", "_dir("].concat();
         let mut found: Vec<String> = Vec::new();
         let mut files = 0;

@@ -1,0 +1,957 @@
+//! The agent's commands in an operating system sandbox (314, 26.11.2026).
+//!
+//! `shell_execute`, the background twin `shell_task_start` and `execute_code`
+//! hand their finished `Command` to [`confine`] right before the spawn. With
+//! the setting on, the command runs:
+//!
+//! * macOS: under Seatbelt (`/usr/bin/sandbox-exec -p <profile>`),
+//! * Linux: under bubblewrap (`bwrap`), when a probe run shows that it works
+//!   here (missing binary, AppArmor rules for unprivileged user namespaces on
+//!   Ubuntu 24.04 and later, a container without namespaces all fail it),
+//! * Windows: not at all. There is no sandbox in this build and nothing says
+//!   there is one (`support` is `none`).
+//!
+//! Inside the sandbox the command writes only in its workspace and in a temp
+//! and cache folder of its own, reads the rest of the disk except the places
+//! that hold keys, tokens and browser profiles (and LU's own stores), and keeps
+//! the network unless the user blocked it.
+//!
+//! THE SETTING LIVES HERE, NOT IN THE CALL. No command parameter turns the
+//! sandbox off: `confine` reads [`current`], which comes from a file in LU's
+//! data folder and changes only through `agent_sandbox_set`. Loosening it
+//! (off, or the network back on) asks in a window of the system, which a
+//! script in the WebView cannot click.
+//!
+//! The default stays OFF until the sandbox is proven on all three systems
+//! (Zentrale, 26.11.2026).
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Off,
+    Workspace,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Setting {
+    pub mode: Mode,
+    #[serde(default)]
+    pub block_network: bool,
+}
+
+/// Off until the sandbox is proven on macOS, Linux and Windows.
+pub const DEFAULT_MODE: Mode = Mode::Off;
+
+impl Default for Setting {
+    fn default() -> Self {
+        Self { mode: DEFAULT_MODE, block_network: false }
+    }
+}
+
+impl Setting {
+    /// Whether `next` gives a command more than `self` does.
+    pub fn loosened_by(&self, next: &Setting) -> bool {
+        (self.mode == Mode::Workspace && next.mode == Mode::Off)
+            || (self.mode == Mode::Workspace && self.block_network && !next.block_network)
+    }
+}
+
+const SETTING_FILE: &str = "agent-sandbox.json";
+
+static SETTING: Mutex<Option<Setting>> = Mutex::new(None);
+
+fn setting_path() -> PathBuf {
+    crate::os_paths::data_dir().join(SETTING_FILE)
+}
+
+fn load_from(path: &Path) -> Setting {
+    std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Setting>(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_to(path: &Path, s: &Setting) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| crate::os_error::english(&e))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let body = serde_json::to_vec_pretty(s).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, body).map_err(|e| crate::os_error::english(&e))?;
+    std::fs::rename(&tmp, path).map_err(|e| crate::os_error::english(&e))
+}
+
+/// The setting every spawn reads. Loaded from disk once, then kept.
+pub fn current() -> Setting {
+    let mut slot = SETTING.lock().unwrap_or_else(|p| p.into_inner());
+    slot.get_or_insert_with(|| load_from(&setting_path())).clone()
+}
+
+fn store(s: Setting) -> Result<(), String> {
+    save_to(&setting_path(), &s)?;
+    *SETTING.lock().unwrap_or_else(|p| p.into_inner()) = Some(s);
+    Ok(())
+}
+
+// ─── What this machine can do ───
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Support {
+    Seatbelt,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Bubblewrap,
+    None,
+}
+
+/// What the sandbox can be on this machine, and why not when it cannot.
+pub fn support() -> (Support, Option<String>) {
+    #[cfg(target_os = "macos")]
+    {
+        if Path::new(SANDBOX_EXEC).exists() {
+            (Support::Seatbelt, None)
+        } else {
+            (Support::None, Some(format!("{SANDBOX_EXEC} is missing on this Mac. Agent commands run without a sandbox.")))
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        match linux::probe() {
+            Ok(_) => (Support::Bubblewrap, None),
+            Err(why) => (Support::None, Some(why)),
+        }
+    }
+    #[cfg(windows)]
+    {
+        (
+            Support::None,
+            Some("Windows has no agent sandbox in LU yet. Agent commands run with your rights; Stop and timeouts end the whole process tree.".to_string()),
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    {
+        (Support::None, Some("This system has no agent sandbox.".to_string()))
+    }
+}
+
+// ─── The fence ───
+
+/// Everything a profile needs, as plain paths, so the profile builders stay
+/// pure and testable on every platform.
+#[derive(Clone, Debug)]
+pub struct Fence {
+    pub home: PathBuf,
+    /// Readable and writable.
+    pub workspace: PathBuf,
+    /// The sandbox's own temp folder (TMPDIR), readable and writable.
+    pub tmp: PathBuf,
+    /// The sandbox's own cache folder (npm, pip, uv, cargo), readable and writable.
+    pub cache: PathBuf,
+    /// Further writable folders: on a Mac the per-user temp folder
+    /// (`DARWIN_USER_TEMP_DIR`), which `mktemp` and Apple's tools use no
+    /// matter what TMPDIR says.
+    pub extra_write: Vec<PathBuf>,
+    /// Never read, never written: keys, tokens, browser profiles, LU's stores.
+    pub secrets: Vec<PathBuf>,
+    /// Never written even when inside the workspace: LU's own folders.
+    pub no_write: Vec<PathBuf>,
+    pub block_network: bool,
+}
+
+/// Folders under the home that hold keys, tokens, passwords or browser data.
+/// Shared by both profiles; a path that does not exist costs nothing.
+pub const HOME_SECRETS: &[&str] = &[
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".config/gcloud",
+    ".config/gh",
+    ".config/hub",
+    ".config/op",
+    ".config/1Password",
+    ".config/Bitwarden",
+    ".netrc",
+    ".git-credentials",
+    ".npmrc",
+    ".yarnrc",
+    ".pypirc",
+    ".pgpass",
+    ".huggingface",
+    ".cache/huggingface/token",
+    ".cache/huggingface/stored_tokens",
+    ".password-store",
+    ".local/share/keyrings",
+    ".mozilla",
+    ".thunderbird",
+    ".config/google-chrome",
+    ".config/chromium",
+    ".config/BraveSoftware",
+    ".config/microsoft-edge",
+    ".config/vivaldi",
+    ".lu",
+    "Library/Keychains",
+    "Library/Cookies",
+    "Library/Mail",
+    "Library/Messages",
+    "Library/Safari",
+    "Library/Application Support/Google/Chrome",
+    "Library/Application Support/Chromium",
+    "Library/Application Support/BraveSoftware",
+    "Library/Application Support/Microsoft Edge",
+    "Library/Application Support/Arc",
+    "Library/Application Support/Vivaldi",
+    "Library/Application Support/Firefox",
+    "Library/Group Containers/2BUA8C4S2C.com.1password",
+];
+
+/// LU's own places that carry keys, tokens and the remote seal. Filled at
+/// start from the app handle (`remember_app_dirs`); `lu_secret_dirs` adds the
+/// fixed ones from `os_paths`.
+static APP_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// The Tauri folders of this app (identifier based): the remote seal lives in
+/// `app_data_dir`, the WebView keeps its storage under the identifier too.
+pub fn remember_app_dirs(dirs: Vec<PathBuf>) {
+    *APP_DIRS.lock().unwrap_or_else(|p| p.into_inner()) = dirs;
+}
+
+/// The WebView's storage folders for this identifier and binary name.
+pub fn webview_dirs(home: &Path, identifier: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for name in [identifier, env!("CARGO_PKG_NAME")] {
+        out.push(home.join("Library/WebKit").join(name));
+        out.push(home.join("Library/HTTPStorages").join(name));
+        out.push(home.join("Library/Caches").join(name));
+        out.push(home.join(".local/share").join(name));
+        out.push(home.join(".cache").join(name));
+        out.push(home.join(".config").join(name));
+    }
+    out
+}
+
+fn lu_secret_dirs() -> Vec<PathBuf> {
+    let data = crate::os_paths::data_dir();
+    let mut out = vec![
+        data.join("stores"),
+        // The Linux fallback store of the keychain commands (commands/secret_file.rs).
+        data.join("secrets.json"),
+    ];
+    out.extend(APP_DIRS.lock().unwrap_or_else(|p| p.into_inner()).iter().cloned());
+    out
+}
+
+fn lu_no_write_dirs() -> Vec<PathBuf> {
+    vec![
+        crate::os_paths::data_dir(),
+        crate::os_paths::config_root(),
+        crate::os_paths::app_config_dir(),
+    ]
+}
+
+/// `p` with symlinks resolved when it exists (Seatbelt and bwrap both see the
+/// real path: /tmp is /private/tmp on a Mac), as it is otherwise.
+fn real(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+fn sandbox_dirs() -> Result<(PathBuf, PathBuf), String> {
+    let base = crate::os_paths::cache_dir().join("agent-sandbox");
+    let tmp = base.join("tmp");
+    let cache = base.join("cache");
+    for d in [&tmp, &cache] {
+        std::fs::create_dir_all(d).map_err(|e| format!("Agent sandbox: cannot create {}: {}", d.display(), crate::os_error::english(&e)))?;
+    }
+    Ok((real(&tmp), real(&cache)))
+}
+
+/// The sentence a refused workspace gets.
+fn refusal(workspace: &Path, why: &str) -> String {
+    format!(
+        "The agent sandbox cannot run this command in {} ({}). Pick a project folder in LU's folder picker, or turn the sandbox off in Settings > Agent > Agent Permissions.",
+        workspace.display(),
+        why
+    )
+}
+
+fn fence_for(workspace: &Path, block_network: bool) -> Result<Fence, String> {
+    // The workspace arrives from the WebView. With the sandbox on it must be
+    // a folder the file tools would accept as their root: an app work dir or
+    // one a human picked in the native dialog. Otherwise a crafted call could
+    // name `/` or the home folder and get it writable.
+    crate::commands::filesystem::check_workspace_root(workspace).map_err(|e| refusal(workspace, &e))?;
+    std::fs::create_dir_all(workspace).map_err(|e| refusal(workspace, &crate::os_error::english(&e)))?;
+    let home = real(&crate::os_paths::home());
+    let ws = real(workspace);
+    if !fenceable(&home, &ws) {
+        return Err(refusal(workspace, "the home folder or a folder above it"));
+    }
+    let (tmp, cache) = sandbox_dirs()?;
+    let mut secrets: Vec<PathBuf> = HOME_SECRETS.iter().map(|r| home.join(r)).collect();
+    secrets.extend(lu_secret_dirs().iter().map(|p| real(p)));
+    Ok(Fence {
+        home,
+        workspace: ws,
+        tmp,
+        cache,
+        extra_write: system_temp(),
+        secrets,
+        no_write: lu_no_write_dirs().iter().map(|p| real(p)).collect(),
+        block_network,
+    })
+}
+
+/// The per-user temp folder of a Mac, as the system names it.
+#[cfg(target_os = "macos")]
+fn system_temp() -> Vec<PathBuf> {
+    let mut buf = vec![0u8; 1024];
+    // SAFETY: the buffer is valid for its length; confstr writes at most that
+    // many bytes and returns the length it needed, terminator included.
+    let n = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
+    if n == 0 || n > buf.len() {
+        return Vec::new();
+    }
+    buf.truncate(n - 1);
+    match String::from_utf8(buf) {
+        Ok(p) if p.starts_with("/") => vec![real(Path::new(&p))],
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_temp() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// A workspace can be fenced unless it is the disk root, the home folder or
+/// a folder above the home (the fence would open everything again).
+pub fn fenceable(home: &Path, workspace: &Path) -> bool {
+    workspace.components().count() > 1 && !home.starts_with(workspace)
+}
+
+// ─── Seatbelt ───
+
+pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+
+/// A string literal for an SBPL profile.
+fn sb(p: &Path) -> String {
+    let s = p.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{s}\"")
+}
+
+/// The Seatbelt profile. Seatbelt takes the LAST rule that matches, so the
+/// order below is the policy:
+///
+/// 1. everything allowed (processes, reading the disk, mach services the
+///    toolchains need), then
+/// 2. writing closed everywhere, opened again for the workspace, the
+///    sandbox's own temp and cache folders and the terminal devices,
+/// 3. `.env` files closed outside the workspace,
+/// 4. keys, tokens, browser profiles and LU's stores closed for reading and
+///    writing, inside the workspace too, LU's folders closed for writing,
+/// 5. the ways out of a sandbox on a Mac closed: Apple Events (`osascript`
+///    telling Terminal to run something), LaunchServices (`open`), launchctl,
+///    the clipboard, the keychain daemon and the ssh and gpg agents,
+/// 6. optionally the network, with loopback kept for local dev servers.
+pub fn seatbelt_profile(f: &Fence) -> String {
+    let mut p: Vec<String> = vec!["(version 1)".into(), "(allow default)".into()];
+    p.push("(deny file-write*)".into());
+    let extra: String = f.extra_write.iter().map(|d| format!(" (subpath {})", sb(d))).collect();
+    p.push(format!(
+        "(allow file-write* (subpath {}) (subpath {}) (subpath {}){} {})",
+        sb(&f.workspace),
+        sb(&f.tmp),
+        sb(&f.cache),
+        extra,
+        r#"(literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/stdout") (literal "/dev/stderr") (literal "/dev/dtracehelper") (regex #"^/dev/fd/[0-9]+$") (regex #"^/dev/ttys[0-9]+$")"#
+    ));
+    p.push(r#"(deny file-read* file-write* (regex #"/\.env(\.[^/]*)?$"))"#.into());
+    p.push(format!("(allow file-read* file-write* (subpath {}))", sb(&f.workspace)));
+    if !f.secrets.is_empty() {
+        let list: Vec<String> = f.secrets.iter().map(|s| format!("(subpath {})", sb(s))).collect();
+        p.push(format!("(deny file-read* file-write* {})", list.join(" ")));
+    }
+    if !f.no_write.is_empty() {
+        let list: Vec<String> = f.no_write.iter().map(|s| format!("(subpath {})", sb(s))).collect();
+        p.push(format!("(deny file-write* {})", list.join(" ")));
+    }
+    p.push("(deny appleevent-send)".into());
+    p.push(
+        r#"(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.pasteboard.1") (global-name "com.apple.SecurityServer"))"#.into(),
+    );
+    p.push(r#"(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/osascript") (literal "/usr/bin/open"))"#.into());
+    p.push(format!(
+        r#"(deny network-outbound (remote unix-socket (path-regex #"^/private/tmp/com\.apple\.launchd\.[^/]+/Listeners$")) (remote unix-socket (subpath {})))"#,
+        sb(&f.home.join(".gnupg"))
+    ));
+    if f.block_network {
+        p.push("(deny network-outbound)".into());
+        p.push(r#"(allow network-outbound (remote ip "localhost:*") (remote unix-socket))"#.into());
+    }
+    p.join("\n")
+}
+
+// ─── bubblewrap ───
+
+/// The bwrap arguments in front of the program. The whole disk read-only,
+/// the workspace and the sandbox's folders writable, the sandbox's temp
+/// folder as /tmp, every secret folder covered by an empty tmpfs (a secret
+/// FILE by /dev/null), the user's runtime folder (D-Bus with the Secret
+/// Service, the keyring and gpg sockets) hidden, the network optional.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>) -> Vec<String> {
+    let s = |p: &Path| p.to_string_lossy().to_string();
+    let mut a: Vec<String> = vec![
+        "--die-with-parent".into(),
+        "--new-session".into(),
+        "--ro-bind".into(), "/".into(), "/".into(),
+        "--dev".into(), "/dev".into(),
+        "--proc".into(), "/proc".into(),
+        "--bind".into(), s(&f.tmp), "/tmp".into(),
+        "--bind".into(), s(&f.tmp), s(&f.tmp),
+        "--bind".into(), s(&f.cache), s(&f.cache),
+        "--bind".into(), s(&f.workspace), s(&f.workspace),
+    ];
+    let run_user = PathBuf::from(format!("/run/user/{uid}"));
+    if exists(&run_user) == Some(true) {
+        a.extend(["--tmpfs".into(), s(&run_user)]);
+    }
+    for secret in &f.secrets {
+        match exists(secret) {
+            Some(true) => a.extend(["--tmpfs".into(), s(secret)]),
+            Some(false) => a.extend(["--ro-bind".into(), "/dev/null".into(), s(secret)]),
+            None => {}
+        }
+    }
+    if f.block_network {
+        a.push("--unshare-net".into());
+    }
+    a
+}
+
+// Compiled into the Mac test build too, so the Linux path is at least type
+// checked where LU is developed (a cross check needs the GTK libraries).
+#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod linux {
+    use super::{bwrap_args, fence_for, real, rewrap, sandbox_env, Confined, Setting};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::OnceLock;
+
+    pub fn bwrap_path() -> Option<PathBuf> {
+        ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"]
+            .iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_file())
+    }
+
+    fn try_run(extra: &[&str]) -> Result<(), String> {
+        let bwrap = bwrap_path().ok_or_else(|| {
+            "bubblewrap (bwrap) is not installed. Agent commands run without a sandbox. Install the bubblewrap package to use it.".to_string()
+        })?;
+        let mut cmd = crate::process_util::foreign_system_command(&bwrap);
+        cmd.args(["--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+        cmd.args(extra);
+        cmd.args(["--", "/bin/sh", "-c", "echo lu-sandbox-ok"]);
+        match crate::commands::shell::output_bounded(cmd, std::time::Duration::from_secs(5)) {
+            Some(out) if out.contains("lu-sandbox-ok") => Ok(()),
+            _ => Err(format!(
+                "bubblewrap is installed at {} but cannot start a sandbox here (user namespaces are restricted, for example by AppArmor on Ubuntu 24.04, or LU runs inside a container). Agent commands run without a sandbox.",
+                Path::new(&bwrap).display()
+            )),
+        }
+    }
+
+    /// A real run, once per start of the app: the binary alone says nothing.
+    pub fn probe() -> Result<(), String> {
+        static R: OnceLock<Result<(), String>> = OnceLock::new();
+        R.get_or_init(|| try_run(&[])).clone()
+    }
+
+    /// The same with its own network namespace, for "block network".
+    pub fn probe_net() -> Result<(), String> {
+        static R: OnceLock<Result<(), String>> = OnceLock::new();
+        R.get_or_init(|| try_run(&["--unshare-net"])).clone()
+    }
+
+    pub fn uid() -> u32 {
+        // SAFETY: getuid cannot fail.
+        unsafe { libc::getuid() }
+    }
+
+    /// `cmd` behind bwrap, or as it is when bwrap cannot run here.
+    pub fn confine(cmd: Command, workspace: &Path, setting: &Setting) -> Result<Confined, String> {
+        if probe().is_err() {
+            return Ok(Confined { cmd, active: false });
+        }
+        if setting.block_network {
+            probe_net().map_err(|e| format!("The agent sandbox cannot block the network here: {e} Allow the network in Settings > Agent > Agent Permissions."))?;
+        }
+        let Some(bwrap) = bwrap_path() else { return Ok(Confined { cmd, active: false }) };
+        let fence = fence_for(workspace, setting.block_network)?;
+        let exists = |p: &Path| std::fs::metadata(p).ok().map(|m| m.is_dir());
+        let mut prefix = bwrap_args(&fence, uid(), &exists);
+        if let Some(dir) = cmd.get_current_dir() {
+            prefix.extend(["--chdir".into(), real(dir).to_string_lossy().to_string()]);
+        }
+        prefix.push("--".into());
+        let mut out = rewrap(&cmd, &bwrap, prefix);
+        sandbox_env(&mut out, &fence);
+        Ok(Confined { cmd: out, active: true })
+    }
+}
+
+// ─── The wrapper ───
+
+/// A command after [`confine`]: run it as is. `active` says whether it runs
+/// in the sandbox, for the note on a failure.
+pub struct Confined {
+    pub cmd: Command,
+    pub active: bool,
+}
+
+/// Environment the sandbox gives every command: its own temp and cache
+/// folders (npm, pip, uv, cargo, go would otherwise write into the home), and
+/// no handle on the ssh agent, gpg agent or the session bus.
+fn sandbox_env(cmd: &mut Command, f: &Fence) {
+    let c = |sub: &str| f.cache.join(sub);
+    cmd.env("TMPDIR", &f.tmp)
+        .env("TMP", &f.tmp)
+        .env("TEMP", &f.tmp)
+        .env("npm_config_cache", c("npm"))
+        .env("YARN_CACHE_FOLDER", c("yarn"))
+        .env("npm_config_store_dir", c("pnpm"))
+        .env("PIP_CACHE_DIR", c("pip"))
+        .env("UV_CACHE_DIR", c("uv"))
+        .env("CARGO_HOME", c("cargo"))
+        .env("GOCACHE", c("go-build"))
+        .env("GOMODCACHE", c("go-mod"))
+        .env("XDG_CACHE_HOME", &f.cache)
+        .env("LU_AGENT_SANDBOX", "1")
+        .env_remove("SSH_AUTH_SOCK")
+        .env_remove("GPG_AGENT_INFO")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS");
+    // rustup's proxies find the toolchain through RUSTUP_HOME, which defaults
+    // to ~/.rustup. With CARGO_HOME moved they still do; only the registry
+    // and the user's cargo config move to the sandbox's cache.
+}
+
+/// A new command that runs `inner` behind `program prefix…`, with the
+/// environment and folder `inner` was given.
+fn rewrap(inner: &Command, program: &Path, prefix: Vec<String>) -> Command {
+    let mut out = crate::process_util::foreign_system_command(program);
+    out.args(prefix);
+    out.arg(inner.get_program());
+    out.args(inner.get_args());
+    for (k, v) in inner.get_envs() {
+        match v {
+            Some(v) => out.env(k, v),
+            None => out.env_remove(k),
+        };
+    }
+    if let Some(dir) = inner.get_current_dir() {
+        out.current_dir(dir);
+    }
+    out
+}
+
+/// `inner` behind sandbox-exec with the profile for `fence`.
+#[cfg(target_os = "macos")]
+fn seatbelt_wrap(inner: &Command, fence: &Fence) -> Command {
+    let mut out = rewrap(inner, Path::new(SANDBOX_EXEC), vec!["-p".into(), seatbelt_profile(fence)]);
+    sandbox_env(&mut out, fence);
+    out
+}
+
+/// Put `cmd` into the sandbox when the setting asks for it and this machine
+/// has one. Call it after program, arguments, environment and folder are set
+/// and BEFORE the stdio (a `Command` cannot hand its stdio over).
+///
+/// `Err` is a refusal for the model: the setting is on, and this workspace
+/// cannot be fenced.
+pub fn confine(cmd: Command, workspace: &Path) -> Result<Confined, String> {
+    confine_with(cmd, workspace, &current())
+}
+
+pub fn confine_with(cmd: Command, workspace: &Path, setting: &Setting) -> Result<Confined, String> {
+    if setting.mode == Mode::Off {
+        return Ok(Confined { cmd, active: false });
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if !Path::new(SANDBOX_EXEC).exists() {
+            return Ok(Confined { cmd, active: false });
+        }
+        let fence = fence_for(workspace, setting.block_network)?;
+        Ok(Confined { cmd: seatbelt_wrap(&cmd, &fence), active: true })
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::confine(cmd, workspace, setting)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = workspace;
+        Ok(Confined { cmd, active: false })
+    }
+}
+
+/// Words a blocked file or network access leaves in the output.
+fn looks_blocked(text: &str) -> bool {
+    let t = text.to_lowercase();
+    [
+        "operation not permitted",
+        "permission denied",
+        "read-only file system",
+        "eperm",
+        "eacces",
+        "erofs",
+        "sandbox",
+        "could not resolve host",
+        "network is unreachable",
+        "temporary failure in name resolution",
+        "failed to connect",
+        "couldn't connect",
+        "failed to establish a new connection",
+        "enotfound",
+        "getaddrinfo",
+    ]
+    .iter()
+    .any(|w| t.contains(w))
+}
+
+pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Run agent commands in a sandbox.";
+
+/// The note for a failed command that ran in the sandbox and printed what a
+/// blocked access prints, or None.
+pub fn block_note(active: bool, exit_code: i32, stdout: &str, stderr: &str) -> Option<&'static str> {
+    (active && exit_code != 0 && (looks_blocked(stderr) || looks_blocked(stdout))).then_some(BLOCK_NOTE)
+}
+
+// ─── Commands ───
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub mode: Mode,
+    pub block_network: bool,
+    pub support: Support,
+    pub note: Option<String>,
+}
+
+fn status() -> Status {
+    let s = current();
+    let (support, note) = support();
+    Status { mode: s.mode, block_network: s.block_network, support, note }
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn agent_sandbox_status() -> Status {
+    tokio::task::spawn_blocking(status).await.unwrap_or(Status {
+        mode: current().mode,
+        block_network: current().block_network,
+        support: Support::None,
+        note: Some("The sandbox check did not finish.".into()),
+    })
+}
+
+/// Change the setting. Loosening it asks in a window of the system first.
+#[cfg(desktop)]
+#[tauri::command]
+#[allow(non_snake_case)]
+pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status, String> {
+    let next = Setting { mode, block_network: blockNetwork };
+    let now = current();
+    if now.loosened_by(&next) {
+        let what = if next.mode == Mode::Off {
+            "Agent commands will run without the sandbox: they can write anywhere you can and read your key and token folders."
+        } else {
+            "Agent commands in the sandbox will reach the internet again."
+        };
+        let answer = rfd::AsyncMessageDialog::new()
+            .set_level(rfd::MessageLevel::Warning)
+            .set_title("Loosen the agent sandbox?")
+            .set_description(what)
+            .set_buttons(rfd::MessageButtons::OkCancelCustom("Loosen".to_string(), "Cancel".to_string()))
+            .show()
+            .await;
+        let yes = matches!(&answer, rfd::MessageDialogResult::Ok)
+            || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Loosen");
+        if !yes {
+            return tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string());
+        }
+    }
+    store(next)?;
+    tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fence(block_network: bool) -> Fence {
+        Fence {
+            home: PathBuf::from("/Users/u"),
+            workspace: PathBuf::from("/Users/u/agent-workspace/chat1"),
+            tmp: PathBuf::from("/Users/u/Library/Caches/lu-x/agent-sandbox/tmp"),
+            cache: PathBuf::from("/Users/u/Library/Caches/lu-x/agent-sandbox/cache"),
+            extra_write: vec![PathBuf::from("/private/var/folders/ab/cd/T")],
+            secrets: HOME_SECRETS.iter().map(|r| PathBuf::from("/Users/u").join(r)).chain([
+                PathBuf::from("/Users/u/Library/Application Support/lu-x/stores"),
+            ]).collect(),
+            no_write: vec![PathBuf::from("/Users/u/Library/Application Support/lu-x")],
+            block_network,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_linux_secret_file_name_is_the_store_s() {
+        assert_eq!(crate::commands::secret_file::FILE_NAME, "secrets.json");
+    }
+
+    #[test]
+    fn the_default_is_off() {
+        assert_eq!(DEFAULT_MODE, Mode::Off);
+        assert_eq!(Setting::default(), Setting { mode: Mode::Off, block_network: false });
+    }
+
+    #[test]
+    fn the_setting_survives_a_restart_and_a_broken_file_is_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(SETTING_FILE);
+        assert_eq!(load_from(&path), Setting::default());
+        let on = Setting { mode: Mode::Workspace, block_network: true };
+        save_to(&path, &on).unwrap();
+        assert_eq!(load_from(&path), on);
+        std::fs::write(&path, b"{not json").unwrap();
+        assert_eq!(load_from(&path), Setting::default());
+    }
+
+    #[test]
+    fn only_a_looser_setting_counts_as_loosening() {
+        let on = Setting { mode: Mode::Workspace, block_network: false };
+        let tight = Setting { mode: Mode::Workspace, block_network: true };
+        let off = Setting::default();
+        assert!(on.loosened_by(&off));
+        assert!(tight.loosened_by(&on));
+        assert!(!off.loosened_by(&on));
+        assert!(!on.loosened_by(&tight));
+        assert!(!off.loosened_by(&Setting { mode: Mode::Off, block_network: true }));
+    }
+
+    #[test]
+    fn off_hands_the_command_back_untouched() {
+        let mut cmd = Command::new("bash");
+        cmd.args(["-c", "true"]);
+        let c = confine_with(cmd, Path::new("/nowhere"), &Setting::default()).unwrap();
+        assert!(!c.active);
+        assert_eq!(c.cmd.get_program(), "bash");
+    }
+
+    #[test]
+    fn the_home_and_its_parents_cannot_be_fenced() {
+        let home = Path::new("/Users/u");
+        assert!(!fenceable(home, Path::new("/")));
+        assert!(!fenceable(home, Path::new("/Users")));
+        assert!(!fenceable(home, Path::new("/Users/u")));
+        assert!(fenceable(home, Path::new("/Users/u/code/app")));
+        assert!(fenceable(home, Path::new("/Volumes/Work/app")));
+    }
+
+    #[test]
+    fn seatbelt_writes_only_in_workspace_temp_and_cache() {
+        let p = seatbelt_profile(&fence(false));
+        let deny_all = p.find("(deny file-write*)").unwrap();
+        let allow = p.find("(allow file-write* (subpath \"/Users/u/agent-workspace/chat1\")").unwrap();
+        assert!(deny_all < allow, "the workspace must be opened after writing is closed");
+        assert!(p.contains("agent-sandbox/tmp"));
+        assert!(p.contains("agent-sandbox/cache"));
+        assert!(p.contains("(subpath \"/private/var/folders/ab/cd/T\")"));
+        assert!(!p.contains("(deny network-outbound)"));
+    }
+
+    #[test]
+    fn seatbelt_closes_secrets_after_it_opens_the_workspace() {
+        let p = seatbelt_profile(&fence(false));
+        let ws = p.find("(allow file-read* file-write* (subpath \"/Users/u/agent-workspace/chat1\"))").unwrap();
+        let secrets = p.find("(subpath \"/Users/u/.ssh\")").unwrap();
+        assert!(ws < secrets, "a secret inside the workspace stays closed: the last match wins");
+        for s in [".aws", ".gnupg", "Library/Keychains", "Library/Application Support/Google/Chrome", "lu-x/stores"] {
+            assert!(p.contains(s), "{s} is not closed");
+        }
+        let env = p.find(r#"\.env("#).unwrap();
+        assert!(env < ws, ".env must be open again inside the workspace");
+        assert!(p.rfind("(deny file-write* (subpath \"/Users/u/Library/Application Support/lu-x\"))").unwrap() > ws);
+    }
+
+    #[test]
+    fn seatbelt_closes_the_ways_out_of_a_mac_sandbox() {
+        let p = seatbelt_profile(&fence(false));
+        for needle in ["(deny appleevent-send)", "com.apple.coreservices.launchservicesd", "com.apple.pasteboard.1", "/bin/launchctl", "/usr/bin/osascript", "Listeners"] {
+            assert!(p.contains(needle), "{needle}");
+        }
+    }
+
+    #[test]
+    fn seatbelt_blocks_the_network_but_keeps_loopback() {
+        let p = seatbelt_profile(&fence(true));
+        let deny = p.find("(deny network-outbound)\n").unwrap();
+        let lo = p.find(r#"(allow network-outbound (remote ip "localhost:*")"#).unwrap();
+        assert!(deny < lo);
+    }
+
+    #[test]
+    fn a_quote_in_a_path_cannot_close_the_profile_string() {
+        let mut f = fence(false);
+        f.workspace = PathBuf::from("/Users/u/a\") (allow file-write* (subpath \"/");
+        let p = seatbelt_profile(&f);
+        assert!(p.contains(r#"(subpath "/Users/u/a\") (allow file-write* (subpath \"/")"#));
+    }
+
+    #[test]
+    fn bwrap_binds_the_disk_read_only_and_the_workspace_writable() {
+        let f = fence(false);
+        let exists = |p: &Path| {
+            let s = p.to_string_lossy();
+            if s.ends_with(".ssh") || s.starts_with("/run/user") { Some(true) }
+            else if s.ends_with(".netrc") { Some(false) }
+            else { None }
+        };
+        let a = bwrap_args(&f, 1000, &exists).join(" ");
+        assert!(a.starts_with("--die-with-parent --new-session --ro-bind / / --dev /dev --proc /proc"));
+        assert!(a.contains("--bind /Users/u/agent-workspace/chat1 /Users/u/agent-workspace/chat1"));
+        assert!(a.contains("--bind /Users/u/Library/Caches/lu-x/agent-sandbox/tmp /tmp"));
+        assert!(a.contains("--tmpfs /run/user/1000"));
+        assert!(a.contains("--tmpfs /Users/u/.ssh"));
+        assert!(a.contains("--ro-bind /dev/null /Users/u/.netrc"));
+        assert!(!a.contains(".aws"), "a missing path is not mounted over");
+        assert!(!a.contains("--unshare-net"));
+        assert!(bwrap_args(&fence(true), 1000, &exists).contains(&"--unshare-net".to_string()));
+    }
+
+    #[test]
+    fn bwrap_covers_secrets_after_it_binds_the_workspace() {
+        let f = fence(false);
+        let exists = |_: &Path| Some(true);
+        let a = bwrap_args(&f, 1000, &exists);
+        let ws = a.iter().position(|x| x == "/Users/u/agent-workspace/chat1").unwrap();
+        let ssh = a.iter().position(|x| x == "/Users/u/.ssh").unwrap();
+        assert!(ws < ssh, "later mounts cover earlier ones");
+    }
+
+    #[test]
+    fn a_blocked_write_gets_the_note_and_nothing_else_does() {
+        assert_eq!(block_note(true, 1, "", "touch: /Users/u/Desktop/x: Operation not permitted"), Some(BLOCK_NOTE));
+        assert_eq!(block_note(true, 1, "", "cannot create x: Read-only file system"), Some(BLOCK_NOTE));
+        assert_eq!(block_note(false, 1, "", "Operation not permitted"), None);
+        assert_eq!(block_note(true, 0, "", "Operation not permitted"), None);
+        assert_eq!(block_note(true, 1, "", "error[E0425]: cannot find value"), None);
+        assert!(BLOCK_NOTE.contains("Settings > Agent > Agent Permissions"));
+    }
+
+    #[test]
+    fn the_rewrapped_command_keeps_program_arguments_env_and_folder() {
+        let mut inner = Command::new("bash");
+        inner.args(["-c", "echo hi"]).env("A", "1").env_remove("B").current_dir("/tmp");
+        let out = rewrap(&inner, Path::new("/usr/bin/sandbox-exec"), vec!["-p".into(), "(version 1)".into()]);
+        assert_eq!(out.get_program(), "/usr/bin/sandbox-exec");
+        let args: Vec<_> = out.get_args().map(|a| a.to_string_lossy().to_string()).collect();
+        assert_eq!(args, ["-p", "(version 1)", "bash", "-c", "echo hi"]);
+        let envs: Vec<_> = out.get_envs().map(|(k, v)| (k.to_string_lossy().to_string(), v.map(|v| v.to_string_lossy().to_string()))).collect();
+        assert!(envs.contains(&("A".into(), Some("1".into()))));
+        assert!(envs.contains(&("B".into(), None)));
+        assert_eq!(out.get_current_dir(), Some(Path::new("/tmp")));
+    }
+
+    /// Without bwrap the Linux path says so and hands the command back as it
+    /// was (on a Mac there is no bwrap, which makes this runnable here).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn without_bwrap_the_linux_path_says_so_and_runs_unconfined() {
+        let why = linux::probe().unwrap_err();
+        assert!(why.contains("bubblewrap (bwrap) is not installed"), "{why}");
+        let on = Setting { mode: Mode::Workspace, block_network: false };
+        let c = linux::confine(Command::new("bash"), Path::new("/nowhere"), &on).unwrap();
+        assert!(!c.active);
+        assert_eq!(c.cmd.get_program(), "bash");
+    }
+
+    /// A real Seatbelt run on a Mac: the wrapped command writes in its
+    /// workspace and its temp folder, not next to them, and does not read a
+    /// closed folder.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn seatbelt_really_fences_a_command() {
+        let root = tempfile::tempdir().unwrap();
+        let base = real(root.path());
+        let (ws, tmp, cache, outside, closed) =
+            (base.join("ws"), base.join("tmp"), base.join("cache"), base.join("outside"), base.join("closed"));
+        for d in [&ws, &tmp, &cache, &outside, &closed] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let f = Fence {
+            home: base.join("home"),
+            workspace: ws.clone(),
+            tmp,
+            cache,
+            extra_write: Vec::new(),
+            secrets: vec![closed.clone()],
+            no_write: Vec::new(),
+            block_network: false,
+        };
+        let run = |script: &str| {
+            let mut inner = crate::process_util::foreign_system_command("/bin/sh");
+            inner.args(["-c", script]).current_dir(&ws);
+            let out = seatbelt_wrap(&inner, &f).output().unwrap();
+            (out.status.success(), String::from_utf8_lossy(&out.stderr).to_string())
+        };
+        assert!(run("echo x > inside.txt && mktemp \"$TMPDIR/x.XXXX\"").0, "the workspace and TMPDIR are writable");
+        let (ok, err) = run(&format!("touch {}/nope.txt", outside.display()));
+        assert!(!ok && err.contains("Operation not permitted"), "{err}");
+        assert!(!outside.join("nope.txt").exists());
+        assert!(!run(&format!("ls {}", closed.display())).0, "a closed folder is not listed");
+        assert!(run("cat /etc/hosts > /dev/null").0, "the rest of the disk stays readable");
+    }
+
+    /// Writes the real profile for a given workspace, for the manual matrix
+    /// on a Mac (BERICHT 314). Run:
+    /// LU_SANDBOX_WS=<dir> LU_SANDBOX_OUT=<file> cargo test print_profile -- --ignored
+    #[test]
+    #[ignore]
+    fn print_profile() {
+        let ws = PathBuf::from(std::env::var("LU_SANDBOX_WS").unwrap());
+        let out = PathBuf::from(std::env::var("LU_SANDBOX_OUT").unwrap());
+        let home = real(&crate::os_paths::home());
+        let base = ws.parent().unwrap().join("sandbox-own");
+        let (tmp, cache) = (base.join("tmp"), base.join("cache"));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::create_dir_all(&cache).unwrap();
+        let lu_data = home.join("Library/Application Support").join(crate::app_identity::APP_DIR);
+        let mut secrets: Vec<PathBuf> = HOME_SECRETS.iter().map(|r| home.join(r)).collect();
+        secrets.extend([lu_data.join("stores"), lu_data.join("secrets.json")]);
+        secrets.push(home.join("Library/Application Support/com.purpledoubled.locally-uncensored"));
+        secrets.extend(webview_dirs(&home, "com.purpledoubled.locally-uncensored"));
+        let f = Fence {
+            home: home.clone(),
+            workspace: real(&ws),
+            tmp: real(&tmp),
+            cache: real(&cache),
+            extra_write: system_temp(),
+            secrets,
+            no_write: vec![lu_data, home.join("Library/Application Support").join(crate::app_identity::APP_CONFIG_DIR)],
+            block_network: std::env::var("LU_SANDBOX_NONET").is_ok(),
+        };
+        std::fs::write(out, seatbelt_profile(&f)).unwrap();
+    }
+}

@@ -619,9 +619,12 @@ pub(crate) fn execute_code_blocking(
         );
     }
     let mut cmd = crate::python::python_command(&python_bin);
-    cmd.arg(&script_path)
-        .current_dir(&workspace)
-        .stdin(Stdio::null())
+    cmd.arg(&script_path).current_dir(&workspace);
+    // 314: the same OS sandbox as the shell tool, from the Rust-side setting.
+    let confined = crate::agent_sandbox::confine(cmd, &workspace)?;
+    let sandboxed = confined.active;
+    let mut cmd = confined.cmd;
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd.spawn()
@@ -671,10 +674,19 @@ pub(crate) fn execute_code_blocking(
         match child.try_wait() {
             Ok(Some(status)) => {
                 super::shell::settle(&out_done, &err_done, std::time::Duration::from_millis(500));
+                let exit_code = status.code().unwrap_or(-1);
+                let stdout_text = super::shell::captured_text(&out_buf);
+                let mut stderr_text = super::shell::captured_text(&err_buf);
+                if let Some(note) = crate::agent_sandbox::block_note(sandboxed, exit_code, &stdout_text, &stderr_text) {
+                    if !stderr_text.is_empty() {
+                        stderr_text.push('\n');
+                    }
+                    stderr_text.push_str(note);
+                }
                 return Ok(serde_json::json!({
-                    "stdout": super::shell::captured_text(&out_buf),
-                    "stderr": super::shell::captured_text(&err_buf),
-                    "exitCode": status.code().unwrap_or(-1),
+                    "stdout": stdout_text,
+                    "stderr": stderr_text,
+                    "exitCode": exit_code,
                     "timedOut": false,
                 }));
             }
