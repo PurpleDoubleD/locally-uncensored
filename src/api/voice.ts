@@ -345,7 +345,11 @@ export interface ParakeetStatus {
   /** "NeMo-Speech.cpp 0.3.0" and its licence. */
   runtime: string;
   runtime_license: string;
-  job: { running: boolean; done_bytes: number; total_bytes: number; error: string | null };
+  /** The model's page and the revision the download is pinned to. */
+  model_source?: string;
+  model_revision?: string;
+  /** bytes_per_second: 0 until the first measurement. */
+  job: { running: boolean; done_bytes: number; total_bytes: number; bytes_per_second?: number; error: string | null };
 }
 
 /** Parakeet's status, or null where there is none (a phone, the browser dev server). */

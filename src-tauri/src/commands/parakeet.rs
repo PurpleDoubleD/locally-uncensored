@@ -263,18 +263,58 @@ pub struct JobView {
     pub running: bool,
     pub done_bytes: u64,
     pub total_bytes: u64,
+    /// Measured over the last stretch of the download, 0 before the first
+    /// measurement and after the end. The settings and the Downloads tray
+    /// show speed and time left from it.
+    pub bytes_per_second: u64,
     pub error: Option<String>,
 }
 
 #[derive(Default)]
 struct Job {
     view: Mutex<JobView>,
+    /// When and at how many bytes the speed was last measured.
+    rate_mark: Mutex<Option<(Instant, u64)>>,
     cancel: AtomicBool,
 }
 
 fn job() -> &'static Job {
     static J: OnceLock<Job> = OnceLock::new();
     J.get_or_init(Job::default)
+}
+
+/// How often the speed is measured again. Shorter, a single slow chunk
+/// makes the number jump.
+const RATE_WINDOW: Duration = Duration::from_millis(700);
+
+/// The new speed once the window is over, else None. The first call only
+/// sets the mark, and so does a byte count that went back.
+pub fn next_rate(mark: &mut Option<(Instant, u64)>, now: Instant, done: u64) -> Option<u64> {
+    match *mark {
+        Some((at, before)) if done >= before => {
+            let elapsed = now.duration_since(at);
+            if elapsed < RATE_WINDOW {
+                return None;
+            }
+            *mark = Some((now, done));
+            Some(((done - before) as f64 / elapsed.as_secs_f64().max(0.001)) as u64)
+        }
+        _ => {
+            *mark = Some((now, done));
+            None
+        }
+    }
+}
+
+impl Job {
+    fn record(&self, done: u64) {
+        let rate = next_rate(&mut self.rate_mark.lock().unwrap(), Instant::now(), done);
+        let mut v = self.view.lock().unwrap();
+        v.done_bytes = done;
+        if let Some(r) = rate {
+            v.bytes_per_second = r;
+        }
+    }
 }
 
 async fn install_into(dirs: &Dirs, m: &Manifest, build: &Build, windows: bool) -> Result<(), String> {
@@ -287,7 +327,7 @@ async fn install_into(dirs: &Dirs, m: &Manifest, build: &Build, windows: bool) -
 
     if !dirs.exe(build, windows).is_file() || Marker::load(dirs).runtime_sha256 != build.remote.sha256 {
         let archive = dirs.archive(build);
-        let mut progress = |n: u64| j.view.lock().unwrap().done_bytes = n.min(runtime_bytes);
+        let mut progress = |n: u64| j.record(n.min(runtime_bytes));
         fetch_verified(&client, &build.remote, &archive, &j.cancel, &mut progress)
             .await
             .map_err(|e| what(e, "the Parakeet runtime"))?;
@@ -312,7 +352,7 @@ async fn install_into(dirs: &Dirs, m: &Manifest, build: &Build, windows: bool) -
     }
     j.view.lock().unwrap().done_bytes = runtime_bytes;
 
-    let mut progress = |n: u64| j.view.lock().unwrap().done_bytes = runtime_bytes + n;
+    let mut progress = |n: u64| j.record(runtime_bytes + n);
     fetch_verified(&client, &m.model.remote, &dirs.model(&m.model), &j.cancel, &mut progress)
         .await
         .map_err(|e| what(e, "the Parakeet model"))?;
@@ -491,6 +531,10 @@ pub struct Status {
     pub attribution: String,
     pub runtime: String,
     pub runtime_license: String,
+    /// Where the model comes from and the revision it is pinned to, shown
+    /// before the download together with the checksum check.
+    pub model_source: String,
+    pub model_revision: String,
     pub job: JobView,
 }
 
@@ -510,6 +554,8 @@ pub fn parakeet_status() -> Status {
         attribution: m.model.attribution.clone(),
         runtime: m.runtime_label(),
         runtime_license: m.runtime.license.clone(),
+        model_source: m.model.source.clone(),
+        model_revision: m.model.revision.clone(),
         job: job.clone(),
     };
     match this_target().and_then(|t| m.build_for(t).ok_or_else(|| "Parakeet is not available on this system.".to_string())) {
@@ -531,6 +577,7 @@ pub fn parakeet_install() -> Result<(), String> {
             return Ok(());
         }
         *v = JobView { running: true, ..JobView::default() };
+        *job().rate_mark.lock().unwrap() = None;
     }
     job().cancel.store(false, Ordering::SeqCst);
     tauri::async_runtime::spawn(async move {
@@ -564,6 +611,7 @@ pub fn parakeet_install() -> Result<(), String> {
         }
         let mut v = job().view.lock().unwrap();
         v.running = false;
+        v.bytes_per_second = 0;
         v.error = result.err().filter(|e| e != "cancelled");
     });
     Ok(())
@@ -613,6 +661,19 @@ pub async fn parakeet_transcribe(audio_base64: String) -> Result<serde_json::Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_download_speed_is_measured_over_a_window() {
+        let t0 = Instant::now();
+        let mut mark = None;
+        assert_eq!(next_rate(&mut mark, t0, 0), None, "the first call only sets the mark");
+        assert_eq!(next_rate(&mut mark, t0 + Duration::from_millis(300), 3_000_000), None, "too short to say");
+        assert_eq!(next_rate(&mut mark, t0 + Duration::from_secs(1), 10_000_000), Some(10_000_000));
+        assert_eq!(next_rate(&mut mark, t0 + Duration::from_secs(2), 15_000_000), Some(5_000_000));
+        // A count that goes back starts a fresh measurement instead of a huge number.
+        assert_eq!(next_rate(&mut mark, t0 + Duration::from_secs(3), 1_000), None);
+        assert_eq!(next_rate(&mut mark, t0 + Duration::from_secs(4), 2_001_000), Some(2_000_000));
+    }
 
     #[test]
     fn the_bundled_manifest_reads_and_pins_every_desktop_target() {

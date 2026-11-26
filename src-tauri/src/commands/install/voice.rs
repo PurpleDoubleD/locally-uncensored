@@ -37,14 +37,21 @@ use super::venv::{pip_escape_args_for, resolve_lu_python};
 /// that's what we install). Mirrors the flags the ComfyUI installer uses:
 /// `--no-input` (never block on a prompt) and `--progress-bar off` (the live
 /// pip bars are noise in our log stream).
+///
+/// Pinned like the voice loop's own copy (`voice_loop/requirements.in`):
+/// whisper_server.py is written against 1.2.1 (`keep_decoder_call_working`),
+/// and an unpinned install would take whatever comes next without a test.
 fn build_whisper_pip_args() -> Vec<&'static str> {
     vec![
         "-m", "pip", "install",
         "--progress-bar", "off",
         "--no-input",
-        "faster-whisper",
+        WHISPER_PACKAGE,
     ]
 }
+
+/// faster-whisper 1.2.1, SYSTRAN, MIT, released 31.10.2025.
+const WHISPER_PACKAGE: &str = "faster-whisper==1.2.1";
 
 /// §24.9 — Install faster-whisper so STT works, then start the persistent
 /// whisper server so the Settings STT badge flips ✗ → ✓ without a restart.
@@ -410,7 +417,10 @@ mod tests {
         // Drives `python -m pip install … faster-whisper` — the package the
         // STT backend (whisper_server.py) actually imports.
         assert_eq!(&args[..3], &["-m", "pip", "install"]);
-        assert!(args.contains(&"faster-whisper"), "must install faster-whisper: {:?}", args);
+        assert!(args.contains(&"faster-whisper==1.2.1"), "must install the pinned faster-whisper: {:?}", args);
+        // The same pin as the voice loop, so both dictation paths run the
+        // faster-whisper they were tested with.
+        assert!(include_str!("../../../resources/voice_loop/requirements.in").contains(WHISPER_PACKAGE));
         // Non-interactive + quiet progress, matching the ComfyUI installer.
         assert!(args.contains(&"--no-input"), "must pass --no-input: {:?}", args);
         let pos = args.iter().position(|a| *a == "--progress-bar");
@@ -418,7 +428,7 @@ mod tests {
         assert_eq!(args[pos.unwrap() + 1], "off");
         // The package name is the LAST arg (after all flags) so pip parses it
         // as the install target, not as a flag value.
-        assert_eq!(*args.last().unwrap(), "faster-whisper");
+        assert_eq!(*args.last().unwrap(), "faster-whisper==1.2.1");
     }
 
 }

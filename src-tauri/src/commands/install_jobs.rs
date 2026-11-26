@@ -201,7 +201,7 @@ fn collect(state: &AppState) -> Vec<InstallJob> {
                 phase: String::new(),
                 progress: view.done_bytes,
                 total: view.total_bytes,
-                speed: 0,
+                speed: view.bytes_per_second,
                 can_cancel: true,
                 note: NO_PAUSE.to_string(),
             });

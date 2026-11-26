@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, Download, Loader2, X } from 'lucide-react'
 import { backendCall } from '../../api/backend'
 import { parakeetStatus, type ParakeetStatus } from '../../api/voice'
+import { formatEta } from '../../lib/formatters'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
+import { ProgressBar } from '../ui/ProgressBar'
 import { useVoiceStore } from '../../stores/voiceStore'
 
 /**
@@ -19,6 +21,24 @@ export function sizeText(bytes: number): string {
 /** The percentage of a running download, 0 to 100. */
 export function percentOf(done: number, total: number): number {
   return total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0
+}
+
+/** "312 MB of 721 MB, 8.4 MB/s, ~49s left". Speed and time left only once
+ *  the desktop has measured a speed. */
+export function progressText(done: number, total: number, bytesPerSecond: number): string {
+  const parts = [`${done > 0 ? sizeText(done) : '0 MB'} of ${sizeText(total)}`]
+  if (bytesPerSecond > 0) {
+    parts.push(bytesPerSecond >= 1e6 ? `${(bytesPerSecond / 1e6).toFixed(1)} MB/s` : `${Math.max(1, Math.round(bytesPerSecond / 1e3))} KB/s`)
+    parts.push(`~${formatEta(Math.max(0, total - done) / bytesPerSecond)} left`)
+  }
+  return parts.join(', ')
+}
+
+/** Where the files come from and how they are checked, said before the download. */
+export function originText(s: Pick<ParakeetStatus, 'model_source' | 'model_revision' | 'runtime'>): string {
+  const where = s.model_source ? s.model_source.replace(/^https:\/\//, '') : 'NVIDIA on Hugging Face'
+  const rev = s.model_revision ? ` at revision ${s.model_revision.slice(0, 7)}` : ''
+  return `Model from ${where}${rev}, runtime ${s.runtime} from NVIDIA's GitHub release. Both are pinned and checked by SHA-256 before use.`
 }
 
 export function ParakeetSetting() {
@@ -90,11 +110,18 @@ export function ParakeetSetting() {
           </span>
         )}
       </div>
+      {job.running && job.total_bytes > 0 && (
+        <div data-parakeet-progress>
+          <ProgressBar progress={percentOf(job.done_bytes, job.total_bytes)} />
+          <p className="t-micro text-gray-500 tabular-nums">{progressText(job.done_bytes, job.total_bytes, job.bytes_per_second ?? 0)}</p>
+        </div>
+      )}
       {!status.supported && status.reason && <p className={`t-micro leading-snug ${HINWEIS_TEXT.fehler}`}>{status.reason}</p>}
       {error && <p className={`t-micro leading-snug ${HINWEIS_TEXT.fehler}`}>{error}</p>}
       <p className="t-micro text-gray-500 leading-snug">
-        {`Fast and accurate dictation in 25 European languages, English and German included. It finds the language by itself and runs on this machine. ${status.attribution} Runs on ${status.runtime} by NVIDIA, ${status.runtime_license}.`}
+        {`Fast and accurate dictation in 25 European languages, English and German included. It finds the language by itself and runs on this machine. For other languages keep faster-whisper. ${status.attribution} Runs on ${status.runtime} by NVIDIA, ${status.runtime_license}.`}
       </p>
+      {status.supported && !status.installed && <p className="t-micro text-gray-500 leading-snug">{originText(status)}</p>}
     </div>
   )
 }

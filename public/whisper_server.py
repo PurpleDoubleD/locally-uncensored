@@ -135,6 +135,13 @@ def main():
     keep_decoder_call_working(av)
 
     # Load model once — this is the slow part (~170s on some systems)
+    #
+    # "base" stays on purpose (3.1.4, measured 26.11.2026 on an M5 Pro, CPU,
+    # int8, faster-whisper 1.2.1, an 11 s German and a 9 s English take):
+    # base 0.9 to 1.0 s, small 2.0 to 2.9 s for the same text, and small is
+    # a 480 MB download instead of 145 MB. large-v3-turbo is larger again.
+    # The better dictation is Parakeet in Settings, Voice, for its 25
+    # European languages; Whisper keeps the rest of the world.
     try:
         model = WhisperModel("base", device="cpu", compute_type="int8")
         print("Model loaded, ready for transcription.", file=sys.stderr, flush=True)

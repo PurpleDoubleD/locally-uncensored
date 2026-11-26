@@ -21,7 +21,7 @@ vi.mock('../../stores/cloudAuthStore', async (orig) => ({ ...((await orig()) as 
 import { useVoice, transcribeTake, stopSpeechPlayback } from '../useVoice'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { SpeechSettings } from '../../components/settings/SpeechSettings'
-import { percentOf, sizeText } from '../../components/settings/ParakeetSetting'
+import { percentOf, progressText, sizeText } from '../../components/settings/ParakeetSetting'
 
 const wav = () => new Blob([new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4])], { type: 'audio/wav' })
 
@@ -130,5 +130,35 @@ describe('the Parakeet line in Settings, Voice', () => {
     expect(percentOf(0, 0)).toBe(0)
     expect(percentOf(360_000_000, 721_214_791)).toBe(49)
     expect(percentOf(800, 721)).toBe(100)
+  })
+
+  it('a running download shows a bar, MB of MB, speed and time left', async () => {
+    answer(status({ job: { running: true, done_bytes: 312_000_000, total_bytes: 721_214_791, bytes_per_second: 8_400_000, error: null } }))
+    useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
+    const { container } = render(createElement(SpeechSettings))
+    expect(await screen.findByText('312 MB of 721 MB, 8.4 MB/s, ~49s left')).toBeTruthy()
+    expect(container.querySelector('[data-parakeet-progress]')).not.toBeNull()
+  })
+
+  it('speed and time left wait for the first measurement', () => {
+    expect(progressText(0, 721_214_791, 0)).toBe('0 MB of 721 MB')
+    expect(progressText(100_000_000, 721_214_791, 450_000)).toBe('100 MB of 721 MB, 450 KB/s, ~23 min left')
+  })
+
+  it('says where the files come from and that they are checked before the download', async () => {
+    answer(status({ model_source: 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3', model_revision: '541d1f99c6b0c3cd0b11a95167540bb8edefd82b' }))
+    useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
+    render(createElement(SpeechSettings))
+    expect(await screen.findByText(/Model from huggingface\.co\/nvidia\/parakeet-tdt-0\.6b-v3 at revision 541d1f9, runtime NeMo-Speech\.cpp 0\.3\.0 from NVIDIA's GitHub release\. Both are pinned and checked by SHA-256/)).toBeTruthy()
+  })
+})
+
+describe('the dictation default', () => {
+  it('stays faster-whisper for a new install and after a reset', () => {
+    // Parakeet covers 25 European languages, Whisper about 100, and Parakeet
+    // needs a 720 MB download first. So it is a choice, not the default.
+    useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
+    useVoiceStore.getState().resetVoiceDefaults()
+    expect(useVoiceStore.getState().sttMode).toBe('whisper')
   })
 })
