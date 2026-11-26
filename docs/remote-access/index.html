@@ -93,7 +93,7 @@
 <h2 id="tunnel">2. From anywhere (Internet)</h2>
 <p>Over the internet only the LU app on the phone gets through, over its own encrypted channel. A browser does not: the phone page and the passcode work only in the same Wi-Fi as the PC (chapter 1). Opened in a browser, the public address shows only a short note that it works with the LU app.</p>
 <p>Press "Dispatch", then "Internet", then pick the folder. The panel shows "Connecting to Cloudflare…" and holds the QR code back until the public address works; LU waits up to 15 seconds. The address ends in <code>trycloudflare.com</code>, is new for every session and exists only while it runs. Open the LU app on the phone and scan the QR code in the panel; then allow the phone on the PC. Right after scanning the first connection can take 5 to 10 seconds; if the app shows a DNS error, wait a moment and try again.</p>
-<p>You do not need to install anything for this. The helper program cloudflared is downloaded by LU itself the first time, from Cloudflare's releases on GitHub, and fetched again when the copy is more than 30 days old.</p>
+<p>You do not need to install anything for this. The helper program cloudflared is downloaded by LU itself the first time, from Cloudflare's releases on GitHub. LU fetches one fixed version and checks its checksum before it runs it; a newer LU brings a newer cloudflared when the tunnel needs one.</p>
 
 <h2 id="passcode">3. The six-digit passcode</h2>
 <ul>

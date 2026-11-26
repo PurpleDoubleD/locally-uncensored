@@ -1369,9 +1369,11 @@ mod command_new_coverage_guard {
         const REMOTE_RS: &str = include_str!("commands/remote.rs");
         for (needle, window, min_adapter_calls) in [
             ("fn ensure_lan_firewall_rule(port: u16) {", 1600, 3),
-            // start_tunnel(): downloads cloudflared (tar -xzf on macOS) and
-            // then spawns it as the tunnel process, both foreign programs.
-            ("pub async fn start_tunnel(", 6500, 2),
+            // start_tunnel(): spawns cloudflared as the tunnel process. The
+            // pinned download unpacks the macOS tarball with tar in
+            // stage_pinned_cloudflared() (314-PINS), both foreign programs.
+            ("pub async fn start_tunnel(", 6500, 1),
+            ("fn stage_pinned_cloudflared(", 2500, 1),
         ] {
             let start = REMOTE_RS
                 .find(needle)
