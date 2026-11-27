@@ -152,8 +152,10 @@ export interface ChatsBridgeDeps {
     subscribe: (fn: () => void) => () => void
     subscribeAnswers: (fn: (convId: string, toolCallId: string, approved: boolean, by: 'desktop' | 'phone') => void) => () => void
     answer: (convId: string, toolCallId: string, approved: boolean) => boolean
-    /** "Always for this chat": the tool's category runs without asking in it. */
-    allowForChat: (convId: string, toolName: string) => void
+    /** "Always for this chat": the tool's category runs without asking in it.
+     *  A sentence instead when it may not be done from the phone (314: LU's
+     *  approval check is on); the call itself is then approved once. */
+    allowForChat: (convId: string, toolName: string) => string | null | void
     categoryOf: (toolName: string) => string
   }
   codex: {
@@ -318,6 +320,8 @@ export function createChatsBridge(deps: ChatsBridgeDeps): ChatsBridge {
   const codexIds = new WeakMap<CodexQuestion, string>()
   let codexSeq = 0
   const phoneDecisions = new Map<string, 'once' | 'chat' | 'deny'>()
+  /** Why the phone's decision was taken differently than it asked (314). */
+  const phoneReasons = new Map<string, string>()
   let lastSync = ''
 
   const report = (chatId: string, event: Record<string, unknown>) => {
@@ -534,7 +538,9 @@ export function createChatsBridge(deps: ChatsBridgeDeps): ChatsBridge {
       report(convId, { type: 'approval_resolved', approval_id: id, decision: 'deny', by: 'desktop', reason: APPROVAL_TIMEOUT_TEXT })
       return
     }
-    report(convId, { type: 'approval_resolved', approval_id: id, decision, by })
+    const reason = phoneReasons.get(id)
+    phoneReasons.delete(id)
+    report(convId, { type: 'approval_resolved', approval_id: id, decision, by, ...(reason ? { reason } : {}) })
   }
   /** Staged writes applied that way, never asked about. */
   const stagedSilent = new Set<string>()
@@ -716,7 +722,13 @@ export function createChatsBridge(deps: ChatsBridgeDeps): ChatsBridge {
           }
           const tc = deps.approvals.list(action.chat_id).find((x) => x.id === action.approval_id)
           if (!tc) return
-          if (action.decision === 'chat') deps.approvals.allowForChat(action.chat_id, tc.toolName)
+          if (action.decision === 'chat') {
+            const refused = deps.approvals.allowForChat(action.chat_id, tc.toolName)
+            if (refused) {
+              phoneDecisions.set(action.approval_id, 'once')
+              phoneReasons.set(action.approval_id, refused)
+            }
+          }
           deps.approvals.answer(action.chat_id, action.approval_id, approved)
           return
         }

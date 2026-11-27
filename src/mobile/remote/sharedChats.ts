@@ -77,7 +77,7 @@ export type SharedEvent =
   | { seq: number; type: 'message'; message: SharedMessage }
   | { seq: number; type: 'tool'; turnId: string; name: string; summary: string; state: SharedToolInfo['state'] }
   | { seq: number; type: 'approval'; approvalId: string; turnId: string; tool: string; summary: string; detail: string }
-  | { seq: number; type: 'approval_resolved'; approvalId: string; decision: ApprovalDecision; by: 'phone' | 'desktop' }
+  | { seq: number; type: 'approval_resolved'; approvalId: string; decision: ApprovalDecision; by: 'phone' | 'desktop'; reason?: string }
   | { seq: number; type: 'done'; turnId: string }
   | { seq: number; type: 'error'; turnId: string; message: string }
   | { seq: number; type: 'stopped'; turnId: string }
@@ -213,7 +213,10 @@ export function readEvent(raw: unknown): SharedEvent | null {
       const approvalId = id(o.approval_id)
       if (!approvalId) return null
       const decision = o.decision === 'once' || o.decision === 'chat' ? o.decision : 'deny'
-      return { seq, type: 'approval_resolved', approvalId, decision, by: o.by === 'phone' ? 'phone' : 'desktop' }
+      // Why the computer decided otherwise than asked (a timeout; 314: a
+      // "for this chat" that only the computer may give). Absent on older desktops.
+      const reason = desktopSentence(o.reason)
+      return { seq, type: 'approval_resolved', approvalId, decision, by: o.by === 'phone' ? 'phone' : 'desktop', ...(reason ? { reason } : {}) }
     }
     case 'done':
       return { seq, type: 'done', turnId }

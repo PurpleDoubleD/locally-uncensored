@@ -29,6 +29,7 @@ import {
   useSharedChats,
   type SharedNotice,
 } from '../sharedChatStore'
+import { readEvent } from '../sharedChats'
 import { addFakeChat, fakeDesktopTypes } from './fakeDesktopChats'
 import { chatsRig, until, type ChatsRig } from './chatsRig'
 
@@ -285,6 +286,18 @@ describe('a shared chat on the phone', () => {
     const notes: Array<'answer' | 'approval'> = []
     applyEvents(base, events.slice(0, 3), notes)
     expect(notes).toEqual(['approval'])
+  })
+
+  it('314: the computer\'s reason for deciding otherwise reaches the card, and an older desktop without one changes nothing', () => {
+    const base = { id: 'c', messages: [], hasOlder: false, loading: 'idle' as const, error: '', busy: true, live: null, tools: [], approvals: [], streamNext: 0, turnError: '', turnErrorContent: '', waiting: false }
+    const ask = { seq: 1, type: 'approval' as const, approvalId: 'a', turnId: 't', tool: 'shell_execute', summary: 'ls', detail: '' }
+    const sentence = 'Approved this once. LU\'s approval check is on, so allowing commands for the whole chat can only be done at the computer.'
+    const read = readEvent({ seq: 2, type: 'approval_resolved', approval_id: 'a', decision: 'once', by: 'phone', reason: sentence })
+    expect(read).toEqual({ seq: 2, type: 'approval_resolved', approvalId: 'a', decision: 'once', by: 'phone', reason: sentence })
+    expect(applyEvents(base, [ask, read!]).approvals[0]).toMatchObject({ state: 'resolved', decision: 'once', reason: sentence })
+    const old = readEvent({ seq: 2, type: 'approval_resolved', approval_id: 'a', decision: 'chat', by: 'phone' })
+    expect(old).toEqual({ seq: 2, type: 'approval_resolved', approvalId: 'a', decision: 'chat', by: 'phone' })
+    expect(applyEvents(base, [ask, old!]).approvals[0].reason).toBeUndefined()
   })
 
   it('Feinschliff: the tools of a turn stay with the answer, also in a replay; a turn without an answer keeps them as a line', () => {

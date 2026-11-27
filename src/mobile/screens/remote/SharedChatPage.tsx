@@ -124,6 +124,7 @@ function Approval({ chatId, card }: { chatId: string; card: ApprovalCard }) {
         <span className="m-grow">
           <strong>{stepTitle({ tool: card.tool })}</strong> {said}
           {card.by === 'desktop' ? `, ${S.shared.decidedOnDesktop}` : ''}
+          {card.reason ? <span className="m-remote-approval-reason" data-testid="m-remote-shared-approval-reason">{` ${card.reason}`}</span> : null}
         </span>
       </div>
     )

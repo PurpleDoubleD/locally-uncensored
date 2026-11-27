@@ -229,11 +229,15 @@ export function approvalPrediction(
   if (!s || s.mode === 'off') return 'none'
   if (!APPROVAL_GUARDED_TOOLS.has(toolName) || runsNothing(toolName, args)) return 'none'
   const conv = ctx.conversationId ?? null
-  const level = (conv && s.policy.chats[conv]) || s.policy.terminal
+  // Position "system" counts only what is not tied to a chat, as Rust does
+  // (agent_approval.rs `evaluate`): the global level and folder rules.
+  const globalOnly = s.mode === 'system'
+  const level = (!globalOnly && conv && s.policy.chats[conv]) || s.policy.terminal
   if (level === 'blocked') return 'blocked'
   if (level === 'auto') return 'none'
   const command = typeof args?.command === 'string' ? args.command.trim() : ''
-  if (toolName === 'shell_execute' && command && ctx.scope && commandAllowedByRules(command, s.policy.rules[ctx.scope] ?? [])) {
+  const scopeCounts = !!ctx.scope && !(globalOnly && ctx.scope.startsWith('chat:'))
+  if (toolName === 'shell_execute' && command && scopeCounts && commandAllowedByRules(command, s.policy.rules[ctx.scope!] ?? [])) {
     return 'none'
   }
   if (s.mode === 'on' && windowGrant(conv)) return 'none'
@@ -280,6 +284,24 @@ export function withApprovalGuard(
       default: return inner(req, tool)
     }
   }
+}
+
+// ─── Nothing is loosened from the phone ───
+
+/** What the phone reads when it asked for "allow for this chat" while the guard is on. */
+export const PHONE_CANNOT_LOOSEN =
+  'Approved this once. LU\'s approval check is on, so allowing commands for the whole chat can only be done at the computer.'
+
+/**
+ * Would "allow for this chat" from the paired phone loosen what the guard
+ * holds? Then it must not happen: a lasting loosening is made at the
+ * computer, in a system dialog, never from the phone. Single approvals of a
+ * call from the phone stay as they are.
+ */
+export function phoneMayNotLoosen(toolName: string, category: string | undefined): boolean {
+  const s = mirror
+  if (!s || s.mode === 'off') return false
+  return category === 'terminal' || APPROVAL_GUARDED_TOOLS.has(toolName)
 }
 
 // ─── While the system dialog waits ───

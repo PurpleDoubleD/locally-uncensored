@@ -261,6 +261,20 @@ describe('approvals', () => {
     expect(w.events.at(-1)!.e).toEqual({ type: 'approval_resolved', approval_id: 'tc9', decision: 'chat', by: 'phone' })
   })
 
+  it('with LU\'s approval check on, "chat" from the phone approves this call once and loosens nothing (314)', async () => {
+    const { w, deps } = world()
+    const refusal = 'Approved this once. Allowing for the whole chat can only be done at the computer.'
+    deps.approvals.allowForChat = (convId, tool) => { w.allowed.push([convId, tool]); return refusal }
+    w.convs = [conv('c1')]
+    const bridge = createChatsBridge(deps)
+    bridge.refresh()
+    w.queue.set('c1', [shell])
+    w.fireApprovals()
+    await bridge.handle({ action: 'approve', chat_id: 'c1', approval_id: 'tc9', decision: 'chat' })
+    expect(w.answered).toEqual([['c1', 'tc9', true]])
+    expect(w.events.at(-1)!.e).toEqual({ type: 'approval_resolved', approval_id: 'tc9', decision: 'once', by: 'phone', reason: refusal })
+  })
+
   it('the desktop answering first wins: the phone finds nothing, and an approval gone with a Stop reads as denied', async () => {
     const { w, deps } = world()
     w.convs = [conv('c1')]
