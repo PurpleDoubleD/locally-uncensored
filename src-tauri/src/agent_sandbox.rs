@@ -405,13 +405,30 @@ pub fn seatbelt_profile(f: &Fence) -> String {
 
 // ─── bubblewrap ───
 
+/// How a covered secret answers inside the bwrap sandbox.
+///
+/// The first Linux version covered a secret folder with an empty tmpfs and a
+/// secret file with /dev/null: `ls ~/.ssh` ended well with an empty list, and
+/// a model read that as "there is no key" (Linux run, 26.11.2026). A cover
+/// nobody may open says "Permission denied" instead, the command fails, and
+/// [`block_note`] names the sandbox, as Seatbelt does on a Mac.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[derive(Clone, Copy, Default)]
+pub struct Cover<'a> {
+    /// bwrap knows `--perms` (0.5.0, 2021) and a probe run proved it here.
+    pub closed_folders: bool,
+    /// A file with mode 000 outside everything the sandbox may write.
+    pub closed_file: Option<&'a Path>,
+}
+
 /// The bwrap arguments in front of the program. The whole disk read-only,
 /// the workspace and the sandbox's folders writable, the sandbox's temp
-/// folder as /tmp, every secret folder covered by an empty tmpfs (a secret
-/// FILE by /dev/null), the user's runtime folder (D-Bus with the Secret
-/// Service, the keyring and gpg sockets) hidden, the network optional.
+/// folder as /tmp, every secret folder covered by a tmpfs nobody may open (a
+/// secret FILE by a file nobody may read; see [`Cover`] for the fallback), the
+/// user's runtime folder (D-Bus with the Secret Service, the keyring and gpg
+/// sockets) hidden, the network optional.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>) -> Vec<String> {
+pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>, cover: Cover) -> Vec<String> {
     let s = |p: &Path| p.to_string_lossy().to_string();
     let mut a: Vec<String> = vec![
         "--die-with-parent".into(),
@@ -430,8 +447,16 @@ pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>) -
     }
     for secret in &f.secrets {
         match exists(secret) {
-            Some(true) => a.extend(["--tmpfs".into(), s(secret)]),
-            Some(false) => a.extend(["--ro-bind".into(), "/dev/null".into(), s(secret)]),
+            Some(true) => {
+                if cover.closed_folders {
+                    a.extend(["--perms".into(), "000".into()]);
+                }
+                a.extend(["--tmpfs".into(), s(secret)]);
+            }
+            Some(false) => {
+                let over = cover.closed_file.map(s).unwrap_or_else(|| "/dev/null".into());
+                a.extend(["--ro-bind".into(), over, s(secret)]);
+            }
             None => {}
         }
     }
@@ -446,7 +471,7 @@ pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>) -
 #[cfg(any(target_os = "linux", all(test, unix)))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod linux {
-    use super::{bwrap_args, fence_for, real, rewrap, sandbox_env, Confined, Setting};
+    use super::{bwrap_args, fence_for, real, rewrap, sandbox_env, Confined, Cover, Setting};
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::OnceLock;
@@ -468,11 +493,30 @@ mod linux {
         cmd.args(["--", "/bin/sh", "-c", "echo lu-sandbox-ok"]);
         match crate::commands::shell::output_bounded(cmd, std::time::Duration::from_secs(5)) {
             Some(out) if out.contains("lu-sandbox-ok") => Ok(()),
-            _ => Err(format!(
-                "bubblewrap is installed at {} but cannot start a sandbox here (user namespaces are restricted, for example by AppArmor on Ubuntu 24.04, or LU runs inside a container). Agent commands run without a sandbox.",
-                Path::new(&bwrap).display()
-            )),
+            _ => {
+                let restrict = std::fs::read_to_string(APPARMOR_USERNS_SWITCH).ok();
+                Err(cannot_start(&bwrap, restrict.as_deref()))
+            }
         }
+    }
+
+    /// Ubuntu 23.10 and later: 1 means a program without an AppArmor profile
+    /// that allows it may not create a user namespace, which is the one thing
+    /// an unprivileged bwrap has to do.
+    const APPARMOR_USERNS_SWITCH: &str = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+
+    /// Why the probe run failed, as exactly as this machine tells it.
+    pub fn cannot_start(bwrap: &Path, apparmor_userns_switch: Option<&str>) -> String {
+        if apparmor_userns_switch.map(str::trim) == Some("1") {
+            return format!(
+                "bubblewrap is installed at {} but may not start a sandbox on this system: AppArmor restricts unprivileged user namespaces here (kernel.apparmor_restrict_unprivileged_userns is 1, the default since Ubuntu 24.04) and bwrap has no AppArmor profile that allows them. Agent commands run without a sandbox.",
+                bwrap.display()
+            );
+        }
+        format!(
+            "bubblewrap is installed at {} but cannot start a sandbox here (user namespaces are not available, or LU runs inside a container). Agent commands run without a sandbox.",
+            bwrap.display()
+        )
     }
 
     /// A real run, once per start of the app: the binary alone says nothing.
@@ -485,6 +529,34 @@ mod linux {
     pub fn probe_net() -> Result<(), String> {
         static R: OnceLock<Result<(), String>> = OnceLock::new();
         R.get_or_init(|| try_run(&["--unshare-net"])).clone()
+    }
+
+    /// The file that covers a secret file: mode 000, beside the sandbox's
+    /// folders and not inside them, so the read-only bind of `/` keeps it
+    /// closed. None when it cannot be made; the cover is /dev/null then.
+    fn closed_file() -> Option<PathBuf> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::os_paths::cache_dir().join("agent-sandbox");
+        std::fs::create_dir_all(&dir).ok()?;
+        let file = dir.join("closed");
+        if !file.is_file() {
+            std::fs::write(&file, b"").ok()?;
+        }
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).ok()?;
+        Some(real(&file))
+    }
+
+    /// Whether this bwrap takes the closed covers: `--perms` came with 0.5.0,
+    /// and an older bwrap ends on the unknown option. One real run decides;
+    /// without it the covers are the empty ones of the first version.
+    fn closed_cover() -> Option<PathBuf> {
+        static R: OnceLock<Option<PathBuf>> = OnceLock::new();
+        R.get_or_init(|| {
+            let file = closed_file()?;
+            let f = file.to_string_lossy().to_string();
+            try_run(&["--perms", "000", "--tmpfs", "/tmp", "--ro-bind", &f, "/etc/passwd"]).ok().map(|_| file)
+        })
+        .clone()
     }
 
     pub fn uid() -> u32 {
@@ -503,7 +575,9 @@ mod linux {
         let Some(bwrap) = bwrap_path() else { return Ok(Confined { cmd, active: false }) };
         let fence = fence_for(workspace, setting.block_network)?;
         let exists = |p: &Path| std::fs::metadata(p).ok().map(|m| m.is_dir());
-        let mut prefix = bwrap_args(&fence, uid(), &exists);
+        let closed = closed_cover();
+        let cover = Cover { closed_folders: closed.is_some(), closed_file: closed.as_deref() };
+        let mut prefix = bwrap_args(&fence, uid(), &exists, cover);
         if let Some(dir) = cmd.get_current_dir() {
             prefix.extend(["--chdir".into(), real(dir).to_string_lossy().to_string()]);
         }
@@ -832,7 +906,7 @@ mod tests {
             else if s.ends_with(".netrc") { Some(false) }
             else { None }
         };
-        let a = bwrap_args(&f, 1000, &exists).join(" ");
+        let a = bwrap_args(&f, 1000, &exists, Cover::default()).join(" ");
         assert!(a.starts_with("--die-with-parent --new-session --ro-bind / / --dev /dev --proc /proc"));
         assert!(a.contains("--bind /Users/u/agent-workspace/chat1 /Users/u/agent-workspace/chat1"));
         assert!(a.contains("--bind /Users/u/Library/Caches/lu-x/agent-sandbox/tmp /tmp"));
@@ -841,14 +915,51 @@ mod tests {
         assert!(a.contains("--ro-bind /dev/null /Users/u/.netrc"));
         assert!(!a.contains(".aws"), "a missing path is not mounted over");
         assert!(!a.contains("--unshare-net"));
-        assert!(bwrap_args(&fence(true), 1000, &exists).contains(&"--unshare-net".to_string()));
+        assert!(bwrap_args(&fence(true), 1000, &exists, Cover::default()).contains(&"--unshare-net".to_string()));
+    }
+
+    #[test]
+    fn a_covered_secret_refuses_instead_of_looking_empty() {
+        let f = fence(false);
+        let exists = |p: &Path| {
+            let s = p.to_string_lossy();
+            if s.ends_with(".ssh") || s.starts_with("/run/user") { Some(true) }
+            else if s.ends_with(".netrc") { Some(false) }
+            else { None }
+        };
+        let closed = PathBuf::from("/Users/u/Library/Caches/lu-x/agent-sandbox/closed");
+        let cover = Cover { closed_folders: true, closed_file: Some(&closed) };
+        let a = bwrap_args(&f, 1000, &exists, cover).join(" ");
+        assert!(a.contains("--perms 000 --tmpfs /Users/u/.ssh"), "{a}");
+        assert!(a.contains("--ro-bind /Users/u/Library/Caches/lu-x/agent-sandbox/closed /Users/u/.netrc"), "{a}");
+        assert!(!a.contains("/dev/null"), "{a}");
+        // The runtime folder stays an open empty one: programs expect
+        // XDG_RUNTIME_DIR to be there and theirs.
+        assert!(a.contains("--tmpfs /run/user/1000") && !a.contains("--perms 000 --tmpfs /run/user/1000"), "{a}");
+        // What the closed covers print is what the note listens for.
+        assert_eq!(block_note(true, 2, "", "ls: cannot open directory '/home/u/.ssh': Permission denied"), Some(BLOCK_NOTE));
+        assert_eq!(block_note(true, 1, "", "cat: /home/u/.netrc: Permission denied"), Some(BLOCK_NOTE));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_probe_names_the_apparmor_switch_only_when_it_is_on() {
+        let bwrap = Path::new("/usr/bin/bwrap");
+        let on = linux::cannot_start(bwrap, Some("1\n"));
+        assert!(on.contains("kernel.apparmor_restrict_unprivileged_userns is 1"), "{on}");
+        assert!(on.contains("Agent commands run without a sandbox."), "{on}");
+        for other in [Some("0\n"), None] {
+            let text = linux::cannot_start(bwrap, other);
+            assert!(!text.contains("AppArmor"), "{text}");
+            assert!(text.contains("/usr/bin/bwrap") && text.contains("Agent commands run without a sandbox."), "{text}");
+        }
     }
 
     #[test]
     fn bwrap_covers_secrets_after_it_binds_the_workspace() {
         let f = fence(false);
         let exists = |_: &Path| Some(true);
-        let a = bwrap_args(&f, 1000, &exists);
+        let a = bwrap_args(&f, 1000, &exists, Cover::default());
         let ws = a.iter().position(|x| x == "/Users/u/agent-workspace/chat1").unwrap();
         let ssh = a.iter().position(|x| x == "/Users/u/.ssh").unwrap();
         assert!(ws < ssh, "later mounts cover earlier ones");
