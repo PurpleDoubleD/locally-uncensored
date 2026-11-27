@@ -14,7 +14,7 @@ import { TRAIN_KIND_DEFAULT, isTrainKind, trainPresetsFor, trainStepsDefaultFor,
 import { TRAIN_CAPTION_MAX } from '../lib/train-captions'
 import { isMobile } from '../lib/device-kind'
 import { isRecord } from '../types/json-guards'
-import { cleanFolderName, newFolderId, sanitizeFolders, FOLDER_CAP, type GalleryFolder } from '../lib/gallery-folders'
+import { cleanFolderName, moveFolder, newFolderId, sanitizeFolders, FOLDER_CAP, UNSORTED_VIEW, type GalleryFolder } from '../lib/gallery-folders'
 import { withTag, withoutTag } from '../lib/gallery-tags'
 import { downgradeMirror, sanitizeEntries } from '../lib/gallery-persist'
 
@@ -740,7 +740,8 @@ export interface CreateState {
   gallery: GalleryItem[]
   /** Folders of the gallery, only labels in the app (lib/gallery-folders.ts). Persisted. */
   galleryFolders: GalleryFolder[]
-  /** The folder the gallery shows, null for "All". Runtime only: a new result
+  /** The folder the gallery shows, null for "All", UNSORTED_VIEW for the
+   *  entries in no folder (3.1.4). Runtime only: a new result
    *  lands in it, and a folder picked yesterday must not file today's renders
    *  without the user seeing it. */
   galleryFolderOpen: string | null
@@ -941,6 +942,8 @@ export interface CreateState {
   removeGalleryFolder: (id: string) => void
   /** File entries under a folder, or under none with null. */
   moveToGalleryFolder: (ids: readonly string[], folderId: string | null) => void
+  /** The order of the folders, set by hand (3.1.4): one place up or down. */
+  moveGalleryFolder: (id: string, delta: -1 | 1) => void
   setGalleryFolderOpen: (id: string | null) => void
   /** Hide entries or show them again (3.1.0, D27). The files stay. */
   setGalleryHidden: (ids: readonly string[], hidden: boolean) => void
@@ -2196,8 +2199,9 @@ export const useCreateStore = create<CreateState>()(
       }),
       dismissGalleryNotice: () => set({ galleryNotice: null }),
       setGalleryFolderOpen: (id) => set((s) => ({
-        galleryFolderOpen: id !== null && s.galleryFolders.some((f) => f.id === id) ? id : null,
+        galleryFolderOpen: id === UNSORTED_VIEW || (id !== null && s.galleryFolders.some((f) => f.id === id)) ? id : null,
       })),
+      moveGalleryFolder: (id, delta) => set((s) => ({ galleryFolders: moveFolder(s.galleryFolders, id, delta) })),
       // Hidden and tags (D27). Labels only, like folders: nothing reaches a file.
       setGalleryHidden: (ids, hidden) => set((s) => {
         const pick = new Set(ids)

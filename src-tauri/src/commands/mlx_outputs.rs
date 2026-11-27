@@ -112,6 +112,21 @@ pub fn mlx_output_trash(_state: &AppState, args: &Value) -> CmdResult {
     trash_in(&output_roots(), path, system_trash)
 }
 
+/// `mlx_output_reveal`: "Open file location" for a render of the Mac's
+/// engines (3.1.4): the file selected in Finder. The path is taken apart by
+/// `resolve`, as for the Trash; nothing is changed.
+#[cfg(desktop)]
+pub fn mlx_output_reveal(_state: &AppState, args: &Value) -> CmdResult {
+    let path = args.get("path").and_then(Value::as_str).ok_or_else(|| crate::commands::bad_request("missing path"))?;
+    match resolve(&output_roots(), path).map_err(crate::commands::bad_request)? {
+        None => Err(crate::commands::bad_request("The file is no longer in LU's output folder.")),
+        Some(file) => {
+            crate::commands::download::reveal_in_file_manager(&file).map_err(crate::commands::internal)?;
+            Ok(json!({ "revealed": true }))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +307,19 @@ mod tests {
         for hard in ["remove_file", "remove_dir", "fs::rename"] {
             assert!(!trash.contains(hard), "{hard} is not the Trash");
         }
+    }
+
+    #[test]
+    fn open_file_location_takes_only_a_render_of_ours() {
+        let state = AppState::new();
+        assert_eq!(mlx_output_reveal(&state, &json!({})).unwrap_err(), "missing path");
+        for path in ["relative/x.png", "/etc/passwd", "/tmp/../etc/x.png", "/Users/x/notes.txt"] {
+            assert_eq!(mlx_output_reveal(&state, &json!({ "path": path })).unwrap_err(), NOT_OURS, "{path}");
+        }
+        // The same rule as the Trash: `resolve` decides, nothing else.
+        let source = include_str!("mlx_outputs.rs");
+        let reveal = &source[source.find("pub fn mlx_output_reveal").unwrap()..];
+        assert!(reveal[..reveal.find("\n}\n").unwrap()].contains("resolve(&output_roots(), path)"));
     }
 
     #[test]

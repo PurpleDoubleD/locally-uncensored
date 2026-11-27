@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { FolderCog, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, FolderCog, Trash2 } from 'lucide-react'
 import { Modal } from '../../ui/Modal'
 import { ModalActions, ModalButton } from '../../ui/ModalActions'
 import { useCreateStore } from '../../../stores/createStore'
-import { folderCounts, FOLDER_CAP, FOLDER_NAME_MAX } from '../../../lib/gallery-folders'
+import { folderCounts, FOLDER_CAP, FOLDER_NAME_MAX, UNSORTED_VIEW } from '../../../lib/gallery-folders'
 import { Select, type SelectOption } from '../ui/Select'
 
 // Gallery folders (D3). Folders are labels inside the app: moving an entry,
@@ -38,8 +38,11 @@ export function FolderFilter() {
   const setOpen = useCreateStore((s) => s.setGalleryFolderOpen)
   const [managing, setManaging] = useState(false)
   const counts = folderCounts(gallery)
+  // 3.1.4 (Discord 23.11.): the entries in no folder, to sort them in.
+  const unsorted = gallery.filter((g) => !g.folderId).length
   const options: SelectOption[] = [
     { value: ALL, label: `All (${gallery.length})` },
+    { value: UNSORTED_VIEW, label: `Uncategorized (${unsorted})` },
     ...folders.map((f) => ({ value: f.id, label: `${f.name} (${counts.get(f.id) ?? 0})` })),
   ]
   return (
@@ -68,7 +71,7 @@ export function FolderFilter() {
   )
 }
 
-/** Make, rename and remove folders. Removing one keeps its items in "All". */
+/** Make, rename, order and remove folders. Removing one keeps its items in "All". */
 export function ManageFoldersModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Modal open={open} onClose={onClose} title="Gallery folders" maxWidth="max-w-md">
@@ -86,6 +89,7 @@ function ManageFolders() {
   const add = useCreateStore((s) => s.addGalleryFolder)
   const rename = useCreateStore((s) => s.renameGalleryFolder)
   const remove = useCreateStore((s) => s.removeGalleryFolder)
+  const moveFolder = useCreateStore((s) => s.moveGalleryFolder)
   const [name, setName] = useState('')
   const counts = folderCounts(gallery)
   const full = folders.length >= FOLDER_CAP
@@ -99,7 +103,7 @@ function ManageFolders() {
       </p>
       {folders.length > 0 && (
         <ul className="flex flex-col gap-1.5">
-          {folders.map((f) => (
+          {folders.map((f, i) => (
             <li key={f.id} className="flex items-center gap-2">
               <input
                 defaultValue={f.name}
@@ -113,6 +117,9 @@ function ManageFolders() {
                 className={ROW_FIELD}
               />
               <span className="t-mono text-gray-500 w-8 text-right">{counts.get(f.id) ?? 0}</span>
+              {/* 3.1.4 (Discord 19.11.): the order of the folder list, by hand. */}
+              <OrderButton label={`Move folder ${f.name} up`} disabled={i === 0} onClick={() => moveFolder(f.id, -1)}><ArrowUp size={13} /></OrderButton>
+              <OrderButton label={`Move folder ${f.name} down`} disabled={i === folders.length - 1} onClick={() => moveFolder(f.id, 1)}><ArrowDown size={13} /></OrderButton>
               <button
                 type="button"
                 onClick={() => remove(f.id)}
@@ -139,6 +146,20 @@ function ManageFolders() {
         <ModalButton onClick={create} disabled={full || !name.trim()}>Add</ModalButton>
       </div>
     </div>
+  )
+}
+
+function OrderButton({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={label} aria-label={label}
+      className="w-6 h-7 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-200 hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none"
+    >
+      {children}
+    </button>
   )
 }
 

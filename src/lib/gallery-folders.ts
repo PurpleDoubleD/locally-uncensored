@@ -21,6 +21,11 @@ export const FOLDER_NAME_MAX = 40
 /** Most folders kept. */
 export const FOLDER_CAP = 50
 
+/** The view of the entries in no folder (Discord 23.11.2026, 3.1.4: an
+ *  "Uncategorized" filter). Not a folder: nothing is ever moved into it, and
+ *  no folder id can look like it (newFolderId starts with "f-"). */
+export const UNSORTED_VIEW = '__unsorted'
+
 /** The shape of an entry as far as folders are concerned. */
 export interface FolderedItem {
   folderId?: string
@@ -62,10 +67,28 @@ export function sanitizeFolders(raw: unknown): GalleryFolder[] {
   return out
 }
 
+/** Whether an entry belongs to a view: every entry for null, the ones in no
+ *  folder for UNSORTED_VIEW, else one folder's. */
+export function inFolderView(item: FolderedItem, folderId: string | null): boolean {
+  if (folderId === null) return true
+  if (folderId === UNSORTED_VIEW) return !item.folderId
+  return item.folderId === folderId
+}
+
 /** The entries one filter shows: all of them for null, else one folder's. */
 export function itemsInFolder<T extends FolderedItem>(items: readonly T[], folderId: string | null): T[] {
-  if (folderId === null) return [...items]
-  return items.filter((g) => g.folderId === folderId)
+  return items.filter((g) => inFolderView(g, folderId))
+}
+
+/** The list with one folder moved a place up (-1) or down (1), for the
+ *  order the user sets by hand (3.1.4). The same list at either end. */
+export function moveFolder(folders: readonly GalleryFolder[], id: string, delta: -1 | 1): GalleryFolder[] {
+  const from = folders.findIndex((f) => f.id === id)
+  const to = from + delta
+  if (from < 0 || to < 0 || to >= folders.length) return [...folders]
+  const next = [...folders]
+  ;[next[from], next[to]] = [next[to], next[from]]
+  return next
 }
 
 /** How many entries each folder holds, by folder id. */

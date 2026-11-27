@@ -14,6 +14,7 @@ import { cn } from '../ui/cn'
 import { ModelThumb } from '../../three/ModelThumb'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../../lib/hinweis'
 import { hiddenCount, itemsInView } from '../../../lib/gallery-tags'
+import { UNSORTED_VIEW } from '../../../lib/gallery-folders'
 import { FolderFilter, MoveToFolderModal, OnBody } from './GalleryFolders'
 import { TagFilter, TagsModal } from './GalleryTags'
 import { RestoreFromOutputButton } from './GalleryRestore'
@@ -268,7 +269,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
 
           <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3">
             {count === 0 ? (
-              <p className="t-body text-gray-500 py-2">{emptyLine(all.length, { folder: folderOpen !== null, tag: tagOpen !== null, hidden: showHidden })}</p>
+              <p className="t-body text-gray-500 py-2">{emptyLine(all.length, { folder: folderOpen !== null, unsorted: folderOpen === UNSORTED_VIEW, tag: tagOpen !== null, hidden: showHidden })}</p>
             ) : (
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Gallery items" onKeyDown={onGridKey}>
                 {shown.map((g) => (
@@ -355,10 +356,11 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
 }
 
 /** What an empty view says. */
-export function emptyLine(total: number, filter: { folder: boolean; tag: boolean; hidden: boolean }): string {
+export function emptyLine(total: number, filter: { folder: boolean; unsorted?: boolean; tag: boolean; hidden: boolean }): string {
   if (total === 0) return 'Nothing generated yet.'
   if (filter.hidden) return 'Nothing hidden here.'
   if (filter.tag) return 'No items with this tag here.'
+  if (filter.unsorted) return 'Everything is in a folder.'
   return filter.folder ? 'Nothing in this folder yet.' : 'Everything here is hidden.'
 }
 
