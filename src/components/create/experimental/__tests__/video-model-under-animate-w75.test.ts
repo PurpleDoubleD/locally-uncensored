@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { animateOnlyLine, animateOnlyVideoModels, laneModelCount } from '../stageGate'
 import { classifyModel } from '../../../../api/comfyui'
 
-const listed = (...names: string[]) => names.map((name) => ({ name, type: classifyModel(name) }))
+const listed = (...names: string[]) => names.map((name) => ({ name, type: classifyModel(name), source: 'diffusion_model' as const }))
 const I2V_HIGH = 'wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors'
 const I2V_LOW = 'wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors'
 const T2V = 'wan2.1_t2v_1.3B_fp16.safetensors'
