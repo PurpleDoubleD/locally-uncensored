@@ -488,6 +488,27 @@ impl NetCount {
     }
 }
 
+/// What one process received over its whole run, from `received_bytes`
+/// readings. That count is the sum over the connections open right now and
+/// falls when one closes, so only what it gains between two readings is
+/// added up.
+#[derive(Default)]
+pub(crate) struct ReceivedGain {
+    last: Option<u64>,
+    total: u64,
+}
+
+impl ReceivedGain {
+    pub(crate) fn step(&mut self, received: Option<u64>) -> Option<u64> {
+        let now = received?;
+        if let Some(before) = self.last {
+            self.total += now.saturating_sub(before);
+        }
+        self.last = Some(now);
+        Some(self.total)
+    }
+}
+
 /// Ends the count of `watch_step` when it goes out of scope.
 pub struct StepWatch(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
@@ -549,6 +570,16 @@ mod tests {
     /// What `nettop -P -L 1 -x -J bytes_in` prints, read without asking the
     /// system: a test that reads the live counter of its own process is red
     /// whenever another test in the same run has received something.
+    #[test]
+    fn what_a_process_received_counts_on_when_a_connection_closes() {
+        let mut gain = ReceivedGain::default();
+        assert_eq!(gain.step(Some(500)), Some(0), "the first reading is the start");
+        assert_eq!(gain.step(Some(2_000)), Some(1_500));
+        assert_eq!(gain.step(None), None, "no reading, no number");
+        assert_eq!(gain.step(Some(300)), Some(1_500), "a connection closed: nothing is taken back");
+        assert_eq!(gain.step(Some(1_300)), Some(2_500), "the next connection counts on");
+    }
+
     #[test]
     fn a_step_counts_the_folder_that_grew_most_and_never_goes_back() {
         assert_eq!(step_done(0, &[0, 0]), 0);
