@@ -82,6 +82,16 @@ def unpack(archive: str, dest: str) -> None:
         merge_tree(os.path.join(tmp, tops[0]), dest)
 
 
+def link_lib64(platform: str, dest: str) -> None:
+    """The Linux archives unpack their libraries into lib/, and nvcc.profile
+    looks in lib64/ (the layout of NVIDIA's own installer). Without the link
+    CMake's compiler check ends on "cannot find -lcudadevrt" (Linux run,
+    27.11.2026)."""
+    lib, lib64 = os.path.join(dest, "lib"), os.path.join(dest, "lib64")
+    if platform.startswith("linux") and os.path.isdir(lib) and not os.path.lexists(lib64):
+        os.symlink("lib", lib64)
+
+
 def main() -> None:
     if len(sys.argv) < 6:
         sys.exit(__doc__)
@@ -112,6 +122,7 @@ def main() -> None:
                 sys.exit(f"{comp}: sha256 {got}, the manifest says {entry['sha256']}")
             unpack(path, dest)
             os.remove(path)
+    link_lib64(platform, dest)
     print(f"CUDA components installed in {dest}")
 
 
