@@ -2577,6 +2577,11 @@ fn resolve_output(out: &OutputRef, roots: &[PathBuf], comfy: Option<&Path>) -> R
     Err("The result is not a file in an output folder of this computer.".to_string())
 }
 
+/// A80: ComfyUI's output folder from the folders the user set for it.
+fn comfy_output_of(paths: &crate::commands::comfy_user_paths::UserComfyPaths, base: &Path) -> PathBuf {
+    paths.output_dir_or(base)
+}
+
 fn describe_file(path: &Path) -> Result<ResultFile, String> {
     describe(path, true, "res")
 }
@@ -3478,7 +3483,12 @@ impl CreateHost for TauriCreateHost {
     }
 
     fn comfy_output_dir(&self) -> Option<PathBuf> {
-        self.comfy_base().map(|b| b.join("output"))
+        // A80: where ComfyUI really writes, as the desktop's gallery reads it
+        // (gallery_files.rs): the folder set for it (start script, ComfyUI
+        // Desktop, Settings → Storage), else `<ComfyUI>/output`. With only the
+        // latter, every result of a ComfyUI with its own output folder was
+        // refused, the job failed on the phone while the desktop kept the picture.
+        self.comfy_base().map(|b| comfy_output_of(&crate::commands::comfy_user_paths::UserComfyPaths::discover(&b), &b))
     }
 
     fn uploads_dir(&self) -> PathBuf {
@@ -4118,6 +4128,36 @@ pub(crate) mod tests {
         let res = &v["results"][0];
         assert!(res["id"].is_string());
         assert!(res.get("seed").is_none() && res.get("steps").is_none() && res.get("cfg").is_none() && res.get("loras").is_none());
+    }
+
+    /// A80: a portable ComfyUI whose start script names its own output
+    /// folder. The result is there, not in `<ComfyUI>/output`.
+    #[test]
+    fn a_result_in_the_output_folder_set_for_comfyui_is_taken() {
+        use crate::commands::comfy_user_paths::{Env, UserComfyPaths};
+        let root = tempfile::tempdir().unwrap();
+        let comfy = root.path().join("Comfy").join("ComfyUI");
+        let out = root.path().join("io").join("out");
+        std::fs::create_dir_all(&comfy).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(
+            root.path().join("Comfy").join("run_nvidia_gpu.bat"),
+            format!(".\\python_embeded\\python.exe -s ComfyUI\\main.py --windows-standalone-build --output-directory \"{}\"\r\n", out.display()),
+        )
+        .unwrap();
+        std::fs::write(out.join("lu_0001_.png"), PNG_1X1).unwrap();
+        let reported = OutputRef { comfy_filename: Some("lu_0001_.png".into()), comfy_subfolder: Some(String::new()), ..Default::default() };
+        let env = Env { home: None, appdata: None, localappdata: None, var: Box::new(|_| None) };
+        let set = comfy_output_of(&UserComfyPaths::discover_with(&comfy, &env), &comfy);
+        assert_eq!(set, out);
+        assert!(resolve_output(&reported, std::slice::from_ref(&set), Some(&set)).is_ok());
+        // What the phone got before: the folder beside main.py, and a refusal.
+        let old = comfy.join("output");
+        assert!(resolve_output(&reported, std::slice::from_ref(&old), Some(&old)).is_err());
+        // Without a folder set, it stays `<ComfyUI>/output`.
+        let plain = root.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        assert_eq!(comfy_output_of(&UserComfyPaths::discover_with(&plain, &env), &plain), plain.join("output"));
     }
 
     #[test]
