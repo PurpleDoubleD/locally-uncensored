@@ -27,6 +27,7 @@ import {
   RemoteDowngradeError,
   RemoteError,
   RemoteInvalidAddressError,
+  RemoteDisturbedError,
   RemoteInvalidCodeError,
   RemoteNewKeyError,
   RemotePairingDeniedError,
@@ -242,6 +243,17 @@ export function sealedError(err: unknown, viaTunnel: boolean, onWifi = false): R
       return /wi-?fi/i.test(detail) ? new RemoteScanNeededError(detail) : new RemoteInvalidAddressError(detail)
     case 'bad_encoding':
       return new RemoteInvalidCodeError(code)
+    // W73 (GH #271): these read "does not understand" before, which sent
+    // people to update LU while a new try was all it took.
+    case 'bad_frame':
+    case 'replay':
+    case 'bad_inner':
+    case 'bad_binding':
+    case 'decrypt_failed':
+      return new RemoteDisturbedError(code)
+    // The pairing was spent at the desktop: its code or QR code changed.
+    case 'bad_reveal':
+      return new RemoteScanAgainError(code, true)
     default:
       // bad_frame, version_unsupported, bad_reveal, decrypt_failed nach dem Wiederholen, ...
       return new RemoteProtocolError(undefined, `${code}${detail ? `: ${detail}` : ''}`)
