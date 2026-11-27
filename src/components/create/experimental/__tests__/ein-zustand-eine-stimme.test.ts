@@ -87,14 +87,16 @@ describe('D-S31: die Regel gibt es genau einmal', () => {
   })
 
   it('der Balken haengt an ihr', () => {
-    // 3.1.0: the Mac's 3D tab runs its own engine and is silent too (threeDOwnEngine).
-    expect(CREATE).toMatch(/setupCardOwnsStage \|\| comfyStarting \|\| threeDOwnEngine \? null : modelLoadError/)
+    // 3.1.0: the Mac's 3D tab runs its own engine and is silent too, and so is
+    // Sound (3.1.4): both are in ownEngine.
+    expect(CREATE).toMatch(/setupCardOwnsStage \|\| comfyStarting \|\| ownEngine \? null : modelLoadError/)
+    expect(CREATE).toMatch(/const ownEngine = threeDOwnEngine \|\| intent === 'sound'/)
   })
 
   it('schweigt, waehrend ComfyUI startet (Gegenprobe 8, 02.10.)', () => {
     // "is not running" in Rot neben "is starting up" sagte zweimal Gegensaetzliches.
     const b = CREATE.match(/const banner = ([^\n]+)/)
-    expect(b![1]).toContain('comfyStarting || threeDOwnEngine ? null')
+    expect(b![1]).toContain('comfyStarting || ownEngine ? null')
   })
 
   it('schweigt im Cloud-Modus: dort rendert nichts lokal (12.10.2026)', () => {

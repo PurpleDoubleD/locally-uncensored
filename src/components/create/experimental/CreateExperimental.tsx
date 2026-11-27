@@ -307,7 +307,10 @@ function CreateExperimentalInner() {
   // 3D on a Mac runs its own engine (commands/mesh3d.rs): the state of the
   // image engine is its business only for "From text", which paints first.
   const threeDOwnEngine = intent === '3d' && isMlxImageHost() && threeDWay !== 'text'
-  const banner = error ?? (backend === 'cloud' ? null : setupCardOwnsStage || comfyStarting || threeDOwnEngine ? null : modelLoadError)
+  // Sound (3.1.4) speaks through the voice loop and gives a clip its sound on
+  // the video engine: the state of the image engine is none of its business.
+  const ownEngine = threeDOwnEngine || intent === 'sound'
+  const banner = error ?? (backend === 'cloud' ? null : setupCardOwnsStage || comfyStarting || ownEngine ? null : modelLoadError)
 
   // "Edit with mask" on a finished image force-sets the 'edit' intent and
   // opens the mask editor. On the MLX Mac that is Qwen-Image 2.1 on the

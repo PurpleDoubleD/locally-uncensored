@@ -166,7 +166,10 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // 2.5.8 categories with their own composer surfaces + input contracts.
   const special =
     intent === 'character' || intent === 'lipsync' || intent === 'music' ||
-    intent === 'extend' || intent === 'motion' || intent === 'swap_character'
+    intent === 'extend' || intent === 'motion' || intent === 'swap_character' || intent === 'sound'
+  // Sound (3.1.4) runs no model of Create's: no picker, no count, no
+  // advanced settings, no character, no negative prompt.
+  const soundTab = intent === 'sound'
   const swap = intent === 'swap_character'
   // Scene to Video (3.1.3): its inputs are the scene video and the own first
   // frame (SceneStage); the clip sets length and size (lib/render/scene.ts).
@@ -357,7 +360,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   const macMusicLane = backend === 'local' && isMlxImageHost() && intent === 'music'
   const negSupported = backend === 'cloud'
     ? cloudModelById(runModel)?.negative_prompt === true
-    : macMusicLane ? false
+    : macMusicLane || soundTab ? false
     : !macVideoLane || mlxVideoLaneEntry(videoModels, videoModel, intent)?.mlxVideo?.negativePrompt === true
   // R5-66: see maskGate.ts for the full rule and why 'edit' differs from Web.
   const needsMask = needsMaskFor(intent, backend, !editNeedsMask(runModel))
@@ -761,7 +764,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                 <Button variant="ghost" size="sm" icon={SlidersHorizontal} iconOnly onClick={onOpenAdvanced} title="Advanced settings" />
               </Tooltip>
             )}
-            {!isUtility && !hub && (
+            {!isUtility && !hub && !soundTab && (
               <>
                 <CharacterChip />
                 <ModelChip />
@@ -970,8 +973,9 @@ export function LaneControls() {
   if (backend === 'cloud' && !characterUse && !specialOp && isStudioModel(modelForOp(laneKind, cloudVideoOp, lanePicked))) return null
 
   if (characterTrain) return null
-  // 3D has its own row (ThreeDControls): no size, steps or aspect.
-  if (intent === '3d') return null
+  // 3D has its own row (ThreeDControls): no size, steps or aspect. Sound has
+  // no picture at all.
+  if (intent === '3d' || intent === 'sound') return null
 
   // ── Image lanes: quality + aspect (+ edit strength) ──
   if (kind === 'image') {
