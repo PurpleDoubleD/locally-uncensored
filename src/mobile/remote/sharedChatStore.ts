@@ -66,6 +66,8 @@ export interface ApprovalCard {
   decision?: ApprovalDecision
   by?: 'phone' | 'desktop'
   error?: string
+  /** The computer's sentence when it decided otherwise than asked. */
+  reason?: string
 }
 
 export interface ChatView {
@@ -339,7 +341,7 @@ export function applyEvents(view: ChatView, events: readonly SharedEvent[], noti
         break
       }
       case 'approval_resolved':
-        v = { ...v, approvals: v.approvals.map((a) => (a.approvalId === e.approvalId ? { ...a, state: 'resolved' as const, decision: e.decision, by: e.by, error: undefined } : a)) }
+        v = { ...v, approvals: v.approvals.map((a) => (a.approvalId === e.approvalId ? { ...a, state: 'resolved' as const, decision: e.decision, by: e.by, error: undefined, reason: e.reason } : a)) }
         break
       case 'done':
       case 'stopped':

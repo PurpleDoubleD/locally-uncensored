@@ -21,6 +21,8 @@ import {
   APPROVAL_GUARDED_TOOLS,
   DEFAULT_APPROVAL_GUARD,
   NOT_ASKED,
+  PHONE_CANNOT_LOOSEN,
+  phoneMayNotLoosen,
   SYSTEM_DIALOG_WAIT_LINE,
   approvalPrediction,
   guardLevel,
@@ -131,6 +133,43 @@ describe('what Rust will say, known in advance', () => {
     expect(approvalPrediction('shell_execute', { command: 'npm test && rm x' }, ctx)).toBe('ask')
     // A rule never covers code.
     expect(approvalPrediction('code_execute', { code: 'npm test' }, ctx)).toBe('ask')
+  })
+
+  it('position system counts only the global level and folder rules, as Rust does', () => {
+    guard('system', { chats: { c1: 'auto' }, rules: { 'chat:c1': ['npm test'], '/Users/u/p': ['cargo check'] } })
+    // No card is promised in the chat that Rust would then decide otherwise:
+    // the chat's own Auto and rules do not count, the system dialog asks.
+    expect(approvalPrediction('shell_execute', { command: 'ls' }, ctx)).toBe('system')
+    expect(approvalPrediction('shell_execute', { command: 'npm test' }, ctx)).toBe('system')
+    expect(approvalPrediction('shell_execute', { command: 'cargo check' }, { conversationId: 'c1', scope: '/Users/u/p' })).toBe('none')
+    guard('system', { terminal: 'auto', chats: { c1: 'confirm' } })
+    expect(approvalPrediction('shell_execute', { command: 'ls' }, ctx)).toBe('none')
+    // Under On the same chat settings count again.
+    guard('on', { chats: { c1: 'auto' }, rules: { 'chat:c1': ['npm test'] } })
+    expect(approvalPrediction('shell_execute', { command: 'ls' }, ctx)).toBe('none')
+    guard('on', { rules: { 'chat:c1': ['npm test'] } })
+    expect(approvalPrediction('shell_execute', { command: 'npm test' }, ctx)).toBe('none')
+    // A chat the user blocked stays blocked in the window, whatever Rust counts.
+    guard('system', { chats: { c1: 'auto' } })
+    expect(guardLevel('blocked', 'shell_execute', { command: 'ls' }, ctx)).toBe('blocked')
+  })
+
+  it('the phone may not loosen terminal commands for a chat while the check is on', () => {
+    guard('off')
+    expect(phoneMayNotLoosen('shell_execute', 'terminal')).toBe(false)
+    guard('on')
+    expect(phoneMayNotLoosen('shell_execute', 'terminal')).toBe(true)
+    expect(phoneMayNotLoosen('pr_resume', 'web')).toBe(true)
+    expect(phoneMayNotLoosen('file_write', 'filesystem')).toBe(false)
+    guard('system')
+    expect(phoneMayNotLoosen('code_execute', undefined)).toBe(true)
+    expect(PHONE_CANNOT_LOOSEN).toMatch(/only be done at the computer/)
+    expect(PHONE_CANNOT_LOOSEN.length).toBeLessThan(200)
+  })
+
+  it('the desktop really refuses it: allowForChat leaves the store alone and answers the sentence', async () => {
+    const src = readFileSync(resolve(root, 'src/lib/remote-chats-start.ts'), 'utf8')
+    expect(src).toMatch(/if \(guard\.phoneMayNotLoosen\(toolName, category\)\) return guard\.PHONE_CANNOT_LOOSEN\n\s+if \(category\) usePermissionStore/)
   })
 
   it('leaves tools that run nothing alone', () => {

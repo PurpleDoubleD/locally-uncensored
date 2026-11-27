@@ -13,13 +13,14 @@ async function realDeps(): Promise<ChatsBridgeDeps> {
     { useChatStore }, { useGenerationStore }, { useCodexStore }, { useAgentModeStore }, { useUIStore }, { useModelStore },
     { usePermissionStore }, { useCodexConfirmStore, subscribeCodexAnswers }, approvals, caps, files, senders, { isActiveCodexStatus },
     { toolRegistry }, { requestGenerationCancel }, { useSettingsStore }, { stopRun }, { useAgentTaskStore },
-    chatModels, { useStagedChangesStore }, stagedApply, stagedAlways, { useRemoteStore },
+    chatModels, { useStagedChangesStore }, stagedApply, stagedAlways, { useRemoteStore }, guard,
   ] = await Promise.all([
     import('../stores/chatStore'), import('../stores/generationStore'), import('../stores/codexStore'), import('../stores/agentModeStore'),
     import('../stores/uiStore'), import('../stores/modelStore'), import('../stores/permissionStore'), import('../stores/codexConfirmStore'),
     import('./approval-queue'), import('./remote-turn-caps'), import('./chat-files'), import('./remote-chat-senders'), import('../types/codex'),
     import('../api/mcp/tool-registry'), import('../api/vram-handoff'), import('../stores/settingsStore'), import('./run-stop'), import('../stores/agentTaskStore'),
     import('./remote-chat-models'), import('../stores/stagedChangesStore'), import('./staged-apply'), import('./remote-staged-always'), import('../stores/remoteStore'),
+    import('./agent-core/agent-approval'),
   ])
   const isOpen = (convId: string) => useChatStore.getState().activeConversationId === convId && useUIStore.getState().currentView === 'chat'
   const deskGate = createDeskGate({ now: () => Date.now(), setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>), isOpen })
@@ -104,7 +105,11 @@ async function realDeps(): Promise<ChatsBridgeDeps> {
       answer: (convId, id, approved) => approvals.answerApproval(convId, id, approved, 'phone'),
       allowForChat: (convId, toolName) => {
         const category = toolRegistry.getToolByName(toolName)?.category
+        // 314: with LU's approval check on, nothing lasting is loosened from
+        // the phone; that is done at the computer, in a system dialog.
+        if (guard.phoneMayNotLoosen(toolName, category)) return guard.PHONE_CANNOT_LOOSEN
         if (category) usePermissionStore.getState().setConversationOverride(convId, category, 'auto')
+        return null
       },
       categoryOf: (toolName) => {
         const def = toolRegistry.getToolByName(toolName)
