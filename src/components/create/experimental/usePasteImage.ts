@@ -22,7 +22,8 @@ export function pastedImageFile(data: DataTransfer | null | undefined): File | n
  */
 export function usePasteImage(stageRef: RefObject<HTMLElement | null>, take: ((file: File) => void) | null): void {
   const latest = useRef(take)
-  latest.current = take
+  // The newest handler, without listening anew on every render.
+  useEffect(() => { latest.current = take })
   const active = take !== null
   useEffect(() => {
     if (!active) return

@@ -31,7 +31,7 @@ function paste(data: DataTransfer, target: EventTarget = document.body) {
 function Stage({ take, shown = true }: { take: ((f: File) => void) | null; shown?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   usePasteImage(ref, take)
-  return createElement('div', { ref, 'data-shown': shown })
+  return <div ref={ref} data-shown={shown} />
 }
 
 // jsdom lays nothing out; a stage on screen has a box.
