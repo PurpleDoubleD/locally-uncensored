@@ -137,9 +137,11 @@ export function LongVideoControls({ model, intent }: { model: string; intent: st
         <p className="t-micro text-gray-500" data-testid="long-video-note">
           {extend
             ? 'Continues from the last frames of the clip, the result is the whole clip, longer.'
+            // W59 (Discord, 23.11.2026): what the two ways are and when to
+            // take which, where they are chosen.
             : s.longVideoMode === 'one-pass'
-              ? 'One run past the native length. Keeps the scene even; motion may repeat.'
-              : `Past ${nativeSeconds} s the clip is made in sections. Each one continues from the last frames and is held to the colours and sharpness of the first.`}
+              ? 'One pass: the whole length in one run. Keeps the scene even, but motion may repeat. Best for calm scenes.'
+              : `Sections: made in ${nativeSeconds} s pieces, each continuing from the last frames of the one before and held to the colours and sharpness of the first. Best for action. One pass keeps calm scenes more even.`}
         </p>
       )}
       {estimate && (
