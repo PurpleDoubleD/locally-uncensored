@@ -71,6 +71,8 @@ export function SandboxLine({ server, startedWith }: {
 }) {
   const [info, setInfo] = useState<McpRouteInfo | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Why the switch could not be changed (Linux without zenity: no system window). */
+  const [refused, setRefused] = useState<string | null>(null)
   const entry = JSON.stringify([server.command, server.args, server.cwd ?? ''])
   useEffect(() => {
     let live = true
@@ -91,10 +93,12 @@ export function SandboxLine({ server, startedWith }: {
   const toggle = async () => {
     if (!info) return
     setBusy(true)
+    setRefused(null)
     try {
       setInfo(await setMcpSandboxExempt(server, !info.exempt))
-    } catch {
-      // The row keeps what it showed; nothing changed.
+    } catch (e) {
+      // The row keeps what it showed; nothing changed. Rust says why.
+      setRefused(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -111,6 +115,9 @@ export function SandboxLine({ server, startedWith }: {
             Run outside the sandbox
           </label>
         </div>
+      )}
+      {refused && (
+        <p data-testid="mcp-sandbox-refused" className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>{refused}</p>
       )}
       {stale && (
         <p data-testid="mcp-sandbox-stale" className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>{stale}</p>
