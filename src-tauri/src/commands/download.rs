@@ -3009,6 +3009,12 @@ pub(crate) fn scan_for_partials(roots: Vec<PathBuf>, live: Vec<String>) -> Vec<O
             if live.contains(&stem) {
                 continue;
             }
+            // W69: in a shared folder this may be another computer's transfer
+            // that is running right now. Not a leftover, and nothing to offer
+            // Discard for.
+            if crate::commands::shared_folder::part_writer(p).is_some() {
+                continue;
+            }
             out.push(OrphanDownload {
                 stem,
                 path: p.to_string_lossy().to_string(),
@@ -3041,6 +3047,9 @@ pub fn delete_orphan_download(
     let extra = extraDirs.unwrap_or_default();
     if !orphan_roots(&state, &extra).iter().any(|r| p.starts_with(r)) {
         return Err("That path is not inside a model folder this app downloads into".to_string());
+    }
+    if let Some(other) = crate::commands::shared_folder::part_writer(&p) {
+        return Err(format!("{} is downloading this file into the shared folder right now, so it stays.", other.name));
     }
     let bytes = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
     fs::remove_file(&p).map_err(|e| format!("Delete failed: {}", os_error::english(&e)))?;
@@ -4665,5 +4674,45 @@ mod shared_folder_cancel_tests {
             let next = &src[i..i + 400];
             assert!(!next.contains("remove_file"), "no caller removes the part after the return");
         }
+    }
+}
+
+/// W69: another computer's running transfer in a shared folder is no leftover.
+#[cfg(all(test, desktop))]
+mod shared_folder_orphan_tests {
+    use super::*;
+    use crate::commands::shared_folder::{lock_path, part_writer_at, LockNote};
+
+    fn now() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    }
+
+    #[test]
+    fn a_part_another_computer_writes_is_not_offered_as_a_leftover() {
+        let shared = tempfile::tempdir().unwrap();
+        let running = shared.path().join("nomic.Q4_K_M.gguf");
+        let left = shared.path().join("old-model.gguf");
+        std::fs::write(running.with_extension("download"), vec![0u8; 64]).unwrap();
+        std::fs::write(left.with_extension("download"), vec![0u8; 32]).unwrap();
+        let studio = LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total: 128, beat: now() };
+        std::fs::write(lock_path(&running), serde_json::to_vec(&studio).unwrap()).unwrap();
+
+        assert_eq!(part_writer_at(&running.with_extension("download"), "id-werkstatt-2", now()).map(|n| n.name), Some("STUDIO".into()));
+        assert_eq!(part_writer_at(&left.with_extension("download"), "id-werkstatt-2", now()), None);
+
+        let found = scan_for_partials(vec![shared.path().to_path_buf()], vec![]);
+        let stems: Vec<_> = found.iter().map(|o| o.stem.as_str()).collect();
+        assert_eq!(stems, vec!["old-model"], "only the real leftover");
+    }
+
+    #[test]
+    fn once_its_computer_is_gone_the_part_is_a_leftover_again() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("nomic.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 64]).unwrap();
+        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 128, beat: now() - 3600 };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
+        assert_eq!(part_writer_at(&dest.with_extension("download"), "id-werkstatt-2", now()), None);
+        assert_eq!(scan_for_partials(vec![shared.path().to_path_buf()], vec![]).len(), 1);
     }
 }

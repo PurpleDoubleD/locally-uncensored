@@ -167,11 +167,13 @@ pub struct LockNote {
     pub beat: u64,
 }
 
+const LOCK_SUFFIX: &str = ".lu-lock";
+
 /// The lock file beside `dest`: `<file name>.lu-lock`, so two files that
 /// differ only in their ending never share one.
 pub fn lock_path(dest: &Path) -> PathBuf {
     let name = dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    dest.with_file_name(format!("{name}.lu-lock"))
+    dest.with_file_name(format!("{name}{LOCK_SUFFIX}"))
 }
 
 /// Who holds the lock of `dest` right now, if anyone else does.
@@ -211,6 +213,29 @@ pub fn holder_at(dest: &Path, me: &str, now: u64) -> Holder {
 
 pub fn holder(dest: &Path) -> Holder {
     holder_at(dest, &machine_id(), now_secs())
+}
+
+/// The computer that is writing the `.download` part `part` right now, if it
+/// is another one. The part does not name its file (`x.download` for
+/// `x.gguf`), the lock beside it does (`x.gguf.lu-lock`).
+pub fn part_writer_at(part: &Path, me: &str, now: u64) -> Option<LockNote> {
+    let dir = part.parent()?;
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = entry.file_name();
+        let Some(dest_name) = name.to_str().and_then(|n| n.strip_suffix(LOCK_SUFFIX)) else { continue };
+        let dest = dir.join(dest_name);
+        if dest.with_extension("download") != part {
+            continue;
+        }
+        if let Holder::Other(note) = holder_at(&dest, me, now) {
+            return Some(note);
+        }
+    }
+    None
+}
+
+pub fn part_writer(part: &Path) -> Option<LockNote> {
+    part_writer_at(part, &machine_id(), now_secs())
 }
 
 /// A held lock. Dropping it removes the file, on every way out of a transfer

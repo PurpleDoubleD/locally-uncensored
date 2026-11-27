@@ -666,7 +666,7 @@ export function ModelTile(props: ModelTileProps) {
             <div className={TILE_BAR_FILL} style={{ width: `${Math.min(100, (dl.progress / dl.total) * 100)}%` }} />
           </div>
           <div className={`flex justify-between mt-1 ${TILE_META}`}>
-            <span className="min-w-0 break-words" data-testid="tile-transfer">{transferLine(dl)}</span>
+            <span className="min-w-0 whitespace-normal break-words" data-testid="tile-transfer">{transferLine(dl)}</span>
             <span className="shrink-0 ml-2">{Math.round((dl.progress / dl.total) * 100)}%</span>
           </div>
         </div>
