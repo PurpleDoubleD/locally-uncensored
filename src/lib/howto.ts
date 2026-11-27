@@ -39,6 +39,18 @@ export function howtoGuideUrl(topic: HowtoTopic): string | null {
   return topic.guide ? `${HOWTO_GUIDE_BASE}${topic.guide}` : null
 }
 
+/** A page of the handbook by its path ("/guide/beginners/"). */
+export function handbookUrl(path: string): string {
+  return `${HOWTO_GUIDE_BASE}${path}`
+}
+
+/** W70 (3.1.4, Discord 25.11.2026): where a beginner starts. The handbook has
+ *  ten short chapters from installing to chat, agent and create; people asked
+ *  for a beginners' guide without knowing it is there. */
+export const HANDBOOK_START = '/guide/beginners/'
+/** The chapter on photos for a character, for the tour of W50. */
+export const HANDBOOK_CHARACTER_PHOTOS = '/guide/character-studio/#photos'
+
 export function howtoVideoUrl(film: HowtoFilm): string {
   return `${HOWTO_VIDEO_BASE}${film.id}.mp4`
 }

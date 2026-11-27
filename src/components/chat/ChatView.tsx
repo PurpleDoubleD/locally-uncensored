@@ -24,6 +24,8 @@ import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { CHAT_BASE_SYSTEM_PROMPT } from '../../lib/system-prompt'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { HowItWorks } from '../ui/HowItWorks'
+import { HANDBOOK_START, handbookUrl } from '../../lib/howto'
+import { openExternal } from '../../api/backend'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
 import { ChevronDown, Download, Wrench, Radio, RefreshCw, X } from 'lucide-react'
 import { PluginsDropdown } from './PluginsDropdown'
@@ -83,6 +85,10 @@ export function ChatView() {
   // Drives the recent-chats list on the empty screen: collapsed panel means
   // the list stands in the main area, expanded means it stands in the panel.
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
+  // W70 (3.1.4): a scalar, as below: no chat has a message yet (a new user
+  // may already have one empty "New Chat"). `some` stops at the first chat
+  // with messages, so this stays cheap while an answer streams.
+  const noChatsYet = useChatStore((s) => !s.conversations.some((c) => c.messages.length > 0))
   // NOT `s.conversations`. That array is replaced on every streaming flush, so
   // subscribing to it re-reconciled the entire chat chrome (composer, plan
   // bar, header controls, none of them memoised) once per frame for the whole
@@ -450,6 +456,7 @@ export function ChatView() {
                   />
                   <h1 className="t-display text-gray-900 dark:text-gray-100">Ask LU anything</h1>
                   <p className="t-body text-gray-500 max-w-[40ch]">{landing.subline}</p>
+                  {noChatsYet && <HandbookLink />}
                   {landing.note && (
                     <p className="t-mono w-full truncate px-4 text-gray-400 dark:text-gray-500" title={landing.note}>
                       {landing.note}
@@ -588,6 +595,7 @@ export function ChatView() {
                         />
                         <h1 className="t-display text-gray-900 dark:text-gray-100">Ask LU anything</h1>
                         <p className="t-body text-gray-500 max-w-[40ch]">{landing.subline}</p>
+                        {noChatsYet && <HandbookLink />}
                         {landing.note && (
                           <p className="t-mono w-full truncate px-4 text-gray-400 dark:text-gray-500" title={landing.note}>
                             {landing.note}
@@ -983,5 +991,21 @@ export function ChatView() {
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** W70 (3.1.4, Discord 25.11.2026): people asked for a beginners' guide
+ *  without knowing the handbook exists. The empty chat says so until the
+ *  first message. */
+function HandbookLink() {
+  return (
+    <button
+      type="button"
+      onClick={() => { void openExternal(handbookUrl(HANDBOOK_START)) }}
+      data-testid="chat-handbook"
+      className="t-control text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 underline underline-offset-2 transition-colors"
+    >
+      New here? The handbook explains LU step by step
+    </button>
   )
 }

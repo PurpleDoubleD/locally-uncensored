@@ -26,6 +26,7 @@ import { sendPhotosToStudio } from '../characterPhotos'
 import { refreshLocalShelves } from '../CharacterUseLocally'
 import { ACTION_ICON } from './HubActionRow'
 import { ACTION_LABEL, HUB_ACTIONS } from '../../../../lib/create/character-hub'
+import { CharacterTourLink } from '../CharacterTour'
 
 type Way = 'keep' | 'train'
 
@@ -276,6 +277,12 @@ export function HubNewCharacter({ onBack, onSaved, onOpenGallery }: Props) {
                 {AVOID.map((t) => <li key={t}>{t}</li>)}
               </ul>
             </div>
+          )}
+
+          {/* W50 (3.1.4): only one picture of the character? The way over
+              Animate and the frames of the clip. */}
+          {!lora && photos.length === 0 && (
+            <div className="mt-3.5 flex justify-center"><CharacterTourLink /></div>
           )}
 
           {desktop && folder && photos.length === 0 && (

@@ -47,6 +47,7 @@ import { filesFromDrop } from './batchFiles'
 import { DEFAULT_CUTOUT_MODEL_SIZE } from '../../../api/cutout-model'
 import { useReferenceSlots } from './referenceSlots'
 import { SavedCharacterChips } from './SavedCharacters'
+import { CharacterTourLink } from './CharacterTour'
 import { loadPhotosAsReferences, sendPhotosToStudio } from './characterPhotos'
 import { MIN_TRAIN_IMAGES, maxTrainImages } from '../../../lib/train-image-cap'
 import { TrainMore } from './hub/TrainParts'
@@ -1209,6 +1210,9 @@ export function TrainSetBoard({ compact = false }: { compact?: boolean } = {}) {
   const [describing, setDescribing] = useState<{ done: number; total: number } | null>(null)
   const describeAbort = useRef<AbortController | null>(null)
   const hasPhotos = trainImages.length > 0
+  // W50 (3.1.4): only one picture of the character? The tour shows the way
+  // over Animate and "Use frames for a character". Not for a style set.
+  const tour = !style && trainImages.length === 0 && <CharacterTourLink />
   // Asked again when the user picks another chat model.
   const chatModel = useModelStore((s) => s.activeModel)
   useEffect(() => {
@@ -1274,6 +1278,7 @@ export function TrainSetBoard({ compact = false }: { compact?: boolean } = {}) {
             onPick={(c) => sendPhotosToStudio(c.name, c.photos)}
           />
         )}
+        {tour}
         {trainImages.length > 0 && <div className="hub-train-photos">
           {trainImages.map((img) => (
             <div key={img.name} className="hub-train-photo group">
@@ -1356,6 +1361,7 @@ export function TrainSetBoard({ compact = false }: { compact?: boolean } = {}) {
         title={(c) => `Add the ${c.photos.length} photos of ${c.name}`}
         onPick={(c) => sendPhotosToStudio(c.name, c.photos)}
       />
+      {tour && <div className="flex justify-center shrink-0">{tour}</div>}
       {trainImages.length === 0 ? null : (
         <>
           {captions && (

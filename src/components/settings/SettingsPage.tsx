@@ -6,7 +6,7 @@ import { withDetail } from '../../lib/error-text'
 // `X` steht hier weiterhin, obwohl der Sprachabschnitt mit seinen Symbolen
 // nach ./SpeechSettings.tsx gezogen ist: der Dismiss-Knopf der ComfyUI-Notiz
 // traegt ihn neben dem Wort.
-import { ArrowLeft, RotateCcw, Sun, Moon, Check, X, Loader2, Shield, ChevronRight, GraduationCap, Lock, Sliders, Plug, Bot, Phone, User, Download, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, RotateCcw, Sun, Moon, Check, X, Loader2, Shield, ChevronRight, GraduationCap, BookOpen, Lock, Sliders, Plug, Bot, Phone, User, Download, AlertTriangle } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { type SettingsTab } from '../../lib/settings-reset'
 import { runSettingsReset } from '../../lib/run-settings-reset'
@@ -17,7 +17,7 @@ import { WatcherSettings } from './WatcherSettings'
 import { ChatReplyTimeoutSettings } from './ChatReplyTimeoutSettings'
 import { CompactThresholdInput } from './CompactThresholdInput'
 import { HowItWorks } from '../ui/HowItWorks'
-import { HOWTO } from '../../lib/howto'
+import { HOWTO, HANDBOOK_START, handbookUrl } from '../../lib/howto'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { rerunOnboarding } from '../../lib/onboarding-rerun'
 import { useUIStore } from '../../stores/uiStore'
@@ -2356,6 +2356,21 @@ export function SettingsPage() {
                 className="ml-3 shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
               >
                 Re-run onboarding
+              </button>
+            </div>
+            {/* W70 (3.1.4): the handbook, for everyone who wants the whole picture. */}
+            <div className="flex items-center justify-between py-1">
+              <div className="flex items-start gap-2">
+                <BookOpen size={12} className="mt-0.5 shrink-0 text-gray-500" />
+                <div className="text-[0.65rem] text-gray-600 dark:text-gray-400 leading-relaxed">
+                  The handbook on locallyuncensored.com: short chapters from installing to chat, agent and create.
+                </div>
+              </div>
+              <button
+                onClick={() => { void openExternal(handbookUrl(HANDBOOK_START)) }}
+                className="ml-3 shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
+              >
+                Open handbook
               </button>
             </div>
           </Section>
