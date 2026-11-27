@@ -2609,17 +2609,21 @@ export function isGgufFile(filename: string | undefined): boolean {
  * survive), in the background so the download is never held up, and never
  * for a ComfyUI on another machine, whose packs this one cannot touch.
  */
-export async function startCivitaiDownload(model: { downloadUrl?: string; filename?: string; subfolder?: string }): Promise<void> {
-  if (!model.downloadUrl || !model.filename || !model.subfolder) return
+/** Starts a CivitAI hit. The answer says whether a download began (A82: a
+ *  refused file, such as a MiniMax H3 derivative, began none, and the click
+ *  showed nothing). */
+export async function startCivitaiDownload(model: { downloadUrl?: string; filename?: string; subfolder?: string }): Promise<{ status: string; id: string; error?: string } | null> {
+  if (!model.downloadUrl || !model.filename || !model.subfolder) return null
   // A27: the folder came from the title; the header of the file decides.
-  await startModelDownload(model.downloadUrl, model.subfolder, model.filename, undefined, undefined, { sniffFolder: folderIsAGuess(model.subfolder) })
-  if (!isGgufFile(model.filename)) return
+  const answer = await startModelDownload(model.downloadUrl, model.subfolder, model.filename, undefined, undefined, { sniffFolder: folderIsAGuess(model.subfolder) })
+  if (answer?.status === 'error' || !isGgufFile(model.filename)) return answer
   const target = await comfyModelTarget()
-  if (target.remote) return
+  if (target.remote) return answer
   const nodes = await getAllNodeInfo().catch(() => null)
-  if (nodes && 'UnetLoaderGGUF' in nodes) return
+  if (nodes && 'UnetLoaderGGUF' in nodes) return answer
   void installCustomNodes(['gguf'], { keepGoing: true, restart: true })
     .catch((err) => log.warn('[discover] ComfyUI-GGUF install for a CivitAI GGUF failed', { err }))
+  return answer
 }
 
 /** How far a file on disk may be off CivitAI's sizeKB and still be that file.
