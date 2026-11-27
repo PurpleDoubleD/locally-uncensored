@@ -555,7 +555,14 @@ pub async fn execute_code(
     #[allow(non_snake_case)] chatId: Option<String>,
     #[allow(non_snake_case)] workingDirectory: Option<String>,
     #[allow(non_snake_case)] callId: Option<String>,
+    // 314: with LU's approval guard on (agent_approval.rs), the code runs only
+    // with an approval Rust issued for exactly this code and chat.
+    #[allow(non_snake_case)] approvalId: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    crate::agent_approval::redeem(
+        approvalId.as_deref(),
+        &crate::agent_approval::Fingerprint::code(&code, chatId.as_ref(), workingDirectory.as_ref(), callId.as_ref()),
+    )?;
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         execute_code_blocking(code, timeout, chatId, workingDirectory, callId, &state)

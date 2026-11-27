@@ -863,11 +863,28 @@ pub(crate) async fn shell_task_list_impl(_args: &Value) -> CmdResult {
 
 // ── Tauri-callable wrappers ───────────────────────────────────────────
 
+/// `approvalId` (314): with LU's approval guard on (agent_approval.rs), the
+/// task starts only with an approval Rust issued for exactly this command,
+/// folder and chat. Internal callers (the phone path in remote.rs) call
+/// `shell_task_start_impl` with their own gate.
 #[tauri::command]
+#[allow(non_snake_case)]
 pub async fn shell_task_start(
     _state: tauri::State<'_, AppState>,
     args: serde_json::Value,
+    approvalId: Option<String>,
 ) -> Result<serde_json::Value, String> {
+    let field = |k: &str| args.get(k).and_then(|v| v.as_str()).map(str::to_string);
+    crate::agent_approval::redeem(
+        approvalId.as_deref(),
+        &crate::agent_approval::Fingerprint::task(
+            &field("command").unwrap_or_default(),
+            field("cwd").as_ref(),
+            field("shell").as_ref(),
+            field("chat_id").as_ref(),
+            field("working_directory").as_ref(),
+        ),
+    )?;
     shell_task_start_impl(&args).await
 }
 
@@ -1474,7 +1491,7 @@ mod foreground_parity_tests {
     }
 
     async fn what_the_foreground_printed(dir: &std::path::Path) -> (String, i64) {
-        let out = crate::commands::shell::shell_execute(
+        let out = crate::commands::shell::shell_execute_unchecked(
             the_command(),
             None,
             Some(dir.to_string_lossy().to_string()),

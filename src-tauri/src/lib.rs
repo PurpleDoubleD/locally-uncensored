@@ -28,6 +28,8 @@ mod agent_sandbox;
 mod html_preview;
 mod cancel_registry;
 mod commands;
+// Approval of the agent's commands, held in Rust (314, 27.11.2026).
+mod agent_approval;
 mod crash_report;
 mod disk;
 mod finder_path;
@@ -1403,6 +1405,17 @@ pub fn run() {
             commands::bg_tasks::shell_task_status,
             commands::bg_tasks::shell_task_kill,
             commands::bg_tasks::shell_task_list,
+            // 314: approvals for shell_execute, execute_code and shell_task_start.
+            #[cfg(desktop)]
+            agent_approval::agent_approval_status,
+            #[cfg(desktop)]
+            agent_approval::agent_approval_set_mode,
+            #[cfg(desktop)]
+            agent_approval::agent_approval_set_policy,
+            #[cfg(desktop)]
+            agent_approval::agent_approval_request,
+            #[cfg(desktop)]
+            agent_approval::agent_approval_decide,
             // Window management
             commands::process::show_window,
             onboarding_window::onboarding_window_open,

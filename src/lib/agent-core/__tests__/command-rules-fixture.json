@@ -1,0 +1,456 @@
+{
+  "note": "Shared by vitest (command-rules-fixture.test.ts) and cargo test (agent_approval.rs). Expected values are what lib/agent-core/command-rules.ts answers; the Rust port must answer the same.",
+  "split": [
+    {
+      "command": "npm test",
+      "parts": [
+        "npm test"
+      ]
+    },
+    {
+      "command": "  npm test  ",
+      "parts": [
+        "npm test"
+      ]
+    },
+    {
+      "command": "npm test && npm run build",
+      "parts": [
+        "npm test",
+        "npm run build"
+      ]
+    },
+    {
+      "command": "npm test || echo failed",
+      "parts": [
+        "npm test",
+        "echo failed"
+      ]
+    },
+    {
+      "command": "ls; pwd",
+      "parts": [
+        "ls",
+        "pwd"
+      ]
+    },
+    {
+      "command": "cat a | grep b",
+      "parts": [
+        "cat a",
+        "grep b"
+      ]
+    },
+    {
+      "command": "echo \"a && b\"",
+      "parts": [
+        "echo \"a && b\""
+      ]
+    },
+    {
+      "command": "echo 'a; b'",
+      "parts": [
+        "echo 'a; b'"
+      ]
+    },
+    {
+      "command": "echo \"$(whoami)\"",
+      "parts": null
+    },
+    {
+      "command": "echo '$(whoami)'",
+      "parts": [
+        "echo '$(whoami)'"
+      ]
+    },
+    {
+      "command": "echo `id`",
+      "parts": null
+    },
+    {
+      "command": "echo \"`id`\"",
+      "parts": null
+    },
+    {
+      "command": "ls > out.txt",
+      "parts": null
+    },
+    {
+      "command": "cat < in.txt",
+      "parts": null
+    },
+    {
+      "command": "diff <(ls a) <(ls b)",
+      "parts": null
+    },
+    {
+      "command": "sleep 5 &",
+      "parts": null
+    },
+    {
+      "command": "echo \"unclosed",
+      "parts": null
+    },
+    {
+      "command": "a;b",
+      "parts": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "command": "echo \"say \\\"hi\\\"\"",
+      "parts": [
+        "echo \"say \\\"hi\\\"\""
+      ]
+    },
+    {
+      "command": "ls\npwd",
+      "parts": [
+        "ls",
+        "pwd"
+      ]
+    },
+    {
+      "command": "ls\r\npwd",
+      "parts": [
+        "ls",
+        "pwd"
+      ]
+    },
+    {
+      "command": "",
+      "parts": null
+    },
+    {
+      "command": "   ",
+      "parts": null
+    },
+    {
+      "command": "&&",
+      "parts": null
+    },
+    {
+      "command": "git status;",
+      "parts": [
+        "git status"
+      ]
+    },
+    {
+      "command": "npm test",
+      "parts": [
+        "npm test"
+      ]
+    },
+    {
+      "command": "echo ok ls",
+      "parts": [
+        "echo ok ls"
+      ]
+    }
+  ],
+  "allowed": [
+    {
+      "command": "npm test",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "npm test -- math",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "npm testing",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "npm",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "npm test",
+      "rules": [],
+      "allowed": false
+    },
+    {
+      "command": "npm test && npm run build",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "npm test && npm run build",
+      "rules": [
+        "npm test",
+        "npm run build"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "npm test | tee log",
+      "rules": [
+        "npm test",
+        "tee"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "npm test > log",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "npm test $(rm -rf ~)",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "rm -rf build",
+      "rules": [
+        "rm -rf build"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "rm -rf build/sub",
+      "rules": [
+        "rm -rf build"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "rm  -rf   build",
+      "rules": [
+        "rm -rf build"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "rm -rf build",
+      "rules": [
+        "rm"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "sudo ls",
+      "rules": [
+        "sudo"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "curl https://x",
+      "rules": [
+        "curl"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "curl https://x",
+      "rules": [
+        "curl https://x"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "python3 app.py --port 1",
+      "rules": [
+        "python3 app.py"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "python3 -c \"import os\"",
+      "rules": [
+        "python3"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "python3 -c \"x\"",
+      "rules": [
+        "python3 -c"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "node -e \"1\"",
+      "rules": [
+        "node"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "node script.js",
+      "rules": [
+        "node script.js"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "./node_modules/.bin/vitest run",
+      "rules": [
+        "vitest"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "/usr/bin/git status",
+      "rules": [
+        "git status"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "GIT status",
+      "rules": [
+        "git status"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "git Status",
+      "rules": [
+        "git status"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "FOO=1 npm test",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "npm test",
+      "rules": [
+        "FOO=1 npm test"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "  npm test  ",
+      "rules": [
+        "npm test"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "echo \"a && b\"",
+      "rules": [
+        "echo"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "echo hi &",
+      "rules": [
+        "echo"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "ls; rm x",
+      "rules": [
+        "ls"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "ls; rm x",
+      "rules": [
+        "ls",
+        "rm x"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "cargo check --lib",
+      "rules": [
+        "cargo check"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "git log --oneline -5",
+      "rules": [
+        "git log"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "make",
+      "rules": [
+        "make"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "make test",
+      "rules": [
+        "make"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "/bin/RM x",
+      "rules": [
+        "rm x"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "bash -c \"ls\"",
+      "rules": [
+        "bash"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "ls -la",
+      "rules": [
+        "ls"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "npm run build",
+      "rules": [
+        "npm run build"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "npm run lint",
+      "rules": [
+        "npm run build"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "git status",
+      "rules": [
+        "  git   status  "
+      ],
+      "allowed": true
+    }
+  ]
+}
