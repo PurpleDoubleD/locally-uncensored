@@ -34,6 +34,7 @@ import {
   freeMemory,
   cancelGeneration,
   getSystemVRAM,
+  checkComfyConnection,
 } from '../comfyui'
 import { getAllNodeInfo, clearNodeCache } from '../comfyui-nodes'
 
@@ -124,5 +125,16 @@ describe('ComfyUI control-plane fetches are timeout-bounded (chat-agent hang reg
   it('getAllNodeInfo (full /object_info — the heaviest call, hit first by buildDynamicWorkflow) passes a bounded timeoutMs', async () => {
     await getAllNodeInfo(true)
     expectBoundedTimeout('/object_info')
+  })
+  it('A29: the check during a run asks the queue (GET /prompt), never /system_stats', async () => {
+    expect(await checkComfyConnection(15_000, 'queue')).toBe(true)
+    const urls = localFetch.mock.calls.map((c) => String(c[0]))
+    expect(urls).toEqual(['http://localhost:8188/prompt'])
+    expect(localFetch.mock.calls[0][1]).toEqual({ timeoutMs: 15_000 })
+  })
+
+  it('A29 COUNTER-CHECK: the plain check still reads /system_stats', async () => {
+    expect(await checkComfyConnection()).toBe(true)
+    expect(localFetch.mock.calls.map((c) => String(c[0]))).toEqual(['http://localhost:8188/system_stats'])
   })
 })

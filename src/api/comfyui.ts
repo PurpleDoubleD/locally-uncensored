@@ -845,9 +845,16 @@ export { COMPONENT_REGISTRY } from './component-registry'
 export const COMFY_PROBE_LIMIT_MS = 15_000
 
 /** Does ComfyUI answer. `limitMs` bounds the wait (none: the proxy's default). */
-export async function checkComfyConnection(limitMs?: number): Promise<boolean> {
+/**
+ * Does ComfyUI answer? `'queue'` is the check for a run in progress (A29):
+ * /system_stats reads the CUDA allocator on ComfyUI's one event loop
+ * (comfy/model_management.py get_free_memory), and while a large run holds
+ * the allocator its answer waits past any limit, so a working ComfyUI read
+ * as busy. GET /prompt is the queue count, plain Python, no graphics card.
+ */
+export async function checkComfyConnection(limitMs?: number, what: 'stats' | 'queue' = 'stats'): Promise<boolean> {
   try {
-    const res = await localFetch(comfyuiUrl('/system_stats'), limitMs ? { timeoutMs: limitMs } : undefined)
+    const res = await localFetch(comfyuiUrl(what === 'queue' ? '/prompt' : '/system_stats'), limitMs ? { timeoutMs: limitMs } : undefined)
     return res.ok
   } catch {
     return false

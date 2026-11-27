@@ -2623,7 +2623,9 @@ export function useCreate() {
               // busy to serve HTTP (a long VAE decode, I1 30.10.2026), which is
               // said on the line instead of waited out in silence.
               const asked = Date.now()
-              const alive = await checkComfyConnection(COMFY_PROBE_LIMIT_MS)
+              // A29: the queue, not /system_stats, which waits on the
+              // graphics card while a large run holds it.
+              const alive = await checkComfyConnection(COMFY_PROBE_LIMIT_MS, 'queue')
               if (completionHandled) return
               if (!alive && Date.now() - asked < COMFY_PROBE_LIMIT_MS * 0.8) { cleanup(); reject(new Error('ComfyUI stopped responding during generation')); return }
               if (!alive) {
@@ -2797,7 +2799,7 @@ export function useCreate() {
 
             if (comfyCheckCounter >= 30) {
               comfyCheckCounter = 0
-              const alive = await checkComfyConnection()
+              const alive = await checkComfyConnection(undefined, 'queue')
               if (!alive) {
                 if (pollRef.current) clearInterval(pollRef.current)
                 reject(new Error('ComfyUI stopped responding during generation'))
