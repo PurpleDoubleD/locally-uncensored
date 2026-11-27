@@ -266,7 +266,7 @@ describe('the start of the first answer', () => {
 
 describe('what of the microphone a session hears (W52)', () => {
   const loud = (chunk: Int16Array) => chunk.some((sample) => sample !== 0)
-  async function live(gate: ConstructorParameters<typeof LuVoiceMediaManager>[0]['gate']) {
+  async function live(gate: NonNullable<ConstructorParameters<typeof LuVoiceMediaManager>[0]>['gate']) {
     const opened_ = await opened({ gate })
     await opened_.media.connect()
     opened_.media.sendHeld()

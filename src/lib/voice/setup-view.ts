@@ -12,7 +12,7 @@ import type {
   VoiceLoopRequirements,
 } from '../../api/voice-loop'
 import { voiceLoopInstallFraction } from '../../api/voice-loop'
-import { formatBytes } from '../formatters'
+import { formatBytes, formatEta } from '../formatters'
 
 export type VoiceSetupMode =
   /** Nothing is known yet. */
@@ -138,6 +138,16 @@ export interface VoiceSetupProgress {
   fraction: number | null
 }
 
+/** "12 MB of 52 MB · 4 MB/s · 10s left": what is in, how fast, how long still. */
+export function bytesLine(status: Pick<VoiceLoopInstallStatus, 'bytesDone' | 'bytesTotal' | 'bytesPerSecond'>): string {
+  const parts = [`${formatBytes(status.bytesDone)} of ${formatBytes(status.bytesTotal)}`]
+  if (status.bytesPerSecond > 0) {
+    parts.push(`${formatBytes(status.bytesPerSecond)}/s`)
+    parts.push(`${formatEta(Math.max(0, status.bytesTotal - status.bytesDone) / status.bytesPerSecond)} left`)
+  }
+  return parts.join(' · ')
+}
+
 export function voiceSetupProgress(status: VoiceLoopInstallStatus): VoiceSetupProgress {
   const at = VOICE_SETUP_PHASES.findIndex((phase) => phase.key === status.phase)
   const done = status.phase === 'done'
@@ -157,10 +167,7 @@ export function voiceSetupProgress(status: VoiceLoopInstallStatus): VoiceSetupPr
     // pip reports no byte totals. Its own last line says more than "0 %".
     line = status.detail[status.detail.length - 1]?.trim() || 'Installing the speech packages. This is the longest step.'
   } else if (fraction !== null) {
-    const parts = [`${formatBytes(status.bytesDone)} of ${formatBytes(status.bytesTotal)}`]
-    if (status.bytesPerSecond > 0) parts.push(`${formatBytes(status.bytesPerSecond)}/s`)
-    if (status.currentFile) parts.unshift(status.currentFile)
-    line = parts.join(' · ')
+    line = [status.currentFile, bytesLine(status)].filter(Boolean).join(' · ')
   } else if (status.currentFile) {
     line = status.currentFile
   }

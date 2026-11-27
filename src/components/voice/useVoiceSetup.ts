@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  cancelVoiceDownload,
   cancelVoiceLoopInstall,
+  getVoiceDownloadStatus,
   getVoiceLoopInstallStatus,
   getVoiceLoopRequirements,
   installVoiceLoop,
   setVoiceLoopVoice,
   uninstallVoiceLoop,
 } from '../../api/voice-loop'
-import type { VoiceLoopInstallStatus, VoiceLoopRequirements } from '../../api/voice-loop'
+import type { VoiceLoopInstallStatus, VoiceLoopRequirements, VoiceLoopVoice } from '../../api/voice-loop'
 import { detailOf } from '../../lib/error-text'
 import { voiceSetupMode } from '../../lib/voice/setup-view'
 import type { VoiceSetupMode } from '../../lib/voice/setup-view'
 
 const POLL_MS = 1000
+/** The bar of a voice download moves often enough to read the speed. */
+const VOICE_POLL_MS = 400
 
 export interface VoiceSetup {
   mode: VoiceSetupMode
@@ -31,6 +35,15 @@ export interface VoiceSetup {
   chooseVoice: (voice: string) => Promise<void>
   /** The voice that is being fetched right now, null otherwise. */
   choosingVoice: string | null
+  /** A voice that is not on this computer yet, waiting for a yes before it is downloaded. */
+  voiceAsk: VoiceLoopVoice | null
+  /** Yes: download it now. */
+  confirmVoice: () => Promise<void>
+  /** No: the voice stays as it was. */
+  declineVoice: () => void
+  /** How the download of the picked voice is doing, while it runs. */
+  voiceDownload: VoiceLoopInstallStatus | null
+  cancelVoice: () => Promise<void>
 }
 
 /**
@@ -48,6 +61,8 @@ export function useVoiceSetup(): VoiceSetup {
   // was being deleted.
   const [removing, setRemoving] = useState(false)
   const [choosingVoice, setChoosingVoice] = useState<string | null>(null)
+  const [voiceAsk, setVoiceAsk] = useState<VoiceLoopVoice | null>(null)
+  const [voiceDownload, setVoiceDownload] = useState<VoiceLoopInstallStatus | null>(null)
   const alive = useRef(true)
 
   const refresh = useCallback(async () => {
@@ -109,17 +124,53 @@ export function useVoiceSetup(): VoiceSetup {
     }
   }, [act])
 
-  const chooseVoice = useCallback(async (voice: string) => {
+  const pick = useCallback(async (voice: string, download: boolean) => {
     setChoosingVoice(voice)
+    // The download reports on a job of its own; the bar follows it.
+    const timer = download
+      ? setInterval(() => {
+        getVoiceDownloadStatus()
+          .then((next) => { if (alive.current && next.status === 'running') setVoiceDownload(next) })
+          .catch(() => { /* one failed poll is not the end of a download */ })
+      }, VOICE_POLL_MS)
+      : null
     try {
       await act(() => setVoiceLoopVoice(voice))
     } finally {
-      if (alive.current) setChoosingVoice(null)
+      if (timer) clearInterval(timer)
+      if (alive.current) {
+        setChoosingVoice(null)
+        setVoiceDownload(null)
+      }
     }
   }, [act])
+
+  // A voice that is not on this computer is downloaded only after a yes, with
+  // its size in the question. Before the setup nothing is downloaded: the
+  // setup fetches the chosen voice with everything else.
+  const chooseVoice = useCallback(async (voice: string) => {
+    const wanted = requirements?.voices.find((v) => v.name === voice)
+    if (requirements?.installed && wanted && !wanted.installed) {
+      setVoiceAsk(wanted)
+      return
+    }
+    setVoiceAsk(null)
+    await pick(voice, false)
+  }, [requirements, pick])
+  const confirmVoice = useCallback(async () => {
+    const wanted = voiceAsk
+    if (!wanted) return
+    setVoiceAsk(null)
+    await pick(wanted.name, true)
+  }, [voiceAsk, pick])
+  const declineVoice = useCallback(() => setVoiceAsk(null), [])
+  const cancelVoice = useCallback(async () => {
+    await cancelVoiceDownload().catch(() => {})
+  }, [])
 
   return {
     mode: removing ? 'removing' : voiceSetupMode(requirements, status, loadError),
     requirements, status, loadError, actionError, install, cancel, uninstall, refresh, chooseVoice, choosingVoice,
+    voiceAsk, confirmVoice, declineVoice, voiceDownload, cancelVoice,
   }
 }

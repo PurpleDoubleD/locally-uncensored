@@ -114,7 +114,7 @@ describe('voiceSetupProgress', () => {
   it('shows bytes, speed and file while a download counts bytes', () => {
     const progress = voiceSetupProgress(status({ phase: 'models', message: 'Downloading the speech models.', currentFile: 'Whisper base.en', bytesDone: 186_526_234, bytesTotal: 373_052_469, bytesPerSecond: 4_000_000 }))
     expect(progress.fraction).toBeCloseTo(0.5, 2)
-    expect(progress.line).toBe('Whisper base.en · 177.9 MB of 355.8 MB · 3.8 MB/s')
+    expect(progress.line).toBe('Whisper base.en · 177.9 MB of 355.8 MB · 3.8 MB/s · 47s left')
     expect(progress.headline).toBe('Downloading the speech models.')
   })
 

@@ -1012,14 +1012,26 @@ fn select_voice_from(
             .enable_all()
             .build()
             .map_err(|e| format!("The voice could not be downloaded: {}.", os_error::io_english(&e)))?;
-        for file in &entry.files {
-            if is_verified(dirs, &marker, file) {
-                continue;
-            }
+        // The bar counts what is still missing, all files of the voice in one.
+        let missing: Vec<_> = entry.files.iter().filter(|file| !is_verified(dirs, &marker, file)).collect();
+        let total: u64 = missing.iter().map(|file| file.remote.size).sum();
+        if !missing.is_empty() {
+            job.enter(Phase::Models, format!("Downloading the voice {voice}."));
+            job.set_file(voice);
+            job.set_bytes(0, total);
+        }
+        let mut done_before = 0u64;
+        for file in missing {
+            job.check_cancel()?;
             marker.verified_models.remove(&file.path);
             let what = format!("the voice {voice} ({})", file.path);
-            fetch_blocking(&runtime, job, &file.remote, &model_path(dirs, &file.path), &what, &mut |_| {})
-                .map_err(voice_wording)?;
+            let base = done_before;
+            let progress_job = job.clone();
+            fetch_blocking(&runtime, job, &file.remote, &model_path(dirs, &file.path), &what, &mut move |done| {
+                progress_job.set_bytes(base + done, total)
+            })
+            .map_err(voice_wording)?;
+            done_before += file.remote.size;
             marker.verified_models.insert(file.path.clone(), file.remote.sha256.clone());
             marker.save(dirs)?;
         }
