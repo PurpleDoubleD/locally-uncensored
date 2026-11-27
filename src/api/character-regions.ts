@@ -82,8 +82,15 @@ const AREA_WORDS: Record<CharacterArea, string> = { left: 'On the left', center:
  */
 export function castScenePrompt(scene: string, regions: Pick<CharacterRegion, 'prompt' | 'area'>[]): string {
   const people = regions.map((r) => `${AREA_WORDS[r.area]}, ${r.prompt.trim() || 'a person'}`)
-  return [scene.trim(), ...people].filter(Boolean).join('. ')
+  // Without a trigger word the composition only knows clothes. Named that
+  // way ("in a red coat") Turbo framed the coats and cut the heads off, and
+  // a pass can only paint a face where the composition has one (C55 Mac run,
+  // park, seed 303).
+  return [scene.trim(), ...people, FACES_IN_VIEW].filter(Boolean).join('. ')
 }
+
+/** The last sentence of every composition prompt on a Mac. */
+export const FACES_IN_VIEW = 'Every face fully in view'
 
 /** One character's pass on a Mac: its LoRA, the prompt of its area and the
  *  share of the width it stands in (the same areas as the ComfyUI masks). */
