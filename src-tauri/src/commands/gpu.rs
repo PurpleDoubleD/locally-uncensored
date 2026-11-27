@@ -105,6 +105,12 @@ pub(crate) fn nvidia_memory_mib() -> Option<(u64, u64)> {
         .and_then(parse_nvidia_memory)
 }
 
+/// `index, name, driver_version, compute_cap` of every NVIDIA card, for the
+/// CUDA pack's driver check (engine_cuda.rs). `None` without nvidia-smi.
+pub(crate) fn nvidia_cuda_query() -> Option<String> {
+    run_cmd("nvidia-smi", &["--query-gpu=index,name,driver_version,compute_cap", "--format=csv,noheader,nounits"])
+}
+
 /// nvidia-smi's cards alone, for a caller that needs only those (the chat
 /// role's engine device, gpu_roles.rs).
 pub(crate) fn detect_nvidia_cards() -> Vec<DetectedGpu> {

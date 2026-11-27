@@ -103,7 +103,8 @@ look at each of them and move the ones that are due:
 | What | Where | How to move it |
 |------|-------|----------------|
 | cloudflared (internet tunnel) | `src-tauri/src/commands/cloudflared_pin.rs` | Read version, publish day, asset size and `digest` of the five files from the GitHub API of `cloudflare/cloudflared`. trycloudflare turns old clients away, so `node scripts/check-pin-age.mjs --strict` fails above 45 days. Start a real tunnel once after moving it. |
-| llama.cpp (LU Engine) | `scripts/build-llama.sh` | Change the tag, rebuild, run `--check` and the Metal shader check. |
+| llama.cpp (LU Engine) | `scripts/build-llama.sh` | Change the tag, rebuild, run `--check` and the Metal shader check. Then the CUDA pack: run `engine-cuda-pack.yml` and pin its zips, or set `module: None` in `cuda_pack_pin.rs` (a cargo test and `check-pin-age.mjs --strict` stop a module of another commit). |
+| CUDA pack (NVIDIA runtime) | `src-tauri/src/commands/cuda_pack_pin.rs`, `scripts/build-llama-cuda-pack.sh`, `engine-cuda-pack.yml` | Only together with the module. Take version, size and SHA-256 from NVIDIA's `redistrib_<version>.json`, the CUDA version llama.cpp's own release workflow builds for Windows at the pinned commit. |
 | ComfyUI | `src-tauri/src/commands/install/comfy_pin.rs` | Only after a real render on a GPU with the new version. |
 | Video node packs | `src-tauri/src/commands/install/lu_node_packs.rs` | `git ls-remote <repo> HEAD`, then one real workflow per pack. |
 

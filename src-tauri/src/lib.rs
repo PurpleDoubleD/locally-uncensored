@@ -1388,6 +1388,11 @@ pub fn run() {
             commands::gpu_roles::set_gpu_roles,
             commands::gpu_roles::get_gpu_roles,
             commands::engine::describe_gpu_roles,
+            // 314-CUDA: the CUDA pack for the LU Engine (Settings, Hardware).
+            commands::engine_cuda::engine_cuda_status,
+            commands::engine_cuda::engine_cuda_set_mode,
+            commands::engine_cuda::engine_cuda_install,
+            commands::engine_cuda::engine_cuda_remove,
             // Codex / Sprint A #2 — Repo-Map with Aider PageRank
             commands::repo_map::repo_map,
             // Codex / Sprint C #7 — long-running background shell tasks
