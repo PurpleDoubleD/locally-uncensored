@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-// @ts-expect-error plain node script without types
 import { MAX_PIN_AGE_DAYS, PIN_FILE, pinAgeDays, pinIsStale, readCloudflaredPin } from '../../../scripts/check-pin-age.mjs'
 
 // 314-PINS: cloudflared is one fixed release now. trycloudflare turns old
