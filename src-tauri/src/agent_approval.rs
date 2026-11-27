@@ -922,6 +922,13 @@ pub async fn agent_approval_set_mode(window: tauri::WebviewWindow, mode: Mode, s
     if mode == now.mode {
         return Ok(status());
     }
+    // Linux without zenity has no window to ask in (Linux run 27.11.2026):
+    // loosening would count as a silent no, and `system` would refuse every
+    // command without a word.
+    let asks = mode.rank() < now.mode.rank() || mode == Mode::System;
+    if let Some(why) = crate::agent_sandbox::ask_window_missing().filter(|_| asks) {
+        return Err(why);
+    }
     if mode.rank() < now.mode.rank() {
         let body = match mode {
             Mode::Off => "Agent commands will run without an approval from LU's Rust side. The app window alone decides again whether you are asked.",
@@ -955,6 +962,9 @@ pub async fn agent_approval_set_policy(window: tauri::WebviewWindow, policy: Pol
     let chosen = if looser.is_empty() {
         next
     } else {
+        if let Some(why) = crate::agent_sandbox::ask_window_missing() {
+            return Err(why);
+        }
         let mut body = String::from("This gives the agent's commands more than before:\n\n");
         for line in looser.iter().take(8) {
             body.push_str("• ");
@@ -999,6 +1009,9 @@ pub async fn agent_approval_request(window: tauri::WebviewWindow, request: Appro
             answer(Decision::Ask, Some(with_grants(|g| g.issue(digest, false, now))), "policy", None)
         }
         Verdict::Ask => {
+            if let Some(why) = crate::agent_sandbox::ask_window_missing() {
+                return Err(format!("Not run: {why}"));
+            }
             let (title, body) = dialog_text(&request);
             let yes = system_yes(&title, &body, "Run", "Don't run").await;
             // The user may have switched the guard while the dialog was open.
