@@ -176,7 +176,9 @@ export const TRAIN_BASES: readonly TrainBase[] = [
     vramGb: { standard: 15, lowVram: 11 },
     vramMeasured: false,
     cudaBlock: null,
-    macBlock: null,
+    // The Zentrale (27.11.2026): greyed until a real run on a Mac has passed;
+    // the trainer is built (mlx_train.rs), the run waits for the download.
+    macBlock: 'Not trainable on a Mac yet: Krea 2 has not passed a real training run on a Mac.',
     files: [
       {
         filename: 'krea2_raw_bf16.safetensors',
@@ -273,6 +275,7 @@ export function trainBaseBlockShort(base: TrainBase, mac: boolean, cardGb: numbe
   if (block.startsWith('Needs about')) return `Needs ${base.vramGb.lowVram} GB${base.vramMeasured ? '' : ' (est.)'}, card has ${Math.round(cardGb ?? 0)} GB`
   if (base.id === 'qwenimage21') return mac ? 'No Mac trainer' : 'Not in a trainer release'
   if (base.id === 'ideogram4') return mac ? 'No Mac trainer' : 'No Ideogram 4 image path in LU'
+  if (base.id === 'krea2' && mac) return 'Not yet on a Mac'
   return 'Not trainable here'
 }
 

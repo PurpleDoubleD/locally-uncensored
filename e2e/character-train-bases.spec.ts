@@ -145,7 +145,8 @@ test('with characters of three bases on the shelf, each is a character and the p
   await shoot(page, 'mit-charakteren-offen')
 })
 
-// ── The Mac (the Zentrale, 27.11.2026): Krea 2 trains there too ──────────
+// ── The Mac (the Zentrale, 27.11.2026): Krea 2 greyed until its real run,
+//    a fetched base (FLUX.2 Klein) counted in bytes, speed and time left ──
 
 const ONE_PIXEL_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -176,21 +177,22 @@ async function bootMac(page: Page) {
         const base = String(inner.trainBase ?? 'zimage')
         const refusal = base === 'qwenimage21'
           ? "Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it."
-          : base === 'ideogram4' ? "Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it." : null
+          : base === 'ideogram4' ? "Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it."
+          : base === 'krea2' ? 'Krea 2 cannot be trained on a Mac yet: it has not passed a real training run on a Mac.' : null
         return Promise.resolve({
           engineReady: true, base: 'z-image-turbo-4bit', adapterReady: true, adapterBytes: 340_194_488, minRamGB: 24, memoryRefusal: null, running: false,
           trainBase: base, trainBaseRefusal: refusal,
-          fetchedBase: base === 'krea2' ? { label: 'Krea 2 Raw 4-bit', ready: false, bytes: 15_777_087_582 } : null,
+          fetchedBase: base === 'flux2klein' ? { label: 'FLUX.2 Klein base 4B', ready: false, bytes: 15_964_212_614 } : null,
         })
       }
-      if (command === 'mlx_train_start') { w.__MAC_STARTS__.push(inner); polls = 0; return Promise.resolve({ ok: true, jobId: 'e2e-krea', steps: 100 }) }
+      if (command === 'mlx_train_start') { w.__MAC_STARTS__.push(inner); polls = 0; return Promise.resolve({ ok: true, jobId: 'e2e-flux2', steps: 100 }) }
       if (command === 'mlx_train_progress') {
         polls += 1
         // Two polls of the download (2 MB/s between them), then the steps.
         if (polls <= 3) {
-          return Promise.resolve({ job: 'e2e-krea', status: 'running', phase: 'Downloading Krea 2 Raw 4-bit (one time)', percent: 2, step: 0, steps: 0, trigger: 'corgikrea', error: null, output: null, logs: [], running: true, bytesDone: 3 * GB + polls * 6 * 1024 ** 2, bytesTotal: 15_777_087_582, baseLabel: 'Krea 2 Raw 4-bit' })
+          return Promise.resolve({ job: 'e2e-flux2', status: 'running', phase: 'Downloading FLUX.2 Klein base 4B (one time)', percent: 2, step: 0, steps: 0, trigger: 'corgiflux', error: null, output: null, logs: [], running: true, bytesDone: 3 * GB + polls * 6 * 1024 ** 2, bytesTotal: 15_964_212_614, baseLabel: 'FLUX.2 Klein base 4B' })
         }
-        return Promise.resolve({ job: 'e2e-krea', status: 'running', phase: 'Training', percent: 40, step: 10 + (polls - 3), steps: 100, trigger: 'corgikrea', error: null, output: null, logs: [], running: true, bytesDone: 0, bytesTotal: 0 })
+        return Promise.resolve({ job: 'e2e-flux2', status: 'running', phase: 'Training', percent: 40, step: 10 + (polls - 3), steps: 100, trigger: 'corgiflux', error: null, output: null, logs: [], running: true, bytesDone: 0, bytesTotal: 0 })
       }
       return invoke(command, args)
     }
@@ -199,29 +201,34 @@ async function bootMac(page: Page) {
   await page.getByRole('button', { name: /^Create$/ }).click()
 }
 
-test('a Mac trains Krea 2: picked, its base counted in bytes with speed and time left, then the steps', async ({ page }) => {
+test('a Mac greys Krea 2 with the reason and counts a fetched base in bytes with speed and time left, then the steps', async ({ page }) => {
   test.setTimeout(90_000)
   await bootMac(page)
   await openCharacterTraining(page)
   await picker(page).click()
-  await expect(page.getByRole('option', { name: /Krea 2/ })).toBeEnabled()
+  // Built, but greyed until a real run on a Mac has passed (the Zentrale, 27.11.2026).
+  const krea = page.getByRole('option', { name: /Krea 2/ })
+  await expect(krea).toBeDisabled()
+  await expect(krea).toContainText('Not yet on a Mac')
+  await expect(krea).toHaveAttribute('title', 'Not trainable on a Mac yet: Krea 2 has not passed a real training run on a Mac.')
+  await expect(page.getByRole('option', { name: /FLUX\.2 Klein/ })).toBeEnabled()
   await expect(page.getByRole('option', { name: /Qwen-Image 2\.1/ })).toBeDisabled()
   await expect(page.getByRole('option', { name: /Qwen-Image 2\.1/ })).toContainText('No Mac trainer')
   await expect(page.getByRole('option', { name: /Ideogram 4/ })).toBeDisabled()
   await shoot(page, 'mac-offen')
-  await page.getByRole('option', { name: /Krea 2/ }).click()
+  await page.getByRole('option', { name: /FLUX\.2 Klein/ }).click()
   const controls = page.getByTestId('mac-train-controls')
-  await expect(page.getByTestId('mac-train-hint')).toContainText('downloads the Krea 2 Raw 4-bit base model, about 15 GB')
-  await shoot(page, 'mac-krea2')
+  await expect(page.getByTestId('mac-train-hint')).toContainText('downloads the FLUX.2 Klein base 4B base model')
+  await shoot(page, 'mac-flux2')
 
-  await controls.getByPlaceholder('Trigger word, e.g. davechar').fill('corgikrea')
+  await controls.getByPlaceholder('Trigger word, e.g. davechar').fill('corgiflux')
   await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(
     Array.from({ length: 4 }, (_, i) => ({ name: `photo-${i}.png`, mimeType: 'image/png', buffer: ONE_PIXEL_PNG })),
   )
   await page.getByRole('button', { name: /^Create$/ }).last().click()
-  await expect.poll(async () => page.evaluate(() => (window as unknown as { __MAC_STARTS__: Array<{ trainBase?: string }> }).__MAC_STARTS__.map((s) => s.trainBase)), { timeout: 30_000 }).toEqual(['krea2'])
-  await expect(page.getByText(/Downloading Krea 2 Raw 4-bit \(one time\) \(3\.\d GB of 14\.7 GB, 2\.0 MB\/s, ~\d+ h \d+ min left\)/).first()).toBeVisible({ timeout: 20_000 })
-  await shoot(page, 'mac-krea2-download')
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __MAC_STARTS__: Array<{ trainBase?: string }> }).__MAC_STARTS__.map((s) => s.trainBase)), { timeout: 30_000 }).toEqual(['flux2klein'])
+  await expect(page.getByText(/Downloading FLUX\.2 Klein base 4B \(one time\) \(3\.\d GB of 14\.9 GB, 2\.0 MB\/s, ~\d+ h \d+ min left\)/).first()).toBeVisible({ timeout: 20_000 })
+  await shoot(page, 'mac-flux2-download')
   await expect(page.getByText(/Training 1\d\/100, [\d.]+ s per step, ~\d+ min left/).first()).toBeVisible({ timeout: 20_000 })
-  await shoot(page, 'mac-krea2-training')
+  await shoot(page, 'mac-flux2-training')
 })

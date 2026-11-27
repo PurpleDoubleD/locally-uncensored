@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { TRAIN_BASES, trainBase, trainBaseBlock, trainBaseNote, isTrainBaseId } from '../train-bases'
+import { TRAIN_BASES, trainBase, trainBaseBlock, trainBaseBlockShort, trainBaseNote, isTrainBaseId } from '../train-bases'
 import { parseLocalCharacterLora, parseLocalStyleLora, missingTrainerBases, missingBasesLine, TRAINER_BASE_FILES } from '../../api/trainer'
 import { knownLora } from '../lora-stack'
 import { characterBaseModel, characterRunBlock } from '../character-base'
@@ -50,9 +50,10 @@ describe('the base table', () => {
 
   it('refuses on each trainer exactly what the Rust side refuses', () => {
     expect(TRAIN_BASES.filter((b) => b.cudaBlock).map((b) => b.id)).toEqual(['qwenimage21', 'ideogram4'])
-    expect(TRAIN_BASES.filter((b) => b.macBlock).map((b) => b.id)).toEqual(['qwenimage21', 'ideogram4'])
+    expect(TRAIN_BASES.filter((b) => b.macBlock).map((b) => b.id)).toEqual(['qwenimage21', 'krea2', 'ideogram4'])
     expect(rust).toContain('TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained locally')
-    expect(macRust).toContain('TrainBase::ZImage | TrainBase::Flux2Klein | TrainBase::Krea2 => None,')
+    expect(macRust).toContain('TrainBase::ZImage | TrainBase::Flux2Klein => None,')
+    expect(macRust).toContain('TrainBase::Krea2 => Some("Krea 2 cannot be trained on a Mac yet')
   })
 })
 
@@ -66,8 +67,11 @@ describe('greyed with the reason, never dropped', () => {
 
   it('a Mac has no card number, only its trainer', () => {
     expect(trainBaseBlock(trainBase('flux2klein'), true, null)).toBeNull()
-    // 3.1.4 (27.11.): Krea 2 trains on a Mac too, on Raw 4-bit for Turbo 4-bit.
-    expect(trainBaseBlock(trainBase('krea2'), true, null)).toBeNull()
+    // 3.1.4 (27.11.): the Krea 2 Mac run is built, but greyed with the reason
+    // until a real run on a Mac has passed (the Zentrale).
+    expect(trainBaseBlock(trainBase('krea2'), true, null)).toBe('Not trainable on a Mac yet: Krea 2 has not passed a real training run on a Mac.')
+    expect(trainBaseBlockShort(trainBase('krea2'), true, null)).toBe('Not yet on a Mac')
+    expect(trainBaseBlockShort(trainBase('krea2'), false, 16)).toBeNull()
     expect(trainBaseBlock(trainBase('qwenimage21'), true, null)).toContain('no Qwen-Image 2.1 trainer')
   })
 

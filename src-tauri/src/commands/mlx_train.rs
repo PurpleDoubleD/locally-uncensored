@@ -233,7 +233,10 @@ const KREA2_LAYERS: [&str; 8] = [
 /// reason.
 fn mac_refusal(base: TrainBase) -> Option<&'static str> {
     match base {
-        TrainBase::ZImage | TrainBase::Flux2Klein | TrainBase::Krea2 => None,
+        TrainBase::ZImage | TrainBase::Flux2Klein => None,
+        // The Zentrale (27.11.2026): the Krea 2 run below is built, but nothing
+        // goes free untested; greyed until a real run on a Mac has passed.
+        TrainBase::Krea2 => Some("Krea 2 cannot be trained on a Mac yet: it has not passed a real training run on a Mac."),
         TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it."),
         TrainBase::Ideogram4 => Some("Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it."),
     }
@@ -1422,12 +1425,15 @@ mod tests {
     }
 
     #[test]
-    fn a_mac_trains_z_image_flux2_klein_and_krea2_and_says_why_not_the_others() {
-        for b in [TrainBase::ZImage, TrainBase::Flux2Klein, TrainBase::Krea2] {
+    fn a_mac_trains_z_image_and_flux2_klein_and_says_why_not_the_others() {
+        for b in [TrainBase::ZImage, TrainBase::Flux2Klein] {
             assert!(mac_refusal(b).is_none(), "{b:?}");
         }
         assert!(fetched_base(TrainBase::ZImage).is_none(), "Z-Image trains on the Turbo pack");
-        for b in [TrainBase::Qwen21, TrainBase::Ideogram4] {
+        // Krea 2 is built but greyed until a real run on a Mac has passed.
+        assert!(mac_refusal(TrainBase::Krea2).is_some_and(|w| w.contains("not passed a real training run")));
+        assert!(fetched_base(TrainBase::Krea2).is_some());
+        for b in [TrainBase::Krea2, TrainBase::Qwen21, TrainBase::Ideogram4] {
             assert!(mac_refusal(b).is_some_and(|w| w.contains("cannot be trained on a Mac")), "{b:?}");
         }
         assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox", TrainBase::Flux2Klein), "char_luxfox_flux2klein.safetensors");
