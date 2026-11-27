@@ -14,6 +14,7 @@
 import { backendCall } from '../api/backend'
 import { classifyModel } from '../api/comfyui'
 import { useCreateStore, type GalleryItem } from '../stores/createStore'
+import { useSettingsStore } from '../stores/settingsStore'
 
 /** One file of the scan, as the Rust command sends it. */
 export interface ScannedFile {
@@ -256,15 +257,41 @@ export interface RestoreResult {
   withPrompt: number
   /** The scan stopped at its limit. */
   truncated: boolean
+  /** Entries from the left-out folders that left the gallery (W66). */
+  leftOut: number
 }
 
-/** Scan the output folder and add what the gallery does not list yet. */
+/** W66: a folder name as the list keeps it: "/" between the parts, no
+ *  slash at either end, no spaces around it. Empty for nothing. */
+export function normalizeSkipFolder(folder: string): string {
+  return folder.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '').trim()
+}
+
+/** Is `subfolder` (below the output folder) one of the left-out folders, or
+ *  inside one? Case does not count. The same rule as the scan in Rust
+ *  (gallery_files.rs folder_left_out). */
+export function inSkippedFolder(subfolder: string, skip: readonly string[]): boolean {
+  const sub = normalizeSkipFolder(subfolder).toLowerCase()
+  if (!sub) return false
+  return skip.some((s) => {
+    const f = normalizeSkipFolder(s).toLowerCase()
+    return f !== '' && (sub === f || sub.startsWith(`${f}/`))
+  })
+}
+
+/** Scan the output folder and add what the gallery does not list yet. The
+ *  folders left out in Settings are not scanned, and entries an earlier look
+ *  brought back from them leave the gallery (W66). Their files stay. */
 export async function restoreFromOutputFolder(
-  scan: () => Promise<OutputScan> = () => backendCall<OutputScan>('scan_comfy_output'),
+  scan?: (skip: string[]) => Promise<OutputScan>,
+  skip: readonly string[] = useSettingsStore.getState().settings.galleryRestoreSkip ?? [],
 ): Promise<RestoreResult> {
-  const result = await scan()
-  if (!result?.reachable) return { reachable: false, folder: result?.folder ?? '', found: 0, added: 0, withPrompt: 0, truncated: false }
-  const items = result.files.map(entryFromScan)
+  const folders = skip.map(normalizeSkipFolder).filter(Boolean)
+  const result = await (scan ?? ((s: string[]) => backendCall<OutputScan>('scan_comfy_output', { skip: s })))(folders)
+  if (!result?.reachable) return { reachable: false, folder: result?.folder ?? '', found: 0, added: 0, withPrompt: 0, truncated: false, leftOut: 0 }
+  // The scan already stepped around them; an older backend may not have.
+  const items = result.files.filter((f) => !inSkippedFolder(f.subfolder, folders)).map(entryFromScan)
+  const leftOut = dropRestoredFrom(folders)
   const added = useCreateStore.getState().restoreGalleryItems(items)
   return {
     reachable: true,
@@ -273,5 +300,19 @@ export async function restoreFromOutputFolder(
     added,
     withPrompt: items.filter((g) => g.prompt).length,
     truncated: result.truncated,
+    leftOut,
   }
+}
+
+/** Takes the entries an earlier look brought back from these folders out of
+ *  the gallery, and only those: a run of LU's own stays, and no file is
+ *  touched (removeFromGallery would move the file to the trash). */
+function dropRestoredFrom(folders: readonly string[]): number {
+  if (folders.length === 0) return 0
+  const s = useCreateStore.getState()
+  const gone = s.gallery.filter((g) => inSkippedFolder(g.subfolder ?? '', folders) && g.id === restoredId(g.subfolder ?? '', g.filename))
+  if (gone.length === 0) return 0
+  const ids = new Set(gone.map((g) => g.id))
+  useCreateStore.setState({ gallery: s.gallery.filter((g) => !ids.has(g.id)) })
+  return gone.length
 }
