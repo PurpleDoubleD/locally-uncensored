@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { imageDimensions, MAX_IMAGE_FILE_BYTES, MAX_IMAGE_PIXELS, prepareChatImage, prepareChatImages } from '../chat-image-input'
+import { imageDimensions, MAX_IMAGE_FILE_BYTES, MAX_IMAGE_FILE_BYTES_DESKTOP, MAX_IMAGE_PIXELS, maxImageFileBytes, prepareChatImage, prepareChatImages, tooLargeImageText } from '../chat-image-input'
 
 function png(width: number, height: number) {
   const data = new Uint8Array(24)
@@ -40,8 +40,26 @@ describe('chat image admission', () => {
   })
   it('rejects oversized files before reading even their header', async () => {
     const read = vi.fn()
-    await expect(prepareChatImage({ size: MAX_IMAGE_FILE_BYTES + 1, slice: read } as unknown as File)).rejects.toThrow('20 MB')
+    await expect(prepareChatImage({ size: MAX_IMAGE_FILE_BYTES_DESKTOP + 1, slice: read } as unknown as File)).rejects.toThrow('images up to 50 MB can be attached')
     expect(read).not.toHaveBeenCalled()
+  })
+  it('A63: a 25 MB picture passes the file check on a computer, and the message names size and limit', async () => {
+    const read = vi.fn(async () => new ArrayBuffer(0))
+    const big = 25 * 1024 * 1024
+    // It gets past the size check: the header is read next.
+    await expect(prepareChatImage({ size: big, slice: () => ({ arrayBuffer: read }) } as unknown as File)).rejects.toThrow('Use a valid')
+    expect(read).toHaveBeenCalled()
+    expect(tooLargeImageText(60 * 1024 * 1024)).toBe('This image is 60 MB, and images up to 50 MB can be attached. Save a smaller copy, for example as JPEG, and attach that.')
+    expect(maxImageFileBytes()).toBe(MAX_IMAGE_FILE_BYTES_DESKTOP)
+  })
+  it('A63: a phone keeps 20 MB', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile')
+    try {
+      expect(maxImageFileBytes()).toBe(MAX_IMAGE_FILE_BYTES)
+      expect(tooLargeImageText(25 * 1024 * 1024)).toContain('images up to 20 MB')
+    } finally {
+      ua.mockRestore()
+    }
   })
   it('finds the frame header of a phone JPEG behind large EXIF, ICC and XMP segments', async () => {
     // Five 64 KiB application segments before the SOF, 320 KiB in: past the
