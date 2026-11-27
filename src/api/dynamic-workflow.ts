@@ -1134,7 +1134,11 @@ export async function buildDynamicWorkflow(
     })
   }
 
-  if (params.vae && params.vae !== 'auto') {
+  // A69: the override is an image setting (its field only shows for
+  // pictures), but the pick is remembered. A video run never takes it: a Qwen
+  // VAE picked once for Krea or Qwen-Image replaced the Wan VAE and the
+  // sampler stopped on the latent it could not read.
+  if (!isVideo && params.vae && params.vae !== 'auto') {
     // K2: this override used to go straight into VAELoader unchecked, so a
     // stale remembered pick (a name that existed in an older LU/ComfyUI
     // install, a wrong path separator, a subfolder-qualified name ComfyUI's
@@ -1175,7 +1179,8 @@ export async function buildDynamicWorkflow(
     vaeOutputSlot = 0
   }
 
-  if (params.clipSkip && params.clipSkip > 0) {
+  // Same for clip skip, an image setting as well (A69).
+  if (!isVideo && params.clipSkip && params.clipSkip > 0) {
     const skipId = String(n++)
     workflow[skipId] = {
       class_type: 'CLIPSetLastLayer',

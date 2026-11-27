@@ -2056,8 +2056,10 @@ export function useCreate() {
         ...(runLoras.length
           ? { lora: runLoras.map((l) => l.name), loraStrength: runLoras.map((l) => l.strength) }
           : {}),
-        ...(selectedVae && selectedVae !== 'auto' ? { vae: selectedVae } : {}),
-        ...(clipSkip > 0 ? { clipSkip } : {}),
+        // A69: both fields show for pictures only, and a remembered pick
+        // never rides along on a video run.
+        ...(mode !== 'video' && selectedVae && selectedVae !== 'auto' ? { vae: selectedVae } : {}),
+        ...(mode !== 'video' && clipSkip > 0 ? { clipSkip } : {}),
         ...(listedModel?.parts ? { modelParts: listedModel.parts } : {}),
         // Qwen-Image 2.1: the text encoder picked in the advanced settings.
         // The builder reads it for that family only.
