@@ -278,7 +278,7 @@ encoding_rs = { version = "0.8", optional = true }
 # Which app a window belongs to, for computer use. Both are already in
 # Cargo.lock through tauri and xcap (MIT). libc, which computer use also names
 # on macOS, is declared once for every unix below, with its exact pin.
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSRunningApplication", "libc", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSSpellChecker", "NSScreen"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSRunningApplication", "libc", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSSpellChecker", "NSScreen", "NSPasteboard"] }
 # The LU browser (commands/browser.rs, P-L 3.1.0): read a page in our own
 # JavaScript world and take its picture. Both crates are in Cargo.lock already
 # through wry, same versions; named here only for the WKWebView calls Tauri
@@ -321,7 +321,7 @@ libc = "=0.2.186"
 # wry, same versions.
 webview2-com = "0.38"
 windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Globalization"] }
-windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
 # The accessibility tree for computer use (Apache-2.0). "input" is the one
 # feature its core module does not compile without.
 uiautomation = { version = "0.25", default-features = false, features = ["input"] }
@@ -352,6 +352,9 @@ x11rb = { version = "0.13", features = ["randr"] }
 # The web view on Linux, already in Cargo.lock through tauri and wry. Only for
 # answering its microphone requests (src/linux_media.rs, GitHub #162).
 webkit2gtk = "=2.0.2"
+# GTK 3, already in Cargo.lock through tauri and wry, same version (MIT). Only
+# for reading the clipboard of the right-click menu (commands/clipboard.rs, A59).
+gtk = "=0.18.2"
 # The Secret Service client for the keychain commands on Linux (GitHub #226):
 # GNOME Keyring, KWallet 6, KeePassXC and every other org.freedesktop.secrets
 # provider. MIT OR Apache-2.0, by the keyring-rs maintainers. Pure Rust over the

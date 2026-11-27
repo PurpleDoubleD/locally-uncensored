@@ -1292,6 +1292,8 @@ pub fn run() {
             commands::search::web_research,
             // A33: the spelling suggestions of LU's own right-click menu.
             commands::spell::spell_suggestions,
+            // A59: "Paste" of the same menu reads the system clipboard.
+            commands::clipboard::read_clipboard_text,
             commands::browser::browser_open,
             commands::browser::browser_snapshot,
             commands::browser::browser_scroll,

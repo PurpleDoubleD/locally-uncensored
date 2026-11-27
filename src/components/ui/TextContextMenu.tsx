@@ -58,6 +58,14 @@ function restore(o: Open) {
   if (o.range && (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement)) f.setSelectionRange(o.range[0], o.range[1])
 }
 
+/** A59: the web view refuses `navigator.clipboard.readText()` in the app
+ *  (Windows and Linux deny it, a Mac asks with a callout of its own), so
+ *  "Paste" asks the system through the backend. */
+async function clipboardText(): Promise<string | null> {
+  if (isTauri()) return backendCall<string | null>('read_clipboard_text')
+  return navigator.clipboard.readText()
+}
+
 async function run(o: Open, action: TextAction) {
   try {
     if (action === 'copy') {
@@ -74,9 +82,14 @@ async function run(o: Open, action: TextAction) {
       return
     }
     if (action === 'paste') {
-      const text = await navigator.clipboard.readText()
+      const text = await clipboardText()
       restore(o)
-      document.execCommand('insertText', false, text)
+      if (text) document.execCommand('insertText', false, text)
+      return
+    }
+    if (action === 'delete') {
+      restore(o)
+      document.execCommand('delete')
       return
     }
     restore(o)
