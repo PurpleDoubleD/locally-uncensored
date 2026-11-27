@@ -461,7 +461,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
     upscaleReady &&
     creditsOk &&
     !installing
-  const showNoPromptHint = shouldShowLaneHint({ needPrompt: needPrompt && !optionalPrompt, isGenerating, intent, specialReady })
+  // The Sound tab says what it needs above the field (SoundTabControls); the
+  // generic line would be Cutout's "remove the background" (test app 27.11.).
+  const showNoPromptHint = intent !== 'sound' && shouldShowLaneHint({ needPrompt: needPrompt && !optionalPrompt, isGenerating, intent, specialReady })
   // A caption that names the missing inputs is a note above the prompt
   // window (laneHint.ts isInputHint); the action captions stay inside it.
   const inputNote = showNoPromptHint && !needsMask && isInputHint(intent)

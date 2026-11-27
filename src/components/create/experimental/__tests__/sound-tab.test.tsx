@@ -5,6 +5,9 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, act } from '@testing-library/react'
+import { readFileSync } from 'fs'
+import { join, dirname } from 'path'
+import { fileURLToPath } from 'url'
 
 const host = vi.hoisted(() => ({ mac: true, foley: false }))
 vi.mock('../../../../api/mlx-image', async (orig) => ({ ...((await orig()) as Record<string, unknown>), isMlxImageHost: () => host.mac }))
@@ -71,5 +74,13 @@ describe('the Sound tab', () => {
     expect(screen.getByLabelText('Clip that gets sound')).toBeTruthy()
     expect(screen.getByText(/The picture stays as it is/)).toBeTruthy()
     expect(useCreateStore.getState().soundAddReady).toBe(true)
+  })
+})
+
+describe('the prompt field of the Sound tab', () => {
+  it('carries no lane hint of another tab', () => {
+    // Test app 27.11.: Add Sound showed Cutout's "remove the background".
+    const composer = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'Composer.tsx'), 'utf8')
+    expect(composer).toMatch(/const showNoPromptHint = intent !== 'sound' && shouldShowLaneHint\(/)
   })
 })
