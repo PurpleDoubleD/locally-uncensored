@@ -25,6 +25,11 @@
 //! The default stays OFF until the sandbox is proven on all three systems
 //! (Zentrale, 26.11.2026).
 
+// Windows has no sandbox in this build: the fence and both profile builders
+// are compiled there for the tests and nothing else. CI runs clippy with
+// -D warnings on Windows too.
+#![cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
+
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -147,6 +152,9 @@ pub fn support() -> (Support, Option<String>) {
 /// pure and testable on every platform.
 #[derive(Clone, Debug)]
 pub struct Fence {
+    // Linux run 27.11.: only the Seatbelt profile reads `home` and
+    // `extra_write`; clippy on Linux called them dead.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub home: PathBuf,
     /// Readable and writable.
     pub workspace: PathBuf,
@@ -157,6 +165,7 @@ pub struct Fence {
     /// Further writable folders: on a Mac the per-user temp folder
     /// (`DARWIN_USER_TEMP_DIR`), which `mktemp` and Apple's tools use no
     /// matter what TMPDIR says.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub extra_write: Vec<PathBuf>,
     /// Never read, never written: keys, tokens, browser profiles, LU's stores.
     pub secrets: Vec<PathBuf>,
@@ -264,8 +273,15 @@ pub(crate) fn real(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
+/// The sandbox's own folder. Throwaway by design: a cleaning tool that
+/// empties it costs one download. The one place that names it
+/// (media_store's test counts the callers of the cache folder).
+fn sandbox_base() -> PathBuf {
+    crate::os_paths::cache_dir().join("agent-sandbox")
+}
+
 fn sandbox_dirs() -> Result<(PathBuf, PathBuf), String> {
-    let base = crate::os_paths::cache_dir().join("agent-sandbox");
+    let base = sandbox_base();
     let tmp = base.join("tmp");
     let cache = base.join("cache");
     for d in [&tmp, &cache] {
@@ -346,6 +362,7 @@ pub fn fenceable(home: &Path, workspace: &Path) -> bool {
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// A string literal for an SBPL profile.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn sb(p: &Path) -> String {
     let s = p.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{s}\"")
@@ -365,6 +382,7 @@ fn sb(p: &Path) -> String {
 ///    telling Terminal to run something), LaunchServices (`open`), launchctl,
 ///    the clipboard, the keychain daemon and the ssh and gpg agents,
 /// 6. optionally the network, with loopback kept for local dev servers.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn seatbelt_profile(f: &Fence) -> String {
     let mut p: Vec<String> = vec!["(version 1)".into(), "(allow default)".into()];
     p.push("(deny file-write*)".into());
@@ -433,6 +451,12 @@ pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>, c
     let mut a: Vec<String> = vec![
         "--die-with-parent".into(),
         "--new-session".into(),
+        // Its own process ids (Linux run 27.11.): /proc shows the sandbox and
+        // nothing else, a command cannot signal the user's other programs,
+        // and when bwrap ends the kernel ends everything that was started in
+        // there. Without it a server's detached child outlived the kill:
+        // `--new-session` takes it out of the group LU signals.
+        "--unshare-pid".into(),
         "--ro-bind".into(), "/".into(), "/".into(),
         "--dev".into(), "/dev".into(),
         "--proc".into(), "/proc".into(),
@@ -441,6 +465,18 @@ pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>, c
         "--bind".into(), s(&f.cache), s(&f.cache),
         "--bind".into(), s(&f.workspace), s(&f.workspace),
     ];
+    // LU's own folders stay closed for writing when the workspace holds them
+    // (Seatbelt denies the same). Before the covers: a bind laid over a
+    // covered secret would open it again.
+    for dir in f.no_write.iter().filter(|d| d.starts_with(&f.workspace)) {
+        if exists(dir) == Some(true) {
+            a.extend(["--ro-bind".into(), s(dir), s(dir)]);
+            // The sandbox's own folders stay writable when they sit below one.
+            for own in [&f.tmp, &f.cache].into_iter().filter(|o| o.starts_with(dir)) {
+                a.extend(["--bind".into(), s(own), s(own)]);
+            }
+        }
+    }
     let run_user = PathBuf::from(format!("/run/user/{uid}"));
     if exists(&run_user) == Some(true) {
         a.extend(["--tmpfs".into(), s(&run_user)]);
@@ -471,7 +507,7 @@ pub fn bwrap_args(f: &Fence, uid: u32, exists: &dyn Fn(&Path) -> Option<bool>, c
 #[cfg(any(target_os = "linux", all(test, unix)))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod linux {
-    use super::{bwrap_args, fence_for, real, rewrap, sandbox_env, Confined, Cover, Setting};
+    use super::{bwrap_args, fence_for, real, rewrap, sandbox_base, sandbox_env, Confined, Cover, Setting};
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::OnceLock;
@@ -488,7 +524,7 @@ mod linux {
             "bubblewrap (bwrap) is not installed. Agent commands run without a sandbox. Install the bubblewrap package to use it.".to_string()
         })?;
         let mut cmd = crate::process_util::foreign_system_command(&bwrap);
-        cmd.args(["--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+        cmd.args(["--die-with-parent", "--new-session", "--unshare-pid", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
         cmd.args(extra);
         cmd.args(["--", "/bin/sh", "-c", "echo lu-sandbox-ok"]);
         match crate::commands::shell::output_bounded(cmd, std::time::Duration::from_secs(5)) {
@@ -536,7 +572,7 @@ mod linux {
     /// closed. None when it cannot be made; the cover is /dev/null then.
     fn closed_file() -> Option<PathBuf> {
         use std::os::unix::fs::PermissionsExt;
-        let dir = crate::os_paths::cache_dir().join("agent-sandbox");
+        let dir = sandbox_base();
         std::fs::create_dir_all(&dir).ok()?;
         let file = dir.join("closed");
         if !file.is_file() {
@@ -578,9 +614,11 @@ mod linux {
         let closed = closed_cover();
         let cover = Cover { closed_folders: closed.is_some(), closed_file: closed.as_deref() };
         let mut prefix = bwrap_args(&fence, uid(), &exists, cover);
-        if let Some(dir) = cmd.get_current_dir() {
-            prefix.extend(["--chdir".into(), real(dir).to_string_lossy().to_string()]);
-        }
+        // No folder on the command means its workspace did not exist when the
+        // caller looked (the first command of a new chat; `fence_for` made it
+        // just now). Without this it ran in the home and could not write.
+        let dir = cmd.get_current_dir().map(real).unwrap_or_else(|| fence.workspace.clone());
+        prefix.extend(["--chdir".into(), dir.to_string_lossy().to_string()]);
         prefix.push("--".into());
         let mut out = rewrap(&cmd, &bwrap, prefix);
         sandbox_env(&mut out, &fence);
@@ -674,6 +712,10 @@ fn rewrap(inner: &Command, program: &Path, prefix: Vec<String>) -> Command {
 #[cfg(target_os = "macos")]
 fn seatbelt_wrap(inner: &Command, fence: &Fence) -> Command {
     let mut out = rewrap(inner, Path::new(SANDBOX_EXEC), vec!["-p".into(), seatbelt_profile(fence)]);
+    // See the bwrap twin: the first command of a new chat names no folder.
+    if inner.get_current_dir().is_none() {
+        out.current_dir(&fence.workspace);
+    }
     sandbox_env(&mut out, fence);
     out
 }
@@ -812,6 +854,30 @@ pub async fn agent_sandbox_status() -> Status {
     })
 }
 
+/// What the page shows when the system window cannot come up.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub const ASK_WINDOW_MISSING: &str = "LU asks this in a system window, and on Linux that window needs the program zenity, which is not installed here. Nothing was changed. Install zenity (Debian and Ubuntu: sudo apt install zenity, Fedora: sudo dnf install zenity), then try again.";
+
+/// Whether `zenity` is in one of the folders of `path` (a PATH value).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn zenity_on(path: Option<&std::ffi::OsStr>) -> bool {
+    path.is_some_and(|p| std::env::split_paths(p).any(|d| d.join("zenity").is_file()))
+}
+
+/// Every question LU asks outside the WebView goes through `rfd`, and on
+/// Linux rfd shows a message window through `zenity` (its portal backend has
+/// none). Without zenity the question counted as "no" in silence: nothing
+/// could be loosened and the page did not say why (Linux run 27.11.2026).
+/// `Some` is the sentence to answer with instead of asking.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn ask_window_missing() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if !zenity_on(std::env::var_os("PATH").as_deref()) {
+        return Some(ASK_WINDOW_MISSING.to_string());
+    }
+    None
+}
+
 /// Change the setting. Loosening it asks in a window of the system first.
 #[cfg(desktop)]
 #[tauri::command]
@@ -825,6 +891,9 @@ pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status,
         } else {
             "Agent commands in the sandbox will reach the internet again."
         };
+        if let Some(why) = ask_window_missing() {
+            return Err(why);
+        }
         let answer = rfd::AsyncMessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title("Loosen the agent sandbox?")
@@ -976,7 +1045,7 @@ mod tests {
             else { None }
         };
         let a = bwrap_args(&f, 1000, &exists, Cover::default()).join(" ");
-        assert!(a.starts_with("--die-with-parent --new-session --ro-bind / / --dev /dev --proc /proc"));
+        assert!(a.starts_with("--die-with-parent --new-session --unshare-pid --ro-bind / / --dev /dev --proc /proc"));
         assert!(a.contains("--bind /Users/u/agent-workspace/chat1 /Users/u/agent-workspace/chat1"));
         assert!(a.contains("--bind /Users/u/Library/Caches/lu-x/agent-sandbox/tmp /tmp"));
         assert!(a.contains("--tmpfs /run/user/1000"));
@@ -1032,6 +1101,49 @@ mod tests {
         let ws = a.iter().position(|x| x == "/Users/u/agent-workspace/chat1").unwrap();
         let ssh = a.iter().position(|x| x == "/Users/u/.ssh").unwrap();
         assert!(ws < ssh, "later mounts cover earlier ones");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_ask_window_is_missing_only_without_zenity() {
+        let dir = tempfile::tempdir().unwrap();
+        let (with, without) = (dir.path().join("a"), dir.path().join("b"));
+        std::fs::create_dir_all(&with).unwrap();
+        std::fs::create_dir_all(&without).unwrap();
+        std::fs::write(with.join("zenity"), b"").unwrap();
+        let path = |dirs: &[&Path]| std::env::join_paths(dirs).unwrap();
+        assert!(zenity_on(Some(&path(&[&without, &with]))));
+        assert!(!zenity_on(Some(&path(&[&without]))));
+        assert!(!zenity_on(None));
+        assert!(ASK_WINDOW_MISSING.contains("Nothing was changed."));
+        // A Mac and Windows bring their own window.
+        #[cfg(not(target_os = "linux"))]
+        assert_eq!(ask_window_missing(), None);
+    }
+
+    /// Linux run 27.11.: bwrap never read `no_write`, so LU's own folders
+    /// were writable when the workspace held them.
+    #[test]
+    fn bwrap_keeps_lu_s_folders_read_only_inside_the_workspace() {
+        let mut f = fence(false);
+        f.workspace = PathBuf::from("/Users/u/Library");
+        f.secrets = vec![PathBuf::from("/Users/u/Library/Application Support/lu-x/stores")];
+        let exists = |_: &Path| Some(true);
+        let a = bwrap_args(&f, 1000, &exists, Cover::default());
+        let text = a.join(" ");
+        let lu = "/Users/u/Library/Application Support/lu-x";
+        assert!(text.contains(&format!("--ro-bind {lu} {lu}")), "{text}");
+        let at = |needle: &str| a.iter().position(|x| x == needle).unwrap();
+        assert!(at("/Users/u/Library") < at(lu), "after the workspace, or the workspace opens it again");
+        assert!(at(lu) < at("/Users/u/Library/Application Support/lu-x/stores"), "before the cover, or the bind opens the stores again");
+        // Outside the workspace the read-only disk already holds; no mount.
+        let outside = bwrap_args(&fence(false), 1000, &exists, Cover::default()).join(" ");
+        assert!(!outside.contains(&format!("--ro-bind {lu}")), "{outside}");
+        // The sandbox's own folders below such a folder stay writable.
+        f.no_write = vec![PathBuf::from("/Users/u/Library/Caches/lu-x")];
+        let own = bwrap_args(&f, 1000, &exists, Cover::default()).join(" ");
+        let tmp = "/Users/u/Library/Caches/lu-x/agent-sandbox/tmp";
+        assert!(own.contains(&format!("--ro-bind /Users/u/Library/Caches/lu-x /Users/u/Library/Caches/lu-x --bind {tmp} {tmp}")), "{own}");
     }
 
     #[test]
@@ -1106,6 +1218,43 @@ mod tests {
         assert!(!outside.join("nope.txt").exists());
         assert!(!run(&format!("ls {}", closed.display())).0, "a closed folder is not listed");
         assert!(run("cat /etc/hosts > /dev/null").0, "the rest of the disk stays readable");
+    }
+
+    /// Linux run 27.11.: the first command of a new chat names no folder (the
+    /// workspace did not exist when shell.rs looked), ran in the app's folder
+    /// and could not write there.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_command_without_a_folder_runs_in_the_workspace() {
+        let root = tempfile::tempdir().unwrap();
+        let base = real(root.path());
+        let (ws, tmp, cache) = (base.join("ws"), base.join("tmp"), base.join("cache"));
+        for d in [&ws, &tmp, &cache] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let f = Fence {
+            home: base.join("home"),
+            workspace: ws.clone(),
+            tmp,
+            cache,
+            extra_write: Vec::new(),
+            secrets: Vec::new(),
+            no_write: Vec::new(),
+            block_network: false,
+        };
+        let mut inner = crate::process_util::foreign_system_command("/bin/sh");
+        inner.args(["-c", "pwd && echo x > first.txt"]);
+        let out = seatbelt_wrap(&inner, &f).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), ws.to_string_lossy());
+        assert!(ws.join("first.txt").is_file());
+        // A folder the caller chose is kept.
+        let sub = ws.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let mut inner = crate::process_util::foreign_system_command("/bin/sh");
+        inner.args(["-c", "pwd"]).current_dir(&sub);
+        let out = seatbelt_wrap(&inner, &f).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), sub.to_string_lossy());
     }
 
     /// Writes the real profile for a given workspace, for the manual matrix
