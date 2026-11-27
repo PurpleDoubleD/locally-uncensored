@@ -413,6 +413,14 @@ pub(crate) async fn shell_task_start_impl(args: &Value) -> CmdResult {
     if let Some(cwd) = &cwd {
         cmd.current_dir(cwd);
     }
+    // 314: the same OS sandbox as the foreground twin, from the Rust-side
+    // setting. Only rebuilt when it is active, so everything else keeps the
+    // tokio command exactly as it was.
+    if crate::agent_sandbox::current().mode != crate::agent_sandbox::Mode::Off {
+        let std_cmd = std::mem::replace(cmd.as_std_mut(), crate::process_util::hidden_command(""));
+        let confined = crate::agent_sandbox::confine(std_cmd, &root).map_err(bad_request)?;
+        cmd = tokio::process::Command::from(confined.cmd);
+    }
     cmd.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .stdin(std::process::Stdio::null());

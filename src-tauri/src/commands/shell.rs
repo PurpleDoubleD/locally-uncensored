@@ -1092,6 +1092,13 @@ pub(crate) fn shell_execute_sync(
         cmd.current_dir(&workdir);
     }
 
+    // 314: the OS sandbox, when the user switched it on. The decision is the
+    // Rust-side setting (agent_sandbox::current), never an argument of this
+    // call. Here, after program, env and folder, before the stdio.
+    let confined = crate::agent_sandbox::confine(cmd, &base)?;
+    let sandboxed = confined.active;
+    let mut cmd = confined.cmd;
+
     // stdin feeds a script instead of quoting it (`python -`, `bash -s`),
     // replacing the code_execute tool (2.6.6 merge) and its PowerShell
     // quoting trap along the way. No stdin stays Stdio::null so interactive
@@ -1176,9 +1183,17 @@ pub(crate) fn shell_execute_sync(
             Ok(Some(status)) => {
                 settle(&out_done, &err_done, std::time::Duration::from_millis(500));
                 let exit_code = status.code().unwrap_or(-1);
+                let stdout_text = captured_full(&out_buf);
+                let mut stderr_text = captured_full(&err_buf);
+                if let Some(note) = crate::agent_sandbox::block_note(sandboxed, exit_code, &stdout_text, &stderr_text) {
+                    if !stderr_text.is_empty() {
+                        stderr_text.push('\n');
+                    }
+                    stderr_text.push_str(note);
+                }
                 let mut reply = serde_json::json!({
-                    "stdout": captured_full(&out_buf),
-                    "stderr": captured_full(&err_buf),
+                    "stdout": stdout_text,
+                    "stderr": stderr_text,
                     "exitCode": exit_code,
                     "timedOut": false,
                 });
