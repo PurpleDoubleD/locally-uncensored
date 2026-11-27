@@ -1,0 +1,110 @@
+name: Engine CUDA pack (ggml-cuda module)
+
+# 314-CUDA: builds the LU Engine's CUDA module, ggml-cuda.dll and
+# libggml-cuda.so, from the llama.cpp commit and patches the engine itself is
+# built from (scripts/build-llama-cuda-pack.sh). On demand only and apart from
+# release.yml, so the release lane is untouched: the module is downloaded by
+# the app on request, never bundled.
+#
+# What this produces is an artifact with one zip per platform and the lines
+# for src-tauri/src/commands/cuda_pack_pin.rs (size and SHA-256) in the job
+# summary. Publishing is a separate, manual step: attach the zips to a LU
+# release, put its address and the printed lines into the pin, commit.
+#
+# NVIDIA's runtime libraries are NOT in these zips: the app fetches them from
+# NVIDIA's own server (cuda_pack_pin.rs). The toolkit used to build comes
+# from there too, through scripts/cuda/fetch-cuda-redist.py, checked against the
+# manifest whose SHA-256 is pinned below.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # NVIDIA's CUDA 13.5.0 manifest, read and hashed on 27.11.2026. Each
+  # archive is checked against the size and SHA-256 this file names. Move it
+  # together with CUDA_VERSION in cuda_pack_pin.rs and CUDA_EXPECTED in
+  # scripts/build-llama-cuda-pack.sh.
+  CUDA_MANIFEST_URL: 'https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.5.0.json'
+  CUDA_MANIFEST_SHA256: '401529e951b845788177f999c0756c520c4d0db1cd4cd05c0a295e331884b596'
+  # The components llama.cpp's release workflow installs for CUDA 13.5 at the
+  # pinned commit (.github/actions/windows-setup-cuda), minus Visual Studio
+  # integration (the build runs on Ninja), profiler and NVTX.
+  CUDA_COMPONENTS: 'cuda_crt cuda_cudart cuda_nvcc cuda_nvrtc libcublas libnvvm cccl cuda_nvml_dev'
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    # Compiling ggml-cuda for six architectures takes long; bounded anyway
+    # (BLOCKER A1 in sidecar-windows.yml).
+    timeout-minutes: 150
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Install CUDA 13.5 from NVIDIA's redist server
+        run: |
+          python3 -I scripts/cuda/fetch-cuda-redist.py "$CUDA_MANIFEST_URL" "$CUDA_MANIFEST_SHA256" linux-x86_64 "$RUNNER_TEMP/cuda" $CUDA_COMPONENTS
+          echo "$RUNNER_TEMP/cuda/bin" >> "$GITHUB_PATH"
+          echo "CUDA_PATH=$RUNNER_TEMP/cuda" >> "$GITHUB_ENV"
+          echo "CUDAToolkit_ROOT=$RUNNER_TEMP/cuda" >> "$GITHUB_ENV"
+
+      - name: Build ggml-cuda (x86_64-unknown-linux-gnu)
+        env:
+          CMAKE_GENERATOR: Ninja
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          bash scripts/build-llama-cuda-pack.sh x86_64-unknown-linux-gnu | tee pin-linux.txt
+          sed -n '/^--- cuda_pack_pin.rs/,$p' pin-linux.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload module
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lu-ggml-cuda-linux-x86_64
+          path: dist/engine-cuda/*.zip
+          retention-days: 14
+          if-no-files-found: error
+
+  windows:
+    # windows-2022 like llama.cpp's own CUDA lane: its MSVC is one CUDA 13.5
+    # supports.
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      # Short build root, as in release.yml and sidecar-windows.yml.
+      LLAMA_BUILD_CACHE: 'D:/lb'
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Install CUDA 13.5 from NVIDIA's redist server
+        shell: pwsh
+        run: |
+          $dest = "$env:RUNNER_TEMP\cuda"
+          python -I scripts/cuda/fetch-cuda-redist.py $env:CUDA_MANIFEST_URL $env:CUDA_MANIFEST_SHA256 windows-x86_64 $dest $env:CUDA_COMPONENTS.Split(' ')
+          if ($LASTEXITCODE -ne 0) { throw "CUDA toolkit install failed" }
+          Add-Content $env:GITHUB_PATH "$dest\bin"
+          Add-Content $env:GITHUB_PATH "$dest\bin\x64"
+          Add-Content $env:GITHUB_ENV "CUDA_PATH=$dest"
+          Add-Content $env:GITHUB_ENV "CUDAToolkit_ROOT=$dest"
+
+      - name: Set up MSVC (x64)
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Build ggml-cuda (x86_64-pc-windows-msvc)
+        shell: bash
+        run: |
+          bash scripts/build-llama-cuda-pack.sh x86_64-pc-windows-msvc | tee pin-windows.txt
+          sed -n '/^--- cuda_pack_pin.rs/,$p' pin-windows.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload module
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lu-ggml-cuda-windows-x86_64
+          path: dist/engine-cuda/*.zip
+          retention-days: 14
+          if-no-files-found: error
