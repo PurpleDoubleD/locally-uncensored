@@ -1,7 +1,26 @@
 import type { ImageAttachment } from '../types/chat'
+import { isMobile } from './device-kind'
 
 export const MAX_CHAT_IMAGES = 5
+/** The largest file a phone reads in. */
 export const MAX_IMAGE_FILE_BYTES = 20 * 1024 * 1024
+/** A63 (Discord, 22.11.2026): a 25 MB picture would not attach. What keeps
+ *  the decode small is the pixel cap below, not the file size, so a computer
+ *  takes files up to 50 MB; a phone keeps 20 MB, it holds the file in memory
+ *  with less to spare. */
+export const MAX_IMAGE_FILE_BYTES_DESKTOP = 50 * 1024 * 1024
+
+/** The file size limit on this device. */
+export function maxImageFileBytes(): number {
+  return isMobile() ? MAX_IMAGE_FILE_BYTES : MAX_IMAGE_FILE_BYTES_DESKTOP
+}
+
+const mb = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')
+
+/** What a file over the limit is told: its size, the limit, and a way out. */
+export function tooLargeImageText(size: number, limit: number = maxImageFileBytes()): string {
+  return `This image is ${mb(size)} MB, and images up to ${mb(limit)} MB can be attached. Save a smaller copy, for example as JPEG, and attach that.`
+}
 export const MAX_IMAGE_PIXELS = 32 * 1024 * 1024
 export const MAX_IMAGE_EDGE = 2048
 export const MAX_IMAGE_BYTES = 512 * 1024
@@ -90,7 +109,7 @@ export interface PrepareOptions {
 
 export async function prepareChatImage(file: File, options: PrepareOptions = {}): Promise<ImageAttachment> {
   const maxEdge = options.maxEdge ?? MAX_IMAGE_EDGE
-  if (file.size > MAX_IMAGE_FILE_BYTES) throw new Error('This image exceeds 20 MB. Choose a smaller file.')
+  if (file.size > maxImageFileBytes()) throw new Error(tooLargeImageText(file.size))
   try {
     await imageDimensions(file)
   } catch (error) {

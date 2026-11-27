@@ -84,6 +84,10 @@ pub mod os_trash;
 pub mod mlx_snapshot;
 pub mod music;
 pub mod plugin_rea;
+// External MCP servers started in the agent sandbox (314). Desktop only:
+// it starts processes.
+#[cfg(desktop)]
+pub mod mcp_stdio;
 // What a phone must not run, and the check in front of every command.
 pub mod mobile_guard;
 // Secure storage, the save picker and the memory warning of a phone.
@@ -147,6 +151,7 @@ pub mod web_reach;
 pub mod web_research;
 pub mod browser;
 pub mod spell;
+pub mod clipboard;
 pub mod funnel;
 // Moves a ComfyUI render to the system trash. No ComfyUI and no trash on a
 // phone, and the `trash` crate does not compile there.

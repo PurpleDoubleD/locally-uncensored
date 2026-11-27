@@ -39,6 +39,8 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string, args?: Record<string, unknown>) => {
     // Sobald `isTauri()` wahr ist, geht auch der Logger durch diese IPC.
     // Protokolliert wird nur, worum es hier geht.
+    // 314: Rust sagt den Weg; die Sandbox ist hier aus.
+    if (cmd === 'mcp_stdio_route') return { route: 'shell', sandboxOn: false, exempt: false, blockNetwork: false }
     if (cmd !== 'kill_process_tree') return undefined
     if (invokeBehaviour === 'missing') {
       // Was Tauri für ein unbekanntes Kommando meldet (ältere Rust-Seite).

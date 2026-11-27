@@ -810,6 +810,9 @@ function LocalCharacterNotes() {
       {selectedCharacter && !block && (
         <span className="hub-dim" data-testid="character-use-hint">
           Put “{selectedCharacter.triggerWord}” in your prompt and describe the key features too. The trigger word alone often does not hold the look.
+          {/* A66 (Discord, 23.11.2026): a character made on another model than
+              the one it was trained on no longer looked like itself. */}
+          {' '}Make it with the model it was trained on. On another model, or another size of the same one, the face can drift.
         </span>
       )}
       {block && (

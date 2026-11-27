@@ -135,7 +135,7 @@ function WorkPanel() {
           <ComputerActivity />
         </div>
       </div>
-      {prompt ? <ComputerQuestion key={prompt.id} prompt={prompt} inPanel className="shrink-0" /> : <ShortcutHint />}
+      {prompt ? <ComputerQuestion key={prompt.id} prompt={prompt} inPanel className="max-h-full" /> : <ShortcutHint />}
     </>
   )
 }

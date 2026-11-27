@@ -239,7 +239,7 @@ pub fn webview_dirs(home: &Path, identifier: &str) -> Vec<PathBuf> {
     out
 }
 
-fn lu_secret_dirs() -> Vec<PathBuf> {
+pub(crate) fn lu_secret_dirs() -> Vec<PathBuf> {
     let data = crate::os_paths::data_dir();
     let mut out = vec![
         data.join("stores"),
@@ -250,7 +250,7 @@ fn lu_secret_dirs() -> Vec<PathBuf> {
     out
 }
 
-fn lu_no_write_dirs() -> Vec<PathBuf> {
+pub(crate) fn lu_no_write_dirs() -> Vec<PathBuf> {
     vec![
         crate::os_paths::data_dir(),
         crate::os_paths::config_root(),
@@ -260,7 +260,7 @@ fn lu_no_write_dirs() -> Vec<PathBuf> {
 
 /// `p` with symlinks resolved when it exists (Seatbelt and bwrap both see the
 /// real path: /tmp is /private/tmp on a Mac), as it is otherwise.
-fn real(p: &Path) -> PathBuf {
+pub(crate) fn real(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
@@ -312,7 +312,7 @@ fn fence_for(workspace: &Path, block_network: bool) -> Result<Fence, String> {
 
 /// The per-user temp folder of a Mac, as the system names it.
 #[cfg(target_os = "macos")]
-fn system_temp() -> Vec<PathBuf> {
+pub(crate) fn system_temp() -> Vec<PathBuf> {
     let mut buf = vec![0u8; 1024];
     // SAFETY: the buffer is valid for its length; confstr writes at most that
     // many bytes and returns the length it needed, terminator included.
@@ -328,7 +328,7 @@ fn system_temp() -> Vec<PathBuf> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn system_temp() -> Vec<PathBuf> {
+pub(crate) fn system_temp() -> Vec<PathBuf> {
     Vec::new()
 }
 
@@ -586,6 +586,34 @@ mod linux {
         sandbox_env(&mut out, &fence);
         Ok(Confined { cmd: out, active: true })
     }
+
+    /// [`super::confine_in`] on Linux: the fence as given, the `reopen`
+    /// folders bound writable after it. bwrap binds the whole disk read-only,
+    /// so LU's own folders need no rule of their own here.
+    pub fn confine_fenced(cmd: Command, fence: &super::Fence, reopen: &[PathBuf]) -> Result<Confined, String> {
+        if probe().is_err() {
+            return Ok(Confined { cmd, active: false });
+        }
+        if fence.block_network {
+            probe_net().map_err(|e| format!("The sandbox cannot block the network here: {e} Allow the network in Settings > Agent > Agent Permissions."))?;
+        }
+        let Some(bwrap) = bwrap_path() else { return Ok(Confined { cmd, active: false }) };
+        let exists = |p: &Path| std::fs::metadata(p).ok().map(|m| m.is_dir());
+        let closed = closed_cover();
+        let cover = Cover { closed_folders: closed.is_some(), closed_file: closed.as_deref() };
+        let mut prefix = bwrap_args(fence, uid(), &exists, cover);
+        for d in reopen.iter().filter(|d| **d != fence.workspace) {
+            let d = d.to_string_lossy().to_string();
+            prefix.extend(["--bind".into(), d.clone(), d]);
+        }
+        if let Some(dir) = cmd.get_current_dir() {
+            prefix.extend(["--chdir".into(), real(dir).to_string_lossy().to_string()]);
+        }
+        prefix.push("--".into());
+        let mut out = rewrap(&cmd, &bwrap, prefix);
+        sandbox_env(&mut out, fence);
+        Ok(Confined { cmd: out, active: true })
+    }
 }
 
 // ─── The wrapper ───
@@ -683,8 +711,49 @@ pub fn confine_with(cmd: Command, workspace: &Path, setting: &Setting) -> Result
     }
 }
 
+/// `cmd` in the sandbox behind a fence its caller built, for an external MCP
+/// server (commands/mcp_stdio.rs): its own folder takes the place of the
+/// workspace, and no workspace check applies because no path in the fence
+/// comes from the WebView.
+///
+/// `reopen` are folders inside LU's own folders (closed for writing in every
+/// fence) that this command may write after all: an MCP server's folder lives
+/// in LU's data folder. None of them may hold a secret.
+///
+/// `active: false` means this machine has no sandbox; the caller decides
+/// what that means for it. `Err` is a sandbox that cannot do what the
+/// setting asks (Linux without a network namespace while the network is
+/// blocked).
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn confine_in(cmd: Command, fence: &Fence, reopen: &[PathBuf]) -> Result<Confined, String> {
+    #[cfg(target_os = "macos")]
+    {
+        if !Path::new(SANDBOX_EXEC).exists() {
+            return Ok(Confined { cmd, active: false });
+        }
+        // Seatbelt takes the last rule that matches: these come after the
+        // rule that closes LU's folders for writing.
+        let mut profile = seatbelt_profile(fence);
+        for d in reopen {
+            profile.push_str(&format!("\n(allow file-write* (subpath {}))", sb(d)));
+        }
+        let mut out = rewrap(&cmd, Path::new(SANDBOX_EXEC), vec!["-p".into(), profile]);
+        sandbox_env(&mut out, fence);
+        Ok(Confined { cmd: out, active: true })
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::confine_fenced(cmd, fence, reopen)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = (fence, reopen);
+        Ok(Confined { cmd, active: false })
+    }
+}
+
 /// Words a blocked file or network access leaves in the output.
-fn looks_blocked(text: &str) -> bool {
+pub(crate) fn looks_blocked(text: &str) -> bool {
     let t = text.to_lowercase();
     [
         "operation not permitted",

@@ -58,6 +58,8 @@ export async function startRea(): Promise<void> {
     set({ phase: 'starting' })
     const { MCPExternalClient } = await import('../../api/mcp/external-client')
     const next = new MCPExternalClient(config, {
+      // REA has no row under MCP Servers, so no switch of its own there.
+      sandboxHint: 'REA has no switch of its own to run outside the sandbox; with the agent sandbox off in Settings > Agent > Agent Permissions it runs without it.',
       // The process died on its own: its tools go, and the row says so.
       onExit: (id) => {
         toolRegistry.unregisterServer(id)

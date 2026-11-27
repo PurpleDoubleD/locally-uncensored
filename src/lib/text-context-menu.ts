@@ -1,12 +1,12 @@
 // W33 (Discord, 15.11.2026): a right click anywhere in LU opened the web
 // view's own menu (Print, Reload, Save page as ...). In a release build that
 // menu is off. Where there is text to work with, LU shows a plain menu of its
-// own, the same on Mac, Windows and Linux: in a text field Cut, Copy, Paste
-// and Select all; on selected text elsewhere Copy. A dev build keeps the web
+// own, the same on Mac, Windows and Linux: in a text field Cut, Copy, Paste,
+// Delete and Select all; on selected text elsewhere Copy. A dev build keeps the web
 // view's menu for Inspect. A part of LU with a menu of its own (a chat
 // message, a model, a gallery tile) handles the click first and is left alone.
 
-export type TextAction = 'cut' | 'copy' | 'paste' | 'selectAll'
+export type TextAction = 'cut' | 'copy' | 'paste' | 'delete' | 'selectAll'
 
 /** What the right click landed on, read off the DOM (see `readTarget`). */
 export interface TextTarget {
@@ -29,6 +29,8 @@ export function textMenuActions(t: TextTarget): TextAction[] {
     if (!t.readOnly && t.hasSelection) out.push('cut')
     if (t.hasSelection) out.push('copy')
     if (!t.readOnly) out.push('paste')
+    // A59: the web view's menu had Delete, and people missed it.
+    if (!t.readOnly && t.hasSelection) out.push('delete')
     if (t.hasText) out.push('selectAll')
     return out
   }
@@ -39,6 +41,7 @@ export const TEXT_ACTION_LABEL: Record<TextAction, string> = {
   cut: 'Cut',
   copy: 'Copy',
   paste: 'Paste',
+  delete: 'Delete',
   selectAll: 'Select all',
 }
 

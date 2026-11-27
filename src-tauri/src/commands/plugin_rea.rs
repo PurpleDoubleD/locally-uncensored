@@ -37,7 +37,7 @@ fn tarball_path(dir: &Path) -> PathBuf {
     dir.join(format!("rea-agents-{REA_VERSION}.tgz"))
 }
 
-fn work_dir(dir: &Path) -> PathBuf {
+pub(crate) fn work_dir(dir: &Path) -> PathBuf {
     dir.join("work")
 }
 

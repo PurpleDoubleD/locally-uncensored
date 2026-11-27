@@ -41,8 +41,8 @@ beforeEach(() => { env.tauri = true; env.spell = { misspelled: false, suggestion
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); document.body.innerHTML = '' })
 
 describe('which actions, where', () => {
-  it('a field with a selection: all four; empty field: Paste only; read only: Copy and Select all', () => {
-    expect(textMenuActions({ editable: true, readOnly: false, hasSelection: true, hasText: true })).toEqual(['cut', 'copy', 'paste', 'selectAll'])
+  it('a field with a selection: all five; empty field: Paste only; read only: Copy and Select all', () => {
+    expect(textMenuActions({ editable: true, readOnly: false, hasSelection: true, hasText: true })).toEqual(['cut', 'copy', 'paste', 'delete', 'selectAll'])
     expect(textMenuActions({ editable: true, readOnly: false, hasSelection: false, hasText: false })).toEqual(['paste'])
     expect(textMenuActions({ editable: true, readOnly: true, hasSelection: true, hasText: true })).toEqual(['copy', 'selectAll'])
   })
@@ -63,7 +63,7 @@ describe('which actions, where', () => {
 })
 
 describe('the right click in the app', () => {
-  it('in the prompt: the web view menu is off and LU shows Cut, Copy, Paste, Select all', async () => {
+  it('in the prompt: the web view menu is off and LU shows Cut, Copy, Paste, Delete, Select all', async () => {
     render(<><textarea data-testid="prompt" defaultValue="a lighthouse at dusk" /><TextContextMenu /></>)
     const ta = screen.getByTestId('prompt') as HTMLTextAreaElement
     ta.focus()
@@ -71,7 +71,7 @@ describe('the right click in the app', () => {
     const e = rightClick(ta)
     expect(e.defaultPrevented).toBe(true)
     await screen.findByRole('menu')
-    expect(labels()).toEqual(['Cut', 'Copy', 'Paste', 'Select all'])
+    expect(labels()).toEqual(['Cut', 'Copy', 'Paste', 'Delete', 'Select all'])
   })
 
   it('A33: on a misspelled word the checker\'s suggestions come first and replace the word', async () => {

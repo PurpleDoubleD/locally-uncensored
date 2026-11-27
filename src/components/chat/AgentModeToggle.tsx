@@ -62,7 +62,10 @@ export function AgentModeToggle() {
     : false
 
   const conversation = conversations.find((c) => c.id === activeConversationId)
-  const hasMessages = (conversation?.messages?.length ?? 0) > 0
+  // A60 (Discord, 22.11.2026): a character's greeting is no turn of the
+  // chat. Counted as one, a new chat with a greeting persona sent the Agent
+  // switch off to make a second chat, and the first stayed behind empty.
+  const hasMessages = (conversation?.messages ?? []).some((m) => !m.greetings)
 
   // 3.1.2: switching Agent on opens nothing. Where the agent works is asked in
   // the thread, on the first message of a chat without a workspace
