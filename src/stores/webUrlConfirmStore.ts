@@ -1,4 +1,5 @@
-// The card in front of a web address the model made up (P-L, 3.1.0).
+// The card in front of a web address the model made up (P-L, 3.1.0), and
+// since C53 (3.1.4) in front of an action in the LU browser.
 //
 // Same promise bridge as settingsConfirmStore: the web tool awaits a boolean,
 // the store parks the resolver, the card in the tool call resolves it on
@@ -12,7 +13,12 @@ export interface WebUrlRequest {
   toolCallId?: string
   conversationId: string | null
   tool: string
+  /** 'url' (default): open this address? 'action': do this in the LU browser? */
+  kind?: 'url' | 'action'
+  /** The address, or for an action the line that says what happens. */
   url: string
+  /** For an action: the site it happens on. */
+  host?: string
   /** Why it is asked, one sentence for the card. */
   reason: string
 }

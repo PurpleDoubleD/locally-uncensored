@@ -46,6 +46,12 @@ describe('Computer Control and the LU browser', () => {
     expect(route('open example.com in the LU browser')).toContain('browser_open')
   })
 
+  it('the acting browser tools of C53 step aside with the reading ones', () => {
+    for (const name of ['browser_click', 'browser_type', 'browser_select', 'browser_submit', 'browser_back']) {
+      expect(isLuBrowserTool(name), name).toBe(true)
+    }
+  })
+
   it('with the switch off nothing changes', () => {
     expect(browserStepsAside('open my browser', false)).toBe(false)
   })

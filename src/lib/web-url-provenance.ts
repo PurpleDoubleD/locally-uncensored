@@ -23,7 +23,7 @@ import { isPhoneTurn } from './remote-turn-caps'
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]}]+/gi
 /** Tools whose results are web content (their links were chosen by a page). */
-const WEB_TOOLS = new Set(['web_search', 'web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link'])
+const WEB_TOOLS = new Set(['web_search', 'web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link', 'browser_back', 'browser_click', 'browser_type', 'browser_select', 'browser_submit'])
 
 /** Lower-case host, no fragment, no trailing slash, `www.` kept apart from nothing. */
 export function normalizeUrl(raw: string): string | null {

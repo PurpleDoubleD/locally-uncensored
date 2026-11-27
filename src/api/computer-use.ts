@@ -11,6 +11,7 @@
 
 import type { MCPToolDefinition, ToolArgs } from './mcp/types'
 import { isAgentRunOpen } from './agent-context'
+import { SCREEN_AFTER_BROWSER_NO, browserSaidNoInRun } from '../lib/browser-said-no'
 import type { AgentRunContext } from './agent-context'
 import {
   allowComputerApp,
@@ -985,6 +986,8 @@ function chatQuestionDue(args: ToolArgs, run: AgentRunContext | undefined): bool
  * the tool call. Null once the user has allowed it there. See computer-chat.ts.
  */
 export async function computerChatGate(run: AgentRunContext | undefined, signal: AbortSignal | undefined): Promise<string | null> {
+  // A no in the LU browser is not to be done on the screen instead (C53).
+  if (browserSaidNoInRun(run?.token)) return SCREEN_AFTER_BROWSER_NO
   // The session of another chat is over the moment this chat asks: its bar
   // and its panel do not stand next to the question.
   const session = store().session

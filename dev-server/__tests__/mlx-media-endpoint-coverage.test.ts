@@ -243,6 +243,9 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     // (api/mcp/builtin-tools.ts); the LU browser is registered only behind
     // isTauri() (lib/browser-tools.ts, browserExistsHere).
     'web_research', 'browser_control', 'browser_screenshot',
+    // C53 (3.1.4): the agent acts in the same LU browser window, so the
+    // look before an action and the action itself exist only there too.
+    'browser_plan', 'browser_act',
     // The installs in the Downloads tray (3.1.3, stores/installJobsStore.ts):
     // polled only behind isTauri(), and a row to stop only comes from that
     // poll. The browser build installs nothing.

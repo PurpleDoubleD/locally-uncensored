@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { BROWSER_TOOL_NAMES, browserExistsHere } from '../../lib/browser-tools'
+import { BROWSER_TOOL_NAMES, browserExistsHere, isBrowserActTool } from '../../lib/browser-tools'
 import {
   AGENT_TOOL_DEFS,
   getOllamaTools,
@@ -128,7 +128,8 @@ describe('AGENT_TOOL_DEFS', () => {
     // den allein der Nutzer in den Einstellungen speichert, skill_view und
     // session_search lesen nur.
     expect(autoNames).toEqual([
-      ...(browserExistsHere() ? [...BROWSER_TOOL_NAMES] : []),
+      // C53: the four acting tools are Desktop Control ('confirm') and ask on their own card.
+      ...(browserExistsHere() ? BROWSER_TOOL_NAMES.filter((n) => !isBrowserActTool(n)) : []),
       'check_tasks', 'get_settings', 'lu_download', 'lu_models', 'lu_open_settings', 'lu_service', 'memory', 'message_agent',
       'session_search', 'set_setting', 'set_settings', 'skill_save', 'skill_view', 'todo_write', 'web_fetch', 'web_research', 'web_search',
       'watcher_create', 'watcher_delete', 'watcher_list', 'watcher_update',
@@ -149,7 +150,9 @@ describe('AGENT_TOOL_DEFS', () => {
       'file_write', 'image_generate', 'pr_resume',
       'run_workflow', 'screenshot', 'shell_execute',
       'video_generate',
-    ])
+      // C53: acting in the LU browser is Desktop Control.
+      ...(browserExistsHere() ? BROWSER_TOOL_NAMES.filter((n) => isBrowserActTool(n)) : []),
+    ].sort())
   })
 })
 

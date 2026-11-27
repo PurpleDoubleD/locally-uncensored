@@ -73,7 +73,7 @@ const HUMAN_PACED_TOOLS = new Set(['computer_use', 'computer_task', 'set_setting
  * (20 s for a fetch, 30 s for a browser load), so a long cap here only waits
  * for a person, never for a hung connection.
  */
-export const URL_CARD_TOOLS = new Set(['web_fetch', 'browser_open', 'browser_click_link'])
+export const URL_CARD_TOOLS = new Set(['web_fetch', 'browser_open', 'browser_click_link', 'browser_click', 'browser_type', 'browser_select', 'browser_submit'])
 export const URL_CARD_CAP_MS = 10 * 60_000
 
 export interface ToolTimeoutSettings {
