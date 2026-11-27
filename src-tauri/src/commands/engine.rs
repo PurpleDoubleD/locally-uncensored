@@ -447,7 +447,66 @@ pub(crate) fn plan_request(tuning: &EngineTuning) -> crate::commands::vram_plan:
         // further and never lowers.
         ctx_chosen: tuning.ctx_chosen || effective_ctx(tuning) > crate::commands::vram_plan::AUTO_CTX_CAP,
         typed_layers: (tuning.gpu_layers >= 0).then_some(tuning.gpu_layers as u32),
+        image_first: false,
     }
+}
+
+/// W60: the model a picture was sent to while it ran without its image part.
+/// From then on every start of that model in this session keeps the part,
+/// also the restart after a render gave the card back. One model at a time,
+/// like the requested context beside it.
+static IMAGE_WANTED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub(crate) fn remember_image_wanted(model_path: &str) {
+    let mut slot = IMAGE_WANTED.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = Some(model_path.to_string());
+}
+
+pub(crate) fn image_wanted_for(model_path: &str) -> bool {
+    let slot = IMAGE_WANTED.lock().unwrap_or_else(|e| e.into_inner());
+    slot.as_deref() == Some(model_path)
+}
+
+/// How long a start for a picture waits for ComfyUI and Ollama to let go.
+const SETTLE_STEP: std::time::Duration = std::time::Duration::from_millis(500);
+const SETTLE_STEPS: u32 = 10;
+/// Less growth than this between two readings counts as quiet.
+const SETTLE_QUIET_BYTES: u64 = 128 * 1024 * 1024;
+
+/// W60: the free memory once the releases asked for above have landed.
+///
+/// ComfyUI and Ollama free their memory asynchronously, so a reading taken
+/// straight after asking is too small, and the plan then leaves the image part
+/// out. Reads again until two readings in a row grew by less than
+/// `SETTLE_QUIET_BYTES`, at most `steps` times, and keeps the largest. Only a
+/// reading of free memory is worth waiting for; a total does not move.
+pub(crate) fn settle_vram_reading(
+    first: Option<crate::commands::gpu::VramReading>,
+    mut read: impl FnMut() -> Option<crate::commands::gpu::VramReading>,
+    mut wait: impl FnMut(),
+    steps: u32,
+) -> Option<crate::commands::gpu::VramReading> {
+    let Some(mut best) = first.clone().filter(|r| r.free) else { return first };
+    let mut previous = best.bytes;
+    let mut quiet = 0;
+    for _ in 0..steps {
+        wait();
+        let Some(next) = read().filter(|r| r.free) else { break };
+        let grew = next.bytes.saturating_sub(previous);
+        previous = next.bytes;
+        if next.bytes > best.bytes {
+            best = next;
+        }
+        if grew < SETTLE_QUIET_BYTES {
+            quiet += 1;
+            if quiet >= 2 {
+                break;
+            }
+        } else {
+            quiet = 0;
+        }
+    }
+    Some(best)
 }
 
 /// The fit advice of the engine that runs, with the model it is about. Kept
@@ -3708,8 +3767,10 @@ fn start_after_stop(
     // T-65: the address comes from AppState (user-configured port/host), and a
     // ComfyUI that is not this machine's is reported as such instead of
     // reading like an idle one.
+    let mut released_any = false;
     match crate::commands::process::free_comfyui_memory(state) {
         r if r.released() => {
+            released_any = true;
             tracing::info!(target: "engine", "asked ComfyUI to free VRAM before engine start")
         }
         r => {
@@ -3726,6 +3787,7 @@ fn start_after_stop(
     // fine). Evict via keep_alive:0 — Ollama reloads lazily on its next use.
     match crate::commands::process::offload_ollama_loaded_models(state) {
         r if r.released() => {
+            released_any = true;
             tracing::info!(target: "engine", "asked Ollama to evict loaded models before engine start")
         }
         r => {
@@ -3804,6 +3866,27 @@ fn start_after_stop(
         .as_ref()
         .map(|d| crate::commands::gpu::VramReading { bytes: d.free_mib * 1024 * 1024, free: true, source: "llama-server --list-devices" })
         .or_else(crate::commands::gpu::engine_vram_reading);
+    // W60: a start for a picture waits until what ComfyUI and Ollama were
+    // asked to free is free, so the image part is planned against the memory
+    // that is really there. Other starts keep their timing.
+    let want_image = image_wanted_for(model_path);
+    let card_reading = if want_image && auto_layers && !mac && pinned.is_none() && released_any {
+        let settled = settle_vram_reading(
+            card_reading.clone(),
+            crate::commands::gpu::engine_vram_reading,
+            || std::thread::sleep(SETTLE_STEP),
+            SETTLE_STEPS,
+        );
+        tracing::info!(
+            target: "engine",
+            before_mib = card_reading.as_ref().map(|r| r.bytes / (1024 * 1024)).unwrap_or(0),
+            after_mib = settled.as_ref().map(|r| r.bytes / (1024 * 1024)).unwrap_or(0),
+            "a picture is waiting, so the start waited for the freed graphics memory"
+        );
+        settled
+    } else {
+        card_reading
+    };
     let engine_fits = auto_layers && engine_fits_layers(card_reading.as_ref(), mac);
     // 3.0.8 (A25): the whole memory decision, from the GGUF head
     // (vram_plan.rs): context, layers, MoE experts, image part, prompt cache,
@@ -3811,7 +3894,7 @@ fn start_after_stop(
     let shape = model_shape(model_path);
     let calibration_key = calibration_key(model_path, tuning);
     let learned = load_calibration(&calibration_key);
-    let request = plan_request(tuning);
+    let request = crate::commands::vram_plan::Request { image_first: want_image, ..plan_request(tuning) };
     remember_requested_ctx(model_path, effective_ctx(tuning));
     let host = crate::commands::vram_plan::Host { total_ram: crate::commands::system::total_memory_bytes(), mac };
     let card = if mac {
@@ -4796,7 +4879,13 @@ pub async fn swap_bundled_model(
     app: AppHandle,
     model_path: String,
     tuning: Option<EngineTuning>,
+    image_first: Option<bool>,
 ) -> Result<serde_json::Value, String> {
+    // W60: the start is for a picture, so this model keeps its image part from
+    // now on, also when that costs layers.
+    if image_first == Some(true) {
+        remember_image_wanted(&model_path);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         // No port is passed on purpose. This used to hand back the port the
@@ -7417,6 +7506,89 @@ mod tests {
         assert!(with.with_image_part);
         let (a, b) = (without.ngl.unwrap(), with.ngl.unwrap());
         assert!(b < a && b > 0, "the part costs layers and leaves some: {a} without, {b} with");
+    }
+
+    // ── W60: a picture is waiting (3.1.4) ───────────────────────────────────
+
+    fn plan_for_picture(model: u64, part: u64, blocks: Option<u32>, vram: u64, ctx: u32) -> crate::commands::vram_plan::StartDecision {
+        use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape, Request};
+        let shape = ModelShape::rough(model, blocks);
+        let tuning = EngineTuning { ctx, ctx_chosen: true, ..Default::default() };
+        let request = Request { image_first: true, ..plan_request(&tuning) };
+        let card = Card::Measured(Budget { bytes: vram, free: true, learned_overhead: 0 });
+        decide(&shape, &request, card, Host { total_ram: 64 * GB, mac: false }, ImagePart::of(part), Calibration::default())
+    }
+
+    #[test]
+    fn a_picture_keeps_the_part_that_would_have_pushed_the_model_off_the_card() {
+        use crate::commands::vram_plan::{Budget, CacheConfig, ImagePart, ModelShape, Placement};
+        // The same card as the test above: room for the model, not for the
+        // part beside it. Without a picture the model is loaded blind.
+        let shape = ModelShape::rough(NINE_B, Some(32));
+        let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
+        let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
+        let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
+        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0 }.reserve();
+        assert!(!plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768).with_image_part);
+        // With a picture waiting, the part stays and some layers move instead.
+        let p = plan_for_picture(NINE_B, NINE_B_PART, Some(32), free, 32768);
+        assert!(p.with_image_part, "{}", p.why);
+        assert!(p.ngl.is_some_and(|n| n > 0), "the model keeps most of its layers: {}", p.why);
+        // A part that cannot fit at all is still left out: then the message
+        // says so instead of a start that cannot work.
+        let tiny = plan_for_picture(45_000_000_000, 5_356_846_528, Some(88), CARD_2_GB, 8192);
+        assert!(!tiny.with_image_part);
+    }
+
+    #[test]
+    fn w60_a_reading_taken_while_comfyui_still_lets_go_leaves_the_part_out() {
+        use crate::commands::vram_plan::{Budget, CacheConfig, ImagePart, ModelShape, Placement};
+        // The cause, reproduced in the plan: ComfyUI was asked to free its
+        // 6 GB, and the first reading comes before the driver has the pages
+        // back. In that reading the 9B fits whole and its part does not, so
+        // the start loads it blind.
+        let shape = ModelShape::rough(NINE_B, Some(32));
+        let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
+        let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
+        let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
+        let early = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0 }.reserve();
+        let comfy_still_held = 6 * GB;
+        let blind = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(early), 32768);
+        assert!(!blind.with_image_part, "{}", blind.why);
+        // Once ComfyUI's memory has landed, the same start takes the part.
+        let settled = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(early + comfy_still_held), 32768);
+        assert!(settled.with_image_part, "{}", settled.why);
+        assert_eq!(settled.ngl, None, "{}", settled.why);
+    }
+
+    #[test]
+    fn the_settle_wait_reads_until_the_freed_memory_has_landed() {
+        use crate::commands::gpu::VramReading;
+        let r = |mib: u64| Some(VramReading { bytes: mib * MIB, free: true, source: "nvidia-smi" });
+        // ComfyUI's 6 GB come back over two readings, then nothing moves.
+        let mut seq = vec![r(9000), r(15000), r(15100), r(15120), r(16000)].into_iter();
+        let mut waits = 0;
+        let got = settle_vram_reading(r(9000), || seq.next().flatten(), || waits += 1, SETTLE_STEPS).unwrap();
+        assert_eq!(got.bytes, 15120 * MIB, "stops after two quiet readings and keeps the largest");
+        assert_eq!(waits, 4);
+        // Bounded: memory that keeps growing still ends after `steps` reads.
+        let mut n = 0u64;
+        let mut waits = 0;
+        let got = settle_vram_reading(r(1000), || { n += 1; r(1000 + n * 1000) }, || waits += 1, 3).unwrap();
+        assert_eq!((waits, got.bytes), (3, 4000 * MIB));
+        // A total, not a free reading, is not waited for.
+        let total = Some(VramReading { bytes: 16 * GB, free: false, source: "detect_gpus" });
+        let got = settle_vram_reading(total.clone(), || panic!("no second read"), || panic!("no wait"), SETTLE_STEPS);
+        assert_eq!(got, total);
+    }
+
+    #[test]
+    fn a_model_a_picture_was_sent_to_keeps_its_part_on_later_starts() {
+        remember_image_wanted("/models/w60-a.gguf");
+        assert!(image_wanted_for("/models/w60-a.gguf"));
+        assert!(!image_wanted_for("/models/w60-b.gguf"), "another model plans as before");
+        remember_image_wanted("/models/w60-b.gguf");
+        assert!(!image_wanted_for("/models/w60-a.gguf"), "one model at a time");
     }
 
     #[test]

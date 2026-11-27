@@ -244,7 +244,52 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('banner').getByRole('button', { name: 'Chat' }).click()
     await expect(page.locator('textarea').first()).toBeVisible()
     await attachPicture(page)
-    await expect(page.getByTestId('chat-notices')).toContainText('This model was loaded without its image part, so it cannot read the attachment.')
+    await expect(page.getByTestId('chat-notices')).toContainText('This model was loaded without its image part. When you send, LU frees graphics memory and loads the part first.')
     await shot(page, '09-chat-loaded-without', theme)
+  })
+}
+
+// ── W60 (3.1.4): a picture frees the graphics memory it needs ──────────────
+
+const engineStarts = (page: Page) => read<{ cmd: string; modelPath: string; imageFirst: boolean }>(page, '__E2E_ENGINE_CALLS__')
+
+async function sendPicture(page: Page) {
+  await attachPicture(page)
+  // The attachment is read in asynchronously; a send before it is in the
+  // composer goes out without it, or not at all.
+  await expect(page.getByRole('img', { name: 'screen.png' }).first()).toBeVisible({ timeout: 15_000 })
+  const field = page.locator('textarea').first()
+  await field.fill('What is on this picture?')
+  await field.press('Enter')
+  await expect(page.getByText('What is on this picture?', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`W60: a picture frees the memory, loads the part, and the model reads it (${theme})`, async ({ page }) => {
+    await boot(page, {
+      imagePartFits: false,
+      imagePartFitsWhenFreed: true,
+      engineSwapDelayMs: 2500,
+      bundledModels: [{ name: MODEL, size: 5627045216, imagePart: true }],
+    }, theme)
+    await sendPicture(page)
+    // The start asked the engine to keep the part (engine.rs image_first),
+    // and while it runs the run's status line stays up.
+    await expect.poll(async () => (await engineStarts(page)).some((c) => c.cmd === 'swap_bundled_model' && c.imageFirst), { timeout: 15_000 }).toBe(true)
+    await expect(page.getByTestId('working-anchor')).toBeVisible()
+    await shot(page, '10-w60-loading-the-image-part', theme)
+    // The answer of the model, and no note about the image part.
+    await expect(page.getByText(DEFAULT_ASSISTANT_REPLY).last()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(/Image part not loaded|can't read images/)).toHaveCount(0)
+    await shot(page, '11-w60-model-read-the-picture', theme)
+  })
+
+  test(`W60: when the card is really too small, the chat says so instead of answering blind (${theme})`, async ({ page }) => {
+    await boot(page, { imagePartFits: false, bundledModels: [{ name: MODEL, size: 5627045216, imagePart: true }] }, theme)
+    await sendPicture(page)
+    await expect(page.getByText(/Image part not loaded: .* still does not fit\./).last()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(/unloaded the other models on the graphics card \(ComfyUI, Ollama, LM Studio\)/).last()).toBeVisible()
+    await expect(page.getByText(DEFAULT_ASSISTANT_REPLY)).toHaveCount(0)
+    await shot(page, '12-w60-card-too-small', theme)
   })
 }

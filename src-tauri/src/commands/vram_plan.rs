@@ -1052,6 +1052,10 @@ pub(crate) struct Request {
     pub ctx_chosen: bool,
     /// A layer count typed into Settings; `None` is the auto default.
     pub typed_layers: Option<u32>,
+    /// A picture is waiting for this model (W60): the image part stays even
+    /// when the model then loses layers to the processor. Without it a model
+    /// that only fits whole without its part is loaded blind.
+    pub image_first: bool,
 }
 
 /// The machine side of a start.
@@ -1275,7 +1279,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
 
             let mut with_part = true;
             let mut use_part = part;
-            let pushes_off = !full(&cfg, &part) && full(&cfg, &none);
+            let pushes_off = !req.image_first && !full(&cfg, &part) && full(&cfg, &none);
             let never_fits = part.bytes + part.compute >= usable;
             if part.bytes > 0 && (pushes_off || never_fits) {
                 with_part = false;

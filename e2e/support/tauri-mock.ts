@@ -211,6 +211,14 @@ export interface TauriMockOptions {
    * way engine.rs does (IMAGE_PART_NO_ROOM_NOTE).
    */
   imagePartFits?: boolean
+  /**
+   * W60: with `imagePartFits: false`, a start for a picture (`imageFirst`)
+   * finds room after all, the way the engine does once ComfyUI and Ollama
+   * have let go of their memory.
+   */
+  imagePartFitsWhenFreed?: boolean
+  /** W60: how long an engine start or swap takes, so its state can be seen. */
+  engineSwapDelayMs?: number
   /** The drive has room for at most this many bytes of a new download. */
   freeDiskBytes?: number
   /**
@@ -439,11 +447,11 @@ export function tauriMockInit(opts: TauriMockOptions) {
   }
   let starterOnDisk = !!opts.bundledModels
   const loaded = { path: bundled[0].path, withPart: false, note: null as string | null }
-  function loadModel(path: string) {
+  function loadModel(path: string, imageFirst = false) {
     const m = bundled.find((b) => b.path === path)
     loaded.path = path
     const has = !!m?.imagePart
-    const fits = opts.imagePartFits !== false
+    const fits = opts.imagePartFits !== false || (imageFirst && opts.imagePartFitsWhenFreed === true)
     loaded.withPart = has && fits
     loaded.note = has && !fits ? IMAGE_PART_NO_ROOM_NOTE : null
   }
@@ -1000,13 +1008,15 @@ export function tauriMockInit(opts: TauriMockOptions) {
           cmd,
           modelPath: args?.modelPath,
           tuning: args?.tuning,
+          imageFirst: args?.imageFirst === true,
         })
         const t = args?.tuning
         engineCtx = t && typeof t.ctx === 'number' && t.ctx > 0 ? t.ctx : 8192
         // As with the real engine: another file means another process, and
         // an answer the old one was still writing loses its wire.
         if (typeof args?.modelPath === 'string' && args.modelPath !== loaded.path) cutOpenStreams()
-        if (typeof args?.modelPath === 'string') loadModel(args.modelPath)
+        if (typeof args?.modelPath === 'string') loadModel(args.modelPath, args?.imageFirst === true)
+        if (opts.engineSwapDelayMs) return new Promise((r) => setTimeout(() => r(8127), opts.engineSwapDelayMs))
         return Promise.resolve(8127)
       }
       case 'stop_bundled_engine':
@@ -1869,6 +1879,11 @@ export function tauriMockInit(opts: TauriMockOptions) {
         // mitging — Specs koennen das jetzt genauso pruefen, statt sich auf
         // das zu verlassen, was gerade auf dem Schirm steht.
         ;(w.__E2E_CHAT_BODIES__ = w.__E2E_CHAT_BODIES__ || []).push(args?.body ?? '')
+        // W60: llama-server without its image part refuses a picture, with
+        // the answer measured on 13.11.2026 (a22-image-part-reload.test.ts).
+        if (opts.bundledModels && String(args?.body ?? '').includes('"image_url"') && !loaded.withPart) {
+          return Promise.reject('{"error":{"code":500,"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj","type":"server_error"}}')
+        }
         const channel = args?.onChunk
         const script = opts.agentTurns
         const parts = ollamaSpeaksItsOwnChat(args?.url || '')

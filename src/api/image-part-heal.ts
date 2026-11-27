@@ -19,9 +19,23 @@
  *      the part is not loaded (and why), or it is not installed at all.
  *
  * Everything else (Ollama, LM Studio, cloud models) keeps the old message.
+ *
+ * W60 (3.1.4, Discord 21.11.2026): Qwen 3.8 still lost its eyes whenever
+ * ComfyUI or another model held graphics memory. The restart freed ComfyUI
+ * and Ollama, but read the free memory before they had let go, and planned
+ * the part out again. Now a restart for a picture:
+ *   - waits for a render that parked the chat model to give it back first,
+ *   - unloads LM Studio's models too (ComfyUI and Ollama are freed by the
+ *     engine start itself),
+ *   - asks the engine to keep the part even when that costs layers, and the
+ *     engine waits until the freed memory has landed before it plans
+ *     (engine.rs `settle_vram_reading`, `image_wanted_for`).
+ * When the part still cannot fit, the refusal says so.
  */
 import { backendCall } from './backend'
 import { listBundledModels, stopBundledEngine, swapBundledModel } from './engine'
+import { readLoadedLmStudioModels } from './lmstudio'
+import { chatBackendsBack } from '../lib/chat-backends-gate'
 import { bareBuiltinModelName } from '../lib/builtin-model-identity'
 import { preservedSwapCtx } from '../lib/builtin-ctx'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -84,6 +98,22 @@ export async function imagePartState(modelName: string | null | undefined): Prom
 }
 
 /**
+ * W60: LM Studio's loaded models hold graphics memory the engine start does
+ * not free itself. Best effort: a LM Studio that is not running or does not
+ * answer changes nothing.
+ */
+async function freeLmStudioForPicture(): Promise<void> {
+  try {
+    const loaded = await readLoadedLmStudioModels()
+    if (loaded.length === 0) return
+    await backendCall('lmstudio_unload_model', { model: '--all' })
+    log.info('engine.image_part_freed_lmstudio', { models: loaded.length })
+  } catch {
+    /* nothing to free there */
+  }
+}
+
+/**
  * Restart the engine with the same model so it takes its image part again.
  * Returns the state after the restart: `sees` when it worked.
  */
@@ -105,8 +135,9 @@ export async function reloadWithImagePart(state: Extract<ImagePartState, { kind:
     // An engine pinned as running without its part answers a start for the
     // same model with "already running" (engine.rs, argv idempotence). Only a
     // stopped engine plans the memory again and takes the part when it fits.
+    await freeLmStudioForPicture()
     if (state.note) await stopBundledEngine()
-    await swapBundledModel(state.path, tuning)
+    await swapBundledModel(state.path, tuning, { imageFirst: true })
   } catch (err) {
     log.warn('engine.image_part_reload_failed', { model: state.model, err: String(err) })
     failedReloads.set(state.path, Date.now())
@@ -128,6 +159,9 @@ export async function reloadWithImagePart(state: Extract<ImagePartState, { kind:
  * `onReload` is told before the restart starts, so the caller can say so.
  */
 export async function ensureImagePartLoaded(modelName: string | null | undefined, onReload?: (model: string) => void): Promise<ImagePartState> {
+  // A render may have parked the chat model. Its restore starts the engine
+  // again, so the check below has to see that engine and not the gap.
+  await chatBackendsBack().catch(() => undefined)
   const state = await imagePartState(modelName)
   if (state.kind !== 'not-loaded') return state
   onReload?.(state.model)

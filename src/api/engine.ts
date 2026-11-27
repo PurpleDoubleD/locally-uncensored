@@ -249,11 +249,14 @@ export async function bundledEngineStatus() {
  * This is the call the model picker makes on every activation, and the one the
  * counter-check raced: two switches in a row, then a send into the restart gap.
  * Registering it here is what lets the send path wait it out. */
-export async function swapBundledModel(modelPath: string, tuning?: BuiltinEngineTuning) {
+/** `imageFirst` (W60): a picture waits for this start, so the model keeps its
+ *  image part from now on, also when that costs layers (engine.rs). */
+export async function swapBundledModel(modelPath: string, tuning?: BuiltinEngineTuning, opts?: { imageFirst?: boolean }) {
   const res = await trackEngineSwap(
     backendCall<EngineStartResult>('swap_bundled_model', {
       modelPath,
       tuning: tuning ?? tuningFromSettings(),
+      ...(opts?.imageFirst ? { imageFirst: true } : {}),
     }),
   )
   syncBuiltinEnginePort(res?.port)

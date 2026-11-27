@@ -169,7 +169,7 @@ fn a_dense_model_has_no_experts_and_an_moe_model_is_mostly_experts() {
 // ── the start decision ───────────────────────────────────────────────────
 
 fn req(ctx: u32, kv: &str, chosen: bool) -> Request {
-    Request { cache: CacheConfig::new(ctx, kv, kv, "auto"), ctx_chosen: chosen, typed_layers: None }
+    Request { cache: CacheConfig::new(ctx, kv, kv, "auto"), ctx_chosen: chosen, image_first: false, typed_layers: None }
 }
 
 fn pc(ram_gib: u64) -> Host {
@@ -542,7 +542,7 @@ fn a_model_far_too_big_for_the_card_is_told_of_a_better_file() {
     let usable = 4_000 * MIB;
     let p = place(&s, &cfg, &none, usable);
     let plan = s.split(p, &cfg, &none);
-    let r = Request { cache: cfg, typed_layers: None, ctx_chosen: true };
+    let r = Request { cache: cfg, typed_layers: None, ctx_chosen: true, image_first: false };
     let a = card_advice(&s, &r, &cfg, &none, usable, p, &plan, pc(64));
     assert!(a.text.contains("smaller quantization"), "{}", a.text);
     assert!(!a.text.trim_end().ends_with("for you."), "{}", a.text);
