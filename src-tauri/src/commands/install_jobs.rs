@@ -23,6 +23,8 @@ use crate::state::{AppState, InstallState};
 
 /// The tray's sentence for a job without a pause button.
 pub(crate) const NO_PAUSE: &str = "This step can be stopped, not paused.";
+/// The CUDA pack keeps its part files, so a stop is a pause in all but name.
+pub(crate) const CUDA_PACK_NOTE: &str = "Stopping keeps what has arrived. Download in Settings, Hardware continues from there.";
 /// For a step LU cannot interrupt without leaving something broken.
 pub(crate) const NO_STOP: &str = "This step finishes on its own.";
 
@@ -234,6 +236,22 @@ fn collect(state: &AppState) -> Vec<InstallJob> {
             });
         }
     }
+    // 314-CUDA: the CUDA pack for the LU Engine. A stop keeps what arrived,
+    // and Download in Settings goes on from there.
+    let cuda = crate::commands::engine_cuda::install_view();
+    if cuda.running {
+        jobs.push(InstallJob {
+            id: "engine-cuda".to_string(),
+            label: "CUDA pack".to_string(),
+            status: if cuda.cancelling { "cancelling" } else { "running" }.to_string(),
+            phase: job_phase(&cuda.phase, &[]),
+            progress: cuda.done,
+            total: cuda.total,
+            speed: cuda.speed,
+            can_cancel: !cuda.cancelling,
+            note: CUDA_PACK_NOTE.to_string(),
+        });
+    }
     for (id, label, phase) in crate::install_state::activities() {
         jobs.push(InstallJob {
             id,
@@ -300,6 +318,10 @@ fn cancel(state: &AppState, id: &str) -> Result<(), String> {
         #[cfg(desktop)]
         "neuron" => {
             crate::commands::neuron::neuron_cancel();
+            Ok(())
+        }
+        "engine-cuda" => {
+            crate::commands::engine_cuda::cancel_install();
             Ok(())
         }
         other => Err(format!("{other} cannot be stopped.")),

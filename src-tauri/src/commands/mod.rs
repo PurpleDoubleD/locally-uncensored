@@ -101,6 +101,9 @@ pub mod lan_address;
 pub mod remote;
 // The pinned cloudflared release the internet tunnel runs on (314-PINS).
 pub mod cloudflared_pin;
+// The CUDA pack for the LU Engine on NVIDIA cards, and its pins (314-CUDA).
+pub mod cuda_pack_pin;
+pub mod engine_cuda;
 pub mod remote_chats;
 pub mod remote_create;
 pub mod remote_voice;

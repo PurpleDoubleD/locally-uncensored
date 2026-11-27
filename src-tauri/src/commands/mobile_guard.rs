@@ -100,6 +100,12 @@ pub const BLOCKED: &[&str] = &[
     "set_gpu_roles",
     "get_gpu_roles",
     "describe_gpu_roles",
+    // 314-CUDA: the CUDA pack for the desktop engine; downloads and runs
+    // nvidia-smi, nothing a phone has.
+    "engine_cuda_status",
+    "engine_cuda_set_mode",
+    "engine_cuda_install",
+    "engine_cuda_remove",
     // A shell and an interpreter for the agent.
     "shell_execute",
     "shell_execute_cancel",
