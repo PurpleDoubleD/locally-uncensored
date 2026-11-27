@@ -209,6 +209,11 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     // N1: the LM Studio runtime check before an LFM3 load (api/lmstudio.ts),
     // inside the same load that has no dev route.
     'lmstudio_gguf_runtime',
+    // LU's approval guard (314, lib/agent-core/agent-approval.ts): read, set
+    // and asked only behind isTauri(). The browser build has no Rust core that
+    // could issue an approval, and its commands never check one.
+    'agent_approval_status', 'agent_approval_set_mode', 'agent_approval_set_policy',
+    'agent_approval_request', 'agent_approval_decide',
     // The folder of the voice engine and LU's own Python (Discord D2,
     // components/settings/RuntimeFolderSetting.tsx). The row only renders
     // behind isTauri(): the browser build has no voice engine and no Python

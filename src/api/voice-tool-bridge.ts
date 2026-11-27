@@ -3,6 +3,9 @@ import type { PipecatClient, LLMFunctionCallInProgressData, LLMFunctionCallStopp
 import { executeParallel } from './agents/tool-executor'
 import { stableArgsHash } from './agents/block-helpers'
 import type { AgentRunContext } from './agent-context'
+import { getActiveWorkspace } from './agent-context'
+import { ruleScope } from '../stores/commandRulesStore'
+import { guardLevel, noteHumanApproval } from '../lib/agent-core/agent-approval'
 import type { ToolRegistry } from './mcp/tool-registry'
 import type { PermissionMap, PermissionLevel } from './mcp/types'
 import { resolveApprovalLevel, SELF_GATED_TOOLS } from '../lib/agent-approval-policy'
@@ -215,7 +218,10 @@ export class VoiceToolBridge {
 
   private async approve(id: string, name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) return false
-    const level = this.level(name)
+    // 314: LU's approval guard in Rust is folded in (lib/agent-core/agent-approval):
+    // a card where Rust will ask, none where its system dialog asks.
+    const conv = this.options.run.conversationId
+    const level = guardLevel(this.level(name), name, args, { conversationId: conv, scope: ruleScope(getActiveWorkspace(this.options.run), conv) })
     if (level === 'blocked') return false
     if (level === 'auto') return true
     return new Promise<boolean>((resolve) => {
@@ -223,7 +229,9 @@ export class VoiceToolBridge {
         signal.removeEventListener('abort', aborted)
         this.resolveApproval = null
         this.update({ pendingApproval: null })
-        resolve(approved && !signal.aborted && this.level(name) !== 'blocked')
+        const yes = approved && !signal.aborted && this.level(name) !== 'blocked'
+        if (yes) noteHumanApproval(id)
+        resolve(yes)
       }
       const aborted = () => finish(false)
       this.resolveApproval = finish

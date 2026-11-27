@@ -30,6 +30,9 @@ import { streamProviderTurn } from './provider-stream'
 import { runInLane, type HeldLocalLane } from './run-slot'
 import { laneOf, currentLaneFacts } from './run-lane-of-model'
 import type { AgentRunContext } from '../api/agent-context'
+import { getActiveConversationId, getActiveWorkspace } from '../api/agent-context'
+import { ruleScope } from '../stores/commandRulesStore'
+import { guardLevel, humanApproved, noteHumanApprovalForArgs } from './agent-core/agent-approval'
 import { settleThinking } from './thinking-stripper'
 import { buildHermesToolPrompt, parseHermesToolCalls, stripToolCallTags, hasToolCallTags } from '../api/hermes-tool-calling'
 import { resolveToolCallingStrategy } from './agent-strategy'
@@ -87,14 +90,16 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
       perm.getEffectivePermissions(convId ?? undefined),
       {},
     )
-    const level = resolveApprovalLevel(req.toolName, {
+    // 314: LU's approval guard in Rust is folded in (lib/agent-core/agent-approval).
+    const guardConv = getActiveConversationId(run)
+    const level = guardLevel(resolveApprovalLevel(req.toolName, {
       categoryLevel,
       override: perm.perToolOverrides[req.toolName],
       codexMode: run?.mode ?? null,
       execConfirm: run?.execApproval?.confirmExec === true,
       readOnlyRun: run?.readOnlyShellTurn === true,
       external: toolRegistry.getAll().some((t) => t.name === req.toolName && t.source === 'external'),
-    })
+    }), req.toolName, req.args, { conversationId: guardConv, scope: ruleScope(getActiveWorkspace(run), guardConv) })
     if (level === 'blocked') return false
     if (level === 'auto') return true
     // Stufe 'confirm': ask on the surface that started this run. The Code
@@ -109,6 +114,7 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
         command: renderApprovalPreview(req.toolName, req.args),
         args: req.args,
         cloudReason: run.execApproval?.cloudReason === true,
+        toolCallId: req.id,
       }, abortSignal)
     }
     if (!convId) return false
@@ -451,6 +457,9 @@ export class WorkflowEngine {
     if (!approved) {
       return { approved: false, message: `Tool call rejected: ${toolName} was not approved.` }
     }
+    // The tool runs below without a run context, so without this call's id:
+    // a person's yes travels with the arguments object instead (314).
+    if (humanApproved(req.id)) noteHumanApprovalForArgs(args)
     return { approved: true }
   }
 

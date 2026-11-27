@@ -10,6 +10,7 @@
 // resolves it on click.
 
 import { create } from 'zustand'
+import { noteHumanApproval } from '../lib/agent-core/agent-approval'
 
 export interface CodexConfirmRequest {
   /** shell_execute / code_execute / shell_execute_background */
@@ -37,6 +38,9 @@ export interface CodexConfirmRequest {
   /** Where an "always allow here" rule would be kept (stores/commandRulesStore):
    *  the run's folder, or this chat's own sandbox. Absent: no such button. */
   ruleScope?: string
+  /** The tool call this card asks about, when the caller knows it. A yes is
+   *  then remembered for LU's approval guard (lib/agent-core/agent-approval). */
+  toolCallId?: string
 }
 
 interface Waiting {
@@ -68,6 +72,7 @@ export function subscribeCodexAnswers(fn: CodexAnswerListener): () => void {
 }
 function heard(req: CodexConfirmRequest | undefined, allow: boolean, by: 'desktop' | 'phone') {
   if (!req) return
+  if (allow) noteHumanApproval(req.toolCallId)
   for (const fn of codexAnswerListeners) {
     try { fn(req, allow, by) } catch { /* a listener never stops the run */ }
   }

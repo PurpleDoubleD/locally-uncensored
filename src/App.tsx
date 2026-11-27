@@ -44,6 +44,10 @@ function App() {
       // So does the idle unload of the LU Engine (lib/engine-idle-unload.ts).
       void import('./lib/engine-idle-unload').then(({ startEngineIdleUnloadSync }) => startEngineIdleUnloadSync())
 
+      // 314: LU's approval guard keeps the terminal level and the rules in Rust
+      // while it is on (lib/agent-core/agent-approval-sync.ts).
+      void import('./lib/agent-core/agent-approval-sync').then(({ startApprovalGuardSync }) => startApprovalGuardSync()).catch(() => {})
+
       // C81: an engine that died on its own says how (lib/engine-exit-notice.ts).
       void import('./lib/engine-exit-notice').then(({ startEngineExitNotices }) => startEngineExitNotices())
 

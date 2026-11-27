@@ -25,6 +25,7 @@ import { SliderControl } from './SliderControl'
 import { THINK_BUDGET_STEP, normalizeThinkBudget } from '../../lib/think-budget'
 import { InlineToggle } from './InlineToggle'
 import { AgentSandboxSetting } from './AgentSandboxSetting'
+import { AgentApprovalSetting } from './AgentApprovalSetting'
 import { ChatRecallToggle } from './ChatRecallToggle'
 import { composerHint, enterKeyMode } from '../../lib/enter-key'
 import { SpeechSettings } from './SpeechSettings'
@@ -2506,6 +2507,8 @@ export function SettingsPage() {
               </div>
               {/* 314: the OS sandbox for the agent's commands, held in Rust. */}
               <AgentSandboxSetting />
+              {/* 314: approvals for the agent's commands, held in Rust. */}
+              {isTauri() && <AgentApprovalSetting />}
               {/* C59 A2: the compact profile for local models, on by default. */}
               <InlineToggle
                 label="Short tool list for local models"

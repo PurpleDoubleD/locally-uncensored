@@ -17,6 +17,7 @@
 // would be overwritten by the second asker, deadlocking the first.
 
 import type { AgentToolCall } from '../types/agent-mode'
+import { noteHumanApproval } from './agent-core/agent-approval'
 
 export interface ApprovalEntry {
   toolCall: AgentToolCall
@@ -87,6 +88,9 @@ export function enqueueApproval(convId: string, entry: ApprovalEntry): void {
   entry.resolve = (approved: boolean) => {
     if (answered) return
     answered = true
+    // 314: a person said yes to this call; LU's approval guard in Rust may
+    // take that as the answer to its own ask (lib/agent-core/agent-approval).
+    if (approved) noteHumanApproval(entry.toolCall.id)
     original(approved)
     for (const fn of answerListeners) {
       try { fn(convId, entry.toolCall.id, approved, answering) } catch { /* a listener never stops the run */ }
