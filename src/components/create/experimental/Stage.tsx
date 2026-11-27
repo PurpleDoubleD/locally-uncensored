@@ -234,7 +234,11 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   const setPastedSource = useCreateStore((s) => s.setSource)
   const addPastedReference = useCreateStore((s) => s.addImageReference)
   const setPasteError = useCreateStore((s) => s.setError)
-  const pasteInto = isGenerating || characterTrain ? null
+  // Not while a setup card or the wait stands on the stage: the picture
+  // would land behind it, out of sight.
+  const stageCovered = waiting || modelsMissing || installRun || face === 'capability'
+    || (intent === '3d' && threeDSetup.needsSetup)
+  const pasteInto = isGenerating || characterTrain || stageCovered ? null
     : needsSource ? (intent === '3d' && threeDWay === 'video' ? null : 'source')
     : intent === 'image' && imageRefSlots > imageRefCount ? 'reference'
     : null
