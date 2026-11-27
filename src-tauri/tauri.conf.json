@@ -103,7 +103,8 @@
           "libgomp1"
         ],
         "recommends": [
-          "git"
+          "git",
+          "zenity"
         ]
       },
       "rpm": {
@@ -115,7 +116,8 @@
           "libgomp.so.1()(64bit)"
         ],
         "recommends": [
-          "git"
+          "git",
+          "zenity"
         ]
       }
     }
