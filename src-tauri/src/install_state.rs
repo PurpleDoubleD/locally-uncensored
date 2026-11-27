@@ -465,6 +465,29 @@ fn step_done(before: u64, grown: &[u64]) -> u64 {
     grown.iter().copied().max().unwrap_or(0).max(before)
 }
 
+/// The bytes the processes of one step received, one process after the
+/// other.
+#[derive(Default)]
+struct NetCount {
+    pid: Option<u32>,
+    current: u64,
+    before: u64,
+}
+
+impl NetCount {
+    fn step(&mut self, pid: u32, received: Option<u64>) -> u64 {
+        if self.pid != Some(pid) {
+            self.before += self.current;
+            self.current = 0;
+            self.pid = Some(pid);
+        }
+        if let Some(r) = received {
+            self.current = self.current.max(r);
+        }
+        self.before + self.current
+    }
+}
+
 /// Ends the count of `watch_step` when it goes out of scope.
 pub struct StepWatch(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
@@ -489,11 +512,19 @@ pub fn watch_step(slot: InstallSlot, dirs: Vec<std::path::PathBuf>, total: u64) 
     std::thread::spawn(move || {
         let mut samples: std::collections::VecDeque<(std::time::Instant, u64)> = Default::default();
         let mut done = 0;
+        // What the step's processes received from the network: pip streams a
+        // wheel into a temp folder and puts it into its cache only whole, so
+        // on a slow line the folders stand still for minutes while bytes come
+        // in. Each pip call is a process of its own; the ones before count on.
+        let mut net = NetCount::default();
         loop {
             if ended.load(std::sync::atomic::Ordering::SeqCst) || !slot.is_running() || slot.run_id() != mine {
                 break;
             }
-            let grown: Vec<u64> = dirs.iter().zip(&base).map(|(d, b)| dir_size(d).saturating_sub(*b)).collect();
+            let mut grown: Vec<u64> = dirs.iter().zip(&base).map(|(d, b)| dir_size(d).saturating_sub(*b)).collect();
+            if let Some(pid) = slot.child() {
+                grown.push(net.step(pid, received_bytes(pid)));
+            }
             done = step_done(done, &grown);
             if ended.load(std::sync::atomic::Ordering::SeqCst) {
                 break;
@@ -526,6 +557,16 @@ mod tests {
         assert_eq!(step_done(900, &[900, 2_500]), 2_500, "the venv passes the cache");
         assert_eq!(step_done(2_500, &[100, 2_400]), 2_500, "pip removes its build folder: the bar stays");
         assert_eq!(step_done(7, &[]), 7);
+    }
+
+    #[test]
+    fn the_network_count_of_a_step_adds_its_processes_up() {
+        let mut net = NetCount::default();
+        assert_eq!(net.step(10, Some(100)), 100);
+        assert_eq!(net.step(10, None), 100, "a reading that fails keeps what was counted");
+        assert_eq!(net.step(10, Some(90)), 100, "a closed connection does not take bytes back");
+        assert_eq!(net.step(11, Some(50)), 150, "the second pip call counts on");
+        assert_eq!(net.step(11, Some(400)), 500);
     }
 
     #[test]
