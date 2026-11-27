@@ -1,9 +1,13 @@
-//! The LU browser: a window next to LU that a model may READ (P-L, 3.1.0).
+//! The LU browser: a window next to LU that a model reads and works in
+//! (P-L 3.1.0 reading, C53 3.1.4 acting).
 //!
 //! Step one, as David decided on 09.11.2026: open a page, read it, scroll,
 //! follow a plain link, take a screenshot. The user can take over at any time.
-//! Typing, forms, logins and downloads are not part of this step; they come
-//! later and only behind a yes card.
+//! Step two (C53, 27.11.2026): click, type, choose and submit, each action
+//! judged in `act.rs` and gated by Desktop Control of the Agent Permissions.
+//! Passwords, payment data and file uploads are never done for the agent;
+//! sending, logging in, buying and deleting wait for the user's yes.
+//! Downloads stay refused.
 //!
 //! What keeps a page in its place:
 //!
@@ -23,16 +27,21 @@
 //!   frontend wraps it as such (`src/lib/web-evidence.ts`).
 //! - A link is followed by its address, never by a click event: a page's own
 //!   click handlers (a form, a "buy" button dressed as a link) never run on
-//!   the model's word.
+//!   the model's word. Buttons and fields are acted on only through
+//!   `browser_plan` and `browser_act` (see `act.rs`).
 //!
 //! macOS and Windows. Linux and the phone answer that the browser is not there
 //! yet; the tools are not offered there (`src/lib/browser-tools.ts`).
 
 #![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code, unused_imports))]
 
+mod act;
+
 use serde_json::{json, Value};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
+
+use act::{Act, ElInfo};
 
 pub(crate) const LABEL: &str = "lu-browser";
 /// How long a page may take to load before the tool answers with what is there.
@@ -50,6 +59,33 @@ struct BrowserState {
     links: Vec<String>,
     /// Count of finished page loads, to wait for the next one.
     loads: u64,
+    /// Count of started page loads, to see whether an action navigated.
+    starts: u64,
+    /// The page (address without `#…`) the agent typed into last. A click
+    /// there may send what it typed.
+    typed_url: Option<String>,
+    /// The action `browser_plan` checked and `browser_act` may run once.
+    planned: Option<Planned>,
+}
+
+#[derive(Debug, Clone)]
+struct Planned {
+    token: String,
+    act: Act,
+    n: usize,
+    key: String,
+    text: String,
+    option: String,
+    needs_yes: bool,
+    describe: String,
+}
+
+/// Where the elements of the last snapshot live in the script world of LU.
+/// A fresh name per run of LU.
+static ELEMENTS_KEY: LazyLock<String> = LazyLock::new(|| format!("__lu_els_{}", uuid::Uuid::new_v4().simple()));
+
+fn page_of(url: &str) -> String {
+    url.split('#').next().unwrap_or("").to_string()
 }
 
 static STATE: LazyLock<Mutex<BrowserState>> = LazyLock::new(|| Mutex::new(BrowserState::default()));
@@ -126,16 +162,18 @@ pub(crate) fn snapshot_script() -> String {
     if (text.length > MAX) {{ cut = true; break; }}
   }}
   closeLink();
+  {controls}
   text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{{3,}}/g, '\n\n').trim().slice(0, MAX);
   return JSON.stringify({{
     url: location.href, title: document.title || '', lang: document.documentElement.lang || '',
-    text, cut, links,
+    text, cut, links, controls,
     scroll: {{ y: Math.round(startY), height: Math.round(document.documentElement.scrollHeight), view: Math.round(viewH) }},
     forms: document.forms.length,
     passwordFields: document.querySelectorAll('input[type=password]').length,
   }});
 }})()"#,
-        max = SNAPSHOT_CHARS
+        max = SNAPSHOT_CHARS,
+        controls = act::controls_js(&ELEMENTS_KEY),
     )
 }
 
@@ -346,7 +384,7 @@ mod platform {
         }
         let nav_app = app.clone();
         let mut b = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(first.clone()))
-            .title("LU Browser · agent reading")
+            .title("LU Browser · agent")
             .inner_size(1060.0, 820.0)
             .min_inner_size(480.0, 360.0)
             .incognito(true)
@@ -362,10 +400,9 @@ mod platform {
                 }
                 tauri::webview::NewWindowResponse::Deny
             })
-            .on_page_load(|_, payload| {
-                if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                    state().loads += 1;
-                }
+            .on_page_load(|_, payload| match payload.event() {
+                tauri::webview::PageLoadEvent::Started => state().starts += 1,
+                tauri::webview::PageLoadEvent::Finished => state().loads += 1,
             });
         if let Some(main) = app.get_webview_window("main") {
             if let (Ok(pos), Ok(size), Ok(scale)) = (main.outer_position(), main.outer_size(), main.scale_factor()) {
@@ -380,6 +417,8 @@ mod platform {
                 let mut s = state();
                 s.user_has_control = false;
                 s.links.clear();
+                s.typed_url = None;
+                s.planned = None;
             }
         });
         Ok((w, true))
@@ -430,7 +469,26 @@ async fn snapshot_of(win: &tauri::WebviewWindow) -> Result<Value, String> {
         .unwrap_or_default();
     state().links = links;
     let text = v["text"].as_str().unwrap_or("").to_string();
-    let suspect = !crate::commands::computer::desk::injection::scan(&text).is_empty();
+    // The words on buttons and fields are page text too.
+    let labels: String = v["controls"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|c| c["label"].as_str()).collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default();
+    let suspect = !crate::commands::computer::desk::injection::scan(&format!("{text}\n{labels}")).is_empty();
+    if let Some(controls) = v["controls"].as_array_mut() {
+        for c in controls {
+            for field in ["label", "value"] {
+                if let Some(s) = c[field].as_str() {
+                    c[field] = json!(crate::commands::web_research::defuse(s));
+                }
+            }
+        }
+    }
+    {
+        let mut s = state();
+        // A new snapshot numbers anew: a plan of the old numbers is void.
+        s.planned = None;
+    }
     v["text"] = json!(crate::commands::web_research::defuse(&text));
     v["flags"] = if suspect { json!(["injection-suspect"]) } else { json!([]) };
     v["userHasControl"] = json!(state().user_has_control);
@@ -530,6 +588,167 @@ pub async fn browser_click_link(app: tauri::AppHandle, link: String) -> Result<V
     }
 }
 
+/// After an action: if the page started to load something, wait for it.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn settle_after_action(win: &tauri::WebviewWindow, starts_before: u64, loads_before: u64) -> bool {
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_millis(1_500) {
+        if state().starts > starts_before {
+            wait_for_load(win, loads_before).await;
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
+}
+
+/// Look at element `E<n>` for an action and judge it. Acts on nothing.
+/// Answers what the yes card shows and a token for `browser_act`, or the
+/// reason the action is refused.
+#[tauri::command]
+pub async fn browser_plan(app: tauri::AppHandle, action: String, element: String, text: Option<String>, option: Option<String>) -> Result<Value, String> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        if let Some(why) = taken_over() {
+            return Err(why);
+        }
+        let win = platform::window(&app).ok_or("The LU browser is not open. Call browser_open with an address first.")?;
+        let act = Act::parse(&action).ok_or_else(|| format!("unknown browser action: {action}"))?;
+        let n = act::element_number(&element).ok_or_else(|| {
+            if element.trim().starts_with(['L', 'l']) {
+                format!("{element} is a link. Follow links with browser_click_link.")
+            } else {
+                format!("{element} is no control of the last snapshot. Controls are named E1, E2, …")
+            }
+        })?;
+        let raw = platform::eval_json(&win, act::plan_script(&ELEMENTS_KEY, n)).await?;
+        let v: Value = serde_json::from_str(&raw).map_err(|_| "the page answered something unreadable".to_string())?;
+        if let Some(gone) = v["gone"].as_str() {
+            return Err(gone.to_string());
+        }
+        let info: ElInfo = serde_json::from_value(v).map_err(|_| "the page answered something unreadable".to_string())?;
+        let text = text.unwrap_or_default();
+        let option = option.unwrap_or_default();
+        let typed_here = state().typed_url.as_deref() == Some(page_of(&info.url).as_str());
+        let verdict = act::judge(act, &info, Some(&text), Some(&option), typed_here);
+        if let Some(refused) = verdict.refuse {
+            return Err(format!("Refused: {refused}"));
+        }
+        let describe = act::describe(act, &info, Some(&text), Some(&option));
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let host = url::Url::parse(&info.url).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string())).unwrap_or_default();
+        state().planned = Some(Planned {
+            token: token.clone(),
+            act,
+            n,
+            key: info.key.clone(),
+            text,
+            option,
+            needs_yes: verdict.ask.is_some(),
+            describe: describe.clone(),
+        });
+        Ok(json!({
+            "token": token,
+            "action": act::act_word(act),
+            "describe": describe,
+            "host": host,
+            "url": info.url,
+            "ask": verdict.ask,
+            "element": { "kind": info.kind, "label": crate::commands::web_research::defuse(&info.label) },
+        }))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (app, action, element, text, option);
+        Err(unavailable())
+    }
+}
+
+/// Run the action `browser_plan` checked, once. `approved` says the user
+/// said yes on the card; an action the judgement marked is not run without it.
+#[tauri::command]
+pub async fn browser_act(app: tauri::AppHandle, token: String, approved: Option<bool>) -> Result<Value, String> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        if let Some(why) = taken_over() {
+            return Err(why);
+        }
+        let win = platform::window(&app).ok_or("The LU browser is not open. Call browser_open with an address first.")?;
+        let plan = {
+            let mut s = state();
+            match s.planned.take() {
+                Some(p) if p.token == token => p,
+                other => {
+                    s.planned = other;
+                    return Err("This action was not checked first, or the page was read anew since. Plan it again.".into());
+                }
+            }
+        };
+        if plan.needs_yes && approved != Some(true) {
+            return Err("This action waits for the user's yes.".into());
+        }
+        let (starts, loads) = {
+            let s = state();
+            (s.starts, s.loads)
+        };
+        let raw = platform::eval_json(&win, act::act_script(&ELEMENTS_KEY, plan.n, &plan.key, plan.act, &plan.text, &plan.option)).await?;
+        let v: Value = serde_json::from_str(&raw).map_err(|_| "the page answered something unreadable".to_string())?;
+        if let Some(gone) = v["gone"].as_str().or_else(|| v["error"].as_str()) {
+            return Err(gone.to_string());
+        }
+        if plan.act == Act::Type {
+            let here = win.url().map(|u| page_of(u.as_str())).ok();
+            state().typed_url = here;
+        }
+        let navigated = settle_after_action(&win, starts, loads).await;
+        if !navigated {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        if navigated {
+            state().typed_url = None;
+        }
+        let mut snap = snapshot_of(&win).await?;
+        snap["done"] = json!(plan.describe);
+        snap["navigated"] = json!(navigated);
+        if let Some(chose) = v["chose"].as_str() {
+            snap["chose"] = json!(chose);
+        }
+        Ok(snap)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (app, token, approved);
+        Err(unavailable())
+    }
+}
+
+/// One page back in the LU browser's history.
+#[tauri::command]
+pub async fn browser_back(app: tauri::AppHandle) -> Result<Value, String> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        if let Some(why) = taken_over() {
+            return Err(why);
+        }
+        let win = platform::window(&app).ok_or("The LU browser is not open. Call browser_open with an address first.")?;
+        let (starts, loads) = {
+            let s = state();
+            (s.starts, s.loads)
+        };
+        platform::eval_json(&win, "(() => { history.back(); return JSON.stringify({ ok: true }); })()".to_string()).await?;
+        if !settle_after_action(&win, starts, loads).await {
+            // Pages from the back-forward cache come without a load.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        snapshot_of(&win).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = app;
+        Err(unavailable())
+    }
+}
+
 /// A PNG of the visible page, base64. The frontend shows it to the user.
 #[tauri::command]
 pub async fn browser_screenshot(app: tauri::AppHandle) -> Result<Value, String> {
@@ -556,7 +775,11 @@ pub async fn browser_control(app: tauri::AppHandle, action: String) -> Result<Va
         let win = platform::window(&app);
         match action.as_str() {
             "take_over" => {
-                state().user_has_control = true;
+                {
+                    let mut s = state();
+                    s.user_has_control = true;
+                    s.planned = None;
+                }
                 if let Some(w) = &win {
                     let _ = w.set_title("LU Browser · you have control");
                     let _ = w.show();
@@ -566,7 +789,7 @@ pub async fn browser_control(app: tauri::AppHandle, action: String) -> Result<Va
             "hand_back" => {
                 state().user_has_control = false;
                 if let Some(w) = &win {
-                    let _ = w.set_title("LU Browser · agent reading");
+                    let _ = w.set_title("LU Browser · agent");
                 }
             }
             "close" => {
@@ -576,6 +799,8 @@ pub async fn browser_control(app: tauri::AppHandle, action: String) -> Result<Va
                 let mut s = state();
                 s.user_has_control = false;
                 s.links.clear();
+                s.typed_url = None;
+                s.planned = None;
             }
             "status" => {}
             other => return Err(format!("unknown browser action: {other}")),

@@ -2,7 +2,7 @@
 // address the model made up (P-L, 3.1.0). Both come from the tool, never from
 // what the model writes (lib/web-evidence.ts, lib/web-url-provenance.ts).
 
-import { AlertTriangle, Check, ExternalLink, Link2, X } from 'lucide-react'
+import { AlertTriangle, AppWindow, Check, ExternalLink, Link2, X } from 'lucide-react'
 import { openExternal } from '../../api/backend'
 import type { SourceCard } from '../../lib/web-evidence'
 import { useWebUrlConfirmStore, type WebUrlRequest } from '../../stores/webUrlConfirmStore'
@@ -50,6 +50,7 @@ export function WebSourceCards({ cards }: { cards: SourceCard[] }) {
 
 export function WebUrlAsk({ req }: { req: WebUrlRequest }) {
   const answer = useWebUrlConfirmStore((s) => s.answer)
+  if (req.kind === 'action') return <BrowserActionAsk req={req} answer={answer} />
   return (
     <div role="group" aria-label="Open a web address" data-testid="web-url-ask" className={`${box} px-3 py-2.5`}>
       <div className="flex items-center gap-1.5">
@@ -66,6 +67,32 @@ export function WebUrlAsk({ req }: { req: WebUrlRequest }) {
         <button type="button" data-testid="web-url-deny" className={btnNo}
           onClick={(e) => { e.stopPropagation(); answer(req.id, false) }}>
           <X size={10} /> Don't open
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** C53: the yes card in front of one action in the LU browser. The line
+ *  comes from Rust's look at the element, never from the model's words. */
+function BrowserActionAsk({ req, answer }: { req: WebUrlRequest; answer: (id: string, allow: boolean) => void }) {
+  return (
+    <div role="group" aria-label="Allow an action in the LU browser" data-testid="browser-act-ask" className={`${box} px-3 py-2.5`}>
+      <div className="flex items-center gap-1.5">
+        <AppWindow size={13} className="shrink-0 text-gray-500 dark:text-gray-400" />
+        <p className="t-body font-medium text-gray-900 dark:text-gray-100">Do this in the LU browser?</p>
+      </div>
+      <p className="mt-1 t-body break-words text-gray-900 dark:text-gray-100" data-testid="browser-act-ask-what">{req.url}</p>
+      {req.host && <p className="mt-0.5 t-micro text-gray-600 dark:text-gray-400">on {req.host}</p>}
+      <p className="mt-0.5 t-micro text-gray-600 dark:text-gray-400">{req.reason}</p>
+      <div className="mt-2 flex items-center gap-1.5">
+        <button type="button" data-testid="browser-act-allow" className={btnYes}
+          onClick={(e) => { e.stopPropagation(); answer(req.id, true) }}>
+          <Check size={10} /> Do it
+        </button>
+        <button type="button" data-testid="browser-act-deny" className={btnNo}
+          onClick={(e) => { e.stopPropagation(); answer(req.id, false) }}>
+          <X size={10} /> Don't
         </button>
       </div>
     </div>

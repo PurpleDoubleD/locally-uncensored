@@ -177,7 +177,7 @@ interface Props {
 // Since the 2.6.6 merge, shell_execute derives its face from the COMMAND
 // (commandIcon), so a commit still looks like a commit.
 /** Web tools: they may ask before an address and they carry source cards. */
-const WEB_URL_TOOLS: ReadonlySet<string> = new Set(['web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link', 'browser_screenshot'])
+const WEB_URL_TOOLS: ReadonlySet<string> = new Set(['web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link', 'browser_screenshot', 'browser_back', 'browser_click', 'browser_type', 'browser_select', 'browser_submit'])
 
 const TOOL_ICONS: Record<string, typeof Search> = {
   web_search: Search,
@@ -188,6 +188,11 @@ const TOOL_ICONS: Record<string, typeof Search> = {
   browser_scroll: AppWindow,
   browser_click_link: AppWindow,
   browser_screenshot: AppWindow,
+  browser_back: AppWindow,
+  browser_click: AppWindow,
+  browser_type: AppWindow,
+  browser_select: AppWindow,
+  browser_submit: AppWindow,
   file_read: FileText,
   file_write: FileEdit,
   file_edit: FileEdit,

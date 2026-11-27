@@ -82,6 +82,12 @@ export const SELF_GATED_TOOLS: ReadonlySet<string> = new Set([
   'computer_use',
   // A screen task is a row of computer_use calls. Each of them asks itself.
   'computer_task',
+  // C53: an action in the LU browser is judged in Rust and then asks by
+  // Desktop Control on its own card (lib/browser-tools.ts, actOnPage).
+  'browser_click',
+  'browser_type',
+  'browser_select',
+  'browser_submit',
 ])
 
 /**
