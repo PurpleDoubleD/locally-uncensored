@@ -112,6 +112,11 @@ export interface EngineStatus {
   /** Why the loaded model came up without its image part, as the sentence the
    * user is shown (engine.rs). Null when it has its part or has none. */
   imageNote?: string | null
+  /** 314-CUDA: why the NVIDIA card runs on Vulkan although CUDA was asked
+   * for, or a CUDA start failed and Vulkan took over (engine_cuda.rs). */
+  backendNote?: string | null
+  /** Which backend the engine computes on with an NVIDIA card. */
+  gpuBackend?: 'cuda' | 'vulkan' | null
   /** How the model fits the card and the RAM, with numbers (3.0.8, A25,
    *  Rust vram_plan.rs). Null when everything fits with room. */
   memoryNote?: string | null

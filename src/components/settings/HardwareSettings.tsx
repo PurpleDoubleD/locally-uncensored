@@ -13,6 +13,7 @@ import { Cpu, RefreshCw, AlertTriangle, RotateCcw } from 'lucide-react'
 import { Hinweis } from '../ui/Hinweis'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
 import { GpuRolesPicker } from './GpuRolesPicker'
+import { EngineCudaPack } from './EngineCudaPack'
 
 interface DetectedGpu {
   index: number
@@ -275,6 +276,10 @@ export function HardwareSettings() {
       {/* 3.0.8 (A2): a card per task, only with two or more cards and never
           on the Mac (one GPU, and ComfyUI does not run there). */}
       {!isMlxImageHost() && <GpuRolesPicker gpus={gpus} />}
+
+      {/* 314-CUDA: the LU Engine on CUDA, only on Windows/Linux with an
+          NVIDIA card (the panel asks Rust and hides itself otherwise). */}
+      {!isMlxImageHost() && <EngineCudaPack gpus={gpus} />}
 
       {/* ComfyUI GPU selection is meaningless on the Mac — MLX runs on Metal and
           ComfyUI never launches there. */}
