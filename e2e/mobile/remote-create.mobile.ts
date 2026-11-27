@@ -265,6 +265,51 @@ test.describe('My computer in Create', () => {
     expect(desk.create!.bodies[1]).not.toHaveProperty('height')
   })
 
+  test('A77 (GH #273): a seed once set goes back to Random, and then no seed goes out', async ({ page, context }) => {
+    const errors = watchErrors(page)
+    const p = await phone(context, desk)
+    await page.setViewportSize({ width: 412, height: 915 })
+    await pair(page, desk)
+    desk.sealed!.devices.get(p.sealed.deviceId)!.rights.add('create')
+    await openCreateTab(page)
+    await page.getByTestId('m-create-gate-computer').tap()
+    await page.getByTestId('m-create-computer-settings').tap()
+    const sheet = page.getByTestId('m-create-computer-sheet')
+    const seedRow = sheet.getByTestId('m-create-computer-field-seed')
+    const back = sheet.getByTestId('m-create-computer-seed-random')
+    await expect(seedRow).toContainText('Random')
+    // Nothing set: random already, no button.
+    await expect(back).toHaveCount(0)
+
+    // The report's steps: change the seed, then set it back to 0. That is a fixed seed 0 now.
+    await sheet.getByTestId('m-create-computer-seed').fill('42')
+    await sheet.getByTestId('m-create-computer-seed').fill('0')
+    await expect(seedRow).not.toContainText('Random')
+    await expect(back).toHaveText('Use a random seed')
+    await seedRow.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath('a77-seed-fixed.png') })
+    await page.getByTestId('m-sheet-close').tap()
+    await page.getByTestId('m-create-computer-prompt').fill('a lighthouse at dusk')
+    await page.getByTestId('m-create-computer-generate').tap()
+    await expect.poll(() => desk.create!.bodies.length, { timeout: 15_000 }).toBe(1)
+    expect(desk.create!.bodies[0]).toMatchObject({ seed: 0 })
+    await expect(page.getByTestId('m-create-computer-result')).toBeVisible({ timeout: 15_000 })
+
+    // Back to Random: the hint is there again and the next job carries no seed.
+    await page.getByTestId('m-create-computer-settings').tap()
+    await back.tap()
+    await expect(seedRow).toContainText('Random')
+    await expect(back).toHaveCount(0)
+    expect(await measureLayout(page)).toEqual({ overflow: [], small: [], pageScrolls: false })
+    await seedRow.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath('a77-seed-random.png') })
+    await page.getByTestId('m-sheet-close').tap()
+    await page.getByTestId('m-create-computer-generate').tap()
+    await expect.poll(() => desk.create!.bodies.length, { timeout: 15_000 }).toBe(2)
+    expect(desk.create!.bodies[1]).not.toHaveProperty('seed')
+    expect(errors()).toEqual([])
+  })
+
   test('cancel ends the job on the computer', async ({ page, context }) => {
     const p = await phone(context, desk)
     await pair(page, desk)

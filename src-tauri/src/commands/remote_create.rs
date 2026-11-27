@@ -287,6 +287,37 @@ pub struct ResultFile {
     pub sha256: String,
     /// Which file it was when it was reported; a read serves only that one.
     pub(crate) ident: FileIdent,
+    /// A75 (GH #272): seed, steps and CFG the window says it made the file
+    /// with, for the phone's gallery. Absent when the engine does not tell.
+    pub used: UsedSampling,
+}
+
+/// What a result was made with, as far as the window knows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UsedSampling {
+    pub seed: Option<u64>,
+    pub steps: Option<u32>,
+    pub cfg: Option<f64>,
+}
+
+impl UsedSampling {
+    /// Only plausible numbers pass: they end up in a line of the phone's gallery.
+    fn of(out: &OutputRef) -> Self {
+        let whole = |v: Option<f64>, max: f64| v.filter(|n| n.is_finite() && n.fract() == 0.0 && (0.0..=max).contains(n));
+        UsedSampling {
+            seed: whole(out.seed, 9_007_199_254_740_991.0).map(|n| n as u64),
+            steps: whole(out.steps, 1000.0).filter(|n| *n >= 1.0).map(|n| n as u32),
+            cfg: out.cfg.filter(|c| c.is_finite() && (0.0..=100.0).contains(c)),
+        }
+    }
+
+    fn fill(&self, view: &mut Value) {
+        for (key, v) in [("seed", self.seed.map(Value::from)), ("steps", self.steps.map(Value::from)), ("cfg", self.cfg.map(Value::from))] {
+            if let Some(v) = v {
+                view[key] = v;
+            }
+        }
+    }
 }
 
 /// What makes a file the same file: size and change time, on Unix also the
@@ -348,14 +379,16 @@ impl ResultFile {
                 "sha256": self.sha256,
             });
         }
-        json!({
+        let mut view = json!({
             "id": self.id,
             "mime": self.mime,
             "bytes": self.bytes,
             "width": self.width,
             "height": self.height,
             "sha256": self.sha256,
-        })
+        });
+        self.used.fill(&mut view);
+        view
     }
 }
 
@@ -1495,7 +1528,7 @@ impl CreateHub {
         let mut refused = Vec::new();
         for out in outputs.into_iter().take(MAX_COUNT as usize) {
             match resolve_output(&out, &roots, comfy.as_deref()).and_then(|p| describe_file(&p)) {
-                Ok(r) => results.push(r),
+                Ok(r) => results.push(ResultFile { used: UsedSampling::of(&out), ..r }),
                 Err(e) => refused.push(e),
             }
         }
@@ -2420,6 +2453,13 @@ pub struct OutputRef {
     pub comfy_filename: Option<String>,
     #[serde(default)]
     pub comfy_subfolder: Option<String>,
+    /// Numbers as JSON has them: a wrong one is dropped, it never fails the job.
+    #[serde(default)]
+    pub seed: Option<f64>,
+    #[serde(default)]
+    pub steps: Option<f64>,
+    #[serde(default)]
+    pub cfg: Option<f64>,
 }
 
 /// Where an output really is, or why it is refused. Only an existing file
@@ -2501,7 +2541,7 @@ fn describe(path: &Path, hash: bool, prefix: &str) -> Result<ResultFile, String>
     if ident.len != bytes {
         return Err("The result changed while it was read.".to_string());
     }
-    Ok(ResultFile { id: new_id(prefix), path: path.to_path_buf(), mime: mime.to_string(), bytes, width, height, duration_ms, sha256, ident })
+    Ok(ResultFile { id: new_id(prefix), path: path.to_path_buf(), mime: mime.to_string(), bytes, width, height, duration_ms, sha256, ident, used: UsedSampling::default() })
 }
 
 /// The SHA-256 of a file that must still be the one `file` describes.
@@ -2558,6 +2598,7 @@ fn gallery_entries(raw: &Value, roots: &[PathBuf], comfy: Option<&Path>, old: &[
             path: Some(text("path").to_string()).filter(|p| !p.is_empty()),
             comfy_filename: Some(text("comfy_filename").to_string()).filter(|p| !p.is_empty()),
             comfy_subfolder: Some(text("comfy_subfolder").to_string()),
+            ..Default::default()
         };
         let Ok(path) = resolve_output(&out_ref, roots, comfy) else { continue };
         let id = gallery_id(&key, &path);
@@ -3898,6 +3939,27 @@ pub(crate) mod tests {
         let (a, _) = r.hub.submit("dev", None, spec(name), 1).unwrap();
         let v = r.hub.finish(a["id"].as_str().unwrap(), true, None, vec![OutputRef { path: Some(file.to_string_lossy().into()), ..Default::default() }], 2).unwrap();
         r.hub.result_file(Some("dev"), v["results"][0]["id"].as_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_result_carries_the_seed_steps_and_cfg_it_was_made_with() {
+        let r = rig();
+        let file = r.out.path().join("used.png");
+        std::fs::write(&file, PNG_1X1).unwrap();
+        let (a, _) = r.hub.submit("dev", None, spec("used"), 1).unwrap();
+        let path = Some(file.to_string_lossy().into());
+        let good = OutputRef { path: path.clone(), seed: Some(1_234_567_890.0), steps: Some(28.0), cfg: Some(3.5), ..Default::default() };
+        let v = r.hub.finish(a["id"].as_str().unwrap(), true, None, vec![good], 2).unwrap();
+        let res = &v["results"][0];
+        assert_eq!((res["seed"].as_u64(), res["steps"].as_u64(), res["cfg"].as_f64()), (Some(1_234_567_890), Some(28), Some(3.5)));
+
+        // A number that cannot be right is left out; the result still counts.
+        let (b, _) = r.hub.submit("dev", None, spec("used2"), 1).unwrap();
+        let bad = OutputRef { path, seed: Some(-1.0), steps: Some(2.5), cfg: Some(f64::NAN), ..Default::default() };
+        let v = r.hub.finish(b["id"].as_str().unwrap(), true, None, vec![bad], 3).unwrap();
+        let res = &v["results"][0];
+        assert!(res["id"].is_string());
+        assert!(res.get("seed").is_none() && res.get("steps").is_none() && res.get("cfg").is_none());
     }
 
     #[test]

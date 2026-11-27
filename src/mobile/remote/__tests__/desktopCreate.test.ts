@@ -354,6 +354,16 @@ describe('stage 2 (A17, CREATE-V2.md)', () => {
     expect(computerOffers(['sealed', 'create-music'])).toBe(true)
   })
 
+  it('A75 (GH #272): a result names the seed, steps and CFG it was made with; nonsense is left out', () => {
+    const sha = 'b'.repeat(64)
+    const res = (extra: Record<string, unknown>) => readJob({ id: `job_${'a'.repeat(32)}`, state: 'done', results: [{ id: `res_${'c'.repeat(32)}`, mime: 'image/png', bytes: 10, sha256: sha, width: 8, height: 8, ...extra }] }).results[0]
+    expect(res({ seed: 1234567890, steps: 28, cfg: 3.5 })).toMatchObject({ seed: 1234567890, steps: 28, cfg: 3.5 })
+    const bad = res({ seed: -1, steps: 0, cfg: 'x' })
+    expect([bad.seed, bad.steps, bad.cfg]).toEqual([undefined, undefined, undefined])
+    // An older computer says nothing: the phone keeps what it sent.
+    expect('seed' in res({})).toBe(false)
+  })
+
   it('a gallery entry is checked: id, media, mime', () => {
     expect(readGalleryItem({ id: '../x', media: 'image', mime: 'image/png', bytes: 3 })).toBeNull()
     expect(readGalleryItem({ id: 'gal_1', media: 'image', mime: 'audio/wav', bytes: 3 })).toBeNull()

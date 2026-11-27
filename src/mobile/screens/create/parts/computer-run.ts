@@ -222,9 +222,10 @@ function galleryItemOf(entry: ComputerBookEntry, job: ComputerJob, r: ComputerJo
     negativePrompt: entry.body.negative ?? '',
     model: entry.modelName || entry.body.model || '',
     modelType: 'unknown',
-    seed: entry.body.seed ?? 0,
-    steps: entry.body.steps ?? 0,
-    cfgScale: 0,
+    // A75 (GH #272): what the computer says it used, a random seed included.
+    seed: r.seed ?? entry.body.seed ?? 0,
+    steps: r.steps ?? entry.body.steps ?? 0,
+    cfgScale: r.cfg ?? 0,
     sampler: '',
     scheduler: '',
     width: r.width ?? (type === 'audio' ? 0 : (entry.body.width ?? 0)),

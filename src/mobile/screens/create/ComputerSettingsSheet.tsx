@@ -7,12 +7,12 @@
  * seed, how many. An empty number means "the computer decides". No price,
  * no time: the computer is the user's own.
  */
-import { Monitor } from 'lucide-react'
+import { Dices, Monitor } from 'lucide-react'
 import { COMPUTER_STRINGS as C, CREATE_STRINGS as T } from '../../strings/create'
 import { useSheet } from '../../nav'
 import { useCreateSource } from './parts/computer-source'
 import { TOOL_ICON } from './parts/ui'
-import { ListGroup, Notice, NumberField, Row, Segmented, Sheet, TextArea } from '../../ui'
+import { Button, ListGroup, Notice, NumberField, Row, Segmented, Sheet, TextArea } from '../../ui'
 import type { ComputerField, ComputerModel } from '../../remote/desktopCreate'
 import { fitNumber, modelFor, settingFields, shownValue, sizeNote, useComputerForm } from './parts/computer-form'
 import { useComputerRun } from './parts/computer-run'
@@ -37,21 +37,36 @@ function NumberRow({ f, disabled, model }: { f: ComputerField; disabled: boolean
   if (f.enumNumbers) return null
   const min = f.minimum ?? 0
   const max = f.maximum ?? Number.MAX_SAFE_INTEGER
+  const field = (
+    <NumberField
+      label={title}
+      showLabel
+      hint={values[f.key] === undefined ? (f.key === 'seed' ? C.seedRandom : C.defaultValue) : undefined}
+      integer
+      min={min}
+      max={max}
+      step={f.multipleOf ?? 1}
+      value={shownValue(f, values, model) ?? min}
+      onChange={(n: number) => setValue(f.key, fitNumber(f, n))}
+      disabled={disabled}
+      testid={`m-create-computer-${f.key}`}
+    />
+  )
+  // A77 (GH #273): a seed once typed went out as a fixed seed for good. No
+  // value is what means random, so this puts it back to none.
+  if (f.key === 'seed' && values.seed !== undefined) {
+    return (
+      <div className="m-k-sec" data-testid="m-create-computer-field-seed">
+        {field}
+        <Button variant="link" compact icon={Dices} disabled={disabled} onPress={() => setValue('seed', undefined)} testid="m-create-computer-seed-random">
+          {C.seedBackToRandom}
+        </Button>
+      </div>
+    )
+  }
   return (
     <div className="m-k-sec" data-testid={`m-create-computer-field-${f.key}`}>
-      <NumberField
-        label={title}
-        showLabel
-        hint={values[f.key] === undefined ? (f.key === 'seed' ? C.seedRandom : C.defaultValue) : undefined}
-        integer
-        min={min}
-        max={max}
-        step={f.multipleOf ?? 1}
-        value={shownValue(f, values, model) ?? min}
-        onChange={(n: number) => setValue(f.key, fitNumber(f, n))}
-        disabled={disabled}
-        testid={`m-create-computer-${f.key}`}
-      />
+      {field}
     </div>
   )
 }

@@ -25,6 +25,7 @@ import { fileUrlToPath } from './local-media-url'
 import { isMediaFailureResult } from './media-result'
 import { log } from './logger'
 import { blockMessageFor, checkPromptSafety } from './render/safety'
+import { resolveRunSeed } from './run-seed'
 import { FROM_YOUR_PHONE, type GalleryOut, type LaneCaps, type LaneInput, type LaneKind, type LaneWatch } from './remote-create-lanes'
 
 export const REMOTE_CREATE_EVENT = 'remote-create-job'
@@ -82,6 +83,17 @@ export interface RemoteCreateOutput {
   path?: string
   comfyFilename?: string
   comfySubfolder?: string
+  /** A75: what it was made with, for the phone's gallery (Rust passes it on). */
+  seed?: number
+  steps?: number
+  cfg?: number
+}
+
+/** What a picture was really made with, for its gallery entry. Null: not known here. */
+export interface RemoteCreateUsed {
+  seed: number | null
+  steps: number | null
+  cfg: number | null
 }
 
 export interface RemoteCreateModel { id: string; name: string }
@@ -107,7 +119,9 @@ export interface RemoteCreateDeps {
   /** The desktop gallery as Rust reads it. */
   galleryItems: () => GalleryOut[]
   replyGallery: (requestId: string, items: GalleryOut[]) => Promise<unknown>
-  addToGallery: (job: RemoteCreateJob, output: RemoteCreateOutput, index: number) => void
+  addToGallery: (job: RemoteCreateJob, output: RemoteCreateOutput, index: number, used?: RemoteCreateUsed) => void
+  /** Steps and CFG the engine used for the last image of a conversation (ComfyUI). */
+  usedSampling?: (conversationId: string) => { steps: number; cfg: number } | null
   /** Engine signals while a generation runs: a fraction of the current item
    *  and/or a short text. Returns the unsubscribe. */
   watchEngine?: (onSignal: (fraction: number | null, text: string | null) => void) => () => void
@@ -245,6 +259,10 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
         // installed. A character brings its own model.
         const model = job.model || (job.character ? null : await defaultModel(job.kind))
         const inputImage = deps.inputRef(job)
+        // A75 (GH #272): a random seed is drawn here, once, as Create does since
+        // #110, so the gallery can say which one it was. The engine keeps a
+        // number it is given.
+        const baseSeed = resolveRunSeed(job.seed ?? -1)
         for (index = 0; index < count; index++) {
           if (own.cancelled) break
           const label = count > 1 ? `${media === 'video' ? 'Clip' : 'Image'} ${index + 1} of ${count}` : 'Generating'
@@ -258,16 +276,18 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
           if (job.width) args.width = job.width
           if (job.height) args.height = job.height
           if (job.steps) args.steps = job.steps
-          if (job.seed !== null && job.seed !== undefined) args.seed = job.seed + index
+          args.seed = baseSeed + index
           if (inputImage) args.inputImage = inputImage
           if (job.character) args.character = job.character
           if (job.kind === 'edit') Object.assign(args, deps.editArgs?.(job) ?? {})
           const text = await deps.generate(media === 'video' ? 'video' : 'image', args, job.conversation_id)
+          const sampled = media === 'image' ? deps.usedSampling?.(job.conversation_id) ?? null : null
           if (own.cancelled) break
           const out = parseMediaResult(text)
           if (out) {
-            outputs.push(out)
-            try { deps.addToGallery(job, out, index) } catch (e) { log.warn('remote_create.gallery_failed', { err: e }) }
+            const used: RemoteCreateUsed = { seed: baseSeed + index, steps: sampled?.steps ?? job.steps, cfg: sampled?.cfg ?? null }
+            outputs.push({ ...out, seed: baseSeed + index, ...(used.steps !== null ? { steps: used.steps } : {}), ...(used.cfg !== null ? { cfg: used.cfg } : {}) })
+            try { deps.addToGallery(job, out, index, used) } catch (e) { log.warn('remote_create.gallery_failed', { err: e }) }
           } else {
             error = reason(text)
           }
@@ -392,7 +412,8 @@ async function realDeps(): Promise<RemoteCreateDeps> {
     progress: (id, p) => backendCall<boolean>('remote_create_progress', { id, progress: p.progress, stepText: p.stepText, index: p.index }),
     finish: (id, ok, error, outputs) => backendCall('remote_create_finish', { id, ok, error, outputs }),
     replyCapabilities: (requestId, capabilities) => backendCall('remote_create_capabilities_reply', { requestId, capabilities }),
-    addToGallery: (job, out, index) => {
+    usedSampling: (conversationId) => takeImageSamplingRef?.(conversationId) ?? null,
+    addToGallery: (job, out, index, used) => {
       const add = createStoreRef?.getState().addToGallery
       if (!add) return
       const name = out.path ? out.path.split(/[\\/]/).pop() || `remote-${Date.now()}` : out.comfyFilename ?? `remote-${Date.now()}`
@@ -407,9 +428,9 @@ async function realDeps(): Promise<RemoteCreateDeps> {
         negativePrompt: job.negative,
         model: job.model ?? '',
         modelType: 'unknown',
-        seed: job.seed !== null ? job.seed + index : 0,
-        steps: job.steps ?? 0,
-        cfgScale: 0,
+        seed: used?.seed ?? (job.seed !== null ? job.seed + index : 0),
+        steps: used?.steps ?? job.steps ?? 0,
+        cfgScale: used?.cfg ?? 0,
         sampler: '',
         scheduler: '',
         width: job.width ?? 0,
@@ -444,6 +465,7 @@ let createStoreRef: { getState: () => { isGenerating: boolean; denoise: number; 
 let galleryStoreRef: { getState: () => { gallery: import('../stores/createStore').GalleryItem[] } } | null = null
 let galleryForRemoteRef: typeof import('./remote-create-lanes').galleryForRemote | null = null
 let getImageUrlRef: ((filename: string, subfolder?: string, type?: string) => string) | null = null
+let takeImageSamplingRef: typeof import('../api/vram-handoff').takeImageSampling | null = null
 
 let started: Promise<() => void> | null = null
 
@@ -452,9 +474,10 @@ export function startRemoteCreateRunner(): Promise<() => void> {
   if (!isTauri()) return Promise.resolve(() => {})
   if (started) return started
   started = (async () => {
-    const [{ listen }, store, comfy, lanes, deps] = await Promise.all([
-      import('@tauri-apps/api/event'), import('../stores/createStore'), import('../api/comfyui'), import('./remote-create-lanes'), realDeps(),
+    const [{ listen }, store, comfy, lanes, handoff, deps] = await Promise.all([
+      import('@tauri-apps/api/event'), import('../stores/createStore'), import('../api/comfyui'), import('./remote-create-lanes'), import('../api/vram-handoff'), realDeps(),
     ])
+    takeImageSamplingRef = handoff.takeImageSampling
     createStoreRef = store.useCreateStore
     galleryStoreRef = store.useCreateStore
     galleryForRemoteRef = lanes.galleryForRemote

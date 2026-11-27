@@ -1079,6 +1079,8 @@ export const COMPUTER_STRINGS = {
   defaultValue: 'Computer decides',
   count: 'How many',
   seedRandom: 'Random',
+  // A77 (GH #273): back to a new seed for every run.
+  seedBackToRandom: 'Use a random seed',
   fieldTitle: (key: string, title: string) =>
     ({ width: 'Width', height: 'Height', steps: 'Steps', seed: 'Seed', count: 'How many', duration: 'Length in seconds', factor: 'How much larger' } as Record<string, string>)[key] ?? title,
   // A17: the whole tool row on the computer.

@@ -133,6 +133,23 @@ describe('a job on the computer', () => {
     for (const call of r.plain) expect(call).toBe(`GET ${NET}/remote-api/status`)
   })
 
+  it('A75 (GH #272): the gallery shows the seed, steps and CFG the computer used, not 0', async () => {
+    const r = await rig()
+    r.desk.create!.used = { seed: 987654321, steps: 28, cfg: 3.5 }
+    // No seed in the body: random on the computer.
+    expect(await startComputerJob({ media: 'image', body: { kind: 'image', prompt: 'a lighthouse at dusk', steps: 20 }, modelName: 'FLUX', uploadLimit: 1e6 })).toBe(true)
+    await until(() => useComputerRun.getState().view === 'result')
+    expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed: 987654321, steps: 28, cfgScale: 3.5 })
+  })
+
+  it('an older computer names nothing: the gallery keeps what the phone sent', async () => {
+    const r = await rig()
+    expect(r.desk.create!.used).toBeUndefined()
+    expect(await startComputerJob({ media: 'image', body: { kind: 'image', prompt: 'a lighthouse at dusk', seed: 5, steps: 20 }, modelName: 'FLUX', uploadLimit: 1e6 })).toBe(true)
+    await until(() => useComputerRun.getState().view === 'result')
+    expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed: 5, steps: 20, cfgScale: 0 })
+  })
+
   it('a restart between the tap and the answer: the same client_request_id again, one job only', async () => {
     const r = await rig()
     r.desk.create!.imageBytes = 500

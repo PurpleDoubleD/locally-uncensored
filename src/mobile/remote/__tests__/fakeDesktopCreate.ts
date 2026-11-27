@@ -75,6 +75,8 @@ export interface FakeCreate {
   busy: boolean
   /** Fenster antwortet nicht: capabilities 503. */
   windowDown: boolean
+  /** A75: what the window says each result was made with (3.1.4 on); unset like an older desktop. */
+  used?: { seed: number; steps: number; cfg: number }
   pollsToRun: number
   pollsToDone: number
   /** Groesse eines Bild-Ergebnisses (mehr als 4 MiB heisst: mehrere Stuecke). */
@@ -300,6 +302,7 @@ function jobView(c: FakeCreate, j: FakeJob): Record<string, unknown> {
       ...(r.width !== null ? { width: r.width, height: r.height } : {}),
       ...(r.duration_ms ? { duration_ms: r.duration_ms } : {}),
       sha256: r.sha256,
+      ...(c.used ?? {}),
     })),
     client_request_id: j.crid,
   }

@@ -355,6 +355,10 @@ export interface ComputerResult {
   sha256: string
   /** Audio and video: the length, when the computer names it. */
   durationMs: number | null
+  /** A75: what the computer made it with, when it says so (3.1.4 on). */
+  seed?: number
+  steps?: number
+  cfg?: number
 }
 
 export interface ComputerJob {
@@ -393,7 +397,14 @@ export function readJob(raw: unknown): ComputerJob {
     const mime = typeof rr.mime === 'string' ? rr.mime.toLowerCase() : ''
     if (!/^[0-9a-f]{64}$/.test(sha) || bytes === undefined || bytes <= 0 || !/^(image|video|audio)\/[a-z0-9.+-]{1,40}$/.test(mime)) continue
     const duration = num(rr.duration_ms)
-    results.push({ id: rr.id, mime, bytes, width: num(rr.width) ?? null, height: num(rr.height) ?? null, sha256: sha, durationMs: duration !== undefined && duration > 0 ? Math.round(duration) : null })
+    const used = { seed: num(rr.seed), steps: num(rr.steps), cfg: num(rr.cfg) }
+    results.push({
+      id: rr.id, mime, bytes, width: num(rr.width) ?? null, height: num(rr.height) ?? null, sha256: sha,
+      durationMs: duration !== undefined && duration > 0 ? Math.round(duration) : null,
+      ...(used.seed !== undefined && used.seed >= 0 ? { seed: Math.floor(used.seed) } : {}),
+      ...(used.steps !== undefined && used.steps >= 1 ? { steps: Math.floor(used.steps) } : {}),
+      ...(used.cfg !== undefined && used.cfg >= 0 ? { cfg: used.cfg } : {}),
+    })
   }
   const progress = num(o.progress) ?? 0
   return {
