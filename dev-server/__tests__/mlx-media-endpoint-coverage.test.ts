@@ -233,6 +233,10 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     // page as srcdoc and has no loopback server to serve it from.
     'html_preview_close', 'html_preview_put',
     // The tray menu's lines and memory figure (T2, 3.0.9, hooks/useTraySync.ts).
+    // The CUDA pack for the LU Engine (314, components/settings/EngineCudaPack.tsx):
+    // read only behind isTauri(), and the buttons only show once that read
+    // answered. The browser build has no engine to load a pack for.
+    'engine_cuda_install', 'engine_cuda_remove', 'engine_cuda_set_mode', 'engine_cuda_status',
     // Sent only behind isTauri(): the browser build has no tray.
     'tray_memory', 'tray_update',
     // P-L (3.1.0): web_research falls back to web_search outside the app
