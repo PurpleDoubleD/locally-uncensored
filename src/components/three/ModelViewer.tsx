@@ -10,7 +10,8 @@ import { exportMesh, MESH_FORMATS, type MeshFormat } from '../../lib/three/mesh-
 import { readPoster, writePoster } from '../../lib/three/mesh-poster'
 import { HEAVY_TRIANGLES } from '../../lib/three/mesh-facts'
 import { MeshLoadError } from '../../lib/three/mesh-load'
-import { fetchGalleryItemBlob, markGalleryItemAvailable } from '../create/experimental/galleryUrl'
+import { markGalleryItemAvailable } from '../create/experimental/galleryUrl'
+import { fetchModel, type ModelFetch } from '../../lib/three/model-fetch'
 import { saveBytes } from '../create/experimental/galleryDownload'
 import { cn } from '../create/ui/cn'
 import {
@@ -32,11 +33,25 @@ export const VIEWER_TEXT = {
   showAnyway: 'Show it anyway',
   noWebgl: 'The 3D view needs graphics acceleration, and it is off on this device. You can still download the model.',
   saveFailed: 'This format could not be made from this model. The GLB download still works.',
+  // Only a server that says the file is gone may say "expired" (C3D 3.1.4).
+  gone: 'This model is no longer stored. It may have expired.',
+  signedOut: 'Sign in to LU Cloud again to open this model.',
+  unreachable: 'The model could not be fetched right now.',
+  tryAgain: 'Try again',
+  showFailed: 'This model could not be shown. You can still download it.',
+}
+
+/** What the view says when there are no bytes. */
+export function fetchFailText(got: Exclude<ModelFetch, { ok: true }>): string {
+  if (got.why === 'local') return got.message
+  if (got.why === 'gone') return VIEWER_TEXT.gone
+  if (got.why === 'signed-out') return VIEWER_TEXT.signedOut
+  return VIEWER_TEXT.unreachable
 }
 
 const LOOKS: MeshLook[] = ['color', 'clay', 'wireframe']
 
-type Phase = 'loading' | 'heavy' | 'ready' | 'error' | 'no-webgl'
+type Phase = 'loading' | 'heavy' | 'ready' | 'error' | 'unreachable' | 'no-webgl'
 
 export interface ModelViewerProps {
   item: GalleryItem
@@ -48,7 +63,7 @@ export interface ModelViewerProps {
 }
 
 export default function ModelViewer({ item, className, onFullscreen, touch }: ModelViewerProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const holderRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<MeshViewer | null>(null)
   const bytesRef = useRef<Uint8Array | null>(null)
   // Asked once: a device does not gain or lose WebGL while the view is open.
@@ -61,6 +76,10 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
   const [turning, setTurning] = useState(true)
   const [menu, setMenu] = useState(false)
   const [force, setForce] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  // A new try builds a new view: it starts with what the bar shows.
+  const shown = useRef({ look, backdrop })
+  shown.current = { look, backdrop }
   const [blender, setBlender] = useState<BlenderStatus | null>(null)
   const [busy, setBusy] = useState<{ action: BlenderAction; job: string } | null>(null)
   const [note, setNote] = useState('')
@@ -73,23 +92,44 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
     return () => { alive = false }
   }, [menu])
 
+  // The item as it is now: a fresh link written into the gallery changes the
+  // object, and that must not fetch the model a second time.
+  const itemRef = useRef(item)
+  itemRef.current = item
+
   useEffect(() => {
     if (!webgl) return
-    const canvas = canvasRef.current
-    if (!canvas) return
+    const holder = holderRef.current
+    if (!holder) return
     let alive = true
-    const viewer = createMeshViewer(canvas, { onUserTouch: () => setTurning(false) })
-    viewerRef.current = viewer
+    let viewer: MeshViewer | null = null
+    // Every view draws on a canvas of its own: closing hands its context back
+    // (mesh-viewer dispose), and a canvas whose context was handed back can
+    // never draw again.
+    const canvas = document.createElement('canvas')
+    canvas.className = 'w-full h-full block touch-none'
+    canvas.dataset.testid = 'model-viewer-canvas'
+    holder.appendChild(canvas)
     void (async () => {
+      const item = itemRef.current
+      const got = await fetchModel(item)
+      if (!alive) return
+      if (!got.ok) {
+        setMessage(fetchFailText(got))
+        setPhase(got.why === 'unreachable' ? 'unreachable' : 'error')
+        return
+      }
+      const bytes = got.bytes
+      bytesRef.current = bytes
+      if (isHeavyFile(bytes.byteLength) && !force) {
+        setPhase('heavy')
+        return
+      }
       try {
-        const blob = await fetchGalleryItemBlob(item)
-        const bytes = new Uint8Array(await blob.arrayBuffer())
-        if (!alive) return
-        bytesRef.current = bytes
-        if (isHeavyFile(bytes.byteLength) && !force) {
-          setPhase('heavy')
-          return
-        }
+        viewer = createMeshViewer(canvas, { onUserTouch: () => setTurning(false) })
+        viewerRef.current = viewer
+        viewer.setLook(shown.current.look)
+        viewer.setBackdrop(shown.current.backdrop)
         const loaded = await viewer.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
         if (!alive) return
         if (loaded.triangles > HEAVY_TRIANGLES && !force) {
@@ -103,22 +143,25 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
         // The gallery tile gets its still from the first good view.
         if (!(await readPoster(item.id))) {
           requestAnimationFrame(() => {
-            const still = viewer.poster()
+            const still = viewer?.poster()
             if (still) void writePoster(item.id, still)
           })
         }
       } catch (err) {
         if (!alive) return
-        setMessage(err instanceof MeshLoadError || err instanceof Error ? err.message : String(err))
+        // A file the loader refuses says why; anything else (no context, a
+        // driver that gave up) is the view's fault, not the file's.
+        setMessage(err instanceof MeshLoadError ? err.message : VIEWER_TEXT.showFailed)
         setPhase('error')
       }
     })()
     return () => {
       alive = false
-      viewer.dispose()
+      viewer?.dispose()
       viewerRef.current = null
+      canvas.remove()
     }
-  }, [item, force, webgl])
+  }, [item.id, force, webgl, attempt])
 
   useEffect(() => viewerRef.current?.setLook(look), [look])
   useEffect(() => viewerRef.current?.setBackdrop(backdrop), [backdrop])
@@ -126,16 +169,25 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
 
   const save = useCallback(async (format: MeshFormat) => {
     setMenu(false)
-    const original = bytesRef.current
+    let original = bytesRef.current
     const root = viewerRef.current?.model()
-    if (!original) return
+    if (!original) {
+      // Nothing came yet (the fetch failed): the download asks once more.
+      const got = await fetchModel(item)
+      if (!got.ok) {
+        setMessage(fetchFailText(got))
+        return
+      }
+      original = got.bytes
+      bytesRef.current = original
+    }
     try {
       const bytes = format === 'glb' || !root ? original : await exportMesh(format, root, original)
       await saveBytes(bytes, `lu-${item.id}.${format}`, format)
     } catch {
       setMessage(VIEWER_TEXT.saveFailed)
     }
-  }, [item.id])
+  }, [item])
 
   const toBlender = useCallback(async (action: BlenderAction) => {
     setMenu(false)
@@ -175,9 +227,9 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
       data-testid="model-viewer"
       data-phase={phase}
     >
-      <canvas ref={canvasRef} className={cn('w-full flex-1 min-h-0 block touch-none', phase !== 'ready' && 'opacity-0')} data-testid="model-viewer-canvas" />
+      <div ref={holderRef} className={cn('w-full flex-1 min-h-0', phase !== 'ready' && 'opacity-0')} />
       {phase !== 'ready' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-black/40">
+        <div className="lu-on-dark absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-black/40">
           <Box size={28} className={cn('text-gray-400', phase === 'loading' && 'animate-pulse')} />
           <p className="t-body text-gray-300 max-w-[360px]" data-testid="model-viewer-state">
             {phase === 'loading' ? VIEWER_TEXT.loading
@@ -185,6 +237,16 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
               : phase === 'no-webgl' ? VIEWER_TEXT.noWebgl
               : message}
           </p>
+          {phase === 'unreachable' && (
+            <div className="flex gap-4">
+              <button type="button" data-testid="mv-try-again" className="t-control underline underline-offset-2 text-gray-200" onClick={() => { setPhase('loading'); setAttempt((n) => n + 1) }}>
+                {VIEWER_TEXT.tryAgain}
+              </button>
+              <button type="button" data-testid="mv-download-again" className="t-control underline underline-offset-2 text-gray-200" onClick={() => void save('glb')}>
+                {VIEWER_TEXT.download}
+              </button>
+            </div>
+          )}
           {phase === 'heavy' && (
             <button type="button" className="t-control underline underline-offset-2 text-gray-200" onClick={() => { setPhase('loading'); setForce(true) }}>
               {VIEWER_TEXT.showAnyway}

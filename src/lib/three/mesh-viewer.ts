@@ -27,14 +27,21 @@ export interface MeshViewer {
 
 const BACKDROP: Record<MeshBackdrop, number> = { dark: 0x15161a, light: 0xeceef2 }
 
-/** Whether this device can draw WebGL at all. */
+let probed: boolean | null = null
+
+/** Whether this device can draw WebGL at all. Asked once per start: the probe
+ *  costs a context, and a browser keeps only a handful of them. */
 export function webglAvailable(): boolean {
+  if (probed !== null) return probed
   try {
     const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    probed = !!gl
   } catch {
-    return false
+    probed = false
   }
+  return probed
 }
 
 export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?: () => void } = {}): MeshViewer {
@@ -47,7 +54,8 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
   scene.background = new THREE.Color(BACKDROP.dark)
   const pmrem = new THREE.PMREMGenerator(renderer)
   const room = new RoomEnvironment()
-  scene.environment = pmrem.fromScene(room, 0.04).texture
+  const light = pmrem.fromScene(room, 0.04)
+  scene.environment = light.texture
   room.dispose?.()
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000)
@@ -103,6 +111,18 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
     reset()
   }
 
+  /** Free the shown model. Clay and wireframe swap the model's own materials
+   *  out, so they are put back first: freed from the swapped tree, the 8K
+   *  texture of a Tripo model stayed on the card (about 500 MB a close). */
+  function freeCurrent() {
+    if (!current) return
+    for (const [mesh, orig] of originals) mesh.material = orig
+    scene.remove(current.root)
+    disposeTree(current.root)
+    current = null
+    originals = new Map()
+  }
+
   function applyLook() {
     if (!current) return
     current.root.traverse((o) => {
@@ -127,10 +147,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
         disposeTree(next.root)
         return next
       }
-      if (current) {
-        scene.remove(current.root)
-        disposeTree(current.root)
-      }
+      freeCurrent()
       current = next
       originals = new Map()
       next.root.traverse((o) => {
@@ -175,12 +192,15 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
       canvas.removeEventListener('dblclick', onDouble)
       controls.removeEventListener('start', stopTurn)
       controls.dispose()
-      if (current) disposeTree(current.root)
+      freeCurrent()
       clay.dispose()
       wire.dispose()
-      scene.environment?.dispose()
+      light.dispose()
       pmrem.dispose()
       renderer.dispose()
+      // Hand the context back now instead of when the canvas is collected: a
+      // browser keeps about 16, and every open of the view took a new one.
+      renderer.forceContextLoss()
     },
   }
 }
