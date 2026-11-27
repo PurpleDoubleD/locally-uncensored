@@ -62,6 +62,8 @@ export interface ModelEntry {
   height?: number
   recommended_max?: number
   note?: string
+  /** A76: the LoRAs on this computer that fit this model; empty when none fit. */
+  loras?: string[]
 }
 
 export interface KindCaps {
@@ -149,6 +151,63 @@ async function characterList(): Promise<NonNullable<LaneCaps['characters']>> {
   }
 }
 
+// ── LoRAs (A76, GH #272) ────────────────────────────────────────────
+
+export interface LoraPickIn {
+  name: string
+  strength: number
+}
+
+/** The LoRA folder of the engine and how it reads a model's family, or null
+ *  when the folder cannot be read: then no list goes out and no LoRA runs. */
+async function loraFolder(tool: 'mlx' | 'comfyui'): Promise<{ listed: string[]; typeOf: (model: string) => string } | null> {
+  const comfy = await import('../api/comfyui')
+  if (tool === 'mlx') {
+    const { listMlxLoras } = await import('../api/mlx-loras')
+    const listed = await listMlxLoras().then((l) => l.loras.map((f) => f.name)).catch(() => null)
+    return listed ? { listed, typeOf: (m) => comfy.classifyModel(m) } : null
+  }
+  const listed = await comfy.listedLoras().catch(() => null)
+  if (!listed) return null
+  const types = new Map((await comfy.getImageModels().catch(() => [])).map((m) => [m.name, m.type as string]))
+  return { listed, typeOf: (m) => types.get(m) ?? comfy.classifyModel(m) }
+}
+
+/** Every LoRA of the folder that fits the model, by the rule of Create's stack (lib/lora-stack). */
+async function fittingLoras(folder: { listed: string[]; typeOf: (model: string) => string }, model: string): Promise<string[]> {
+  const { loraFitsModel } = await import('./lora-stack')
+  const type = folder.typeOf(model)
+  return folder.listed.filter((n) => loraFitsModel(n, type as never))
+}
+
+/** The image entries with the LoRAs that fit each model. `takes` says which
+ *  models take LoRAs at all; one that does gets a list, an empty one when
+ *  none fit. With an unreadable folder the entries go out as they are. */
+async function withFittingLoras(tool: 'mlx' | 'comfyui', entries: ModelEntry[], takes: (id: string) => boolean): Promise<ModelEntry[]> {
+  const folder = await loraFolder(tool).catch(() => null)
+  if (!folder) return entries
+  return Promise.all(entries.map(async (e) => (takes(e.id) ? { ...e, loras: await fittingLoras(folder, e.id) } : e)))
+}
+
+/**
+ * The picks of a job that still run, checked again against the folder right
+ * before the run: a LoRA removed since the phone asked, or one that does not
+ * fit the model, is left out, as Create leaves it out. None when the folder
+ * cannot be read: an unknown name would fail the whole job.
+ */
+export async function lorasForJob(tool: 'mlx' | 'comfyui', model: string, picks: readonly LoraPickIn[]): Promise<LoraPickIn[]> {
+  if (!model || picks.length === 0) return []
+  if (tool === 'mlx') {
+    const { listMlxImageModels } = await import('../api/mlx-image')
+    const entry = await listMlxImageModels().then((l) => l.find((m) => m.name === model)).catch(() => undefined)
+    if (entry?.loras !== true) return []
+  }
+  const folder = await loraFolder(tool).catch(() => null)
+  if (!folder) return []
+  const { lorasForRun } = await import('./lora-stack')
+  return lorasForRun([...picks], folder.listed, folder.typeOf(model) as never).use
+}
+
 // ── Mac ──────────────────────────────────────────────────────────────────
 
 export async function macCapabilities(): Promise<LaneCaps> {
@@ -178,7 +237,7 @@ export async function macCapabilities(): Promise<LaneCaps> {
     engine_ready: true,
     characters,
     kinds: {
-      image: { models: images.map(sized), character: loras },
+      image: { models: await withFittingLoras('mlx', images.map(sized), (id) => images.some((m) => m.name === id && m.loras === true)), character: loras },
       // A character's clip starts from its picture on the second engine.
       video: { models: clips.filter((m) => !m.requiresImage).map(pick), character: loras && startClips.length > 0 },
       'image-to-video': { models: startClips.map(pick) },
@@ -324,8 +383,8 @@ export async function comfyCapabilities(): Promise<LaneCaps> {
     engine_ready: true,
     characters,
     kinds: {
-      image: { models: images.map(sized), character: true },
-      'image-to-image': { models: images.map(sized), ...imageCaps },
+      image: { models: await withFittingLoras('comfyui', images.map(sized), () => true), character: true },
+      'image-to-image': { models: await withFittingLoras('comfyui', images.map(sized), () => true), ...imageCaps },
       edit: { models: images.map(pick), max_inputs: maxInputs, ...imageCaps },
       video: { models: videos.filter((m) => comfy.isT2VCapable(m.name)).map(pick), character: videos.some((m) => comfy.isI2VModel(m.name)) },
       'image-to-video': { models: videos.filter((m) => comfy.isI2VModel(m.name)).map(pick) },

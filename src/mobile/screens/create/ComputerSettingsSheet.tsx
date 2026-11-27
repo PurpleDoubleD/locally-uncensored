@@ -7,14 +7,17 @@
  * seed, how many. An empty number means "the computer decides". No price,
  * no time: the computer is the user's own.
  */
-import { Dices, Monitor } from 'lucide-react'
+import { useState } from 'react'
+import { Dices, Monitor, Search } from 'lucide-react'
+import { LORA_SLIDER_MAX, LORA_SLIDER_MIN, LORA_STRENGTH_STEP } from '../../../lib/lora-strength'
+import { MAX_JOB_LORAS } from '../../remote/desktopCreate'
 import { COMPUTER_STRINGS as C, CREATE_STRINGS as T } from '../../strings/create'
 import { useSheet } from '../../nav'
 import { useCreateSource } from './parts/computer-source'
 import { TOOL_ICON } from './parts/ui'
-import { Button, ListGroup, Notice, NumberField, Row, Segmented, Sheet, TextArea } from '../../ui'
+import { Button, Field, ListGroup, Notice, NumberField, Row, Segmented, Sheet, Slider, TextArea } from '../../ui'
 import type { ComputerField, ComputerModel } from '../../remote/desktopCreate'
-import { fitNumber, modelFor, settingFields, shownValue, sizeNote, useComputerForm } from './parts/computer-form'
+import { fitNumber, loraLabel, modelFor, settingFields, shownValue, sizeNote, useComputerForm } from './parts/computer-form'
 import { useComputerRun } from './parts/computer-run'
 import { useComputerTool } from './parts/computer-use'
 
@@ -68,6 +71,73 @@ function NumberRow({ f, disabled, model }: { f: ComputerField; disabled: boolean
     <div className="m-k-sec" data-testid={`m-create-computer-field-${f.key}`}>
       {field}
     </div>
+  )
+}
+
+/** From this many LoRAs on, a search field filters the list. */
+const LORA_SEARCH_FROM = 9
+
+/**
+ * A76 (GH #272): the LoRAs of the computer that fit the picked model, as the
+ * stack of Create on the desktop: a switch each, and a strength for each one
+ * that is on. Only names the computer listed; it checks them again.
+ */
+function LoraSection({ listed, disabled }: { listed: string[]; disabled: boolean }) {
+  const picks = useComputerForm((s) => s.loras)
+  const toggle = useComputerForm((s) => s.toggleLora)
+  const setStrength = useComputerForm((s) => s.setLoraStrength)
+  const [query, setQuery] = useState('')
+  if (listed.length === 0) {
+    return (
+      <div className="m-k-sec" data-testid="m-create-computer-loras-none">
+        <div className="m-label">{C.loras}</div>
+        <p className="m-hint">{C.lorasNone}</p>
+      </div>
+    )
+  }
+  const on = picks.filter((p) => listed.includes(p.name))
+  const full = on.length >= MAX_JOB_LORAS
+  const q = query.trim().toLowerCase()
+  // A LoRA that is on stays in the list while a search hides the rest.
+  const rows = q ? listed.filter((n) => loraLabel(n).toLowerCase().includes(q) || on.some((p) => p.name === n)) : listed
+  return (
+    <>
+      {listed.length >= LORA_SEARCH_FROM ? (
+        <div className="m-k-sec">
+          <Field label={C.lorasSearch} hideLabel type="search" icon={Search} clearable value={query} onChange={setQuery} placeholder={C.lorasSearch} testid="m-create-computer-loras-search" />
+        </div>
+      ) : null}
+      <ListGroup title={C.loras} testid="m-create-computer-loras">
+        {rows.map((n) => {
+          const checked = on.some((p) => p.name === n)
+          return (
+            <Row
+              key={n}
+              title={loraLabel(n)}
+              switch={{ checked, onChange: () => toggle(n) }}
+              disabled={disabled || (full && !checked)}
+              disabledReason={full && !checked ? C.lorasFull(MAX_JOB_LORAS) : undefined}
+              testid="m-create-computer-lora"
+            />
+          )
+        })}
+        {rows.length === 0 ? <Row title={C.lorasNoMatch} testid="m-create-computer-loras-nomatch" /> : null}
+      </ListGroup>
+      {on.map((p) => (
+        <div className="m-k-sec" key={p.name} data-testid="m-create-computer-lora-strength">
+          <Slider
+            label={C.loraStrength(loraLabel(p.name))}
+            value={Math.min(LORA_SLIDER_MAX, Math.max(LORA_SLIDER_MIN, p.strength))}
+            min={LORA_SLIDER_MIN}
+            max={LORA_SLIDER_MAX}
+            step={LORA_STRENGTH_STEP}
+            format={(v) => v.toFixed(2)}
+            onChange={(v) => setStrength(p.name, v)}
+            disabled={disabled}
+          />
+        </div>
+      ))}
+    </>
   )
 }
 
@@ -130,6 +200,7 @@ export default function ComputerSettingsSheet() {
           ))}
         </ListGroup>
       ) : null}
+      {(kind === 'image' || kind === 'image-to-image') && tool !== 'character' && model?.loras ? <LoraSection listed={model.loras} disabled={busy} /> : null}
       {fields.some((f) => f.key === 'negative') ? (
         <div className="m-k-sec">
           <TextArea label={C.negative} value={form.negative} placeholder={C.negativePlaceholder} onChange={form.setNegative} rows={2} disabled={busy} testid="m-create-computer-negative" />

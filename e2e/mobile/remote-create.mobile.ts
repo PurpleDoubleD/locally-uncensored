@@ -288,6 +288,9 @@ test.describe('My computer in Create', () => {
     await expect(back).toHaveText('Use a random seed')
     await seedRow.scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath('a77-seed-fixed.png') })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.screenshot({ path: test.info().outputPath('a77-seed-fixed-dark.png') })
+    await page.emulateMedia({ colorScheme: 'light' })
     await page.getByTestId('m-sheet-close').tap()
     await page.getByTestId('m-create-computer-prompt').fill('a lighthouse at dusk')
     await page.getByTestId('m-create-computer-generate').tap()
@@ -307,6 +310,71 @@ test.describe('My computer in Create', () => {
     await page.getByTestId('m-create-computer-generate').tap()
     await expect.poll(() => desk.create!.bodies.length, { timeout: 15_000 }).toBe(2)
     expect(desk.create!.bodies[1]).not.toHaveProperty('seed')
+    expect(errors()).toEqual([])
+  })
+
+  test('A76 (GH #272): pick the LoRAs of the computer that fit the model, set their strength, the job carries them', async ({ page, context }) => {
+    const errors = watchErrors(page)
+    const many = Array.from({ length: 10 }, (_, i) => `styles/look-${i + 1}.safetensors`)
+    desk.create!.models.image = [
+      { id: 'flux1-schnell.safetensors', name: 'FLUX.1 schnell', loras: ['detail-tweaker.safetensors', 'film-grain.safetensors'] },
+      { id: 'sdxl-base.safetensors', name: 'SDXL base', loras: [] },
+      { id: 'big.safetensors', name: 'Many LoRAs', loras: many },
+    ]
+    const p = await phone(context, desk)
+    await page.setViewportSize({ width: 412, height: 915 })
+    await pair(page, desk)
+    desk.sealed!.devices.get(p.sealed.deviceId)!.rights.add('create')
+    await openCreateTab(page)
+    await page.getByTestId('m-create-gate-computer').tap()
+    await page.getByTestId('m-create-computer-settings').tap()
+    const sheet = page.getByTestId('m-create-computer-sheet')
+    const group = sheet.getByTestId('m-create-computer-loras')
+    const rows = group.getByTestId('m-create-computer-lora')
+    await expect(rows).toHaveText(['detail-tweaker', 'film-grain'])
+    await expect(sheet.getByTestId('m-create-computer-lora-strength')).toHaveCount(0)
+    // On: a strength appears, at the usual 0.8 of the desktop's stack.
+    await expect(rows.nth(0)).toHaveAttribute('role', 'switch')
+    await rows.nth(0).tap()
+    const strength = sheet.getByTestId('m-create-computer-lora-strength')
+    await expect(strength).toHaveCount(1)
+    await expect(strength).toContainText('0.80')
+    await strength.getByRole('button', { name: /increase/i }).tap()
+    await expect(strength).toContainText('0.85')
+    expect(await measureLayout(page)).toEqual({ overflow: [], small: [], pageScrolls: false })
+    await group.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath('a76-loras-light.png') })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.screenshot({ path: test.info().outputPath('a76-loras-dark.png') })
+    await page.emulateMedia({ colorScheme: 'light' })
+
+    // A model without a fitting LoRA: one line, no empty card.
+    await sheet.getByTestId('m-create-computer-model-row').nth(1).tap()
+    await expect(group).toHaveCount(0)
+    await expect(sheet.getByTestId('m-create-computer-loras-none')).toHaveText(/No LoRA on your computer fits this model\./)
+    await sheet.getByTestId('m-create-computer-loras-none').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath('a76-loras-empty.png') })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.screenshot({ path: test.info().outputPath('a76-loras-empty-dark.png') })
+    await page.emulateMedia({ colorScheme: 'light' })
+
+    // Many LoRAs: a search field filters the list.
+    await sheet.getByTestId('m-create-computer-model-row').nth(2).tap()
+    await expect(rows).toHaveCount(10)
+    await sheet.getByTestId('m-create-computer-loras-search').fill('look-7')
+    await expect(rows).toHaveText(['look-7'])
+    await sheet.getByTestId('m-create-computer-loras-search').fill('nothing like it')
+    await expect(sheet.getByTestId('m-create-computer-loras-nomatch')).toBeVisible()
+
+    // Back to FLUX: the pick is still on, the job carries it with its strength.
+    await sheet.getByTestId('m-create-computer-model-row').nth(0).tap()
+    await expect(strength).toContainText('0.85')
+    await page.getByTestId('m-sheet-close').tap()
+    await expect(page.getByTestId('m-create-computer-settings')).toHaveAttribute('aria-label', /1 LoRA/)
+    await page.getByTestId('m-create-computer-prompt').fill('a lighthouse at dusk')
+    await page.getByTestId('m-create-computer-generate').tap()
+    await expect.poll(() => desk.create!.bodies.length, { timeout: 15_000 }).toBe(1)
+    expect(desk.create!.bodies[0]).toMatchObject({ model: 'flux1-schnell.safetensors', loras: [{ name: 'detail-tweaker.safetensors', strength: 0.85 }] })
     expect(errors()).toEqual([])
   })
 

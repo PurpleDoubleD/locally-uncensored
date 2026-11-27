@@ -197,6 +197,39 @@ describe('A75 (GH #272): the gallery gets what the picture was made with', () =>
   })
 })
 
+describe('A76 (GH #272): a picture runs with the LoRAs picked on the phone', () => {
+  const picks = [{ name: 'detail.safetensors', strength: 0.7 }, { name: 'grain.safetensors', strength: 1 }]
+
+  it('checked against the folder, then names and strengths go to the engine and into both galleries', async () => {
+    const r = rig()
+    const asked: Array<{ model: string; picks: unknown }> = []
+    r.deps.checkLoras = async (model, p) => { asked.push({ model, picks: p }); return p.slice(0, 1) }
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ model: 'flux', count: 2, loras: picks }) })
+    expect(asked).toEqual([{ model: 'flux', picks }])
+    for (const g of r.generated) expect(g.args).toMatchObject({ lora: ['detail.safetensors'], loraStrength: [0.7] })
+    expect(r.used.map((u) => u?.loras)).toEqual([[picks[0]], [picks[0]]])
+    expect(r.finished[0].outputs[0]).toMatchObject({ loras: [picks[0]] })
+  })
+
+  it('none picked, a character, a clip: no check, no LoRA; a failing check runs without', async () => {
+    const r = rig()
+    let asked = 0
+    r.deps.checkLoras = async (_m, p) => { asked++; return p }
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ model: 'flux' }) })
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ model: 'flux', character: 'mia', loras: picks }) })
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind: 'video', model: 'wan', loras: picks }) })
+    expect(asked).toBe(0)
+    expect(r.generated.every((g) => !('lora' in g.args))).toBe(true)
+    expect(r.used.every((u) => !u?.loras)).toBe(true)
+
+    const bad = rig()
+    bad.deps.checkLoras = async () => { throw new Error('ComfyUI went away') }
+    await createRemoteCreateRunner(bad.deps).handle({ action: 'run', job: job({ model: 'flux', loras: picks }) })
+    expect(bad.generated[0].args).not.toHaveProperty('lora')
+    expect(bad.finished[0].ok).toBe(true)
+  })
+})
+
 describe('capabilities and the bar', () => {
   it('answers with the installed models and whether the desktop is busy', async () => {
     const r = rig()

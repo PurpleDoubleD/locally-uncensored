@@ -226,6 +226,8 @@ function galleryItemOf(entry: ComputerBookEntry, job: ComputerJob, r: ComputerJo
     seed: r.seed ?? entry.body.seed ?? 0,
     steps: r.steps ?? entry.body.steps ?? 0,
     cfgScale: r.cfg ?? 0,
+    // A76: the LoRAs the computer says it ran with.
+    ...(r.loras?.length ? { loras: r.loras } : {}),
     sampler: '',
     scheduler: '',
     width: r.width ?? (type === 'audio' ? 0 : (entry.body.width ?? 0)),

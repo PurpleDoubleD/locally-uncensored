@@ -107,6 +107,8 @@ export interface ComputerModel {
   id: string
   name: string
   size?: ComputerModelSize
+  /** A76: the LoRAs on the computer that fit this model (3.1.4 on); empty when none fit, unset when it takes none. */
+  loras?: string[]
 }
 
 /** One field of the simple JSON schema the desktop sends per kind. */
@@ -283,6 +285,35 @@ export function readModelSize(raw: unknown): ComputerModelSize | undefined {
   return size
 }
 
+/** LoRA names of one model the phone reads, and LoRAs one job may name (as the desktop). */
+export const MAX_MODEL_LORAS = 200
+export const MAX_JOB_LORAS = 10
+
+/** Pure: the LoRA names of a model in `x-model-loras`, each one line, once. */
+export function readModelLoras(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const n of raw.slice(0, MAX_MODEL_LORAS * 2)) {
+    const name = cleanDesktopText(n, 200)
+    if (name && !out.includes(name)) out.push(name)
+    if (out.length === MAX_MODEL_LORAS) break
+  }
+  return out
+}
+
+/** Pure: the LoRAs a result names, `[{name, strength}]`, at most 10. */
+export function readUsedLoras(raw: unknown): { name: string; strength: number }[] {
+  if (!Array.isArray(raw)) return []
+  const out: { name: string; strength: number }[] = []
+  for (const x of raw.slice(0, MAX_JOB_LORAS)) {
+    const r = rec(x)
+    const name = cleanDesktopText(r?.name, 200)
+    const strength = num(r?.strength)
+    if (name && strength !== undefined) out.push({ name, strength })
+  }
+  return out
+}
+
 /** Pure: the answer of `capabilities`, bounded and checked. */
 export function readCapabilities(raw: unknown): ComputerCapabilities {
   const o = rec(raw) ?? {}
@@ -293,13 +324,15 @@ export function readCapabilities(raw: unknown): ComputerCapabilities {
     if (!r || !kind || kinds.some((x) => x.kind === kind)) continue
     const models: ComputerModel[] = []
     const sizes = rec(rec(r.schema)?.['x-model-sizes'])
+    const loraLists = rec(rec(r.schema)?.['x-model-loras'])
     for (const m of Array.isArray(r.models) ? r.models.slice(0, 200) : []) {
       const mr = rec(m)
       const id = cleanDesktopText(mr?.id, 200)
       if (!id || models.some((x) => x.id === id)) continue
       // The size at the model, else the one in the schema under its id.
       const size = readModelSize(mr) ?? readModelSize(sizes && Object.prototype.hasOwnProperty.call(sizes, id) ? sizes[id] : undefined)
-      models.push({ id, name: cleanDesktopText(mr?.name, 120) || id, ...(size ? { size } : {}) })
+      const listed = loraLists && Object.prototype.hasOwnProperty.call(loraLists, id) && Array.isArray(loraLists[id]) ? readModelLoras(loraLists[id]) : undefined
+      models.push({ id, name: cleanDesktopText(mr?.name, 120) || id, ...(size ? { size } : {}), ...(listed ? { loras: listed } : {}) })
     }
     // A 3.0.7 computer sends `available` without `reason`; a missing `available` counts as no, as before.
     const available = r.available === true && (models.length > 0 || MODEL_OPTIONAL.includes(kind))
@@ -359,6 +392,8 @@ export interface ComputerResult {
   seed?: number
   steps?: number
   cfg?: number
+  /** A76: the LoRAs it ran with. */
+  loras?: { name: string; strength: number }[]
 }
 
 export interface ComputerJob {
@@ -397,13 +432,14 @@ export function readJob(raw: unknown): ComputerJob {
     const mime = typeof rr.mime === 'string' ? rr.mime.toLowerCase() : ''
     if (!/^[0-9a-f]{64}$/.test(sha) || bytes === undefined || bytes <= 0 || !/^(image|video|audio)\/[a-z0-9.+-]{1,40}$/.test(mime)) continue
     const duration = num(rr.duration_ms)
-    const used = { seed: num(rr.seed), steps: num(rr.steps), cfg: num(rr.cfg) }
+    const used = { seed: num(rr.seed), steps: num(rr.steps), cfg: num(rr.cfg), loras: readUsedLoras(rr.loras) }
     results.push({
       id: rr.id, mime, bytes, width: num(rr.width) ?? null, height: num(rr.height) ?? null, sha256: sha,
       durationMs: duration !== undefined && duration > 0 ? Math.round(duration) : null,
       ...(used.seed !== undefined && used.seed >= 0 ? { seed: Math.floor(used.seed) } : {}),
       ...(used.steps !== undefined && used.steps >= 1 ? { steps: Math.floor(used.steps) } : {}),
       ...(used.cfg !== undefined && used.cfg >= 0 ? { cfg: used.cfg } : {}),
+      ...(used.loras.length ? { loras: used.loras } : {}),
     })
   }
   const progress = num(o.progress) ?? 0
@@ -444,6 +480,8 @@ export interface ComputerJobBody {
   lyrics?: string
   /** Music: seconds. */
   duration?: number
+  /** A76: LoRAs the computer lists for the model, with their strengths. */
+  loras?: { name: string; strength: number }[]
   client_request_id: string
 }
 

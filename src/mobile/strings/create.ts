@@ -1081,6 +1081,13 @@ export const COMPUTER_STRINGS = {
   seedRandom: 'Random',
   // A77 (GH #273): back to a new seed for every run.
   seedBackToRandom: 'Use a random seed',
+  // A76 (GH #272): the LoRAs of the computer that fit the picked model.
+  loras: 'LoRAs',
+  lorasNone: 'No LoRA on your computer fits this model.',
+  lorasSearch: 'Search LoRAs',
+  lorasNoMatch: 'No LoRA matches.',
+  lorasFull: (max: number) => `At most ${max} LoRAs in one picture.`,
+  loraStrength: (name: string) => `Strength of ${name}`,
   fieldTitle: (key: string, title: string) =>
     ({ width: 'Width', height: 'Height', steps: 'Steps', seed: 'Seed', count: 'How many', duration: 'Length in seconds', factor: 'How much larger' } as Record<string, string>)[key] ?? title,
   // A17: the whole tool row on the computer.

@@ -60,6 +60,8 @@ export interface RemoteCreateJob {
   factor?: number | null
   lyrics?: string | null
   duration?: number | null
+  /** A76: LoRAs picked on the phone, `[{name, strength}]`. */
+  loras?: { name: string; strength: number }[]
 }
 
 export interface RemoteCreateRunning {
@@ -87,6 +89,7 @@ export interface RemoteCreateOutput {
   seed?: number
   steps?: number
   cfg?: number
+  loras?: { name: string; strength: number }[]
 }
 
 /** What a picture was really made with, for its gallery entry. Null: not known here. */
@@ -94,6 +97,8 @@ export interface RemoteCreateUsed {
   seed: number | null
   steps: number | null
   cfg: number | null
+  /** A76: the LoRAs the picture ran with. */
+  loras?: { name: string; strength: number }[]
 }
 
 export interface RemoteCreateModel { id: string; name: string }
@@ -120,6 +125,8 @@ export interface RemoteCreateDeps {
   galleryItems: () => GalleryOut[]
   replyGallery: (requestId: string, items: GalleryOut[]) => Promise<unknown>
   addToGallery: (job: RemoteCreateJob, output: RemoteCreateOutput, index: number, used?: RemoteCreateUsed) => void
+  /** A76 (GH #272): the picks of a job that still run with `model`, checked against the folder. */
+  checkLoras?: (model: string, picks: { name: string; strength: number }[]) => Promise<{ name: string; strength: number }[]>
   /** Steps and CFG the engine used for the last image of a conversation (ComfyUI). */
   usedSampling?: (conversationId: string) => { steps: number; cfg: number } | null
   /** Engine signals while a generation runs: a fraction of the current item
@@ -263,6 +270,10 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
         // #110, so the gallery can say which one it was. The engine keeps a
         // number it is given.
         const baseSeed = resolveRunSeed(job.seed ?? -1)
+        // A76: the LoRAs picked on the phone, checked again here. Rust lets
+        // them through only for a picture without a character.
+        const picks = (job.kind === 'image' || job.kind === 'image-to-image') && model && !job.character ? job.loras ?? [] : []
+        const loras = picks.length && model ? await deps.checkLoras?.(model, picks).catch(() => []) ?? [] : []
         for (index = 0; index < count; index++) {
           if (own.cancelled) break
           const label = count > 1 ? `${media === 'video' ? 'Clip' : 'Image'} ${index + 1} of ${count}` : 'Generating'
@@ -278,6 +289,10 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
           if (job.steps) args.steps = job.steps
           args.seed = baseSeed + index
           if (inputImage) args.inputImage = inputImage
+          if (loras.length) {
+            args.lora = loras.map((l) => l.name)
+            args.loraStrength = loras.map((l) => l.strength)
+          }
           if (job.character) args.character = job.character
           if (job.kind === 'edit') Object.assign(args, deps.editArgs?.(job) ?? {})
           const text = await deps.generate(media === 'video' ? 'video' : 'image', args, job.conversation_id)
@@ -285,8 +300,11 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
           if (own.cancelled) break
           const out = parseMediaResult(text)
           if (out) {
-            const used: RemoteCreateUsed = { seed: baseSeed + index, steps: sampled?.steps ?? job.steps, cfg: sampled?.cfg ?? null }
-            outputs.push({ ...out, seed: baseSeed + index, ...(used.steps !== null ? { steps: used.steps } : {}), ...(used.cfg !== null ? { cfg: used.cfg } : {}) })
+            const used: RemoteCreateUsed = { seed: baseSeed + index, steps: sampled?.steps ?? job.steps, cfg: sampled?.cfg ?? null, ...(loras.length ? { loras } : {}) }
+            outputs.push({
+              ...out, seed: baseSeed + index,
+              ...(used.steps !== null ? { steps: used.steps } : {}), ...(used.cfg !== null ? { cfg: used.cfg } : {}), ...(loras.length ? { loras } : {}),
+            })
             try { deps.addToGallery(job, out, index, used) } catch (e) { log.warn('remote_create.gallery_failed', { err: e }) }
           } else {
             error = reason(text)
@@ -413,6 +431,7 @@ async function realDeps(): Promise<RemoteCreateDeps> {
     finish: (id, ok, error, outputs) => backendCall('remote_create_finish', { id, ok, error, outputs }),
     replyCapabilities: (requestId, capabilities) => backendCall('remote_create_capabilities_reply', { requestId, capabilities }),
     usedSampling: (conversationId) => takeImageSamplingRef?.(conversationId) ?? null,
+    checkLoras: async (model, picks) => (await import('./remote-create-lanes')).lorasForJob(tool, model, picks),
     addToGallery: (job, out, index, used) => {
       const add = createStoreRef?.getState().addToGallery
       if (!add) return
@@ -431,6 +450,7 @@ async function realDeps(): Promise<RemoteCreateDeps> {
         seed: used?.seed ?? (job.seed !== null ? job.seed + index : 0),
         steps: used?.steps ?? job.steps ?? 0,
         cfgScale: used?.cfg ?? 0,
+        ...(used?.loras?.length ? { loras: used.loras } : {}),
         sampler: '',
         scheduler: '',
         width: job.width ?? 0,

@@ -24,7 +24,7 @@ import {
   startComputerJob,
   useComputerRun,
 } from '../parts/computer-run'
-import { jobBodyOf, summaryOf } from '../parts/computer-form'
+import { jobBodyOf, lorasOf, summaryOf, useComputerForm } from '../parts/computer-form'
 import { withUploads } from '../parts/computer-run'
 import { __setAgentCreateForTests, runAgentCreate } from '../parts/computer-agent'
 import { readCapabilities } from '../../../remote/desktopCreate'
@@ -135,11 +135,11 @@ describe('a job on the computer', () => {
 
   it('A75 (GH #272): the gallery shows the seed, steps and CFG the computer used, not 0', async () => {
     const r = await rig()
-    r.desk.create!.used = { seed: 987654321, steps: 28, cfg: 3.5 }
+    r.desk.create!.used = { seed: 987654321, steps: 28, cfg: 3.5, loras: [{ name: 'detail.safetensors', strength: 0.7 }] }
     // No seed in the body: random on the computer.
     expect(await startComputerJob({ media: 'image', body: { kind: 'image', prompt: 'a lighthouse at dusk', steps: 20 }, modelName: 'FLUX', uploadLimit: 1e6 })).toBe(true)
     await until(() => useComputerRun.getState().view === 'result')
-    expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed: 987654321, steps: 28, cfgScale: 3.5 })
+    expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed: 987654321, steps: 28, cfgScale: 3.5, loras: [{ name: 'detail.safetensors', strength: 0.7 }] })
   })
 
   it('an older computer names nothing: the gallery keeps what the phone sent', async () => {
@@ -148,6 +148,7 @@ describe('a job on the computer', () => {
     expect(await startComputerJob({ media: 'image', body: { kind: 'image', prompt: 'a lighthouse at dusk', seed: 5, steps: 20 }, modelName: 'FLUX', uploadLimit: 1e6 })).toBe(true)
     await until(() => useComputerRun.getState().view === 'result')
     expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed: 5, steps: 20, cfgScale: 0 })
+    expect(useCreateStore.getState().gallery[0]).not.toHaveProperty('loras')
   })
 
   it('a restart between the tap and the answer: the same client_request_id again, one job only', async () => {
@@ -239,6 +240,41 @@ describe('the form', () => {
     const line = summaryOf(info, { models: {}, values: {} }, 'image').join(' ')
     expect(line).toBe('Model one 1024x1024')
     expect(line).not.toMatch(/credit|price|\$|€|second|minute/i)
+  })
+})
+
+describe('A76 (GH #272): LoRAs picked on the phone', () => {
+  const caps = () => readCapabilities({
+    tool: 'comfyui',
+    kinds: [
+      { kind: 'image', available: true, models: [{ id: 'flux', name: 'FLUX' }, { id: 'sdxl', name: 'SDXL' }], schema: { properties: { character: { type: 'string', enum: ['chr_1'] } }, 'x-model-loras': { flux: ['detail.safetensors', 'grain.safetensors'], sdxl: [] } } },
+      { kind: 'video', available: true, models: [{ id: 'flux', name: 'FLUX' }], schema: { properties: {} } },
+    ],
+  })
+  beforeEach(() => useComputerForm.setState({ loras: [] }))
+
+  it('a pick starts at the usual strength of the desktop, at most 10, the strength held in range', () => {
+    const f = useComputerForm.getState()
+    f.toggleLora('detail.safetensors')
+    f.toggleLora('z-turbo-8steps.safetensors')
+    expect(useComputerForm.getState().loras).toEqual([{ name: 'detail.safetensors', strength: 0.8 }, { name: 'z-turbo-8steps.safetensors', strength: 1 }])
+    f.setLoraStrength('detail.safetensors', 99)
+    expect(useComputerForm.getState().loras[0].strength).toBe(20)
+    f.toggleLora('z-turbo-8steps.safetensors')
+    for (let i = 0; i < 12; i++) useComputerForm.getState().toggleLora(`l${i}`)
+    expect(useComputerForm.getState().loras).toHaveLength(10)
+  })
+
+  it('a job takes the picks its model lists, none for another model, a character or a clip; the summary counts them', () => {
+    const c = caps()
+    const loras = [{ name: 'detail.safetensors', strength: 0.7 }, { name: 'other.safetensors', strength: 1 }]
+    const form = { models: { image: 'flux' as const }, values: {}, negative: '', loras }
+    expect(jobBodyOf('image', c.kinds[0], form, 'a fox').loras).toEqual([{ name: 'detail.safetensors', strength: 0.7 }])
+    expect(summaryOf(c.kinds[0], form, 'image')).toEqual(['FLUX', '1 LoRA'])
+    expect(jobBodyOf('image', c.kinds[0], { ...form, models: { image: 'sdxl' } }, 'a fox')).not.toHaveProperty('loras')
+    expect(jobBodyOf('image', c.kinds[0], { ...form, character: 'chr_1' }, 'a fox')).not.toHaveProperty('loras')
+    expect(jobBodyOf('video', c.kinds[1], { ...form, models: { video: 'flux' } }, 'a fox')).not.toHaveProperty('loras')
+    expect(lorasOf('image', c.kinds[0].models[0], loras)).toHaveLength(1)
   })
 })
 
