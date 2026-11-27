@@ -13,6 +13,8 @@ import type { VoiceMood } from './VoiceWaves'
 import { MOTION_S } from '../ui/motion'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useModelStore } from '../../stores/modelStore'
+import { useChatStore } from '../../stores/chatStore'
+import { useUIStore } from '../../stores/uiStore'
 import { displayModelName } from '../../api/providers/model-name'
 import { isLinux, isMacOS, isWindows } from '../../api/backend'
 import {
@@ -101,6 +103,10 @@ export function VoiceSessionPanel() {
   const notice = useVoiceSessionStore((s) => s.hint ?? s.notice)
   const endNote = useVoiceSessionStore((s) => s.endNote)
   const sessionModel = useVoiceSessionStore((s) => s.modelLabel)
+  // The chat the last session was written into, while it is still there (a
+  // session in which nothing was said removes its chat again).
+  const recordId = useVoiceSessionStore((s) => s.conversationId)
+  const recorded = useChatStore((s) => recordId !== null && s.conversations.some((c) => c.id === recordId))
   const activeModel = useModelStore((s) => s.activeModel)
   // One calm line when the selected model is a poor fit for Voice. Advice only.
   const modelAdvice = useModelStore((s) => {
@@ -374,6 +380,19 @@ export function VoiceSessionPanel() {
 
         <div className="mt-2 text-center min-h-[1rem] t-micro text-gray-500 dark:text-gray-400">
           {!running && <span role="status" data-testid="voice-status">{status}</span>}
+          {!running && recorded && recordId && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                data-testid="voice-open-chat"
+                className="underline underline-offset-2 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+                onClick={() => { useChatStore.getState().setActiveConversation(recordId); useUIStore.getState().setView('chat') }}
+              >
+                Open in Chat
+              </button>
+            </>
+          )}
           {live && notice ? <span data-testid="voice-notice">{notice}</span> : null}
           {live && notice && latency ? ' · ' : null}
           {live && latency ? <span data-testid="voice-latency" title="From the end of your sentence to the first sound of the answer">Answered in {latency}</span> : null}

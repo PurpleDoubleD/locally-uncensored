@@ -119,6 +119,11 @@ export interface VoiceSessionState {
    * Chat now, which is the one the next session would talk to.
    */
   modelLabel: string | null
+  /**
+   * The chat this session writes into, or the last one wrote into. Kept after
+   * the end, so the surface can open it in Chat. Null after a new chat.
+   */
+  conversationId: string | null
   mics: VoiceMic[]
   micId: string | null
   nextLineId: number
@@ -144,6 +149,7 @@ export const VOICE_IDLE: VoiceSessionState = {
   hint: null,
   endNote: null,
   modelLabel: null,
+  conversationId: null,
   mics: [],
   micId: null,
   nextLineId: 1,
@@ -174,6 +180,10 @@ export type VoiceEvent =
   | { type: 'stopping' }
   | { type: 'stopped'; note?: string }
   | { type: 'failed'; error: VoiceError }
+  /** The session writes into this chat. */
+  | { type: 'record'; conversationId: string }
+  /** A new chat: the surface forgets the last session. */
+  | { type: 'cleared' }
 
 /** The longest transcript the surface keeps. The chat history keeps all of it. */
 export const MAX_VOICE_LINES = 200
@@ -221,10 +231,14 @@ export function reduceVoiceSession(state: VoiceSessionState, event: VoiceEvent):
   // A session that is over ignores what still trickles in from its
   // connection. Only a new start, the device list and the end of a stop pass.
   const over = state.phase === 'idle' || state.phase === 'error'
-  if (over && event.type !== 'start' && event.type !== 'mics' && event.type !== 'muted') return state
+  if (over && event.type !== 'start' && event.type !== 'mics' && event.type !== 'muted' && event.type !== 'cleared') return state
   if (state.phase === 'stopping' && event.type !== 'stopped' && event.type !== 'failed' && event.type !== 'mics') return state
 
   switch (event.type) {
+    case 'cleared':
+      return over ? { ...VOICE_IDLE, mics: state.mics, micId: state.micId, muted: state.muted } : state
+    case 'record':
+      return { ...state, conversationId: event.conversationId }
     case 'start':
       return {
         ...VOICE_IDLE,

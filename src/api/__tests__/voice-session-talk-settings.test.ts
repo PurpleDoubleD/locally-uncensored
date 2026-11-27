@@ -45,7 +45,8 @@ vi.mock('../voice-brain', async (orig) => {
   }
 })
 
-import { holdVoiceTalk, startVoiceSession, stopVoiceSession } from '../voice-session'
+import { holdVoiceTalk, newVoiceChat, startVoiceSession, stopVoiceSession } from '../voice-session'
+import { useChatStore } from '../../stores/chatStore'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -113,5 +114,33 @@ describe('the Voice rows of Settings reach the session (W52)', () => {
     useVoiceStore.getState().updateVoiceSettings({ loopStartMuted: true })
     await start()
     expect(made.options[0].micEnabled).toBe(false)
+  })
+})
+
+describe('a new chat (3.1.4)', () => {
+  it('ends the running session and starts a fresh one in a chat of its own', async () => {
+    await start()
+    const first = useVoiceSessionStore.getState().conversationId
+    expect(first).toBeTruthy()
+    expect(useChatStore.getState().conversations.some((c) => c.id === first)).toBe(true)
+
+    body = null
+    newVoiceChat()
+    expect(useVoiceSessionStore.getState().phase).toBe('starting')
+    await vi.waitFor(() => expect(body).not.toBeNull(), { timeout: 3000 })
+    const second = useVoiceSessionStore.getState().conversationId
+    expect(second).toBeTruthy()
+    expect(second).not.toBe(first)
+  })
+
+  it('without a session only forgets what the last one said', () => {
+    useVoiceSessionStore.setState({ phase: 'idle', lines: [{ id: 1, role: 'user', text: 'Hallo', final: true }], endNote: 'ended', conversationId: 'c1' })
+    newVoiceChat()
+    const state = useVoiceSessionStore.getState()
+    expect(state.phase).toBe('idle')
+    expect(state.lines).toEqual([])
+    expect(state.endNote).toBeNull()
+    expect(state.conversationId).toBeNull()
+    expect(made.options).toHaveLength(0)
   })
 })

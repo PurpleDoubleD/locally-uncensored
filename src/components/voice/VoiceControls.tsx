@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bot, Brain, Check, Folder, FolderOpen, Lock, Monitor, Settings2, Shield } from 'lucide-react'
+import { Bot, Brain, Check, Folder, FolderOpen, Lock, Monitor, Plus, Settings2, Shield } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { BetaMark } from '../ui/BetaMark'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
@@ -13,6 +13,8 @@ import { backendCall, isTauri } from '../../api/backend'
 import { canUseTools } from '../../lib/tool-support'
 import { isThinkingCompatible } from '../../lib/model-compatibility'
 import { voiceThinkingLock } from '../../api/voice-brain'
+import { newVoiceChat } from '../../api/voice-session'
+import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import type { VoiceWorkScope } from '../../lib/voice/work-scope'
 import type { AgentWorkspace } from '../../types/agent-workspace'
 
@@ -36,8 +38,9 @@ interface Props {
 
 /**
  * The switches of the Voice surface, in one row of equal squares next to the
- * title: settings, Agent, where the agent may work, Thinking. Every one of
- * them can be moved while a session runs, and the session follows at once.
+ * title: settings, Agent, where the agent may work, Thinking, and the plus
+ * for a new chat. Every one of them can be moved while a session runs, and
+ * the session follows at once.
  */
 export function VoiceControls({ onOpenSettings }: Props) {
   const agent = useVoiceStore((s) => s.loopAgent)
@@ -49,6 +52,9 @@ export function VoiceControls({ onOpenSettings }: Props) {
   const defaultWorkspace = useSettingsStore((s) => s.settings.defaultWorkspace)
   const activeModel = useModelStore((s) => s.activeModel)
   const meta = useModelStore((s) => s.models.find((m) => m.name === s.activeModel))
+  // Something to start over from: a session, or what the last one said.
+  const fresh = useVoiceSessionStore((s) => s.phase === 'idle' && s.lines.length === 0 && s.tools.length === 0 && s.endNote === null)
+  const running = useVoiceSessionStore((s) => s.phase === 'starting' || s.phase === 'live')
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -247,6 +253,20 @@ export function VoiceControls({ onOpenSettings }: Props) {
         title={thinkingTitle}
       >
         <Brain size={12} />
+      </button>
+
+      <button
+        type="button"
+        className="lu-control lu-control--icon"
+        onClick={newVoiceChat}
+        disabled={fresh}
+        aria-label="New chat"
+        data-testid="voice-new-chat"
+        title={running
+          ? 'New chat. This session ends and a fresh one starts. What was said stays in Chat.'
+          : 'New chat. What was said stays in Chat.'}
+      >
+        <Plus size={12} />
       </button>
 
       <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Let Voice work on the whole computer?" maxWidth="max-w-md" ariaLabel="Whole computer">

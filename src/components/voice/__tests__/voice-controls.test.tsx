@@ -23,6 +23,7 @@ vi.mock('../../../api/voice-loop', async (original) => ({
 const session = vi.hoisted(() => ({
   unloadVoiceEngine: vi.fn(async () => ({ freedBytes: 912_261_120, modelUnloaded: false, gone: true })),
   voiceLoadedChatModel: vi.fn(() => false),
+  newVoiceChat: vi.fn(),
 }))
 vi.mock('../../../api/voice-session', () => session)
 
@@ -33,6 +34,8 @@ import { useVoiceStore } from '../../../stores/voiceStore'
 import { useModelStore } from '../../../stores/modelStore'
 import { useComputerStore } from '../../../stores/computerStore'
 import { VOICE_WORK_DEFAULTS } from '../../../lib/voice/work-scope'
+import { useVoiceSessionStore } from '../../../stores/voiceSessionStore'
+import { VOICE_IDLE } from '../../../lib/voice/session-state'
 
 function model(patch: Record<string, unknown> = {}) {
   useModelStore.setState({
@@ -56,11 +59,11 @@ afterEach(() => cleanup())
 const show = () => render(createElement(VoiceControls, { onOpenSettings: vi.fn() }))
 
 describe('the row of switches', () => {
-  it('is one toolbar of four buttons of the same recipe, settings first', () => {
+  it('is one toolbar of five buttons of the same recipe, settings first, the plus last', () => {
     const view = show()
     const buttons = [...view.getByRole('toolbar', { name: 'Voice controls' }).querySelectorAll(':scope > button, :scope > div > button')]
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Voice settings', 'Agent', 'Where it may work: Workspace only', 'Thinking',
+      'Voice settings', 'Agent', 'Where it may work: Workspace only', 'Thinking', 'New chat',
     ])
     for (const button of buttons) {
       expect(button.className).toBe('lu-control lu-control--icon')
@@ -73,6 +76,35 @@ describe('the row of switches', () => {
     const view = render(createElement(VoiceControls, { onOpenSettings }))
     fireEvent.click(view.getByRole('button', { name: 'Voice settings' }))
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('New chat', () => {
+  it('is the plain plus next to Thinking, off while there is nothing to start over from', () => {
+    useVoiceSessionStore.setState({ ...VOICE_IDLE })
+    const view = show()
+    const plus = view.getByRole('button', { name: 'New chat' }) as HTMLButtonElement
+    expect(plus.disabled).toBe(true)
+    expect(plus.previousElementSibling?.getAttribute('aria-label')).toBe('Thinking')
+  })
+
+  it('starts over with one click once a session said something', () => {
+    useVoiceSessionStore.setState({ ...VOICE_IDLE, lines: [{ id: 1, role: 'user', text: 'Hallo', final: true }] })
+    session.newVoiceChat.mockClear()
+    const view = show()
+    const plus = view.getByRole('button', { name: 'New chat' }) as HTMLButtonElement
+    expect(plus.disabled).toBe(false)
+    expect(plus.title).toBe('New chat. What was said stays in Chat.')
+    fireEvent.click(plus)
+    expect(session.newVoiceChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that a running session ends and a fresh one starts', () => {
+    useVoiceSessionStore.setState({ ...VOICE_IDLE, phase: 'live' })
+    const view = show()
+    expect(view.getByRole('button', { name: 'New chat' }).getAttribute('title')).toBe(
+      'New chat. This session ends and a fresh one starts. What was said stays in Chat.',
+    )
   })
 })
 

@@ -584,6 +584,7 @@ export async function startVoiceSession(): Promise<void> {
     // asked to go. Whatever chat was open stays open.
     useChatStore.getState().setActiveConversation(shown)
     const conversation = useChatStore.getState().conversations.find((c) => c.id === conversationId)
+    dispatch({ type: 'record', conversationId })
     session.history = new VoiceHistory({ conversationId, modelId: voiceModelRecord(brain.providerId, brain.llm.model), memoryScope: conversation?.memoryScope })
 
     let workspace = voiceWorkspace()
@@ -932,7 +933,7 @@ function keepCloudKeyFresh(session: ActiveSession, client: PipecatClient): void 
 }
 
 /** Who ended a session that did not fail. */
-export type VoiceStopReason = 'user' | 'left' | 'repair' | 'uninstall' | 'unload'
+export type VoiceStopReason = 'user' | 'left' | 'repair' | 'uninstall' | 'unload' | 'new-chat'
 
 /**
  * What the surface says after a session that ended without the Stop button.
@@ -953,6 +954,19 @@ export function stopVoiceSession(reason: VoiceStopReason = 'user'): void {
   dispatch({ type: 'stopping' })
   teardown(session)
   dispatch({ type: 'stopped', note: VOICE_END_NOTES[reason] })
+}
+
+/**
+ * A new chat, from the plus next to the switches. A running session ends and
+ * a fresh one starts at once in a chat of its own; without a session the
+ * surface only forgets the last one. What was said stays in its chat. Call it
+ * directly from the click: a fresh session needs the user gesture.
+ */
+export function newVoiceChat(): void {
+  const running = active !== null
+  stopVoiceSession('new-chat')
+  dispatch({ type: 'cleared' })
+  if (running) void startVoiceSession()
 }
 
 export function answerVoiceApproval(approved: boolean): void {
