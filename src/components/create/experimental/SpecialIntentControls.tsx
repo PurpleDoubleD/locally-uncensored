@@ -18,7 +18,7 @@ import { deleteLora, downloadLora, type CloudLora, type LoraDownloadProgress } f
 import { errorText } from '../../../types/json-guards'
 import {
   characterTrainerStatus, deleteLocalCharacter, installCharacterTrainer,
-  baseDownloadRunning, baseDownloadPercent, missingTrainerBases, missingBasesLine, aboutSize, baseBytes,
+  baseDownloadRunning, baseDownloadPercent, baseDownloadBytes, missingTrainerBases, missingBasesLine, aboutSize, baseBytes,
   baseStartFailedNote, basesStillMissingNote, type TrainerBaseFile, type TrainerStatus,
 } from '../../../api/trainer'
 import { startModelDownload, getDownloadProgress, catalogDigestFor } from '../../../api/discover'
@@ -58,6 +58,8 @@ import { galleryLabelShort } from '../../../lib/render/gallery-label'
 import { TRAIN_VRAM_PRESETS, LOW_VRAM_NOTE, trainStepsNote, trainVramSuggestion, type TrainVramPreset } from '../../../lib/trainer-presets'
 import { STYLE_MODE_NOTE, STYLE_NAME_PLACEHOLDER, STYLE_TRIGGER_HINT_OFF, STYLE_TRIGGER_HINT_ON, STYLE_TRIGGER_LABEL, TRAIN_KINDS, trainPresetsFor, type TrainKind } from '../../../lib/train-kind'
 import { useGraphicsCardGb } from '../../../hooks/useGraphicsMemory'
+import { ProgressBar } from '../../ui/ProgressBar'
+import { trainDownloadLine } from '../../../lib/train-progress'
 import { BetaMark } from '../../ui/BetaMark'
 import { trainerPathPlaceholder } from '../../../lib/trainer-path-placeholder'
 import { trainerRootHint } from '../../../lib/trainer-root-hint'
@@ -371,6 +373,8 @@ function LocalTrainControls() {
   const [status, setStatus] = useState<TrainerStatus | null>(null)
   const [busy, setBusy] = useState<'install' | 'bases' | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  // D23: the bar of the base download, 0-100, null while none runs.
+  const [basePct, setBasePct] = useState<number | null>(null)
   // K5 (DIE-301-LISTE, Discord "Storage"): the trainer's
   // venv, torch and its pip/HF/torch caches all follow `trainer_root`
   // (see apply_trainer_cache_env in commands/trainer.rs), but nothing ever
@@ -462,12 +466,18 @@ function LocalTrainControls() {
         const prog = await getDownloadProgress().catch(() => ({} as Record<string, { progress: number; total: number; status: string; filename: string; error?: string }>))
         const fetching = missingRef.current
         const files = trainBase(baseRef.current).files
-        const pct = baseDownloadPercent(prog, fetching.length ? fetching.map((f) => f.filename) : undefined, baseRef.current)
+        const only = fetching.length ? fetching.map((f) => f.filename) : undefined
+        const pct = baseDownloadPercent(prog, only, baseRef.current)
+        const bytes = baseDownloadBytes(prog, only, baseRef.current)
         if (pct !== null) {
-          const size = aboutSize(baseBytes(fetching.length ? fetching : files))
-          setNote([`Downloading base files (${pct}% of ${size})...`, ...startProblems.current.map((p) => `Did not start: ${p}`)].join('\n'))
+          setBasePct(pct)
+          const line = bytes && bytes.total > 0
+            ? trainDownloadLine('Downloading base files', bytes.done, bytes.total, bytes.speed)
+            : `Downloading base files (${pct}% of ${aboutSize(baseBytes(fetching.length ? fetching : files))})...`
+          setNote([line, ...startProblems.current.map((p) => `Did not start: ${p}`)].join('\n'))
           return
         }
+        setBasePct(null)
         const failed = files.map((f) => prog[f.filename]).find((r) => r?.status === 'error')
         const s = await characterTrainerStatus(baseRef.current).catch(() => null)
         if (s) setStatus(s)
@@ -602,6 +612,7 @@ function LocalTrainControls() {
             everything the trainer downloads. */}
         <span className="t-label text-gray-600">Goes to your configured model folder (Settings, ComfyUI).</span>
         {base.license && <span className="t-label text-gray-500 max-w-[560px] text-center" data-testid="train-base-license">{base.license.note}</span>}
+        {busy === 'bases' && basePct !== null && <div className="w-full max-w-[360px]" data-testid="train-base-bar"><ProgressBar progress={basePct} /></div>}
         {note && <div role="status" tabIndex={0} className="text-xs leading-relaxed text-gray-600 max-w-[520px] max-h-40 overflow-y-auto select-text whitespace-pre-wrap text-center break-words">{note}</div>}
       </div>
     )

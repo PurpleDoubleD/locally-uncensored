@@ -109,6 +109,7 @@ import { buildTrainCaption } from '../lib/train-captions'
 import { trainTriggerWord } from '../lib/train-trigger'
 import { characterThisWouldReplace, useTrainReplaceStore } from '../stores/trainReplaceStore'
 import { buildStyleCaption, missingNameLine, trainedLine, trainedLoraFile } from '../lib/train-kind'
+import { RunRate, trainDownloadLine, trainStepLine } from '../lib/train-progress'
 import { useCreateStore, EDIT_MAX_DENOISE, characterImageRun, deriveIntent, imageModelParams, type CreateState, type GalleryItem } from '../stores/createStore'
 import { useWorkflowStore } from '../stores/workflowStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -766,6 +767,9 @@ export function useCreate() {
       useCreateStore.getState().setTrainNotice(null)
       await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind, state.trainBase)
       let cancelRounds = 0
+      // D23: the speed and the time left of the download and of the steps.
+      const byteRate = new RunRate()
+      const stepRate = new RunRate()
       for (;;) {
         await new Promise((r) => setTimeout(r, 3000))
         if (!useCreateStore.getState().isGenerating && !trainingCancelRequested.current) return
@@ -788,7 +792,13 @@ export function useCreate() {
             continue
           }
           if (s.totalSteps > 0) {
-            setProgress(Math.min(95, 10 + Math.round((s.step / s.totalSteps) * 85)), `Training ${s.step}/${s.totalSteps}...`)
+            const perSec = stepRate.sample(s.step, s.totalSteps)
+            setProgress(Math.min(95, 10 + Math.round((s.step / s.totalSteps) * 85)), trainStepLine(s.step, s.totalSteps, perSec))
+          } else if (s.bytesTotal && s.bytesTotal > 0) {
+            // The base a Mac run fetches on its first run: bytes of bytes,
+            // on a bar of its own (D23), before the bar of the steps.
+            const done = Math.min(s.bytesDone ?? 0, s.bytesTotal)
+            setProgress(Math.max(1, Math.round((done / s.bytesTotal) * 100)), trainDownloadLine(s.phase || 'Downloading the base model', done, s.bytesTotal, byteRate.sample(done, s.bytesTotal)))
           } else {
             // Before the step counter exists the run is checking, possibly
             // repairing, and then caching. Those phases last minutes, so show

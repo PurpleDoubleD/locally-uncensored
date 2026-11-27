@@ -53,6 +53,9 @@ export interface TrainingRunStatus {
   logs: string[]
   step: number
   totalSteps: number
+  /** 3.1.4 (Mac): the bytes of the base download while it runs. */
+  bytesDone?: number
+  bytesTotal?: number
 }
 
 /** The Z-Image training bases the trainer resolves by exact filename.
@@ -176,6 +179,24 @@ export function baseDownloadPercent(
   if (total <= 0) return 0
   const done = rows.reduce((a, r) => a + Math.min(Math.max(r.progress, 0), Math.max(r.total, 0)), 0)
   return Math.min(100, Math.round((done / total) * 100))
+}
+
+/** D23: the bytes of the base files being fetched, in all, and their speed,
+ *  for "MB of MB, MB/s, time left". null when none of them is moving. */
+export function baseDownloadBytes(
+  progress: Record<string, { progress: number; total: number; status: string; speed?: number } | undefined>,
+  only?: readonly string[],
+  base: TrainBaseId = TRAIN_BASE_DEFAULT,
+): { done: number; total: number; speed: number } | null {
+  if (!baseDownloadRunning(progress, base)) return null
+  const all = trainBase(base).files
+  const files = only ? all.filter((f) => only.includes(f.filename)) : all
+  const rows = files.flatMap((f) => { const r = progress[f.filename]; return r ? [{ r, bytes: f.bytes }] : [] })
+  // A file whose total is not known yet counts with the size of the table.
+  const total = rows.reduce((a, { r, bytes }) => a + (r.total > 0 ? r.total : bytes), 0)
+  const done = rows.reduce((a, { r }) => a + Math.min(Math.max(r.progress, 0), Math.max(r.total, 0)), 0)
+  const speed = rows.reduce((a, { r }) => a + (r.status === 'downloading' ? Math.max(r.speed ?? 0, 0) : 0), 0)
+  return { done, total, speed }
 }
 
 export async function installCharacterTrainer(installPath?: string): Promise<{ status: string }> {

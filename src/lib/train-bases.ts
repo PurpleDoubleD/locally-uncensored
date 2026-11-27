@@ -176,7 +176,7 @@ export const TRAIN_BASES: readonly TrainBase[] = [
     vramGb: { standard: 15, lowVram: 11 },
     vramMeasured: false,
     cudaBlock: null,
-    macBlock: 'Not trainable on a Mac: LU makes no Krea 2 pictures on a Mac, so the character would have nowhere to run.',
+    macBlock: null,
     files: [
       {
         filename: 'krea2_raw_bf16.safetensors',
@@ -273,7 +273,6 @@ export function trainBaseBlockShort(base: TrainBase, mac: boolean, cardGb: numbe
   if (block.startsWith('Needs about')) return `Needs ${base.vramGb.lowVram} GB${base.vramMeasured ? '' : ' (est.)'}, card has ${Math.round(cardGb ?? 0)} GB`
   if (base.id === 'qwenimage21') return mac ? 'No Mac trainer' : 'Not in a trainer release'
   if (base.id === 'ideogram4') return mac ? 'No Mac trainer' : 'No Ideogram 4 image path in LU'
-  if (base.id === 'krea2' && mac) return 'No Krea 2 pictures on a Mac'
   return 'Not trainable here'
 }
 

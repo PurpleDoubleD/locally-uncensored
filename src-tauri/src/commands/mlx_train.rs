@@ -88,6 +88,35 @@ const LAYERS: [&str; 7] = [
 ];
 const BLOCKS: u32 = 30;
 
+/// A base a run fetches itself, once, into a folder of its own beside the
+/// packs: the repository at one commit, the engine's file patterns, and the
+/// big files with their size, which say whether it is there whole.
+pub(crate) struct FetchedBase {
+    pub repo: &'static str,
+    pub revision: &'static str,
+    pub dir: &'static str,
+    patterns: &'static [&'static str],
+    files: &'static [(&'static str, u64)],
+    /// What the runner and the progress call it.
+    family: &'static str,
+    pub label: &'static str,
+}
+
+impl FetchedBase {
+    pub(crate) fn bytes(&self) -> u64 {
+        self.files.iter().map(|(_, b)| b).sum()
+    }
+
+    fn dir_in(&self, root: &Path) -> PathBuf {
+        root.join(self.dir)
+    }
+
+    fn ready(&self, root: &Path) -> bool {
+        let dir = self.dir_in(root);
+        self.files.iter().all(|(f, bytes)| std::fs::metadata(dir.join(f)).is_ok_and(|m| m.len() == *bytes))
+    }
+}
+
 /// 3.1.4: FLUX.2 Klein on the Mac. The engine trains the undistilled base
 /// (`models/flux2/README.md` at 0.22.0: "Training also supports
 /// `flux2-klein-base-4b`"), and the LoRA runs on the distilled Klein 4B pack
@@ -96,29 +125,74 @@ const BLOCKS: u32 = 30;
 /// The weights come from Black Forest Labs' own repository at one commit,
 /// licence Apache 2.0, the engine's own file patterns
 /// (`flux2_weight_definition.py` `get_download_patterns`). Sizes as the hub
-/// lists them on 20.11.2026; the transformer's sha256 is `e1096746...a473bb6`.
-pub(crate) const FLUX2_BASE_REPO: &str = "black-forest-labs/FLUX.2-klein-base-4B";
-pub(crate) const FLUX2_BASE_REVISION: &str = "a3b4f4849157f664bdbc776fd7453c2783562f4d";
-pub(crate) const FLUX2_BASE_DIR: &str = "flux2-klein-base-4b-train";
-pub(crate) const FLUX2_BASE_BYTES: u64 = 7_751_109_744 + 4_967_215_360 + 3_077_766_632 + 168_120_878;
-const FLUX2_BASE_PATTERNS: [&str; 9] = [
-    "vae/*.safetensors",
-    "vae/*.json",
-    "transformer/*.safetensors",
-    "transformer/*.json",
-    "text_encoder/*.safetensors",
-    "text_encoder/*.json",
-    "tokenizer/**",
-    "added_tokens.json",
-    "chat_template.jinja",
-];
-/// The three big files of the base, with their size, for "is it whole".
-const FLUX2_BASE_FILES: [(&str, u64); 4] = [
-    ("transformer/diffusion_pytorch_model.safetensors", 7_751_109_744),
-    ("text_encoder/model-00001-of-00002.safetensors", 4_967_215_360),
-    ("text_encoder/model-00002-of-00002.safetensors", 3_077_766_632),
-    ("vae/diffusion_pytorch_model.safetensors", 168_120_878),
-];
+/// lists them on 20.11.2026. The sha256 of all four files was checked
+/// against the hub's LFS sums after the first real run (20.11.2026), the
+/// transformer's is `e1096746...a473bb6`.
+pub(crate) const FLUX2_BASE: FetchedBase = FetchedBase {
+    repo: "black-forest-labs/FLUX.2-klein-base-4B",
+    revision: "a3b4f4849157f664bdbc776fd7453c2783562f4d",
+    dir: "flux2-klein-base-4b-train",
+    patterns: &[
+        "vae/*.safetensors",
+        "vae/*.json",
+        "transformer/*.safetensors",
+        "transformer/*.json",
+        "text_encoder/*.safetensors",
+        "text_encoder/*.json",
+        "tokenizer/**",
+        "added_tokens.json",
+        "chat_template.jinja",
+    ],
+    files: &[
+        ("transformer/diffusion_pytorch_model.safetensors", 7_751_109_744),
+        ("text_encoder/model-00001-of-00002.safetensors", 4_967_215_360),
+        ("text_encoder/model-00002-of-00002.safetensors", 3_077_766_632),
+        ("vae/diffusion_pytorch_model.safetensors", 168_120_878),
+    ],
+    family: "flux2",
+    label: "FLUX.2 Klein base 4B",
+};
+
+/// 3.1.4: Krea 2 on the Mac (the Zentrale, 27.11.2026). The engine trains
+/// Krea 2 (`krea2_training_adapter.py` at 0.22.0, a QLoRA over the
+/// quantized base), and Krea's own advice is to train on Raw and use the
+/// result with Turbo, the same architecture with the same layer names. Raw
+/// comes as the engine's own 4-bit pack (mflux-community, licence "Krea 2
+/// Community License", the base `krea/Krea-2-Raw`), not from Krea's
+/// repository, which is gated behind a hub account; the Turbo pack Create
+/// makes Krea 2 pictures with is the 4-bit one of the same publisher, so a
+/// character is trained and used at the same precision (A66). The pack keeps
+/// its transformer as mflux shards at the root, which the loader reads first
+/// (`weight_loader.py` `_load_component`, save subdir ""). Sizes and sha256
+/// as the hub lists them on 27.11.2026, e.g. `0.safetensors` `8c847951...7097827`.
+pub(crate) const KREA2_BASE: FetchedBase = FetchedBase {
+    repo: "mflux-community/krea-2-raw-mflux-q4",
+    revision: "8da334d1ad6d1499a8cfa529665995f41f734c1f",
+    dir: "krea-2-raw-4bit-train",
+    patterns: &[
+        "*.safetensors",
+        "model.safetensors.index.json",
+        "manifest.json",
+        "text_encoder/*",
+        "tokenizer/*",
+        "vae/*",
+    ],
+    files: &[
+        ("0.safetensors", 2_142_209_980),
+        ("1.safetensors", 2_141_976_377),
+        ("2.safetensors", 2_141_976_425),
+        ("3.safetensors", 787_372_772),
+        ("text_encoder/0.safetensors", 2_141_144_740),
+        ("text_encoder/1.safetensors", 2_120_876_181),
+        ("text_encoder/2.safetensors", 2_118_243_253),
+        ("text_encoder/3.safetensors", 1_664_715_675),
+        ("tokenizer/tokenizer.json", 11_422_650),
+        ("vae/0.safetensors", 507_149_529),
+    ],
+    family: "krea2",
+    label: "Krea 2 Raw 4-bit",
+};
+
 /// FLUX.2 Klein 4B: five double and twenty single blocks (the base file's
 /// own header). The layers are the ones of the engine's example.
 const FLUX2_DOUBLE_BLOCKS: u32 = 5;
@@ -139,24 +213,40 @@ const FLUX2_DOUBLE_LAYERS: [&str; 12] = [
 ];
 const FLUX2_SINGLE_LAYERS: [&str; 2] = ["attn.to_qkv_mlp_proj", "attn.to_out"];
 
-/// The bases a Mac trains: Z-Image (the Turbo pack) and FLUX.2 Klein (the
-/// base it fetches once). The others are refused with their reason.
+/// Krea 2: 28 single-stream blocks (`Krea2WeightDefinition`, `num_layers`),
+/// each with an attention and a gated MLP, by the module names of the
+/// engine's own LoRA mapping (`krea2_lora_mapping.py`).
+const KREA2_BLOCKS: u32 = 28;
+const KREA2_LAYERS: [&str; 8] = [
+    "attn.wq",
+    "attn.wk",
+    "attn.wv",
+    "attn.gate",
+    "attn.wo",
+    "mlp.gate",
+    "mlp.up",
+    "mlp.down",
+];
+
+/// The bases a Mac trains: Z-Image (the Turbo pack), FLUX.2 Klein and
+/// Krea 2 (the bases they fetch once). The others are refused with their
+/// reason.
 fn mac_refusal(base: TrainBase) -> Option<&'static str> {
     match base {
-        TrainBase::ZImage | TrainBase::Flux2Klein => None,
+        TrainBase::ZImage | TrainBase::Flux2Klein | TrainBase::Krea2 => None,
         TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it."),
-        TrainBase::Krea2 => Some("Krea 2 cannot be trained on a Mac: LU makes no Krea 2 pictures on a Mac, so the result would have nowhere to run."),
         TrainBase::Ideogram4 => Some("Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it."),
     }
 }
 
-fn flux2_base_dir(root: &Path) -> PathBuf {
-    root.join(FLUX2_BASE_DIR)
-}
-
-fn flux2_base_ready(root: &Path) -> bool {
-    let dir = flux2_base_dir(root);
-    FLUX2_BASE_FILES.iter().all(|(f, bytes)| std::fs::metadata(dir.join(f)).is_ok_and(|m| m.len() == *bytes))
+/// The base a run fetches itself, or None for Z-Image, which trains on the
+/// Turbo pack Create runs.
+fn fetched_base(base: TrainBase) -> Option<&'static FetchedBase> {
+    match base {
+        TrainBase::Flux2Klein => Some(&FLUX2_BASE),
+        TrainBase::Krea2 => Some(&KREA2_BASE),
+        _ => None,
+    }
 }
 
 /// What Create offers (`TRAIN_PRESETS`), and what a run is held inside of,
@@ -256,8 +346,13 @@ pub fn train_status(_state: &AppState, args: &Value) -> CmdResult {
         "running": busy(),
         "trainBase": train_base.suffix(),
         "trainBaseRefusal": mac_refusal(train_base),
-        "flux2BaseReady": flux2_base_ready(&root),
-        "flux2BaseBytes": FLUX2_BASE_BYTES,
+        // The base the picked model fetches on its first run: whether it is
+        // here, how much it is and what it is called. None for Z-Image.
+        "fetchedBase": fetched_base(train_base).map(|b| json!({
+            "label": b.label,
+            "ready": b.ready(&root),
+            "bytes": b.bytes(),
+        })),
     }))
 }
 
@@ -395,6 +490,35 @@ fn flux2_config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) ->
     })
 }
 
+/// The Krea 2 config: trained on Raw at the engine's schedule for a base
+/// model (50 steps, every noise level drawn) with the quantized pack as it
+/// is (`quantize` null: the pack says its own 4 bits), on attention and MLP
+/// of all 28 blocks. The engine keeps gradient checkpointing on for Krea 2
+/// whatever the config says.
+fn krea2_config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value {
+    let targets: Vec<Value> = KREA2_LAYERS
+        .iter()
+        .map(|layer| json!({ "module_path": format!("blocks.{{block}}.{layer}"), "blocks": { "start": 0, "end": KREA2_BLOCKS }, "rank": RANK }))
+        .collect();
+    json!({
+        "model": "krea-2-raw",
+        "model_path": model_path,
+        "data": data,
+        "seed": 42,
+        "steps": 50,
+        "guidance": 1.0,
+        "quantize": null,
+        "max_resolution": RESOLUTION,
+        "gradient_checkpointing": true,
+        "low_ram": true,
+        "cache_limit_gb": CACHE_LIMIT_GB,
+        "training_loop": { "num_epochs": epochs, "batch_size": 1, "timestep_low": 0, "timestep_high": 50, "timestep_type": "sigmoid" },
+        "optimizer": { "name": "AdamW", "learning_rate": LEARNING_RATE },
+        "checkpoint": { "save_frequency": 1_000_000, "output_path": out },
+        "lora_layers": { "targets": targets },
+    })
+}
+
 /// The training config the engine reads (`TrainingSpec.from_conf`).
 fn config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value {
     let targets: Vec<Value> = LAYERS
@@ -445,17 +569,35 @@ fn job_json(root: &Path, config: &Path, work: &Path, output: &Path, photos: usiz
     })
 }
 
-/// The job of a FLUX.2 Klein run: the base is fetched into its folder at
-/// one commit on the first run, like the Z-Image adapter.
-fn flux2_job_json(root: &Path, config: &Path, work: &Path, output: &Path, photos: usize) -> Value {
+/// The job of a run on a fetched base (FLUX.2 Klein, Krea 2): the base is
+/// fetched into its folder at one commit on the first run, like the Z-Image
+/// adapter.
+fn fetched_job_json(base: &FetchedBase, root: &Path, config: &Path, work: &Path, output: &Path, photos: usize) -> Value {
     json!({
-        "family": "flux2",
-        "base_repo": FLUX2_BASE_REPO,
-        "base_revision": FLUX2_BASE_REVISION,
-        "base_dir": flux2_base_dir(root),
-        "base_patterns": FLUX2_BASE_PATTERNS,
-        "base_ready": flux2_base_ready(root),
-        "base_bytes": FLUX2_BASE_BYTES,
+        "family": base.family,
+        "label": base.label,
+        "base_repo": base.repo,
+        "base_revision": base.revision,
+        "base_dir": base.dir_in(root),
+        "base_patterns": base.patterns,
+        "base_ready": base.ready(root),
+        "base_bytes": base.bytes(),
+        "images": photos,
+        "config": config,
+        "work": work,
+        "output": output,
+    })
+}
+
+/// The job of a Qwen-Image 2.1 run: the pack Create runs, and LU's own
+/// adapter for it (`QWEN21_ADAPTER`). Not used while `mac_refusal` refuses
+/// the model.
+#[cfg_attr(not(test), allow(dead_code))]
+fn qwen21_job_json(config: &Path, work: &Path, output: &Path, photos: usize) -> Value {
+    json!({
+        "family": "qwen21",
+        "label": "Qwen-Image 2.1",
+        "adapter_code": QWEN21_ADAPTER,
         "images": photos,
         "config": config,
         "work": work,
@@ -474,18 +616,19 @@ def say(**kw):
     print("LU-TRAIN " + json.dumps(kw), flush=True)
 
 job = json.loads(Path(sys.argv[sys.argv.index("--lu-train-job") + 1]).read_text())
-flux2 = job.get("family") == "flux2"
+family = job.get("family", "zimage")
+fetched = family in ("flux2", "krea2")
 try:
-    if flux2:
+    if fetched:
         if not job["base_ready"]:
             import threading, os
-            say(phase="base", done=0, total=job["base_bytes"])
+            say(phase="base", done=0, total=job["base_bytes"], label=job["label"])
             # The hub's bar counts files, not bytes: for minutes it says
             # nothing while 16 GB come in, and the app ends a run that is
             # silent for ten minutes. The bytes on disk go out every 15 s.
-            fetched = threading.Event()
+            arrived = threading.Event()
             def on_disk():
-                while not fetched.wait(15):
+                while not arrived.wait(15):
                     n = 0
                     for d, _, files in os.walk(job["base_dir"]):
                         for f in files:
@@ -493,23 +636,31 @@ try:
                                 n += os.path.getsize(os.path.join(d, f))
                             except OSError:
                                 pass
-                    say(phase="base", done=n, total=job["base_bytes"])
+                    say(phase="base", done=n, total=job["base_bytes"], label=job["label"])
             threading.Thread(target=on_disk, daemon=True).start()
             from huggingface_hub import snapshot_download
             try:
                 snapshot_download(repo_id=job["base_repo"], revision=job["base_revision"], allow_patterns=job["base_patterns"], local_dir=job["base_dir"])
             finally:
-                fetched.set()
+                arrived.set()
     else:
         adapter = Path(job["adapter_dir"]) / job["adapter_file"]
         if not adapter.is_file():
             say(phase="adapter")
             from huggingface_hub import hf_hub_download
             hf_hub_download(repo_id=job["adapter_repo"], filename=job["adapter_file"], revision=job["adapter_revision"], local_dir=job["adapter_dir"])
-    say(phase="load", family=job.get("family", "zimage"))
+    say(phase="load", family=family, label=job.get("label"))
     from mflux.models.common.training.runner import TrainingRunner
-    if flux2:
+    if family == "flux2":
         from mflux.models.flux2.training_adapter.flux2_training_adapter import Flux2TrainingAdapter as Adapter
+    elif family == "krea2":
+        from mflux.models.krea2.training_adapter.krea2_training_adapter import Krea2TrainingAdapter as Adapter
+    elif family == "qwen21":
+        import mflux.models.common.training.runner as runner_module
+        own = {}
+        exec(job["adapter_code"], own)
+        own["hand_to_runner"](runner_module)
+        Adapter = own["Qwen21TrainingAdapter"]
     else:
         from mflux.models.z_image.training_adapter.z_image_training_adapter import ZImageTrainingAdapter as Adapter
         TrainingRunner.ZIMAGE_TURBO_TRAINING_ADAPTER = str(adapter)
@@ -529,6 +680,167 @@ except Exception as e:
     say(phase="error", error=f"{type(e).__name__}: {e}")
     raise
 "#;
+
+/// 3.1.4, prepared and not switched on (the Zentrale, 27.11.2026): the
+/// engine has no trainer for Qwen-Image 2.1 (mflux 0.22 to 0.24), so LU
+/// brings its own adapter over the engine's Qwen-Image 2.1 model, built like
+/// the engine's Krea 2 adapter: plain flow matching, the base frozen and
+/// quantized as the pack is, a LoRA on attention and MLP of every block.
+/// The character is trained on the pack Create makes the pictures with (8 or
+/// 4 bits, A66). What is read from the engine at 0.22.0:
+///   - `QwenImage21Edit` loads a pack and makes an image from text when it
+///     is given no reference image (`variants/edit/qwen_image_21_edit.py`);
+///   - a step: `transformer(latents, embeds, timestep, layout, None)`, the
+///     timestep the sigma, the output the velocity `noise - clean`, which is
+///     what the trainer's loss expects (the Euler update of the same file);
+///   - the layout comes from the prompt's image slots and the latent grid
+///     (`QwenImage21Layout.create`), the grid's token count a multiple of 4;
+///   - LoRA keys `transformer.transformer_blocks.{n}.<layer>.lora_A/B.weight`,
+///     which the engine's Qwen-Image 2.1 mapping reads for a picture
+///     (`weights/qwen21_lora_mapping.py`).
+///
+/// The engine's runner knows no such adapter; the run hands it this one in
+/// the place of Krea 2's, for this process only. Gradient checkpointing has
+/// no switch in this transformer; whether a run fits a 48 GB Mac is the
+/// first thing the short trial measures, before Qwen 2.1 is switched on.
+const QWEN21_ADAPTER: &str = r#"
+import mlx.core as mx
+import numpy as np
+from PIL import Image
+from mflux.models.common.config.config import Config
+from mflux.models.common.config.model_config import ModelConfig
+from mflux.models.common.lora.mapping.lora_loader import LoRALoader
+from mflux.models.common.training.utils import TrainingUtil
+from mflux.models.qwen21.latent_creator.qwen_image21_latent_creator import QwenImage21LatentCreator
+from mflux.models.qwen21.model.qwen21_transformer.qwen21_layout import QwenImage21Layout
+from mflux.models.qwen21.variants.edit.qwen_image_21_edit import QwenImage21Edit
+from mflux.models.qwen21.weights.qwen21_lora_mapping import Qwen21LoRAMapping
+from mflux.utils.exif_orientation import open_oriented
+from mflux.utils.version_util import VersionUtil
+
+
+def snap32(n):
+    return max(32, (int(n) // 32) * 32)
+
+
+class Qwen21TrainingAdapter:
+    def __init__(self, *, model_config, quantize, model_path=None):
+        self._model_config = ModelConfig.qwen_image_21()
+        self._qwen = QwenImage21Edit(quantize=quantize, model_path=model_path, model_config=self._model_config)
+
+    def model(self):
+        return self._qwen
+
+    def transformer(self):
+        return self._qwen.transformer
+
+    def create_config(self, training_spec, *, width, height):
+        return Config(
+            model_config=self._model_config,
+            num_inference_steps=training_spec.steps,
+            width=snap32(width),
+            height=snap32(height),
+            guidance=1.0,
+            scheduler="linear",
+        )
+
+    def freeze_base(self):
+        self._qwen.vae.freeze()
+        self._qwen.transformer.freeze()
+        if getattr(self._qwen, "text_encoder", None) is not None:
+            self._qwen.text_encoder.freeze()
+
+    def set_gradient_checkpointing(self, enabled):
+        pass
+
+    def encode_data(self, *, data_id, image_path, prompt, width, height, input_image_path=None):
+        width, height = snap32(width), snap32(height)
+        image = open_oriented(image_path).convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+        pixels = mx.array(np.asarray(image).astype(np.float32) / 127.5 - 1).transpose(2, 0, 1)[None]
+        clean = QwenImage21LatentCreator.pack_latents(self._qwen.vae.encode(pixels)).astype(mx.float32)
+        embeds, slots = self._qwen._encode_prompt(prompt, [])
+        grid = mx.array([height // 16, width // 16], dtype=mx.int32)
+        mx.eval(clean, embeds, slots)
+        return clean, {"embeds": embeds, "slots": mx.array(slots), "grid": grid}
+
+    def predict_noise(self, *, t, latents_t, sigmas, cond, config):
+        h, w = (int(v) for v in np.asarray(cond["grid"]).reshape(-1)[:2])
+        layout = QwenImage21Layout.create(cond["slots"], [(1, h, w)], self._qwen.transformer.axes)
+        embeds = cond["embeds"]
+        timestep = sigmas[t].reshape(1).astype(embeds.dtype)
+        velocity = self._qwen.transformer(latents_t.astype(embeds.dtype), embeds, timestep, layout, None)
+        return velocity.astype(latents_t.dtype)
+
+    def generate_preview_image(self, *, seed, prompt, width, height, steps, image_paths=None):
+        return self._qwen.generate_image(seed=seed, prompt=prompt, num_inference_steps=max(2, steps), width=snap32(width), height=snap32(height))
+
+    def save_lora_adapter(self, *, path, training_spec):
+        weights = {}
+        for target in training_spec.lora_layers.targets:
+            paths = [target.module_path.format(block=b) for b in target.blocks.get_blocks()] if target.blocks is not None else [target.module_path]
+            for module_path in paths:
+                lora = TrainingUtil.get_train_lora(self._qwen.transformer, module_path)
+                weights[f"transformer.{module_path}.lora_A.weight"] = mx.transpose(lora.lora_A)
+                weights[f"transformer.{module_path}.lora_B.weight"] = mx.transpose(lora.lora_B)
+        mx.save_safetensors(str(path), weights, metadata={"mflux_version": VersionUtil.get_mflux_version(), "model": training_spec.model})
+
+    def load_lora_adapter(self, *, path):
+        LoRALoader.load_and_apply_lora(lora_mapping=Qwen21LoRAMapping.get_mapping(), transformer=self._qwen.transformer, lora_paths=[str(path)], lora_scales=[1.0], role="train")
+
+    def load_training_adapter(self, *, path, scale=1.0):
+        raise RuntimeError("Qwen-Image 2.1 has no training adapter.")
+
+
+def hand_to_runner(runner_module):
+    # The runner picks its adapter by the model's name; for this process the
+    # name of Krea 2 stands for Qwen-Image 2.1, and the adapter is this one.
+    qwen = ModelConfig.qwen_image_21()
+
+    class Names(ModelConfig):
+        @staticmethod
+        def krea2():
+            return qwen
+
+        @staticmethod
+        def krea2_raw():
+            return qwen
+
+    runner_module.ModelConfig = Names
+    runner_module.Krea2TrainingAdapter = Qwen21TrainingAdapter
+"#;
+
+/// Qwen-Image 2.1: 32 blocks in the 8-bit and the 4-bit pack (their
+/// `transformer/config.json` at the pinned commits, `num_layers`, read
+/// 27.11.2026), the layers of the engine's own LoRA mapping.
+const QWEN21_BLOCKS: u32 = 32;
+const QWEN21_LAYERS: [&str; 7] = ["attn.to_q", "attn.to_k", "attn.to_v", "attn.to_out.0", "img_mlp.proj", "img_mlp.gate_layer", "img_mlp.out"];
+
+/// The Qwen-Image 2.1 config, for the pack Create runs (`model_path`), held
+/// at its own bits. Not used while `mac_refusal` refuses the model.
+#[cfg_attr(not(test), allow(dead_code))]
+fn qwen21_config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value {
+    let targets: Vec<Value> = QWEN21_LAYERS
+        .iter()
+        .map(|layer| json!({ "module_path": format!("transformer_blocks.{{block}}.{layer}"), "blocks": { "start": 0, "end": QWEN21_BLOCKS }, "rank": RANK }))
+        .collect();
+    json!({
+        "model": "qwen-image-2.1",
+        "model_path": model_path,
+        "data": data,
+        "seed": 42,
+        "steps": 25,
+        "guidance": 1.0,
+        "quantize": null,
+        "max_resolution": RESOLUTION,
+        "gradient_checkpointing": true,
+        "low_ram": true,
+        "cache_limit_gb": CACHE_LIMIT_GB,
+        "training_loop": { "num_epochs": epochs, "batch_size": 1, "timestep_low": 0, "timestep_high": 25, "timestep_type": "sigmoid" },
+        "optimizer": { "name": "AdamW", "learning_rate": LEARNING_RATE },
+        "checkpoint": { "save_frequency": 1_000_000, "output_path": out },
+        "lora_layers": { "targets": targets },
+    })
+}
 
 const JOB_FLAG: &str = "--lu-train-job";
 
@@ -558,6 +870,15 @@ struct View {
     trigger: Option<String>,
     error: Option<String>,
     output: Option<String>,
+    /// The bytes of the base download so far and in all, while it runs.
+    /// The panel makes the speed and the time left of them (D23).
+    #[serde(rename = "bytesDone")]
+    bytes_done: u64,
+    #[serde(rename = "bytesTotal")]
+    bytes_total: u64,
+    /// What the base being fetched or loaded is called, for the panel.
+    #[serde(rename = "baseLabel")]
+    base_label: Option<String>,
     logs: Vec<String>,
 }
 
@@ -588,6 +909,9 @@ impl Runs {
                 trigger: None,
                 error: None,
                 output: None,
+                bytes_done: 0,
+                bytes_total: 0,
+                base_label: None,
                 logs: Vec::new(),
             }),
             heard: Mutex::new(None),
@@ -674,22 +998,22 @@ impl Runs {
                 }
                 "base" => {
                     let (done, total) = (said["done"].as_u64().unwrap_or(0), said["total"].as_u64().unwrap_or(0));
-                    let gb = |b: u64| b as f64 / 1_073_741_824.0;
-                    view.phase = if done > 0 && total > 0 {
-                        format!("Downloading FLUX.2 Klein base 4B ({:.1} of {:.0} GB, one time)", gb(done.min(total)), gb(total))
-                    } else {
-                        "Downloading FLUX.2 Klein base 4B (about 16 GB, one time)".to_string()
-                    };
+                    let label = said["label"].as_str().map(str::to_string).or_else(|| view.base_label.clone()).unwrap_or_else(|| "the base model".to_string());
+                    view.phase = format!("Downloading {label} (one time)");
+                    view.base_label = Some(label);
+                    view.bytes_done = done.min(total);
+                    view.bytes_total = total;
                     // The download is the first few percent of the bar.
                     let share = (done.min(total) * 3).checked_div(total).unwrap_or(0) as u32;
                     view.percent = view.percent.max(1 + share);
                 }
                 "load" => {
-                    view.phase = if said["family"].as_str() == Some("flux2") {
-                        "Loading FLUX.2 Klein base 4B".to_string()
-                    } else {
-                        "Loading Z-Image Turbo".to_string()
+                    view.phase = match said["label"].as_str() {
+                        Some(label) => format!("Loading {label}"),
+                        None => "Loading Z-Image Turbo".to_string(),
                     };
+                    view.bytes_done = 0;
+                    view.bytes_total = 0;
                     view.percent = view.percent.max(4);
                 }
                 "encode" => {
@@ -883,15 +1207,15 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     if let Some(why) = mac_refusal(train_base) {
         return Err(bad_request(why));
     }
-    let flux2 = train_base == TrainBase::Flux2Klein;
+    let fetched = fetched_base(train_base);
     let root = mflux::models_root();
     if !mflux::engine_ready() {
         return Err(bad_request("The MLX image engine is not set up. Install Z-Image Turbo in the Model Manager first."));
     }
-    // Z-Image trains on the Turbo pack Create runs; FLUX.2 Klein on its
-    // base, which the run fetches itself when it is not there.
-    let base_dir = if flux2 {
-        flux2_base_dir(&root)
+    // Z-Image trains on the Turbo pack Create runs; FLUX.2 Klein and Krea 2
+    // on their base, which the run fetches itself when it is not there.
+    let base_dir = if let Some(b) = fetched {
+        b.dir_in(&root)
     } else {
         match base_pack(&root) {
             Some(p) => root.join(p.dir),
@@ -939,18 +1263,18 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     let written = std::fs::create_dir_all(&work)
         .and_then(|_| std::fs::create_dir_all(&loras))
         .and_then(|_| {
-            let conf = if flux2 {
-                flux2_config_json(&base_dir, &data, &work.join("checkpoints"), epochs)
-            } else {
-                config_json(&base_dir, &data, &work.join("checkpoints"), epochs)
+            let checkpoints = work.join("checkpoints");
+            let conf = match train_base {
+                TrainBase::Flux2Klein => flux2_config_json(&base_dir, &data, &checkpoints, epochs),
+                TrainBase::Krea2 => krea2_config_json(&base_dir, &data, &checkpoints, epochs),
+                _ => config_json(&base_dir, &data, &checkpoints, epochs),
             };
             std::fs::write(&config, conf.to_string())
         })
         .and_then(|_| {
-            let job = if flux2 {
-                flux2_job_json(&root, &config, &work, &output, photos)
-            } else {
-                job_json(&root, &config, &work, &output, photos)
+            let job = match fetched {
+                Some(b) => fetched_job_json(b, &root, &config, &work, &output, photos),
+                None => job_json(&root, &config, &work, &output, photos),
             };
             std::fs::write(&job_file, job.to_string())
         });
@@ -1098,10 +1422,12 @@ mod tests {
     }
 
     #[test]
-    fn a_mac_trains_z_image_and_flux2_klein_and_says_why_not_the_others() {
-        assert!(mac_refusal(TrainBase::ZImage).is_none());
-        assert!(mac_refusal(TrainBase::Flux2Klein).is_none());
-        for b in [TrainBase::Qwen21, TrainBase::Krea2, TrainBase::Ideogram4] {
+    fn a_mac_trains_z_image_flux2_klein_and_krea2_and_says_why_not_the_others() {
+        for b in [TrainBase::ZImage, TrainBase::Flux2Klein, TrainBase::Krea2] {
+            assert!(mac_refusal(b).is_none(), "{b:?}");
+        }
+        assert!(fetched_base(TrainBase::ZImage).is_none(), "Z-Image trains on the Turbo pack");
+        for b in [TrainBase::Qwen21, TrainBase::Ideogram4] {
             assert!(mac_refusal(b).is_some_and(|w| w.contains("cannot be trained on a Mac")), "{b:?}");
         }
         assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox", TrainBase::Flux2Klein), "char_luxfox_flux2klein.safetensors");
@@ -1123,24 +1449,98 @@ mod tests {
         assert!(targets.iter().any(|t| t["module_path"] == "single_transformer_blocks.{block}.attn.to_qkv_mlp_proj" && t["blocks"]["end"] == 20));
         // The base comes from Black Forest Labs at one commit, and the job
         // knows how much it is so the panel can count it.
-        assert_eq!(FLUX2_BASE_REPO, "black-forest-labs/FLUX.2-klein-base-4B");
-        assert_eq!(FLUX2_BASE_REVISION.len(), 40);
-        assert_eq!(FLUX2_BASE_BYTES, FLUX2_BASE_FILES.iter().map(|(_, b)| b).sum::<u64>());
-        let job = flux2_job_json(Path::new("/r"), Path::new("/c"), Path::new("/w"), Path::new("/o.safetensors"), 5);
+        assert_eq!(FLUX2_BASE.repo, "black-forest-labs/FLUX.2-klein-base-4B");
+        assert_eq!(FLUX2_BASE.revision.len(), 40);
+        assert_eq!(FLUX2_BASE.bytes(), 7_751_109_744 + 4_967_215_360 + 3_077_766_632 + 168_120_878);
+        let job = fetched_job_json(&FLUX2_BASE, Path::new("/r"), Path::new("/c"), Path::new("/w"), Path::new("/o.safetensors"), 5);
         assert_eq!(job["family"], "flux2");
-        assert_eq!(job["base_revision"], FLUX2_BASE_REVISION);
-        assert_eq!(job["base_bytes"], FLUX2_BASE_BYTES);
+        assert_eq!(job["base_revision"], FLUX2_BASE.revision);
+        assert_eq!(job["base_bytes"], FLUX2_BASE.bytes());
+        assert_eq!(job["base_dir"], "/r/flux2-klein-base-4b-train");
+    }
+
+    #[test]
+    fn the_krea2_run_trains_raw_at_4_bits_on_every_block_and_turbo_uses_it() {
+        let conf = krea2_config_json(Path::new("/m/raw"), Path::new("/d"), Path::new("/o"), 20);
+        assert_eq!(conf["model"], "krea-2-raw");
+        assert_eq!(conf["quantize"], Value::Null, "the pack says its own 4 bits");
+        assert_eq!(conf["steps"], 50);
+        assert_eq!(conf["training_loop"]["timestep_high"], 50);
+        let targets = conf["lora_layers"]["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), KREA2_LAYERS.len());
+        assert!(targets.iter().all(|t| t["blocks"]["end"] == 28 && t["rank"] == RANK));
+        assert!(targets.iter().any(|t| t["module_path"] == "blocks.{block}.attn.wq"));
+        assert!(targets.iter().any(|t| t["module_path"] == "blocks.{block}.mlp.down"));
+        // Raw from the engine's publisher at one commit, 4-bit like the
+        // Turbo pack Create uses it with (A66).
+        assert_eq!(KREA2_BASE.repo, "mflux-community/krea-2-raw-mflux-q4");
+        assert_eq!(KREA2_BASE.revision.len(), 40);
+        assert_eq!(KREA2_BASE.bytes(), 15_777_087_582);
+        assert_eq!(mflux::KREA2_TURBO_4BIT.dir, "krea-2-turbo-4bit");
+        let job = fetched_job_json(&KREA2_BASE, Path::new("/r"), Path::new("/c"), Path::new("/w"), Path::new("/o.safetensors"), 5);
+        assert_eq!(job["family"], "krea2");
+        assert_eq!(job["label"], "Krea 2 Raw 4-bit");
+        assert!(RUNNER.contains("Krea2TrainingAdapter as Adapter"));
+        let start = &production()[production().find("pub async fn train_start").unwrap()..];
+        assert!(start.contains("TrainBase::Krea2 => krea2_config_json("));
+    }
+
+    #[test]
+    fn the_qwen21_adapter_is_ready_behind_the_refusal() {
+        // Refused until the licence is cleared and a short trial has run.
+        assert!(mac_refusal(TrainBase::Qwen21).is_some());
+        let conf = qwen21_config_json(Path::new("/m/qwen-image-2.1-8bit"), Path::new("/d"), Path::new("/o"), 20);
+        assert_eq!(conf["model"], "qwen-image-2.1");
+        assert_eq!(conf["quantize"], Value::Null, "the pack Create runs, at its own bits (A66)");
+        let targets = conf["lora_layers"]["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), 7);
+        assert!(targets.iter().all(|t| t["blocks"]["end"] == 32));
+        assert!(targets.iter().any(|t| t["module_path"] == "transformer_blocks.{block}.attn.to_out.0"));
+        let job = qwen21_job_json(Path::new("/c"), Path::new("/w"), Path::new("/o.safetensors"), 5);
+        assert_eq!(job["family"], "qwen21");
+        let code = job["adapter_code"].as_str().unwrap();
+        // The pieces of the engine it stands on, by the names of 0.22.0.
+        for piece in ["QwenImage21Edit(quantize=quantize", "QwenImage21Layout.create(", "self._qwen._encode_prompt(prompt, [])", "Qwen21LoRAMapping.get_mapping()", "transformer.{module_path}.lora_A.weight", "runner_module.Krea2TrainingAdapter = Qwen21TrainingAdapter"] {
+            assert!(code.contains(piece), "{piece}");
+        }
+        assert!(RUNNER.contains("exec(job[\"adapter_code\"], own)"));
+        // Nothing starts it yet.
+        let start = &production()[production().find("pub async fn train_start").unwrap()..];
+        assert!(!start.contains("qwen21_job_json"));
+    }
+
+    #[test]
+    fn a_base_on_disk_whole_is_ready_and_a_part_is_not() {
+        let root = std::env::temp_dir().join(format!("lu-fetched-{}", std::process::id()));
+        let dir = KREA2_BASE.dir_in(&root);
+        assert!(!KREA2_BASE.ready(&root));
+        for (f, bytes) in KREA2_BASE.files {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::File::create(&p).unwrap().set_len(*bytes).unwrap();
+        }
+        assert!(KREA2_BASE.ready(&root));
+        std::fs::File::create(dir.join("3.safetensors")).unwrap().set_len(1).unwrap();
+        assert!(!KREA2_BASE.ready(&root), "a file cut short is not whole");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn a_long_base_download_is_not_mistaken_for_a_hung_run() {
         // The hub's bar counts 16 files and is silent while 16 GB come in:
         // the first real run on a Mac was ended by the ten-minute stall check.
-        assert!(RUNNER.contains("say(phase=\"base\", done=n, total=job[\"base_bytes\"])"));
-        assert!(RUNNER.contains("fetched.wait(15)"));
+        assert!(RUNNER.contains("say(phase=\"base\", done=n, total=job[\"base_bytes\"], label=job[\"label\"])"));
+        assert!(RUNNER.contains("arrived.wait(15)"));
         let runs = Runs::new();
-        runs.note(r#"LU-TRAIN {"phase":"base","done":4294967296,"total":17179869184}"#);
-        assert_eq!(runs.view().phase, "Downloading FLUX.2 Klein base 4B (4.0 of 16 GB, one time)");
+        runs.note(r#"LU-TRAIN {"phase":"base","done":4294967296,"total":17179869184,"label":"Krea 2 Raw 4-bit"}"#);
+        let view = runs.view().clone();
+        assert_eq!(view.phase, "Downloading Krea 2 Raw 4-bit (one time)");
+        // The panel counts bytes of bytes and makes the speed of them.
+        assert_eq!((view.bytes_done, view.bytes_total), (4_294_967_296, 17_179_869_184));
+        runs.note(r#"LU-TRAIN {"phase":"load","family":"krea2","label":"Krea 2 Raw 4-bit"}"#);
+        let view = runs.view().clone();
+        assert_eq!(view.phase, "Loading Krea 2 Raw 4-bit");
+        assert_eq!(view.bytes_total, 0, "the download is over");
     }
 
     #[test]

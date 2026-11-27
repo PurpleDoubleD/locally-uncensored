@@ -41,6 +41,16 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 const MUSUBI_REPO: &str = "https://github.com/kohya-ss/musubi-tuner.git";
 const MUSUBI_TAG: &str = "v0.3.4";
 
+/// 3.1.4, prepared and not used (the Zentrale, 27.11.2026): the commit of
+/// musubi-tuner's `dev` branch that first has Qwen-Image 2.1 whole, the
+/// merge of #1165 (31.10.2026) on top of #1145 (12.10.2026); its tree is
+/// `6ba98c14db4ff4775d160c99ae75b1aff38ae578`. No release has it (v0.3.6,
+/// 27.09.2026, is the latest). Qwen-Image 2.1 stays refused until a run on
+/// the Windows box has trained with this commit, or a release has it;
+/// what that run must check is in CHAR-BASEN-BERICHT.md ("Windows-Block").
+#[cfg_attr(not(test), allow(dead_code))]
+const MUSUBI_QWEN21_COMMIT: &str = "37382f2018e62b67b719e740307af940fffaa0c9";
+
 /// The same tag as a plain archive from GitHub's codeload host. The trainer
 /// used to depend on a git binary for one shallow clone, and a machine without
 /// git ended the setup with "git clone could not start" and a pointer to go
@@ -408,8 +418,10 @@ impl TrainBase {
             (TrainBase::Krea2, TrainPreset::LowVram) => "26",
             (TrainBase::Ideogram4, TrainPreset::Standard) => "17",
             (TrainBase::Ideogram4, TrainPreset::LowVram) => "33",
+            // 32 blocks; docs/qwen_image_21.md at the dev commit: "must be
+            // less than 32 for the default model" (it said 45 here before).
             (TrainBase::Qwen21, TrainPreset::Standard) => "16",
-            (TrainBase::Qwen21, TrainPreset::LowVram) => "45",
+            (TrainBase::Qwen21, TrainPreset::LowVram) => "28",
         }
     }
 
@@ -448,11 +460,22 @@ impl TrainBase {
     }
 
     /// Z-Image's LoRA needs musubi's Diffusers conversion before ComfyUI
-    /// loads it (docs/zimage.md). FLUX.2 and Krea 2 keep the publisher's own
-    /// module names, which ComfyUI maps as `lora_unet_<key>` for any model
-    /// (comfy/lora.py `model_lora_keys_unet`), so their file is copied as is.
+    /// loads it (docs/zimage.md), and so does Qwen-Image 2.1's: ComfyUI
+    /// fuses `img_mlp.gate_layer` and `img_mlp.proj` into `gate_up` and skips
+    /// musubi's keys for them (docs/qwen_image_21.md at the dev commit,
+    /// "Using the LoRA in ComfyUI"). FLUX.2 and Krea 2 keep the publisher's
+    /// own module names, which ComfyUI maps as `lora_unet_<key>` for any
+    /// model (comfy/lora.py `model_lora_keys_unet`), so their file is copied.
     fn converts_for_comfy(self) -> bool {
-        self == TrainBase::ZImage
+        matches!(self, TrainBase::ZImage | TrainBase::Qwen21)
+    }
+
+    /// The arguments of musubi's `convert_lora.py` after input and output.
+    fn convert_args(self) -> &'static [&'static str] {
+        match self {
+            TrainBase::Qwen21 => &["--target", "other", "--diffusers_prefix", "transformer"],
+            _ => &["--target", "other"],
+        }
     }
 
     /// The card memory each recipe asks for, with fp8 weights on. Z-Image's
@@ -3714,8 +3737,8 @@ pub fn start_character_training(
                 "src/musubi_tuner/convert_lora.py",
                 "--input", &trained.to_string_lossy(),
                 "--output", &final_path.to_string_lossy(),
-                "--target", "other",
             ]);
+            c4.args(base.convert_args());
             apply_trainer_cache_env(&mut c4, &root, cache_customized);
             if let Some(d) = &device {
                 pin_trainer_gpu(&mut c4, d);
@@ -6615,6 +6638,13 @@ mod captions_and_low_vram_tests {
     #[test]
     fn ideogram4_and_qwen21_are_refused_with_their_reason_but_ideogram4_has_a_recipe() {
         assert!(TrainBase::Qwen21.refusal().unwrap().contains("development branch"));
+        // The dev commit is written down, and nothing installs it yet.
+        assert_eq!(MUSUBI_QWEN21_COMMIT.len(), 40);
+        assert_eq!(MUSUBI_TAG, "v0.3.4");
+        assert_eq!(TrainBase::Qwen21.blocks_to_swap(TrainPreset::LowVram), "28", "under the 32 blocks");
+        assert!(TrainBase::Qwen21.converts_for_comfy());
+        assert_eq!(TrainBase::Qwen21.convert_args(), ["--target", "other", "--diffusers_prefix", "transformer"]);
+        assert_eq!(TrainBase::ZImage.convert_args(), ["--target", "other"]);
         assert!(TrainBase::Ideogram4.refusal().unwrap().contains("no Ideogram 4 image model"));
         let args = args_for_base(TrainPreset::LowVram, TrainBase::Ideogram4);
         assert_eq!(args.first().map(String::as_str), Some("src/musubi_tuner/ideogram4_train_network.py"));

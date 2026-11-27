@@ -1342,6 +1342,28 @@ pub const IMAGE_CATALOG: &[ImageCatalogEntry] = &[
         mflux: Some(&mflux::FLUX2_KLEIN_4B_4BIT),
         allow: allow![],
     },
+    // 3.1.4: Krea 2 Turbo, for Krea 2 characters trained on this Mac
+    // (`mlx_train::KREA2_BASE`). Size from the hub on 27.11.2026; the memory
+    // floor is an estimate from the pack (its text encoder stays at bf16).
+    ImageCatalogEntry {
+        id: "krea-2-turbo-4bit",
+        name: "Krea 2 Turbo 4-bit",
+        repo: "mflux-community/krea-2-turbo-mflux-q4",
+        size_gb: 15.8,
+        min_ram_gb: 32,
+        steps: 8,
+        guidance: 1.0,
+        cfg_param: "guidance_scale",
+        dtype: "bfloat16",
+        fp16_variant: false,
+        disable_safety_checker: false,
+        default_size: 1024,
+        unfiltered: false,
+        retired: false,
+        description: "Krea 2 Turbo, quantized to 4-bit for the MLX image engine. Eight steps. Runs the Krea 2 characters this Mac trains. Krea 2 Community License: free up to $1M yearly revenue. Experimental: not yet tested in LU.",
+        mflux: Some(&mflux::KREA2_TURBO_4BIT),
+        allow: allow![],
+    },
     ImageCatalogEntry {
         id: "z-image-turbo-4bit",
         name: "Z-Image Turbo 4-bit",
@@ -4652,7 +4674,7 @@ mod tests {
         assert!(offered.len() - unfiltered >= 8, "fewer than eight mainstream image models");
         assert!(unfiltered >= 8, "fewer than eight unfiltered image models");
         // The split after the review of 08.10.2026 (EINSTUFUNG-KATALOG.md).
-        assert_eq!((offered.len() - unfiltered, unfiltered), (13, 10));
+        assert_eq!((offered.len() - unfiltered, unfiltered), (14, 10));
         // Small-to-large hardware coverage, on both sides of the switch.
         for side in [false, true] {
             let rams: Vec<u32> = offered.iter().filter(|c| c.unfiltered == side).map(|c| c.min_ram_gb).collect();

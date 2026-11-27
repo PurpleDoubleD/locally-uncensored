@@ -8,7 +8,8 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { baseDownloadRunning, baseDownloadPercent, missingTrainerBases, missingBasesLine, aboutSize, TRAINER_BASE_FILES } from '../trainer'
+import { baseDownloadRunning, baseDownloadPercent, missingTrainerBases, missingBasesLine, aboutSize, TRAINER_BASE_FILES, baseDownloadBytes } from '../trainer'
+import { trainBase } from '../../lib/train-bases'
 
 describe('baseDownloadRunning', () => {
   it('is true while any base file downloads or connects', () => {
@@ -59,9 +60,22 @@ describe('baseDownloadPercent', () => {
 
   it('feeds the note under the button', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'components', 'create', 'experimental', 'SpecialIntentControls.tsx'), 'utf8')
-    expect(src).toContain('const pct = baseDownloadPercent(prog, fetching.length ? fetching.map((f) => f.filename) : undefined, baseRef.current)')
-    expect(src).toContain('Downloading base files (${pct}% of ${size})...')
+    expect(src).toContain('const pct = baseDownloadPercent(prog, only, baseRef.current)')
+    // D23: bytes of bytes, the speed, the time left and a bar.
+    expect(src).toContain("trainDownloadLine('Downloading base files', bytes.done, bytes.total, bytes.speed)")
+    expect(src).toContain('<ProgressBar progress={basePct} />')
     expect(src).not.toContain('about 19 GB')
+  })
+
+  it('sums the bytes and the speed of the files being fetched', () => {
+    const files = trainBase('zimage').files
+    const prog = {
+      [files[0].filename]: { progress: 2_000_000_000, total: 12_000_000_000, status: 'downloading', speed: 3_000_000 },
+      [files[2].filename]: { progress: 100_000_000, total: 335_000_000, status: 'downloading', speed: 1_000_000 },
+      [files[1].filename]: { progress: 8_000_000_000, total: 8_000_000_000, status: 'complete', speed: 0 },
+    }
+    expect(baseDownloadBytes(prog, [files[0].filename, files[2].filename])).toEqual({ done: 2_100_000_000, total: 12_335_000_000, speed: 4_000_000 })
+    expect(baseDownloadBytes({})).toBeNull()
   })
 
   it('counts only the files being fetched when told which', () => {

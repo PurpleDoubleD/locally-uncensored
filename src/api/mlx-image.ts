@@ -513,6 +513,7 @@ export function mlxPickerFamily(displayName: string): { label: string; type: str
   if (id.startsWith('flux2')) return { label: 'FLUX 2', type: 'flux2' }
   if (id.startsWith('z-image')) return { label: 'Z-Image', type: 'zimage' }
   if (id.startsWith('chroma')) return { label: 'Chroma', type: 'chroma' }
+  if (id.startsWith('krea-2')) return { label: 'Krea 2', type: 'krea2' }
   if (id === 'qwen-image' || id.startsWith('qwen-image-2512')) return { label: 'Qwen Image', type: 'qwenimage1' }
   return null
 }
@@ -534,8 +535,10 @@ export function buildMlxImageModels(catalog: MlxImageModel[]): ClassifiedModel[]
         ...(imageModelBringsItsEngine(m.family) && m.userSampling !== true ? { ownSampling: true } : {}),
         // Only what the backend says takes a stack gets one in Create.
         ...(m.loras === true ? { mlxLoras: true } : {}),
-        // 3.1.4: a FLUX.2 Klein character runs on the Klein pack.
+        // 3.1.4: a FLUX.2 Klein character runs on the Klein pack, a Krea 2
+        // character on the Krea 2 Turbo pack.
         ...(m.id.startsWith('flux2') ? { loraFamily: 'flux2' as const } : {}),
+        ...(m.id.startsWith('krea-2') ? { loraFamily: 'krea2' as const } : {}),
       } satisfies ClassifiedModel
     })
 }

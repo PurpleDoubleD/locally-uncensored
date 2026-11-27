@@ -15,7 +15,7 @@
 // knows.
 
 export interface TileNote {
-  id: 'experimental' | 'non-commercial' | 'hf-token'
+  id: 'experimental' | 'non-commercial' | 'hf-token' | 'krea2-license'
   /** The word on the tile. */
   label: string
   /** The catalogue's sentence, which is the tooltip of the mark. */
@@ -25,6 +25,8 @@ export interface TileNote {
 export const TILE_NOTES: readonly TileNote[] = [
   { id: 'non-commercial', label: 'Non-commercial', sentence: 'Research license, non-commercial use only.' },
   { id: 'hf-token', label: 'Needs a Hugging Face token', sentence: 'Its repository asks for a free Hugging Face token.' },
+  // 3.1.4: Krea 2 Turbo, the model Krea 2 characters of a Mac run on.
+  { id: 'krea2-license', label: 'Krea 2 license', sentence: 'Krea 2 Community License: free up to $1M yearly revenue.' },
   { id: 'experimental', label: 'Experimental', sentence: 'Experimental: not yet tested in LU.' },
 ]
 

@@ -88,7 +88,7 @@ export function mlxLoraAlphaNote(alpha: MlxLoraAlpha | undefined): string | null
  * nothing a customer reads anywhere: with SD Turbo picked, Create has no
  * Expert group at all, and the hint did not say why.
  */
-export const MAC_LORA_MODEL_FAMILIES = ['Qwen-Image 2.1', 'Qwen-Image 2512', 'Z-Image Turbo', 'FLUX.2 klein 4B'] as const
+export const MAC_LORA_MODEL_FAMILIES = ['Qwen-Image 2.1', 'Qwen-Image 2512', 'Z-Image Turbo', 'FLUX.2 klein 4B', 'Krea 2 Turbo'] as const
 export const MAC_LORA_MODELS = `an image model whose name ends in 4-bit or 8-bit (${MAC_LORA_MODEL_FAMILIES.join(', ')})`
 
 /**

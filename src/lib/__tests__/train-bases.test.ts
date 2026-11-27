@@ -50,9 +50,9 @@ describe('the base table', () => {
 
   it('refuses on each trainer exactly what the Rust side refuses', () => {
     expect(TRAIN_BASES.filter((b) => b.cudaBlock).map((b) => b.id)).toEqual(['qwenimage21', 'ideogram4'])
-    expect(TRAIN_BASES.filter((b) => b.macBlock).map((b) => b.id)).toEqual(['qwenimage21', 'krea2', 'ideogram4'])
+    expect(TRAIN_BASES.filter((b) => b.macBlock).map((b) => b.id)).toEqual(['qwenimage21', 'ideogram4'])
     expect(rust).toContain('TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained locally')
-    expect(macRust).toContain('TrainBase::ZImage | TrainBase::Flux2Klein => None,')
+    expect(macRust).toContain('TrainBase::ZImage | TrainBase::Flux2Klein | TrainBase::Krea2 => None,')
   })
 })
 
@@ -66,7 +66,9 @@ describe('greyed with the reason, never dropped', () => {
 
   it('a Mac has no card number, only its trainer', () => {
     expect(trainBaseBlock(trainBase('flux2klein'), true, null)).toBeNull()
-    expect(trainBaseBlock(trainBase('krea2'), true, null)).toContain('no Krea 2 pictures on a Mac')
+    // 3.1.4 (27.11.): Krea 2 trains on a Mac too, on Raw 4-bit for Turbo 4-bit.
+    expect(trainBaseBlock(trainBase('krea2'), true, null)).toBeNull()
+    expect(trainBaseBlock(trainBase('qwenimage21'), true, null)).toContain('no Qwen-Image 2.1 trainer')
   })
 
   it('names the licenses that limit use', () => {
