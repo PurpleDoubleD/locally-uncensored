@@ -11,11 +11,19 @@ describe('buildVoiceSystemPrompt', () => {
     expect(prompt).toMatch(/numbers, dates, times and units the way they are spoken/)
   })
 
-  it('tells a session with tools to announce risky actions first', () => {
+  it('tells a session with tools to announce risky actions in the same reply as the call', () => {
     const prompt = buildVoiceSystemPrompt({ toolsOffered: true })
     expect(prompt).toContain(VOICE_TOOLS_PROMPT)
-    expect(prompt).toMatch(/say in one short sentence what you are about to do, then call the tool/)
+    expect(prompt).toMatch(/say in a few words what you are about to do and call the tool in the same reply/)
     expect(prompt).not.toContain(VOICE_NO_TOOLS_PROMPT)
+  })
+
+  it('3.1.4: works in steps like the agent and reports only at the end', () => {
+    expect(VOICE_TOOLS_PROMPT).toMatch(/call the next tool as soon as a result is in/)
+    expect(VOICE_TOOLS_PROMPT).toMatch(/Never announce a step without calling its tool in the same reply/)
+    expect(VOICE_TOOLS_PROMPT).toMatch(/When everything is done, say the result/)
+    // The sentence that ended a turn after the first tool is gone.
+    expect(VOICE_TOOLS_PROMPT).not.toMatch(/After a tool finishes/)
   })
 
   it('tells a session without tools that it has none, and leaves the workspace out', () => {

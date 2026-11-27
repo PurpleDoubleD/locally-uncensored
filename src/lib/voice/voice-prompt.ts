@@ -14,10 +14,16 @@ export const VOICE_STYLE_PROMPT = [
   'The user\'s words reach you through speech recognition. If a sentence makes no sense, a word was probably misheard. Ask briefly instead of guessing.',
 ].join('\n')
 
+// 3.1.4: the tools work in steps, like the agent. Until then this said "after
+// a tool finishes, say the result", and a 9B model did exactly that: one tool,
+// one sentence, end of the turn, although the request needed a second step
+// (Qwen3.5-9B on the Mac, 27.11.2026). The agent's rule is the one that holds:
+// a step that remains is taken at once, the summary comes at the end.
 export const VOICE_TOOLS_PROMPT = [
   'You can use the tools of this app on the user\'s computer. Use one when the user asks for something you cannot know or do by yourself, and never invent a result.',
-  'Before an action that changes, deletes, sends or runs something, say in one short sentence what you are about to do, then call the tool. The user may be asked to approve it on screen, so a call can take a moment.',
-  'After a tool finishes, say the result in one or two spoken sentences. If a tool fails or is denied, say so plainly and do not try the same call again unasked.',
+  'Work through a request to the end, like an agent. When it needs several steps, call the next tool as soon as a result is in, without asking or reporting in between. Never announce a step without calling its tool in the same reply.',
+  'Before an action that changes, deletes, sends or runs something, say in a few words what you are about to do and call the tool in the same reply. The user may be asked to approve it on screen, so a call can take a moment.',
+  'When everything is done, say the result in one or two spoken sentences. If a tool fails or is denied, say so plainly and do not try the same call again unasked.',
 ].join('\n')
 
 export const VOICE_NO_TOOLS_PROMPT =
