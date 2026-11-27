@@ -545,6 +545,16 @@ fn calibration_key(model_path: &str, tuning: &EngineTuning) -> String {
     )
 }
 
+/// The calibration entry of a CUDA start (314-CUDA): the same key with the
+/// backend on it. A Vulkan start keeps the key it always had.
+fn calibration_key_on(key: String, cuda: bool) -> String {
+    if cuda {
+        format!("{key}|cuda")
+    } else {
+        key
+    }
+}
+
 fn read_calibrations() -> CalibrationFile {
     calibration_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -3809,7 +3819,10 @@ fn start_after_stop(
     // (vram_plan.rs): context, layers, MoE experts, image part, prompt cache,
     // and the advice the person reads.
     let shape = model_shape(model_path);
-    let calibration_key = calibration_key(model_path, tuning);
+    // 314-CUDA: a lesson learned on CUDA is not one for Vulkan (other work
+    // buffers, the cuBLAS workspace), so a CUDA start keeps its own entry.
+    let on_cuda = cuda_launch_for(state, &binary, backend_dir.as_deref()).0.is_some();
+    let calibration_key = calibration_key_on(calibration_key(model_path, tuning), on_cuda);
     let learned = load_calibration(&calibration_key);
     let request = plan_request(tuning);
     remember_requested_ctx(model_path, effective_ctx(tuning));
@@ -4466,6 +4479,126 @@ fn spawn_engine_attempt(
     flags: AttemptFlags,
     backend_dir: Option<&Path>,
 ) -> Result<String, StartFailure> {
+    use super::engine_cuda::{self as cu, Backend};
+    // 314-CUDA: the processor retry never loads CUDA; every other attempt
+    // asks the pack (engine_cuda.rs). Without a pack this is `(None, None)`
+    // and the start below is the one LU always made.
+    let (launch, note) = if flags.cpu_fallback { (None, None) } else { cuda_launch_for(state, binary, backend_dir) };
+    let Some(launch) = launch else {
+        let up = spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, None);
+        if up.is_ok() {
+            // A Mac computes on Metal and the processor retry on neither.
+            let on = (!flags.cpu_fallback && !cfg!(target_os = "macos")).then_some(Backend::Vulkan);
+            cu::record_started(on, note);
+        }
+        return up;
+    };
+    match spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, Some(&launch)) {
+        Ok(text) => {
+            cu::record_started(Some(Backend::Cuda), None);
+            Ok(text)
+        }
+        // Not CUDA's doing: somebody else's port, or a stop on request.
+        Err(f) if f.port_taken || stop_was_requested(state) => Err(f),
+        Err(f) => {
+            // Once, at once, on Vulkan. Only when that comes up was CUDA the
+            // cause, and only then is CUDA left alone for this session.
+            tracing::warn!(target: "engine", port, stderr = %f.stderr, "the LU Engine did not start on CUDA, trying Vulkan");
+            let why = cu::failure_note(&f.stderr);
+            let again = spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, None);
+            if again.is_ok() {
+                cu::record_cuda_failure(why);
+            }
+            again
+        }
+    }
+}
+
+/// The CUDA pack's decision for a start with this binary (314-CUDA): the
+/// launch when it runs on CUDA, otherwise the sentence to show (if any).
+/// Asks nvidia-smi and the engine's device list once per binary and set of
+/// picks; the attempts and restarts of a start reuse it.
+#[cfg(desktop)]
+fn cuda_launch_for(state: &AppState, binary: &Path, backend_dir: Option<&Path>) -> (Option<super::engine_cuda::CudaLaunch>, Option<String>) {
+    use super::engine_cuda::{self as cu, Choice, EngineGpuBackend};
+    if cfg!(target_os = "macos") {
+        return (None, None);
+    }
+    let mode = cu::backend_mode();
+    if mode == EngineGpuBackend::Vulkan {
+        return (None, None);
+    }
+    let pack = cu::installed_pack();
+    let chat = crate::commands::gpu_roles::chat_card(state);
+    let failed = cu::session_failure();
+    let key = format!("{}|{mode:?}|{:?}|{chat:?}|{}", binary.display(), pack.as_ref().map(|p| &p.dir), failed.is_some());
+    let choice = match cu::cached_choice(&key) {
+        Some(c) => c,
+        None => {
+            let (nvidia, devices) = match &pack {
+                Some(p) if failed.is_none() => (cu::nvidia_cards(), list_engine_devices_on_cuda(state, binary, backend_dir, p)),
+                _ => (Vec::new(), Vec::new()),
+            };
+            let c = cu::decide(&cu::DecideInput {
+                mode,
+                installed: pack.is_some(),
+                failed: failed.as_deref(),
+                chat_card: chat.as_ref(),
+                nvidia: &nvidia,
+                devices: &devices,
+            });
+            tracing::info!(target: "engine", choice = ?c, devices = ?devices, "CUDA pack decision");
+            cu::remember_choice(&key, &c);
+            c
+        }
+    };
+    match (choice, pack) {
+        (Choice::Cuda { devices }, Some(p)) => (Some(cu::CudaLaunch { dir: p.dir, module: p.module, devices }), None),
+        (Choice::Vulkan { note }, _) => (None, note),
+        (Choice::Cuda { .. }, None) => (None, None),
+    }
+}
+
+/// `--list-devices` with the pack loaded: the Vulkan devices and, when the
+/// module loads, the CUDA ones. The chat role's card env is applied as in a
+/// real start, so `CUDA0` here is `CUDA0` there.
+#[cfg(desktop)]
+fn list_engine_devices_on_cuda(
+    state: &AppState,
+    binary: &Path,
+    backend_dir: Option<&Path>,
+    pack: &super::engine_cuda::InstalledPack,
+) -> Vec<crate::commands::gpu_roles::LlamaDevice> {
+    let mut cmd = crate::process_util::hidden_command(binary);
+    cmd.arg("--list-devices");
+    if let Some(sel) = crate::commands::gpu_roles::effective_selection(state, crate::commands::gpu_roles::GpuRole::Chat) {
+        crate::commands::gpu::apply_gpu_env(&mut cmd, &sel);
+    }
+    apply_engine_backend_dir(&mut cmd, backend_dir);
+    super::engine_cuda::apply_launch(&mut cmd, &super::engine_cuda::CudaLaunch { dir: pack.dir.clone(), module: pack.module.clone(), devices: Vec::new() });
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    // Longer than the Vulkan listing: CUDA initialises every card first.
+    crate::commands::shell::output_bounded(cmd, Duration::from_secs(30))
+        .map(|out| crate::commands::gpu_roles::parse_list_devices(&out))
+        .unwrap_or_default()
+}
+
+/// One spawn of llama-server and the wait for it: `spawn_engine_attempt`
+/// without the CUDA choice, which it makes and hands in as `cuda`.
+#[allow(clippy::too_many_arguments)]
+#[cfg(desktop)]
+fn spawn_engine_process(
+    state: &AppState,
+    binary: &Path,
+    args: &[String],
+    model_path: &str,
+    port: u16,
+    ctx: Option<u32>,
+    flags: AttemptFlags,
+    backend_dir: Option<&Path>,
+    cuda: Option<&super::engine_cuda::CudaLaunch>,
+) -> Result<String, StartFailure> {
     log_cpu_features_once();
     // A stop that arrived between two attempts (the settle before a retry, a
     // restart of the sanity probe) found an empty slot and had nothing to
@@ -4504,6 +4637,13 @@ fn spawn_engine_attempt(
     if flags.cpu_fallback && cfg!(target_os = "macos") {
         tracing::info!(target: "engine", "the processor-only attempt runs with --device none, so Metal is not opened at all");
         cmd.args(["--device", "none"]);
+    } else if let Some(launch) = cuda {
+        // 314-CUDA: always named. With the pack loaded the card is listed
+        // twice, and llama.cpp's own pick keeps the first of two devices
+        // with the same id, which is the Vulkan one (engine_cuda.rs).
+        let devices = launch.devices.join(",");
+        tracing::info!(target: "engine", device = %devices, "the LU Engine runs on CUDA");
+        cmd.args(["--device", devices.as_str()]);
     } else if let Some(device) = chat_engine_device(state, binary, backend_dir) {
         tracing::info!(target: "engine", device = %device, "the LU Engine is pinned to the chat card");
         cmd.args(["--device", device.as_str()]);
@@ -4533,6 +4673,11 @@ fn spawn_engine_attempt(
     // ggml-cpu-*/ggml-vulkan companion libraries. No-op on mac / a static
     // build, see apply_engine_backend_dir.
     apply_engine_backend_dir(&mut cmd, backend_dir);
+    // 314-CUDA: after the backend dir, so the pack folder goes in front of
+    // the search path that line just set.
+    if let Some(launch) = cuda {
+        super::engine_cuda::apply_launch(&mut cmd, launch);
+    }
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
@@ -4756,6 +4901,10 @@ pub async fn bundled_engine_status(app: AppHandle) -> Result<serde_json::Value, 
                 "ctxRequested": requested_ctx_for(&live.model_path),
                 "cpuMoe": live.cpu_moe,
                 "cpuFfn": live.cpu_ffn,
+                // 314-CUDA: what this engine computes on with an NVIDIA card,
+                // and why it is not CUDA when CUDA was asked for or failed.
+                "gpuBackend": crate::commands::engine_cuda::last_started().map(|(b, _)| b),
+                "backendNote": crate::commands::engine_cuda::last_started().and_then(|(_, n)| n),
             }),
             None => serde_json::json!({
                 "running": false,
@@ -4773,6 +4922,8 @@ pub async fn bundled_engine_status(app: AppHandle) -> Result<serde_json::Value, 
                 "cpuMoe": 0,
                 "cpuFfn": 0,
                 "ctxRequested": null,
+                "gpuBackend": null,
+                "backendNote": null,
             }),
         };
         // A phone adds two keys and changes none: `inProcess`, and where the
@@ -6513,6 +6664,9 @@ mod phone_tests {
             "fn start_after_stop(\n",
             "fn serve_or_heal_garbled(\n",
             "fn spawn_engine_attempt(\n",
+            "fn spawn_engine_process(\n",
+            "fn cuda_launch_for(",
+            "fn list_engine_devices_on_cuda(\n",
             "fn start_bundled_embed_blocking(\n    app: &AppHandle,",
         ] {
             assert!(
@@ -7790,8 +7944,8 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         // shader library is compiled. Only `--device none` keeps it shut, so
         // the retry has to send it, and only when it is the processor retry.
         let src = include_str!("engine.rs");
-        let body = &src[src.find("\nfn spawn_engine_attempt(\n").expect("spawn_engine_attempt")..];
-        let body = &body[..body.find("\n}\n").expect("end of spawn_engine_attempt")];
+        let body = &src[src.find("\nfn spawn_engine_process(\n").expect("spawn_engine_process")..];
+        let body = &body[..body.find("\n}\n").expect("end of spawn_engine_process")];
         let gate = body.find("if flags.cpu_fallback && cfg!(target_os = \"macos\") {").expect("the processor retry gate");
         let none = body.find("cmd.args([\"--device\", \"none\"]);").expect("--device none");
         let pin = body.find("chat_engine_device(state, binary, backend_dir)").expect("chat card pin");
@@ -10424,7 +10578,7 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         assert!(command.contains("stop_engine_on_request(&state)"), "the frontend's stop no longer says that it is one");
         let cloud = include_str!("process.rs");
         assert!(cloud.contains("commands::engine::stop_engine_on_request(state)"), "the switch into Cloud no longer says that it is a stop");
-        for own in ["fn start_after_stop(", "fn serve_or_heal_garbled(", "fn spawn_engine_attempt("] {
+        for own in ["fn start_after_stop(", "fn serve_or_heal_garbled(", "fn spawn_engine_attempt(", "fn spawn_engine_process("] {
             assert!(!body_of(own).contains("stop_engine_on_request("), "`{own}` marks its own stop as a request");
         }
     }
