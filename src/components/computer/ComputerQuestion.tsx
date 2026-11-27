@@ -60,13 +60,17 @@ export function ComputerQuestion({ prompt, inPanel = false, className = '' }: { 
       aria-label={title}
       data-testid="computer-question"
       data-kind={prompt.kind}
-      className={`lu-computer-question ${inPanel ? 'lu-computer-question--panel' : 'lu-elevated rounded-xl'} space-y-2.5 text-left ${className}`}
+      className={`lu-computer-question ${inPanel ? 'lu-computer-question--panel flex flex-col min-h-0' : 'lu-elevated rounded-xl'} space-y-2.5 text-left ${className}`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()
         answerComputerPrompt(prompt.id, refusal(prompt))
       }}
     >
+      {/* A70 (Discord, 25.11.2026): in the panel the question could grow
+          past the panel's height and take the answers with it, out of reach.
+          The words scroll, the answers stay at the bottom. */}
+      <div className={`lu-computer-question-body space-y-2.5 ${inPanel ? 'min-h-0 overflow-y-auto scrollbar-thin' : ''}`}>
       <h3 className="t-body font-medium text-gray-900 dark:text-white flex items-center gap-2">
         {/* In the panel the head already carries the sign. */}
         {!inPanel && <StatusGlyph tone="edge" kind="approval" size={16} className="shrink-0" />}
@@ -91,12 +95,6 @@ export function ComputerQuestion({ prompt, inPanel = false, className = '' }: { 
           <p className={hintCls}>
             Terminals, password managers, system dialogs and LU itself stay off limits, whatever you choose here.
           </p>
-          <div className="lu-computer-answers">
-            <ModalButton data-autofocus onClick={() => answerComputerPrompt(prompt.id, 'deny')}>Deny</ModalButton>
-            <ModalButton onClick={() => answerComputerPrompt(prompt.id, 'always')}>Always allow</ModalButton>
-            <ModalButton onClick={() => answerComputerPrompt(prompt.id, 'once')}>Allow once</ModalButton>
-            <ModalButton variant="primary" onClick={() => answerComputerPrompt(prompt.id, 'session')}>Allow for this session</ModalButton>
-          </div>
         </div>
       )}
 
@@ -107,9 +105,6 @@ export function ComputerQuestion({ prompt, inPanel = false, className = '' }: { 
           </p>
           <ComputerPermissionRows granted={granted} />
           <p className={hintCls}>{PERMISSION_STALE_HINT}</p>
-          <div className="flex justify-end">
-            <ModalButton variant="quiet" data-autofocus onClick={() => answerComputerPrompt(prompt.id, false)}>Not now</ModalButton>
-          </div>
         </div>
       )}
 
@@ -130,10 +125,27 @@ export function ComputerQuestion({ prompt, inPanel = false, className = '' }: { 
           ) : (
             <AutonomyOffer autonomous={autonomous} />
           )}
-          <div className="lu-computer-answers">
-            <ModalButton data-autofocus onClick={() => answerComputerPrompt(prompt.id, false)}>Decline</ModalButton>
-            <ModalButton variant="primary" onClick={() => answerComputerPrompt(prompt.id, true)}>Confirm</ModalButton>
-          </div>
+        </div>
+      )}
+      </div>
+
+      {prompt.kind === 'app' && (
+        <div className="lu-computer-answers">
+          <ModalButton data-autofocus onClick={() => answerComputerPrompt(prompt.id, 'deny')}>Deny</ModalButton>
+          <ModalButton onClick={() => answerComputerPrompt(prompt.id, 'always')}>Always allow</ModalButton>
+          <ModalButton onClick={() => answerComputerPrompt(prompt.id, 'once')}>Allow once</ModalButton>
+          <ModalButton variant="primary" onClick={() => answerComputerPrompt(prompt.id, 'session')}>Allow for this session</ModalButton>
+        </div>
+      )}
+      {prompt.kind === 'permission' && (
+        <div className="flex justify-end">
+          <ModalButton variant="quiet" data-autofocus onClick={() => answerComputerPrompt(prompt.id, false)}>Not now</ModalButton>
+        </div>
+      )}
+      {prompt.kind === 'confirm' && (
+        <div className="lu-computer-answers">
+          <ModalButton data-autofocus onClick={() => answerComputerPrompt(prompt.id, false)}>Decline</ModalButton>
+          <ModalButton variant="primary" onClick={() => answerComputerPrompt(prompt.id, true)}>Confirm</ModalButton>
         </div>
       )}
     </div>
