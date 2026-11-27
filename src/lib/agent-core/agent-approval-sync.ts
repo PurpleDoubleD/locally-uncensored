@@ -84,6 +84,26 @@ export function applyPolicyToStores(policy: ApprovalPolicy): void {
   }
 }
 
+/**
+ * Why Rust did not take the last change of a level or rule, in its words. On
+ * Linux without zenity it cannot ask; the level sprang back and the page said
+ * nothing (second Linux run, 27.11.2026). Gone with the next change it takes.
+ */
+let refusal: string | null = null
+const refusalListeners = new Set<() => void>()
+function setRefusal(next: string | null): void {
+  if (refusal === next) return
+  refusal = next
+  for (const f of refusalListeners) f()
+}
+export function policyRefusal(): string | null {
+  return refusal
+}
+export function subscribePolicyRefusal(f: () => void): () => void {
+  refusalListeners.add(f)
+  return () => { refusalListeners.delete(f) }
+}
+
 let pushing: Promise<void> = Promise.resolve()
 
 /** A store changed: hand Rust the new policy, one change after the other. */
@@ -98,8 +118,10 @@ function onStoreChange(): void {
     if (samePolicy(wanted, now.policy)) return
     try {
       const after = await setApprovalPolicy(wanted)
+      setRefusal(null)
       applyPolicyToStores(after.policy)
-    } catch {
+    } catch (e) {
+      setRefusal(e instanceof Error ? e.message : String(e))
       const after = await readApprovalGuard().catch(() => null)
       if (after && after.mode !== 'off') applyPolicyToStores(after.policy)
     }
@@ -132,6 +154,7 @@ export async function changeApprovalGuardMode(mode: ApprovalGuardMode): Promise<
 
 /** Test seam only. */
 export function resetApprovalSyncForTests(): void {
+  setRefusal(null)
   started = false
   applying = false
   pushing = Promise.resolve()
