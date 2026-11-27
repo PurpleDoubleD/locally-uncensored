@@ -145,6 +145,10 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     // shell_execute_cancel below, same reasoning, same Tauri-only shape
     // (Rust kills the process tree by callId, no HTTP route makes sense).
     'execute_code_cancel',
+    // read_clipboard_text (A59, 3.1.4): the right-click menu calls it only
+    // in the app (isTauri). In a browser the page reads the clipboard
+    // itself, and a dev route would hand the clipboard to any page.
+    'read_clipboard_text',
     // test_login_take (TEST-LOGIN, 3.1.3): only a Tauri test build with the
     // Cargo feature test-login has it, and the page calls it only when
     // VITE_LU_TEST_LOGIN=1. A dev-server route would be a way in without the
