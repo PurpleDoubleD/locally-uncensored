@@ -621,15 +621,27 @@ fn scope_fits(scope: &str, r: &ApprovalRequest) -> bool {
     r.working_directory.as_deref() == Some(scope)
 }
 
-pub fn evaluate(policy: &Policy, r: &ApprovalRequest) -> Verdict {
-    match policy.level_for(r.conversation_id.as_deref()) {
+/// The verdict of the policy for one request.
+///
+/// In position `system` only what is not tied to a chat counts: the global
+/// terminal level and the rules of a folder (a folder rule covers a command
+/// only when it really runs in that folder, which the fingerprint binds).
+/// Levels and rules of single chats stay stored and count again in position
+/// `on`. Rust cannot know which chat a call really comes from, and this
+/// position is meant to hold against a taken-over window, which could name
+/// any chat.
+pub fn evaluate(mode: Mode, policy: &Policy, r: &ApprovalRequest) -> Verdict {
+    let global_only = mode == Mode::System;
+    let level = if global_only { policy.terminal } else { policy.level_for(r.conversation_id.as_deref()) };
+    match level {
         Level::Blocked => Verdict::Blocked,
         Level::Auto => Verdict::Auto,
         Level::Confirm => {
             let shellish = matches!(r.kind, Some(Kind::Shell) | Some(Kind::Task));
             let covered = shellish
                 && r.scope.as_deref().is_some_and(|scope| {
-                    scope_fits(scope, r)
+                    !(global_only && scope.starts_with("chat:"))
+                        && scope_fits(scope, r)
                         && r.command.as_deref().is_some_and(|c| {
                             command_allowed_by_rules(c, policy.rules.get(scope).map(Vec::as_slice).unwrap_or(&[]))
                         })
@@ -853,6 +865,21 @@ pub fn dialog_text(r: &ApprovalRequest) -> (String, String) {
     ("Run this agent command?".to_string(), body)
 }
 
+pub const ONLY_MAIN_WINDOW: &str = "Only LU's main window may ask for or change approvals of agent commands.";
+
+/// Approvals belong to the main window alone. The onboarding window and any
+/// later window (a preview, a pop-out) have nothing to ask or change here,
+/// so a script in one of them cannot get or answer an approval. The label is
+/// the one Tauri gives the calling window, not something the call says.
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub fn only_main_window(label: &str) -> Result<(), String> {
+    if label == crate::onboarding_window::MAIN {
+        Ok(())
+    } else {
+        Err(ONLY_MAIN_WINDOW.into())
+    }
+}
+
 #[cfg(desktop)]
 static DIALOG: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -889,7 +916,8 @@ pub async fn agent_approval_status() -> Status {
 /// the user set.
 #[cfg(desktop)]
 #[tauri::command]
-pub async fn agent_approval_set_mode(mode: Mode, seed: Option<Policy>) -> Result<Status, String> {
+pub async fn agent_approval_set_mode(window: tauri::WebviewWindow, mode: Mode, seed: Option<Policy>) -> Result<Status, String> {
+    only_main_window(window.label())?;
     let now = current();
     if mode == now.mode {
         return Ok(status());
@@ -916,7 +944,8 @@ pub async fn agent_approval_set_mode(mode: Mode, seed: Option<Policy>) -> Result
 /// asks in a window of the system; a no keeps only the tightening part.
 #[cfg(desktop)]
 #[tauri::command]
-pub async fn agent_approval_set_policy(policy: Policy) -> Result<Status, String> {
+pub async fn agent_approval_set_policy(window: tauri::WebviewWindow, policy: Policy) -> Result<Status, String> {
+    only_main_window(window.label())?;
     let now = current();
     if now.mode == Mode::Off {
         return Err(GUARD_OFF.into());
@@ -950,7 +979,8 @@ pub async fn agent_approval_set_policy(policy: Policy) -> Result<Status, String>
 /// `granted` or `denied`.
 #[cfg(desktop)]
 #[tauri::command]
-pub async fn agent_approval_request(request: ApprovalRequest) -> Result<Answer, String> {
+pub async fn agent_approval_request(window: tauri::WebviewWindow, request: ApprovalRequest) -> Result<Answer, String> {
+    only_main_window(window.label())?;
     let s = current();
     let answer = |decision, id, by, reason: Option<&str>| Answer { decision, id, by, reason: reason.map(str::to_string), mode: s.mode };
     if s.mode == Mode::Off {
@@ -961,7 +991,7 @@ pub async fn agent_approval_request(request: ApprovalRequest) -> Result<Answer, 
     };
     let digest = fp.digest();
     let now = Instant::now();
-    Ok(match evaluate(&s.policy, &request) {
+    Ok(match evaluate(s.mode, &s.policy, &request) {
         Verdict::Blocked => answer(Decision::Blocked, None, "policy", Some(BLOCKED_NOTE)),
         Verdict::Auto => answer(Decision::Granted, Some(with_grants(|g| g.issue(digest, true, now))), "auto", None),
         Verdict::Rule => answer(Decision::Granted, Some(with_grants(|g| g.issue(digest, true, now))), "rule", None),
@@ -988,7 +1018,8 @@ pub async fn agent_approval_request(request: ApprovalRequest) -> Result<Answer, 
 /// Refused in position `system`, where only the system dialog answers.
 #[cfg(desktop)]
 #[tauri::command]
-pub async fn agent_approval_decide(id: String, approve: bool) -> Result<Answer, String> {
+pub async fn agent_approval_decide(window: tauri::WebviewWindow, id: String, approve: bool) -> Result<Answer, String> {
+    only_main_window(window.label())?;
     let mode = current().mode;
     match mode {
         Mode::Off => return Err(GUARD_OFF.into()),
@@ -1199,14 +1230,14 @@ mod tests {
     #[test]
     fn the_level_of_the_chat_decides() {
         let mut p = policy(Level::Confirm);
-        assert_eq!(evaluate(&p, &req(Kind::Shell, "ls")), Verdict::Ask);
+        assert_eq!(evaluate(Mode::On, &p, &req(Kind::Shell, "ls")), Verdict::Ask);
         p.chats.insert("c1".into(), Level::Auto);
-        assert_eq!(evaluate(&p, &req(Kind::Shell, "ls")), Verdict::Auto);
+        assert_eq!(evaluate(Mode::On, &p, &req(Kind::Shell, "ls")), Verdict::Auto);
         p.chats.insert("c1".into(), Level::Blocked);
-        assert_eq!(evaluate(&p, &req(Kind::Code, "")), Verdict::Blocked);
+        assert_eq!(evaluate(Mode::On, &p, &req(Kind::Code, "")), Verdict::Blocked);
         let mut other = req(Kind::Shell, "ls");
         other.conversation_id = Some("c2".into());
-        assert_eq!(evaluate(&p, &other), Verdict::Ask);
+        assert_eq!(evaluate(Mode::On, &p, &other), Verdict::Ask);
     }
 
     #[test]
@@ -1216,27 +1247,73 @@ mod tests {
         p.rules.insert("/Users/u/project".into(), vec!["cargo check".into()]);
         let mut r = req(Kind::Shell, "npm test -- math");
         r.scope = Some("chat:c1".into());
-        assert_eq!(evaluate(&p, &r), Verdict::Rule);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
         // The background twin is the same command.
         r.kind = Some(Kind::Task);
-        assert_eq!(evaluate(&p, &r), Verdict::Rule);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
         // Another chat naming this chat's scope gets nothing.
         r.conversation_id = Some("c2".into());
-        assert_eq!(evaluate(&p, &r), Verdict::Ask);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
         // A folder rule counts only for a call that runs in that folder.
         let mut f = req(Kind::Shell, "cargo check");
         f.scope = Some("/Users/u/project".into());
-        assert_eq!(evaluate(&p, &f), Verdict::Ask);
+        assert_eq!(evaluate(Mode::On, &p, &f), Verdict::Ask);
         f.working_directory = Some("/Users/u/project".into());
-        assert_eq!(evaluate(&p, &f), Verdict::Rule);
+        assert_eq!(evaluate(Mode::On, &p, &f), Verdict::Rule);
         // Code is never covered by a command rule.
         let mut c = req(Kind::Code, "npm test");
         c.scope = Some("chat:c1".into());
-        assert_eq!(evaluate(&p, &c), Verdict::Ask);
+        assert_eq!(evaluate(Mode::On, &p, &c), Verdict::Ask);
         // A chain needs every part covered.
         let mut chain = req(Kind::Shell, "npm test && rm -rf build");
         chain.scope = Some("chat:c1".into());
-        assert_eq!(evaluate(&p, &chain), Verdict::Ask);
+        assert_eq!(evaluate(Mode::On, &p, &chain), Verdict::Ask);
+    }
+
+    #[test]
+    fn the_system_dialog_position_counts_only_what_is_not_tied_to_a_chat() {
+        let mut p = policy(Level::Confirm);
+        p.chats.insert("c1".into(), Level::Auto);
+        p.rules.insert("chat:c1".into(), vec!["npm test".into()]);
+        p.rules.insert("/Users/u/project".into(), vec!["cargo check".into()]);
+        // A chat's own Auto and its own rules: kept, but not in this position.
+        assert_eq!(evaluate(Mode::On, &p, &req(Kind::Shell, "ls")), Verdict::Auto);
+        assert_eq!(evaluate(Mode::System, &p, &req(Kind::Shell, "ls")), Verdict::Ask);
+        let mut r = req(Kind::Shell, "npm test");
+        r.scope = Some("chat:c1".into());
+        p.chats.clear();
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+        assert_eq!(evaluate(Mode::System, &p, &r), Verdict::Ask);
+        // A folder rule still counts for a call that runs in that folder.
+        let mut f = req(Kind::Shell, "cargo check");
+        f.scope = Some("/Users/u/project".into());
+        f.working_directory = Some("/Users/u/project".into());
+        assert_eq!(evaluate(Mode::System, &p, &f), Verdict::Rule);
+        // A chat that is stricter than the global level is not looser here either:
+        // the global level decides, and Blocked in a chat no longer blocks.
+        p.chats.insert("c1".into(), Level::Blocked);
+        assert_eq!(evaluate(Mode::System, &p, &req(Kind::Shell, "ls")), Verdict::Ask);
+        // The global level decides in both directions.
+        let blocked = policy(Level::Blocked);
+        assert_eq!(evaluate(Mode::System, &blocked, &req(Kind::Code, "")), Verdict::Blocked);
+        let auto = policy(Level::Auto);
+        assert_eq!(evaluate(Mode::System, &auto, &req(Kind::Shell, "ls")), Verdict::Auto);
+    }
+
+    #[test]
+    fn only_the_main_window_may_touch_approvals() {
+        assert_eq!(only_main_window("main"), Ok(()));
+        for other in ["onboarding", "Main", "main ", "", "preview-1", "html-preview"] {
+            assert_eq!(only_main_window(other), Err(ONLY_MAIN_WINDOW.to_string()), "{other:?}");
+        }
+        assert_eq!(crate::onboarding_window::MAIN, "main");
+        // Every command that asks for, answers or changes an approval checks it.
+        let src = include_str!("agent_approval.rs");
+        for cmd in ["agent_approval_set_mode", "agent_approval_set_policy", "agent_approval_request", "agent_approval_decide"] {
+            let at = src.find(&format!("pub async fn {cmd}(window: tauri::WebviewWindow")).expect(cmd);
+            let body = &src[at..at + 300];
+            assert!(body.contains("only_main_window(window.label())?;"), "{cmd}");
+        }
     }
 
     #[test]
