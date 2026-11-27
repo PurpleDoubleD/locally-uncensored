@@ -25,6 +25,7 @@ mod shell_scope;
 #[cfg(desktop)]
 mod html_preview;
 mod cancel_registry;
+mod config_file;
 mod commands;
 mod crash_report;
 mod disk;

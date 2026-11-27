@@ -167,15 +167,7 @@ pub(crate) const REMEMBERED_ROOT_KEY: &str = "custom_model_dir";
 /// (`process.rs`): `comfyui_port` and `comfyui_host` live in the same JSON and
 /// must survive this write.
 pub(crate) fn remember_root_in(config: &Path, dir: &str) {
-    if let Some(parent) = config.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut json: serde_json::Value = std::fs::read_to_string(config)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    json[REMEMBERED_ROOT_KEY] = serde_json::json!(dir);
-    let _ = std::fs::write(config, serde_json::to_string_pretty(&json).unwrap_or_default());
+    crate::config_file::update_or_log(config, |json| json[REMEMBERED_ROOT_KEY] = serde_json::json!(dir));
 }
 
 /// An empty value reads as `Cleared`, never as a folder named "": a folder the

@@ -126,19 +126,11 @@ pub fn create_comfy_folders(root: &Path) -> std::io::Result<()> {
 }
 
 fn write_keys(config: &Path, values: &[(&str, serde_json::Value)]) -> Result<(), String> {
-    let mut json = read_json(config);
-    for (k, v) in values {
-        json[*k] = v.clone();
-    }
-    let write = || -> std::io::Result<()> {
-        if let Some(parent) = config.parent() {
-            std::fs::create_dir_all(parent)?;
+    crate::config_file::update(config, |json| {
+        for (k, v) in values {
+            json[*k] = v.clone();
         }
-        let tmp = config.with_extension("json.storage-tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&json).unwrap_or_default())?;
-        std::fs::rename(&tmp, config)
-    };
-    write().map_err(|e| format!("LU could not save the folder in {}: {}.", config.display(), os_error::io_english(&e)))
+    })
 }
 
 // ── drives ──────────────────────────────────────────────────────────────────

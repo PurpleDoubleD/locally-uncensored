@@ -166,21 +166,10 @@ pub fn write_roots(config: &Path, next: Option<&Path>) -> Result<Roots, String> 
         fresh
     });
     history.truncate(HISTORY_LEN);
-    let mut json = read_json(config);
-    if !json.is_object() {
-        json = serde_json::json!({});
-    }
-    json[CONFIG_KEY] = serde_json::json!(next.map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
-    json[HISTORY_KEY] = serde_json::json!(history.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>());
-    let write = || -> std::io::Result<()> {
-        if let Some(parent) = config.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let tmp = config.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&json).unwrap_or_default())?;
-        std::fs::rename(&tmp, config)
-    };
-    write().map_err(|e| format!("LU could not save the folder in {}: {}.", config.display(), os_error::io_english(&e)))?;
+    crate::config_file::update(config, |json| {
+        json[CONFIG_KEY] = serde_json::json!(next.map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
+        json[HISTORY_KEY] = serde_json::json!(history.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>());
+    })?;
     Ok(Roots { chosen: next.map(Path::to_path_buf), history })
 }
 
@@ -195,16 +184,10 @@ pub fn forget_below(config: &Path, shared: &Path) -> Result<Roots, String> {
     }
     let chosen = before.chosen.filter(|p| !inside(p));
     let history: Vec<PathBuf> = before.history.into_iter().filter(|p| !inside(p)).collect();
-    let mut json = read_json(config);
-    if !json.is_object() {
-        json = serde_json::json!({});
-    }
-    json[CONFIG_KEY] = serde_json::json!(chosen.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
-    json[HISTORY_KEY] = serde_json::json!(history.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>());
-    let tmp = config.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(&json).unwrap_or_default())
-        .and_then(|_| std::fs::rename(&tmp, config))
-        .map_err(|e| format!("LU could not save the folder in {}: {}.", config.display(), os_error::io_english(&e)))?;
+    crate::config_file::update(config, |json| {
+        json[CONFIG_KEY] = serde_json::json!(chosen.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
+        json[HISTORY_KEY] = serde_json::json!(history.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>());
+    })?;
     Ok(Roots { chosen, history })
 }
 

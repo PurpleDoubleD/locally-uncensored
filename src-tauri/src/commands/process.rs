@@ -831,18 +831,12 @@ pub(crate) fn remembered_bound_python_in(config: &Path, comfy_dir: &Path) -> Opt
 /// Remember `python` for `comfy_dir`. Every other key in the file stays, the
 /// same read, change, write `custom_models::remember_root_in` does.
 pub(crate) fn remember_bound_python_in(config: &Path, comfy_dir: &Path, python: &str) {
-    if let Some(parent) = config.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let mut json: serde_json::Value = fs::read_to_string(config)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    json[BOUND_PYTHON_KEY] = serde_json::json!({
-        "comfyui": comfy_dir.to_string_lossy(),
-        "python": python,
+    crate::config_file::update_or_log(config, |json| {
+        json[BOUND_PYTHON_KEY] = serde_json::json!({
+            "comfyui": comfy_dir.to_string_lossy(),
+            "python": python,
+        });
     });
-    let _ = fs::write(config, serde_json::to_string_pretty(&json).unwrap_or_default());
 }
 
 fn same_interpreter(a: &str, b: &str) -> bool {
@@ -3217,17 +3211,9 @@ pub fn set_comfyui_path(path: String, state: State<'_, AppState>) -> Result<serd
         let _ = fs::create_dir_all(&app_config);
         let config_file = app_config.join("config.json");
 
-        let mut config: serde_json::Value = if config_file.exists() {
-            fs::read_to_string(&config_file)
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_else(|| serde_json::json!({}))
-        } else {
-            serde_json::json!({})
-        };
-
-        config["comfyui_path"] = serde_json::json!(path);
-        let _ = fs::write(&config_file, serde_json::to_string_pretty(&config).unwrap());
+        crate::config_file::update_or_log(&config_file, |config| {
+            config["comfyui_path"] = serde_json::json!(path);
+        });
     }
 
     Ok(serde_json::json!({"status": "saved", "path": path}))
@@ -3284,20 +3270,12 @@ pub fn set_comfyui_host(host: String, state: State<'_, AppState>) -> Result<serd
         let _ = fs::create_dir_all(&app_config);
         let config_file = app_config.join("config.json");
 
-        let mut config: serde_json::Value = if config_file.exists() {
-            fs::read_to_string(&config_file)
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_else(|| serde_json::json!({}))
-        } else {
-            serde_json::json!({})
-        };
-
-        config["comfyui_host"] = serde_json::json!(final_host);
-        if let Some(port) = typed_port {
-            config["comfyui_port"] = serde_json::json!(port);
-        }
-        let _ = fs::write(&config_file, serde_json::to_string_pretty(&config).unwrap());
+        crate::config_file::update_or_log(&config_file, |config| {
+            config["comfyui_host"] = serde_json::json!(final_host);
+            if let Some(port) = typed_port {
+                config["comfyui_port"] = serde_json::json!(port);
+            }
+        });
     }
 
     let is_local = is_local_host(&final_host);
@@ -3323,17 +3301,9 @@ pub fn set_comfyui_port(port: u16, state: State<'_, AppState>) -> Result<serde_j
         let _ = fs::create_dir_all(&app_config);
         let config_file = app_config.join("config.json");
 
-        let mut config: serde_json::Value = if config_file.exists() {
-            fs::read_to_string(&config_file)
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_else(|| serde_json::json!({}))
-        } else {
-            serde_json::json!({})
-        };
-
-        config["comfyui_port"] = serde_json::json!(port);
-        let _ = fs::write(&config_file, serde_json::to_string_pretty(&config).unwrap());
+        crate::config_file::update_or_log(&config_file, |config| {
+            config["comfyui_port"] = serde_json::json!(port);
+        });
     }
 
     println!("[ComfyUI] Port set to {}", port);
@@ -3380,17 +3350,9 @@ pub fn set_ollama_host(host: String, state: State<'_, AppState>) -> Result<serde
         let _ = fs::create_dir_all(&app_config);
         let config_file = app_config.join("config.json");
 
-        let mut config: serde_json::Value = if config_file.exists() {
-            fs::read_to_string(&config_file)
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_else(|| serde_json::json!({}))
-        } else {
-            serde_json::json!({})
-        };
-
-        config["ollama_base"] = serde_json::json!(final_base);
-        let _ = fs::write(&config_file, serde_json::to_string_pretty(&config).unwrap());
+        crate::config_file::update_or_log(&config_file, |config| {
+            config["ollama_base"] = serde_json::json!(final_base);
+        });
     }
 
     let is_local = url::Url::parse(&final_base)
@@ -3517,12 +3479,7 @@ fn read_app_config() -> Option<serde_json::Value> {
 
 /// Write one key into config.json, keeping the rest.
 pub(crate) fn write_app_config_key(key: &str, value: serde_json::Value) {
-    let app_config = crate::os_paths::app_config_dir();
-    let _ = fs::create_dir_all(&app_config);
-    let config_file = app_config.join("config.json");
-    let mut config = read_app_config().unwrap_or_else(|| serde_json::json!({}));
-    config[key] = value;
-    let _ = fs::write(&config_file, serde_json::to_string_pretty(&config).unwrap_or_default());
+    crate::config_file::update_or_log(&crate::os_paths::app_config_json(), |config| config[key] = value);
 }
 
 /// ComfyUI's default port, and the one Comfy Desktop serves on.
