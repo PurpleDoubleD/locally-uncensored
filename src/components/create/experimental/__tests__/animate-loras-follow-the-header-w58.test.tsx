@@ -24,7 +24,7 @@ vi.mock('../CreateContext', () => ({
 
 import { ParamGroups } from '../ParamGroups'
 import { useCreateStore } from '../../../../stores/createStore'
-import { classifyModel, type ModelType } from '../../../../api/comfyui'
+import { canRunVideoLane, classifyModel, isI2VListed, runnableVideoLaneModels, type ModelType } from '../../../../api/comfyui'
 
 // A CivitAI repack of MiniMax H3 whose name says nothing about the family.
 const REPACK = 'h3_nsfw_v2_int8.safetensors'
@@ -58,5 +58,20 @@ describe('W58: Animate offers LoRAs by the model the header found, not by its na
   it('COUNTER-CHECK: a video model whose graph takes no LoRA still shows none', () => {
     setup(SVD, classifyModel(SVD))
     expect(screen.queryByText(/^LoRA stack/)).toBeNull()
+  })
+})
+
+describe('W58: Animate runs the repack the header placed in MiniMax H3', () => {
+  const repack = { name: REPACK, type: 'minimaxh3' as ModelType, source: 'diffusion_model' as const }
+  it('it is an Animate model and counts for the lane (red before the fix: the Stage offered a download)', () => {
+    expect(canRunVideoLane(repack, 'animate')).toBe(true)
+    expect(isI2VListed(repack)).toBe(true)
+    expect(runnableVideoLaneModels([repack], 'animate')).toHaveLength(1)
+  })
+  it('COUNTER-CHECK: the same name without the header stays out, and FastH3 stays text to video', () => {
+    expect(canRunVideoLane({ ...repack, type: 'unknown' }, 'animate')).toBe(false)
+    const fast = { name: 'fastvideo_fasth3_8step_v2_pruned_bf16.safetensors', type: 'minimaxh3' as ModelType, source: 'diffusion_model' as const }
+    expect(canRunVideoLane(fast, 'animate')).toBe(false)
+    expect(canRunVideoLane(fast, 'video')).toBe(true)
   })
 })

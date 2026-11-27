@@ -38,7 +38,7 @@ import {
   listedLoras,
   canRunVideoIntent,
   classifyModel,
-  isI2VModel,
+  isI2VListed,
   isRunnableRef2V,
   ref2vRefusal,
   withReferenceModels,
@@ -1903,7 +1903,7 @@ export function useCreate() {
         setError(refusal)
         return
       }
-      if (!isI2VModel(activeModel) && !(intent === 'animate' && isRunnableRef2V(activeModel))) {
+      if (!isI2VListed(state.videoModelList.find((m) => m.name === activeModel) ?? { name: activeModel }) && !(intent === 'animate' && isRunnableRef2V(activeModel))) {
         setError(`${activeModel} is text-to-video only. Pick an i2v-capable model (WAN i2v / WAN 2.2 ti2v / SVD / LTX) to ${intent === 'extend' ? 'extend a clip' : 'animate an image'}.`)
         return
       }
