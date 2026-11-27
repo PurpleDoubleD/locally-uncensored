@@ -206,6 +206,7 @@ export type { CharacterRef }
  */
 import { MUSIC_GUIDE_DEFAULTS, type MusicGuide, type MusicGuideSettings } from '../lib/music-guide'
 import type { SoundWay } from '../lib/local-speech'
+import type { SoundClip } from '../lib/add-sound'
 import type { ImageRef } from '../lib/image-ref'
 import { isHubIntent, type HubCharacter, type HubStep } from '../lib/create/character-hub'
 // CreateIntent and CloudOp live in lib/create/create-intent.ts (3.1.0), so
@@ -613,6 +614,11 @@ export interface CreateState {
   /** The Sound tab: speech from the prompt, or sound for a silent clip.
    *  Runtime-only. */
   soundWay: SoundWay
+  /** Add Sound: the clip that gets sound, and whether everything a run needs
+   *  is on this Mac (the Sound tab finds out and says what is missing).
+   *  Runtime-only. */
+  soundClip: SoundClip | null
+  soundAddReady: boolean
   /** Talking Character on a Mac: what the voice says, written into the run's
    *  prompt so the lips follow the words (lib/mac-talking). Runtime-only. */
   talkingWords: string
@@ -905,6 +911,8 @@ export interface CreateState {
   setMusicLyrics: (l: string) => void
   setMusicGuide: (g: MusicGuide | null) => void
   setSoundWay: (w: SoundWay) => void
+  setSoundClip: (c: SoundClip | null) => void
+  setSoundAddReady: (ready: boolean) => void
   setMusicGuideSettings: (s: Partial<MusicGuideSettings>) => void
   setTalkingWords: (w: string) => void
   setMusicHowtoSeen: (v: boolean) => void
@@ -1412,6 +1420,8 @@ export const useCreateStore = create<CreateState>()(
       musicGuide: null as MusicGuide | null,
       musicGuideSettings: MUSIC_GUIDE_DEFAULTS,
       soundWay: 'speech' as SoundWay,
+      soundClip: null as SoundClip | null,
+      soundAddReady: false,
       talkingWords: '',
       musicHowtoSeen: false,
       targetResolution: '4k' as '2k' | '4k' | '8k',
@@ -1934,6 +1944,8 @@ export const useCreateStore = create<CreateState>()(
       setMusicLyrics: (musicLyrics) => set({ musicLyrics: musicLyrics.slice(0, 2000) }),
       setMusicGuide: (musicGuide) => set({ musicGuide }),
       setSoundWay: (soundWay) => set({ soundWay }),
+      setSoundClip: (soundClip) => set({ soundClip }),
+      setSoundAddReady: (soundAddReady) => set({ soundAddReady }),
       setMusicGuideSettings: (next) => set((st) => ({ musicGuideSettings: { ...st.musicGuideSettings, ...next } })),
       setTalkingWords: (talkingWords) => set({ talkingWords: talkingWords.slice(0, 600) }),
       setMusicHowtoSeen: (musicHowtoSeen) => set({ musicHowtoSeen }),

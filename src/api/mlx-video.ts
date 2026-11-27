@@ -32,6 +32,8 @@ export interface VideoStatus {
   /** The LoRA of Motion Control is on disk (`motion` in video.rs). It runs on
    *  the models whose entry says `motion`. */
   motionInstalled?: boolean
+  /** The LoRA of Add Sound (3.1.4, commands/video_foley.rs). */
+  foleyInstalled?: boolean
   running: boolean
 }
 

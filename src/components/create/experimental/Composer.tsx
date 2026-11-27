@@ -184,7 +184,13 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // The prompt field shows wherever the run consumes one — that's the meta
   // flag, plus Character-Studio's use-surface (train has no prompt), plus
   // Motion Control on the local lanes, whose prompt may stay empty.
-  const optionalPrompt = intentTakesOptionalPrompt(intent, backend)
+  // Add Sound (Sound tab on a Mac): the field says what should be heard and
+  // may stay empty, the picture decides then.
+  const soundWay = useCreateStore((s) => s.soundWay)
+  const addSound = intent === 'sound' && soundWay === 'video' && isMlxImageHost()
+  const soundClip = useCreateStore((s) => s.soundClip)
+  const soundAddReady = useCreateStore((s) => s.soundAddReady)
+  const optionalPrompt = intentTakesOptionalPrompt(intent, backend) || addSound
   const needPrompt = intentTakesPrompt(intent, characterUse, threeDWay) || optionalPrompt
   // Gate on the exact run's cost (model + op + clip length), the same figure
   // the CreditsMeter shows — quota.costs[kind] is only the tier's
@@ -409,7 +415,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                 hasVideo: !!videoInput, figures: swapFigures, consent: swapConsent,
                 frameJobId: swapConfirmedFrame(swapBuilt, videoInput?.url, swapFigures),
               })
-              : true
+              : addSound
+                ? soundAddReady && !!soundClip
+                : true
   // A half-installed bundle is pickable long before it is usable: the lane
   // list refills as soon as the diffusion model lands, while the VAE it needs
   // is still coming down. Measured on the box 2026-08-15 at 88 percent of the
@@ -587,7 +595,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                       // with it, a description or the lyrics it sings.
                       : intent === 'music' && backend === 'cloud'
                         ? MUSIC_PLACEHOLDER[musicText(runModel).main]
-                        : meta.placeholder)
+                        : addSound
+                          ? 'Optional: what should be heard. Rain on the window, footsteps on gravel…'
+                          : meta.placeholder)
                 }
                 onSubmit={submit}
               />
