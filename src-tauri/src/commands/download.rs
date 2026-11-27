@@ -1512,9 +1512,8 @@ pub async fn download_model(
                         dl.remove(&id_clone);
                     }
                 } else if e == "cancelled" {
-                    // Clean up temp file
-                    let tmp = dest_file.with_extension("download");
-                    let _ = std::fs::remove_file(&tmp);
+                    // The part is gone already: do_download removes it while it
+                    // still holds the lock (W69).
                     if let Ok(mut dl) = downloads_arc.lock() {
                         dl.remove(&id_clone);
                     }
@@ -2455,6 +2454,10 @@ async fn do_download(
                     }
                     return Err("paused".to_string());
                 } else {
+                    // W69: the part goes while this computer still holds the
+                    // lock. Removed after the return, it could be the part
+                    // another computer took over in that moment.
+                    let _ = std::fs::remove_file(dest.with_extension("download"));
                     return Err("cancelled".to_string());
                 }
             }
@@ -2792,7 +2795,16 @@ fn remove_partial(dest: &str) -> bool {
     if dest.is_empty() {
         return false;
     }
-    std::fs::remove_file(PathBuf::from(dest).with_extension("download")).is_ok()
+    let dest = PathBuf::from(dest);
+    // W69: in a shared folder another computer may have taken this part over
+    // after the pause here. Only with the lock in hand is it this computer's.
+    let me = crate::commands::shared_folder::machine_id();
+    let name = crate::commands::shared_folder::machine_name();
+    let Ok(_lock) = crate::commands::shared_folder::DownloadLock::take(&dest, &me, &name, 0) else {
+        println!("[Download] {} is being written by another computer, its part stays", dest.display());
+        return false;
+    };
+    std::fs::remove_file(dest.with_extension("download")).is_ok()
 }
 
 /// Bytes that transfers already in flight still have to write.
@@ -3128,8 +3140,8 @@ pub async fn resume_download(
                         dl.remove(&id_clone);
                     }
                 } else if e == "cancelled" {
-                    let tmp = dest_file.with_extension("download");
-                    let _ = std::fs::remove_file(&tmp);
+                    // The part is gone already: do_download removes it while it
+                    // still holds the lock (W69).
                     if let Ok(mut dl) = downloads_arc.lock() {
                         dl.remove(&id_clone);
                     }
@@ -3467,8 +3479,8 @@ pub async fn download_model_to_path(
                         dl.remove(&id_clone);
                     }
                 } else if e == "cancelled" {
-                    let tmp = dest_file.with_extension("download");
-                    let _ = std::fs::remove_file(&tmp);
+                    // The part is gone already: do_download removes it while it
+                    // still holds the lock (W69).
                     if let Ok(mut dl) = downloads_arc.lock() {
                         dl.remove(&id_clone);
                     }
@@ -3863,7 +3875,7 @@ mod tests {
             // The same ends.
             r#"p.status = "complete".to_string();"#,
             r#"if e == "paused" {"#,
-            r#"} else if e == "cancelled" { let tmp = dest_file.with_extension("download"); let _ = std::fs::remove_file(&tmp);"#,
+            r#"} else if e == "cancelled" {"#,
             r#"p.status = "error".to_string(); p.error = Some(e.clone());"#,
         ] {
             assert!(resume.contains(step), "resume_download lost: {step}");
@@ -4581,5 +4593,77 @@ mod shared_folder_wait_tests {
         });
         let out = wait_for_other_computer(&dest, &row("model.gguf"), "model.gguf", &CancellationToken::new(), &other(10)).await;
         assert_eq!(out, Ok(Waited::Free));
+    }
+}
+
+/// W69: a part in a shared folder is only removed by the computer that holds
+/// its lock. A pause here lets another computer take the part over; a cancel
+/// here afterwards must not take it away from under that computer.
+#[cfg(all(test, desktop))]
+mod shared_folder_cancel_tests {
+    use super::*;
+    use crate::commands::shared_folder::{lock_path, LockNote};
+
+    fn now() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    }
+
+    #[test]
+    fn a_cancel_here_keeps_the_part_another_computer_is_writing() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
+        let werkstatt = LockNote { id: "id-werkstatt-2".into(), name: "WERKSTATT".into(), pid: 1, total: 4096, beat: now() };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&werkstatt).unwrap()).unwrap();
+
+        assert!(!remove_partial(dest.to_str().unwrap()));
+        assert!(dest.with_extension("download").exists(), "the part WERKSTATT writes stays");
+        assert!(lock_path(&dest).exists(), "and so does its lock");
+    }
+
+    #[test]
+    fn a_cancel_here_removes_its_own_part_and_leaves_no_lock() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
+
+        assert!(remove_partial(dest.to_str().unwrap()));
+        assert!(!dest.with_extension("download").exists());
+        assert!(!lock_path(&dest).exists());
+    }
+
+    #[test]
+    fn a_stale_lock_of_a_computer_that_is_gone_does_not_keep_the_part() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
+        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 4096, beat: now() - 3600 };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
+
+        assert!(remove_partial(dest.to_str().unwrap()));
+        assert!(!dest.with_extension("download").exists());
+    }
+
+    #[test]
+    fn a_running_transfer_removes_its_part_before_it_lets_go_of_the_lock() {
+        // The lock is dropped when do_download returns, so the part has to go
+        // inside it: removed by the caller afterwards, it could already be
+        // the part another computer took over in that moment.
+        let src = include_str!("download.rs");
+        let body = &src[src.find("\nasync fn do_download(").unwrap()..];
+        let cancel = body.find("return Err(\"cancelled\".to_string());").unwrap();
+        let removal = body[..cancel].rfind("std::fs::remove_file(dest.with_extension(\"download\"))").unwrap();
+        assert!(cancel - removal < 200, "the removal sits right before the cancel return");
+        // The three callers, not the quoted line in the source test above.
+        let callers: Vec<usize> = src
+            .match_indices("} else if e == \"cancelled\" {")
+            .map(|(i, _)| i)
+            .filter(|&i| !src[i.saturating_sub(4)..i].contains("r#\""))
+            .collect();
+        assert_eq!(callers.len(), 3);
+        for i in callers {
+            let next = &src[i..i + 400];
+            assert!(!next.contains("remove_file"), "no caller removes the part after the return");
+        }
     }
 }

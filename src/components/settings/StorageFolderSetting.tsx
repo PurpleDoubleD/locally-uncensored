@@ -210,7 +210,7 @@ export function StorageFolderSetting() {
         <span>
           <span className="font-semibold text-gray-600 dark:text-gray-400">Other computers use this folder too</span>
           <span className="block">
-            For a network share or a drive several computers reach. They share the models; LU&apos;s Python, the voice engine{status?.comfyHere ? ' and the pictures' : ''} stay on each computer{status?.comfyHere ? ' (each gets its own gallery folder)' : ''}. Two computers never download the same file at once: the second one waits and uses the first one&apos;s file.
+            For a network share or a drive several computers reach. They share the models. LU&apos;s Python and the voice engine stay on each computer{status?.comfyHere ? ', and each computer gets its own gallery folder' : ''}. Two computers never download the same file at once: the second one waits and uses the first one&apos;s file.
           </span>
           {plan && plan.sharedWith.length > 0 && (
             <span className={`block ${HINWEIS_TEXT.ruhig}`}>{sharedWithLine(plan.sharedWith)} So it is on.</span>

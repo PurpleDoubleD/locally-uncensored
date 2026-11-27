@@ -215,7 +215,7 @@ export function ClassicModelTile(props: ModelTileProps) {
             </span>
           ) : action === 'downloading' ? (
             <span className={TILE_BUSY}>
-              <Loader2 size={ICON_SM} className="animate-spin" /> Downloading…
+              <Loader2 size={ICON_SM} className="animate-spin" /> {dl?.status === 'waiting' ? 'Waiting…' : 'Downloading…'}
             </span>
           ) : (
             <button
@@ -240,7 +240,7 @@ export function ClassicModelTile(props: ModelTileProps) {
             <div className="h-full rounded-full bg-lu-accent transition-[width]" style={{ width: `${Math.min(100, (dl.progress / dl.total) * 100)}%` }} />
           </div>
           <div className={`flex justify-between mt-0.5 ${TILE_META} tabular-nums`}>
-            <span className="truncate" data-testid="tile-transfer">{transferLine(dl)}</span>
+            <span className="min-w-0 break-words" data-testid="tile-transfer">{transferLine(dl)}</span>
             <span className="shrink-0 ml-2">{Math.round((dl.progress / dl.total) * 100)}%</span>
           </div>
         </div>
