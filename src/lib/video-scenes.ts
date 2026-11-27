@@ -12,12 +12,8 @@
 // Mac the Length slider), never past what the model learned: a scene longer
 // than that would itself turn restless, which is what the sections exist for.
 //
-// A67 (Wan 2.2 "goes back to the start image, strangers turn up"): the
-// sections of a long clip pad the image conditioning of every later section
-// with the very first picture of the clip (ref_pad_image, dynamic-workflow).
-// That anchors identity, but it also pulls each later section back towards
-// that picture. Scenes are meant to move on, so their sections run without
-// it (`refPad: false`).
+// Like every section since A67 (3.1.4), a scene's conditioning is padded grey,
+// not with the clip's first picture, so it moves on instead of going back.
 
 import type { ModelType } from '../api/comfyui'
 import { sectionSpec, type LongVideoPlan } from './long-video'

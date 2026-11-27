@@ -292,13 +292,13 @@ interface RunOpts {
   trigger?: string
   /** A later section of a long clip (B18): the clip so far in ComfyUI's
    *  input folder and the frames this section repeats from it. */
-  continueFrom?: { video: string; overlap: number; anchor?: boolean }
+  continueFrom?: { video: string; overlap: number }
   /** One pass with context windows past the native length (B18). */
   contextWindows?: boolean
 }
 
 /** The long clip fields of one run, as the workflow builder takes them. */
-function longVideoParams(opts: RunOpts): { continueFrom?: { video: string; overlap: number; anchor?: boolean }; contextWindows?: boolean } {
+function longVideoParams(opts: RunOpts): { continueFrom?: { video: string; overlap: number }; contextWindows?: boolean } {
   return {
     ...(opts.continueFrom ? { continueFrom: opts.continueFrom } : {}),
     ...(opts.contextWindows ? { contextWindows: true } : {}),

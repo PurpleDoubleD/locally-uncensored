@@ -29,7 +29,7 @@ export interface ClipItem {
 
 export interface LongRunDeps {
   /** One render through the Create hook's normal path. */
-  run: (override: Record<string, unknown>, opts: { stepLabel: string; continueFrom?: { video: string; overlap: number; anchor?: boolean } }) => Promise<void>
+  run: (override: Record<string, unknown>, opts: { stepLabel: string; continueFrom?: { video: string; overlap: number } }) => Promise<void>
   /** The gallery as it is now, newest first. */
   gallery: () => readonly ClipItem[]
   /** The error the last run left, or null. */
@@ -58,7 +58,7 @@ export interface LongRunStart {
   /** Its frame count, when known: the first seam for the colour settle. */
   clipFrames?: number
   /** W46: one prompt per section, for a clip made of scenes. The sections
-   *  are then called scenes and run without the first picture as padding. */
+   *  are then called scenes. */
   scenePrompts?: string[]
 }
 
@@ -158,7 +158,7 @@ export async function runLongVideo(plan: LongVideoPlan, start: LongRunStart, dep
     deps.onStep?.(index)
     const made = await runAndTake(
       { videoModel: start.continueModel, frames: sectionFrames, cloudOp: 'extend', mode: 'video', ...words(index) },
-      { stepLabel: label(index), continueFrom: { video: name, overlap: plan.overlap, ...(scenes ? { anchor: false } : {}) } },
+      { stepLabel: label(index), continueFrom: { video: name, overlap: plan.overlap } },
     )
     // The clip this section continued, when it is our own (not a brought
     // one): ComfyUI hands back the whole clip, and its copy of these frames

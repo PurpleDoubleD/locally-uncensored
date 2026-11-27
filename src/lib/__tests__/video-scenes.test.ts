@@ -149,9 +149,9 @@ describe('longVideoRequest with scenes', () => {
 })
 
 describe('runLongVideo with scenes (ComfyUI)', () => {
-  it('runs each scene with its words, says Scene, and pads grey', async () => {
+  it('runs each scene with its words and says Scene', async () => {
     let gallery: ClipItem[] = []
-    const calls: Array<{ override: Record<string, unknown>; opts: { stepLabel: string; continueFrom?: { anchor?: boolean } } }> = []
+    const calls: Array<{ override: Record<string, unknown>; opts: { stepLabel: string; continueFrom?: { video: string; overlap: number } } }> = []
     const steps: number[] = []
     let n = 0
     const plan = planScenes('wan', [49, 49, 49], 16)!
@@ -171,14 +171,14 @@ describe('runLongVideo with scenes (ComfyUI)', () => {
     })
     expect(calls.map((c) => c.override.prompt)).toEqual(['a fox', 'it jumps', 'it sleeps'])
     expect(calls.map((c) => c.opts.stepLabel)).toEqual(['Scene 1 of 3', 'Scene 2 of 3', 'Scene 3 of 3'])
-    expect(calls[1].opts.continueFrom?.anchor).toBe(false)
+    expect(calls[1].opts.continueFrom).toEqual({ video: expect.stringMatching(/^lu_long_/), overlap: 5 })
     expect(steps).toEqual([0, 1, 2])
     expect(gallery).toHaveLength(1)
   })
 
-  it('sections of one long prompt keep their prompt and their padding', async () => {
+  it('sections of one long prompt keep their prompt and say Section', async () => {
     let gallery: ClipItem[] = []
-    const calls: Array<{ override: Record<string, unknown>; opts: { stepLabel: string; continueFrom?: { anchor?: boolean } } }> = []
+    const calls: Array<{ override: Record<string, unknown>; opts: { stepLabel: string; continueFrom?: { video: string; overlap: number } } }> = []
     let n = 0
     await runLongVideo({ sections: [81, 81], overlap: 5, totalFrames: 157, seconds: 9.8, fps: 16 }, { firstModel: 'T', continueModel: 'I' }, {
       run: async (override, opts) => { calls.push({ override, opts }); n++; gallery = [{ id: `v${n}`, type: 'video' }, ...gallery] },
@@ -186,7 +186,6 @@ describe('runLongVideo with scenes (ComfyUI)', () => {
       remove: () => {}, aborted: () => false,
     })
     expect(calls[1].override.prompt).toBeUndefined()
-    expect(calls[1].opts.continueFrom?.anchor).toBeUndefined()
     expect(calls[1].opts.stepLabel).toBe('Section 2 of 2')
   })
 })
