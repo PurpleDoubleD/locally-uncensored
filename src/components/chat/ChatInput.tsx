@@ -20,6 +20,7 @@ import { isThinkingCompatible, isVisionCompatible, declaredVision } from '../../
 import { clampEffort, effortChoices, effortLabel, nextEffort, DEFAULT_EFFORT } from '../../lib/effort'
 import type { AgentToolCall } from '../../types/agent-mode'
 import type { ImageAttachment } from '../../types/chat'
+import { DROP_WITHOUT_FILES, dropMissedItsFiles } from '../../lib/chat-drop'
 import { useComposerFillStore } from '../../stores/composerFillStore'
 import { loadChatDrafts, newChatKey, storeChatDrafts, type ChatDrafts } from '../../lib/chat-drafts'
 import { MAX_CHAT_IMAGES, prepareChatImages } from '../../lib/chat-image-input'
@@ -877,6 +878,8 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     setIsDragOver(false)
     if (e.dataTransfer?.files?.length) {
       addFiles(e.dataTransfer.files)
+    } else if (dropMissedItsFiles(e.dataTransfer)) {
+      useChatNoticeStore.getState().show('file-attach', DROP_WITHOUT_FILES, 'ruhig', CHAT_NOTICE_MS)
     }
   }, [addFiles])
 
