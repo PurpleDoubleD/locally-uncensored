@@ -118,6 +118,13 @@ describe('Custom Node Registry', () => {
     }
   })
 
+  // 314-PINS: no LU pack is cloned at the head of a foreign repository.
+  it('every entry is pinned to a full commit', () => {
+    for (const [key, entry] of Object.entries(CUSTOM_NODE_REGISTRY)) {
+      expect(entry.commit, key).toMatch(/^[0-9a-f]{40}$/)
+    }
+  })
+
   it('no duplicate repo URLs', () => {
     const repos = Object.values(CUSTOM_NODE_REGISTRY).map(e => e.repo)
     expect(new Set(repos).size).toBe(repos.length)

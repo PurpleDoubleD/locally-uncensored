@@ -1245,7 +1245,7 @@ pub fn update_comfyui(state: State<'_, AppState>, app: tauri::AppHandle) -> Resu
         if super::comfy_pin::is_lu_installed(&comfy_dir) {
             let tag = super::comfy_pin::COMFYUI_PINNED_TAG;
             update("installing", &format!("Step 1/3: Setting ComfyUI to the tested release {tag}..."));
-            match super::comfy_pin::checkout_pinned_tag(&comfy_dir, tag, true) {
+            match super::comfy_pin::checkout_pinned_tag(&comfy_dir, super::comfy_pin::COMFYUI_PIN, true) {
                 Ok(super::comfy_pin::PinOutcome::AlreadyThere) => {
                     update("installing", &format!("ComfyUI is already on {tag}."));
                 }
@@ -1253,11 +1253,12 @@ pub fn update_comfyui(state: State<'_, AppState>, app: tauri::AppHandle) -> Resu
                     update("installing", &format!("ComfyUI moved to {tag}."));
                 }
                 Err(e) => {
-                    // Nothing moved: checkout_pinned_tag only checks out a tag
-                    // it found, so the checkout is still on `old_commit`.
+                    // checkout_pinned_tag moves only to the tested commit and
+                    // puts a failed or wrong move back itself; its message
+                    // says whether that worked.
                     update(
                         "error",
-                        &format!("Could not set ComfyUI to {tag}. Nothing was changed.\n\n{e}"),
+                        &format!("Could not set ComfyUI to {tag}. The packages were not touched.\n\n{e}"),
                     );
                     return;
                 }
@@ -1365,7 +1366,10 @@ pub fn update_comfyui(state: State<'_, AppState>, app: tauri::AppHandle) -> Resu
                 return;
             }
             error!("comfyui update left an environment that does not import");
-            update("error", &format!("ComfyUI was updated, but its Python environment is not usable.\n\n{}", e));
+            // 314-PINS: the way back. The new core does not run on what pip
+            // left behind, so the code goes back to `old_commit` like after
+            // a cancel, and the message says so.
+            update("error", &rollback_after_failed_update(&comfy_dir, &old_commit, &e));
             return;
         }
 
@@ -1528,6 +1532,39 @@ fn rollback_after_cancelled_update(comfy_dir: &Path, old_commit: &str, stage: &s
              ({e}). ComfyUI's code and its installed packages may now be out of step; run Update \
              ComfyUI again to finish it, or Repair environment to rebuild the packages from \
              scratch.",
+        ),
+    }
+}
+
+/// What Update says when the environment check after the move failed.
+///
+/// 314-PINS: the way back for a failed package install. Same reset as after
+/// a cancel (`old_commit` was recorded on a clean tree), so the customer is
+/// left on the ComfyUI that ran before the update, not on a new core with a
+/// venv that cannot import it. Packages pip already changed stay changed,
+/// and the message says so.
+fn rollback_after_failed_update(comfy_dir: &Path, old_commit: &str, reason: &str) -> String {
+    // The code did not move (already on the pin, or nothing to pull): there
+    // is nothing to roll back, only the environment to repair.
+    if git_current_commit(comfy_dir).is_ok_and(|head| head.eq_ignore_ascii_case(old_commit)) {
+        return format!(
+            "The ComfyUI code did not change in this update ({short}), but its Python environment \
+             is not usable. Run Repair environment.\n\n{reason}",
+            short = short_commit(old_commit),
+        );
+    }
+    match git_reset_hard(comfy_dir, old_commit) {
+        Ok(()) => format!(
+            "The ComfyUI update did not finish: its Python environment is not usable with the new \
+             version. The ComfyUI code was rolled back to the version from before the update \
+             ({short}). Some packages may already have been upgraded, so if ComfyUI does not start, \
+             run Repair environment.\n\n{reason}",
+            short = short_commit(old_commit),
+        ),
+        Err(e) => format!(
+            "The ComfyUI update did not finish: its Python environment is not usable with the new \
+             version, and the code could not be rolled back automatically ({e}). Run Update ComfyUI \
+             again, or Repair environment.\n\n{reason}",
         ),
     }
 }
@@ -1959,6 +1996,40 @@ mod tests {
         let msg = rollback_after_cancelled_update(tmp.path(), "deadbeef", "the environment check");
         assert!(msg.contains("could not be rolled back automatically"), "a failed reset must say so: {msg}");
         assert!(!msg.contains("was rolled back to the version"), "a failed reset must not claim success: {msg}");
+    }
+
+    #[test]
+    fn rollback_after_failed_update_moves_head_back_and_names_the_reason() {
+        // 314-PINS: the move went through (commit_b), the environment check
+        // failed. The checkout has to stand on commit_a again.
+        let (_tmp, dir, commit_a, commit_b) = two_commit_repo();
+        assert_eq!(git_current_commit(&dir).unwrap(), commit_b);
+        let msg = rollback_after_failed_update(&dir, &commit_a, "No module named 'comfy_aimdo'");
+        assert_eq!(git_current_commit(&dir).unwrap(), commit_a, "the checkout was not rolled back");
+        assert_eq!(std::fs::read_to_string(dir.join("requirements.txt")).unwrap(), "a\n");
+        assert!(msg.contains("rolled back") && msg.contains(short_commit(&commit_a)), "{msg}");
+        assert!(msg.contains("comfy_aimdo"), "the reason is lost: {msg}");
+
+        // Nothing moved: nothing rolled back, Repair is the way.
+        let msg = rollback_after_failed_update(&dir, &commit_a, "x");
+        assert!(msg.contains("did not change") && !msg.contains("rolled back"), "{msg}");
+
+        let tmp = tempfile::tempdir().unwrap();
+        let msg = rollback_after_failed_update(tmp.path(), "deadbeef", "x");
+        assert!(msg.contains("could not be rolled back automatically"), "a failed reset must say so: {msg}");
+    }
+
+    #[test]
+    fn a_failed_environment_check_after_the_move_rolls_the_checkout_back() {
+        let src = include_str!("comfy_repair.rs");
+        let needle = |head: &str, tail: &str| format!("{head}{tail}");
+        let update_fn_start = src.find("pub fn update_comfyui(").expect("update_comfyui is gone");
+        let body = &src[update_fn_start..];
+        let failed = needle("update(\"error\", &rollback_after_failed_up", "date(&comfy_dir, &old_commit, &e));");
+        let verify = needle("verify_and_heal_environment(&python_bin, &comfy_d", "ir");
+        let at_verify = body.find(&verify).expect("the environment check is gone");
+        let at_failed = body.find(&failed).expect("a failed environment check no longer rolls the checkout back");
+        assert!(at_verify < at_failed);
     }
 
     #[test]

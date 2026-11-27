@@ -219,7 +219,7 @@ impl InstallSlot {
 /// was restarted, while every further click answered "installing" as well
 /// (Fehlerkontrolle Mac, 08.10.2026, Fund 3). A panic now ends in `fail` like
 /// any other error.
-static ACTIVITIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+static ACTIVITIES: Mutex<Vec<(String, String, String)>> = Mutex::new(Vec::new());
 
 /// A short install step with no status of its own (a node pack, one voice).
 /// It is a row in the Downloads tray for as long as this value lives.
@@ -227,21 +227,30 @@ pub struct ActivityGuard(String);
 
 pub fn begin_activity(id: impl Into<String>, label: impl Into<String>) -> ActivityGuard {
     let id = id.into();
-    ACTIVITIES.lock().unwrap_or_else(|e| e.into_inner()).push((id.clone(), label.into()));
+    ACTIVITIES.lock().unwrap_or_else(|e| e.into_inner()).push((id.clone(), label.into(), String::new()));
     ActivityGuard(id)
+}
+
+/// What the step `id` is doing right now, the line under its name in the
+/// tray ("Cloning, 12 MB so far"). A step that is not running is left alone.
+pub fn activity_phase(id: &str, phase: impl Into<String>) {
+    let mut list = ACTIVITIES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(row) = list.iter_mut().find(|(row_id, _, _)| row_id == id) {
+        row.2 = phase.into();
+    }
 }
 
 impl Drop for ActivityGuard {
     fn drop(&mut self) {
         let mut list = ACTIVITIES.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(at) = list.iter().position(|(id, _)| *id == self.0) {
+        if let Some(at) = list.iter().position(|(id, _, _)| *id == self.0) {
             list.remove(at);
         }
     }
 }
 
-/// `(id, label)` of every short step running now.
-pub fn activities() -> Vec<(String, String)> {
+/// `(id, label, phase)` of every short step running now.
+pub fn activities() -> Vec<(String, String, String)> {
     ACTIVITIES.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -809,6 +818,22 @@ mod tests {
         }
         slot.complete("done");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 314-PINS: a short step can say what it is doing, and only while it
+    /// runs. The tray reads the line under the name from here.
+    #[test]
+    fn a_short_step_carries_its_phase_until_it_ends() {
+        let id = "test:phase-row";
+        activity_phase(id, "nobody is running");
+        assert!(activities().iter().all(|(row, _, _)| row != id));
+        {
+            let _row = begin_activity(id, "Node pack Test");
+            assert!(activities().contains(&(id.to_string(), "Node pack Test".to_string(), String::new())));
+            activity_phase(id, "Step 1 of 3: cloning, 12 MB so far");
+            assert!(activities().iter().any(|(row, _, phase)| row == id && phase == "Step 1 of 3: cloning, 12 MB so far"));
+        }
+        assert!(activities().iter().all(|(row, _, _)| row != id));
     }
 
     #[test]

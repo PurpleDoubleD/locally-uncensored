@@ -4018,11 +4018,130 @@ pub async fn set_remote_permissions(
 
 // ─── Cloudflare Tunnel ───
 
-/// Download cloudflared binary if not present, return its path
+/// Where the tunnel's cloudflared binary lives.
 fn get_cloudflared_path() -> std::path::PathBuf {
     let dir = crate::os_paths::tools_bin_dir();
     let exe_name = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
     dir.join(exe_name)
+}
+
+/// Put the pinned cloudflared (cloudflared_pin.rs) at `cf_path` unless it is
+/// already there. A marker next to the binary, written only after a verified
+/// install, names its version; a binary without it (every install from the
+/// `releases/latest` days) or with an older one is replaced once.
+///
+/// The old binary stays until the new one has passed its checks and is in
+/// place. When the download or a check fails and an old binary exists, the
+/// tunnel starts on the old one, as it would have before the pin.
+async fn ensure_pinned_cloudflared(cf_path: &std::path::Path) -> Result<(), String> {
+    use super::cloudflared_pin as pin;
+    let marker_path = cf_path.with_extension("version");
+    let marker = std::fs::read_to_string(&marker_path).ok();
+    if cf_path.exists() && pin::marker_is_current(marker.as_deref()) {
+        return Ok(());
+    }
+    match fetch_pinned_cloudflared(cf_path, &marker_path).await {
+        Ok(()) => Ok(()),
+        Err(e) if cf_path.exists() => {
+            warn!(error = %e, "pinned cloudflared not installed, the tunnel keeps the one it has");
+            println!("[Tunnel] cloudflared {} not installed ({e}), keeping the existing one", pin::CLOUDFLARED_VERSION);
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Download the pinned file, check size and SHA-256, stage it next to the
+/// old binary and only then move it into place. Nothing unchecked is ever
+/// written under the name the tunnel starts.
+async fn fetch_pinned_cloudflared(cf_path: &std::path::Path, marker_path: &std::path::Path) -> Result<(), String> {
+    use super::cloudflared_pin as pin;
+    let asset = pin::cloudflared_for(std::env::consts::OS, std::env::consts::ARCH)
+        .ok_or("The internet tunnel has no cloudflared build for this system.")?;
+    let dir = cf_path.parent().ok_or("Invalid cloudflared install path")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("mkdir: {}", os_error::english(&e)))?;
+
+    println!("[Tunnel] Downloading cloudflared {} from {}", pin::CLOUDFLARED_VERSION, asset.url);
+    // No deadline for the whole file: on a slow line 55 MB take longer than
+    // two minutes, and the tray shows that it is still moving. A line that
+    // goes silent for a minute ends the download.
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut resp = client.get(asset.url).send().await.map_err(|e| format!("Download failed: {}", os_error::english(&e)))?;
+    if !resp.status().is_success() {
+        return Err(format!("Download HTTP {}", resp.status()));
+    }
+    // The tray row: MB of MB and the speed (install_jobs.rs). The total is
+    // the pinned size, so the bar is right before the first byte.
+    let row = pin::begin_download(asset.bytes);
+    let mut bytes: Vec<u8> = Vec::with_capacity(asset.bytes as usize);
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download failed: {}", os_error::english(&e)))? {
+        // The pinned file has one exact size. More than that is not it, and
+        // nothing past it is kept in memory.
+        if bytes.len() as u64 + chunk.len() as u64 > asset.bytes {
+            return Err(format!("cloudflared {} is larger than the pinned {} bytes", pin::CLOUDFLARED_VERSION, asset.bytes));
+        }
+        bytes.extend_from_slice(&chunk);
+        row.advance(bytes.len() as u64);
+    }
+    drop(row);
+    pin::verify_download(&bytes, asset)?;
+
+    let staged = dir.join(if cfg!(windows) { "cloudflared.new.exe" } else { "cloudflared.new" });
+    let stage_dir = dir.join("cloudflared-staging");
+    let placed = stage_pinned_cloudflared(&bytes, asset, &staged, &stage_dir)
+        .and_then(|()| std::fs::rename(&staged, cf_path).map_err(|e| format!("Could not put cloudflared in place: {}", os_error::english(&e))));
+    let _ = std::fs::remove_file(&staged);
+    let _ = std::fs::remove_dir_all(&stage_dir);
+    placed?;
+    std::fs::write(marker_path, pin::CLOUDFLARED_VERSION)
+        .map_err(|e| format!("Could not write the cloudflared version marker: {}", os_error::english(&e)))?;
+    println!("[Tunnel] cloudflared {} is in place at {:?}", pin::CLOUDFLARED_VERSION, cf_path);
+    Ok(())
+}
+
+/// Write the checked download as the staged binary: the raw file on Windows
+/// and Linux, the `cloudflared` out of the tarball on macOS (its own SHA-256
+/// is checked too). The staged binary is made executable on Unix.
+fn stage_pinned_cloudflared(
+    bytes: &[u8],
+    asset: &super::cloudflared_pin::CloudflaredAsset,
+    staged: &std::path::Path,
+    stage_dir: &std::path::Path,
+) -> Result<(), String> {
+    let _ = std::fs::remove_file(staged);
+    if asset.tgz {
+        let _ = std::fs::remove_dir_all(stage_dir);
+        std::fs::create_dir_all(stage_dir).map_err(|e| format!("mkdir: {}", os_error::english(&e)))?;
+        let tgz = stage_dir.join("cloudflared.tgz");
+        std::fs::write(&tgz, bytes).map_err(|e| format!("write tgz: {}", os_error::english(&e)))?;
+        let status = crate::process_util::foreign_system_command("tar")
+            .arg("-xzf")
+            .arg(&tgz)
+            .arg("-C")
+            .arg(stage_dir)
+            .status()
+            .map_err(|e| format!("tar spawn: {}", os_error::english(&e)))?;
+        let inner = stage_dir.join("cloudflared");
+        if !status.success() || !inner.is_file() {
+            return Err("Failed to extract cloudflared from its .tgz archive".into());
+        }
+        let inner_bytes = std::fs::read(&inner).map_err(|e| format!("read: {}", os_error::english(&e)))?;
+        super::cloudflared_pin::verify_inner_binary(&inner_bytes, asset)?;
+        std::fs::rename(&inner, staged).map_err(|e| format!("stage: {}", os_error::english(&e)))?;
+    } else {
+        std::fs::write(staged, bytes).map_err(|e| format!("write: {}", os_error::english(&e)))?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(staged, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("chmod: {}", e))?;
+    }
+    Ok(())
 }
 
 /// Over the internet only the sealed channel answers (E1, E3): the tunnel
@@ -4044,112 +4163,7 @@ pub async fn start_tunnel(
     };
 
     let cf_path = get_cloudflared_path();
-
-    // (Re)download cloudflared if missing OR stale. It used to be cached
-    // FOREVER (download only `if !exists`), but trycloudflare's quick-tunnel
-    // API evolves and an old client then gets "500 / error code 1101"
-    // unmarshal failures with NO public URL — the tunnel silently never comes
-    // up (2026-06-15: stuck on cloudflared 2026.3.0 from March → every
-    // tunnel attempt 500'd). Re-pull the latest when the cached binary is more
-    // than 30 days old so the tunnel self-heals without the user ever knowing
-    // cloudflared exists.
-    let cf_stale = cf_path.metadata().ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.elapsed().ok())
-        .map(|age| age > std::time::Duration::from_secs(30 * 24 * 60 * 60))
-        .unwrap_or(true); // unknown mtime → treat as stale and refresh
-    if !cf_path.exists() || cf_stale {
-        if cf_path.exists() {
-            println!("[Tunnel] cloudflared is stale (>30 days) — re-downloading the latest");
-            let _ = std::fs::remove_file(&cf_path);
-        }
-        let dir = cf_path.parent().ok_or("Invalid cloudflared install path")?;
-        std::fs::create_dir_all(dir).map_err(|e| format!("mkdir: {}", os_error::english(&e)))?;
-
-        let download_url = if cfg!(windows) {
-            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
-        } else if cfg!(target_os = "linux") {
-            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
-        } else {
-            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-amd64.tgz"
-        };
-
-        println!("[Tunnel] Downloading cloudflared from {}", download_url);
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(120))
-            .build()
-            .map_err(|e| e.to_string())?;
-
-        let resp = client.get(download_url).send().await.map_err(|e| format!("Download failed: {}", os_error::english(&e)))?;
-        if !resp.status().is_success() {
-            return Err(format!("Download HTTP {}", resp.status()));
-        }
-        let bytes = resp.bytes().await.map_err(|e| os_error::english(&e))?;
-
-        // Integrity gate before we write + chmod +x + spawn a downloaded binary.
-        // cloudflared pins to `releases/latest` on purpose (the self-heal design:
-        // a frozen version 500's once trycloudflare's tunnel API moves on), so a
-        // static SHA-256 pin isn't compatible here. Instead verify the three
-        // things we *can* assert about `latest`: it came over HTTPS from the
-        // official host, it's a plausible binary size, and it has the platform's
-        // executable magic bytes. This rejects a MITM'd HTML error page, a
-        // truncated download, or a swapped host before any of it is executed.
-        if !download_url.starts_with("https://github.com/") {
-            return Err("Refusing to fetch cloudflared from a non-github.com URL".into());
-        }
-        if bytes.len() < 1_000_000 {
-            // cloudflared is tens of MB; under 1 MB is an error page / truncation.
-            return Err(format!(
-                "cloudflared download too small ({} bytes) — looks like an error page, not the binary",
-                bytes.len()
-            ));
-        }
-        let magic_ok = if cfg!(windows) {
-            bytes.starts_with(b"MZ") // PE executable
-        } else if cfg!(target_os = "linux") {
-            bytes.starts_with(&[0x7f, b'E', b'L', b'F']) // ELF
-        } else {
-            bytes.starts_with(&[0x1f, 0x8b]) // gzip (.tgz for darwin)
-        };
-        if !magic_ok {
-            return Err("cloudflared download failed integrity check (unexpected file header)".into());
-        }
-
-        // macOS ships cloudflared as a gzip tarball (.tgz), not a raw binary —
-        // writing it straight to cf_path and exec'ing it is an ENOEXEC. Extract
-        // the `cloudflared` executable from the archive (system `tar` is always
-        // present on macOS). Windows/Linux download the raw binary.
-        #[cfg(target_os = "macos")]
-        {
-            let tgz = dir.join("cloudflared.tgz");
-            std::fs::write(&tgz, &bytes).map_err(|e| format!("write tgz: {}", os_error::english(&e)))?;
-            let status = crate::process_util::foreign_system_command("tar")
-                .arg("-xzf")
-                .arg(&tgz)
-                .arg("-C")
-                .arg(dir)
-                .status()
-                .map_err(|e| format!("tar spawn: {}", os_error::english(&e)))?;
-            let _ = std::fs::remove_file(&tgz);
-            if !status.success() {
-                return Err("Failed to extract cloudflared from its .tgz archive".into());
-            }
-            if !cf_path.exists() {
-                return Err("cloudflared binary missing after extracting the archive".into());
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        std::fs::write(&cf_path, &bytes).map_err(|e| format!("write: {}", os_error::english(&e)))?;
-
-        // Make executable on Unix
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&cf_path, std::fs::Permissions::from_mode(0o755))
-                .map_err(|e| format!("chmod: {}", e))?;
-        }
-        println!("[Tunnel] Downloaded cloudflared to {:?}", cf_path);
-    }
+    ensure_pinned_cloudflared(&cf_path).await?;
 
     // Start cloudflared tunnel (hidden — no terminal window for end users).
     // `spawn_piped` gives it its own process group on Unix (so `kill_tree`

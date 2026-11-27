@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobLine, visibleJobs, type InstallJob, type InstallJobStatus } from '../install-jobs'
+import { jobLine, visibleJobs, type InstallJob, type InstallJobStatus, jobSecondsLeft } from '../install-jobs'
 
 const job = (id: string, status: InstallJobStatus, phase = ''): InstallJob => ({
   id, label: id, status, phase, progress: 0, total: 0, speed: 0, canCancel: status === 'running', note: '',
@@ -34,5 +34,19 @@ describe('the installs the Downloads tray lists', () => {
     expect(jobLine(job('x', 'cancelled'))).toBe('Stopped')
     expect(jobLine(job('x', 'running', 'Step 3'))).toBe('Step 3')
     expect(jobLine(job('x', 'error'))).toBe('The install did not finish.')
+  })
+})
+
+// 314-PINS: every download row says how long it still takes.
+describe('jobSecondsLeft', () => {
+  it('is what is left over the speed, rounded up', () => {
+    expect(jobSecondsLeft({ progress: 10_000_000, total: 55_000_000, speed: 5_000_000 })).toBe(9)
+    expect(jobSecondsLeft({ progress: 54_999_999, total: 55_000_000, speed: 5_000_000 })).toBe(1)
+  })
+
+  it('says nothing without a total, without a speed, or when done', () => {
+    expect(jobSecondsLeft({ progress: 5, total: 0, speed: 100 })).toBeNull()
+    expect(jobSecondsLeft({ progress: 5, total: 100, speed: 0 })).toBeNull()
+    expect(jobSecondsLeft({ progress: 100, total: 100, speed: 10 })).toBeNull()
   })
 })

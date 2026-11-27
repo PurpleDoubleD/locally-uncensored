@@ -340,6 +340,9 @@ pub fn install_comfyui(
 
         // 3.0.9: the release LU tested (comfy_pin.rs), not whatever master
         // is at this minute. Full history, so a later pin is a local move.
+        // 314-PINS: whether the folder was there before the clone, so a clone
+        // refused below removes only what the clone itself created.
+        let target_existed_before_clone = target_dir.exists();
         let mut cmd = crate::process_util::foreign_system_command("git");
         cmd.args(["clone"])
             .args(super::comfy_pin::pinned_clone_args())
@@ -381,9 +384,26 @@ pub fn install_comfyui(
 
         if clone_exit.success() {
             println!("[Install] Git clone successful");
+            // 314-PINS: the tag is only a pointer, the commit is the checksum.
+            // A clone that is not exactly on the tested commit is removed
+            // before anything is installed into it.
+            if let Err(err) = super::comfy_pin::verify_pinned_clone(&target_dir, super::comfy_pin::COMFYUI_PIN) {
+                println!("[Install] {}", err);
+                error!(target = %target_dir.display(), "comfyui clone is not on the pinned commit");
+                let err = match super::comfy_pin::discard_refused_clone(&target_dir, target_existed_before_clone) {
+                    Ok(()) => err,
+                    Err(e) => format!("{err}\nRemoving the download failed, delete {} by hand: {e}", target_dir.display()),
+                };
+                update("error", &err);
+                return;
+            }
             update(
                 "installing",
-                &format!("Repository cloned successfully (ComfyUI {}).", super::comfy_pin::COMFYUI_PINNED_TAG),
+                &format!(
+                    "Repository cloned successfully (ComfyUI {}, commit {}).",
+                    super::comfy_pin::COMFYUI_PINNED_TAG,
+                    &super::comfy_pin::COMFYUI_PINNED_COMMIT[..8]
+                ),
             );
             // The marker that lets Update keep exactly this folder on the pin
             // later on, and nothing the customer brought along. Not fatal:
@@ -419,7 +439,7 @@ pub fn install_comfyui(
                 if super::comfy_pin::is_lu_installed(&target_dir) {
                     let tag = super::comfy_pin::COMFYUI_PINNED_TAG;
                     update("installing", &format!("ComfyUI already exists, setting it to the tested release {tag}..."));
-                    match super::comfy_pin::checkout_pinned_tag(&target_dir, tag, true) {
+                    match super::comfy_pin::checkout_pinned_tag(&target_dir, super::comfy_pin::COMFYUI_PIN, true) {
                         Ok(_) => update("installing", &format!("ComfyUI is on {tag}.")),
                         Err(e) => update(
                             "installing",

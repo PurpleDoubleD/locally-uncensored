@@ -152,6 +152,10 @@ fn install_custom_node_blocking(
     }
 
     info!(node = %node_name, "custom node install start");
+    // The row this install has in the Downloads tray (begun by the command
+    // above). A clone has no size to count against, so the row names the
+    // step and how much has arrived so far.
+    let row_id = format!("node:{node_name}");
 
     let comfy_dir = match comfy_path {
         Some(p) => PathBuf::from(p),
@@ -221,6 +225,7 @@ fn install_custom_node_blocking(
     if target_dir.exists() {
         if target_dir.join(".git").exists() {
             node_log(&format!("{node_name} is already there, updating it (git pull)"));
+            crate::install_state::activity_phase(&row_id, node_step(1, "updating the pack"));
             // A pinned pack is set to its commit further down and never
             // pulled: a pull is exactly what brings in the newer state the
             // pin is there to keep out.
@@ -266,8 +271,27 @@ fn install_custom_node_blocking(
         quiet_git(&mut cmd);
         #[cfg(target_os = "windows")]
         cmd.creation_flags(CREATE_NO_WINDOW);
-        let output = cmd.output()
-            .map_err(|e| format!("Git clone failed: {}", os_error::english(&e)))?;
+        // git prints no progress into a pipe, so the folder itself is the
+        // measure: its size is read twice a second while the clone runs.
+        let cloning = std::sync::atomic::AtomicBool::new(true);
+        let output = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while cloning.load(std::sync::atomic::Ordering::Relaxed) {
+                    let arrived = crate::install_state::dir_size(&target_dir);
+                    crate::install_state::activity_phase(&row_id, node_step(1, &clone_progress(arrived)));
+                    for _ in 0..5 {
+                        if !cloning.load(std::sync::atomic::Ordering::Relaxed) {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                }
+            });
+            let output = cmd.output();
+            cloning.store(false, std::sync::atomic::Ordering::Relaxed);
+            output
+        })
+        .map_err(|e| format!("Git clone failed: {}", os_error::english(&e)))?;
         log_git_output(&output);
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -281,6 +305,7 @@ fn install_custom_node_blocking(
     // install before the pin existed) is set back by the same click.
     if let Some(c) = &commit {
         node_log(&format!("Setting {node_name} to its tested version {}", &c[..7]));
+        crate::install_state::activity_phase(&row_id, node_step(2, &format!("setting the tested version {}", &c[..7])));
         checkout_pinned_commit(&target_dir, c).map_err(|e| {
             error!(node = %node_name, "custom node pin checkout failed");
             format!(
@@ -298,6 +323,7 @@ fn install_custom_node_blocking(
     // packs legitimately move it.
     let constraints = node_python(&comfy_dir, fallback_python)
         .and_then(|python| write_package_constraints(&python, &TORCH_PACKAGES));
+    crate::install_state::activity_phase(&row_id, node_step(3, "installing its Python packages"));
     let installed = install_requirements_freeing_locked_files(
         &|| install_node_requirements(&comfy_dir, &target_dir, &node_name, fallback_python, constraints.as_deref()),
         pause,
@@ -315,6 +341,20 @@ fn install_custom_node_blocking(
 }
 
 /// A full, lowercase or uppercase, 40 character hexadecimal commit id.
+/// The line under a node pack in the Downloads tray. Every install has the
+/// same three steps: get the pack, set its version, install its packages.
+fn node_step(step: u8, what: &str) -> String {
+    format!("Step {step} of 3: {what}")
+}
+
+/// How much of a clone has arrived, for the tray. A clone names no total.
+fn clone_progress(bytes: u64) -> String {
+    if bytes < 1_000_000 {
+        return "cloning".to_string();
+    }
+    format!("cloning, {} MB so far", bytes / 1_000_000)
+}
+
 fn is_full_commit_id(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -822,6 +862,16 @@ pub(crate) fn reinstall_all_node_requirements(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 314-PINS: a node pack row in the tray names its step, and a clone
+    /// says how much has arrived, because git gives no total to count to.
+    #[test]
+    fn the_tray_row_names_the_step_and_the_size_of_a_clone() {
+        assert_eq!(node_step(1, &clone_progress(0)), "Step 1 of 3: cloning");
+        assert_eq!(node_step(1, &clone_progress(999_999)), "Step 1 of 3: cloning");
+        assert_eq!(node_step(1, &clone_progress(12_400_000)), "Step 1 of 3: cloning, 12 MB so far");
+        assert_eq!(node_step(3, "installing its Python packages"), "Step 3 of 3: installing its Python packages");
+    }
 
     // ── A file the running ComfyUI holds open (the box, 03.10.2026) ─────
 

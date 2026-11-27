@@ -26,12 +26,12 @@ pub(crate) struct LuNodePack {
 
 /// Abschrift von `CUSTOM_NODE_REGISTRY`, gleiche Reihenfolge.
 pub(crate) const LU_NODE_PACKS: &[LuNodePack] = &[
-    LuNodePack { key: "animatediff-evolved", repo: "https://github.com/Kosinkadink/ComfyUI-AnimateDiff-Evolved", name: "ComfyUI-AnimateDiff-Evolved", commit: None },
-    LuNodePack { key: "cogvideox-wrapper", repo: "https://github.com/kijai/ComfyUI-CogVideoXWrapper", name: "ComfyUI-CogVideoXWrapper", commit: None },
-    LuNodePack { key: "framepack-wrapper", repo: "https://github.com/kijai/ComfyUI-FramePackWrapper", name: "ComfyUI-FramePackWrapper", commit: None },
-    LuNodePack { key: "pyramidflow-wrapper", repo: "https://github.com/kijai/ComfyUI-PyramidFlowWrapper", name: "ComfyUI-PyramidFlowWrapper", commit: None },
-    LuNodePack { key: "allegro", repo: "https://github.com/bombax-xiaoice/ComfyUI-Allegro", name: "ComfyUI-Allegro", commit: None },
-    LuNodePack { key: "videohelpersuite", repo: "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite", name: "ComfyUI-VideoHelperSuite", commit: None },
+    LuNodePack { key: "animatediff-evolved", repo: "https://github.com/Kosinkadink/ComfyUI-AnimateDiff-Evolved", name: "ComfyUI-AnimateDiff-Evolved", commit: Some("9257651221002dcba0a12f9cff37e1944e58fb60") },
+    LuNodePack { key: "cogvideox-wrapper", repo: "https://github.com/kijai/ComfyUI-CogVideoXWrapper", name: "ComfyUI-CogVideoXWrapper", commit: Some("fdb8abd2790b5459ddc7066c31861bb0b62e988b") },
+    LuNodePack { key: "framepack-wrapper", repo: "https://github.com/kijai/ComfyUI-FramePackWrapper", name: "ComfyUI-FramePackWrapper", commit: Some("a0eeaa6993e835e158062cfa1c436a19ab332b2c") },
+    LuNodePack { key: "pyramidflow-wrapper", repo: "https://github.com/kijai/ComfyUI-PyramidFlowWrapper", name: "ComfyUI-PyramidFlowWrapper", commit: Some("426e3653048575dd1d1d49763a1e02fcfccf5078") },
+    LuNodePack { key: "allegro", repo: "https://github.com/bombax-xiaoice/ComfyUI-Allegro", name: "ComfyUI-Allegro", commit: Some("482b9fbc7b730c6ad0555e2fc0436c62d7807f04") },
+    LuNodePack { key: "videohelpersuite", repo: "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite", name: "ComfyUI-VideoHelperSuite", commit: Some("775ae691ecbab6a6d09a2c186f95d130cf8a10d3") },
     LuNodePack { key: "rmbg", repo: "https://github.com/1038lab/ComfyUI-RMBG", name: "ComfyUI-RMBG", commit: Some("58f1947a11567a9f8b707223185570850e773856") },
     LuNodePack { key: "gguf", repo: "https://github.com/city96/ComfyUI-GGUF", name: "ComfyUI-GGUF", commit: Some("6ea2651e7df66d7585f6ffee804b20e92fb38b8a") },
     LuNodePack { key: "controlnet-aux", repo: "https://github.com/Fannovel16/comfyui_controlnet_aux", name: "comfyui_controlnet_aux", commit: Some("c2655d2970d810d8a3d71deed204cdf416b66132") },
@@ -84,6 +84,15 @@ mod tests {
             "",
         ] {
             assert!(lu_node_pack(fremd).is_err(), "{fremd} darf nicht durch");
+        }
+    }
+
+    /// 314-PINS: der Chat klont nie den Kopf eines fremden Repos, jedes
+    /// Paket der LU-Liste steht auf einem festen Commit.
+    #[test]
+    fn kein_lu_paket_ohne_commit() {
+        for p in LU_NODE_PACKS {
+            assert!(p.commit.is_some(), "{} hat keinen festen Commit", p.key);
         }
     }
 

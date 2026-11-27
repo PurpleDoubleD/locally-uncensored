@@ -150,7 +150,7 @@
 
 <h2 id="internet">Connect from anywhere</h2>
 
-<p>In the app this way is called "Internet". LU starts a Cloudflare tunnel and gets a public https address ending in <code>trycloudflare.com</code>. You do not change anything on your router. The helper program for the tunnel, cloudflared, is downloaded by LU itself the first time you use it, from Cloudflare's releases on GitHub, and fetched again when the copy is more than 30 days old.</p>
+<p>In the app this way is called "Internet". LU starts a Cloudflare tunnel and gets a public https address ending in <code>trycloudflare.com</code>. You do not change anything on your router. The helper program for the tunnel, cloudflared, is downloaded by LU itself the first time you use it, from Cloudflare's releases on GitHub. LU fetches one fixed version and checks its checksum before it runs it; a newer LU brings a newer cloudflared when the tunnel needs one.</p>
 
 <div class="step">
 <span class="step-num">1</span>

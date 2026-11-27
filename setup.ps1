@@ -1,5 +1,5 @@
 # Locally Uncensored - Developer Setup (PowerShell)
-# Runs LU in dev-mode (Vite at localhost:5173). For the desktop app,
+# Runs LU in dev-mode (Vite at localhost:5273). For the desktop app,
 # use the installer: https://github.com/PurpleDoubleD/locally-uncensored/releases
 
 $Host.UI.RawUI.WindowTitle = "Locally Uncensored - Dev Setup"
@@ -7,7 +7,7 @@ $Host.UI.RawUI.WindowTitle = "Locally Uncensored - Dev Setup"
 Write-Host ""
 Write-Host "   +---------------------------------------------------------------+" -ForegroundColor Yellow
 Write-Host "   | This script starts Locally Uncensored in DEVELOPER mode.     |" -ForegroundColor Yellow
-Write-Host "   | It runs via Vite at http://localhost:5173 in your browser,   |" -ForegroundColor Yellow
+Write-Host "   | It runs via Vite at http://localhost:5273 in your browser,   |" -ForegroundColor Yellow
 Write-Host "   | which has fewer features than the installed desktop app.     |" -ForegroundColor Yellow
 Write-Host "   |                                                               |" -ForegroundColor Yellow
 Write-Host "   | Just want to USE the app? Download the installer instead:    |" -ForegroundColor Yellow
@@ -123,4 +123,4 @@ Write-Host ""
 # Start dev server in background, open browser
 Start-Process -FilePath "cmd" -ArgumentList "/c cd /d `"$PSScriptRoot`" && npm run dev" -WindowStyle Hidden
 Start-Sleep -Seconds 3
-Start-Process "http://localhost:5173"
+Start-Process "http://localhost:5273"

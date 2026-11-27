@@ -99,6 +99,8 @@ pub mod proxy;
 pub mod workflow_fetch;
 pub mod lan_address;
 pub mod remote;
+// The pinned cloudflared release the internet tunnel runs on (314-PINS).
+pub mod cloudflared_pin;
 pub mod remote_chats;
 pub mod remote_create;
 pub mod remote_voice;

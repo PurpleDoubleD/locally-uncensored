@@ -8,9 +8,9 @@ import { useDownloadStore } from '../../stores/downloadStore'
 import { isPermanentDownloadError } from '../../api/discover'
 import { useMlxInstallStore, mlxInstallLane } from '../../stores/mlxInstallStore'
 import { useInstallJobsStore } from '../../stores/installJobsStore'
-import { isLiveJob, jobLine } from '../../lib/install-jobs'
+import { isLiveJob, jobLine, jobSecondsLeft } from '../../lib/install-jobs'
 import { isMlxImageHost } from '../../api/mlx-image'
-import { formatBytes } from '../../lib/formatters'
+import { formatBytes, formatEta } from '../../lib/formatters'
 import { HINWEIS_TEXT, PUNKT_FARBE } from '../../lib/hinweis'
 import { trayAfterPulse, trayBundles, bundleVerdict, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
 import { ContextMenu } from '../ui/ContextMenu'
@@ -423,6 +423,7 @@ export function DownloadBadge() {
                 const live = isLiveJob(job)
                 const stopping = job.status === 'cancelling' || stoppingJobs.includes(job.id)
                 const prog = job.total > 0 ? Math.min(100, (job.progress / job.total) * 100) : 0
+                const secondsLeft = jobSecondsLeft(job)
                 return (
                   <div key={job.id} data-install-job={job.id} className="px-3 py-2 border-t border-gray-100 dark:border-white/[0.04] first:border-t-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -453,6 +454,7 @@ export function DownloadBadge() {
                           {formatBytes(job.progress)} / {formatBytes(job.total)}
                           <span className="ml-1.5 text-blue-400">{Math.round(prog)}%</span>
                           {job.speed > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(job.speed)}/s</span>}
+                          {secondsLeft !== null && <span className="ml-1.5 text-gray-400">{formatEta(secondsLeft)} left</span>}
                         </p>
                       </div>
                     )}
