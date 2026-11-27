@@ -41,6 +41,7 @@ import {
 import type { BundledModel } from '../api/engine'
 import type { PullProgress, AIModel, ModelCategory, ImageModel, VideoModel, CloudModel, ComfyModelSource } from '../types/models'
 import { fileFormat } from '../lib/model-file-format'
+import { OLLAMA_OFF_PULL, ollamaMayPull } from '../lib/text-download-target'
 
 
 // Boot-resume for the managed built-in engine (2.5.7): the llama-server
@@ -538,6 +539,8 @@ export function useModels() {
 
   const pullModel = useCallback(
     async (name: string) => {
+      // Ollama switched off in LU gets nothing pulled into it (3.1.4).
+      if (!ollamaMayPull(useProviderStore.getState().providers.ollama)) throw new Error(OLLAMA_OFF_PULL)
       const existing = activePulls[name]
       // If already active and not paused, don't restart
       if (existing && !existing.paused && !existing.complete) return

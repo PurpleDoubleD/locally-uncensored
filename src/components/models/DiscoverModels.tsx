@@ -1694,6 +1694,7 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
         <HfLinkDialog
           key={`${hfLink.repo}|${hfLink.file ?? ''}`}
           link={hfLink}
+          target={targetName(shownTarget)}
           onCancel={clearHfLink}
           onConfirm={(model) => {
             clearHfLink()

@@ -86,7 +86,7 @@ describe('a split GGUF set with parts missing', () => {
   it('THE REPORT: the link dialog says so and Download stays off', async () => {
     backend.fetchExternal.mockResolvedValue(JSON.stringify(INCOMPLETE))
     const onConfirm = vi.fn()
-    render(<HfLinkDialog link={{ repo: REPO, file: null }} onCancel={vi.fn()} onConfirm={onConfirm} />)
+    render(<HfLinkDialog target="LU Engine" link={{ repo: REPO, file: null }} onCancel={vi.fn()} onConfirm={onConfirm} />)
     await settle()
     expect(screen.getByTestId('hf-link-incomplete').textContent).toContain('Only 2 of 3 parts')
     const select = screen.getByTestId('hf-link-file-select') as HTMLSelectElement

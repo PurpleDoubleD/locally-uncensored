@@ -148,7 +148,7 @@ describe('the Hugging Face link dialog', () => {
     expect(overBudgetLabel(12.9 * GB, BUDGET_16)).toBe('')
 
     backend.fetchExternal.mockResolvedValue(JSON.stringify(TREE))
-    render(<HfLinkDialog link={{ repo: REPO, file: null }} onCancel={vi.fn()} onConfirm={vi.fn()} />)
+    render(<HfLinkDialog target="LU Engine" link={{ repo: REPO, file: null }} onCancel={vi.fn()} onConfirm={vi.fn()} />)
     await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve() })
     expect(screen.getByTestId('hf-link-quant').textContent).toBe('Q3_K_M')
     const options = [...(screen.getByTestId('hf-link-file-select') as HTMLSelectElement).options].map((o) => o.textContent ?? '')
