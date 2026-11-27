@@ -22,6 +22,8 @@ pub(crate) const CLOUDFLARED_VERSION: &str = "2026.11.2";
 /// together with the version: `scripts/check-pin-age.mjs` reads it and says
 /// when the pin is older than 45 days, because trycloudflare turns old
 /// clients away.
+// Read by that script and by a test only, never by the app itself.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const CLOUDFLARED_PUBLISHED: &str = "2026-11-23";
 
 /// The running download as the Downloads tray shows it: bytes of bytes, the
