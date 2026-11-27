@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 import { gradientPng } from './support/png'
+import { appModules, type AppWindow } from './support/ui'
 
 /**
  * 3.1.4, Create and ComfyUI, on a Windows desktop with a stand-in ComfyUI:
@@ -73,7 +74,7 @@ async function boot(page: Page, theme: Theme, opts: { unets?: string[]; skip?: s
         KSampler: { input: { required: { sampler_name: combo(['euler']), scheduler: combo(['simple']) } } },
         LoraLoader: { input: { required: { lora_name: combo(['film_grain.safetensors', 'motion_blur.safetensors']) } } },
         LoraLoaderModelOnly: { input: { required: { lora_name: combo(['film_grain.safetensors', 'motion_blur.safetensors']) } } },
-        CLIPTextEncode: { input: { required: {} } }, VAEDecode: { input: { required: {} } }, LoadImage: { input: { required: {} } },
+        CLIPTextEncode: { input: { required: {} } }, VAEDecode: { input: { required: {} } }, LoadImage: { input: { required: { image: combo(['example.png', 'portrait.jpg']) } } },
         SaveImage: { input: { required: {} } }, EmptyLatentImage: { input: { required: {} } }, VHS_VideoCombine: { input: { required: {} } },
       }
       if (url.includes('/system_stats')) return Promise.resolve(JSON.stringify({ devices: [{ name: 'RTX 4090', type: 'cuda', vram_total: 24 * 1024 ** 3 }] }))
@@ -145,6 +146,54 @@ for (const theme of THEMES) {
       await drawer.getByRole('button', { name: /film_grain/ }).first().click()
       await drawer.getByText(/^LoRA stack/).scrollIntoViewIfNeeded()
       await shot(page, 'w58-lora-stapel-bei-h3-ableger', theme)
+    })
+
+    test(`W74: an own Animate workflow takes Picture 2, its image input has Browse (${theme})`, async ({ page }) => {
+      await boot(page, theme, { unets: [I2V_HIGH, I2V_LOW] })
+      await openCreate(page, 'Animate Image')
+      await appModules(page, ['/src/stores/workflowStore.ts', '/src/api/workflows.ts', '/src/stores/createStore.ts'])
+      await page.evaluate(({ model, png }) => {
+        const app = (window as unknown as AppWindow).__APP__
+        const graph = {
+          '1': { class_type: 'LoadImage', inputs: { image: 'example.png' }, _meta: { title: 'Start picture' } },
+          '2': { class_type: 'LoadImage', inputs: { image: 'portrait.jpg' }, _meta: { title: 'Face' } },
+          '3': { class_type: 'CLIPTextEncode', inputs: { text: 'she turns', clip: ['9', 1] } },
+          '4': { class_type: 'VHS_VideoCombine', inputs: { images: ['8', 0], frame_rate: 16 } },
+        }
+        const parameterMap = app['/src/api/workflows.ts'].autoDetectParameterMap(graph)
+        app['/src/stores/workflowStore.ts'].useWorkflowStore.setState({
+          installedWorkflows: [{ id: 'wf-face', name: 'Animate with a face', description: '', source: 'manual', modelTypes: ['wan'], mode: 'video', workflow: graph, parameterMap, installedAt: 1 }],
+          modelNameAssignments: { [model]: 'wf-face' }, paramOverrides: {},
+        })
+        app['/src/stores/createStore.ts'].useCreateStore.setState({ source: { filename: 'start.png', url: `data:image/png;base64,${png}`, width: 768, height: 512 }, sourceSetAt: Date.now() })
+      }, { model: I2V_HIGH, png: PNG })
+      await expect(page.getByText(/Picture 2|reference/i).first()).toBeVisible({ timeout: 15_000 })
+      await shot(page, 'w74-1-animate-bild-2-frei', theme)
+      await page.getByRole('button', { name: 'Advanced settings' }).click()
+      const drawer = page.locator('aside').filter({ hasText: 'Advanced settings' })
+      await drawer.getByRole('button', { name: /Face/ }).first().click()
+      const row = drawer.getByTestId('wf-param-2-image')
+      await expect(row.getByRole('button', { name: 'Browse…' })).toBeVisible({ timeout: 15_000 })
+      await row.scrollIntoViewIfNeeded()
+      await shot(page, 'w74-2-browse-am-bildeingang', theme)
+    })
+
+    test(`W58: an off-grid size and length say what runs (${theme})`, async ({ page }) => {
+      await boot(page, theme, { unets: [I2V_HIGH, I2V_LOW] })
+      await openCreate(page, 'Animate Image')
+      await page.getByRole('button', { name: 'Advanced settings' }).click()
+      const drawer = page.locator('aside').filter({ hasText: 'Advanced settings' })
+      await expect(drawer.getByTestId('video-grid-line')).toHaveCount(0)
+      await shot(page, 'w58-raster-1-auf-dem-raster', theme)
+      await appModules(page, ['/src/stores/createStore.ts'])
+      await page.evaluate(() => {
+        const s = (window as unknown as AppWindow).__APP__['/src/stores/createStore.ts'].useCreateStore
+        s.setState({ width: 840, height: 470, frames: 82 })
+      })
+      const line = drawer.getByTestId('video-grid-line')
+      await expect(line).toHaveText('Runs at 848×464 px and 81 frames. ComfyUI takes Wan in steps of 16 px and 4 frames.')
+      await line.scrollIntoViewIfNeeded()
+      await shot(page, 'w58-raster-2-gerundet-mit-hinweis', theme)
     })
 
     test(`A82: a refused CivitAI download says why on the hit (${theme})`, async ({ page }) => {
