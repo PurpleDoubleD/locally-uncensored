@@ -553,7 +553,7 @@ function CreateExperimentalInner() {
         {/* On a phone-wide window the Character area takes the whole width
             (its rails would leave the column 200 px). */}
         <div ref={rails} className={hubOpen ? 'lu-hub-rails max-[520px]:hidden' : 'contents'}>
-          <CreatePanel open={panelOpen} onOpenChange={setPanelOpen} activeId={shownId} onSelect={openGalleryItem} onEdit={editAvailable ? (it) => { void editFromGallery(it) } : undefined} />
+          <CreatePanel open={panelOpen} onOpenChange={setPanelOpen} activeId={shownId} onSelect={openGalleryItem} onEdit={editAvailable ? (it, prompt) => { void editFromGallery(it, prompt) } : undefined} />
           <PresetShelf
             open={presetsOpen}
             onOpenChange={setPresetsOpen}
@@ -621,7 +621,7 @@ function CreateExperimentalInner() {
         </Modal>
       )}
 
-      <Lightbox item={lightbox} promptOpen={lightboxPrompt} onClose={() => { setLightbox(null); setLightboxPrompt(false) }} onSaveCharacter={setCharacterFrom} onNavigate={(it) => { setLightboxPrompt(false); setLightbox(it) }} onEdit={editAvailable ? (it) => { void editFromGallery(it) } : undefined} />
+      <Lightbox item={lightbox} promptOpen={lightboxPrompt} onClose={() => { setLightbox(null); setLightboxPrompt(false) }} onSaveCharacter={setCharacterFrom} onNavigate={(it) => { setLightboxPrompt(false); setLightbox(it) }} onEdit={editAvailable ? (it, prompt) => { void editFromGallery(it, prompt) } : undefined} />
       <SaveCharacterModal item={characterFrom} onClose={() => setCharacterFrom(null)} />
       <VhsInstallModal />
     </div>

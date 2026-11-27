@@ -15,6 +15,8 @@ import { ModelThumb } from '../../three/ModelThumb'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../../lib/hinweis'
 import { hiddenCount, itemsInView } from '../../../lib/gallery-tags'
 import { UNSORTED_VIEW } from '../../../lib/gallery-folders'
+import { translateTextPrompt } from '../../../lib/translate-text'
+import { TranslateTextModal } from './TranslateTextModal'
 import { FolderFilter, MoveToFolderModal, OnBody } from './GalleryFolders'
 import { TagFilter, TagsModal } from './GalleryTags'
 import { RestoreFromOutputButton } from './GalleryRestore'
@@ -37,8 +39,8 @@ interface Props {
   activeId: string | null
   onSelect: (id: string) => void
   /** W45 (3.1.4): a picture of the gallery into Create, Edit. Missing where
-   *  Edit is not available here. */
-  onEdit?: (item: GalleryItem) => void
+   *  Edit is not available here. W47 hands a prepared prompt along. */
+  onEdit?: (item: GalleryItem, prompt?: string) => void
 }
 
 /**
@@ -94,6 +96,8 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
   const [stored, setSel] = useState<GallerySelection>(EMPTY_SELECTION)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [confirming, setConfirming] = useState<readonly string[]>([])
+  // W47: the picture whose text is to be translated, while its dialog is open.
+  const [translating, setTranslating] = useState<GalleryItem | null>(null)
   const order = gallery.map((g) => g.id)
   // Items no longer shown (another folder, deleted) are not selected.
   const sel = keepShown(stored, order)
@@ -142,6 +146,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
   }
   const actionsFor = (ids: readonly string[]) => ({
     edit: onEdit && editable(ids) ? () => { const g = editable(ids); setSel(EMPTY_SELECTION); if (g) onEdit(g) } : undefined,
+    translate: onEdit && editable(ids) ? () => { setTranslating(editable(ids)); setSel(EMPTY_SELECTION) } : undefined,
     move: () => setMoving([...ids]),
     download: () => { void downloadAll(ids) },
     remove: () => setConfirming(ids),
@@ -248,6 +253,17 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
                 </ModalActions>
               </div>
             </Modal>
+          </OnBody>
+          <OnBody>
+            <TranslateTextModal
+              open={!!translating}
+              onClose={() => setTranslating(null)}
+              onContinue={(language) => {
+                const g = translating
+                setTranslating(null)
+                if (g && onEdit) onEdit(g, translateTextPrompt(language))
+              }}
+            />
           </OnBody>
           {menu && selecting && (
             <ContextMenu

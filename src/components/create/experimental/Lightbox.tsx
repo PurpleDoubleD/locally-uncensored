@@ -2,7 +2,7 @@ import { itemHasAlpha } from '../../../lib/transparent-image'
 import { isTauri } from '../../../api/backend'
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Sparkles, UserRoundPlus, FolderInput, ChevronLeft, ChevronRight, Trash2, FolderOpen, Maximize, Minimize, Wand2 } from 'lucide-react'
+import { X, Sparkles, UserRoundPlus, FolderInput, ChevronLeft, ChevronRight, Trash2, FolderOpen, Maximize, Minimize, Wand2, Languages } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import { runCredits } from '../../../stores/cloudCatalogStore'
 import { useCreateExp } from './CreateContext'
@@ -21,6 +21,8 @@ import { Modal } from '../../ui/Modal'
 import { ModalActions, ModalButton } from '../../ui/ModalActions'
 import { deleteConfirmLine } from './gallerySelection'
 import { deleteTitle } from './galleryWording'
+import { TranslateTextModal } from './TranslateTextModal'
+import { translateTextPrompt } from '../../../lib/translate-text'
 
 /** How far the mouse wheel zooms a picture in the large view, and the step per notch. */
 const MAX_ZOOM = 5
@@ -91,8 +93,8 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
   /** Take frames of this video for a character: a training set or a saved character. */
   onSaveCharacter?: (item: GalleryItem) => void
   /** W45 (3.1.4): this picture into Create, Edit. Missing where Edit is not
-   *  available here. */
-  onEdit?: (item: GalleryItem) => void
+   *  available here. W47 hands a prepared prompt along. */
+  onEdit?: (item: GalleryItem, prompt?: string) => void
 }) {
   const backend = useCreateStore((s) => s.backend)
   const isTauriHost = isTauri()
@@ -106,6 +108,8 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
   // in the large view too. Delete asks first and moves a local file to the
   // bin, exactly as the gallery panel does (lib/gallery-trash.ts).
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  // W47 (3.1.4): the language dialog of "Translate text", keyed by the entry.
+  const [translatingId, setTranslatingId] = useState<string | null>(null)
   const [fileNote, setFileNote] = useState<{ id: string; text: string } | null>(null)
   const [full, setFull] = useState(false)
   const removeFromGallery = useCreateStore((s) => s.removeFromGallery)
@@ -172,7 +176,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
     if (!item) return
     const onKey = (e: KeyboardEvent) => {
       // A dialog over the view keeps Escape for itself.
-      if (movingId || deletingId) return
+      if (movingId || deletingId || translatingId) return
       // Escape leaves fullscreen first, then the view.
       if (e.key === 'Escape') { if (full) setFull(false); else onClose(); return }
       // A playing video and a field keep their own keys.
@@ -183,7 +187,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [item, onClose, prev, next, onNavigate, movingId, deletingId, full])
+  }, [item, onClose, prev, next, onNavigate, movingId, deletingId, translatingId, full])
 
   const onWheel = (e: React.WheelEvent<HTMLImageElement>) => {
     if (!item) return
@@ -269,6 +273,11 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
                   <Wand2 size={13} /> Edit
                 </TopBtn>
               )}
+              {onEdit && item.type === 'image' && !item.unavailable && (
+                <TopBtn onClick={() => setTranslatingId(item.id)} title="Translate the text in this picture, in Create, Edit">
+                  <Languages size={13} /> Translate text
+                </TopBtn>
+              )}
               <TopBtn onClick={() => setMovingId(item.id)} title="Move to folder"><FolderInput size={13} /> Move to folder</TopBtn>
               {revealWay(item) && isTauriHost && (
                 <TopBtn
@@ -330,6 +339,23 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
           </div>
           {fileNote?.id === item.id && !full && (
             <p role="status" className="absolute top-16 left-4 z-10 max-w-md t-control text-gray-300 bg-black/70 rounded-lg px-3 py-2">{fileNote.text}</p>
+          )}
+          {translatingId === item.id && onEdit && (
+            <div className="contents" onClick={(e) => e.stopPropagation()}>
+              <OnBody>
+                <div className="fixed inset-0 z-[90]">
+                  <TranslateTextModal
+                    open
+                    onClose={() => setTranslatingId(null)}
+                    onContinue={(language) => {
+                      setTranslatingId(null)
+                      onClose()
+                      onEdit(item, translateTextPrompt(language))
+                    }}
+                  />
+                </div>
+              </OnBody>
+            </div>
           )}
           {deletingId === item.id && (
             <div className="contents" onClick={(e) => e.stopPropagation()}>
