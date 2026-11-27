@@ -110,11 +110,14 @@ export function ParamGroups() {
   // stack set nothing there; and VIDEO_LORA_FAMILIES was asked about the
   // Video tab's model, not the lane's.
   const laneWithoutLoras = meta.id === 'motion' || meta.id === 'lipsync'
+  // The family of the model the tab runs, from the list, which carries the
+  // header sniff. W58: the stack asked the file NAME, so a CivitAI repack of
+  // MiniMax H3 under its own name got no LoRAs although its graph takes them.
+  const laneType = (isVideo ? s.videoModelList : s.imageModelList).find((m) => m.name === laneModel)?.type ?? classifyModel(laneModel)
   const loraSupported = isMlxLocal
     ? macLoras
-    : !isCloud && !laneWithoutLoras && (!isVideo || VIDEO_LORA_FAMILIES.has(classifyModel(s.videoModel)))
+    : !isCloud && !laneWithoutLoras && (!isVideo || VIDEO_LORA_FAMILIES.has(laneType))
   // GH #146: the count is what a run sends, the same rule useCreate applies.
-  const laneType = (isVideo ? s.videoModelList : s.imageModelList).find((m) => m.name === laneModel)?.type ?? classifyModel(laneModel)
   const runLoras = lorasForRun(s.selectedLoras, loraList, laneType).use
   const activeLoras = runLoras.length
   // C41: the names the user gave the LoRAs in Models, and the ones hidden
