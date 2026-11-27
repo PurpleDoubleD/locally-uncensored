@@ -261,6 +261,8 @@ describe('Sandbox an: Rust startet den Server', () => {
     const err = await new MCPExternalClient(config).connect().catch((e: Error) => e)
     expect(String(err)).toContain('Server process exited')
     expect(String(err)).toContain('The sandbox may have kept it from starting')
+    // Two sentences, not one run together (seen in the Mac run of 27.11.2026).
+    expect(String(err)).toContain('Server process exited. The sandbox may have kept it from starting')
     expect(String(err)).toContain('Run outside the sandbox')
   })
 

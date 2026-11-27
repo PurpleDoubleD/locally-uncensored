@@ -437,7 +437,9 @@ export class MCPExternalClient {
       const note = this.route?.route === 'sandbox'
         ? sandboxFailureNote(this.route.blockNetwork, this.exitBlocked, this.sandboxHint)
         : null
-      throw new Error(`Failed to connect to MCP server "${this.config.name}": ${why}${note ? ` ${note}` : ''}`)
+      // The reason is often a bare phrase ("Server process exited"); the note is a sentence of its own.
+      const joint = /[.!?:]$/.test(why.trim()) ? ' ' : '. '
+      throw new Error(`Failed to connect to MCP server "${this.config.name}": ${why}${note ? `${joint}${note}` : ''}`)
     }
   }
 
