@@ -2,7 +2,7 @@ import { itemHasAlpha } from '../../../lib/transparent-image'
 import { isTauri } from '../../../api/backend'
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Sparkles, UserRoundPlus, FolderInput, ChevronLeft, ChevronRight, Trash2, FolderOpen, Maximize, Minimize } from 'lucide-react'
+import { X, Sparkles, UserRoundPlus, FolderInput, ChevronLeft, ChevronRight, Trash2, FolderOpen, Maximize, Minimize, Wand2 } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import { runCredits } from '../../../stores/cloudCatalogStore'
 import { useCreateExp } from './CreateContext'
@@ -79,7 +79,7 @@ function TopBtn({ onClick, title, label, disabled, square, children }: {
   )
 }
 
-export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpen = false }: {
+export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, promptOpen = false }: {
   item: GalleryItem | null
   onClose: () => void
   /** The prompt unfolded from the start: asked for by the Prompt word on the
@@ -90,6 +90,9 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpe
   onNavigate?: (item: GalleryItem) => void
   /** Take frames of this video for a character: a training set or a saved character. */
   onSaveCharacter?: (item: GalleryItem) => void
+  /** W45 (3.1.4): this picture into Create, Edit. Missing where Edit is not
+   *  available here. */
+  onEdit?: (item: GalleryItem) => void
 }) {
   const backend = useCreateStore((s) => s.backend)
   const isTauriHost = isTauri()
@@ -261,6 +264,11 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpe
               only the way back out stays, so nothing lies on the picture. */}
           <div className="absolute top-4 left-4 right-4 z-10 flex items-start justify-between gap-2 pointer-events-none">
             <div className={cn('flex flex-wrap items-center gap-2 pointer-events-auto', full && 'hidden')}>
+              {onEdit && item.type === 'image' && !item.unavailable && (
+                <TopBtn onClick={() => { onClose(); onEdit(item) }} title="Open this picture in Create, Edit">
+                  <Wand2 size={13} /> Edit
+                </TopBtn>
+              )}
               <TopBtn onClick={() => setMovingId(item.id)} title="Move to folder"><FolderInput size={13} /> Move to folder</TopBtn>
               {revealWay(item) && isTauriHost && (
                 <TopBtn

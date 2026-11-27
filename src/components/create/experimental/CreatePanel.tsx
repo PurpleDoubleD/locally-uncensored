@@ -36,6 +36,9 @@ interface Props {
   onOpenChange: (open: boolean) => void
   activeId: string | null
   onSelect: (id: string) => void
+  /** W45 (3.1.4): a picture of the gallery into Create, Edit. Missing where
+   *  Edit is not available here. */
+  onEdit?: (item: GalleryItem) => void
 }
 
 /**
@@ -44,7 +47,7 @@ interface Props {
  * vertical thumbnail grid, replacing the old bottom strip. Keeps the desktop's
  * local-availability affordances (recover/mark, the "unavailable" overlay).
  */
-export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
+export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: Props) {
   const all = useCreateStore((s) => s.gallery)
   // What Delete does to each tile: a local file to the bin, a cloud result
   // only out of this gallery (lib/gallery-trash.ts).
@@ -132,7 +135,13 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
     setConfirming([])
     setSel(EMPTY_SELECTION)
   }
+  // One picture that is on this computer or in the cloud, not a lost one.
+  const editable = (ids: readonly string[]) => {
+    const g = ids.length === 1 ? all.find((x) => x.id === ids[0]) : undefined
+    return g && g.type === 'image' && !g.unavailable ? g : null
+  }
   const actionsFor = (ids: readonly string[]) => ({
+    edit: onEdit && editable(ids) ? () => { const g = editable(ids); setSel(EMPTY_SELECTION); if (g) onEdit(g) } : undefined,
     move: () => setMoving([...ids]),
     download: () => { void downloadAll(ids) },
     remove: () => setConfirming(ids),
