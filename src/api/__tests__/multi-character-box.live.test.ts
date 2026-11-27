@@ -7,7 +7,9 @@
  *     npx vitest run src/api/__tests__/multi-character-box.live.test.ts
  *
  * Optional: LIVE_PP_MODEL (default z_image_turbo_bf16.safetensors),
- * LIVE_PP_STEPS / LIVE_PP_CFG (default 8 / 1, the Turbo template).
+ * LIVE_PP_STEPS / LIVE_PP_CFG (default 8 / 1, the Turbo template),
+ * LIVE_PP_A / LIVE_PP_B as "file|trigger words|own prompt for cafe|own prompt
+ * for park" for other characters, LIVE_PP_SEEDS as "101,202".
  */
 import { describe, it, expect, vi } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -34,13 +36,19 @@ const live = !!INFO && !!OUT && existsSync(INFO)
 const MODEL = process.env.LIVE_PP_MODEL || 'z_image_turbo_bf16.safetensors'
 const STEPS = Number(process.env.LIVE_PP_STEPS || 8)
 const CFG = Number(process.env.LIVE_PP_CFG || 1)
-const A = { file: 'char_nrxelia_zimage.safetensors', trigger: 'nrxelia' }
-const B = { file: 'char_mengleng_zimage.safetensors', trigger: 'mengleng chinese girl' }
-const SEEDS = [101, 202, 303]
+interface Who { file: string; trigger: string; cafe: string; park: string }
+const who = (env: string | undefined, fallback: Who): Who => {
+  if (!env) return fallback
+  const [file, trigger, cafe, park] = env.split('|')
+  return { file, trigger, cafe, park }
+}
+const A = who(process.env.LIVE_PP_A, { file: 'char_nrxelia_zimage.safetensors', trigger: 'nrxelia', cafe: 'wearing a white blouse, smiling', park: 'in a red coat' })
+const B = who(process.env.LIVE_PP_B, { file: 'char_mengleng_zimage.safetensors', trigger: 'mengleng chinese girl', cafe: 'wearing a black leather jacket, serious look', park: 'in a beige trench coat' })
+const SEEDS = (process.env.LIVE_PP_SEEDS || '101,202,303').split(',').map(Number)
 
 const SCENES = [
-  { id: 'cafe', scene: 'photo of two young women sitting side by side at a small cafe table, both looking at the camera, natural window light, 35mm', a: 'wearing a white blouse, smiling', b: 'wearing a black leather jacket, serious look' },
-  { id: 'park', scene: 'photo of two women standing next to each other in a park in autumn, full body, golden hour', a: 'in a red coat', b: 'in a beige trench coat' },
+  { id: 'cafe', scene: 'photo of two young women sitting side by side at a small cafe table, both looking at the camera, natural window light, 35mm', a: A.cafe, b: B.cafe },
+  { id: 'park', scene: 'photo of two women standing next to each other in a park in autumn, upper body, golden hour', a: A.park, b: B.park },
 ]
 
 describe.skipIf(!live)('C55 box graphs', () => {
@@ -50,7 +58,7 @@ describe.skipIf(!live)('C55 box graphs', () => {
     vi.mocked(localFetch).mockResolvedValue({ ok: true, json: async () => info } as never)
     mkdirSync(OUT!, { recursive: true })
     const base = {
-      model: MODEL, negativePrompt: '', sampler: 'res_multistep', scheduler: 'simple',
+      model: MODEL, negativePrompt: process.env.LIVE_PP_NEG || '', sampler: 'res_multistep', scheduler: 'simple',
       steps: STEPS, cfgScale: CFG, width: 1344, height: 768, batchSize: 1,
     }
     let count = 0
