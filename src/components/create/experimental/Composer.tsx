@@ -1073,10 +1073,9 @@ export function LaneControls() {
       ? motionModelList.find((m) => m.name === resolveLocalOpPick(localOpModel, motionModelList))?.mlxVideo
       : mlxVideoLaneEntry(videoModelList, videoModel, intent)?.mlxVideo
     if (!clip) return null
-    if (scenesSet) return <div className={LANE_ROW}>{scenesLine}</div>
     return (
       <div className={LANE_ROW} data-testid="mac-video-length">
-        <div className="w-56">
+        {scenesSet ? scenesLine : <div className="w-56">
           <Slider
             label="Length"
             min={MLX_VIDEO_MIN_FRAMES}
@@ -1086,7 +1085,7 @@ export function LaneControls() {
             onChange={setFrames}
             format={(v) => `${v} frames · ${(v / clip.fps).toFixed(1)}s`}
           />
-        </div>
+        </div>}
       </div>
     )
   }
