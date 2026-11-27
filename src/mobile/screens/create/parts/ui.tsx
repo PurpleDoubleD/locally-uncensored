@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
-  Box, Clapperboard, Eraser, FastForward, Film, Image as ImageIcon, Maximize2, Mic, Music, PersonStanding, RefreshCw, Scissors,
+  AudioLines, Box, Clapperboard, Eraser, FastForward, Film, Image as ImageIcon, Maximize2, Mic, Music, PersonStanding, RefreshCw, Scissors,
   TimerOff, UserRound, Video, Wand2, X,
 } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../../stores/createStore'
@@ -42,6 +42,8 @@ export const TOOL_ICON: Record<ToolId, IconType> = {
   // Not a phone tool (tools.ts TOOLS leaves it out); the type names every intent.
   swap_character: RefreshCw,
   scene: Clapperboard,
+  // Not a phone tool either: the Sound tab runs on the desktop's own engines.
+  sound: AudioLines,
 }
 
 /** The small round X on a thumbnail. Its target is 44 px, the mark is 22 px. */
