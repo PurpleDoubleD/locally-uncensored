@@ -57,7 +57,9 @@ describe('the mode is resolved per send, from the conversation', () => {
 
 describe('the three switch points read the preset, not the raw setting', () => {
   it('the exec confirm gate is knobs.confirmExec', () => {
-    expect(codex).toMatch(/awaitApproval: knobs\.confirmExec/)
+    // 314: LU's approval guard wraps the gate (withApprovalGuard); the preset
+    // still decides it whenever the guard has nothing to say.
+    expect(codex).toMatch(/awaitApproval: withApprovalGuard\(knobs\.confirmExec/)
     // Negative control: the pre-C1 shape called the gate inline with the
     // setting, which no preset could reach.
     expect(codex).not.toMatch(/awaitApproval: codexConfirmEnabled\(\{/)

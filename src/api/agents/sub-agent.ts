@@ -366,14 +366,18 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
       perm.getEffectivePermissions(convId ?? undefined),
       {},
     )
-    const level = resolveApprovalLevel(req.toolName, {
+    // 314: LU's approval guard in Rust is folded in (lib/agent-core/agent-approval).
+    const { guardLevel } = await import('../../lib/agent-core/agent-approval')
+    const { ruleScope } = await import('../../stores/commandRulesStore')
+    const { getActiveWorkspace } = await import('../agent-context')
+    const level = guardLevel(resolveApprovalLevel(req.toolName, {
       categoryLevel,
       override: perm.perToolOverrides[req.toolName],
       codexMode: run?.mode ?? null,
       execConfirm: run?.execApproval?.confirmExec === true,
       readOnlyRun: run?.readOnlyShellTurn === true,
       external: toolRegistry.getAll().some((t) => t.name === req.toolName && t.source === 'external'),
-    })
+    }), req.toolName, req.args, { conversationId: convId, scope: ruleScope(getActiveWorkspace(run), convId) })
     if (level === 'blocked') {
       // Ein lesend gestellter Lauf sagt, WARUM er ablehnt. "not permitted in
       // this conversation" waere hier gelogen: das Werkzeug ist erlaubt, der
@@ -399,6 +403,7 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
         command: renderApprovalPreview(req.toolName, req.args),
         args: req.args,
         cloudReason: run.execApproval?.cloudReason === true,
+        toolCallId: req.id,
       }, abortSignal)
     }
     if (!convId) {

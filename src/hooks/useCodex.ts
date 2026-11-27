@@ -84,6 +84,7 @@ import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import type { ChatMessage, ToolCall, ToolCallProgress, ToolDefinition } from '../api/providers/types'
 import { useRunActivityStore, toolProgressActivity, waitBeforeRetry } from '../stores/runActivityStore'
 import { executeParallel, applyResultToToolCall, resultFailed, APPROVE_ALL, type ExecutionRequest } from '../api/agents/tool-executor'
+import { APPROVAL_GUARDED_TOOLS, withApprovalGuard } from '../lib/agent-core/agent-approval'
 import { useToolAuditStore } from '../stores/toolAuditStore'
 import { makeInTurnCacheLookup } from '../api/agents/in-turn-cache'
 import { explainError as explainToolError } from '../api/agents/error-hints'
@@ -2529,7 +2530,10 @@ export function useCodex() {
         // race only exists so a tool whose timer never fires cannot hold the
         // loop forever — and the timer is cleared when the tool wins (B10),
         // instead of parking a live closure for up to 615 s per call.
-        const withTimeout = (name: string, args: ToolArgs, signal?: AbortSignal) =>
+        // `callRun` only for the tools LU's approval guard checks (314): they
+        // need the call's id to find the user's yes on the card. Every other
+        // tool keeps the run exactly as before.
+        const withTimeout = (name: string, args: ToolArgs, signal?: AbortSignal, callRun?: AgentRunContext) =>
           raceWithToolTimeout(
             name,
             toolCallCapMs(name, args, settings),
@@ -2540,7 +2544,7 @@ export function useCodex() {
             // `raced` also carries the race's own timeout abort (klaerung-n5a
             // Fix 2), so a call the cap kills is actually cancelled, not just
             // ignored.
-            (raced) => toolRegistry.execute(name, args, 1, run, raced),
+            (raced) => toolRegistry.execute(name, args, 1, callRun ?? run, raced),
             signal ?? abort.signal,
           )
 
@@ -2558,21 +2562,21 @@ export function useCodex() {
           waitForReview: phoneTurn ? (changeId, path) => waitForStagedReview(convId!, changeId, path, abort.signal) : undefined,
         })
 
-        const dispatchTool = (name: string, args: ToolArgs, signal?: AbortSignal): Promise<string> => {
+        const dispatchTool = (name: string, args: ToolArgs, signal?: AbortSignal, callRun?: AgentRunContext): Promise<string> => {
           // Stage-and-Approve follows the MODE preset, not the raw setting:
           // Ask stages every write for review, Bypass writes straight through,
           // Plan never gets here because the write tools are stripped.
           if (knobs.stageWrites) {
-            return stagedWriter.dispatch(name, args, () => withTimeout(name, args, signal))
+            return stagedWriter.dispatch(name, args, () => withTimeout(name, args, signal, callRun))
           }
-          return withTimeout(name, args, signal)
+          return withTimeout(name, args, signal, callRun)
         }
 
         const results = await executeParallel(requests, {
           getTool: (name) => (compactRun && name === TOOL_SEARCH && stepOfferedNames.has(TOOL_SEARCH)
             ? TOOL_SEARCH_DEF
             : toolRegistry.resolveExecutable(name)),
-          execute: (name: string, args: ToolArgs, _run, signal) => {
+          execute: (name: string, args: ToolArgs, callRun, signal) => {
             if (compactRun && name === TOOL_SEARCH) {
               return Promise.resolve(runToolSearch(convId, args, searchCatalog, stepOfferedNames))
             }
@@ -2580,7 +2584,7 @@ export function useCodex() {
             // the run self-heals: this call runs, and the next step offers the
             // schemas instead of pretending the capability is gone.
             if (isGatedTool(name)) createGateOpened = true
-            return dispatchTool(name, args, signal)
+            return dispatchTool(name, args, signal, APPROVAL_GUARDED_TOOLS.has(name) ? callRun : undefined)
           },
           lookupCache: convId ? makeInTurnCacheLookup({ convId, turnStartMs }) : undefined,
           explainError: (toolName, err) => explainToolError(toolName, err),
@@ -2610,7 +2614,10 @@ export function useCodex() {
           // cloud arm only survives Bypass for a user who opted in.
           // Ask also asks before every external (MCP) tool, REA included (A37,
           // Davids Entscheidung 26.10.2026); Bypass does not.
-          awaitApproval: knobs.confirmExec
+          // 314: LU's approval guard in Rust comes first, also under Bypass.
+          // A call Rust will ask about gets this card in position "on"; in
+          // position "system" the system dialog asks and the card stays away.
+          awaitApproval: withApprovalGuard(knobs.confirmExec
             ? async (req) => {
                 if (!codexAsksBefore(req.toolName, {
                   codexMode,
@@ -2640,12 +2647,25 @@ export function useCodex() {
                   cloudReason: !settings.codexConfirmShell && codexMode !== 'ask' && providerId === 'lu-cloud',
                   ...(convId ? { conversationId: convId } : {}),
                   ...(scope ? { ruleScope: scope } : {}),
+                  toolCallId: req.id,
                 }, abort.signal)
               }
             // Unattended by choice, stated in writing: awaitApproval is a
             // required field now (audit AGT-1), so "no prompt here" is a
             // decision a reader can see instead of a field nobody filled in.
-            : APPROVE_ALL,
+            : APPROVE_ALL, (req) => {
+              const a = req.args || {}
+              const scope = ruleScope(getActiveWorkspace(req.run), convId)
+              return useCodexConfirmStore.getState().ask({
+                toolName: req.toolName,
+                command: renderApprovalPreview(req.toolName, a),
+                args: a,
+                cloudReason: false,
+                ...(convId ? { conversationId: convId } : {}),
+                ...(scope && req.toolName === 'shell_execute' ? { ruleScope: scope } : {}),
+                toolCallId: req.id,
+              }, abort.signal)
+            }, (req) => ({ conversationId: convId, scope: ruleScope(getActiveWorkspace(req.run), convId) })),
           recordAudit: (entry) => {
             if (!convId) return
             if (entry.kind === 'start') {

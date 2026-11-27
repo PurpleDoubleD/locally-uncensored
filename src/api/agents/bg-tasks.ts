@@ -1,4 +1,6 @@
 import { backendCall } from '../backend'
+import { isTauri } from '../in-tauri'
+import type { CommandCaller } from '../mcp/builtin-tools'
 
 export interface BgTaskStatus {
   id: string
@@ -19,6 +21,8 @@ export interface BgTaskListResult {
 /** Starts a long-running shell command in the bridge. Returns the new task id. */
 export async function bgStart(input: {
   command: string
+  /** Who starts it, for LU's approval guard (314, lib/agent-core/agent-approval.ts). */
+  approval?: CommandCaller
   cwd?: string
   shell?: string
   /** Chat context, so the task defaults to the same workspace the foreground
@@ -34,15 +38,29 @@ export async function bgStart(input: {
   // reject the call with "missing required key args" — which silently broke
   // shell_execute_background / shell_task_status / _kill / _list for every
   // model (confirmed live 2026-06-02 via the Tauri bridge).
-  return backendCall<{ id: string }>('shell_task_start', {
-    args: {
+  const args = {
+    command: input.command,
+    cwd: input.cwd,
+    shell: input.shell,
+    chat_id: input.chatId,
+    working_directory: input.workingDirectory,
+  }
+  // 314: with the approval guard on, the start carries an approval Rust issued
+  // for exactly this command, folder and chat. Off: the call stays as it was.
+  if (input.approval && isTauri()) {
+    const { withApproval } = await import('../mcp/builtin-tools')
+    const approved = await withApproval('task', {
       command: input.command,
-      cwd: input.cwd,
-      shell: input.shell,
-      chat_id: input.chatId,
-      working_directory: input.workingDirectory,
-    },
-  })
+      cwd: input.cwd ?? null,
+      shell: input.shell ?? null,
+      chatId: input.chatId ?? null,
+      workingDirectory: input.workingDirectory ?? null,
+    }, input.approval)
+    if (typeof approved.approvalId === 'string') {
+      return backendCall<{ id: string }>('shell_task_start', { args, approvalId: approved.approvalId })
+    }
+  }
+  return backendCall<{ id: string }>('shell_task_start', { args })
 }
 
 export async function bgStatus(id: string): Promise<BgTaskStatus> {

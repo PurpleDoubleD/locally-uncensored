@@ -25,6 +25,7 @@ import { requestUsageTracker } from '../lib/request-usage'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
 import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, renderWorkspaceSection, takeChatArtifacts, type AgentRunContext } from '../api/agent-context'
 import { commandAllowedHere, ruleScope } from '../stores/commandRulesStore'
+import { approvalPrediction, guardLevel } from '../lib/agent-core/agent-approval'
 import { resolveChatWorkspaceSlug } from '../api/workspace-slug'
 import { isOllamaLocal } from '../api/backend'
 import { requestGenerationCancel } from '../api/vram-handoff'
@@ -3075,12 +3076,14 @@ export function useAgentChat() {
         // approval, and the same refusal the Code tab gives.
         {
           const overrides = usePermissionStore.getState().perToolOverrides
-          const isBlocked = (tc: ToolCall) => resolveApprovalLevel(tc.function.name, {
+          // 314: with LU's approval guard on, what Rust will block counts too.
+          const guardCtx = { conversationId: convId, scope: ruleScope(getActiveWorkspace(run), convId) }
+          const isBlocked = (tc: ToolCall) => guardLevel(resolveApprovalLevel(tc.function.name, {
             categoryLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, permissions, {}),
             override: overrides[tc.function.name],
             codexMode: null,
             readOnlyRun: run.readOnlyShellTurn,
-          }) === 'blocked'
+          }), tc.function.name, tc.function.arguments, guardCtx) === 'blocked'
           const refused = toolCalls.filter(isBlocked)
           if (refused.length) {
             toolCalls = toolCalls.filter((tc) => !isBlocked(tc))
@@ -3213,7 +3216,12 @@ export function useAgentChat() {
           // Was sich sichtbar aendert: delegate_task oeffnet keinen Dialog
           // mehr. Drei Unteragenten waren vorher drei Unterbrechungen, weil
           // die Kategorie 'workflow' auf 'confirm' steht.
-          const permLevel = resolveApprovalLevel(tc.function.name, {
+          // 314: LU's approval guard in Rust. A call Rust will ask about gets
+          // the card in position "on" and none in position "system", where a
+          // system dialog asks (lib/agent-core/agent-approval.ts).
+          const guardCtx = { conversationId: convId, scope: ruleScope(getActiveWorkspace(run), convId) }
+          const guardAsks = approvalPrediction(tc.function.name, tc.function.arguments, guardCtx) === 'ask'
+          const permLevel = guardLevel(resolveApprovalLevel(tc.function.name, {
             categoryLevel: toolRegistry.getPermissionLevelWithOverrides(
               tc.function.name,
               permissions,
@@ -3224,7 +3232,7 @@ export function useAgentChat() {
             // Berechtigungs-Store, das ist die BINDUNG aus Plan C1.
             codexMode: null,
             readOnlyRun: run.readOnlyShellTurn,
-          })
+          }), tc.function.name, tc.function.arguments, guardCtx)
           // One cloud shell rule for BOTH surfaces (G15a, 2026-08-07): the
           // Code tab and Agent mode read the same helper and the same setting,
           // so the same cloud model cannot be stricter in one tab than the
@@ -3246,7 +3254,7 @@ export function useAgentChat() {
           const ruleAllows = permLevel !== 'blocked' && tc.function.name === 'shell_execute'
             && commandAllowedHere(ruleScope(getActiveWorkspace(run), convId), tc.function.arguments?.command)
           const needsApproval = (permLevel !== 'auto' || cloudShellConfirm)
-            && !ruleAllows
+            && (guardAsks || !ruleAllows)
             && !(await approvalIsMoot(tc.function.name, tc.function.arguments ?? {}, run))
           // Exec-timeout parity with the Code tab (audit B8): without an
           // injected default the Rust side used its 120 s fallback, so the

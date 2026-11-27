@@ -1337,7 +1337,7 @@ async fn handle_agent_tool(
                 // The remote shell stays in its folder: no switch for it, the
                 // phone is a network surface (shell_scope.rs).
                 if let Some(no) = crate::shell_scope::refusal(&command, &root, &here) { Err(no) }
-                else { crate::commands::shell::shell_execute(command, None, cwd, timeout, shell, stdin, chat_id.clone(), None, None, Some(true)).await }
+                else { crate::commands::shell::shell_execute_unchecked(command, None, cwd, timeout, shell, stdin, chat_id.clone(), None, None, Some(true)).await }
             }
         }
         "system_info" => crate::commands::system::system_info(),

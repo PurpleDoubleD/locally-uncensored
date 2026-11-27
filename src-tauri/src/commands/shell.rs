@@ -988,9 +988,46 @@ pub(crate) fn default_shell(windows: bool) -> &'static str {
 /// `false`, the timeout kills the tree as it always has: every caller other
 /// than the agent's terminal tool (the retired git helpers, the phone's remote
 /// path) has nobody who would ever read or stop such a task.
+///
+/// `approvalId` (314): with LU's approval guard on (agent_approval.rs), the
+/// call runs only with an approval Rust issued for exactly this command,
+/// folder and chat. With the guard off it is ignored and nothing changes.
 #[tauri::command]
 #[allow(non_snake_case, clippy::too_many_arguments)]
 pub async fn shell_execute(
+    command: String,
+    args: Option<Vec<String>>,
+    cwd: Option<String>,
+    timeout: Option<u64>,
+    shell: Option<String>,
+    stdin: Option<String>,
+    chatId: Option<String>,
+    workingDirectory: Option<String>,
+    callId: Option<String>,
+    backgroundOnTimeout: Option<bool>,
+    approvalId: Option<String>,
+) -> Result<serde_json::Value, String> {
+    crate::agent_approval::redeem(
+        approvalId.as_deref(),
+        &crate::agent_approval::Fingerprint::shell(
+            &command,
+            args.as_ref(),
+            cwd.as_ref(),
+            shell.as_ref(),
+            stdin.as_ref(),
+            chatId.as_ref(),
+            workingDirectory.as_ref(),
+            callId.as_ref(),
+        ),
+    )?;
+    shell_execute_unchecked(command, args, cwd, timeout, shell, stdin, chatId, workingDirectory, callId, backgroundOnTimeout).await
+}
+
+/// `shell_execute` without the approval check, for callers inside Rust that
+/// carry their own gate (the paired phone's `shell` right in remote.rs).
+/// Never registered as a command: the window cannot reach it.
+#[allow(non_snake_case, clippy::too_many_arguments)]
+pub(crate) async fn shell_execute_unchecked(
     command: String,
     args: Option<Vec<String>>,
     cwd: Option<String>,

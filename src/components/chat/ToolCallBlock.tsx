@@ -28,6 +28,7 @@ import { isSelfControlToolName } from '../../lib/settings-tool-names'
 import { useChatStore } from '../../stores/chatStore'
 import { useCommandRulesStore } from '../../stores/commandRulesStore'
 import { useCodexConfirmStore } from '../../stores/codexConfirmStore'
+import { SYSTEM_DIALOG_WAIT_LINE, useApprovalWaitStore } from '../../lib/agent-core/agent-approval'
 import { suggestRuleFor } from '../../lib/agent-core/command-rules'
 import { toolCallTitle, diffStat, shellExitCode, hasToolTitle, stripAnsi } from '../../lib/tool-call-title'
 import { toolRegistry } from '../../api/mcp/tool-registry'
@@ -305,6 +306,8 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
     ? suggestRuleFor(toolCall.args.command)
     : null
   // The first use of computer control in a chat waits here for the user's yes.
+  // 314: LU's approval guard asks in a system dialog; the chat says where.
+  const waitsOnSystem = useApprovalWaitStore((st) => !!st.waiting[toolCall.id])
   const chatAsk = useComputerChatAsk(toolCall.toolName, isRunning, useChatStore((s) => s.activeConversationId))
   // A11 / C60: a change LU makes to itself waits here for Accept, and stays
   // with Undo: one setting, several on one card, or an action.
@@ -502,6 +505,11 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
       {toolCall.background?.state === 'interrupted' && (
         <div className="pl-5 pt-0.5">
           <span className="t-micro text-gray-500 dark:text-gray-400">{toolCall.error}</span>
+        </div>
+      )}
+      {waitsOnSystem && (
+        <div className="ml-3.5 pl-2 t-micro text-gray-500 dark:text-gray-400" data-testid="approval-waits-in-system-dialog">
+          {SYSTEM_DIALOG_WAIT_LINE}
         </div>
       )}
       {chatAsk && <div className="ml-3.5 pl-2"><ComputerChatPermission ask={chatAsk} /></div>}

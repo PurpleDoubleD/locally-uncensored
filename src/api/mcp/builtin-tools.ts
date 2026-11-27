@@ -16,6 +16,7 @@ import { WORKFLOW_TOOL_NAMES } from '../../lib/workflow-tool-names'
 import { SETTINGS_TOOL_NAMES, SELF_CONTROL_ACTION_NAMES } from '../../lib/settings-tool-names'
 import { v4 as uuid } from 'uuid'
 import { backendCall, isTauri } from '../backend'
+import { isTauri as inTauri } from '../in-tauri'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, isChatArtifactMode, captureChatArtifact, isReadOnlyShellTurn } from '../agent-context'
 import type { AgentRunContext } from '../agent-context'
 import { readBefore, recordWrite, textBefore } from '../../lib/agent-core/checkpoints'
@@ -88,6 +89,44 @@ function chatCtx(run?: AgentRunContext): { chatId?: string; workingDirectory?: s
     return { chatId: id, workingDirectory: ws.path }
   }
   return { chatId: id }
+}
+
+/** A command the user stopped while its approval was still open. */
+const STOPPED_BEFORE_START: ShellExecResult = { stdout: '', stderr: '', exitCode: -1, timedOut: false, cancelled: true }
+
+/** Who sends a command, for LU's approval guard (lib/agent-core/agent-approval.ts). */
+export interface CommandCaller {
+  /** The agent tool that sends it. */
+  tool: string
+  run?: AgentRunContext
+  /** The tool's own arguments object, as the executor got it. */
+  args?: object
+}
+
+/**
+ * The payload with the approval Rust issued for it (314). With the guard off
+ * the payload goes out exactly as it came in: same object, no extra field.
+ * Throws the sentence for the model when the command must not run.
+ */
+export async function withApproval(
+  kind: 'shell' | 'code' | 'task',
+  payload: Record<string, unknown>,
+  who: CommandCaller,
+): Promise<Record<string, unknown>> {
+  // `inTauri`, not the backend's re-export: a test that mocks the backend
+  // without it must still see the old call, untouched (314).
+  if (!inTauri()) return payload
+  const { obtainApproval } = await import('../../lib/agent-core/agent-approval')
+  const { ruleScope } = await import('../../stores/commandRulesStore')
+  const conversationId = getActiveConversationId(who.run)
+  const approvalId = await obtainApproval(kind, payload, {
+    tool: who.tool,
+    run: who.run,
+    args: who.args,
+    conversationId,
+    scope: ruleScope(getActiveWorkspace(who.run), conversationId),
+  })
+  return approvalId ? { ...payload, approvalId } : payload
 }
 
 /** The file tools whose `path` the workspace guard decides on. */
@@ -1120,7 +1159,7 @@ async function executeShellExecute(
     // registry instead of being killed (shell.rs, bg_tasks::adopt_foreground).
     backgroundOnTimeout: true,
     ...chatCtx(run),
-  }, abort)
+  }, abort, { tool: 'shell_execute', run, args })
   const { cutShellOutput, renderHandedOver } = await import('../agents/shell-result')
   // Long outputs: head and tail only, the rest stays readable under
   // `outputId` (Rust keeps it as a finished task). The parsers below read
@@ -1189,10 +1228,14 @@ async function executeShellExecute(
  */
 async function invokeCode(
   payload: Record<string, unknown>,
-  abort?: AbortSignal,
+  abort: AbortSignal | undefined,
+  who: CommandCaller,
 ): Promise<ShellExecResult> {
-  if (!abort) return backendCall<ShellExecResult>('execute_code', payload)
+  if (!abort) return backendCall<ShellExecResult>('execute_code', await withApproval('code', payload, who))
   const callId = uuid()
+  const sent = await withApproval('code', { ...payload, callId }, who)
+  // The approval can wait in a system dialog; a Stop meanwhile starts nothing.
+  if (abort.aborted) return STOPPED_BEFORE_START
   const cancel = () => {
     void backendCall('execute_code_cancel', { callId }).catch(() => {
       // A failed cancel must not also fail the run with an error; the script
@@ -1201,7 +1244,7 @@ async function invokeCode(
   }
   abort.addEventListener('abort', cancel, { once: true })
   try {
-    return await backendCall<ShellExecResult>('execute_code', { ...payload, callId })
+    return await backendCall<ShellExecResult>('execute_code', sent)
   } finally {
     abort.removeEventListener('abort', cancel)
   }
@@ -1229,7 +1272,7 @@ async function executeCodeExecute(
       if (reach) return outsideRefusal(reach)
     }
   }
-  const data = await invokeCode({ code: argString(args, 'code'), timeout: 30000, ...chatCtx(run) }, abort)
+  const data = await invokeCode({ code: argString(args, 'code'), timeout: 30000, ...chatCtx(run) }, abort, { tool: 'code_execute', run, args })
   const output = data.stdout || ''
   const err = data.stderr || ''
   // Vor `timedOut` geprueft, wie im Shell-Werkzeug: der Abbruch ist die
@@ -1263,10 +1306,14 @@ async function executeCodeExecute(
  */
 async function invokeShell(
   payload: Record<string, unknown>,
-  abort?: AbortSignal,
+  abort: AbortSignal | undefined,
+  who: CommandCaller,
 ): Promise<ShellExecResult> {
-  if (!abort) return backendCall<ShellExecResult>('shell_execute', payload)
+  if (!abort) return backendCall<ShellExecResult>('shell_execute', await withApproval('shell', payload, who))
   const callId = uuid()
+  const sent = await withApproval('shell', { ...payload, callId }, who)
+  // The approval can wait in a system dialog; a Stop meanwhile starts nothing.
+  if (abort.aborted) return STOPPED_BEFORE_START
   const cancel = () => {
     void backendCall('shell_execute_cancel', { callId }).catch(() => {
       // Ein fehlgeschlagener Abbruch darf den Lauf nicht auch noch mit einem
@@ -1276,7 +1323,7 @@ async function invokeShell(
   }
   abort.addEventListener('abort', cancel, { once: true })
   try {
-    return await backendCall<ShellExecResult>('shell_execute', { ...payload, callId })
+    return await backendCall<ShellExecResult>('shell_execute', sent)
   } finally {
     // Der Eintrag auf der Rust-Seite haengt am Leben DIESES Aufrufs. Bliebe
     // der Horcher stehen, riefe ein spaeterer Stop denselben Abbruch auf eine
@@ -1290,6 +1337,7 @@ async function runShell(
   cwd: string | undefined,
   timeout = 60000,
   run?: AgentRunContext,
+  who?: Omit<CommandCaller, 'run'>,
 ): Promise<ShellExecResult> {
   return invokeShell({
     command,
@@ -1298,7 +1346,7 @@ async function runShell(
     timeout,
     shell: null,
     ...chatCtx(run),
-  }, run?.abortSignal)
+  }, run?.abortSignal, { tool: who?.tool ?? 'shell_execute', args: who?.args, run })
 }
 
 async function executeShellExecuteBg(
@@ -1329,6 +1377,7 @@ async function executeShellExecuteBg(
   // instead of the workspace the foreground shell tool uses.
   const { id } = await bgStart({
     command,
+    approval: { tool: 'shell_execute', run, args },
     cwd: argOptString(args, 'cwd'),
     // Das Schema bewirbt `shell` fuer BEIDE Pfade; der Hintergrundpfad hat es
     // bisher stillschweigend weggeworfen, ein `{shell:"bash", background:true}`
@@ -1386,7 +1435,7 @@ async function executeShellTaskList(): Promise<string> {
 
 async function executeGitStatus(args: ToolArgs, run?: AgentRunContext): Promise<string> {
   const { parseGitStatus, renderGitStatus } = await import('../agents/git-tools')
-  const data = await runShell('git status --porcelain=2 --branch', argOptString(args, 'cwd'), undefined, run)
+  const data = await runShell('git status --porcelain=2 --branch', argOptString(args, 'cwd'), undefined, run, { tool: 'git_status', args })
   if (data.exitCode && data.exitCode !== 0) {
     return `git_status failed: ${data.stderr || data.stdout || `exit ${data.exitCode}`}`
   }
@@ -1407,7 +1456,7 @@ async function executeGitCommit(args: ToolArgs, run?: AgentRunContext): Promise<
     allTracked: !!args.allTracked,
   })
   if (!cmd) return 'git_commit: a non-empty `message` is required.'
-  const data = await runShell(cmd, argOptString(args, 'cwd'), undefined, run)
+  const data = await runShell(cmd, argOptString(args, 'cwd'), undefined, run, { tool: 'git_commit', args })
   const output = `${data.stdout || ''}\n${data.stderr || ''}`.trim()
   if (data.exitCode && data.exitCode !== 0) {
     return `git_commit failed (exit ${data.exitCode}):\n${output}`
@@ -1425,7 +1474,7 @@ async function executeGitPush(args: ToolArgs, run?: AgentRunContext): Promise<st
   const branch = argOptString(args, 'branch')
   if (branch) flags.push(shellQuote(branch))
   const cmd = `git push ${flags.join(' ')}`.trim()
-  const data = await runShell(cmd, argOptString(args, 'cwd'), 120000, run)
+  const data = await runShell(cmd, argOptString(args, 'cwd'), 120000, run, { tool: 'git_push', args })
   const output = `${data.stdout || ''}\n${data.stderr || ''}`.trim()
   if (data.exitCode && data.exitCode !== 0) {
     return `git_push failed (exit ${data.exitCode}):\n${output}`
@@ -1438,7 +1487,7 @@ async function executeGitLog(args: ToolArgs, run?: AgentRunContext): Promise<str
   const rawLimit = argNumber(args, 'limit')
   const limit = rawLimit === undefined ? 20 : Math.max(1, Math.min(200, rawLimit))
   const cmd = `git log --oneline -n ${limit}`
-  const data = await runShell(cmd, argOptString(args, 'cwd'), undefined, run)
+  const data = await runShell(cmd, argOptString(args, 'cwd'), undefined, run, { tool: 'git_log', args })
   if (data.exitCode && data.exitCode !== 0) {
     return `git_log failed: ${data.stderr || data.stdout || `exit ${data.exitCode}`}`
   }
@@ -1453,7 +1502,7 @@ async function executeGitDiff(args: ToolArgs, run?: AgentRunContext): Promise<st
   if (args.staged) parts.push('--cached')
   if (args.ref) parts.push(shellQuote(String(args.ref)))
   if (args.path) parts.push('--', shellQuote(String(args.path)))
-  const data = await runShell(parts.join(' '), argOptString(args, 'cwd'), 120000, run)
+  const data = await runShell(parts.join(' '), argOptString(args, 'cwd'), 120000, run, { tool: 'git_diff', args })
   if (data.exitCode && data.exitCode !== 0 && data.exitCode !== 1) {
     return `git_diff failed: ${data.stderr || `exit ${data.exitCode}`}`
   }
@@ -1496,6 +1545,7 @@ async function executePrResume(args: ToolArgs, run?: AgentRunContext): Promise<s
     argOptString(args, 'cwd'),
     60000,
     run,
+    { tool: 'pr_resume', args },
   )
   if (view.exitCode && view.exitCode !== 0) {
     return `pr_resume: gh pr view failed (exit ${view.exitCode}): ${view.stderr || view.stdout || ''}`
@@ -1512,6 +1562,7 @@ async function executePrResume(args: ToolArgs, run?: AgentRunContext): Promise<s
     argOptString(args, 'cwd'),
     60000,
     run,
+    { tool: 'pr_resume', args },
   )
   return renderPrResume({
     ...meta,
@@ -1527,7 +1578,7 @@ async function executeGhPrCreate(args: ToolArgs, run?: AgentRunContext): Promise
     base: argOptString(args, 'base'),
   })
   if (!cmd) return 'gh_pr_create: a non-empty `title` is required.'
-  const data = await runShell(cmd, argOptString(args, 'cwd'), 60000, run)
+  const data = await runShell(cmd, argOptString(args, 'cwd'), 60000, run, { tool: 'gh_pr_create', args })
   const output = `${data.stdout || ''}\n${data.stderr || ''}`.trim()
   if (data.exitCode && data.exitCode !== 0) {
     return `gh_pr_create failed (exit ${data.exitCode}):\n${output}`
@@ -1581,7 +1632,7 @@ async function executeRunTests(args: ToolArgs, run?: AgentRunContext, signal?: A
   }
   // Der laengste Befehl im Haus (300 s Vorgabe) und damit der, bei dem ein
   // Stop, der den Prozess nicht erreicht, am laengsten weiterlaeuft.
-  const data = await invokeShell(shellArgs, signal ?? run?.abortSignal)
+  const data = await invokeShell(shellArgs, signal ?? run?.abortSignal, { tool: 'run_tests', run, args })
   if (data.cancelled) return 'Cancelled: the user stopped the run.'
   if (data.timedOut) {
     return `Test run timed out after ${shellArgs.timeout / 1000}s. Partial output:\n${(data.stdout || '').slice(-2000)}`
