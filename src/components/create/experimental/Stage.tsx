@@ -25,6 +25,7 @@ import { ICON_STROKE_MARK } from '../../ui/icon-size'
 import { Button } from '../ui/Button'
 import { cn } from '../ui/cn'
 import { loadImageRef } from './loadImage'
+import { usePasteImage } from './usePasteImage'
 import { maskTintUrl } from '../canvas/mask-pixels'
 import { mediaRefFrom } from './mediaRef'
 import {
@@ -226,6 +227,29 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   // picture already gives up all the height it can (FitStage). The line at
   // the foot would take 28 px more and make that stage scroll, so it stands
   // there only where the controls sit beside the picture.
+  // W71: Ctrl+V or Cmd+V puts a picture from the clipboard where a drop
+  // would go: the source of a tab that starts from a picture (a second paste
+  // replaces it, like Change image), else a reference on the Image tab while
+  // the model has room for one.
+  const setPastedSource = useCreateStore((s) => s.setSource)
+  const addPastedReference = useCreateStore((s) => s.addImageReference)
+  const setPasteError = useCreateStore((s) => s.setError)
+  const pasteInto = isGenerating || characterTrain ? null
+    : needsSource ? (intent === '3d' && threeDWay === 'video' ? null : 'source')
+    : intent === 'image' && imageRefSlots > imageRefCount ? 'reference'
+    : null
+  usePasteImage(stageRef, pasteInto === null ? null : (file) => {
+    void (async () => {
+      try {
+        const ref = await loadImageRef(file)
+        setPasteError(null)
+        if (pasteInto === 'source') setPastedSource(ref)
+        else addPastedReference(ref)
+      } catch (err) {
+        setPasteError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    })()
+  })
   let howtoOnlyWide = false
   const howtoTopic = stageHowtoTopic(intent, backend, isMlxImageHost())
   if (isGenerating) {
@@ -420,6 +444,9 @@ function teachTitle(intent: string): string {
 }
 
 // ── Source upload dropzone ──
+/** The paste keys of this computer, for the drop zone's line (W71). */
+const PASTE_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘V' : 'Ctrl+V'
+
 function InputSlot() {
   const setSource = useCreateStore((s) => s.setSource)
   const setError = useCreateStore((s) => s.setError)
@@ -522,7 +549,7 @@ function InputSlot() {
           <div className="text-center">
             <div className="t-title text-gray-300">{meta.id === '3d' ? THREE_D_TEXT.dropImage : meta.id === 'removebg' ? 'Drop an image to cut out' : meta.id === 'animate' ? 'Drop an image to animate' : meta.id === 'upscale' ? 'Drop an image to enhance' : 'Drop an image to edit'}</div>
             {meta.id === '3d' && <div className="t-body text-gray-500">{THREE_D_TEXT.dropImageSub}</div>}
-            <div className="t-body text-gray-600">or click to browse · PNG, JPG, WebP</div>
+            <div className="t-body text-gray-600">or click to browse, or paste with {PASTE_KEYS} · PNG, JPG, WebP</div>
             {batchOffered && <div className="t-body text-gray-600">Pick several to give them all the same run</div>}
           </div>
           <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
