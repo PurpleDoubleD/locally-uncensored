@@ -14,13 +14,15 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { MCPExternalClient, disconnectAllExternalServers, liveExternalServerCount } from '../external-client'
-import { sandboxFailureNote, SANDBOX_SWITCH_HINT } from '../stdio-sandbox'
+import { sandboxFailureNote, SANDBOX_SWITCH_HINT, ROUTE_UNKNOWN_MESSAGE, staleRouteNote } from '../stdio-sandbox'
 import type { MCPServerConfig } from '../types'
 
 // ── was Rust antwortet ─────────────────────────────────────────────────────
 
 let route: unknown = { route: 'shell', sandboxOn: false, exempt: false, blockNetwork: false }
 let routeThrows = false
+/** Was `agent_sandbox_status` antwortet; 'throws' wirft. */
+let status: unknown = { mode: 'off', blockNetwork: false, support: 'seatbelt', note: null }
 let calls: { cmd: string; args?: Record<string, unknown> }[] = []
 let channel: { onmessage?: (ev: unknown) => void } | null = null
 /** Wie der eingesperrte Schein-Server antwortet; null schweigt. */
@@ -46,6 +48,10 @@ vi.mock('@tauri-apps/api/core', () => ({
     if (cmd === 'mcp_stdio_route') {
       if (routeThrows) throw new Error('Command mcp_stdio_route not found')
       return route
+    }
+    if (cmd === 'agent_sandbox_status') {
+      if (status === 'throws') throw new Error('Command agent_sandbox_status not found')
+      return status
     }
     if (cmd === 'mcp_stdio_start') return { handle: 7, pid: 4711 }
     if (cmd === 'mcp_stdio_write') {
@@ -116,6 +122,7 @@ const started = () => calls.filter((c) => c.cmd === 'mcp_stdio_start')
 beforeEach(() => {
   route = { route: 'shell', sandboxOn: false, exempt: false, blockNetwork: false }
   routeThrows = false
+  status = { mode: 'off', blockNetwork: false, support: 'seatbelt', note: null }
   calls = []
   channel = null
   shellCreates = []
@@ -140,11 +147,19 @@ describe('Sandbox aus: alles wie vorher', () => {
     expect(calls.map((c) => c.cmd)).toContain('kill_process_tree')
   })
 
-  it('auch wenn Rust gar nicht gefragt werden kann (der Weg vor der Sandbox)', async () => {
+  it('kann Rust den Weg nicht sagen und ist die Sandbox aus, bleibt es beim alten Weg', async () => {
     routeThrows = true
     await new MCPExternalClient(config).connect()
     expect(shellCreates).toHaveLength(1)
     expect(started()).toEqual([])
+    expect(calls.map((c) => c.cmd)).toContain('agent_sandbox_status')
+  })
+
+  it('ebenso ohne Sandbox auf dem Rechner (Windows)', async () => {
+    routeThrows = true
+    status = { mode: 'workspace', blockNetwork: false, support: 'none', note: 'Windows has no agent sandbox in LU yet.' }
+    await new MCPExternalClient(config).connect()
+    expect(shellCreates).toHaveLength(1)
   })
 
   it('ein herausgenommener Server und ein Rechner ohne Sandbox gehen denselben alten Weg', async () => {
@@ -164,6 +179,29 @@ describe('Sandbox aus: alles wie vorher', () => {
     expect(calls.find((c) => c.cmd === 'mcp_stdio_route')?.args).toEqual({
       serverId: 'srv-sbx', command: 'npx', args: config.args, cwd: '/Users/u/project',
     })
+  })
+})
+
+describe('Weg unbekannt bei eingeschalteter Sandbox: kein Start', () => {
+  for (const [why, setup] of [
+    ['Rust wirft, die Sandbox ist an', () => { routeThrows = true; status = { mode: 'workspace', blockNetwork: false, support: 'seatbelt', note: null } }],
+    ['Rust wirft, der Status ist auch nicht lesbar', () => { routeThrows = true; status = 'throws' }],
+    ['Rust antwortet Unlesbares, die Sandbox ist an', () => { route = { route: 'maybe' }; status = { mode: 'workspace', support: 'bubblewrap' } }],
+    ['Rust antwortet Unlesbares, der Status auch', () => { route = undefined; status = undefined }],
+  ] as const) {
+    it(why, async () => {
+      setup()
+      const err = await new MCPExternalClient(config).connect().catch((e: Error) => e)
+      expect(String(err)).toContain(ROUTE_UNKNOWN_MESSAGE)
+      expect(shellCreates).toEqual([])
+      expect(started()).toEqual([])
+      expect(liveExternalServerCount()).toBe(0)
+    })
+  }
+
+  it('der Satz sagt, dass LU nicht starten konnte und was hilft', () => {
+    expect(ROUTE_UNKNOWN_MESSAGE).toMatch(/could not tell whether this server belongs in the agent sandbox/)
+    expect(ROUTE_UNKNOWN_MESSAGE).toMatch(/reopen LU/)
   })
 })
 
@@ -251,6 +289,19 @@ describe('die Sätze', () => {
     expect(sandboxFailureNote(false, false)).toBeNull()
     expect(sandboxFailureNote(false, true)).toContain(SANDBOX_SWITCH_HINT)
     expect(sandboxFailureNote(true, false, 'X.')).toMatch(/sandbox cache .* X\.$/)
+  })
+
+  it('ein laufender Server, der heute anders starten wuerde, bekommt seinen Satz', () => {
+    const inSbx = { route: 'sandbox', sandboxOn: true, exempt: false, blockNetwork: false } as const
+    const out = { route: 'shell', sandboxOn: true, exempt: true, blockNetwork: false } as const
+    expect(staleRouteNote(null, inSbx)).toBeNull()
+    expect(staleRouteNote(inSbx, inSbx)).toBeNull()
+    expect(staleRouteNote(inSbx, out)).toContain('still runs in the sandbox')
+    expect(staleRouteNote(out, inSbx)).toContain('still runs outside the sandbox')
+    expect(staleRouteNote(inSbx, { ...inSbx, blockNetwork: true })).toContain('network allowed')
+    expect(staleRouteNote({ ...inSbx, blockNetwork: true }, inSbx)).toContain('network blocked')
+    // Outside the sandbox the network switch changes nothing for the server.
+    expect(staleRouteNote(out, { ...out, blockNetwork: true })).toBeNull()
   })
 
   it('kein Schlusssatz der Sorte "should work"', () => {

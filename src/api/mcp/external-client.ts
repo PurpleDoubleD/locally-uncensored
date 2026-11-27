@@ -577,6 +577,11 @@ export class MCPExternalClient {
     return this.connected
   }
 
+  /** The way this connect started the server (Rust's answer), or null. */
+  startedRoute(): McpRouteInfo | null {
+    return this.route
+  }
+
   // ── Private ─────────────────────────────────────────────────
 
   /**

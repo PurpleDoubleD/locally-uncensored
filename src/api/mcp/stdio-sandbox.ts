@@ -48,21 +48,62 @@ function asRouteInfo(v: unknown): McpRouteInfo | null {
   return { route, sandboxOn: v.sandboxOn === true, exempt: v.exempt === true, blockNetwork: v.blockNetwork === true }
 }
 
+/** The error line of a server whose way LU could not settle. */
+export const ROUTE_UNKNOWN_MESSAGE =
+  'LU could not tell whether this server belongs in the agent sandbox, so it did not start it. Quit and reopen LU, then connect again.'
+
 /**
- * Which way this server starts. Falls back to the shell route when Rust
- * cannot be asked: that is the way every server started before the sandbox,
- * and the build that has the sandbox always has this command too.
+ * Which way this server starts.
+ *
+ * When Rust cannot answer for the server, the sandbox's own status decides:
+ * off, or no sandbox on this machine, is the shell route every server took
+ * before the sandbox, so "sandbox off" never breaks. A sandbox that is on,
+ * or a status that cannot be read either, refuses the start
+ * (ROUTE_UNKNOWN_MESSAGE): an error must not take a server around a sandbox
+ * the user turned on.
  */
 export async function mcpRoute(config: RouteFields): Promise<McpRouteInfo> {
   // A phone starts no server processes and has no such command.
   if (!isTauri() || isMobile()) return SHELL_ROUTE
+  const { invoke } = await import('@tauri-apps/api/core')
   try {
-    const { invoke } = await import('@tauri-apps/api/core')
-    return asRouteInfo(await invoke('mcp_stdio_route', routeArgs(config))) ?? SHELL_ROUTE
+    const info = asRouteInfo(await invoke('mcp_stdio_route', routeArgs(config)))
+    if (info) return info
+    log.warn('[MCP] the answer on which way the server starts was unreadable')
   } catch (err) {
-    log.warn('[MCP] could not ask which way the server starts; it starts the usual way', { err: errorText(err) })
-    return SHELL_ROUTE
+    log.warn('[MCP] could not ask which way the server starts', { err: errorText(err) })
   }
+  let status: unknown = null
+  try {
+    status = await invoke('agent_sandbox_status')
+  } catch {
+    // Unreadable as well: refused below.
+  }
+  if (prop(status, 'mode') === 'off' || prop(status, 'support') === 'none') return SHELL_ROUTE
+  throw new Error(ROUTE_UNKNOWN_MESSAGE)
+}
+
+/**
+ * Whether a server that runs with `started` would start differently now:
+ * another route, or in the sandbox with the network switch changed. Such a
+ * server keeps running as it started until it is reconnected.
+ */
+export function startedDifferently(started: McpRouteInfo, now: McpRouteInfo): boolean {
+  if (started.route !== now.route) return true
+  return now.route === 'sandbox' && started.blockNetwork !== now.blockNetwork
+}
+
+/** The row's sentence for such a server, or null. */
+export function staleRouteNote(started: McpRouteInfo | null, now: McpRouteInfo | null): string | null {
+  if (!started || !now || !startedDifferently(started, now)) return null
+  if (started.route !== now.route) {
+    return started.route === 'sandbox'
+      ? 'This server still runs in the sandbox until you reconnect it.'
+      : 'This server still runs outside the sandbox until you reconnect it.'
+  }
+  return started.blockNetwork
+    ? 'This server still runs with the network blocked until you reconnect it.'
+    : 'This server still runs with the network allowed until you reconnect it.'
 }
 
 /**

@@ -18,6 +18,8 @@ vi.mock('../../in-tauri', () => ({ isTauri: () => true }))
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (cmd: string) => {
     if (cmd === 'mcp_child_path') return antwort
+    // 314: Rust sagt den Weg; die Sandbox ist hier aus.
+    if (cmd === 'mcp_stdio_route') return { route: 'shell', sandboxOn: false, exempt: false, blockNetwork: false }
     throw new Error(`unexpected ${cmd}`)
   },
 }))

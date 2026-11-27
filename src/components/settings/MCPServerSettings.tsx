@@ -7,7 +7,7 @@ import { isHttpServer, type MCPServerConfig, type MCPToolDefinition, type MCPTra
 import { deleteMcpAuth, hasMcpAuth, loadMcpAuth, parseHeaderLines, saveMcpAuth } from '../../lib/mcp-secrets'
 import { joinArgs, parseArgs } from '../../lib/mcp-args'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
-import { forgetMcpSandboxExempt, mcpRoute, setMcpSandboxExempt, type McpRouteInfo } from '../../api/mcp/stdio-sandbox'
+import { forgetMcpSandboxExempt, mcpRoute, setMcpSandboxExempt, staleRouteNote, type McpRouteInfo } from '../../api/mcp/stdio-sandbox'
 // Beide Clients werden unten bewusst dynamisch geladen, damit der Tauri-Import
 // im Dev-Modus nicht mitkommt. `ServerClient` ist die Flaeche, die das Panel
 // von beiden braucht; die Klassen erfuellen sie strukturell, das prueft tsc
@@ -21,6 +21,8 @@ interface ServerClient {
   connect(): Promise<MCPToolDefinition[]>
   callTool(name: string, args: ToolArgs): Promise<string>
   disconnect(): Promise<void>
+  /** The stdio client only: the way its running server was started. */
+  startedRoute?(): McpRouteInfo | null
 }
 
 // Active client instances (lazy-loaded to avoid Tauri import in dev mode)
@@ -47,34 +49,50 @@ export function rowErrorText(message: string): string {
   return message.replace(/^Failed to connect to MCP server "[^"]*":\s*/, '')
 }
 
+/** How often a row asks Rust again, so a change of the agent sandbox in the
+ *  section above (or anywhere else) shows here without reopening Settings. */
+export const SANDBOX_LINE_REFRESH_MS = 3000
+
 /**
  * Where a stdio server runs, shown only while the agent sandbox is on (314).
  * "Run outside the sandbox" asks in a window of the system and holds only for
  * the server as it is configured now; Rust keeps it (commands/mcp_stdio.rs).
- * A running server picks the change up by reconnecting.
+ *
+ * A running server is NOT restarted when the sandbox, its network switch or
+ * this exception changes: a restart from here would cut off a tool call that
+ * is under way, and REA and the panel's servers are reconnected by different
+ * owners. The row says instead that the server still runs the way it started
+ * until the row's own Reconnect button restarts it.
  */
-export function SandboxLine({ server, onChanged }: {
+export function SandboxLine({ server, startedWith }: {
   server: MCPServerConfig
-  onChanged: () => void
+  /** How the running server was started; null when it is not running. */
+  startedWith: McpRouteInfo | null
 }) {
   const [info, setInfo] = useState<McpRouteInfo | null>(null)
   const [busy, setBusy] = useState(false)
   const entry = JSON.stringify([server.command, server.args, server.cwd ?? ''])
   useEffect(() => {
     let live = true
-    void mcpRoute(server).then((i) => { if (live) setInfo(i) })
-    return () => { live = false }
+    const ask = () => {
+      mcpRoute(server).then((i) => { if (live) setInfo(i) }, () => { if (live) setInfo(null) })
+    }
+    ask()
+    const timer = setInterval(ask, SANDBOX_LINE_REFRESH_MS)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
     // The entry, not the object: an edit of the command asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server.id, entry])
-  if (!info?.sandboxOn) return null
+  const stale = staleRouteNote(startedWith, info)
+  if (!info?.sandboxOn && !stale) return null
   const toggle = async () => {
+    if (!info) return
     setBusy(true)
     try {
-      const next = await setMcpSandboxExempt(server, !info.exempt)
-      const changed = next.exempt !== info.exempt
-      setInfo(next)
-      if (changed) onChanged()
+      setInfo(await setMcpSandboxExempt(server, !info.exempt))
     } catch {
       // The row keeps what it showed; nothing changed.
     } finally {
@@ -82,14 +100,21 @@ export function SandboxLine({ server, onChanged }: {
     }
   }
   return (
-    <div data-testid="mcp-sandbox-line" className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-      <span className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>
-        {info.exempt ? 'Runs outside the sandbox' : 'Runs in the sandbox'}
-      </span>
-      <label className="flex items-center gap-1.5 t-micro text-gray-500">
-        <input type="checkbox" checked={info.exempt} disabled={busy} onChange={() => { void toggle() }} />
-        Run outside the sandbox
-      </label>
+    <div data-testid="mcp-sandbox-line" className="mt-1 space-y-0.5">
+      {info?.sandboxOn && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+          <span className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>
+            {info.exempt ? 'Runs outside the sandbox' : 'Runs in the sandbox'}
+          </span>
+          <label className="flex items-center gap-1.5 t-micro text-gray-500">
+            <input type="checkbox" checked={info.exempt} disabled={busy} onChange={() => { void toggle() }} />
+            Run outside the sandbox
+          </label>
+        </div>
+      )}
+      {stale && (
+        <p data-testid="mcp-sandbox-stale" className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>{stale}</p>
+      )}
     </div>
   )
 }
@@ -424,7 +449,7 @@ export function MCPServerSettings() {
             {!viaUrl && (
               <SandboxLine
                 server={server}
-                onChanged={() => { if (isConnected) void handleReconnect(server) }}
+                startedWith={isConnected ? clients.get(server.id)?.startedRoute?.() ?? null : null}
               />
             )}
 
