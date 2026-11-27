@@ -70,6 +70,11 @@ export interface PocketReadOptions {
 }
 
 async function fetchPiece(baseUrl: string, token: string, body: object, signal: AbortSignal): Promise<string> {
+  return URL.createObjectURL(await (await speakResponse(baseUrl, token, body, signal)).blob())
+}
+
+/** POST /speak, answered with the WAV of one piece, or a PocketSpeechMiss. */
+async function speakResponse(baseUrl: string, token: string, body: object, signal: AbortSignal): Promise<Response> {
   const response = await fetch(`${baseUrl}/speak`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -84,7 +89,7 @@ async function fetchPiece(baseUrl: string, token: string, body: object, signal: 
     }
     throw new PocketSpeechMiss({ kind: 'failed', detail: said?.error || `HTTP ${response.status}` })
   }
-  return URL.createObjectURL(await response.blob())
+  return response
 }
 
 /**
@@ -163,12 +168,8 @@ export async function speakToWav(
       const voice = loop.voice || 'alba'
       const made: ArrayBuffer[] = []
       for (const piece of pieces) {
-        const url = await fetchPiece(loop.baseUrl, loop.token, { voice, language, text: piece }, opts.signal)
-        try {
-          made.push(await (await fetch(url)).arrayBuffer())
-        } finally {
-          URL.revokeObjectURL(url)
-        }
+        const response = await speakResponse(loop.baseUrl, loop.token, { voice, language, text: piece }, opts.signal)
+        made.push(await response.arrayBuffer())
         opts.onPiece?.(made.length, pieces.length)
       }
       const wav = joinWavs(made, PIECE_GAP_MS)

@@ -127,8 +127,9 @@ describe('a stored or sent Erase lands in Edit', () => {
 
 describe('the cloud keeps Erase as it was', () => {
   it('the tab, its gate and its job', () => {
-    expect(visibleIntents('cloud', false, true)).toEqual(INTENTS)
-    expect(visibleIntents('cloud', true, false)).toEqual(INTENTS)
+    const cloud = INTENTS.filter((m) => m.id !== 'sound')
+    expect(visibleIntents('cloud', false, true)).toEqual(cloud)
+    expect(visibleIntents('cloud', true, false)).toEqual(cloud)
     expect(isIntentAvailable('eraser', 'cloud', true)).toBe(true)
     expect(INTENT_MAP.eraser).toMatchObject({ short: 'Erase', cloudOnly: true, needsPrompt: false, allowsMask: true })
     expect(needsMaskFor('eraser', 'cloud', undefined)).toBe(true)

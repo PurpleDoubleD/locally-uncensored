@@ -186,7 +186,8 @@ const ONE_FIGURE: SwapFigure[] = [{ image: null, role: '' }]
 // had no trainer runtime).
 // 3D joined in 3.1.0: TRELLIS.2 on the core nodes of the pinned ComfyUI.
 // Scene to Video joined in 3.1.3: Wan 2.1 VACE with a depth video of the scene.
-export const LOCAL_LANE_OPS: ReadonlySet<CloudOp> = new Set(['music', 'lipsync', 'extend', 'motion', 'character', '3d', 'scene'])
+// Sound joined in 3.1.4: speech through the voice loop, on every computer.
+export const LOCAL_LANE_OPS: ReadonlySet<CloudOp> = new Set(['music', 'lipsync', 'extend', 'motion', 'character', '3d', 'scene', 'sound'])
 
 /** An audio/video file (or training image) staged in the composer before
  *  upload. `blob` carries the bytes for the cloud upload; `url` is a local
@@ -204,6 +205,7 @@ export type { CharacterRef }
  * URL for preview. Runtime-only — never persisted.
  */
 import { MUSIC_GUIDE_DEFAULTS, type MusicGuide, type MusicGuideSettings } from '../lib/music-guide'
+import type { SoundWay } from '../lib/local-speech'
 import type { ImageRef } from '../lib/image-ref'
 import { isHubIntent, type HubCharacter, type HubStep } from '../lib/create/character-hub'
 // CreateIntent and CloudOp live in lib/create/create-intent.ts (3.1.0), so
@@ -608,6 +610,9 @@ export interface CreateState {
    *  how it leads. Runtime-only: a picked file is a blob of this session. */
   musicGuide: MusicGuide | null
   musicGuideSettings: MusicGuideSettings
+  /** The Sound tab: speech from the prompt, or sound for a silent clip.
+   *  Runtime-only. */
+  soundWay: SoundWay
   /** Talking Character on a Mac: what the voice says, written into the run's
    *  prompt so the lips follow the words (lib/mac-talking). Runtime-only. */
   talkingWords: string
@@ -899,6 +904,7 @@ export interface CreateState {
   setMusicDuration: (s: number) => void
   setMusicLyrics: (l: string) => void
   setMusicGuide: (g: MusicGuide | null) => void
+  setSoundWay: (w: SoundWay) => void
   setMusicGuideSettings: (s: Partial<MusicGuideSettings>) => void
   setTalkingWords: (w: string) => void
   setMusicHowtoSeen: (v: boolean) => void
@@ -1405,6 +1411,7 @@ export const useCreateStore = create<CreateState>()(
       musicLyrics: '',
       musicGuide: null as MusicGuide | null,
       musicGuideSettings: MUSIC_GUIDE_DEFAULTS,
+      soundWay: 'speech' as SoundWay,
       talkingWords: '',
       musicHowtoSeen: false,
       targetResolution: '4k' as '2k' | '4k' | '8k',
@@ -1610,6 +1617,11 @@ export const useCreateStore = create<CreateState>()(
             return { ...base, cloudOp: 'lipsync' as const, mode: 'video' as const, videoSubMode: 'i2v' as const, mask: null,
               steps: d.steps, cfgScale: d.cfgScale, sampler: d.sampler, scheduler: d.scheduler,
               width: d.width, height: d.height, ...(d.frames ? { frames: d.frames } : {}), ...(d.fps ? { fps: d.fps } : {}) }
+          }
+          case 'sound': {
+            // Sound (3.1.4): speech from the prompt, or sound for a clip.
+            // Prompt-only like Music, so the mode is pinned the same way.
+            return { ...base, cloudOp: 'sound' as const, mode: 'image' as const, imageSubMode: 'text2img' as const, ...dropAll }
           }
           case 'music': {
             // Pin the underlying mode: an inherited img2img mode would trip
@@ -1921,6 +1933,7 @@ export const useCreateStore = create<CreateState>()(
       setMusicDuration: (s2) => set({ musicDuration: Math.max(5, Math.min(240, Math.floor(s2))) }),
       setMusicLyrics: (musicLyrics) => set({ musicLyrics: musicLyrics.slice(0, 2000) }),
       setMusicGuide: (musicGuide) => set({ musicGuide }),
+      setSoundWay: (soundWay) => set({ soundWay }),
       setMusicGuideSettings: (next) => set((st) => ({ musicGuideSettings: { ...st.musicGuideSettings, ...next } })),
       setTalkingWords: (talkingWords) => set({ talkingWords: talkingWords.slice(0, 600) }),
       setMusicHowtoSeen: (musicHowtoSeen) => set({ musicHowtoSeen }),

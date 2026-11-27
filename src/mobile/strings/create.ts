@@ -63,6 +63,12 @@ const TOOL: Record<CreateIntent, ToolText> = {
     empty: 'Pick a face and give it a voice.',
     show: 'A portrait speaks your text, with a voice you choose or record.',
   },
+  // Not a phone tool (3.1.4: the desktop's own Sound tab).
+  sound: {
+    name: 'Sound', short: 'Sound', placeholder: 'What should the voice say?',
+    empty: 'Write what the voice says.',
+    show: 'Speech in your voice from Voice, and sound for a silent clip.',
+  },
   music: {
     name: 'Music', short: 'Music', placeholder: 'Describe the track: genre, mood, tempo, instruments',
     empty: 'Describe the sound you want.',

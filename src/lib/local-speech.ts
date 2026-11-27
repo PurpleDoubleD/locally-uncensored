@@ -4,9 +4,17 @@
 
 import { languageLabel, type PocketMiss } from './read-aloud'
 
+/** The two ways of the Sound tab: speech from the prompt, or sound for a
+ *  silent clip (Add Sound). */
+export type SoundWay = 'speech' | 'video'
+
 /** The longest text "Speak text" turns into one voice track: about four
  *  minutes of speech. */
 export const SPEECH_MAX_CHARS = 4000
+
+/** The line under the Sound tab's field: whose voice, which languages, where
+ *  the track goes. */
+export const SPEECH_LANGUAGES_LINE = 'Spoken on this computer in the voice you chose in Voice. English, German, Spanish, Portuguese or Italian. The track lands in the gallery and is ready as a voice for Talking Character.'
 
 /** Why the text was not spoken, and where to fix it. */
 export function speechMissLine(miss: PocketMiss): string {

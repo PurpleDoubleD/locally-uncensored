@@ -34,7 +34,8 @@ import { characterLoraFile } from '../../../lib/characters'
 import { isWindows, isMacOS } from '../../../api/backend'
 import { LOCAL_MUSIC_TEXT, SECONDS_LENGTH, musicHowtoLines, musicLength, musicText } from '../../../lib/render/music-ui'
 import { MAC_MUSIC_MIN_SECONDS } from '../../../lib/mac-music'
-import { SPEECH_MAX_CHARS } from '../../../lib/local-speech'
+import { speechFileName } from '../../../lib/local-speech'
+import { SoundTabControls } from './SoundTabControls'
 import { guideSetsLength } from '../../../lib/music-guide'
 import { MusicGuideControls } from './MusicGuideControls'
 import { createRunModel, studioShownValue } from '../../../lib/render/create-studio'
@@ -93,6 +94,7 @@ export function SpecialControls({ intent }: { intent: CreateIntent }) {
     case 'character': return <CharacterPanel />
     case 'lipsync': return <LipsyncControls />
     case 'music': return <MusicControls />
+    case 'sound': return <SoundTabControls />
     case 'extend': return <ExtendControls />
     case 'motion': return <MotionControls />
     case 'swap_character': return <SwapPanel />
@@ -1054,13 +1056,15 @@ function VoiceChip({
   useClickAway(ref, () => { setOpen(false); setMakerOpen(false) }, open || makerOpen)
   const panelRef = useRef<HTMLDivElement>(null)
   const panel = usePopoverPlatz(panelRef, open, { bevorzugt: 'oben', abstand: 6 })
-  const { makeVoice, speakText } = useCreateExp()
+  const { makeVoice } = useCreateExp()
   const isGenerating = useCreateStore((s) => s.isGenerating)
   // The AI voice maker + "your generated audio" picks are cloud runs (hosted
   // tts, jobId-backed re-signing) — on the local lane the speech source is an
   // upload. Hide the hosted affordances there instead of dead-ending them.
   const isCloud = useCreateStore((s) => s.backend) === 'cloud'
   const audioItems = useCreateStore((s) => s.gallery).filter((g) => g.type === 'audio' && g.jobId)
+  // Local: the speech of the Sound tab and other tracks on this computer.
+  const localTracks = useCreateStore((s) => s.gallery).filter((g) => g.type === 'audio' && !!g.localPath && !g.unavailable).slice(0, 20)
 
   const value = audioName ?? voiceLabel
   return (
@@ -1117,14 +1121,27 @@ function VoiceChip({
                 >
                   <Upload size={12} /> Upload an audio file
                 </button>
-                {!isCloud && (
-                  <button
-                    onClick={() => setMakerOpen(true)}
-                    title="Pocket TTS speaks it on this computer, in the voice you chose in Voice"
-                    className="w-full flex items-center gap-2 t-control text-gray-300 px-2.5 py-1.5 rounded-md hover:bg-white/[0.06]"
-                  >
-                    <Mic size={12} /> Speak text
-                  </button>
+                {!isCloud && localTracks.length > 0 && (
+                  <div className="pt-1 border-t border-white/[0.06]">
+                    <div className="t-label text-gray-600 px-2.5 py-1">Your tracks</div>
+                    <div className="max-h-36 overflow-y-auto scrollbar-thin">
+                      {localTracks.map((g) => (
+                        <button
+                          key={g.id}
+                          onClick={() => {
+                            fetchGalleryItemBlob(g)
+                              .then((blob) => onAudioFile(new File([blob], speechFileName(g.prompt), { type: blob.type || 'audio/wav' })))
+                              .catch(() => useCreateStore.getState().setError('That track is not on this computer any more.'))
+                            setOpen(false)
+                          }}
+                          className="w-full flex items-center gap-2 t-control text-gray-300 px-2.5 py-1.5 rounded-md hover:bg-white/[0.06]"
+                        >
+                          <AudioLines size={12} />
+                          <span className="truncate">{g.prompt || 'Your track'}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
                 {isCloud && (
                   <button
@@ -1155,31 +1172,6 @@ function VoiceChip({
                   </div>
                 )}
               </>
-            ) : !isCloud ? (
-              <div className="p-1.5 space-y-2">
-                <textarea
-                  value={text}
-                  onChange={(e) => setText(e.target.value.slice(0, SPEECH_MAX_CHARS))}
-                  placeholder="What should the character say?"
-                  aria-label="What the voice says"
-                  rows={3}
-                  className="w-full t-control px-2.5 py-1.5 rounded-md bg-white/[0.03] border border-white/[0.06] text-gray-200 placeholder-gray-600 focus:outline-none focus:border-white/15 resize-none"
-                />
-                <p className="t-label text-gray-500 px-0.5">In the voice you chose in Voice. English, German, Spanish, Portuguese or Italian. The track also lands in the gallery.</p>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon={Mic}
-                  disabled={isGenerating || !text.trim()}
-                  onClick={() => {
-                    void speakText(text)
-                    setOpen(false)
-                    setMakerOpen(false)
-                  }}
-                >
-                  Speak
-                </Button>
-              </div>
             ) : (
               <div className="p-1.5 space-y-2">
                 <textarea

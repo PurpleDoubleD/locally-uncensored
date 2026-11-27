@@ -629,7 +629,9 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
 
   // Several source images (lib/batch-edit): Create runs the same single run
   // once per image, on the backend the batch started on.
-  const runOne = backend === 'cloud' ? cloud.generate : generate
+  // Sound runs on this computer whatever the switch says: the cloud has no
+  // such tab (intents.ts visibleIntents).
+  const runOne = () => (backend === 'cloud' && useCreateStore.getState().intent() !== 'sound' ? cloud.generate() : generate())
   const value: CreateExpValue = {
     generate: () => (batchReady() ? runBatchEdit(runOne) : runOne()),
     // Cancel routes by the backend that STARTED the run, not the current axis:

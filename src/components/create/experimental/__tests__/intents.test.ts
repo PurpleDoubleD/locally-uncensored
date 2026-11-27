@@ -55,7 +55,7 @@ describe('intent cloud gating', () => {
   it('the local IntentBar filter keeps the 5 classic tabs, Enhance, Scene, the 5 lanes and 3D selectable (Swap is a cloud action in 3.1.3)', () => {
     const selectable = INTENTS.filter((m) => !m.cloudOnly || m.hasLocalLane).map((m) => m.id)
     // Scene to Video (3.1.3) runs Wan 2.1 VACE in ComfyUI, after Animate as on the web.
-    expect(selectable).toEqual(['image', 'edit', 'removebg', 'upscale', 'video', 'animate', 'scene', 'character', 'lipsync', 'music', 'extend', 'motion', '3d'])
+    expect(selectable).toEqual(['image', 'edit', 'removebg', 'upscale', 'video', 'animate', 'scene', 'character', 'lipsync', 'music', 'sound', 'extend', 'motion', '3d'])
     // …and that IS what the pure filter reports for a ComfyUI local host.
     expect(unlocked('local', false)).toEqual(selectable)
   })
@@ -106,7 +106,8 @@ describe('intent gating on a local MLX Mac (no ComfyUI)', () => {
     // Character Studio runs "Use character" through mflux with the LoRA from
     // the Mac's LoRA folder; its Train tab says where to train. 3D (3.1.0) is
     // TripoSR's own engine; without it the Stage offers the setup.
-    expect(unlocked('local', true)).toEqual(['image', 'removebg', 'video', 'character', '3d'])
+    // Sound (3.1.4) speaks through the voice loop, on every computer.
+    expect(unlocked('local', true)).toEqual(['image', 'removebg', 'video', 'character', 'sound', '3d'])
   })
 
   it('the hosted-only tools AND the 2.5.8 lanes become cloud teasers', () => {
@@ -135,13 +136,15 @@ describe('intent gating on a local MLX Mac (no ComfyUI)', () => {
   })
 
   it('nothing is hidden on cloud, and only Erase on a ComfyUI local host', () => {
-    expect(shown('cloud', true)).toEqual(INTENTS.map((m) => m.id))
-    expect(shown('cloud', false)).toEqual(INTENTS.map((m) => m.id))
+    // The cloud has no Sound tab (3.1.4): it runs on this computer only.
+    const cloud = INTENTS.map((m) => m.id).filter((id) => id !== 'sound')
+    expect(shown('cloud', true)).toEqual(cloud)
+    expect(shown('cloud', false)).toEqual(cloud)
     expect(shown('local', false)).toEqual(INTENTS.map((m) => m.id).filter((id) => id !== 'eraser'))
   })
 
   it('cloud unlocks every intent regardless of host', () => {
-    expect(unlocked('cloud', true)).toEqual(INTENTS.map((m) => m.id))
+    expect(unlocked('cloud', true)).toEqual(INTENTS.map((m) => m.id).filter((id) => id !== 'sound'))
     expect(teasers('cloud', true)).toEqual([])
   })
 

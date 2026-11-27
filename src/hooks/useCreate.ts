@@ -849,6 +849,7 @@ export function useCreate() {
   // shape while the user stays on a video tab); `opts.stepLabel` puts
   // "Step 1 of 2" in front of every progress line, `opts.trigger` keeps the
   // character's trigger word in a prompt the chat model rewrote.
+
   const runOnce = useCallback(async (override?: Partial<CreateState>, opts: RunOpts = {}) => {
     const state = withRunOverride(useCreateStore.getState(), override, opts.stepLabel)
     // AI-CSAM gate — applies before any backend is touched. On this path there
@@ -930,6 +931,12 @@ export function useCreate() {
     // painted that picture in a run of its own first (generateInner). ──
     if (intent === '3d') {
       await runLocalThreeD(state, runSeed, abortRef)
+      return
+    }
+    // ── Sound (3.1.4): the words become speech in the voice of Voice, on this
+    // computer (speakText). No model of Create's is involved. ──
+    if (intent === 'sound') {
+      await speakText(typedPrompt)
       return
     }
     // The redesigned Create page drives its unified Stage input via `source`/`mask`
@@ -3171,6 +3178,60 @@ export function useCreate() {
   // so a second click racing the first must be blocked SYNCHRONOUSLY — two
   // fast clicks were live-reproduced queueing two ComfyUI jobs.
   const generateInFlight = useRef(false)
+  /**
+   * Speak text (W67): the text becomes a voice track in the voice chosen in
+   * Voice, through Pocket TTS on this computer (api/pocket-speech speakToWav).
+   * The track lands in the gallery and becomes the voice of the Talking
+   * Character tab. Stop ends it like any local run.
+   */
+  const speakText = useCallback(async (text: string) => {
+    const st = useCreateStore.getState()
+    if (st.isGenerating) return
+    const words = text.trim()
+    if (!words) { st.setError('Write what the voice should say first.'); return }
+    const own = new AbortController()
+    abortRef.current = own
+    st.setError(null)
+    st.setIsGenerating(true)
+    st.setProgressPhase('sampling')
+    st.setProgress(0, 'Starting the voice...')
+    const started = Date.now()
+    try {
+      // The voice engine's module is loaded with the first spoken text, as
+      // Read aloud loads it (hooks/useVoice), not with the Create tab.
+      const { speakToWav } = await import('../api/pocket-speech')
+      const spoken = await speakToWav(words, {
+        signal: own.signal,
+        onPiece: (done, total) => useCreateStore.getState().setProgress(Math.min(95, Math.round((done / total) * 95)), `Speaking, piece ${done} of ${total}`),
+      })
+      const blob = new Blob([spoken.wav], { type: 'audio/wav' })
+      const localPath = await stageVoice(blob)
+      const url = URL.createObjectURL(blob)
+      const now = useCreateStore.getState()
+      now.setProgress(100, 'Complete!')
+      now.setLastGenTime(`${Math.round((Date.now() - started) / 1000)}s`)
+      now.addToGallery({
+        id: uuid(), type: 'audio', filename: '', subfolder: '',
+        dataUrl: url, localPath,
+        prompt: words, negativePrompt: '', model: `Pocket TTS · ${spoken.voice}`, modelType: 'unknown',
+        seed: 0, steps: 0, cfgScale: 0, sampler: '', scheduler: '',
+        width: 0, height: 0, batchSize: 1,
+        createdAt: Date.now(), builderUsed: 'dynamic', intent: 'sound',
+      })
+      now.setVoiceFromJob(null)
+      now.setAudioInput({ name: speechFileName(words), url: URL.createObjectURL(blob), blob })
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        const miss = (e as { miss?: PocketMiss } | null)?.miss
+        useCreateStore.getState().setError(miss ? speechMissLine(miss) : `Speaking failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    } finally {
+      useCreateStore.getState().setIsGenerating(false)
+      useCreateStore.getState().setProgress(0)
+      if (abortRef.current === own) abortRef.current = null
+    }
+  }, [])
+
   const generate = useCallback(async () => {
     if (generateInFlight.current) {
       // Not a double click: the run was cancelled, the surface is free, and
@@ -3220,60 +3281,6 @@ export function useCreate() {
     useCreateStore.getState().setProgress(0)
     useCreateStore.getState().setCurrentPromptId(null)
     useCreateStore.getState().setError(null)
-  }, [])
-
-  /**
-   * Speak text (W67): the text becomes a voice track in the voice chosen in
-   * Voice, through Pocket TTS on this computer (api/pocket-speech speakToWav).
-   * The track lands in the gallery and becomes the voice of the Talking
-   * Character tab. Stop ends it like any local run.
-   */
-  const speakText = useCallback(async (text: string) => {
-    const st = useCreateStore.getState()
-    if (st.isGenerating) return
-    const words = text.trim()
-    if (!words) { st.setError('Write what the voice should say first.'); return }
-    const own = new AbortController()
-    abortRef.current = own
-    st.setError(null)
-    st.setIsGenerating(true)
-    st.setProgressPhase('sampling')
-    st.setProgress(0, 'Starting the voice...')
-    const started = Date.now()
-    try {
-      // The voice engine's module is loaded with the first spoken text, as
-      // Read aloud loads it (hooks/useVoice), not with the Create tab.
-      const { speakToWav } = await import('../api/pocket-speech')
-      const spoken = await speakToWav(words, {
-        signal: own.signal,
-        onPiece: (done, total) => useCreateStore.getState().setProgress(Math.min(95, Math.round((done / total) * 95)), `Speaking, piece ${done} of ${total}`),
-      })
-      const blob = new Blob([spoken.wav], { type: 'audio/wav' })
-      const localPath = await stageVoice(blob)
-      const url = URL.createObjectURL(blob)
-      const now = useCreateStore.getState()
-      now.setProgress(100, 'Complete!')
-      now.setLastGenTime(`${Math.round((Date.now() - started) / 1000)}s`)
-      now.addToGallery({
-        id: uuid(), type: 'audio', filename: '', subfolder: '',
-        dataUrl: url, localPath,
-        prompt: words, negativePrompt: '', model: `Pocket TTS · ${spoken.voice}`, modelType: 'unknown',
-        seed: 0, steps: 0, cfgScale: 0, sampler: '', scheduler: '',
-        width: 0, height: 0, batchSize: 1,
-        createdAt: Date.now(), builderUsed: 'dynamic', intent: 'lipsync',
-      })
-      now.setVoiceFromJob(null)
-      now.setAudioInput({ name: speechFileName(words), url: URL.createObjectURL(blob), blob })
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) {
-        const miss = (e as { miss?: PocketMiss } | null)?.miss
-        useCreateStore.getState().setError(miss ? speechMissLine(miss) : `Speaking failed: ${e instanceof Error ? e.message : String(e)}`)
-      }
-    } finally {
-      useCreateStore.getState().setIsGenerating(false)
-      useCreateStore.getState().setProgress(0)
-      if (abortRef.current === own) abortRef.current = null
-    }
   }, [])
 
   return {
