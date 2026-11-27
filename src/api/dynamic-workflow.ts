@@ -1,3 +1,4 @@
+import { onComfyVideoGrid } from '../lib/comfy-video-grid'
 import { transparentPrompt } from '../lib/transparent-image'
 import {
   classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner,
@@ -665,6 +666,9 @@ export async function buildDynamicWorkflow(
   modelType?: ModelType,
 ): Promise<ComfyApiGraph> {
   const type = modelType || classifyModel(params.model)
+  // W58: a size and a length on the grid the family's ComfyUI nodes take,
+  // the nearest value, as Create shows it (lib/comfy-video-grid).
+  if ('frames' in params) params = onComfyVideoGrid(params as VideoParams, type)
   const isVideo = 'frames' in params
   const videoParams = params as VideoParams
 

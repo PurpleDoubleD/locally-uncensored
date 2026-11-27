@@ -36,6 +36,7 @@ import { isQwenImage21Turbo } from '../../../lib/render/qwen21-turbo'
 import { QWEN_ENCODER_HELP, pickQwenEncoder, qwenEncoderOptions, type QwenEncoderVariant } from '../../../lib/render/qwen-text-encoder'
 import { MAX_SHOTS, MAX_SHOT_CHARS, supportsMultishot } from '../../../lib/ltx-multishot'
 import { frameRangeFor, framesOnRange, lengthHint } from '../../../lib/video-length'
+import { comfyVideoGrid, comfyVideoGridLine } from '../../../lib/comfy-video-grid'
 import { LongVideoControls } from './LongVideoControls'
 import { useMacMemoryGb } from '../../../lib/mac-memory'
 import { useLoraNotesStore, applyLoraNotes } from '../../../stores/loraNotesStore'
@@ -221,7 +222,10 @@ export function ParamGroups() {
       : editHiresBase({ source: s.source, width: s.width, height: s.height, modelType: laneType, editShape: s.qwenEditShape })
   // The grid a typed width or height is rounded to: the local model's latent
   // cell. The cloud keeps the 64 its providers were checked against.
-  const sizeGrid = isCloud ? 64 : latentDownscale(laneType)
+  // W58: a local video model takes the grid of its ComfyUI nodes.
+  const videoGrid = !isCloud && isVideo && !macVideo ? comfyVideoGrid(laneType) : null
+  const sizeGrid = isCloud ? 64 : videoGrid ? videoGrid.side : latentDownscale(laneType)
+  const videoGridLine = videoGrid ? comfyVideoGridLine(s.width, s.height, s.frames, laneType, laneType === 'hunyuan' ? 'HunyuanVideo' : 'Wan') : null
   let hiresFinal: { width: number; height: number } | null = null
   let hiresSizeError: string | null = null
   if (showHiresFix && s.hiresFixEnabled && isEdit && s.mask) {
@@ -515,6 +519,9 @@ export function ParamGroups() {
             <Slider label="FPS" min={1} max={60} step={1} value={s.fps} onChange={s.setFps} />
             {framesHint && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-length-hint">{framesHint}</p>
+            )}
+            {videoGridLine && (
+              <p className="col-span-2 t-micro text-gray-500" data-testid="video-grid-line">{videoGridLine}</p>
             )}
             {!isCloud && (
               <div className="col-span-2">

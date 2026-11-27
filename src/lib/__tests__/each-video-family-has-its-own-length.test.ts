@@ -48,8 +48,13 @@ describe('the Frames slider of a local video model', () => {
   })
 
   it('a family without a range of its own has 1 to 121', () => {
-    expect(frameRangeFor('wan')).toEqual({ min: 1, max: 121, step: 1 })
+    expect(frameRangeFor('mochi')).toEqual({ min: 1, max: 121, step: 1 })
     expect(frameRangeFor('cosmos')).toEqual({ min: 1, max: 121, step: 1 })
+  })
+
+  it('W58: Wan and Hunyuan go in the steps of 4 their ComfyUI nodes take', () => {
+    expect(frameRangeFor('wan')).toEqual({ min: 1, max: 121, step: 4 })
+    expect(frameRangeFor('hunyuan')).toEqual({ min: 1, max: 121, step: 4 })
   })
 
   it('the store keeps a long H3 clip and clamps at the longest family', () => {
