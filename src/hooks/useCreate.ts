@@ -2706,6 +2706,9 @@ export function useCreate() {
                 }
                 break
               }
+              // A65: ComfyUI says a prompt is done with execution_success;
+              // execution_complete is kept for a proxy that renames it.
+              case 'execution_success':
               case 'execution_complete': {
                 if (completionHandled) break
                 completionHandled = true
