@@ -42,7 +42,7 @@ import { bgStart } from '../../../api/agents/bg-tasks'
 import { enqueueApproval, dequeueApproval, resetApprovals } from '../../approval-queue'
 import { useCodexConfirmStore } from '../../../stores/codexConfirmStore'
 import { setCapMap, clearTurnCaps } from '../../remote-turn-caps'
-import { applyPolicyToStores, changeApprovalGuardMode, policyFromStores, resetApprovalSyncForTests, startApprovalGuardSync } from '../agent-approval-sync'
+import { applyPolicyToStores, changeApprovalGuardMode, policyFromStores, policyRefusal, resetApprovalSyncForTests, startApprovalGuardSync } from '../agent-approval-sync'
 import { usePermissionStore } from '../../../stores/permissionStore'
 import { useCommandRulesStore } from '../../../stores/commandRulesStore'
 import { AgentApprovalSetting, APPROVAL_GUARD_LABEL } from '../../../components/settings/AgentApprovalSetting'
@@ -338,6 +338,30 @@ describe('the policy mirror', () => {
     usePermissionStore.getState().setGlobalPermission('terminal', 'auto')
     await waitFor(() => expect(backend.backendCall).toHaveBeenCalledWith('agent_approval_set_policy', { policy: policy({ terminal: 'auto' }) }))
     await waitFor(() => expect(usePermissionStore.getState().globalPermissions.terminal).toBe('confirm'))
+  })
+
+  // Second Linux run 27.11.2026: without zenity Rust cannot ask. The level
+  // sprang back and nothing on the page said why.
+  it('a change Rust cannot ask about springs back and the settings row says why, until the next one it takes', async () => {
+    const why = 'LU asks this in a system window, and on Linux that window needs the program zenity, which is not installed here. Nothing was changed.'
+    backend.backendCall.mockImplementation(async (cmd: string, args?: { policy?: ApprovalPolicy }) => {
+      if (cmd === 'agent_approval_status') return { mode: 'on', policy: policy() }
+      if (cmd === 'agent_approval_set_policy') {
+        if (args?.policy?.terminal === 'auto') throw why
+        return { mode: 'on', policy: args?.policy ?? policy() }
+      }
+      throw new Error(cmd)
+    })
+    await startApprovalGuardSync()
+    render(<AgentApprovalSetting />)
+    await screen.findByRole('group', { name: APPROVAL_GUARD_LABEL })
+    usePermissionStore.getState().setGlobalPermission('terminal', 'auto')
+    await waitFor(() => expect(screen.getByTestId('approval-policy-refused').textContent).toBe(why))
+    expect(usePermissionStore.getState().globalPermissions.terminal).toBe('confirm')
+    usePermissionStore.getState().setGlobalPermission('terminal', 'blocked')
+    await waitFor(() => expect(policyRefusal()).toBeNull())
+    expect(screen.queryByTestId('approval-policy-refused')).toBeNull()
+    expect(usePermissionStore.getState().globalPermissions.terminal).toBe('blocked')
   })
 
   it('with the guard off a change stays in the app', async () => {

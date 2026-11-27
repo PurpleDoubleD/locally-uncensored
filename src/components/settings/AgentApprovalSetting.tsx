@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ROW_LABEL } from './InlineToggle'
 import { readApprovalGuard, subscribeApprovalGuard, type ApprovalGuardMode, type ApprovalGuardStatus } from '../../lib/agent-core/agent-approval'
-import { changeApprovalGuardMode } from '../../lib/agent-core/agent-approval-sync'
+import { changeApprovalGuardMode, policyRefusal, subscribePolicyRefusal } from '../../lib/agent-core/agent-approval-sync'
 
 /** The row title. */
 export const APPROVAL_GUARD_LABEL = 'Approval check for agent commands'
@@ -29,6 +29,8 @@ export function AgentApprovalSetting() {
   const [status, setStatus] = useState<ApprovalGuardStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // A level or rule Rust did not take (the rows above this one change them).
+  const refused = useSyncExternalStore(subscribePolicyRefusal, policyRefusal)
 
   useEffect(() => {
     let live = true
@@ -80,6 +82,7 @@ export function AgentApprovalSetting() {
       </div>
       <div className={HINT}>{HINTS[status.mode]}</div>
       {error && <div className={`${HINT} text-red-500`}>{error}</div>}
+      {refused && refused !== error && <div className={HINT} data-testid="approval-policy-refused">{refused}</div>}
     </>
   )
 }
