@@ -13,9 +13,12 @@ const test = vi.hoisted(() => ({
   onEnd: null as (() => void) | null,
   stop: vi.fn(),
   fail: null as unknown,
+  /** Holds the start, like a permission prompt that is still up. */
+  gate: null as Promise<void> | null,
 }))
 vi.mock('../../../api/mic-test', () => ({
   startMicTest: vi.fn(async (onLevel: (level: number) => void, onEnd: () => void) => {
+    if (test.gate) await test.gate
     if (test.fail) throw test.fail
     test.onLevel = onLevel
     test.onEnd = onEnd
@@ -31,6 +34,7 @@ beforeEach(() => {
   useVoiceStore.setState({ loopTalkMode: 'hands-free', loopMicThreshold: 0, loopEchoGuard: false })
   test.stop.mockClear()
   test.fail = null
+  test.gate = null
   vi.mocked(startMicTest).mockClear()
 })
 afterEach(() => cleanup())
@@ -90,5 +94,29 @@ describe('the Voice rows in Settings', () => {
     await act(async () => { fireEvent.click(screen.getByTestId('voice-mic-test')) })
     expect(screen.getByRole('alert').textContent).toBe('The microphone is blocked for this app.')
     expect(screen.getByTestId('voice-mic-test').textContent).toBe('Test microphone')
+  })
+
+  it('a click while the microphone is still opening calls it off: no second test, and it closes once open', async () => {
+    let open!: () => void
+    test.gate = new Promise<void>((resolve) => { open = resolve })
+    render(<VoiceMicSettings />)
+    await act(async () => { fireEvent.click(screen.getByTestId('voice-mic-test')) })
+    expect(screen.getByTestId('voice-mic-test').textContent).toBe('Stop test')
+    await act(async () => { fireEvent.click(screen.getByTestId('voice-mic-test')) })
+    expect(startMicTest).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('voice-mic-test').textContent).toBe('Test microphone')
+    await act(async () => { open() })
+    expect(test.stop).toHaveBeenCalledTimes(1)
+    expect(startMicTest).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaving while the microphone is still opening closes it once open', async () => {
+    let open!: () => void
+    test.gate = new Promise<void>((resolve) => { open = resolve })
+    const view = render(<VoiceMicSettings />)
+    await act(async () => { fireEvent.click(screen.getByTestId('voice-mic-test')) })
+    view.unmount()
+    await act(async () => { open() })
+    expect(test.stop).toHaveBeenCalledTimes(1)
   })
 })

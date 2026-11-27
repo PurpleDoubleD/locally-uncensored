@@ -24,19 +24,33 @@ export function VoiceMicSettings() {
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const test = useRef<MicTest | null>(null)
-  // Leaving the settings ends a test: no open microphone behind another view.
-  useEffect(() => () => { test.current?.stop() }, [])
+  // A test whose microphone is still opening (the permission prompt may be
+  // up). A click or leaving the page meanwhile marks it called off, and it
+  // closes the moment it opens: never a second test, never a microphone that
+  // opens behind another view.
+  const opening = useRef<{ off: boolean } | null>(null)
+  useEffect(() => () => {
+    if (opening.current) opening.current.off = true
+    test.current?.stop()
+  }, [])
 
   const toggleTest = async () => {
+    if (opening.current) { opening.current.off = true; setTesting(false); return }
     if (test.current) { test.current.stop(); return }
+    const attempt = { off: false }
+    opening.current = attempt
     setError(null)
     setTesting(true)
     try {
       const started = await startMicTest(setLevel, () => { test.current = null; setTesting(false) })
+      if (attempt.off) { started.stop(); return }
       test.current = started
     } catch (e) {
+      if (attempt.off) return
       setTesting(false)
       setError(classifyMicError(e).message)
+    } finally {
+      if (opening.current === attempt) opening.current = null
     }
   }
 
