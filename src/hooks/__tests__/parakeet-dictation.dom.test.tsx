@@ -21,7 +21,9 @@ vi.mock('../../stores/cloudAuthStore', async (orig) => ({ ...((await orig()) as 
 import { useVoice, transcribeTake, stopSpeechPlayback } from '../useVoice'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { SpeechSettings } from '../../components/settings/SpeechSettings'
-import { percentOf, progressText, sizeText } from '../../components/settings/ParakeetSetting'
+import { percentOf, progressText } from '../../components/settings/ParakeetSetting'
+import { formatBytes } from '../../lib/formatters'
+import { useInstallJobsStore } from '../../stores/installJobsStore'
 
 const wav = () => new Blob([new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4])], { type: 'audio/wav' })
 
@@ -39,6 +41,7 @@ beforeEach(() => {
   backend.backendCall.mockReset()
   useVoiceStore.getState().resetVoiceDefaults()
   useVoiceStore.setState({ sttAvailable: false, parakeetReady: false, sttError: null, transcript: '' })
+  useInstallJobsStore.setState({ jobs: [], memory: { seen: [], dismissed: [] }, stopping: [], stopError: null })
 })
 afterEach(() => {
   cleanup()
@@ -79,8 +82,9 @@ describe('dictation through Parakeet', () => {
 })
 
 describe('the Parakeet line in Settings, Voice', () => {
-  const answer = (s: ReturnType<typeof status>) => backend.backendCall.mockImplementation(async (cmd: string) => {
+  const answer = (s: ReturnType<typeof status>, tray: unknown[] = []) => backend.backendCall.mockImplementation(async (cmd: string) => {
     if (cmd === 'parakeet_status') return s
+    if (cmd === 'install_jobs') return tray
     if (cmd === 'whisper_status') return { available: true, backend: 'faster-whisper' }
     if (cmd === 'tts_status') return { available: false }
     if (cmd === 'installed_piper_voices') return []
@@ -93,7 +97,7 @@ describe('the Parakeet line in Settings, Voice', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Parakeet' })) })
     expect(useVoiceStore.getState().sttMode).toBe('parakeet')
     expect(await screen.findByText('Parakeet TDT 0.6B v3')).toBeTruthy()
-    const get = await screen.findByRole('button', { name: /Download 721 MB/ })
+    const get = await screen.findByRole('button', { name: /Download 687\.8 MB/ })
     await act(async () => { fireEvent.click(get) })
     expect(backend.backendCall).toHaveBeenCalledWith('parakeet_install')
   })
@@ -123,20 +127,21 @@ describe('the Parakeet line in Settings, Voice', () => {
     expect(screen.queryByRole('button', { name: 'Parakeet' })).toBeNull()
   })
 
-  it('shows the size and the progress in plain numbers', () => {
-    expect(sizeText(721_214_791)).toBe('721 MB')
-    expect(sizeText(1_500_000_000)).toBe('1.5 GB')
-    expect(sizeText(7_239_335)).toBe('7 MB')
+  it('shows the progress in plain numbers', () => {
     expect(percentOf(0, 0)).toBe(0)
     expect(percentOf(360_000_000, 721_214_791)).toBe(49)
     expect(percentOf(800, 721)).toBe(100)
   })
 
   it('a running download shows a bar, MB of MB, speed and time left', async () => {
-    answer(status({ job: { running: true, done_bytes: 312_000_000, total_bytes: 721_214_791, bytes_per_second: 8_400_000, error: null } }))
+    answer(
+      status({ job: { running: true, done_bytes: 312_000_000, total_bytes: 721_214_791, bytes_per_second: 8_400_000, error: null } }),
+      [{ id: 'parakeet', label: 'Parakeet dictation', status: 'running', phase: '', progress: 312_000_000, total: 721_214_791, speed: 8_400_000, canCancel: true, note: '' }],
+    )
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
+    await useInstallJobsStore.getState().refresh()
     const { container } = render(createElement(SpeechSettings))
-    expect(await screen.findByText('312 MB of 721 MB, 8.4 MB/s, ~49s left')).toBeTruthy()
+    expect(await screen.findByText('297.5 MB of 687.8 MB, 8.0 MB/s, ~49s left')).toBeTruthy()
     expect(container.querySelector('[data-parakeet-progress]')).not.toBeNull()
     // The percent stands once, next to the stop button. The bar used to add
     // its own under it, so the row read "43 %" twice (Mac run 26.11.).
@@ -145,8 +150,13 @@ describe('the Parakeet line in Settings, Voice', () => {
   })
 
   it('speed and time left wait for the first measurement', () => {
-    expect(progressText(0, 721_214_791, 0)).toBe('0 MB of 721 MB')
-    expect(progressText(100_000_000, 721_214_791, 450_000)).toBe('100 MB of 721 MB, 450 KB/s, ~23 min left')
+    expect(progressText(0, 721_214_791, 0)).toBe('0 B of 687.8 MB')
+    expect(progressText(100_000_000, 721_214_791, 450_000)).toBe('95.4 MB of 687.8 MB, 439.5 KB/s, ~23 min left')
+  })
+
+  it('names the size in the units of the Downloads tray', () => {
+    // Mac run 26.11.: the tray said 687.8 MB, the line 721 MB, for one download.
+    expect(progressText(721_214_791, 721_214_791, 0)).toBe(`${formatBytes(721_214_791)} of ${formatBytes(721_214_791)}`)
   })
 
   it('says where the files come from and that they are checked before the download', async () => {
@@ -154,6 +164,69 @@ describe('the Parakeet line in Settings, Voice', () => {
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
     render(createElement(SpeechSettings))
     expect(await screen.findByText(/Model from huggingface\.co\/nvidia\/parakeet-tdt-0\.6b-v3 at revision 541d1f9, runtime NeMo-Speech\.cpp 0\.3\.0 from NVIDIA's GitHub release\. Both are pinned and checked by SHA-256/)).toBeTruthy()
+  })
+})
+
+/**
+ * Linux run 27.11. (Ubuntu 24.04, deb build): the tray went 22 %, then 100 %,
+ * while the line under the dictation switch stayed at "1 %, 10 MB of 724 MB"
+ * after the download had ended. 10 MB is the Linux runtime (9,605,101 bytes):
+ * while it unpacks and the model download connects, the byte count stands
+ * still for a few seconds, and the line only asked again when the count had
+ * moved. The same happens after the last byte, while the first start runs.
+ */
+describe('the Parakeet line during a download', () => {
+  const RUNTIME = 9_605_101
+  const TOTAL = RUNTIME + 713_975_456
+
+  afterEach(() => { vi.useRealTimers() })
+
+  it('follows the tray across a stall and says installed at the end', async () => {
+    vi.useFakeTimers()
+    // One view on the desktop, read by both commands, as in commands/parakeet.rs
+    // and commands/install_jobs.rs.
+    const view = { running: true, done_bytes: RUNTIME, total_bytes: TOTAL, bytes_per_second: 12_400_000, error: null as string | null }
+    let installed = false
+    backend.backendCall.mockImplementation(async (cmd: string) => {
+      if (cmd === 'parakeet_status') return status({ installed, download_bytes: TOTAL, job: { ...view } })
+      if (cmd === 'install_jobs') {
+        return view.running
+          ? [{ id: 'parakeet', label: 'Parakeet dictation', status: 'running', phase: '', progress: view.done_bytes, total: view.total_bytes, speed: view.bytes_per_second, canCancel: true, note: '' }]
+          : []
+      }
+      if (cmd === 'whisper_status') return { available: true, backend: 'faster-whisper' }
+      if (cmd === 'tts_status') return { available: false }
+      if (cmd === 'installed_piper_voices') return []
+      return null
+    })
+    useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
+    // The header's Downloads tray polls from app start.
+    const stopTray = useInstallJobsStore.getState().start()
+    try {
+      const { container } = render(createElement(SpeechSettings))
+      const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+      await tick(0)
+      expect(container.textContent).toMatch(/1\s?%/)
+
+      // The runtime unpacks: five seconds without a new byte.
+      await tick(5000)
+      view.done_bytes = 345_000_000
+      await tick(3000)
+      expect(container.textContent).toMatch(/47\s?%/)
+      expect(container.textContent).toContain(`${formatBytes(345_000_000)} of ${formatBytes(TOTAL)}`)
+
+      // The last byte, the first start, then the end.
+      view.done_bytes = TOTAL
+      await tick(3000)
+      Object.assign(view, { running: false, bytes_per_second: 0 })
+      installed = true
+      await tick(3000)
+      expect(container.querySelector('[data-parakeet-progress]')).toBeNull()
+      expect(container.textContent).not.toMatch(/\d %/)
+      expect(useVoiceStore.getState().parakeetReady).toBe(true)
+    } finally {
+      stopTray()
+    }
   })
 })
 
