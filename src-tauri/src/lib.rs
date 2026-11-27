@@ -1164,6 +1164,7 @@ pub fn run() {
             commands::media_cmds::mlx_music_delete,
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_generate,
+            commands::media_cmds::mlx_music_stage_guide,
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_progress,
             #[cfg(desktop)]

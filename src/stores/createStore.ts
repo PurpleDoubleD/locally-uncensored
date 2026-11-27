@@ -203,6 +203,7 @@ export type { CharacterRef }
  * render-inputs storage path on the cloud path); `url` is a local object/data
  * URL for preview. Runtime-only — never persisted.
  */
+import { MUSIC_GUIDE_DEFAULTS, type MusicGuide, type MusicGuideSettings } from '../lib/music-guide'
 import type { ImageRef } from '../lib/image-ref'
 import { isHubIntent, type HubCharacter, type HubStep } from '../lib/create/character-hub'
 // CreateIntent and CloudOp live in lib/create/create-intent.ts (3.1.0), so
@@ -603,6 +604,10 @@ export interface CreateState {
   musicDuration: number
   /** Music: optional lyrics passed to models that take them. Runtime-only. */
   musicLyrics: string
+  /** Music on a Mac: the track the run is led by (W68, lib/music-guide), and
+   *  how it leads. Runtime-only: a picked file is a blob of this session. */
+  musicGuide: MusicGuide | null
+  musicGuideSettings: MusicGuideSettings
   /** Talking Character on a Mac: what the voice says, written into the run's
    *  prompt so the lips follow the words (lib/mac-talking). Runtime-only. */
   talkingWords: string
@@ -893,6 +898,8 @@ export interface CreateState {
   setExtendSource: (s: { jobId: string; url: string; label: string } | null) => void
   setMusicDuration: (s: number) => void
   setMusicLyrics: (l: string) => void
+  setMusicGuide: (g: MusicGuide | null) => void
+  setMusicGuideSettings: (s: Partial<MusicGuideSettings>) => void
   setTalkingWords: (w: string) => void
   setMusicHowtoSeen: (v: boolean) => void
   setSource: (img: ImageRef | null) => void
@@ -1396,6 +1403,8 @@ export const useCreateStore = create<CreateState>()(
       lipsyncCredits: null as number | null,
       musicDuration: 60,
       musicLyrics: '',
+      musicGuide: null as MusicGuide | null,
+      musicGuideSettings: MUSIC_GUIDE_DEFAULTS,
       talkingWords: '',
       musicHowtoSeen: false,
       targetResolution: '4k' as '2k' | '4k' | '8k',
@@ -1911,6 +1920,8 @@ export const useCreateStore = create<CreateState>()(
       setExtendSource: (extendSource) => set({ extendSource }),
       setMusicDuration: (s2) => set({ musicDuration: Math.max(5, Math.min(240, Math.floor(s2))) }),
       setMusicLyrics: (musicLyrics) => set({ musicLyrics: musicLyrics.slice(0, 2000) }),
+      setMusicGuide: (musicGuide) => set({ musicGuide }),
+      setMusicGuideSettings: (next) => set((st) => ({ musicGuideSettings: { ...st.musicGuideSettings, ...next } })),
       setTalkingWords: (talkingWords) => set({ talkingWords: talkingWords.slice(0, 600) }),
       setMusicHowtoSeen: (musicHowtoSeen) => set({ musicHowtoSeen }),
       setSource: (source) => {

@@ -347,7 +347,7 @@ export function mlxTakesStartImage(list: readonly Pick<ClassifiedModel, 'startIm
   return list.some((m) => m.startImage === 'optional' || m.startImage === 'required')
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
+export function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''))

@@ -34,6 +34,9 @@ import { characterLoraFile } from '../../../lib/characters'
 import { isWindows, isMacOS } from '../../../api/backend'
 import { LOCAL_MUSIC_TEXT, SECONDS_LENGTH, musicHowtoLines, musicLength, musicText } from '../../../lib/render/music-ui'
 import { MAC_MUSIC_MIN_SECONDS } from '../../../lib/mac-music'
+import { SPEECH_MAX_CHARS } from '../../../lib/local-speech'
+import { guideSetsLength } from '../../../lib/music-guide'
+import { MusicGuideControls } from './MusicGuideControls'
 import { createRunModel, studioShownValue } from '../../../lib/render/create-studio'
 import { STUDIO_MODELS, studioFields } from '../../../lib/render/studio-contract'
 import {
@@ -1051,7 +1054,7 @@ function VoiceChip({
   useClickAway(ref, () => { setOpen(false); setMakerOpen(false) }, open || makerOpen)
   const panelRef = useRef<HTMLDivElement>(null)
   const panel = usePopoverPlatz(panelRef, open, { bevorzugt: 'oben', abstand: 6 })
-  const { makeVoice } = useCreateExp()
+  const { makeVoice, speakText } = useCreateExp()
   const isGenerating = useCreateStore((s) => s.isGenerating)
   // The AI voice maker + "your generated audio" picks are cloud runs (hosted
   // tts, jobId-backed re-signing) — on the local lane the speech source is an
@@ -1114,6 +1117,15 @@ function VoiceChip({
                 >
                   <Upload size={12} /> Upload an audio file
                 </button>
+                {!isCloud && (
+                  <button
+                    onClick={() => setMakerOpen(true)}
+                    title="Pocket TTS speaks it on this computer, in the voice you chose in Voice"
+                    className="w-full flex items-center gap-2 t-control text-gray-300 px-2.5 py-1.5 rounded-md hover:bg-white/[0.06]"
+                  >
+                    <Mic size={12} /> Speak text
+                  </button>
+                )}
                 {isCloud && (
                   <button
                     onClick={() => setMakerOpen(true)}
@@ -1143,6 +1155,31 @@ function VoiceChip({
                   </div>
                 )}
               </>
+            ) : !isCloud ? (
+              <div className="p-1.5 space-y-2">
+                <textarea
+                  value={text}
+                  onChange={(e) => setText(e.target.value.slice(0, SPEECH_MAX_CHARS))}
+                  placeholder="What should the character say?"
+                  aria-label="What the voice says"
+                  rows={3}
+                  className="w-full t-control px-2.5 py-1.5 rounded-md bg-white/[0.03] border border-white/[0.06] text-gray-200 placeholder-gray-600 focus:outline-none focus:border-white/15 resize-none"
+                />
+                <p className="t-label text-gray-500 px-0.5">In the voice you chose in Voice. English, German, Spanish, Portuguese or Italian. The track also lands in the gallery.</p>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Mic}
+                  disabled={isGenerating || !text.trim()}
+                  onClick={() => {
+                    void speakText(text)
+                    setOpen(false)
+                    setMakerOpen(false)
+                  }}
+                >
+                  Speak
+                </Button>
+              </div>
             ) : (
               <div className="p-1.5 space-y-2">
                 <textarea
@@ -1242,18 +1279,27 @@ function MusicControls() {
     else setMusicLyrics(v)
   }
   const [secondOpen, setSecondOpen] = useState(musicLyrics.length > 0)
+  // A guide track (W68) leads a run of the Mac's own engine. The cloud models
+  // and the ComfyUI graph do not take one.
+  const macGuide = !isCloud && isMlxImageHost()
+  const musicGuide = useCreateStore((s) => s.musicGuide)
+  const guideMode = useCreateStore((s) => s.musicGuideSettings.mode)
+  const [guideOpen, setGuideOpen] = useState(musicGuide !== null)
   // The length slider stands only where the run reads a length, and sets the
   // field the run sends: the store's seconds for a local or a classic cloud
   // model, the model's own option for a Studio one (the same option the price
   // is computed from).
   // The Mac's music engine makes nothing under ten seconds (music.rs), and
   // the slider does not offer what the run would round up.
-  const length = isCloud ? musicLength(model) : isMlxImageHost() ? { ...SECONDS_LENGTH, min: MAC_MUSIC_MIN_SECONDS } : SECONDS_LENGTH
+  // Follow and Redo are as long as the guide, so the slider stands aside.
+  const length = isCloud ? musicLength(model)
+    : isMlxImageHost() ? (macGuide && guideSetsLength(musicGuide, guideMode) ? null : { ...SECONDS_LENGTH, min: MAC_MUSIC_MIN_SECONDS })
+    : SECONDS_LENGTH
   const lengthOption = length?.option
   const seconds = length && lengthOption
     ? Math.round(Number(studioShownValue(model, studioOptions, lengthOption)) / length.perSecond)
     : musicDuration
-  const howtoLines = musicHowtoLines(isCloud ? 'cloud' : 'local', { text, length })
+  const howtoLines = musicHowtoLines(isCloud ? 'cloud' : 'local', { text, length }, macGuide)
 
   return (
     <div className="space-y-2">
@@ -1290,6 +1336,21 @@ function MusicControls() {
           <span className="t-control text-gray-500">
             {text.main === 'lyrics' ? 'This model sings the lyrics you write.' : 'This model writes its own lyrics from the prompt.'}
           </span>
+        )}
+        {macGuide && (
+          <button
+            onClick={() => setGuideOpen((o) => !o)}
+            aria-expanded={guideOpen}
+            title="Lead the track with one you have: follow it, take its style, or make seconds of it again"
+            className={cn(
+              't-control flex items-center gap-1.5 px-2.5 h-[var(--control-h-sm)] rounded-md border transition-colors',
+              guideOpen || musicGuide
+                ? 'bg-white/[0.06] border-white/10 text-gray-200'
+                : 'bg-white/[0.03] border-white/[0.06] text-gray-400 hover:text-gray-200',
+            )}
+          >
+            <AudioLines size={12} /> Guide
+          </button>
         )}
         <div className="relative">
           <button
@@ -1328,6 +1389,18 @@ function MusicControls() {
                 <p key={i} className={i === 0 ? 'text-gray-200' : undefined}>{line}</p>
               ))}
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {macGuide && guideOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            <MusicGuideControls />
           </motion.div>
         )}
       </AnimatePresence>

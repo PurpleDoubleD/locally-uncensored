@@ -43,6 +43,10 @@ vi.mock('../../api/mlx-music', async (orig) => {
   return {
     ...real,
     getMusicStatus: vi.fn(async () => ({ installed: seen.installed })),
+    stageMusicGuide: vi.fn(async (blob: Blob) => {
+      seen.order.push(`stage ${blob.size}`)
+      return '/data/acestep/work/guides/abc.wav'
+    }),
     runMacMusic: vi.fn(async (request: Record<string, unknown>, watch: { onProgress?: (p: number, t: string) => void }) => {
       seen.order.push('track')
       seen.requests.push(request)
@@ -94,6 +98,7 @@ beforeEach(() => {
     mode: 'image', imageSubMode: 'text2img', seed: 7, negativePrompt: 'no drums', steps: 50, cfgScale: 7,
     imageModelList: [], videoModelList: [], audioModelList: buildMacMusicModels({ installed: true }),
     musicLyrics: 'la la la', musicDuration: 5,
+    musicGuide: null, musicGuideSettings: { mode: 'follow', strength: 0.7, from: 0, to: 15 },
   } as never)
   const s = useCreateStore.getState()
   s.setIntent('music')
@@ -173,5 +178,49 @@ describe('a track on a Mac', () => {
 
     expect(seen.order).toEqual(['evict', 'picture', 'restore'])
     expect(seen.requests).toEqual([])
+  })
+})
+
+describe('a track led by a guide (W68)', () => {
+  it('a gallery track leads by its path, with the strength of Follow', async () => {
+    useCreateStore.setState({ musicGuide: { name: 'Night drive', path: '/c/music/music-j0.wav' }, musicGuideSettings: { mode: 'follow', strength: 0.456, from: 0, to: 15 } } as never)
+    const { result } = await mounted()
+    await act(async () => { await result.current.generate() })
+
+    expect(seen.order).toEqual(['evict', 'track', 'restore'])
+    expect(seen.requests[0].guide).toEqual({ path: '/c/music/music-j0.wav', mode: 'follow', strength: 0.46 })
+    expect(state().error).toBeNull()
+    expect(state().gallery).toHaveLength(1)
+  })
+
+  it('a picked file is written to disk first, once the run has started', async () => {
+    const file = new Blob([new Uint8Array(12)], { type: 'audio/wav' })
+    useCreateStore.setState({ musicGuide: { name: 'demo.wav', blob: file }, musicGuideSettings: { mode: 'redo', strength: 0.7, from: 30, to: 45.5 } } as never)
+    const { result } = await mounted()
+    await act(async () => { await result.current.generate() })
+
+    expect(seen.order).toEqual(['evict', 'stage 12', 'track', 'restore'])
+    expect(seen.requests[0].guide).toEqual({ path: '/data/acestep/work/guides/abc.wav', mode: 'redo', from: 30, to: 45.5 })
+  })
+
+  it('Style sends the guide alone', async () => {
+    useCreateStore.setState({ musicGuide: { name: 'x', path: '/c/x.wav' }, musicGuideSettings: { mode: 'style', strength: 0.7, from: 0, to: 15 } } as never)
+    const { result } = await mounted()
+    await act(async () => { await result.current.generate() })
+    expect(seen.requests[0].guide).toEqual({ path: '/c/x.wav', mode: 'style' })
+  })
+
+  it('Redo with seconds that do not make a stretch starts nothing and says why', async () => {
+    useCreateStore.setState({ musicGuide: { name: 'x', path: '/c/x.wav' }, musicGuideSettings: { mode: 'redo', strength: 0.7, from: 20, to: 20.5 } } as never)
+    const { result } = await mounted()
+    await act(async () => { await result.current.generate() })
+    expect(seen.order).toEqual([])
+    expect(state().error).toBe('Set the seconds to make again: From has to be at least one second before To.')
+  })
+
+  it('without a guide the run sends none', async () => {
+    const { result } = await mounted()
+    await act(async () => { await result.current.generate() })
+    expect('guide' in seen.requests[0]).toBe(false)
   })
 })

@@ -594,6 +594,7 @@ export async function backendCall<T = unknown>(
     mlx_music_cancel_install: { path: "/local-api/mlx-music-cancel-install", method: "POST" },
     mlx_music_delete: { path: "/local-api/mlx-music-delete", method: "POST" },
     mlx_music_generate: { path: "/local-api/mlx-music-generate", method: "POST" },
+    mlx_music_stage_guide: { path: "/local-api/mlx-music-stage-guide", method: "POST" },
     mlx_music_progress: { path: "/local-api/mlx-music-progress" },
     mlx_music_cancel: { path: "/local-api/mlx-music-cancel", method: "POST" },
     // The 3D engine of the Mac (commands/mesh3d.rs, 3.1.0), desktop only:

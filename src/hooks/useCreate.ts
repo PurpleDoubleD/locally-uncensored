@@ -152,7 +152,10 @@ import {
   buildMlxMotionModels, mlxFollowsMotion, stageMotionVideo, MLX_MOTION_PROMPT,
 } from '../api/mlx-video'
 import { MAC_TALKING_NO_MODEL, macTalkingPrompt } from '../lib/mac-talking'
-import { getMusicStatus, buildMacMusicModels, macMusicSeconds, runMacMusic, MusicRunCancelled, MAC_MUSIC_MODEL_NAME } from '../api/mlx-music'
+import { getMusicStatus, buildMacMusicModels, macMusicSeconds, runMacMusic, stageMusicGuide, MusicRunCancelled, MAC_MUSIC_MODEL_NAME } from '../api/mlx-music'
+import { musicGuideProblem, musicGuideRequest, type MusicGuideRequest } from '../lib/music-guide'
+import { speechFileName, speechMissLine } from '../lib/local-speech'
+import type { PocketMiss } from '../lib/read-aloud'
 
 /** What the stage says while the graphics card is handed to the render
  *  (api/vram-handoff, RenderEvictionPhase). */
@@ -1695,6 +1698,12 @@ export function useCreate() {
         setError('The music engine is not installed on this Mac. Get ACE-Step 1.5 in the Model Manager, under Music.')
         return
       }
+      // A guide track (W68) is checked before anything loads. Its file is
+      // written to disk once the run has started, so a failure shows there.
+      const guide = state.musicGuide
+      const guideSettings = state.musicGuideSettings
+      const guideProblem = musicGuideProblem(guide, guideSettings)
+      if (guideProblem) { setError(guideProblem); return }
       const seconds = macMusicSeconds(state.musicDuration)
       const own = new AbortController()
       abortRef.current = own
@@ -1704,9 +1713,15 @@ export function useCreate() {
       addToPromptHistory(typedPrompt)
       const macEviction = await freeMacMemoryForRender((text) => setProgress(0, text))
       try {
+        let guideRequest: MusicGuideRequest | undefined
+        if (guide) {
+          setProgress(0, 'Reading the guide track...')
+          const path = guide.path ?? await stageMusicGuide(guide.blob as Blob)
+          guideRequest = musicGuideRequest(path, guideSettings)
+        }
         state.setProgressPhase('sampling')
         const track = await runMacMusic(
-          { prompt, lyrics: state.musicLyrics, seconds, seed: runSeed },
+          { prompt, lyrics: state.musicLyrics, seconds, seed: runSeed, ...(guideRequest ? { guide: guideRequest } : {}) },
           { signal: own.signal, onProgress: (percent, text) => setProgress(percent, text) },
         )
         setProgress(100, 'Complete!')
@@ -3207,6 +3222,60 @@ export function useCreate() {
     useCreateStore.getState().setError(null)
   }, [])
 
+  /**
+   * Speak text (W67): the text becomes a voice track in the voice chosen in
+   * Voice, through Pocket TTS on this computer (api/pocket-speech speakToWav).
+   * The track lands in the gallery and becomes the voice of the Talking
+   * Character tab. Stop ends it like any local run.
+   */
+  const speakText = useCallback(async (text: string) => {
+    const st = useCreateStore.getState()
+    if (st.isGenerating) return
+    const words = text.trim()
+    if (!words) { st.setError('Write what the voice should say first.'); return }
+    const own = new AbortController()
+    abortRef.current = own
+    st.setError(null)
+    st.setIsGenerating(true)
+    st.setProgressPhase('sampling')
+    st.setProgress(0, 'Starting the voice...')
+    const started = Date.now()
+    try {
+      // The voice engine's module is loaded with the first spoken text, as
+      // Read aloud loads it (hooks/useVoice), not with the Create tab.
+      const { speakToWav } = await import('../api/pocket-speech')
+      const spoken = await speakToWav(words, {
+        signal: own.signal,
+        onPiece: (done, total) => useCreateStore.getState().setProgress(Math.min(95, Math.round((done / total) * 95)), `Speaking, piece ${done} of ${total}`),
+      })
+      const blob = new Blob([spoken.wav], { type: 'audio/wav' })
+      const localPath = await stageVoice(blob)
+      const url = URL.createObjectURL(blob)
+      const now = useCreateStore.getState()
+      now.setProgress(100, 'Complete!')
+      now.setLastGenTime(`${Math.round((Date.now() - started) / 1000)}s`)
+      now.addToGallery({
+        id: uuid(), type: 'audio', filename: '', subfolder: '',
+        dataUrl: url, localPath,
+        prompt: words, negativePrompt: '', model: `Pocket TTS · ${spoken.voice}`, modelType: 'unknown',
+        seed: 0, steps: 0, cfgScale: 0, sampler: '', scheduler: '',
+        width: 0, height: 0, batchSize: 1,
+        createdAt: Date.now(), builderUsed: 'dynamic', intent: 'lipsync',
+      })
+      now.setVoiceFromJob(null)
+      now.setAudioInput({ name: speechFileName(words), url: URL.createObjectURL(blob), blob })
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        const miss = (e as { miss?: PocketMiss } | null)?.miss
+        useCreateStore.getState().setError(miss ? speechMissLine(miss) : `Speaking failed: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    } finally {
+      useCreateStore.getState().setIsGenerating(false)
+      useCreateStore.getState().setProgress(0)
+      if (abortRef.current === own) abortRef.current = null
+    }
+  }, [])
+
   return {
     connected,
     imageModels,
@@ -3221,5 +3290,6 @@ export function useCreate() {
     fetchModels,
     generate,
     cancel,
+    speakText,
   }
 }

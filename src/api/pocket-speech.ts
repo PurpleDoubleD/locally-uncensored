@@ -11,6 +11,7 @@ import { getVoiceLoopRequirements, getVoiceLoopStatus } from './voice-loop'
 import { voiceSessionActive, withVoiceEngine } from './voice-session'
 import { playNeuralAudio } from './voice'
 import type { PocketMiss } from '../lib/read-aloud'
+import { SPEECH_MAX_CHARS } from '../lib/local-speech'
 
 /** Pocket TTS could not read; `miss` says why, for the fallback notice. */
 export class PocketSpeechMiss extends Error {
@@ -124,4 +125,57 @@ export async function readWithPocket(pieces: string[], opts: PocketReadOptions):
     throw miss
   }
   return played
+}
+
+/** The pause laid between two pieces of a spoken text, as between sentences. */
+const PIECE_GAP_MS = 180
+
+export interface SpokenText {
+  wav: ArrayBuffer
+  seconds: number
+  /** The Pocket TTS language it was read in. */
+  language: string
+  /** The voice of Voice it was read with. */
+  voice: string
+}
+
+/**
+ * Turn `text` into one WAV in the voice chosen in Voice (W67, the local
+ * "Speak text" of Create). The text is cut as for reading aloud, each piece
+ * is made by POST /speak, and the pieces are joined. Rejects with a
+ * PocketSpeechMiss when Pocket TTS cannot read it; `signal` stops it.
+ */
+export async function speakToWav(
+  text: string,
+  opts: { signal: AbortSignal; onPiece?: (done: number, total: number) => void },
+): Promise<SpokenText> {
+  const { detectSpeechLanguage, pocketLanguageFor, speechPieces } = await import('../lib/read-aloud')
+  const { joinWavs, wavSeconds } = await import('../lib/wav-join')
+  const code = detectSpeechLanguage(text)
+  const language = pocketLanguageFor(code)
+  if (!language) throw new PocketSpeechMiss({ kind: 'unsupported-language', code })
+  const ready = await pocketReadiness(language)
+  if (!ready.ready) throw new PocketSpeechMiss(ready.miss)
+  const pieces = speechPieces(text.slice(0, SPEECH_MAX_CHARS))
+  if (pieces.length === 0) throw new PocketSpeechMiss({ kind: 'failed', detail: 'there is nothing to say in the text' })
+  try {
+    return await withVoiceEngine(async (loop) => {
+      const voice = loop.voice || 'alba'
+      const made: ArrayBuffer[] = []
+      for (const piece of pieces) {
+        const url = await fetchPiece(loop.baseUrl, loop.token, { voice, language, text: piece }, opts.signal)
+        try {
+          made.push(await (await fetch(url)).arrayBuffer())
+        } finally {
+          URL.revokeObjectURL(url)
+        }
+        opts.onPiece?.(made.length, pieces.length)
+      }
+      const wav = joinWavs(made, PIECE_GAP_MS)
+      return { wav, seconds: wavSeconds(wav), language, voice }
+    })
+  } catch (error) {
+    if (error instanceof PocketSpeechMiss || (error instanceof DOMException && error.name === 'AbortError')) throw error
+    throw new PocketSpeechMiss({ kind: 'failed', detail: detailOf(error) })
+  }
 }
