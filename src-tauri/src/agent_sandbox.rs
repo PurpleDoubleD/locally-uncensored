@@ -260,11 +260,18 @@ fn lu_secret_dirs() -> Vec<PathBuf> {
 }
 
 fn lu_no_write_dirs() -> Vec<PathBuf> {
-    vec![
+    let mut out = vec![
         crate::os_paths::data_dir(),
         crate::os_paths::config_root(),
         crate::os_paths::app_config_dir(),
-    ]
+    ];
+    // The folder under the app's display name: the built-in engine's models
+    // live in it. With `~/.local/share` as the workspace a command could
+    // replace a model file (second Linux run, 27.11.2026).
+    if let Some(display) = crate::os_paths::builtin_models_dir().parent() {
+        out.push(display.to_path_buf());
+    }
+    out
 }
 
 /// `p` with symlinks resolved when it exists (Seatbelt and bwrap both see the
@@ -1032,6 +1039,14 @@ mod tests {
         let ws = a.iter().position(|x| x == "/Users/u/agent-workspace/chat1").unwrap();
         let ssh = a.iter().position(|x| x == "/Users/u/.ssh").unwrap();
         assert!(ws < ssh, "later mounts cover earlier ones");
+    }
+
+    #[test]
+    fn the_models_folder_is_one_of_lu_s_own() {
+        let own = lu_no_write_dirs();
+        let models = crate::os_paths::builtin_models_dir();
+        assert!(own.iter().any(|d| models.starts_with(d)), "{own:?} does not hold {}", models.display());
+        assert!(own.contains(&crate::os_paths::data_dir()));
     }
 
     #[cfg(unix)]
