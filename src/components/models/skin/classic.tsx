@@ -55,7 +55,7 @@ const VIEW_OPEN = 'bg-lu-accent-soft ring-1 ring-inset ring-lu-accent-edge dark:
 const VIEW_CLOSED = 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
 const VIEW_GLYPH = 'text-lu-accent-ink dark:text-lu-accent'
 
-function ClassicManagerFrame({ entries, onBack, tab, onTab, installedBadge, searchRef, search, onRefresh, onPull, onAddFile, children }: ManagerFrameProps) {
+function ClassicManagerFrame({ rail, entries, onBack, tab, onTab, installedBadge, searchRef, search, onRefresh, onPull, onAddFile, children }: ManagerFrameProps) {
   return (
     <>
       {/* Category rail, the big, labeled home of Chat / Image / Video */}
@@ -145,7 +145,8 @@ function ClassicManagerFrame({ entries, onBack, tab, onTab, installedBadge, sear
                 value={search.value}
                 onChange={(e) => search.onChange(e.target.value)}
                 onKeyDown={search.onKeyDown}
-                placeholder="Search models…"
+                placeholder={rail === 'text' ? 'Search, or paste a Hugging Face link…' : 'Search models…'}
+                title="A model name finds models on Hugging Face too. A Hugging Face link opens it with its files to pick from."
                 className="w-full pl-7 pr-6 py-1.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 t-micro text-gray-900 dark:text-white placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-white/20"
               />
               {search.value && (

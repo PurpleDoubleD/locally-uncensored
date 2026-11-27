@@ -1041,6 +1041,8 @@ pub fn run() {
             commands::download::check_model_sizes,
             commands::download::delete_comfy_model,
             commands::download::comfy_model_info,
+            // W69: which other computers use the model folder.
+            commands::shared_folder::shared_folder_status,
             #[cfg(desktop)]
             commands::download::comfy_model_reveal,
             // Check files and Repair (GH #113)

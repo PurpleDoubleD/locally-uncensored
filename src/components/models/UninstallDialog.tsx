@@ -13,6 +13,9 @@ import { Loader2, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
 import { formatBytes } from '../../lib/formatters'
+import { sharedFolderStatus } from '../../api/storage'
+import { customModelDirs } from '../../lib/custom-model-dirs'
+import { sharedWithLine } from '../../lib/storage-folder'
 import {
   getImageBundles, getVideoBundles, getAudioBundles, getLipsyncBundles, getMotionBundles, getUpscaleBundles,
   checkBundlesOnDisk, comfyModelInfo, deleteComfyModelFile, type ModelBundle,
@@ -104,11 +107,27 @@ export function UninstallDialog(props: Props) {
 function UninstallBody({ request, onClose, onDone, removeOllamaModel }: Props & { request: UninstallRequest }) {
   const [phase, setPhase] = useState<Phase>({ at: 'reading' })
   const [toTrash, setToTrash] = useState(false)
+  // W69: the other computers that lose these files too, when they lie in a
+  // model folder several computers share.
+  const [sharedNote, setSharedNote] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
     buildUninstallPlan(request)
-      .then((plan) => { if (live) setPhase({ at: 'plan', plan }) })
+      .then((plan) => {
+        if (!live) return
+        setPhase({ at: 'plan', plan })
+        const folder = customModelDirs()[0]
+        const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+        const inShared = !!folder && plan.files.some((f) => f.action === 'delete' && f.path && norm(f.path).startsWith(norm(folder) + '/'))
+        if (!inShared) return
+        sharedFolderStatus(folder)
+          .then((s) => {
+            const line = sharedWithLine(s.others)
+            if (live && line) setSharedNote(`This folder is shared. ${line} They lose these files too.`)
+          })
+          .catch(() => { /* no note is no harm */ })
+      })
       .catch((e) => { if (live) setPhase({ at: 'error', message: e instanceof Error ? e.message : String(e) }) })
     return () => { live = false }
   }, [request])
@@ -207,6 +226,7 @@ function UninstallBody({ request, onClose, onDone, removeOllamaModel }: Props & 
                 </>
               )}
               {plan.note && <p className="t-micro text-gray-600 dark:text-gray-300 mt-3">{plan.note}</p>}
+              {sharedNote && <p className="t-micro text-gray-700 dark:text-gray-200 mt-3" data-testid="uninstall-shared-note">{sharedNote}</p>}
               {plan.kind !== 'ollama' && going.length > 0 && (
                 <label className="flex items-center gap-2 mt-3 t-micro text-gray-700 dark:text-gray-200">
                   <input type="checkbox" checked={toTrash} onChange={(e) => setToTrash(e.target.checked)} disabled={phase.at === 'working'} data-testid="uninstall-to-trash" />

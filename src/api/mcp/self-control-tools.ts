@@ -18,6 +18,7 @@
 // key or token, open the local API to the network, a tunnel or "anywhere" for
 // the remote, delete anything, install a custom node, MCP server or plugin.
 
+import { isMoving } from '../../types/downloads'
 import { v4 as uuid } from 'uuid'
 import type { ToolArgs } from './types'
 import { afterAgentRun, type AgentRunContext } from '../agent-context'
@@ -336,7 +337,7 @@ export async function executeLuDownload(args: ToolArgs, run?: AgentRunContext, s
   }
   if (action === 'status') {
     const rows = Object.entries(useDownloadStore.getState().downloads ?? {})
-      .filter(([, d]) => d && (d.status === 'downloading' || d.status === 'connecting' || d.status === 'error' || d.status === 'paused'))
+      .filter(([, d]) => d && (isMoving(d.status) || d.status === 'error' || d.status === 'paused'))
       .slice(0, 12)
     if (rows.length === 0) return 'No download is running.'
     return rows.map(([name, d]) => {

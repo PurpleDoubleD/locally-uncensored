@@ -25,6 +25,8 @@
  * decision is here where it can be proven without either.
  */
 
+import { isMoving } from '../types/downloads'
+
 /** The one field of a download row any of this depends on. */
 export interface DownloadRow {
   status: string
@@ -68,7 +70,7 @@ export function bundleIsComplete(
 export function bundleIsDownloading(files: BundleFileRef[], downloads: Rows): boolean {
   return named(files).some((n) => {
     const s = downloads[n]?.status
-    return s === 'downloading' || s === 'connecting'
+    return isMoving(s)
   })
 }
 

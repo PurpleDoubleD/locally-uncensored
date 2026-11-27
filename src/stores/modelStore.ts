@@ -1,3 +1,4 @@
+import { nextSpeed } from '../lib/formatters'
 import { isCompatProviderId } from '../api/providers/compat-id'
 import { create } from 'zustand'
 import { yieldSilentLocalRuns } from '../lib/silent-runs'
@@ -114,6 +115,10 @@ export interface PullState {
   controller: AbortController
   paused: boolean
   complete: boolean
+  /** Bytes per second of the layer on its way, worked out here: Ollama
+   *  reports how far it is, not how fast (3.1.4, every row shows speed and
+   *  time left). */
+  rate?: { speed: number; at: number; done: number }
 }
 
 /**
@@ -515,10 +520,15 @@ export const useModelStore = create<ModelState>()(
       updatePullProgress: (name, progress) =>
         set((state) => {
           if (!state.activePulls[name]) return state
+          const before = state.activePulls[name]
+          const sameLayer = before.progress.digest === progress.digest
+          const rate = progress.completed !== undefined
+            ? nextSpeed(sameLayer ? before.rate : undefined, progress.completed, Date.now())
+            : before.rate
           return {
             activePulls: {
               ...state.activePulls,
-              [name]: { ...state.activePulls[name], progress, paused: false },
+              [name]: { ...before, progress, paused: false, rate },
             },
           }
         }),

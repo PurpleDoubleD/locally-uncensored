@@ -87,6 +87,42 @@ export function formatEta(seconds: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
+/** "~3 min left", or '' when the speed or the size is not known. One rule
+ *  for every download row (W69 for 3.1.4: bar, bytes, speed, time left). */
+export function etaText(done: number, total: number, speed: number): string {
+  if (!(speed > 0) || !(total > 0) || done >= total) return ''
+  return `~${formatEta((total - done) / speed)} left`
+}
+
+/** The line under a download bar: "1.2 GB / 4.0 GB · 25.0 MB/s · ~2 min
+ *  left". While another computer writes the file into a shared folder
+ *  (W69) its name leads: "STUDIO is downloading it · …". */
+export function transferLine(p: { progress: number; total: number; speed: number; status?: string; waitingFor?: string }): string {
+  const parts = [`${formatBytes(p.progress)} / ${formatBytes(p.total)}`]
+  if (p.speed > 0) parts.push(`${formatBytes(p.speed)}/s`)
+  const eta = etaText(p.progress, p.total, p.speed)
+  if (eta) parts.push(eta)
+  const line = parts.join(' · ')
+  return p.status === 'waiting' ? `${p.waitingFor || 'Another computer'} is downloading it · ${line}` : line
+}
+
+/**
+ * The speed of a transfer that reports only how far it is (an Ollama pull),
+ * smoothed so the number does not jump with every line. `sample` is the
+ * last reading; a smaller `done` (a new layer started) starts over.
+ */
+export function nextSpeed(
+  prev: { speed: number; at: number; done: number } | undefined,
+  done: number,
+  at: number,
+): { speed: number; at: number; done: number } {
+  if (!prev || done < prev.done) return { speed: 0, at, done }
+  const secs = (at - prev.at) / 1000
+  if (secs < 0.4) return prev
+  const sample = (done - prev.done) / secs
+  return { speed: prev.speed === 0 ? sample : prev.speed * 0.7 + sample * 0.3, at, done }
+}
+
 // #162: the bracket next to the Rebuilding spinner. Empty until the backend
 // has announced a total, so a plain spinner never grows a "(0 B of 0 B)".
 export function downloadSuffix(p: { progress: number; total: number; speed: number }): string {

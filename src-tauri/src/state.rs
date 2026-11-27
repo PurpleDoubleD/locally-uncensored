@@ -26,6 +26,10 @@ pub struct DownloadProgress {
     /// guessing a handful of subfolders.
     #[serde(default)]
     pub dest: String,
+    /// W69: another computer (or another LU) is writing this file into a
+    /// shared folder, and this one waits for it. Its name, for the row.
+    #[serde(default, rename = "waitingFor", skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<String>,
 }
 
 /// What a `BundledEngine` holds on to.

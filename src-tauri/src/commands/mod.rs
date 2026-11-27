@@ -111,6 +111,8 @@ pub mod win_firewall;
 pub mod remote_sealed;
 pub mod runtime_folder;
 pub mod storage;
+// W69 (3.1.4): several computers on one model folder.
+pub mod shared_folder;
 // The phone end of the sealed remote channel (REMOTE-PROTOKOLL v2). The
 // commands are registered on a phone only; the core is tested everywhere.
 // The desktop end is remote_sealed above.

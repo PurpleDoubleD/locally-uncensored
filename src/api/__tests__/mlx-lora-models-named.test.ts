@@ -142,7 +142,8 @@ describe('the LoRA rail of the Mac', () => {
   })
 
   it('its search field searches LoRAs', () => {
-    expect(skin).toContain("placeholder={rail === 'lora' ? 'Search LoRAs…' : 'Search models…'}")
+    // 3.1.4: the chat lane also takes a pasted Hugging Face link.
+    expect(skin).toContain("placeholder={rail === 'lora' ? 'Search LoRAs…' : rail === 'text' ? 'Search, or paste a Hugging Face link…' : 'Search models…'}")
     expect(skin).toContain("aria-label={rail === 'lora' ? 'Search LoRAs' : 'Search models'}")
   })
 
@@ -157,7 +158,7 @@ describe('the LoRA rail of the Mac', () => {
 
   it('COUNTER-CHECK: the classic face of Windows and Linux keeps its field and its sentence', () => {
     const classic = read('src/components/models/skin/classic.tsx')
-    expect(classic).toContain('placeholder="Search models…"')
+    expect(classic).toContain("placeholder={rail === 'text' ? 'Search, or paste a Hugging Face link…' : 'Search models…'}")
     expect(classic).not.toContain('Search LoRAs')
   })
 })

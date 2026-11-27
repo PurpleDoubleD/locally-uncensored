@@ -1,3 +1,4 @@
+import { isMoving } from '../../types/downloads'
 import { Fragment, useCallback, useState, useEffect, useRef } from 'react'
 import { chatRecommendationGroups, isBelowChatMinimum, SMALL_CHAT_MODEL_WARNING } from '../../lib/chat-model-minimum'
 import { bundleIsComplete, bundleIsDownloading, bundleHasErrors } from '../../lib/bundle-state'
@@ -686,7 +687,7 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
       // Retry if: explicit error, OR no download entry and not on disk
       if (dl?.status === 'error') {
         dlStore.getState().retry(f.filename)
-      } else if (!dl || (dl.status !== 'complete' && dl.status !== 'downloading' && dl.status !== 'connecting')) {
+      } else if (!dl || (dl.status !== 'complete' && !isMoving(dl.status))) {
         // File has no active download — start fresh
         const expectedBytes = f.sizeGB ? Math.round(f.sizeGB * 1_073_741_824) : undefined
         dlStore.getState().setMeta(f.filename, f.downloadUrl, f.subfolder, undefined, { expectedBytes, sha256: f.sha256 })

@@ -66,6 +66,9 @@ export function downloadKind(row: DownloadProgress, online: boolean): DownloadKi
       return kind === 'interrupted' && !online ? 'waiting-network' : kind
     }
     case 'connecting':
+    // A phone has no shared desktop folder; a row that says so reads as
+    // waiting all the same.
+    case 'waiting':
       return online ? 'waiting' : 'waiting-network'
     case 'downloading':
       if (!online) return 'waiting-network'

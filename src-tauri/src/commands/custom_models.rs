@@ -316,6 +316,13 @@ pub(crate) fn sync_custom_model_paths_blocking(
     // Globales anfassen. Ohne diese Zeile kennt der ComfyUI-Start den Ordner
     // nicht, denn er lebt sonst nur im Frontend-Store.
     remember_root(dir.unwrap_or("").trim());
+    // W69: the other computers on this folder see this one from now on, not
+    // only once its Settings page is opened.
+    if let Some(d) = dir.map(str::trim).filter(|d| !d.is_empty()) {
+        if Path::new(d).is_dir() {
+            let _ = crate::commands::shared_folder::announce(Path::new(d));
+        }
+    }
     // Settings → Storage: with ComfyUI downloads going into this folder, every
     // ComfyUI folder is made now, so ComfyUI is handed all of them on its next
     // start and lists a download the moment it lands (commands/storage.rs).
