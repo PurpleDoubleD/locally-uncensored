@@ -166,14 +166,18 @@ export function addCharacterRegions(workflow: ComfyApiGraph, input: RegionGraphI
     const left = Math.round(x0 * W)
     const right = Math.round(x1 * W)
     const block = add('SolidMask', { value: 1, width: Math.max(8, right - left), height: H })
-    const placed = add('MaskComposite', { destination: [empty, 0], source: [block, 0], x: left, y: 0, operation: 'add' })
-    // Feather only the inner edges: an area on the picture's edge keeps full
-    // weight up to that edge.
-    const mask = add('FeatherMask', {
-      mask: [placed, 0],
+    // Feather the block's own edges, then place it: FeatherMask fades the
+    // edges of the mask it is given (comfy_extras/nodes_mask.py), so on the
+    // whole canvas it would fade the picture's edges and leave the seams
+    // between the characters hard. Only the inner edges fade: an area on the
+    // picture's edge keeps full weight up to that edge. The same mask the
+    // Mac lays its passes with (cast_weight, image_mflux.rs).
+    const soft = add('FeatherMask', {
+      mask: [block, 0],
       left: left > 0 ? feather : 0, top: 0,
       right: right < W ? feather : 0, bottom: 0,
     })
+    const mask = add('MaskComposite', { destination: [empty, 0], source: [soft, 0], x: left, y: 0, operation: 'add' })
     union = union === null ? mask : add('MaskComposite', { destination: [union, 0], source: [mask, 0], x: 0, y: 0, operation: 'add' })
     const text = add('CLIPTextEncode', { text: regionPrompt(r.trigger, r.prompt, input.scene), clip: input.clip })
     const props: ComfyNodeInputs = { cond_NEW: [text, 0], strength: 1, set_cond_area: 'default', mask: [mask, 0] }

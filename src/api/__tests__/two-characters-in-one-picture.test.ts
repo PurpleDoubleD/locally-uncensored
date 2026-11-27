@@ -105,6 +105,22 @@ describe('two characters in one picture', () => {
     expect(placed.map((p) => p.x)).toEqual([608])
   })
 
+  it('fades the seam on the area itself, not on the edges of the picture', async () => {
+    // FeatherMask fades the edges of the mask it is handed. Handed the whole
+    // canvas, the fade lands on the picture's edges and the seam stays hard.
+    const wf = await buildDynamicWorkflow(run([anna, boris]), 'zimage')
+    for (const [, f] of of(wf, 'FeatherMask')) {
+      const fed = wf[(f.inputs!.mask as [string, number])[0]]
+      expect(fed.class_type).toBe('SolidMask')
+      expect(fed.inputs!.value).toBe(1)
+      expect(fed.inputs!.width).toBe(608)
+    }
+    // And the faded block is what goes onto the canvas at its place.
+    const feathered = new Set(of(wf, 'FeatherMask').map(([id]) => id))
+    const onto = of(wf, 'MaskComposite').filter(([, v]) => feathered.has(((v.inputs ?? {}).source as [string, number])[0]))
+    expect(onto.map(([, v]) => v.inputs!.x)).toEqual([0, 608])
+  })
+
   it('three characters split the picture in thirds', () => {
     expect(areaSpan('left', 3)).toEqual({ x0: 0, x1: 1 / 3 })
     expect(areaSpan('center', 3)).toEqual({ x0: 1 / 3, x1: 2 / 3 })
