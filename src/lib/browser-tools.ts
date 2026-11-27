@@ -15,6 +15,7 @@
 // itself waits for the user's yes (lib/web-url-provenance.ts).
 
 import { backendCall } from '../api/backend'
+import { rememberBrowserNo } from './browser-said-no'
 import { isTauri } from '../api/in-tauri'
 import type { AgentRunContext } from '../api/agent-context'
 import type { MCPToolDefinition, ToolArgs } from '../api/mcp/types'
@@ -301,6 +302,7 @@ async function actOnPage(
       host: plan.host,
       reason: plan.ask ?? 'Desktop Control asks before every action in the LU browser.',
     }, signal)
+    if (!approved) rememberBrowserNo(run?.token)
     if (!approved) return `The user said no to: ${plan.describe}. Do not try it another way; ask the user what they want instead.`
   }
   try {

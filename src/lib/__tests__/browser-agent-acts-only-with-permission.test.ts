@@ -38,8 +38,10 @@ vi.mock('../../stores/permissionStore', () => ({
 import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, snapshotText, isBrowserActTool } from '../browser-tools'
 import { useWebUrlConfirmStore } from '../../stores/webUrlConfirmStore'
 import { resolveApprovalLevel } from '../agent-approval-policy'
+import { browserSaidNoInRun, SCREEN_AFTER_BROWSER_NO } from '../browser-said-no'
+import { readFileSync } from 'node:fs'
 
-const run = { conversationId: 'c1', toolCallId: 'tc1' } as never
+const run = { conversationId: 'c1', toolCallId: 'tc1', token: 'run-1' } as never
 
 /** Answer the card that shows up next with yes or no. */
 async function answerNextCard(allow: boolean) {
@@ -141,6 +143,20 @@ describe('one action', () => {
     expect(await pending).toMatch(/said no/)
     expect(useWebUrlConfirmStore.getState().queue).toEqual([])
     expect(calls.map((c) => c.cmd)).toEqual(['browser_plan'])
+  })
+
+  it('a no holds for the run: the screen tools refuse to do it there instead', async () => {
+    const pending = BROWSER_EXECUTORS.browser_click({ element: 'E1' }, { ...(run as object), token: 'run-no' } as never)
+    await answerNextCard(false)
+    await pending
+    expect(browserSaidNoInRun('run-no')).toBe(true)
+    expect(browserSaidNoInRun('run-other')).toBe(false)
+    expect(SCREEN_AFTER_BROWSER_NO).toMatch(/Do not do it on the screen instead/)
+    // computer_use and computer_task both pass this gate first.
+    const src = readFileSync(new URL('../../api/computer-use.ts', import.meta.url), 'utf8')
+    const gate = src.slice(src.indexOf('export async function computerChatGate'))
+    expect(gate.split('\n').slice(0, 4).join('\n')).toContain('if (browserSaidNoInRun(run?.token)) return SCREEN_AFTER_BROWSER_NO')
+    expect(readFileSync(new URL('../../api/computer-task.ts', import.meta.url), 'utf8')).toContain('chatGate: computerChatGate')
   })
 
   it('an L number on browser_click follows the link instead', async () => {
