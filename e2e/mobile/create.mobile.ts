@@ -194,6 +194,8 @@ class Cloud {
   resultsGone = false
   /** The picture every image result shows. */
   resultPng: Buffer = RESULT_PNG
+  /** The model every 3D result is. */
+  resultGlb: Buffer = GLB
   /** The line is dead: every request to the cloud fails. */
   down = false
   /** Every answer of the queue is slowed down by this. */
@@ -325,7 +327,7 @@ class Cloud {
       if (p.startsWith('/mock-result/')) {
         if (this.mediaDown) return route.abort('connectionfailed')
         if (Number(url.searchParams.get('sig') ?? 0) < this.validFrom || this.resultsGone) return route.fulfill({ status: 403, headers: CORS, body: 'expired' })
-        const body = p.endsWith('.png') ? this.resultPng : p.endsWith('.webm') ? WEBM : p.endsWith('.glb') ? GLB : wav()
+        const body = p.endsWith('.png') ? this.resultPng : p.endsWith('.webm') ? WEBM : p.endsWith('.glb') ? this.resultGlb : wav()
         const type = p.endsWith('.png') ? 'image/png' : p.endsWith('.webm') ? 'video/webm' : p.endsWith('.glb') ? 'model/gltf-binary' : 'audio/wav'
         return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store' }, body })
       }
@@ -4166,4 +4168,106 @@ test.describe('3D on the phone', () => {
     if (SHOTS_3D) await page.screenshot({ path: path.join(SHOTS_3D, '3d-gallery.png') })
     expect(errors()).toEqual([])
   })
+})
+
+// 3.1.4: the bars of the 3D view stood on the model (two rows of buttons over
+// its top), and the large view stood so close that a tall model left the
+// picture. The bars now stand above and below the model, and the camera
+// fits the narrower side of the screen. What the view says when there is no
+// model is the truth: an old link is signed again, "expired" only when the
+// cloud copy is gone, no network is "try again".
+// LU_3D_GLB names a real model to show instead of the cube.
+test.describe('the 3D view on the phone (3.1.4)', () => {
+  test.use({ actionTimeout: 20_000 })
+  for (const theme of ['dark', 'light'] as const) {
+    test(`${theme}: the bars beside the model, the whole model in view, and every state says what happened`, async ({ page }) => {
+      test.setTimeout(240_000)
+      const shot = async (name: string) => {
+        if (SHOTS_3D) await page.screenshot({ path: path.join(SHOTS_3D, `phone-${theme}-${name}.png`) })
+      }
+      /** The bars stand outside the picture of the model. */
+      const barsBesideTheModel = async (where: Locator) => {
+        const view = where.getByTestId('model-viewer')
+        await expect(view).toHaveAttribute('data-layout', 'rows')
+        const bar = (await view.getByTestId('model-viewer-bar').boundingBox())!
+        const canvas = (await view.getByTestId('model-viewer-canvas').boundingBox())!
+        const facts = (await view.getByTestId('model-viewer-facts').boundingBox())!
+        expect(bar.y + bar.height).toBeLessThanOrEqual(canvas.y + 0.5)
+        expect(facts.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 0.5)
+      }
+      await serveThreeDRegistry(page)
+      const cloud = new Cloud()
+      cloud.models = [...CATALOG_MODELS, ...threeDCatalogEntries()]
+      if (process.env.LU_3D_GLB) cloud.resultGlb = readFileSync(process.env.LU_3D_GLB)
+      await openCreate(page, cloud, { theme })
+      await chooseTool(page, '3d')
+      await tid(page, 'm-create-3d-way-text').tap()
+      await typePrompt(page, 'a hooded wanderer with a lantern')
+      await run(page)
+      const stageView = tid(page, 'm-create-result-3d')
+      await expect(stageView.getByTestId('model-viewer')).toHaveAttribute('data-phase', 'ready', { timeout: 60_000 })
+      await barsBesideTheModel(stageView)
+      await page.waitForTimeout(800)
+      await shot('stage')
+
+      await tid(page, 'm-create-result-fullscreen').tap()
+      const large = tid(page, 'm-create-item-3d')
+      await expect(large.getByTestId('model-viewer')).toHaveAttribute('data-phase', 'ready', { timeout: 60_000 })
+      await barsBesideTheModel(large)
+      await page.waitForTimeout(800)
+      await shot('large')
+      await large.getByTestId('mv-look-clay').tap()
+      await large.getByTestId('mv-backdrop').tap()
+      await page.waitForTimeout(500)
+      await shot('large-clay-light-backdrop')
+      await tid(page, 'm-create-item-close').tap()
+
+      const reopen = async () => {
+        await page.reload()
+        await page.getByTestId('m-app').waitFor()
+        await screensLoaded(page)
+        // A cold start lands in a new chat; the Create tab comes back as it
+        // was left, on the gallery or on the stage.
+        await backToCreateTab(page)
+        const tile = page.getByRole('button', { name: 'Open a hooded wanderer with a lantern' })
+        await expect(tile.or(tid(page, 'm-create-gallery')).filter({ visible: true }).first()).toBeVisible()
+        if (!(await tile.isVisible())) await tid(page, 'm-create-gallery').tap()
+        await tile.tap()
+        await expect(tid(page, 'm-create-item-screen')).toBeVisible()
+        return tid(page, 'm-create-item-3d').getByTestId('model-viewer')
+      }
+
+      // An hour later the link of the run is refused: the job signs a new one.
+      // From here on the states, not the picture, are checked: the small cube
+      // keeps the test browser's software graphics fast.
+      cloud.resultGlb = GLB
+      cloud.resign()
+      const gets = cloud.paths.filter((p) => /^GET \/api\/jobs\/job-/.test(p)).length
+      let view = await reopen()
+      await expect(view).toHaveAttribute('data-phase', 'ready', { timeout: 60_000 })
+      expect(cloud.paths.filter((p) => /^GET \/api\/jobs\/job-/.test(p)).length).toBeGreaterThan(gets)
+
+      // No network: try again, and the model opens once it is back.
+      await tid(page, 'm-create-item-close').tap()
+      cloud.resign()
+      cloud.mediaDown = true
+      view = await reopen()
+      await expect(view.getByTestId('model-viewer-state')).toHaveText('The model could not be fetched right now.', { timeout: 30_000 })
+      await expect(view.getByTestId('mv-download-again')).toBeVisible()
+      await shot('unreachable')
+      cloud.mediaDown = false
+      await view.getByTestId('mv-try-again').tap()
+      await expect(view).toHaveAttribute('data-phase', 'ready', { timeout: 60_000 })
+
+      // Seven days later the cloud copy is deleted: now, and only now, "expired".
+      await tid(page, 'm-create-item-close').tap()
+      cloud.resultsGone = true
+      view = await reopen()
+      // The view learns it from the job and tells the gallery: the page then
+      // says "Expired" like for any other result, and Save is off.
+      await expect(tid(page, 'm-create-item-state')).toContainText('Expired', { timeout: 30_000 })
+      await expect(tid(page, 'm-create-item-save')).toBeDisabled()
+      await shot('gone')
+    })
+  }
 })

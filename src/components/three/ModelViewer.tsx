@@ -221,117 +221,151 @@ export default function ModelViewer({ item, className, onFullscreen, touch }: Mo
   const menuHint = blenderMenuHint(blender)
 
   const canExport = phase === 'ready'
+  const ready = phase === 'ready'
+
+  const turnBtn = <Btn touch={touch} title={VIEWER_TEXT.turn} pressed={turning} onClick={() => setTurning((t) => !t)} testid="mv-turn"><RefreshCw size={14} /></Btn>
+  const looks = (
+    <div className="flex gap-px rounded-lg bg-black/50 backdrop-blur overflow-hidden" role="group" aria-label="Look">
+      {LOOKS.map((l) => (
+        <button
+          key={l}
+          type="button"
+          aria-pressed={look === l}
+          data-testid={`mv-look-${l}`}
+          onClick={() => setLook(l)}
+          // Inline: the phone's button reset is not in a layer and wins over the utility classes.
+          style={{ paddingInline: touch ? 12 : 8 }}
+          className={cn('lu-on-dark t-control', touch ? 'h-11' : 'h-7', look === l ? 'text-white bg-white/10' : 'text-gray-300 hover:text-white')}
+        >
+          {VIEWER_TEXT.looks[l]}
+        </button>
+      ))}
+    </div>
+  )
+  const backdropBtn = (
+    <Btn touch={touch} title={VIEWER_TEXT.backdrop} onClick={() => setBackdrop((b) => (b === 'dark' ? 'light' : 'dark'))} testid="mv-backdrop">
+      {backdrop === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+    </Btn>
+  )
+  const resetBtn = <Btn touch={touch} title={VIEWER_TEXT.reset} onClick={() => viewerRef.current?.reset()} testid="mv-reset"><RotateCcw size={14} /></Btn>
+  const fullBtn = onFullscreen ? <Btn touch={touch} title={VIEWER_TEXT.fullscreen} onClick={onFullscreen} testid="mv-fullscreen"><Maximize2 size={14} /></Btn> : null
+  const download = (
+    <div className="relative">
+      <Btn touch={touch} title={VIEWER_TEXT.download} onClick={() => (canExport ? setMenu((m) => !m) : void save('glb'))} testid="mv-download"><Download size={14} /></Btn>
+      {menu && (
+        <div className={cn('absolute right-0 z-10 min-w-[230px] rounded-lg bg-[var(--lu-surface,#1c1d22)] border border-white/10 shadow-xl py-1', touch ? 'top-12' : 'top-8')} role="menu">
+          {MESH_FORMATS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="menuitem"
+              data-testid={`mv-save-${f.id}`}
+              onClick={() => void save(f.id)}
+              className="lu-on-dark w-full text-left px-3 py-1.5 t-control text-gray-200 hover:bg-white/5"
+            >
+              {f.label} <span className="text-gray-500">· {f.note}</span>
+            </button>
+          ))}
+          {blenderEntries.length > 0 && <div className="my-1 border-t border-white/10" role="separator" />}
+          {blenderEntries.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              role="menuitem"
+              disabled={!!busy}
+              data-testid={`mv-blender-${b.id}`}
+              onClick={() => void toBlender(b.id)}
+              className="lu-on-dark w-full text-left px-3 py-1.5 t-control text-gray-200 hover:bg-white/5 disabled:opacity-50"
+            >
+              {b.label}{b.note && <span className="text-gray-500"> · {b.note}</span>}
+            </button>
+          ))}
+          {menuHint && <p className="px-3 pt-1 pb-1.5 t-mono text-gray-500 max-w-[260px]" data-testid="mv-blender-hint">{menuHint}</p>}
+        </div>
+      )}
+    </div>
+  )
+  const facts$ = <span className="lu-on-dark t-mono text-gray-400" data-testid="model-viewer-facts">{facts}</span>
+
   return (
     <div
       className={cn('relative flex flex-col w-full h-full min-h-[280px] rounded-[var(--radius-panel)] overflow-hidden border border-white/[0.06]', className)}
+      // On a phone the bars sit above and below the model, never on it: the
+      // rows take the colour of the backdrop so it reads as one view.
+      style={touch ? { background: backdrop === 'dark' ? '#15161a' : '#eceef2' } : undefined}
       data-testid="model-viewer"
       data-phase={phase}
+      data-layout={touch ? 'rows' : 'over'}
     >
-      <div ref={holderRef} className={cn('w-full flex-1 min-h-0', phase !== 'ready' && 'opacity-0')} />
-      {phase !== 'ready' && (
-        <div className="lu-on-dark absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-black/40">
-          <Box size={28} className={cn('text-gray-400', phase === 'loading' && 'animate-pulse')} />
-          <p className="t-body text-gray-300 max-w-[360px]" data-testid="model-viewer-state">
-            {phase === 'loading' ? VIEWER_TEXT.loading
-              : phase === 'heavy' ? VIEWER_TEXT.heavy
-              : phase === 'no-webgl' ? VIEWER_TEXT.noWebgl
-              : message}
-          </p>
-          {phase === 'unreachable' && (
-            <div className="flex gap-4">
-              <button type="button" data-testid="mv-try-again" className="t-control underline underline-offset-2 text-gray-200" onClick={() => { setPhase('loading'); setAttempt((n) => n + 1) }}>
-                {VIEWER_TEXT.tryAgain}
-              </button>
-              <button type="button" data-testid="mv-download-again" className="t-control underline underline-offset-2 text-gray-200" onClick={() => void save('glb')}>
-                {VIEWER_TEXT.download}
-              </button>
-            </div>
-          )}
-          {phase === 'heavy' && (
-            <button type="button" className="t-control underline underline-offset-2 text-gray-200" onClick={() => { setPhase('loading'); setForce(true) }}>
-              {VIEWER_TEXT.showAnyway}
-            </button>
-          )}
+      {touch && (
+        <div className="relative z-10 flex shrink-0 justify-between gap-1 p-1.5" data-testid="model-viewer-bar">
+          <div className="flex gap-1">{ready && <>{turnBtn}{backdropBtn}{resetBtn}</>}</div>
+          <div className="flex gap-1">{fullBtn}{download}</div>
         </div>
       )}
-      <div className="absolute top-2 right-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none [&>*]:pointer-events-auto" data-testid="model-viewer-bar">
-        {phase === 'ready' && (
-          <>
-            <Btn touch={touch} title={VIEWER_TEXT.turn} pressed={turning} onClick={() => setTurning((t) => !t)} testid="mv-turn"><RefreshCw size={14} /></Btn>
-            <div className="flex gap-px rounded-lg bg-black/50 backdrop-blur overflow-hidden" role="group" aria-label="Look">
-              {LOOKS.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  aria-pressed={look === l}
-                  data-testid={`mv-look-${l}`}
-                  onClick={() => setLook(l)}
-                  className={cn('lu-on-dark px-2 t-control', touch ? 'h-11 px-3' : 'h-7', look === l ? 'text-white bg-white/10' : 'text-gray-300 hover:text-white')}
-                >
-                  {VIEWER_TEXT.looks[l]}
+      <div className="relative flex flex-col flex-1 min-h-0">
+        <div ref={holderRef} className={cn('w-full flex-1 min-h-0', !ready && 'opacity-0')} />
+        {!ready && (
+          <div className="lu-on-dark absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-black/40">
+            <Box size={28} className={cn('text-gray-400', phase === 'loading' && 'animate-pulse')} />
+            <p className="t-body text-gray-300 max-w-[360px]" data-testid="model-viewer-state">
+              {phase === 'loading' ? VIEWER_TEXT.loading
+                : phase === 'heavy' ? VIEWER_TEXT.heavy
+                : phase === 'no-webgl' ? VIEWER_TEXT.noWebgl
+                : message}
+            </p>
+            {phase === 'unreachable' && (
+              <div className="flex gap-4">
+                <button type="button" data-testid="mv-try-again" className="t-control underline underline-offset-2 text-gray-200" onClick={() => { setPhase('loading'); setAttempt((n) => n + 1) }}>
+                  {VIEWER_TEXT.tryAgain}
                 </button>
-              ))}
-            </div>
-            <Btn touch={touch} title={VIEWER_TEXT.backdrop} onClick={() => setBackdrop((b) => (b === 'dark' ? 'light' : 'dark'))} testid="mv-backdrop">
-              {backdrop === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            </Btn>
-            <Btn touch={touch} title={VIEWER_TEXT.reset} onClick={() => viewerRef.current?.reset()} testid="mv-reset"><RotateCcw size={14} /></Btn>
-          </>
+                <button type="button" data-testid="mv-download-again" className="t-control underline underline-offset-2 text-gray-200" onClick={() => void save('glb')}>
+                  {VIEWER_TEXT.download}
+                </button>
+              </div>
+            )}
+            {phase === 'heavy' && (
+              <button type="button" className="t-control underline underline-offset-2 text-gray-200" onClick={() => { setPhase('loading'); setForce(true) }}>
+                {VIEWER_TEXT.showAnyway}
+              </button>
+            )}
+          </div>
         )}
-        {onFullscreen && <Btn touch={touch} title={VIEWER_TEXT.fullscreen} onClick={onFullscreen} testid="mv-fullscreen"><Maximize2 size={14} /></Btn>}
-        <div className="relative">
-          <Btn touch={touch} title={VIEWER_TEXT.download} onClick={() => (canExport ? setMenu((m) => !m) : void save('glb'))} testid="mv-download"><Download size={14} /></Btn>
-          {menu && (
-            <div className="absolute right-0 top-8 z-10 min-w-[230px] rounded-lg bg-[var(--lu-surface,#1c1d22)] border border-white/10 shadow-xl py-1" role="menu">
-              {MESH_FORMATS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="menuitem"
-                  data-testid={`mv-save-${f.id}`}
-                  onClick={() => void save(f.id)}
-                  className="lu-on-dark w-full text-left px-3 py-1.5 t-control text-gray-200 hover:bg-white/5"
-                >
-                  {f.label} <span className="text-gray-500">· {f.note}</span>
-                </button>
-              ))}
-              {blenderEntries.length > 0 && <div className="my-1 border-t border-white/10" role="separator" />}
-              {blenderEntries.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  role="menuitem"
-                  disabled={!!busy}
-                  data-testid={`mv-blender-${b.id}`}
-                  onClick={() => void toBlender(b.id)}
-                  className="lu-on-dark w-full text-left px-3 py-1.5 t-control text-gray-200 hover:bg-white/5 disabled:opacity-50"
-                >
-                  {b.label}{b.note && <span className="text-gray-500"> · {b.note}</span>}
-                </button>
-              ))}
-              {menuHint && <p className="px-3 pt-1 pb-1.5 t-mono text-gray-500 max-w-[260px]" data-testid="mv-blender-hint">{menuHint}</p>}
-            </div>
-          )}
-        </div>
+        {!touch && (
+          <div className="absolute top-2 right-2 left-2 flex flex-wrap justify-end gap-1 pointer-events-none [&>*]:pointer-events-auto" data-testid="model-viewer-bar">
+            {ready && <>{turnBtn}{looks}{backdropBtn}{resetBtn}</>}
+            {fullBtn}
+            {download}
+          </div>
+        )}
+        {ready && !touch && (
+          <div className="absolute bottom-2 left-3 right-3 flex justify-between gap-3 t-mono text-gray-400 pointer-events-none">
+            {facts$}
+            <span className="hidden sm:inline">{VIEWER_TEXT.hint}</span>
+          </div>
+        )}
+        {ready && touch && turning && (
+          <div className="lu-on-dark absolute bottom-2 inset-x-3 text-center t-mono text-gray-400 pointer-events-none">{VIEWER_TEXT.hintTouch}</div>
+        )}
+        {note && (
+          <div className="absolute bottom-8 left-3 flex items-center gap-2 t-mono text-gray-300" data-testid="model-viewer-blender">
+            <span>{note}</span>
+            {busy && busy.action !== 'open' && (
+              <button type="button" className="underline underline-offset-2 text-gray-200" onClick={() => void stopBlender(busy.job)} data-testid="mv-blender-stop">
+                {BLENDER_TEXT.stop}
+              </button>
+            )}
+          </div>
+        )}
+        {ready && message && !note && (
+          <div className="absolute bottom-8 left-3 t-mono text-red-300" data-testid="model-viewer-note">{message}</div>
+        )}
       </div>
-      {phase === 'ready' && (
-        <div className="absolute bottom-2 left-3 right-3 flex justify-between gap-3 t-mono text-gray-400 pointer-events-none">
-          <span data-testid="model-viewer-facts">{facts}</span>
-          <span className={touch ? undefined : 'hidden sm:inline'}>{touch ? VIEWER_TEXT.hintTouch : VIEWER_TEXT.hint}</span>
+      {touch && ready && (
+        <div className="flex shrink-0 items-center justify-between gap-2 p-1.5">
+          {looks}
+          {facts$}
         </div>
-      )}
-      {note && (
-        <div className="absolute bottom-8 left-3 flex items-center gap-2 t-mono text-gray-300" data-testid="model-viewer-blender">
-          <span>{note}</span>
-          {busy && busy.action !== 'open' && (
-            <button type="button" className="underline underline-offset-2 text-gray-200" onClick={() => void stopBlender(busy.job)} data-testid="mv-blender-stop">
-              {BLENDER_TEXT.stop}
-            </button>
-          )}
-        </div>
-      )}
-      {phase === 'ready' && message && !note && (
-        <div className="absolute bottom-8 left-3 t-mono text-red-300" data-testid="model-viewer-note">{message}</div>
       )}
     </div>
   )
@@ -346,6 +380,9 @@ function Btn({ children, title, onClick, pressed, testid, touch }: { children: R
       aria-pressed={pressed}
       onClick={onClick}
       data-testid={testid}
+      // The phone's button reset is not in a layer and takes the utility
+      // background away: without it the icons vanished on the light backdrop.
+      style={touch ? { background: pressed ? 'rgb(0 0 0 / 0.75)' : 'rgb(0 0 0 / 0.5)' } : undefined}
       className={cn(
         'lu-on-dark flex items-center justify-center rounded-lg bg-black/50 backdrop-blur transition-colors',
         // A finger needs 44 px (the phone's rule), a mouse 28.
