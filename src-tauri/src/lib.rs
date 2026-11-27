@@ -915,6 +915,17 @@ pub fn run() {
             // REA as an agent plugin: the pinned package and what its start needs.
             commands::plugin_rea::plugin_rea_status,
             commands::plugin_rea::mcp_child_path,
+            // External MCP servers in the agent sandbox (314, commands/mcp_stdio.rs)
+            #[cfg(desktop)]
+            commands::mcp_stdio::mcp_stdio_route,
+            #[cfg(desktop)]
+            commands::mcp_stdio::mcp_stdio_start,
+            #[cfg(desktop)]
+            commands::mcp_stdio::mcp_stdio_write,
+            #[cfg(desktop)]
+            commands::mcp_stdio::mcp_stdio_kill,
+            #[cfg(desktop)]
+            commands::mcp_stdio::mcp_sandbox_exempt,
             commands::plugin_rea::plugin_rea_fetch,
             commands::plugin_rea::plugin_rea_guard,
             commands::shell::shell_execute,
