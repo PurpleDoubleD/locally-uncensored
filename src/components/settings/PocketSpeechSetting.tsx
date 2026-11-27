@@ -29,7 +29,16 @@ export function PocketSpeechSetting() {
   }, [setup])
 
   if (readError) return <p className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>The voice of Voice needs the desktop app.</p>
-  if (!need) return null
+  const running = setup && (
+    <p className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>
+      {progress.trim()}{' '}
+      <button onClick={cancelReadAloudSetup} className="underline hover:text-gray-300">Cancel</button>
+    </p>
+  )
+  // Settings opened while a setup runs has not read the requirements yet
+  // (they are read when it ends); its progress and Cancel stand all the same
+  // (test app, 27.11.2026: the whole block was gone).
+  if (!need) return running || null
   if (!need.supported) {
     return <p className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>{need.unsupportedReason} Read-aloud uses Piper or the system voice.</p>
   }
@@ -72,12 +81,7 @@ export function PocketSpeechSetting() {
           ))}
         </div>
       )}
-      {setup && (
-        <p className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>
-          {progress.trim()}{' '}
-          <button onClick={cancelReadAloudSetup} className="underline hover:text-gray-300">Cancel</button>
-        </p>
-      )}
+      {running}
       {fallbackReason && <p className={`t-micro leading-snug ${HINWEIS_TEXT.fehler}`}>{fallbackReason}</p>}
     </div>
   )
