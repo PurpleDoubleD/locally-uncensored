@@ -578,6 +578,7 @@ export async function backendCall<T = unknown>(
     video_stage_motion_video: { path: "/local-api/video-stage-motion-video", method: "POST" },
     video_stage_voice: { path: "/local-api/video-stage-voice", method: "POST" },
     video_generate: { path: "/local-api/video-generate", method: "POST" },
+    video_add_sound: { path: "/local-api/video-add-sound", method: "POST" },
     video_progress: { path: "/local-api/video-progress" },
     video_cancel: { path: "/local-api/video-cancel", method: "POST" },
     // B18: the colour settle of a long clip runs in the desktop app only

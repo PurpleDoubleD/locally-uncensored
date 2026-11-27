@@ -1136,6 +1136,7 @@ pub fn run() {
             commands::media_cmds::video_delete_model,
             #[cfg(desktop)]
             commands::media_cmds::video_generate,
+            commands::media_cmds::video_add_sound,
             #[cfg(desktop)]
             commands::media_cmds::video_progress,
             #[cfg(desktop)]

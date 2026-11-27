@@ -278,6 +278,13 @@ pub fn video_generate(state: State<'_, AppState>, args: Value) -> Result<Value, 
     in_turn_or(&VIDEO_LANE, VIDEO_LANE_BUSY, || crate::commands::video::video_generate(state.inner(), &args))
 }
 
+/// Add Sound (3.1.4) in the same turn of the video lane, for the same
+/// reason as `video_generate`.
+#[tauri::command]
+pub fn video_add_sound(state: State<'_, AppState>, args: Value) -> Result<Value, String> {
+    in_turn_or(&VIDEO_LANE, VIDEO_LANE_BUSY, || crate::commands::video::video_add_sound(state.inner(), &args))
+}
+
 const VIDEO_LANE_BUSY: &str = "A video model is being installed or removed right now. Try again in a moment.";
 
 #[tauri::command]
@@ -778,6 +785,7 @@ mod off_main_tests {
         ("set_hf_token", "writes one string into memory"),
         ("hf_token_present", "reads one flag out of memory"),
         ("video_generate", "its check and its claim must not be interleaved"),
+        ("video_add_sound", "its check and its claim must not be interleaved, as video_generate"),
         ("read_media_file", "playback, with a path for an argument and not this file's one shape"),
         ("video_stage_start_image", "is handed the bytes and writes one file"),
         ("video_stage_voice", "is handed the bytes and writes one file"),
