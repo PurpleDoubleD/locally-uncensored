@@ -59,6 +59,8 @@ function App() {
       // Create over the desktop: a paired phone's jobs arrive as an event and
       // run in this window (lib/remote-create-runner.ts).
       void import('./lib/remote-create-runner').then(({ startRemoteCreateRunner }) => startRemoteCreateRunner()).catch(() => {})
+      // W72 (GH #270): a phone that finds the LU Engine unloaded asks this window to load it.
+      void import('./lib/remote-engine-wake').then(({ startRemoteEngineWake }) => startRemoteEngineWake()).catch(() => {})
       // Shared chats: the phone's actions arrive as an event and run in this
       // window (lib/remote-chats-bridge.ts).
       void import('./lib/remote-chats-start').then(({ startRemoteChatsBridge }) => startRemoteChatsBridge()).catch(() => {})

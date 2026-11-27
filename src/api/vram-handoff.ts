@@ -698,6 +698,11 @@ let _currentPromptId: string | null = null
 // that would otherwise nuke an unrelated Create-tab render or another client.
 let _activeHandoffs = 0
 
+/** W72: a render holds the memory right now (lib/remote-engine-wake.ts). */
+export function handoffRunning(): boolean {
+  return _activeHandoffs > 0
+}
+
 /** Re-arm the cancel channel at the start of each generation. */
 function resetCancel(): void {
   _genCancelRequested = false

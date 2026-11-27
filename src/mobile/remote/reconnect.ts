@@ -18,13 +18,15 @@ export const RECONNECT_BACKOFF_S: readonly number[] = [2, 4, 8, 15, 30, 60]
 /** After this many failed tries the line says "not reachable" instead of "Reconnecting…". */
 export const RECONNECT_PATIENCE = 3
 
-export type LineKind = 'wifi' | 'internet' | 'reconnecting' | 'unreachable'
+export type LineKind = 'wifi' | 'internet' | 'reconnecting' | 'unreachable' | 'engine-loading'
 
 export const LINE_TEXT: Record<LineKind, string> = {
   wifi: 'Connected on Wi-Fi',
   internet: 'Connected over the internet',
   reconnecting: 'Reconnecting…',
   unreachable: 'Your computer is not reachable (asleep or LU closed)',
+  // W72 (GH #270): the computer answers, its LU Engine was unloaded.
+  'engine-loading': 'Your computer is loading its chat model…',
 }
 
 export interface ReconnectState {
@@ -51,9 +53,10 @@ export function onWifi(connection: Pick<RemoteConnection, 'via' | 'baseUrl'> | n
 }
 
 /** Pure: the line above a remote page. Null when there is nothing to connect to. */
-export function connectionLine(input: { status: RemoteStatus; connection: Pick<RemoteConnection, 'via' | 'baseUrl'> | null; attempts: number }): LineKind | null {
+export function connectionLine(input: { status: RemoteStatus; connection: Pick<RemoteConnection, 'via' | 'baseUrl'> | null; attempts: number; errorCode?: string | null }): LineKind | null {
   if (!input.connection) return null
   if (input.status === 'connected') return onWifi(input.connection) ? 'wifi' : 'internet'
+  if (input.status === 'offline' && input.errorCode === 'engine-loading') return 'engine-loading'
   if (input.status === 'connecting') return 'reconnecting'
   if (input.status === 'offline') return input.attempts < RECONNECT_PATIENCE ? 'reconnecting' : 'unreachable'
   return null

@@ -878,6 +878,10 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
             set({ status: 'offline', error: info })
           } else if (err instanceof RemoteError && err.code === 'not-lu') {
             set({ status: 'offline', error: info })
+          } else if (err instanceof RemoteError && err.code === 'engine-loading') {
+            // W72: the computer answers and loads its model. The reconnect asks
+            // again by itself; the line says "loading", never "not reachable".
+            set({ status: 'offline', error: info })
           }
           return info
         }

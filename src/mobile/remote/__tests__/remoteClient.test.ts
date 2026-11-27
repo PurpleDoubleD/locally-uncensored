@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   RemoteBackendError,
+  RemoteEngineLoadingError,
   RemoteConnectionLostError,
   RemoteInvalidCodeError,
   RemoteMemoryRevokedError,
@@ -392,6 +393,16 @@ describe('Chat', () => {
     expect(dead).toBeInstanceOf(RemoteUnreachableError)
     expect((dead as RemoteUnreachableError).userMessage).toMatch(/scan the new QR code/)
     expect(await caught(tunnel(answer(530, '<html>Cloudflare Tunnel error</html>')).probe())).toBeInstanceOf(RemoteUnreachableError)
+  })
+
+  it('W72 (GH #270): an unloaded LU Engine reads as loading, any other 503 stays a backend error', async () => {
+    const answer = (status: number, body: string): RemoteFetch => async () => new Response(body, { status })
+    const lan = (f: RemoteFetch) => createRemoteClient({ baseUrl: 'http://192.168.1.20:11435', fetch: f, getToken: () => 't' })
+    const loading = await caught(lan(answer(503, '{"error":"engine_loading","message":"Your computer is loading its chat model."}')).listModels())
+    expect(loading).toBeInstanceOf(RemoteEngineLoadingError)
+    expect((loading as RemoteEngineLoadingError).code).toBe('engine-loading')
+    expect((loading as RemoteEngineLoadingError).userMessage).toMatch(/loading its chat model/)
+    expect(await caught(lan(answer(503, 'busy')).streamChat({ model: 'm', messages: ask }))).toBeInstanceOf(RemoteBackendError)
   })
 
   it('bricht nach der Frist ab, wenn der Desktop schweigt', async () => {
