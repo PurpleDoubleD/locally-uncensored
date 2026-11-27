@@ -48,4 +48,5 @@ test('C55: a cast of up to three characters, each with its place and prompt', as
   await page.getByLabel(/^Remove (otto|ines) from the picture$/).first().click()
   await expect(page.getByTestId('cast-panel')).toHaveCount(0)
   await expect(page.getByTestId('character-note')).toContainText('goes into your prompt')
+  await shot(page, 'P-P-5-wieder-eine-figur')
 })
