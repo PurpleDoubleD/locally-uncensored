@@ -605,12 +605,29 @@ export class OpenAIProvider implements ProviderClient {
    * fresh Windows install introduced itself to a user on 2026-08-01 before
    * they moved to Ollama. Anything that reached an HTTP response is untouched.
    */
-  private async sendOrExplain(send: () => Promise<Response>): Promise<Response> {
+  private async sendOrExplain(send: () => Promise<Response>, model?: string, signal?: AbortSignal): Promise<Response> {
+    const managed = this.config.managed === true
+    try {
+      const res = await send()
+      // The streaming path hands a refused connection back as a 503 whose
+      // body is the proxy's line, not as a throw.
+      if (!managed || !model || signal?.aborted || res.ok) return res
+      if (!isLocalTransportFailure(await res.clone().text().catch(() => ''), this.baseUrl)) return res
+    } catch (err) {
+      if (!managed) throw err
+      const message = err instanceof Error ? err.message : String(err ?? '')
+      if (!model || signal?.aborted || !isLocalTransportFailure(message, this.baseUrl)) throw explainDeadEngine(err, this.baseUrl)
+    }
+    // A81 (Discord, 25.11.2026): the engine was checked right before this
+    // send and still did not answer, so it went away in between (it crashed,
+    // or something stopped it). Nothing was sent, so LU starts it again once
+    // and sends the same request. A start that fails throws its own reason.
+    log.warn('[builtin-engine] the engine did not answer, starting it again once', { model })
+    await ensureBuiltinEngineAlive(model)
     try {
       return await send()
     } catch (err) {
-      if (this.config.managed === true) throw explainDeadEngine(err, this.baseUrl)
-      throw err
+      throw explainDeadEngine(err, this.baseUrl)
     }
   }
 
@@ -987,7 +1004,7 @@ export class OpenAIProvider implements ProviderClient {
     const known = OpenAIProvider.refusedFields.get(this.baseUrl)
     if (known) for (const f of known) delete (body as unknown as Record<string, unknown>)[f]
 
-    let res = await this.sendOrExplain(post)
+    let res = await this.sendOrExplain(post, model, signal)
 
     // LU Cloud said the request cannot work however it is sent (images or
     // request too large, a JSON schema the model will not follow). Nothing
