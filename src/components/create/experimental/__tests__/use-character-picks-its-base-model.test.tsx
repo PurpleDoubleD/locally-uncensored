@@ -67,7 +67,7 @@ describe('Use character', () => {
     expect(s.selectedLoras.map((l) => l.name)).toEqual(['char_mira_zimage.safetensors'])
     expect(screen.queryByTestId('character-model-warning')).toBeNull()
     expect(screen.getByTestId('character-use-hint').textContent)
-      .toBe('Put “mira” in your prompt and describe the key features too. The trigger word alone often does not hold the look.')
+      .toBe('Put “mira” in your prompt and describe the key features too. The trigger word alone often does not hold the look. Make it with the model it was trained on. On another model, or another size of the same one, the face can drift.')
   })
 
   it('no Z Image model installed: the model stays and the panel warns', async () => {
