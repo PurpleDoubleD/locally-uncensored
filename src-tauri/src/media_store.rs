@@ -845,7 +845,7 @@ mod tests {
         // design: a cleaning tool that empties them costs one download.
         let named_only = [
             ("commands/filesystem.rs", "crate::os_paths::cache_dir(),"),
-            ("agent_sandbox.rs", "let base = crate::os_paths::cache_dir().join(\"agent-sandbox\");"),
+            ("agent_sandbox.rs", "crate::os_paths::cache_dir().join(\"agent-sandbox\")"),
         ];
         let call = ["cache", "_dir("].concat();
         let mut found: Vec<String> = Vec::new();
