@@ -1,6 +1,6 @@
 import type { CreateBackend, CreateIntent } from '../../../stores/createStore'
 import { swapLocalModels } from '../../../lib/create/swap-local'
-import { runnableVideoLaneModels, sceneLaneModels } from '../../../api/comfyui'
+import { runnableVideoLaneModels, sceneLaneModels, type ClassifiedModel } from '../../../api/comfyui'
 import { imageLaneModels } from '../../../lib/image-engines'
 import type { IntentMeta } from './intents'
 import type { StageAnswer } from '../../../lib/create/stage-answers'
@@ -151,4 +151,22 @@ export function laneModelCount(
   // Wan Animate there, the Stage offers the VACE download.
   if (intent === 'scene') return sceneLaneModels((lists.motion ?? []) as never).length
   return (lists[requiresModels] ?? []).length
+}
+
+/**
+ * W75 (Discord help-18, 24.11.2026): the installed video models that run under
+ * Animate but not on the Video tab, such as Wan 2.2 I2V. With only these the
+ * Video tab offers a download, and the model seems to be gone.
+ */
+export function animateOnlyVideoModels(list: ClassifiedModel[]): ClassifiedModel[] {
+  const here = new Set(runnableVideoLaneModels(list, 'video').map((m) => m.name))
+  return runnableVideoLaneModels(list, 'animate').filter((m) => !here.has(m.name))
+}
+
+/** The line the Video tab's setup card says about them, or null. */
+export function animateOnlyLine(models: ClassifiedModel[]): string | null {
+  if (models.length === 0) return null
+  if (models.length > 1) return `${models.length} of your video models make a video from a picture, so they are under Animate.`
+  const name = (models[0].name.split(/[\\/]/).pop() ?? models[0].name).replace(/\.(safetensors|gguf|ckpt|pt)$/i, '')
+  return `${name} makes a video from a picture, so it is under Animate.`
 }

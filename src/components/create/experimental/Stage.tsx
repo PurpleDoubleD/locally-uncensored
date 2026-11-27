@@ -12,7 +12,7 @@ import { THREE_D_TEXT } from '../../../lib/three/three-d-text'
 import { SwapStage } from './SwapStage'
 import { SceneStage } from './SceneStage'
 import { editNeedsMask, defaultCloudModel, modelForOp } from '../../../stores/cloudCatalogStore'
-import { stageSetupAnswer, laneModelCount } from './stageGate'
+import { stageSetupAnswer, laneModelCount, animateOnlyVideoModels, animateOnlyLine } from './stageGate'
 import { capabilityAnswer, laneFace, settleFace, stageAnswers, threeDFace, STAGE_WAIT_MAX_MS, type LaneFace } from '../../../lib/create/stage-answers'
 import { needsMaskFor } from './maskGate'
 import { useLocalEditMask } from './useLocalEditMask'
@@ -1149,6 +1149,11 @@ function ModelInstallCard({ kind, startOnly }: { kind: 'image' | 'video' | 'audi
   // A Mac no video starter runs on: the card says so and offers no download.
   // A run that is already on its way, or left an error, keeps its body.
   const nothingToInstall = macKind === 'video' && !macVideo.canInstall && !installing && !err
+  // W75: a video model that is installed but runs under Animate only. The
+  // card names it and goes there, instead of only offering a download.
+  const videoModelList = useCreateStore((s) => s.videoModelList)
+  const setIntent = useCreateStore((s) => s.setIntent)
+  const elsewhere = kind === 'video' && intent === 'video' && !mac && !installing ? animateOnlyLine(animateOnlyVideoModels(videoModelList)) : null
 
   const run = () => startInstallRun(kind, (onStatus, signal) =>
     installModelBundle(kind, onStatus, signal).catch((e: unknown) => {
@@ -1164,6 +1169,12 @@ function ModelInstallCard({ kind, startOnly }: { kind: 'image' | 'video' | 'audi
       title={installing ? 'Setting this up for you' : startOnly ? ALREADY_ON_DISK_COPY.title : title}
       description={installing ? (macKind ? BUSY_DESCRIPTION.macBundle[macKind] : BUSY_DESCRIPTION.bundle) : startOnly ? ALREADY_ON_DISK_COPY.description : description}
     >
+      {elsewhere && (
+        <div className="flex flex-col items-center gap-1" data-testid="video-model-under-animate">
+          <p className="t-body text-gray-400 max-w-md text-balance [overflow-wrap:anywhere]">{elsewhere}</p>
+          <Button variant="ghost" onClick={() => setIntent('animate')}>Open Animate</Button>
+        </div>
+      )}
       {!nothingToInstall && (
         <InstallCardBody
           run={run} installing={installing} status={status} err={err}
