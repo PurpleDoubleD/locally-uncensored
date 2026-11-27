@@ -894,7 +894,7 @@ export function useCreate() {
       // C55: every character's own prompt is a prompt too.
       const castPrompts = (opts.regions ?? []).map((r) => r.prompt).join(' ')
       const verdict = checkPromptSafety(
-        `${typedPrompt} ${state.musicLyrics} ${state.triggerWord} ${state.videoShots.join(' ')} ${provenance} ${castPrompts}`,
+        `${typedPrompt} ${state.musicLyrics} ${state.triggerWord} ${state.videoShots.join(' ')} ${castPrompts} ${provenance}`,
         { negative: state.negativePrompt },
       )
       if (verdict.blocked) {
