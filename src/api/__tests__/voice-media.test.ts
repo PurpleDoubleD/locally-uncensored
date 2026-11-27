@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LuVoiceMediaManager } from '../voice-media'
 import { renderStartSound, START_SOUND_PEAK } from '../../lib/voice/start-sound'
 import { FIRST_SPEECH_GUARD_SECS, HELD_MIC_SECS, SETTLE_TONE_GAIN, SETTLE_TONE_HZ, SETTLE_TONE_SECS } from '../../lib/voice/mic-start'
+import { ECHO_TAIL_SECS, GATE_HOLD_SECS } from '../../lib/voice/mic-gate'
 
 interface FakeParam { value: number; events: Array<[string, number, number]>; setValueAtTime(v: number, t: number): void; linearRampToValueAtTime(v: number, t: number): void }
 function param(value: number): FakeParam {
@@ -259,6 +260,80 @@ describe('the start of the first answer', () => {
     context.currentTime = context.sources[1].startedAt! + 0.1
     speak(context)
     expect(loud(sent.at(-1)!)).toBe(true)
+    await media.disconnect()
+  })
+})
+
+describe('what of the microphone a session hears (W52)', () => {
+  const loud = (chunk: Int16Array) => chunk.some((sample) => sample !== 0)
+  async function live(gate: ConstructorParameters<typeof LuVoiceMediaManager>[0]['gate']) {
+    const opened_ = await opened({ gate })
+    await opened_.media.connect()
+    opened_.media.sendHeld()
+    opened_.context.currentTime = 8
+    return opened_
+  }
+
+  it('echo protection: silence while the answer plays and a moment after, then the user again', async () => {
+    const { media, sent, context } = await live({ quietWhileSpeaking: true })
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(true)
+    // Two seconds of answer at 24 kHz.
+    media.bufferBotAudio(new Int16Array(48_000).fill(1000))
+    const startsAt = context.sources[0].startedAt!
+    // Past the guard of the first answer, which alone would let the user through.
+    context.currentTime = startsAt + FIRST_SPEECH_GUARD_SECS + 0.5
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(false)
+    expect(media.levels().mic).toBe(0)
+    context.currentTime = startsAt + 2 + ECHO_TAIL_SECS / 2
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(false)
+    context.currentTime = startsAt + 2 + ECHO_TAIL_SECS + 0.01
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(true)
+    await media.disconnect()
+  })
+
+  it('push to talk: silence until the key is down, sound while it is, silence after', async () => {
+    const { media, sent, context } = await live({ talkMode: 'push-to-talk' })
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(false)
+    expect(media.talkHeld).toBe(false)
+    media.holdToTalk(true)
+    expect(media.talkHeld).toBe(true)
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(true)
+    media.holdToTalk(false)
+    speak(context)
+    expect(loud(sent.at(-1)!)).toBe(false)
+    // The stream goes on as silence, it never stops.
+    expect(sent.length).toBe(3)
+    await media.disconnect()
+  })
+
+  it('the threshold keeps quiet sound back, lets speech through and keeps the gate open through a short pause', async () => {
+    const { media, sent, context } = await live({ threshold: 50 })
+    // 0.05 * 4 = 0.2, under the line of 0.25.
+    speak(context, 0.05)
+    expect(loud(sent.at(-1)!)).toBe(false)
+    speak(context, 0.2)
+    expect(loud(sent.at(-1)!)).toBe(true)
+    context.currentTime += GATE_HOLD_SECS / 2
+    speak(context, 0.05)
+    expect(loud(sent.at(-1)!)).toBe(true)
+    context.currentTime += GATE_HOLD_SECS
+    speak(context, 0.05)
+    expect(loud(sent.at(-1)!)).toBe(false)
+    await media.disconnect()
+  })
+
+  it('without a setting everything goes through as before', async () => {
+    const { media, sent, context } = await live(undefined)
+    speak(context, 0.01)
+    expect(loud(sent.at(-1)!)).toBe(true)
+    media.holdToTalk(true)
+    expect(media.talkHeld).toBe(false)
     await media.disconnect()
   })
 })

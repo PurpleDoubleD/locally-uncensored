@@ -507,15 +507,21 @@ export async function startVoiceSession(): Promise<void> {
   if (active) return
   cancelIdleStop()
   const prefs = useVoiceStore.getState()
-  const muted = prefs.loopStartMuted
-  const media = new LuVoiceMediaManager({ micId: prefs.micId || null, micEnabled: !muted })
+  // W52: push to talk has its own way of being quiet, so it never starts muted.
+  const pushToTalk = prefs.loopTalkMode === 'push-to-talk'
+  const muted = prefs.loopStartMuted && !pushToTalk
+  const media = new LuVoiceMediaManager({
+    micId: prefs.micId || null,
+    micEnabled: !muted,
+    gate: { threshold: prefs.loopMicThreshold, quietWhileSpeaking: prefs.loopEchoGuard, talkMode: prefs.loopTalkMode },
+  })
   const session: ActiveSession = {
     media, abort: new AbortController(), client: null, bridge: null, history: null, run: null,
     timer: null, secret: null, ended: false, cleanup: [], warmed: null, startedAt: Date.now(), liveAt: null, work: null,
   }
   active = session
   session.cleanup.push(onMicrophoneChosen((deviceId) => { void switchMic(session, deviceId) }))
-  dispatch({ type: 'start', at: Date.now(), muted })
+  dispatch({ type: 'start', at: Date.now(), muted, pushToTalk, echoGuard: prefs.loopEchoGuard })
   // The limit of the start, set again for a step that has its own.
   const limit = (step: VoiceStartStep | null) => {
     if (session.timer) clearTimeout(session.timer)
@@ -666,6 +672,9 @@ export async function startVoiceSession(): Promise<void> {
         // keeps them. Without this the first answer waits for that.
         prewarm: brain.local,
         context_limit_tokens: voiceContextLimit(brain.local),
+        // Letting go of the key ends the turn at once, without waiting for
+        // the turn detection to decide that the sentence is over.
+        push_to_talk: pushToTalk,
         ...speech,
       }),
       signal: session.abort.signal,
@@ -955,6 +964,19 @@ export function setVoiceMuted(muted: boolean): void {
   if (session?.client) session.client.enableMic(!muted)
   else session?.media.enableMic(!muted)
   dispatch({ type: 'muted', muted })
+}
+
+/** Push to talk (W52): Space or the microphone button went down or up. */
+export function holdVoiceTalk(down: boolean): void {
+  const session = active
+  if (!session || session.media.talkHeld === down) return
+  session.media.holdToTalk(down)
+  const held = session.media.talkHeld
+  dispatch({ type: 'talk-held', held })
+  // The voice loop ends the turn when the key comes up (pipeline.py PushToTalkStopStrategy).
+  if (session.client?.connected) {
+    try { session.client.sendClientMessage('talk', { held }) } catch { /* the connection is going down; the session ends by itself */ }
+  }
 }
 
 /** Loudness of microphone and answer, 0 to 1. Zero without a session. */

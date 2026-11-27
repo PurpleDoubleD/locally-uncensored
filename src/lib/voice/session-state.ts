@@ -85,6 +85,12 @@ export interface VoiceSessionState {
   startedAt: number | null
   activity: VoiceActivity
   muted: boolean
+  /** W52: the session hears only while Space or the microphone button is held. */
+  pushToTalk: boolean
+  /** Push to talk is held right now. */
+  talkHeld: boolean
+  /** W52: echo protection, the session hears nothing while the answer plays. */
+  echoGuard: boolean
   lines: VoiceLine[]
   tools: VoiceToolLine[]
   approval: VoiceApprovalRequest | null
@@ -125,6 +131,9 @@ export const VOICE_IDLE: VoiceSessionState = {
   startedAt: null,
   activity: 'listening',
   muted: false,
+  pushToTalk: false,
+  talkHeld: false,
+  echoGuard: false,
   lines: [],
   tools: [],
   approval: null,
@@ -141,7 +150,7 @@ export const VOICE_IDLE: VoiceSessionState = {
 }
 
 export type VoiceEvent =
-  | { type: 'start'; at: number; muted: boolean }
+  | { type: 'start'; at: number; muted: boolean; pushToTalk?: boolean; echoGuard?: boolean }
   | { type: 'start-step'; step: VoiceStartStep; coldStart?: boolean }
   | { type: 'brain'; modelLabel: string; notice: string | null }
   | { type: 'ready' }
@@ -160,6 +169,7 @@ export type VoiceEvent =
   | { type: 'latency'; ms: number }
   | { type: 'hint'; text: string }
   | { type: 'muted'; muted: boolean }
+  | { type: 'talk-held'; held: boolean }
   | { type: 'mics'; mics: VoiceMic[]; micId: string | null }
   | { type: 'stopping' }
   | { type: 'stopped'; note?: string }
@@ -224,6 +234,8 @@ export function reduceVoiceSession(state: VoiceSessionState, event: VoiceEvent):
         startStep: 'microphone',
         startedAt: event.at,
         muted: event.muted,
+        pushToTalk: event.pushToTalk ?? false,
+        echoGuard: event.echoGuard ?? false,
       }
     case 'start-step':
       if (state.phase !== 'starting') return state
@@ -352,6 +364,8 @@ export function reduceVoiceSession(state: VoiceSessionState, event: VoiceEvent):
       return { ...state, latencyMs: Math.round(event.ms) }
     case 'muted':
       return { ...state, muted: event.muted }
+    case 'talk-held':
+      return state.pushToTalk ? { ...state, talkHeld: event.held } : state
     case 'mics':
       return { ...state, mics: event.mics, micId: event.micId }
     case 'stopping':

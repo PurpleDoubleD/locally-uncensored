@@ -190,6 +190,10 @@ class SessionConfig(_Strict):
     stt: SpeechEndpoint | None = None
     # Speak through this service instead of the built-in Pocket TTS.
     tts: SpeechEndpoint | None = None
+    # Push to talk (W52): the app sends sound only while a key is held, and
+    # says when it is let go ("talk" message). The turn ends then, not when
+    # the turn detection decides that the sentence is over.
+    push_to_talk: bool = False
 
     @model_validator(mode="after")
     def _tools_consistent(self) -> "SessionConfig":

@@ -361,6 +361,9 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('voice.ttsMode', 'Voice engine', 'voice-remote', 'piper = local neural voice, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['piper', 'engine']), { store: 'voice', area: 'voice' }),
   e('voice.sttMode', 'Dictation engine', 'voice-remote', 'whisper = local faster-whisper, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['whisper', 'engine']), { store: 'voice', area: 'voice' }),
   e('voice.loopThinking', 'Voice: think first', 'voice-remote', 'In a Voice session the model may think before it answers.', bool(), { store: 'voice', area: 'voice' }),
+  e('voice.loopTalkMode', 'Voice: how you talk', 'voice-remote', 'hands-free = Voice listens all the time, push-to-talk = only while Space or the microphone button is held.', oneOf(['hands-free', 'push-to-talk']), { store: 'voice', area: 'voice' }),
+  e('voice.loopMicThreshold', 'Voice: microphone threshold', 'voice-remote', 'Sound under it is not heard in a Voice session, 0 = off.', int(0, 100, '', 'off'), { store: 'voice', area: 'voice' }),
+  e('voice.loopEchoGuard', "Voice: don't listen while it speaks", 'voice-remote', 'Echo protection: a Voice session hears nothing while the answer plays.', bool(), { store: 'voice', area: 'voice' }),
   e('voice.loopAgent', 'Voice: agent tools', 'voice-remote', 'In a Voice session the model may use the agent tools.', bool(), {
     store: 'voice', area: 'voice', allowed: 'off (on only by hand)', safe: (v) => v === false,
     safeWhy: 'Tools in a spoken session are the user\'s choice',

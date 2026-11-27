@@ -31,7 +31,7 @@ export function SliderControl({ label, help, value, min, max, step, onChange, di
       {/* Slider full width below */}
       <div className="relative h-5 flex items-center">
         {/* Track background */}
-        <div className="absolute inset-x-0 h-1 rounded-full bg-white/10" />
+        <div className="absolute inset-x-0 h-1 rounded-full bg-gray-200 dark:bg-white/10" />
         {/* Track fill */}
         <div className="absolute left-0 h-1 rounded-full bg-gray-400" style={{ width: `${pct}%` }} />
         {/* Native input (invisible but captures all mouse/touch events) */}

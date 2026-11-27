@@ -17,6 +17,7 @@ const session = vi.hoisted(() => ({
   stopVoiceSession: vi.fn(),
   answerVoiceApproval: vi.fn(),
   setVoiceMuted: vi.fn(),
+  holdVoiceTalk: vi.fn(),
 }))
 vi.mock('../../../api/voice-session', () => session)
 
@@ -175,6 +176,69 @@ describe('VoiceSessionPanel', () => {
   beforeEach(() => {
     useVoiceSessionStore.setState({ ...VOICE_IDLE })
     Object.values(session).forEach((mock) => mock.mockClear())
+  })
+
+  describe('how the user talks (W52)', () => {
+    const start = (patch: { pushToTalk?: boolean; echoGuard?: boolean }): VoiceEvent[] => [
+      { type: 'start', at: Date.now(), muted: false, ...patch }, { type: 'brain', modelLabel: 'Qwen 9B', notice: null }, { type: 'ready' },
+    ]
+
+    it('push to talk: the microphone button is held, not toggled, and the status says what to do', () => {
+      const view = render(createElement(VoiceSessionPanel))
+      send(...start({ pushToTalk: true }))
+      expect(view.queryByRole('button', { name: 'Mute microphone' })).toBeNull()
+      const hold = view.getByRole('button', { name: 'Hold to talk' })
+      expect(view.getByTestId('voice-status').textContent).toBe('Hold Space to talk')
+      expect(view.getByTestId('voice-waves').getAttribute('data-mood')).toBe('muted')
+      expect(view.container.textContent).toContain('Hold Space or the microphone button while you talk.')
+      fireEvent.pointerDown(hold, { pointerId: 1 })
+      expect(session.holdVoiceTalk).toHaveBeenLastCalledWith(true)
+      // The session confirms the hold: the surface listens.
+      send({ type: 'talk-held', held: true })
+      expect(hold.getAttribute('aria-pressed')).toBe('true')
+      expect(view.getByTestId('voice-status').textContent).toBe('Listening')
+      expect(view.getByTestId('voice-waves').getAttribute('data-mood')).toBe('listening')
+      fireEvent.pointerUp(hold, { pointerId: 1 })
+      expect(session.holdVoiceTalk).toHaveBeenLastCalledWith(false)
+    })
+
+    it('push to talk: Space held anywhere on the surface, but never where Space types', () => {
+      const view = render(createElement('div', null, createElement(VoiceSessionPanel), createElement('textarea', { 'aria-label': 'Notes' })))
+      send(...start({ pushToTalk: true }))
+      session.holdVoiceTalk.mockClear()
+      const space = { code: 'Space', key: ' ' }
+      fireEvent.keyDown(window, space)
+      expect(session.holdVoiceTalk).toHaveBeenLastCalledWith(true)
+      // Held down, the key repeats; the hold is not started again.
+      fireEvent.keyDown(window, { ...space, repeat: true })
+      expect(session.holdVoiceTalk).toHaveBeenCalledTimes(1)
+      fireEvent.keyUp(window, space)
+      expect(session.holdVoiceTalk).toHaveBeenLastCalledWith(false)
+      session.holdVoiceTalk.mockClear()
+      fireEvent.keyDown(view.getByLabelText('Notes'), space)
+      expect(session.holdVoiceTalk).not.toHaveBeenCalledWith(true)
+      // Leaving the window lets go.
+      fireEvent.keyDown(window, space)
+      fireEvent.blur(window)
+      expect(session.holdVoiceTalk).toHaveBeenLastCalledWith(false)
+    })
+
+    it('hands-free: the mute button as before, and Space does nothing', () => {
+      const view = render(createElement(VoiceSessionPanel))
+      send(...start({}))
+      expect(view.getByRole('button', { name: 'Mute microphone' })).toBeTruthy()
+      expect(view.queryByRole('button', { name: 'Hold to talk' })).toBeNull()
+      fireEvent.keyDown(window, { code: 'Space', key: ' ' })
+      expect(session.holdVoiceTalk).not.toHaveBeenCalled()
+      expect(view.container.textContent).toContain('You can speak over the answer at any time.')
+    })
+
+    it('echo protection says that the answer cannot be interrupted by voice', () => {
+      const view = render(createElement(VoiceSessionPanel))
+      send(...start({ echoGuard: true }))
+      expect(view.container.textContent).toContain('Just talk. Voice does not listen while it answers.')
+      expect(view.container.textContent).not.toContain('speak over the answer')
+    })
   })
 
   it('idle: the Start button starts the session straight from the click', () => {

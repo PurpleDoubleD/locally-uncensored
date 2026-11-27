@@ -8,6 +8,7 @@ import { useVoiceStore } from '../../stores/voiceStore'
 import { checkWhisperAvailable, checkTtsAvailable, downloadPiperVoice, listInstalledPiperVoices, ollamaSpeechUrls, OLLAMA_SPEECH_MODEL } from '../../api/voice'
 import { InlineToggle } from './InlineToggle'
 import { MicrophoneSetting } from './MicrophoneSetting'
+import { VoiceMicSettings } from './VoiceMicSettings'
 import { ParakeetSetting } from './ParakeetSetting'
 import { initialProbe, makeProbeReducer, needsInstall, showsHint } from './probe-install'
 
@@ -334,6 +335,7 @@ export function SpeechSettings() {
     )}
 
     <MicrophoneSetting coversVoice />
+    <VoiceMicSettings />
 
     {/* Text-to-Speech, Piper neural (read responses aloud) */}
     <div className="flex items-center gap-2 text-[0.65rem] pt-1">

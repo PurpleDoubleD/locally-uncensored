@@ -17,6 +17,7 @@ import { displayModelName } from '../../api/providers/model-name'
 import { isLinux, isMacOS, isWindows } from '../../api/backend'
 import {
   answerVoiceApproval,
+  holdVoiceTalk,
   setVoiceMuted,
   startVoiceSession,
   stopVoiceSession,
@@ -82,6 +83,9 @@ export function VoiceSessionPanel() {
   const startedAt = useVoiceSessionStore((s) => s.startedAt)
   const activity = useVoiceSessionStore((s) => s.activity)
   const muted = useVoiceSessionStore((s) => s.muted)
+  const pushToTalk = useVoiceSessionStore((s) => s.pushToTalk)
+  const talkHeld = useVoiceSessionStore((s) => s.talkHeld)
+  const echoGuard = useVoiceSessionStore((s) => s.echoGuard)
   const lines = useVoiceSessionStore((s) => s.lines)
   const tools = useVoiceSessionStore((s) => s.tools)
   const approval = useVoiceSessionStore((s) => s.approval)
@@ -147,6 +151,34 @@ export function VoiceSessionPanel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [approval])
 
+  // Push to talk (W52): Space held anywhere on the surface, except where Space
+  // types. Letting go of the window counts as letting go of the key.
+  useEffect(() => {
+    if (!pushToTalk || !running) return
+    const typing = (target: EventTarget | null) =>
+      !!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')
+    const down = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || typing(event.target)) return
+      event.preventDefault()
+      if (!event.repeat) holdVoiceTalk(true)
+    }
+    const up = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return
+      if (!typing(event.target)) event.preventDefault()
+      holdVoiceTalk(false)
+    }
+    const release = () => holdVoiceTalk(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', release)
+      release()
+    }
+  }, [pushToTalk, running])
+
   // The session belongs to this surface. Leaving it ends it: no open
   // microphone behind another view.
   useEffect(() => () => stopVoiceSession('left'), [])
@@ -156,7 +188,7 @@ export function VoiceSessionPanel() {
     ? { step: screenTask.steps[screenTask.steps.length - 1]?.label ?? null, asking: screenAsking, paused: screenPaused }
     : screenAsking || screenPaused ? { step: null, asking: screenAsking, paused: screenPaused } : null
   const modelName = sessionModel ?? (activeModel ? displayModelName(activeModel) : null)
-  const liveStatus = live ? voiceStatus({ activity, muted, approval, runningTool }, screen) : null
+  const liveStatus = live ? voiceStatus({ activity, muted, approval, runningTool, pushToTalk, talkHeld }, screen) : null
   const status = starting
     ? startLabel(startStep, coldStart, elapsed)
     : liveStatus ? voiceStatusText(liveStatus)
@@ -169,7 +201,7 @@ export function VoiceSessionPanel() {
       : approval || screenAsking || screenPaused ? 'waiting'
         : activity === 'speaking' ? 'speaking'
           : activity === 'thinking' || activity === 'tool' ? 'thinking'
-            : muted ? 'muted' : 'listening'
+            : muted || (pushToTalk && !talkHeld) ? 'muted' : 'listening'
   const latency = latencyLabel(latencyMs)
   const timeline = useMemo(() => voiceTimeline(lines, tools), [lines, tools])
   const lastTools = timeline.findLast((item) => item.kind === 'tools')?.key
@@ -261,7 +293,11 @@ export function VoiceSessionPanel() {
         {empty && (
           <p className="mx-auto mt-1 mb-4 max-w-sm text-center t-body leading-relaxed text-gray-500 dark:text-gray-400">
             {running
-              ? 'Just talk. You can speak over the answer at any time.'
+              ? pushToTalk
+                ? 'Hold Space or the microphone button while you talk.'
+                : echoGuard
+                  ? 'Just talk. Voice does not listen while it answers.'
+                  : 'Just talk. You can speak over the answer at any time.'
               : modelName
                 ? <>Voice answers with <span className="text-gray-700 dark:text-gray-300">{modelName}</span>, the model selected in Chat.</>
                 : 'Pick a chat model first. Voice answers with the model selected in Chat.'}
@@ -274,7 +310,24 @@ export function VoiceSessionPanel() {
         <div className="flex items-center justify-center gap-4 mt-1">
           {/* Two keys, so the Start button is not turned into the mute button in place: it kept the
               keyboard focus that way, and a second Enter on Start muted the microphone (seen on Windows, 08.10.2026). */}
-          {running ? (
+          {running && pushToTalk ? (
+            <button
+              key="talk"
+              type="button"
+              data-testid="voice-hold-to-talk"
+              className={`${sideCls} touch-none select-none ${talkHeld ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:bg-gray-900 dark:hover:bg-white' : ''}`}
+              onPointerDown={(event) => { event.currentTarget.setPointerCapture?.(event.pointerId); holdVoiceTalk(true) }}
+              onPointerUp={() => holdVoiceTalk(false)}
+              onPointerCancel={() => holdVoiceTalk(false)}
+              onLostPointerCapture={() => holdVoiceTalk(false)}
+              onContextMenu={(event) => event.preventDefault()}
+              aria-pressed={talkHeld}
+              aria-label="Hold to talk"
+              title="Hold to talk, or hold Space"
+            >
+              <Mic size={15} />
+            </button>
+          ) : running ? (
             <button
               key="mute"
               type="button"

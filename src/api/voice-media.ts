@@ -41,6 +41,8 @@ import {
 } from '../lib/voice/mic-start'
 import { renderStartSound } from '../lib/voice/start-sound'
 import { Int16Chunker, StreamResampler, floatToInt16, int16ToFloat, rms } from '../lib/voice/resample'
+import { MicGate } from '../lib/voice/mic-gate'
+import type { MicGateOptions } from '../lib/voice/mic-gate'
 
 export type VoiceMicErrorKind = 'denied' | 'missing' | 'busy' | 'unsupported' | 'unknown'
 
@@ -82,6 +84,8 @@ export interface VoiceMediaOptions {
   chunkSamples?: number
   /** Where the capture worklet module lives. */
   workletUrl?: string
+  /** Threshold, echo protection and push to talk from Settings (lib/voice/mic-gate.ts). */
+  gate?: Partial<MicGateOptions>
 }
 
 type AudioCallback = (data: ArrayBuffer) => void
@@ -134,6 +138,7 @@ export class LuVoiceMediaManager {
   private held: HeldAudio
   private catchUp: ReturnType<typeof setTimeout> | null = null
   private readonly guard = new FirstSpeechGuard()
+  private readonly gate = new MicGate()
   private settling: { stop(): void } | null = null
   private startSound: AudioBufferSourceNode | null = null
   private readonly onDeviceChange = () => { void this.devicesChanged() }
@@ -150,6 +155,7 @@ export class LuVoiceMediaManager {
     this.micEnabled = options.micEnabled ?? true
     this.chunker = new Int16Chunker(this.chunkSamples)
     this.held = HeldAudio.forSeconds(HELD_MIC_SECS, this.inputRate, this.chunkSamples)
+    if (options.gate) this.gate.set(options.gate)
   }
 
   // ---- contract of the transport ---------------------------------------
@@ -351,6 +357,14 @@ export class LuVoiceMediaManager {
     return { mic: this.micEnabled ? this.micLevel : 0, bot }
   }
 
+  /** Push to talk: Space or the microphone button went down or up. */
+  holdToTalk(down: boolean): void {
+    this.gate.hold(down)
+  }
+
+  /** Whether push to talk is held right now. */
+  get talkHeld(): boolean { return this.gate.isHeld }
+
   // ---- internals -------------------------------------------------------
 
   private async open(): Promise<void> {
@@ -527,6 +541,9 @@ export class LuVoiceMediaManager {
   private onSamples(block: Float32Array): void {
     if (!this.down) return
     if (this.context && this.guard.silences(this.context.currentTime)) block = new Float32Array(block.length)
+    // Threshold, echo protection and push to talk send silence, never a gap.
+    // `playHead` is where the queued answer ends, 0 after an interruption.
+    if (this.context && this.gate.reason(block, this.context.currentTime, this.playHead) !== null) block = new Float32Array(block.length)
     this.micLevel = rms(block)
     if (!this.micEnabled) return
     const chunks = this.chunker.push(floatToInt16(this.down.push(block)))
