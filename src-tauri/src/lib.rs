@@ -21,6 +21,8 @@ mod app_identity;
 mod appimage_gio;
 mod secret_paths;
 mod shell_scope;
+// The agent's commands in an OS sandbox (Seatbelt, bubblewrap), 314.
+mod agent_sandbox;
 // The chat's HTML preview server. A phone starts no server (mobile_guard.rs).
 #[cfg(desktop)]
 mod html_preview;
@@ -917,6 +919,10 @@ pub fn run() {
             commands::plugin_rea::plugin_rea_guard,
             commands::shell::shell_execute,
             commands::shell::shell_execute_cancel,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_status,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_set,
             // Filesystem
             commands::filesystem::fs_read,
             commands::filesystem::fs_read_bytes,
@@ -1457,6 +1463,18 @@ pub fn run() {
             // models live, and the engine starts hearing memory warnings.
             #[cfg(mobile)]
             commands::mobile_native::setup(app.handle());
+            // The agent sandbox closes this app's own folders (the remote
+            // seal, the WebView's storage) to the commands it confines.
+            #[cfg(desktop)]
+            {
+                let p = app.path();
+                let mut dirs: Vec<std::path::PathBuf> = [p.app_data_dir(), p.app_config_dir(), p.app_local_data_dir(), p.app_cache_dir()]
+                    .into_iter()
+                    .filter_map(Result::ok)
+                    .collect();
+                dirs.extend(agent_sandbox::webview_dirs(&os_paths::home(), &app.config().identifier));
+                agent_sandbox::remember_app_dirs(dirs);
+            }
 
             // DevTools for debug builds used to open HERE, on the still
             // hidden main window. Measured on macOS (2026-09-01, debug
