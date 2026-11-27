@@ -317,6 +317,45 @@ impl Job {
     }
 }
 
+/// The log line of a file that passed its checksum, in the style of the
+/// tunnel's "[Tunnel] cloudflared ... is in place". The Linux run of 27.11.
+/// found the check in `installed.json` and no word of it in the log.
+pub fn verified_line(remote: &RemoteFile, dest: &Path) -> String {
+    format!("[Parakeet] {} ({} bytes, sha256 {}) matches the pinned manifest", file_label(dest), remote.size, remote.sha256)
+}
+
+/// The log line of a download whose digest is not the pinned one.
+/// `fetch_verified` has deleted it by then.
+pub fn mismatch_line(remote: &RemoteFile, dest: &Path) -> String {
+    format!(
+        "[Parakeet] {} does not match the pinned manifest (expected {} bytes, sha256 {}), the download was deleted",
+        file_label(dest),
+        remote.size,
+        remote.sha256
+    )
+}
+
+fn file_label(dest: &Path) -> String {
+    dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dest.display().to_string())
+}
+
+/// `fetch_verified` with one log line on the checksum's verdict.
+async fn fetch_logged(
+    client: &reqwest::Client,
+    remote: &RemoteFile,
+    dest: &Path,
+    cancel: &AtomicBool,
+    on_progress: &mut (dyn FnMut(u64) + Send),
+) -> Result<(), FetchError> {
+    let result = fetch_verified(client, remote, dest, cancel, on_progress).await;
+    match &result {
+        Ok(()) => tracing::info!(target: "parakeet", "{}", verified_line(remote, dest)),
+        Err(FetchError::Checksum) => tracing::warn!(target: "parakeet", "{}", mismatch_line(remote, dest)),
+        Err(_) => {}
+    }
+    result
+}
+
 async fn install_into(dirs: &Dirs, m: &Manifest, build: &Build, windows: bool) -> Result<(), String> {
     let j = job();
     let client = http_client()?;
@@ -328,7 +367,7 @@ async fn install_into(dirs: &Dirs, m: &Manifest, build: &Build, windows: bool) -
     if !dirs.exe(build, windows).is_file() || Marker::load(dirs).runtime_sha256 != build.remote.sha256 {
         let archive = dirs.archive(build);
         let mut progress = |n: u64| j.record(n.min(runtime_bytes));
-        fetch_verified(&client, &build.remote, &archive, &j.cancel, &mut progress)
+        fetch_logged(&client, &build.remote, &archive, &j.cancel, &mut progress)
             .await
             .map_err(|e| what(e, "the Parakeet runtime"))?;
         // Unpack beside the final place, then move: a half unpacked release
@@ -353,7 +392,7 @@ async fn install_into(dirs: &Dirs, m: &Manifest, build: &Build, windows: bool) -
     j.view.lock().unwrap().done_bytes = runtime_bytes;
 
     let mut progress = |n: u64| j.record(runtime_bytes + n);
-    fetch_verified(&client, &m.model.remote, &dirs.model(&m.model), &j.cancel, &mut progress)
+    fetch_logged(&client, &m.model.remote, &dirs.model(&m.model), &j.cancel, &mut progress)
         .await
         .map_err(|e| what(e, "the Parakeet model"))?;
     let mut marker = Marker::load(dirs);
@@ -661,6 +700,19 @@ pub async fn parakeet_transcribe(audio_base64: String) -> Result<serde_json::Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_names_file_size_and_digest_of_the_checksum_verdict() {
+        let m = manifest();
+        let dest = Path::new("parakeet").join("models").join(&m.model.file);
+        assert_eq!(
+            verified_line(&m.model.remote, &dest),
+            "[Parakeet] parakeet-tdt-0.6b-v3.q8_0.gguf (713975456 bytes, sha256 e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e) matches the pinned manifest"
+        );
+        let wrong = mismatch_line(&m.model.remote, &dest);
+        assert!(wrong.starts_with("[Parakeet] parakeet-tdt-0.6b-v3.q8_0.gguf does not match the pinned manifest (expected 713975456 bytes, sha256 e3880d0a"), "{wrong}");
+        assert!(wrong.ends_with("the download was deleted"), "{wrong}");
+    }
 
     #[test]
     fn the_download_speed_is_measured_over_a_window() {
