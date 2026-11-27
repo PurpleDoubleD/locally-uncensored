@@ -112,6 +112,7 @@ describe('the voice in the voice settings', () => {
       voiceDownload: { status: 'running', phase: 'models', message: 'Downloading the voice anna.', currentFile: 'anna', bytesDone: 3_000_000, bytesTotal: 7_864_320, bytesPerSecond: 1_000_000, logs: [], detail: [], error: null },
     })
     const view = open(value)
+    expect((view.getByLabelText('Voice') as HTMLSelectElement).value).toBe('anna')
     const bar = view.getByRole('progressbar', { name: 'Downloading Anna' })
     expect(bar.getAttribute('aria-valuenow')).toBe('38')
     expect(view.getByTestId('voice-download-progress').textContent).toContain('2.9 MB of 7.5 MB · 976.6 KB/s · 5s left')

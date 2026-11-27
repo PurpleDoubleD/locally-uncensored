@@ -159,7 +159,7 @@ export function VoiceSettingsPopup({ open, onClose, setup }: Props) {
           <section className="space-y-1.5 pt-3 border-t border-gray-200 dark:border-white/[0.08]" aria-label="Voice choice">
             <label htmlFor="voice-voice" className={labelCls}>Voice</label>
             <div className="flex items-center gap-2">
-              <VoicePicker id="voice-voice" voices={voices} value={setup.voiceAsk?.name ?? voice} onChange={chooseVoice} disabled={busy || choosing !== null} engineInstalled={installed} />
+              <VoicePicker id="voice-voice" voices={voices} value={setup.voiceAsk?.name ?? choosing ?? voice} onChange={chooseVoice} disabled={busy || choosing !== null} engineInstalled={installed} />
               <ModalButton onClick={listen} disabled={!installed || busy || choosing !== null || (sessionRunning && !sampling)}>
                 {sampling ? 'Stop' : 'Listen'}
               </ModalButton>
