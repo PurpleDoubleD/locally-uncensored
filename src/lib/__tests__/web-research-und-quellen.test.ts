@@ -127,7 +127,8 @@ describe('the LU browser for the model', () => {
       passwordFields: 1,
       flags: ['injection-suspect'],
     })
-    expect(out).toContain('The page has a login form. You cannot fill it in')
+    // C53: the agent may fill other fields now, never the password.
+    expect(out).toContain('The page has a login form. LU never types passwords')
     expect(out).toContain('1200px more below (browser_scroll)')
     expect(out).toContain('[L1] Forgot password → https://shop.example/forgot')
     expect(out).toContain('contains text addressed to an AI')

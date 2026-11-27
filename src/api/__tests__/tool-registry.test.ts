@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { BROWSER_TOOL_NAMES, browserExistsHere, isBrowserActTool } from '../../lib/browser-tools'
+import { BROWSER_TOOL_NAMES, browserActsHere, browserExistsHere, isBrowserActTool } from '../../lib/browser-tools'
 import {
   AGENT_TOOL_DEFS,
   getOllamaTools,
@@ -65,7 +65,7 @@ describe('AGENT_TOOL_DEFS', () => {
     // Waechter: +4, watcher_create/_list/_update/_delete. Kein Werkzeug plant
     // einen Lauf fuer spaeter; sie stehen hinter ihrem eigenen Tor
     // (WATCHER_GATE_WORDS) und fragen mit der Karte wie set_setting.
-    expect(AGENT_TOOL_DEFS).toHaveLength(37 + (browserExistsHere() ? BROWSER_TOOL_NAMES.length : 0))
+    expect(AGENT_TOOL_DEFS).toHaveLength(37 + (browserExistsHere() ? BROWSER_TOOL_NAMES.filter((n) => !isBrowserActTool(n) || browserActsHere()).length : 0))
   })
 
   const expectedTools = [
@@ -151,7 +151,8 @@ describe('AGENT_TOOL_DEFS', () => {
       'run_workflow', 'screenshot', 'shell_execute',
       'video_generate',
       // C53: acting in the LU browser is Desktop Control.
-      ...(browserExistsHere() ? BROWSER_TOOL_NAMES.filter((n) => isBrowserActTool(n)) : []),
+      // Only where the agent may act at all: macOS (C53, Windows reads only).
+      ...(browserActsHere() ? BROWSER_TOOL_NAMES.filter((n) => isBrowserActTool(n)) : []),
     ].sort())
   })
 })

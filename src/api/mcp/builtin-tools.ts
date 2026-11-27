@@ -44,7 +44,7 @@ import { searchUserAgentArg } from '../../lib/search-user-agent'
 import { searchProviderLabel, webSearchResultText } from '../../lib/search-providers'
 import { researchResultText, sourcesMarker, webDataBlock, type WebResearchResult } from '../../lib/web-evidence'
 import { guardWebUrl, rememberUrls } from '../../lib/web-url-provenance'
-import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, browserExistsHere } from '../../lib/browser-tools'
+import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, browserActsHere, browserExistsHere, isBrowserActTool } from '../../lib/browser-tools'
 import { RETIRED_MUTATING_NAMES } from '../../lib/retired-tools'
 import { fileSavedText, shownToolPath } from '../../lib/phone-file-path'
 import { isMobile } from '../../lib/device-kind'
@@ -2654,7 +2654,11 @@ export function registerBuiltinTools(registry: ToolRegistry) {
   // P-L (3.1.0): the LU browser, reading only, where it is built (macOS and
   // Windows desktop). Kept in its own list (lib/browser-tools.ts).
   if (browserExistsHere()) {
-    for (const def of BROWSER_TOOL_DEFS) registry.registerBuiltin(def, BROWSER_EXECUTORS[def.name])
+    // C53: the acting four only where the page cannot see LU's scripts (macOS).
+    for (const def of BROWSER_TOOL_DEFS) {
+      if (isBrowserActTool(def.name) && !browserActsHere()) continue
+      registry.registerBuiltin(def, BROWSER_EXECUTORS[def.name])
+    }
   }
   // M7 / Audit W-T2: der Redirect für zurückgezogene Namen wird hier ANGEMELDET,
   // statt dass execute() ihn sich per `await import('./builtin-tools')` zurück-
