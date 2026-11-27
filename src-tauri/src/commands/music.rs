@@ -257,6 +257,12 @@ fn pip_engine_args() -> Vec<String> {
         .collect()
 }
 
+/// Where pip keeps the wheels it fetched: its default on a Mac, as no
+/// `PIP_CACHE_DIR` is set for the engine.
+fn pip_cache() -> PathBuf {
+    dirs::cache_dir().unwrap_or_else(|| PathBuf::from(".")).join("pip")
+}
+
 /// Written when the install ran to its end. It records what was installed,
 /// so a venv from an older pin does not pass for the current engine.
 fn stamp_file(venv: &Path) -> PathBuf {
@@ -328,6 +334,11 @@ fn ensure_engine_at(slot: &InstallSlot, base: Option<String>, venv: &Path) -> Re
     }
     let _ = std::fs::remove_file(stamp_file(venv));
     slot.log(format!("installing the music engine, ACE-Step {VERSION} at {} (one-time)", &COMMIT[..7]));
+    // pip prints no bar a pipe could read. The step is counted by what it
+    // writes: the wheels into pip's cache, then the packages into the venv,
+    // against the size the engine takes on disk (David's rule of 25.11:
+    // every download step shows its bar, MB of MB, speed and time left).
+    let _counted = crate::install_state::watch_step(slot.clone(), vec![venv.to_path_buf(), pip_cache()], ENGINE_INSTALL_BYTES);
     let mut build = crate::python::python_command(&python);
     build.args(pip_build_args());
     crate::commands::video::run_streamed(slot, &mut build).map_err(|e| format!("Could not install the music engine. {e}"))?;
@@ -1797,6 +1808,15 @@ mod tests {
         assert!(refused(GuideArgs { from: Some(10.0), to: Some(10.5), ..guide(&wav, "redo") }).contains("From has to be"), "under a second");
         assert!(refused(GuideArgs { from: Some(-1.0), to: Some(10.0), ..guide(&wav, "redo") }).contains("From has to be"));
         assert!(refused(GuideArgs { from: Some(0.0), to: Some(700.0), ..guide(&wav, "redo") }).contains("From has to be"));
+    }
+
+    #[test]
+    fn the_engine_install_is_counted_from_the_first_pip_call_on() {
+        let src = production_source();
+        let body = &src[src.find("fn ensure_engine_at(").unwrap()..src.find("// ── The weights").unwrap()];
+        let watch = body.find("watch_step(slot.clone(), vec![venv.to_path_buf(), pip_cache()], ENGINE_INSTALL_BYTES)").expect("the pip step is counted");
+        assert!(watch < body.find("pip_build_args()").unwrap() && watch < body.find("pip_engine_args()").unwrap());
+        assert!(!body.contains("let _ = crate::install_state::watch_step"), "a guard dropped at once counts nothing");
     }
 
     #[test]

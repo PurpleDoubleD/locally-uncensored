@@ -457,6 +457,60 @@ pub fn watch_dir_size(
     });
 }
 
+/// What a step that writes into several folders has done: the folder that
+/// grew most, never less than before. pip first fills its cache with wheels
+/// and then unpacks them into the venv, so the two grow one after the other
+/// and adding them up would count the engine twice.
+fn step_done(before: u64, grown: &[u64]) -> u64 {
+    grown.iter().copied().max().unwrap_or(0).max(before)
+}
+
+/// Ends the count of `watch_step` when it goes out of scope.
+pub struct StepWatch(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for StepWatch {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Count one step of an install that has no bar of its own (a pip install)
+/// by what it writes into `dirs`, against `total`, for as long as the guard
+/// lives. Only the growth during the step counts: a pip cache holds the
+/// wheels of everything else installed on this computer. Unlike
+/// `watch_dir_size` it stops with its step, so the next step can count its
+/// own download in the same bar.
+pub fn watch_step(slot: InstallSlot, dirs: Vec<std::path::PathBuf>, total: u64) -> StepWatch {
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ended = stop.clone();
+    let mine = slot.run_id();
+    // Measured before the step starts, so what it writes first counts.
+    let base: Vec<u64> = dirs.iter().map(|d| dir_size(d)).collect();
+    std::thread::spawn(move || {
+        let mut samples: std::collections::VecDeque<(std::time::Instant, u64)> = Default::default();
+        let mut done = 0;
+        loop {
+            if ended.load(std::sync::atomic::Ordering::SeqCst) || !slot.is_running() || slot.run_id() != mine {
+                break;
+            }
+            let grown: Vec<u64> = dirs.iter().zip(&base).map(|(d, b)| dir_size(d).saturating_sub(*b)).collect();
+            done = step_done(done, &grown);
+            if ended.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            let now = std::time::Instant::now();
+            samples.push_back((now, done));
+            while samples.front().is_some_and(|(at, _)| now.duration_since(*at) > SPEED_WINDOW) {
+                samples.pop_front();
+            }
+            // Held under the total: an estimate that is passed is not done.
+            slot.set_download(done.min(total.saturating_sub(1)), total, speed_over(&samples));
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+        }
+    });
+    StepWatch(stop)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,6 +518,33 @@ mod tests {
     /// What `nettop -P -L 1 -x -J bytes_in` prints, read without asking the
     /// system: a test that reads the live counter of its own process is red
     /// whenever another test in the same run has received something.
+    #[test]
+    fn a_step_counts_the_folder_that_grew_most_and_never_goes_back() {
+        assert_eq!(step_done(0, &[0, 0]), 0);
+        assert_eq!(step_done(0, &[300, 0]), 300, "the cache fills first");
+        assert_eq!(step_done(300, &[900, 400]), 900, "not the sum of cache and venv");
+        assert_eq!(step_done(900, &[900, 2_500]), 2_500, "the venv passes the cache");
+        assert_eq!(step_done(2_500, &[100, 2_400]), 2_500, "pip removes its build folder: the bar stays");
+        assert_eq!(step_done(7, &[]), 7);
+    }
+
+    #[test]
+    fn a_step_watch_ends_with_its_guard() {
+        let slot = InstallSlot::default();
+        slot.start();
+        let dir = tempfile::tempdir().unwrap();
+        let watch = watch_step(slot.clone(), vec![dir.path().to_path_buf()], 1_000);
+        std::fs::write(dir.path().join("wheel"), vec![0u8; 400]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1700));
+        let seen = slot.snapshot();
+        assert_eq!((seen.download_progress, seen.download_total), (400, 1_000));
+        drop(watch);
+        std::thread::sleep(std::time::Duration::from_millis(1700));
+        std::fs::write(dir.path().join("more"), vec![0u8; 500]).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1700));
+        assert_eq!(slot.snapshot().download_progress, 400, "nothing counts after the step");
+    }
+
     #[test]
     fn the_bytes_of_a_process_are_read_from_the_table_of_nettop() {
         let table = ",bytes_in,\nlaunchd.1,0,\npython3.12.4711,6534,\npython3.12.4711,1000,\nnc.14711,99,\n";
