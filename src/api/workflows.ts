@@ -1,3 +1,4 @@
+import { ownWorkflowPictureNodes } from '../lib/own-workflow-pictures'
 import type { ModelType } from './comfyui'
 import type { GenerateParams, VideoParams } from './comfyui'
 import { findMatchingVAE, findMatchingCLIP, getVAEModels, getCLIPModels, getLoraModels } from './comfyui'
@@ -372,7 +373,19 @@ export async function injectParameters(
   }
 
   // Last, so a VAE or text encoder the user picked replaces LU's own pick.
-  return applyParamOverrides(wf, paramMap, overrides)
+  const out = applyParamOverrides(wf, paramMap, overrides)
+  // W74: Animate's further pictures go into the further LoadImage nodes, in
+  // order. A picture given in Animate wins over a file picked under Workflow
+  // parameters; a node without one keeps that file.
+  const pictures = 'referenceImages' in params && Array.isArray(params.referenceImages) ? params.referenceImages.filter(Boolean) : []
+  if (inputImage && pictures.length > 0) {
+    const nodes = ownWorkflowPictureNodes(out, paramMap.inputImage?.nodeId)
+    nodes.forEach((id, i) => {
+      const inputs = out[id]?.inputs
+      if (inputs && pictures[i]) inputs.image = pictures[i]
+    })
+  }
+  return out
 }
 
 /**

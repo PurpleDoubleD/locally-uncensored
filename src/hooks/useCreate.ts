@@ -87,6 +87,7 @@ import { knownMacMemoryGb } from '../lib/mac-memory'
 import { MIN_TRAIN_IMAGES, maxTrainImages, tooFewTrainPhotosLine } from '../lib/train-image-cap'
 import { improveKindForIntent, IMPROVING_PROMPT, type ImproveOutcome } from '../lib/render/improve-prompt'
 import { elapsedLine } from '../lib/elapsed-line'
+import { ownWorkflowPictureSlots } from '../lib/own-workflow-pictures'
 import { CANCEL_ANSWER_LIMIT_MS, comfyBusyLabel, settleWithin } from '../lib/comfy-busy-line'
 import { cancelFreeAfterRender, freeAfterRenderMode, scheduleFreeAfterRender } from '../lib/free-after-render'
 import { improvePrompt } from '../lib/render/improve-prompt-run'
@@ -1777,7 +1778,11 @@ export function useCreate() {
     // B38: Animate hands the builder an end image and further references only
     // for a model that reads them (lib/frame-refs). The Stage marks the ones
     // a model does not read as not sent, so nothing is dropped unseen.
-    const animateSlots = intent === 'animate' ? localAnimateReferenceSlots(activeModel) : 0
+    // W74: an own workflow for this model takes a picture per further LoadImage.
+    const ownAnimateWf = intent === 'animate' && !localOp ? useWorkflowStore.getState().getWorkflowForModel(activeModel, imageModelType) : null
+    const animateSlots = intent === 'animate'
+      ? Math.max(localAnimateReferenceSlots(activeModel), ownAnimateWf ? ownWorkflowPictureSlots(ownAnimateWf.workflow, ownAnimateWf.parameterMap?.inputImage?.nodeId) : 0)
+      : 0
     const animateExtras = intent === 'animate'
       ? {
         ...(state.endImage?.filename && localEndFrame(activeModel) ? { endImage: state.endImage.filename } : {}),

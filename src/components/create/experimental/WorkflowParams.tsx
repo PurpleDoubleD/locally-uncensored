@@ -6,9 +6,9 @@
 // Built-in LU workflows never come here: this list is only drawn for a
 // workflow from the workflow manager (installedWorkflows).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronRight, RotateCcw, Search, SlidersHorizontal } from 'lucide-react'
-import type { ModelType } from '../../../api/comfyui'
+import { uploadImage, type ModelType } from '../../../api/comfyui'
 import type { ComfyApiGraph } from '../../../types/comfy-graph'
 import type { WorkflowTemplate } from '../../../types/workflows'
 import type { ComfyNodeDefs } from '../../../api/comfy-ui-format'
@@ -142,6 +142,8 @@ function FieldControl({ field, value, onChange, id }: {
     const options: SelectOption[] = [
       ...(field.autoByLu ? [{ value: '', label: 'Auto (LU picks a match)' }] : []),
       ...c.options.map((o) => ({ value: o, label: workflowOptionText(field.inputKey, o), title: o })),
+      // W74: a picture just added with Browse is not in ComfyUI's list yet.
+      ...(value !== undefined && value !== '' && !c.options.includes(String(value)) ? [{ value: String(value), label: String(value), title: String(value) }] : []),
     ]
     return (
       <div id={id}>
@@ -170,10 +172,12 @@ function FieldControl({ field, value, onChange, id }: {
   )
 }
 
-function FieldRow({ workflowId, field, override }: {
+function FieldRow({ workflowId, field, override, picture = false }: {
   workflowId: string
   field: WorkflowParamField
   override: ParamValue | undefined
+  /** W74: an image input of a LoadImage node, which takes a file from disk. */
+  picture?: boolean
 }) {
   const setOverride = useWorkflowStore((s) => s.setParamOverride)
   const changed = override !== undefined
@@ -192,7 +196,47 @@ function FieldRow({ workflowId, field, override }: {
         {label(field.inputKey)}
         {changed && <span className="h-1.5 w-1.5 rounded-full bg-lu-accent" aria-label="changed" title="Changed from the workflow file" />}
       </label>
-      <FieldControl id={id} field={field} value={shown} onChange={write} />
+      {picture ? (
+        <div className="flex items-start gap-1.5">
+          <div className="flex-1 min-w-0"><FieldControl id={id} field={field} value={shown} onChange={write} /></div>
+          <BrowsePicture onPicked={write} />
+        </div>
+      ) : (
+        <FieldControl id={id} field={field} value={shown} onChange={write} />
+      )}
+    </div>
+  )
+}
+
+/** W74: a picture from disk for an image input. It goes into ComfyUI's input
+ *  folder, and the field takes its name. */
+function BrowsePicture({ onPicked }: { onPicked: (name: string) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const take = async (file: File | undefined) => {
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setError('That file type is not supported. Use PNG, JPG or WebP.'); return }
+    setBusy(true)
+    setError(null)
+    try {
+      onPicked(await uploadImage(file))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+      if (input.current) input.current.value = ''
+    }
+  }
+  return (
+    <div className="shrink-0 flex flex-col items-end">
+      <button type="button" disabled={busy} onClick={() => input.current?.click()}
+        className="h-8 px-2.5 rounded-[var(--radius-control)] border border-white/[0.08] t-control text-gray-300 hover:border-white/20 disabled:opacity-50">
+        {busy ? 'Adding…' : 'Browse…'}
+      </button>
+      <input ref={input} type="file" accept="image/*" className="hidden" aria-label="Pick a picture for this input"
+        onChange={(e) => { void take(e.target.files?.[0]) }} />
+      {error && <p role="alert" className="mt-1 max-w-[14rem] t-micro text-red-400 [overflow-wrap:anywhere]">{error}</p>}
     </div>
   )
 }
@@ -279,6 +323,7 @@ export function WorkflowParams({ workflow, path = 'workflow' }: { workflow: Work
                 <div className="space-y-2 px-2 pb-2">
                   {node.fields.map((field) => (
                     <FieldRow key={field.inputKey} workflowId={workflow.id} field={field}
+                      picture={node.classType === 'LoadImage' && field.inputKey === 'image'}
                       override={overrides?.[field.nodeId]?.[field.inputKey]} />
                   ))}
                   {node.setByLu.length > 0 && (
