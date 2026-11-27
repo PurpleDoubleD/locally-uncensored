@@ -51,6 +51,8 @@ const RUNTIME_ONLY_KEYS: readonly string[] = [
   'imageLaneKept',
   // A scene from yesterday must not ride along into today's run.
   'videoShots',
+  // W46: the scenes of a long clip, and where a scene run stands.
+  'videoScenes', 'videoSceneSeconds', 'sceneRun',
   // 3.0.8 D28: the captions belong to the staged photos, which are runtime
   // only (blobs); a caption from yesterday has no photo to stand under.
   'trainCaptions',
@@ -59,6 +61,7 @@ const RUNTIME_ONLY_KEYS: readonly string[] = [
 ]
 import type { ModelType, ClassifiedModel } from '../api/comfyui'
 import { MAX_SHOTS, MAX_SHOT_CHARS } from '../lib/ltx-multishot'
+import { MAX_SCENES, MAX_SCENE_CHARS, type SceneRunState } from '../lib/video-scenes'
 import { clampLoraStrength, defaultLoraStrength } from '../lib/lora-strength'
 import { IMPROVE_WITH, type ImproveWith } from '../lib/render/qwen-enhancer'
 import { QWEN_ENCODER_CHOICES, type QwenEncoderChoice } from '../lib/render/qwen-text-encoder'
@@ -683,6 +686,17 @@ export interface CreateState {
    *  is shot 1. Empty means a single shot. Runtime-only like the prompt itself:
    *  a scene from yesterday must not ride along into today's run. */
   videoShots: string[]
+  /** W46: scenes 2..n of a long clip (scene 1 is the prompt). Empty is one scene. */
+  videoScenes: string[]
+  setVideoSceneCount: (count: number) => void
+  setVideoScene: (index: number, text: string) => void
+  /** The length of every scene in seconds, scene 1 first; 0 follows the
+   *  Frames slider (on the Mac the Length slider). */
+  videoSceneSeconds: number[]
+  setVideoSceneSeconds: (index: number, seconds: number) => void
+  /** A scene run in progress, for the bars and the time left. */
+  sceneRun: SceneRunState | null
+  setSceneRun: (run: SceneRunState | null) => void
   setVideoShotCount: (count: number) => void
   setVideoShot: (index: number, text: string) => void
   /** Local Qwen-Image 2.1 only: write the picture with a transparent background
@@ -1434,6 +1448,9 @@ export const useCreateStore = create<CreateState>()(
       mlxEnhancerList: [] as string[],
       transparentBackground: false,
       videoShots: [],
+      videoScenes: [],
+      videoSceneSeconds: [],
+      sceneRun: null as SceneRunState | null,
       localOpModel: '',
       charactersVersion: 0,
       loraListKey: '',
@@ -1874,6 +1891,26 @@ export const useCreateStore = create<CreateState>()(
         const further = Math.max(1, Math.min(MAX_SHOTS, Math.floor(count) || 1)) - 1
         return { videoShots: Array.from({ length: further }, (_, i) => st.videoShots[i] ?? '') }
       }),
+      setVideoSceneCount: (count) => set((st) => {
+        const further = Math.max(1, Math.min(MAX_SCENES, Math.floor(count) || 1)) - 1
+        return {
+          videoScenes: Array.from({ length: further }, (_, i) => st.videoScenes[i] ?? ''),
+          videoSceneSeconds: Array.from({ length: further + 1 }, (_, i) => st.videoSceneSeconds[i] ?? 0),
+        }
+      }),
+      setVideoSceneSeconds: (index, seconds) => set((st) => {
+        if (index < 0 || index > st.videoScenes.length) return {}
+        const next = Array.from({ length: st.videoScenes.length + 1 }, (_, i) => st.videoSceneSeconds[i] ?? 0)
+        next[index] = Math.max(0, Math.min(30, Number.isFinite(seconds) ? seconds : 0))
+        return { videoSceneSeconds: next }
+      }),
+      setVideoScene: (index, text) => set((st) => {
+        if (index < 0 || index >= st.videoScenes.length) return {}
+        const next = [...st.videoScenes]
+        next[index] = text.slice(0, MAX_SCENE_CHARS)
+        return { videoScenes: next }
+      }),
+      setSceneRun: (sceneRun) => set({ sceneRun }),
       setVideoShot: (index, text) => set((st) => {
         if (index < 0 || index >= st.videoShots.length) return {}
         const next = [...st.videoShots]

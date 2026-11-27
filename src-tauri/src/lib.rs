@@ -1141,6 +1141,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::media_cmds::video_cancel,
             #[cfg(desktop)]
+            commands::media_cmds::video_join_clips,
+            #[cfg(desktop)]
             commands::media_cmds::read_media_file,
             #[cfg(desktop)]
             commands::media_cmds::video_stage_start_image,

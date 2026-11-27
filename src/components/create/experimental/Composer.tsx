@@ -102,7 +102,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   const mask = useCreateStore((s) => s.mask)
   // A batch over several source images counts as one run in flight, also in
   // the short gap between two of its images: the button stays Cancel.
-  const isGenerating = useCreateStore((s) => s.isGenerating || s.batchRun !== null)
+  const isGenerating = useCreateStore((s) => s.isGenerating || s.batchRun !== null || s.sceneRun !== null)
   const backend = useCreateStore((s) => s.backend)
   const trainKind = useCreateStore((s) => s.trainKind)
   const targetResolution = useCreateStore((s) => s.targetResolution)
@@ -866,6 +866,11 @@ export function LaneControls() {
   const frames = useCreateStore((s) => s.frames)
   const setFrames = useCreateStore((s) => s.setFrames)
   const fps = useCreateStore((s) => s.fps)
+  // W46: with scenes every scene has its own length in the settings, and the
+  // length here would set nothing.
+  const sceneCount = useCreateStore((s) => s.videoScenes.length)
+  const scenesSet = sceneCount > 0 && backend === 'local' && (intent === 'video' || intent === 'animate')
+  const scenesLine = <span className="t-label text-gray-600" data-testid="scenes-length-line">{sceneCount + 1} scenes, each with its length in Advanced settings</span>
   // The local Frames slider only ever reads fps (for the "Nf · Xs" caption);
   // it is set from the video model's own defaults (setVideoModel), never by
   // hand here, so there is no local setFps caller any more now that the
@@ -1068,6 +1073,7 @@ export function LaneControls() {
       ? motionModelList.find((m) => m.name === resolveLocalOpPick(localOpModel, motionModelList))?.mlxVideo
       : mlxVideoLaneEntry(videoModelList, videoModel, intent)?.mlxVideo
     if (!clip) return null
+    if (scenesSet) return <div className={LANE_ROW}>{scenesLine}</div>
     return (
       <div className={LANE_ROW} data-testid="mac-video-length">
         <div className="w-56">
@@ -1158,7 +1164,7 @@ export function LaneControls() {
         // but showing a working-looking slider for a cloud pick that can
         // only ever fail books nothing, so a plain notice is honest instead.
         <span className="t-label text-gray-600">clip length is not available for this model yet</span>
-      ) : showFrames ? (
+      ) : scenesSet ? scenesLine : showFrames ? (
         <div className="w-44">
           <Slider label="Frames" min={frameRange.min} max={frameRange.max} step={frameRange.step} value={framesOnRange(frames, frameRange)} onChange={setFrames} format={(v) => `${v}f · ${(v / (fps || 16)).toFixed(1)}s`} />
         </div>

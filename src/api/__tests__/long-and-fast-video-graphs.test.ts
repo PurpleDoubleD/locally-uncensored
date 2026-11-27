@@ -175,6 +175,13 @@ describe('a later section continues the clip so far (core nodes only)', () => {
     expect(nodeAt(wf, (rest.inputs.image as [string, number])[0])!.class_type).toBe('VAEDecodeTiled')
   })
 
+  it('W46 / A67: a scene continues on the last frames but pads grey, not with the first picture', async () => {
+    const wf = await buildDynamicWorkflow(run(HIGH, { continueFrom: { video: 'lu_long_1.mp4', overlap: 5, anchor: false } }))
+    const i2v = nodeOf(wf, 'WanImageToVideo')![1]
+    expect(i2v.inputs.ref_pad_image).toBeUndefined()
+    expect(nodeAt(wf, (i2v.inputs.start_image as [string, number])[0])!.inputs).toMatchObject({ batch_index: -5, length: 5 })
+  })
+
   it('falls back to ImageBatch on a core without BatchImagesNode', async () => {
     const nodes = base([LORA_HIGH, LORA_LOW])
     delete nodes.BatchImagesNode

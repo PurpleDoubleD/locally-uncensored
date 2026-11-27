@@ -105,7 +105,7 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   }, [])
   // A batch over several source images is one stretch of work: between two of
   // its images nothing is rendering, and the Stage must not flash back.
-  const isGenerating = useCreateStore((s) => s.isGenerating || s.batchRun !== null)
+  const isGenerating = useCreateStore((s) => s.isGenerating || s.batchRun !== null || s.sceneRun !== null)
   const source = useCreateStore((s) => s.source)
   const sourceSetAt = useCreateStore((s) => s.sourceSetAt)
   const sceneVideoSetAt = useCreateStore((s) => s.scene.videoSetAt)

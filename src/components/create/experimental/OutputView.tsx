@@ -11,6 +11,7 @@ import { useCreateStore, type GalleryItem, type ProgressPhase } from '../../../s
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { ICON_LG, ICON_STROKE_MARK } from '../../ui/icon-size'
 import { PromptDetails } from './PromptDetails'
+import { SceneProgress } from './SceneProgress'
 import { hasPromptPanel } from '../../../lib/render/ran-prompt'
 import { markGalleryItemAvailable, playsAsVideo } from './galleryUrl'
 import { deleteTitle, unavailableLine, playerHasControls, UNAVAILABLE_VIDEO_BOX } from './galleryWording'
@@ -94,6 +95,7 @@ export function GeneratingView() {
   const progressPhase = useCreateStore((s) => s.progressPhase)
   const progressText = useCreateStore((s) => s.progressText)
   const progress = useCreateStore((s) => s.progress)
+  const scenes = useCreateStore((s) => s.sceneRun !== null)
   // B28: the sampler's newest picture while a video renders.
   const preview = useRenderPreviewStore((s) => s.url)
   const previewAsked = useRenderPreviewStore((s) => s.asked)
@@ -153,7 +155,8 @@ export function GeneratingView() {
         )}
         <p className="t-body text-gray-300 tracking-wide">{progressText || 'Generating…'}</p>
         {isLoading && !isMlxImageHost() && <ColdLoadLine />}
-        {progress > 0 && (
+        {scenes && <SceneProgress />}
+        {progress > 0 && !scenes && (
           <div className="w-56 h-1 bg-white/10 rounded-full overflow-hidden">
             <motion.div className="h-full rounded-full bg-lu-accent" initial={{ width: 0 }} animate={{ width: `${Math.min(progress, 100)}%` }} transition={{ duration: 0.3 }} />
           </div>

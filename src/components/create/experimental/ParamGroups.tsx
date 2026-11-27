@@ -35,6 +35,8 @@ import { supportsTransparent } from '../../../lib/transparent-image'
 import { isQwenImage21Turbo } from '../../../lib/render/qwen21-turbo'
 import { QWEN_ENCODER_HELP, pickQwenEncoder, qwenEncoderOptions, type QwenEncoderVariant } from '../../../lib/render/qwen-text-encoder'
 import { MAX_SHOTS, MAX_SHOT_CHARS, supportsMultishot } from '../../../lib/ltx-multishot'
+import { MAX_SCENES, MAX_SCENE_CHARS, macSceneFrames, planScenes, sceneFrameBounds, sceneFrameList, sceneSecondsOf } from '../../../lib/video-scenes'
+import { sectionSpec } from '../../../lib/long-video'
 import { frameRangeFor, framesOnRange, lengthHint } from '../../../lib/video-length'
 import { LongVideoControls } from './LongVideoControls'
 import { useMacMemoryGb } from '../../../lib/mac-memory'
@@ -256,7 +258,37 @@ export function ParamGroups() {
   // Shots: LTX 2.5 can cut between several shots in one run, with the same
   // figure (lib/ltx-multishot.ts). Local text-to-video on that model only; on
   // a Mac the LTX-2.5 packs, which the video catalogue names (`multishot`).
-  const showShots = !isCloud && meta.id === 'video' && (isMlxLocal ? macClip?.multishot === true : supportsMultishot(laneType))
+  const canShots = !isCloud && meta.id === 'video' && (isMlxLocal ? macClip?.multishot === true : supportsMultishot(laneType))
+  // W46: a long clip of scenes, each with its own words, each one starting
+  // where the one before ends (lib/video-scenes). On ComfyUI the families
+  // that continue a clip (lib/long-video); on the Mac a model that takes a
+  // start image. Shots and scenes are one or the other.
+  const canScenes = !isCloud && (meta.id === 'video' || meta.id === 'animate')
+    && (macVideo ? !!macClip && (macVideoEntry?.startImage === 'optional' || macVideoEntry?.startImage === 'required') : !isMlxLocal && !!sectionSpec(laneType))
+  const showShots = canShots && s.videoScenes.length === 0
+  const showScenes = canScenes && s.videoShots.length === 0
+  const sceneCount = 1 + s.videoScenes.length
+  // Each scene's length: its own, or the Frames (Mac: Length) slider's.
+  const sceneRate = macVideo && macClip ? macClip.fps : (s.fps || 16)
+  const sceneBounds = macVideo && macClip
+    ? { min: MLX_VIDEO_MIN_FRAMES, max: mlxVideoMaxFrames(macClip.frameStep, macLengthGb) }
+    : sceneFrameBounds(laneType)
+  const sceneFrames = sceneFrameList(sceneCount, s.videoSceneSeconds, s.frames, sceneRate)
+    .map((f) => (macVideo && macClip ? mlxFramesOnGrid(f, macClip.frameStep, macLengthGb) : f))
+  const scenesSeconds = !showScenes || sceneCount < 2 ? 0
+    : macVideo && macClip ? macSceneFrames(sceneFrames) / macClip.fps
+      : planScenes(laneType, sceneFrames, s.fps)?.seconds ?? 0
+  const sceneLength = (i: number) => sceneBounds && (
+    <Slider
+      label="Length"
+      min={Math.max(0.5, sceneSecondsOf(sceneBounds.min, sceneRate))}
+      max={sceneSecondsOf(sceneBounds.max, sceneRate)}
+      step={0.5}
+      value={Math.min(sceneSecondsOf(sceneBounds.max, sceneRate), sceneSecondsOf(sceneFrames[i], sceneRate))}
+      onChange={(v) => s.setVideoSceneSeconds(i, v)}
+      format={(v) => `${v.toFixed(1)} s`}
+    />
+  )
 
   // Motion Control with a workflow of the user's own: steps, guidance, size,
   // length, sampler and scheduler are the workflow's (injectLaneParameters),
@@ -499,16 +531,66 @@ export function ParamGroups() {
             </p>
           </div>
         )}
+        {showScenes && (
+          <div className="space-y-2" data-testid="video-scenes">
+            <Slider
+              label="Scenes"
+              min={1} max={MAX_SCENES} step={1}
+              value={1 + s.videoScenes.length}
+              onChange={(n) => {
+                // A new scene starts at the length the slider shows now.
+                s.setVideoSceneCount(n)
+                const now = useCreateStore.getState().videoSceneSeconds
+                const most = sceneBounds ? sceneSecondsOf(sceneBounds.max, sceneRate) : Infinity
+                now.forEach((v, i) => {
+                  if (!(v > 0)) s.setVideoSceneSeconds(i, Math.min(most, sceneSecondsOf(sceneFrames[Math.min(i, sceneFrames.length - 1)], sceneRate)))
+                })
+              }}
+            />
+            {s.videoScenes.length > 0 && (
+              <div className="space-y-1" data-testid="video-scene-1">
+                <span className="t-control text-gray-400">Scene 1 · your prompt</span>
+                {sceneLength(0)}
+              </div>
+            )}
+            {s.videoScenes.map((text, i) => (
+              <div key={i} className="space-y-1" data-testid={`video-scene-${i + 2}`}>
+              <label className="block space-y-1">
+                <span className="t-control text-gray-400">Scene {i + 2}</span>
+                <textarea
+                  rows={2}
+                  maxLength={MAX_SCENE_CHARS}
+                  value={text}
+                  onChange={(e) => s.setVideoScene(i, e.target.value)}
+                  placeholder="What happens next…"
+                  className="w-full resize-none rounded-[var(--radius-control)] border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 t-control text-gray-200 outline-none transition-colors placeholder:text-gray-600 focus:border-white/25"
+                />
+              </label>
+              {sceneLength(i + 1)}
+              </div>
+            ))}
+            <p className="t-micro text-gray-600">
+              {s.videoScenes.length === 0
+                ? 'One scene. Add more for a longer clip that comes out in one piece.'
+                : `Each scene starts on the last frame${macVideo ? '' : 's'} of the one before. Keep people and places described the same way. About ${scenesSeconds.toFixed(1)} s in all.`}
+            </p>
+          </div>
+        )}
         {isVideo && !macVideo && !motionWorkflow && (
           <div className="grid grid-cols-2 gap-2">
-            <Slider
-              label="Frames"
-              min={frameRange.min}
-              max={frameRange.max}
-              step={frameRange.step}
-              value={framesOnRange(s.frames, frameRange)}
-              onChange={s.setFrames}
-            />
+            {showScenes && s.videoScenes.length > 0 ? (
+              // Each scene has its own length above; the rate still counts.
+              <div className="t-micro text-gray-500 self-end pb-1">Length per scene above</div>
+            ) : (
+              <Slider
+                label="Frames"
+                min={frameRange.min}
+                max={frameRange.max}
+                step={frameRange.step}
+                value={framesOnRange(s.frames, frameRange)}
+                onChange={s.setFrames}
+              />
+            )}
             <Slider label="FPS" min={1} max={60} step={1} value={s.fps} onChange={s.setFps} />
             {framesHint && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-length-hint">{framesHint}</p>
@@ -520,7 +602,7 @@ export function ParamGroups() {
             )}
           </div>
         )}
-        {macClip && (
+        {macClip && !(showScenes && s.videoScenes.length > 0) && (
           <Slider
             label="Length"
             min={MLX_VIDEO_MIN_FRAMES}

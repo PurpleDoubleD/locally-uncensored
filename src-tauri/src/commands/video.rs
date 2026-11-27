@@ -27,6 +27,8 @@ use std::process::{Command, Stdio};
 mod ltx2mlx;
 #[path = "video_motion.rs"]
 mod motion;
+#[path = "video_join.rs"]
+mod join;
 
 // ── Hardware guard ────────────────────────────────────────────────────
 
@@ -2572,6 +2574,12 @@ pub fn video_progress(state: &AppState, _args: &Value) -> CmdResult {
         "logs": snap.logs,
         "error": snap.error,
     }))
+}
+
+/// W46: the clips of a long video made of scenes, joined into one
+/// (`video_join.rs`). `args.paths` are the clips in order.
+pub fn video_join_clips(_state: &AppState, args: &Value) -> CmdResult {
+    join::join_clips(args)
 }
 
 pub fn video_cancel(state: &AppState, _args: &Value) -> CmdResult {

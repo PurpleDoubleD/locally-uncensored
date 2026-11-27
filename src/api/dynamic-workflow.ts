@@ -1738,7 +1738,9 @@ export async function buildDynamicWorkflow(
     // SVI-style anti-drift padding (core WanImageToVideo, 2026): the empty
     // frames of a continued section are filled with the clip's first picture
     // instead of grey, so faces and colours stay where the clip started.
-    if (continued && decl.ref_pad_image) inputs.ref_pad_image = continued.first
+    // A section of a long clip pads with the clip's first picture; a scene
+    // (W46) does not, or it is pulled back to that picture (A67).
+    if (continued && decl.ref_pad_image && continueFrom?.anchor !== false) inputs.ref_pad_image = continued.first
     // Remaining REQUIRED widgets we don't model: take the schema default,
     // for a combo the first option. Same live-schema pattern as the RMBG
     // builder, and the combo read goes through the one shared reader so the

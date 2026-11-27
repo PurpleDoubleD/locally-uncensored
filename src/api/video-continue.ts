@@ -31,6 +31,9 @@ type NodeTable = Record<string, unknown>
 export interface ContinueFrom {
   video: string
   overlap: number
+  /** False for a scene of a long clip (W46): the section's padding stays
+   *  grey instead of the clip's first picture, so it may move on from it. */
+  anchor?: boolean
 }
 
 /** The thrown text when the core is too old for these nodes. */
