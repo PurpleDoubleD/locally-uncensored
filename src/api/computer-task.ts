@@ -36,6 +36,7 @@ import { captionScreenShot } from '../lib/computer/screen-shots'
 import { takePauseNote } from '../lib/computer/pause'
 import type { PendingFrame } from '../lib/computer/frames'
 import { COMPUTER_TASK_TOOL_NAME } from '../lib/computer/prompt'
+import { LU_BROWSER_IS_NOT_THE_SCREEN, screenTaskMeansTheLuBrowser } from '../lib/computer/screen-or-browser'
 import { sanitizeScreenText, wrapScreenData } from '../lib/computer/screen-data'
 import { useComputerStore } from '../stores/computerStore'
 import type { ComputerTaskStep, ScreenInput } from '../stores/computerStore'
@@ -46,7 +47,8 @@ export const COMPUTER_TASK_TOOL: MCPToolDefinition = {
   description:
     'Hand a whole task on the user\'s screen to the screen operator. It looks at the screen and clicks and types step by step until the goal is reached, then reports what it did and what the screen shows. '
     + 'Use it for anything that takes more than one action, and always when you cannot see images. Describe the goal completely in plain words; the operator knows nothing else about the conversation. '
-    + 'The user approves each app and confirms actions on the way, so a task can take a few minutes. Never put passwords or codes in the goal.',
+    + 'The user approves each app and confirms actions on the way, so a task can take a few minutes. Never put passwords or codes in the goal. '
+    + 'Not for the LU browser: a page there takes browser_open and the other browser_ tools.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -341,6 +343,8 @@ export async function runComputerTask(
   if (!goal) return 'Error: "goal" is missing. Say in one or two sentences what should be true on the screen at the end.'
   if (goal.length > MAX_GOAL_CHARS) return `Error: The goal is too long. Keep it under ${MAX_GOAL_CHARS} characters.`
   const app = typeof args.app === 'string' && args.app.trim() ? args.app.replace(/\s+/g, ' ').trim().slice(0, 80) : null
+  // LU's own browser window has tools of its own (3.1.4, C53 real run).
+  if (screenTaskMeansTheLuBrowser(args)) return LU_BROWSER_IS_NOT_THE_SCREEN
   if (store().task) return 'Error: Another screen task is still running. Wait for it to finish, or ask the user to stop it.'
   // The yes of the user for this chat comes first: before a model is picked,
   // before the task shows anywhere, before the first look.

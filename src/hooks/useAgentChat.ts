@@ -75,7 +75,7 @@ import { detachToolCall, runMessageStarted, runMessageEnded } from '../stores/ba
 import { summarizeTurn } from '../lib/turn-summary'
 import { buildVisionFeedback, dropOlderScreenFrames } from '../api/vision-feedback'
 import { COMPUTER_TASK_TOOL_NAME, COMPUTER_USE_TOOL_NAME, onlyTheTaskForTheScreen, withComputerUsePrompt } from '../lib/computer/prompt'
-import { browserStepsAside, isLuBrowserTool, withScreenTools } from '../lib/computer/screen-or-browser'
+import { browserStepsAside, isLuBrowserTool, isScreenControlTool, screenStepsAside, withScreenTools } from '../lib/computer/screen-or-browser'
 import { memoryPairForRun } from '../lib/computer/memory-policy'
 import { getModelMaxTokens, estimateTokens } from '../lib/context-compaction'
 import { buildRequestMessages, trimWorkingHistory } from '../lib/context-decay'
@@ -1224,6 +1224,8 @@ export function useAgentChat() {
         && !(opts?.readOnly && !allowedInReadOnlyTurn(name))
     })
     const browserAside = browserStepsAside(userContent, screenToolHere)
+    // And the other way: "Use the LU browser" keeps the screen tools out.
+    const screenAside = screenStepsAside(userContent)
     // Cloud mode makes pictures and clips through Create, never through this
     // computer's pipeline: plain chat already strips the local pair (useChat),
     // Agent mode offered it next to create_order, and a small model then
@@ -1233,6 +1235,7 @@ export function useAgentChat() {
     const toolMatchesCurated = (name: string) =>
       (!curated || curated.includes(name)) && !(opts?.readOnly && !allowedInReadOnlyTurn(name)) && !(screenByTaskOnly && name === COMPUTER_USE_TOOL_NAME)
       && !(browserAside && isLuBrowserTool(name))
+      && !(screenAside && isScreenControlTool(name))
       && !(localMediaOff && isMediaTool(name))
       && (isWatcherToolName(name) ? opts?.watcherTools === true : (opts?.settingsTools === true || !isSelfControlToolName(name)))
     // Cloud mode AND Create in chat released for the account. Without the

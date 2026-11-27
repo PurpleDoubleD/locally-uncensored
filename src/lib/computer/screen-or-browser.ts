@@ -9,7 +9,7 @@
  * tools ride along, and LU's browser stays out unless the user names it.
  */
 import type { PermissionMap } from '../../api/mcp/types'
-import { BROWSER_TOOL_NAMES } from '../browser-tools'
+import { BROWSER_TOOL_NAMES, browserExistsHere } from '../browser-tools'
 import { COMPUTER_TASK_TOOL_NAME, COMPUTER_USE_TOOL_NAME } from './prompt'
 
 const BROWSER_TOOLS: ReadonlySet<string> = new Set(BROWSER_TOOL_NAMES)
@@ -28,6 +28,43 @@ export function namesTheLuBrowser(userText: string): boolean {
 export function browserStepsAside(userText: string, screenToolAvailable: boolean): boolean {
   return screenToolAvailable && !namesTheLuBrowser(userText)
 }
+
+/**
+ * The user's own browser, a program of theirs, or their screen. Said next to
+ * "LU browser", it keeps Computer Control in the turn.
+ */
+const SCREEN_WORDS = new RegExp([
+  String.raw`\b(?:my|mein\w*)\s+(?:own\s+|eigen\w*\s+)?(?:browser|screen|pc|computer|mac|laptop|desktop|bildschirm|rechner)\b`,
+  String.raw`\b(?:chrome|safari|firefox|edge|brave|opera|notepad|finder|explorer|excel|outlook|bildschirm|screen|desktop|computer control)\b`,
+].join('|'), 'i')
+
+/** "my browser", "Chrome", "the screen", "my Mac": something outside LU. */
+export function namesTheScreen(userText: string): boolean {
+  return SCREEN_WORDS.test(userText)
+}
+
+/**
+ * 3.1.4, the other way round: the user named the LU browser and nothing of
+ * their own screen, so Computer Control stays out of this turn. A 4B model
+ * asked to "Use the LU browser" called computer_task with app "LU browser"
+ * (C53 Mac real run, 27.11.2026).
+ */
+export function screenStepsAside(userText: string): boolean {
+  return browserExistsHere() && namesTheLuBrowser(userText) && !namesTheScreen(userText)
+}
+
+/** A screen task whose app, or whose goal without an app, is the LU browser. */
+export function screenTaskMeansTheLuBrowser(args: { app?: unknown; goal?: unknown }): boolean {
+  if (!browserExistsHere()) return false
+  const app = typeof args.app === 'string' ? args.app.trim() : ''
+  if (app) return namesTheLuBrowser(app)
+  return typeof args.goal === 'string' && namesTheLuBrowser(args.goal) && !namesTheScreen(args.goal)
+}
+
+export const LU_BROWSER_IS_NOT_THE_SCREEN =
+  'Error: The LU browser is a window of LU, not an app on the screen. Nothing was done. '
+  + 'Use the browser tools for it: browser_open, then browser_type, browser_click and browser_submit. '
+  + 'computer_task is only for the user\'s own browser and programs.'
 
 /** The router's choice plus the screen tools this run may use. */
 export function withScreenTools<T extends { name: string; category?: string }>(

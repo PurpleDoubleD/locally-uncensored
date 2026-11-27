@@ -115,7 +115,7 @@ export const BROWSER_TOOL_DEFS: MCPToolDefinition[] = [
   {
     name: 'browser_click',
     description:
-      'Click a control of the last LU browser snapshot by its number, e.g. "E4": a button, a checkbox, a tab. Links (L numbers) take browser_click_link. '
+      'Click a control of the last LU browser snapshot by its number, e.g. "E4": a button, a checkbox, a tab. Links (L numbers) take browser_click_link. Use it instead of computer control for pages in the LU browser. '
       + 'Sending a form, signing in, buying or deleting waits for the user\'s yes. Uploading files and downloading are not possible.',
     inputSchema: {
       type: 'object',
@@ -128,7 +128,7 @@ export const BROWSER_TOOL_DEFS: MCPToolDefinition[] = [
   {
     name: 'browser_type',
     description:
-      'Type text into a field of the last LU browser snapshot, e.g. element "E2". Replaces what is in the field and sends nothing; browser_submit or a click on the button sends it. '
+      'Type text into a field of the last LU browser snapshot, e.g. element "E2". Replaces what is in the field and sends nothing; browser_submit or a click on the button sends it. Use it instead of computer control for pages in the LU browser. '
       + 'Passwords, card numbers and one-time codes are never typed: tell the user to take over the browser for those.',
     inputSchema: {
       type: 'object',
