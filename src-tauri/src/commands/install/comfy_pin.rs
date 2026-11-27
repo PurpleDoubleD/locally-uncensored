@@ -25,15 +25,45 @@ use std::path::Path;
 /// Where ComfyUI comes from.
 pub(crate) const COMFYUI_REPO_URL: &str = "https://github.com/comfyanonymous/ComfyUI.git";
 
-/// The ComfyUI release LU installs and updates its own install to.
+/// One ComfyUI release: the tag and the commit LU tested under that tag.
 ///
-/// 314-PINS, 26.11.2026: raised from v0.42.4 (22.10.2026) to v0.46.0
-/// (18.11.2026), the newest published release, because MiniMax H3 Image
-/// needs 0.45.0 (MiniMaxH3ImageConditioning, PR #17655) and the old pin kept
-/// every LU install below it. NEEDS THE GPU RUN ON THE WINDOWS BOX BEFORE
-/// THE MERGE: 0.46.0 has not rendered on a GPU in LU yet (the H3 Image graphs
-/// were accepted by /prompt on 0.46.0 on a Mac CPU, 313-H3-IMAGE).
-pub(crate) const COMFYUI_PINNED_TAG: &str = "v0.46.0";
+/// A tag is a movable pointer (the same reason `scripts/build-llama.sh` keeps
+/// tag AND commit for llama.cpp): upstream can delete and re-create it on
+/// another commit. The commit is the checksum. A clone or an update whose
+/// HEAD is not exactly this commit is refused and rolled back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ComfyPin {
+    pub(crate) tag: &'static str,
+    pub(crate) commit: &'static str,
+}
+
+/// 314-PINS, 26.11.2026: the pin LU 3.1.4 ships. Raised from v0.42.4
+/// because MiniMax H3 Image needs 0.45.0 (MiniMaxH3ImageConditioning, PR
+/// #17655) and the old pin kept every LU install below it. Commit resolved
+/// with `git ls-remote --tags` on 27.11.2026 (lightweight tag, no `^{}`).
+///
+/// Evidence so far: on a Mac (CPU) the app's own clone and update code
+/// reached this commit, ComfyUI 0.46.0 started from it and ran a graph
+/// without a model, and /prompt accepted the H3 Image graphs
+/// (uebergabe-314/314-PINS). Not rendered on a GPU yet: that run belongs to
+/// the Windows block (uebergabe-310/314-WINDOWS/314-PINS.md).
+const V0_46_0: ComfyPin = ComfyPin { tag: "v0.46.0", commit: "a277b5bf213e8a44fa34817b7770b54f86ef4cea" };
+
+/// The way back: the pin of LU 3.0.9 to 3.1.3 (22.10.2026). Going back is
+/// the one line `COMFYUI_PIN = V0_42_4`, plus lowering the MiniMax H3 Image
+/// gate in `src/api`, which `the_pin_opens_every_model_gate` will demand.
+/// An LU install already on 0.46.0 is set back by Update like any move.
+#[allow(dead_code)]
+const V0_42_4: ComfyPin = ComfyPin { tag: "v0.42.4", commit: "3f438ca69f3d0efc5f748de055daeea9ba26ee50" };
+
+/// The ComfyUI release LU installs and updates its own install to.
+pub(crate) const COMFYUI_PIN: ComfyPin = V0_46_0;
+
+/// The pinned tag, for clone arguments and messages.
+pub(crate) const COMFYUI_PINNED_TAG: &str = COMFYUI_PIN.tag;
+
+/// The commit the pinned tag has to point at.
+pub(crate) const COMFYUI_PINNED_COMMIT: &str = COMFYUI_PIN.commit;
 
 /// The marker's name inside `.git`.
 const LU_INSTALL_MARKER: &str = "lu-installed";
@@ -89,13 +119,97 @@ pub(crate) enum PinOutcome {
     Moved,
 }
 
-/// Put an LU install on `tag`, detached.
+/// The first 8 characters of a commit, for a message a customer reads.
+fn short(commit: &str) -> &str {
+    &commit[..commit.len().min(8)]
+}
+
+/// Is HEAD of `dir` exactly `commit`?
+fn head_is(dir: &Path, commit: &str) -> Result<(), String> {
+    let head = git_ok(dir, &["rev-parse", "HEAD"])?;
+    if head.eq_ignore_ascii_case(commit) {
+        Ok(())
+    } else {
+        Err(head)
+    }
+}
+
+/// Right after LU's own clone: is the checkout exactly on the pinned commit?
+/// Err is the finished sentence for the install log.
+pub(crate) fn verify_pinned_clone(dir: &Path, pin: ComfyPin) -> Result<(), String> {
+    match head_is(dir, pin.commit) {
+        Ok(()) => Ok(()),
+        Err(head) => Err(format!(
+            "The downloaded ComfyUI {tag} is on commit {got}, but LU tested {tag} at commit {want}. \
+             The release was changed upstream, so LU does not install it and removed the download. \
+             Nothing else was changed. Try again later, or report this if it keeps happening.",
+            tag = pin.tag,
+            got = short(&head),
+            want = short(pin.commit),
+        )),
+    }
+}
+
+/// Remove a clone [`verify_pinned_clone`] refused, so no half install stays
+/// behind. `existed_before`: the target folder was already there (empty, or
+/// git would not have cloned into it) and stays, emptied; otherwise it goes.
+pub(crate) fn discard_refused_clone(dir: &Path, existed_before: bool) -> Result<(), String> {
+    if !existed_before {
+        return std::fs::remove_dir_all(dir).map_err(|e| crate::os_error::english(&e));
+    }
+    for entry in std::fs::read_dir(dir).map_err(|e| crate::os_error::english(&e))? {
+        let path = entry.map_err(|e| crate::os_error::english(&e))?.path();
+        let removed = if path.is_dir() && !path.is_symlink() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+        removed.map_err(|e| crate::os_error::english(&e))?;
+    }
+    Ok(())
+}
+
+/// Where HEAD was before a move: the branch, if any, and the commit.
+struct Before {
+    branch: Option<String>,
+    commit: String,
+}
+
+/// Put the checkout back on `before`. A plain checkout, never a hard reset:
+/// the Install path calls this without Update's clean tree check, and a
+/// customer's local change must survive a failed move.
+fn go_back(dir: &Path, before: &Before) -> String {
+    let target = before.branch.as_deref().unwrap_or(&before.commit);
+    let mut args = vec!["-c", "advice.detachedHead=false", "checkout"];
+    if before.branch.is_none() {
+        args.push("--detach");
+    }
+    args.push(target);
+    let result = git_ok(dir, &args).and_then(|_| head_is(dir, &before.commit).map_err(|head| format!("HEAD is on {}", short(&head))));
+    match result {
+        Ok(()) => format!("ComfyUI is back on the commit it had before ({}).", short(&before.commit)),
+        Err(e) => format!(
+            "Going back to the commit it had before ({}) failed as well, so ComfyUI may be between \
+             two versions. Run Update ComfyUI again.\n{e}",
+            short(&before.commit)
+        ),
+    }
+}
+
+/// Put an LU install on `pin`, detached, and nowhere else.
 ///
 /// `fetch` is the Update case: `git fetch --tags origin` first, so a newer
 /// LU with a newer pin finds its tag. A fetch that fails (offline box, a
 /// firewall) is not fatal while the tag is already known locally, the
 /// install case where the clone brought it; without the tag it is the error.
-pub(crate) fn checkout_pinned_tag(dir: &Path, tag: &str, fetch: bool) -> Result<PinOutcome, String> {
+///
+/// 314-PINS: the tag has to point at `pin.commit` before anything moves (a
+/// re-created tag is refused, nothing changed), and HEAD has to be exactly
+/// that commit after the checkout. A checkout that fails, or lands anywhere
+/// else, is undone: the checkout goes back to its branch or commit from
+/// before, and the Err says whether that worked.
+pub(crate) fn checkout_pinned_tag(dir: &Path, pin: ComfyPin, fetch: bool) -> Result<PinOutcome, String> {
+    let tag = pin.tag;
     let mut fetch_error = None;
     if fetch || tag_commit(dir, tag).is_none() {
         if let Err(e) = git_ok(dir, &["fetch", "--tags", "origin"]) {
@@ -108,10 +222,32 @@ pub(crate) fn checkout_pinned_tag(dir: &Path, tag: &str, fetch: bool) -> Result<
             None => format!("The ComfyUI release {tag} does not exist in this checkout's origin."),
         });
     };
-    if git_ok(dir, &["rev-parse", "HEAD"]).is_ok_and(|head| head.eq_ignore_ascii_case(&target)) {
+    if !target.eq_ignore_ascii_case(pin.commit) {
+        return Err(format!(
+            "The ComfyUI release {tag} points at commit {got}, but LU tested {tag} at commit {want}. \
+             The release was changed upstream, so LU does not move to it.",
+            got = short(&target),
+            want = short(pin.commit),
+        ));
+    }
+    let before = Before {
+        branch: git_ok(dir, &["symbolic-ref", "-q", "--short", "HEAD"]).ok().filter(|b| !b.is_empty()),
+        commit: git_ok(dir, &["rev-parse", "HEAD"])?,
+    };
+    if before.commit.eq_ignore_ascii_case(pin.commit) {
         return Ok(PinOutcome::AlreadyThere);
     }
-    git_ok(dir, &["-c", "advice.detachedHead=false", "checkout", "--detach", &target])?;
+    if let Err(e) = git_ok(dir, &["-c", "advice.detachedHead=false", "checkout", "--detach", pin.commit]) {
+        return Err(format!("Could not check out the ComfyUI release {tag}: {e}\n{}", go_back(dir, &before)));
+    }
+    if let Err(head) = head_is(dir, pin.commit) {
+        return Err(format!(
+            "After the checkout ComfyUI is on commit {got}, not on the tested commit {want} of {tag}.\n{}",
+            go_back(dir, &before),
+            got = short(&head),
+            want = short(pin.commit),
+        ));
+    }
     Ok(PinOutcome::Moved)
 }
 
@@ -148,6 +284,12 @@ mod tests {
         (tmp, origin, ids.try_into().unwrap())
     }
 
+    /// A pin on a test origin's commit. Leaked: `ComfyPin` holds statics,
+    /// and a test process lives for a few seconds.
+    fn pin(tag: &str, commit: &str) -> ComfyPin {
+        ComfyPin { tag: Box::leak(tag.to_string().into_boxed_str()), commit: Box::leak(commit.to_string().into_boxed_str()) }
+    }
+
     fn clone_pinned(origin: &Path, target: &Path) {
         // The real argument list with the test origin in place of GitHub.
         let mut args: Vec<&str> = pinned_clone_args().to_vec();
@@ -164,6 +306,14 @@ mod tests {
     #[test]
     fn the_pin_is_the_checked_release() {
         assert_eq!(COMFYUI_PINNED_TAG, "v0.46.0");
+        assert_eq!(COMFYUI_PINNED_COMMIT, "a277b5bf213e8a44fa34817b7770b54f86ef4cea");
+        // Full hashes only: a short one could match a second commit later.
+        for p in [COMFYUI_PIN, V0_42_4] {
+            assert_eq!(p.commit.len(), 40, "{p:?}");
+            assert!(p.commit.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{p:?}");
+        }
+        // The way back is an older release than the pin.
+        assert!(version_of(V0_42_4.tag) < version_of(COMFYUI_PINNED_TAG));
         assert_eq!(pinned_clone_args(), ["--branch", "v0.46.0", "https://github.com/comfyanonymous/ComfyUI.git"]);
         // Never shallow: an update to a later tag must not need a reclone.
         assert!(!pinned_clone_args().iter().any(|a| a.starts_with("--depth") || *a == "--single-branch"));
@@ -207,7 +357,8 @@ mod tests {
         // History before and after the tag came along.
         git(&target, &["cat-file", "-e", &format!("{old}^{{commit}}")]);
         git(&target, &["cat-file", "-e", &format!("{untested}^{{commit}}")]);
-        assert_eq!(checkout_pinned_tag(&target, COMFYUI_PINNED_TAG, false).unwrap(), PinOutcome::AlreadyThere);
+        assert_eq!(checkout_pinned_tag(&target, pin(COMFYUI_PINNED_TAG, &pinned), false).unwrap(), PinOutcome::AlreadyThere);
+        verify_pinned_clone(&target, pin(COMFYUI_PINNED_TAG, &pinned)).unwrap();
     }
 
     #[test]
@@ -217,10 +368,10 @@ mod tests {
         // The state every install before the pin left behind: master.
         git(tmp.path(), &["clone", &origin.to_string_lossy(), &target.to_string_lossy()]);
         assert_eq!(git(&target, &["rev-parse", "HEAD"]), untested);
-        assert_eq!(checkout_pinned_tag(&target, COMFYUI_PINNED_TAG, true).unwrap(), PinOutcome::Moved);
+        assert_eq!(checkout_pinned_tag(&target, pin(COMFYUI_PINNED_TAG, &pinned), true).unwrap(), PinOutcome::Moved);
         assert_eq!(git(&target, &["rev-parse", "HEAD"]), pinned);
         // A second update has nothing to do.
-        assert_eq!(checkout_pinned_tag(&target, COMFYUI_PINNED_TAG, true).unwrap(), PinOutcome::AlreadyThere);
+        assert_eq!(checkout_pinned_tag(&target, pin(COMFYUI_PINNED_TAG, &pinned), true).unwrap(), PinOutcome::AlreadyThere);
     }
 
     #[test]
@@ -233,7 +384,7 @@ mod tests {
         git(&origin, &["commit", "-am", "next"]);
         git(&origin, &["tag", "v9.0.0"]);
         let next = git(&origin, &["rev-parse", "HEAD"]);
-        assert_eq!(checkout_pinned_tag(&target, "v9.0.0", true).unwrap(), PinOutcome::Moved);
+        assert_eq!(checkout_pinned_tag(&target, pin("v9.0.0", &next), true).unwrap(), PinOutcome::Moved);
         assert_eq!(git(&target, &["rev-parse", "HEAD"]), next);
     }
 
@@ -242,7 +393,7 @@ mod tests {
         let (tmp, origin, [_, pinned, _]) = origin();
         let target = tmp.path().join("ComfyUI");
         clone_pinned(&origin, &target);
-        let err = checkout_pinned_tag(&target, "v99.0.0", true).unwrap_err();
+        let err = checkout_pinned_tag(&target, pin("v99.0.0", &pinned), true).unwrap_err();
         assert!(err.contains("v99.0.0"), "{err}");
         assert_eq!(git(&target, &["rev-parse", "HEAD"]), pinned, "a failed pin moved the checkout");
     }
@@ -254,9 +405,9 @@ mod tests {
         git(tmp.path(), &["clone", &origin.to_string_lossy(), &target.to_string_lossy()]);
         // Origin gone: every fetch fails from here on.
         std::fs::remove_dir_all(&origin).unwrap();
-        assert_eq!(checkout_pinned_tag(&target, COMFYUI_PINNED_TAG, true).unwrap(), PinOutcome::Moved);
+        assert_eq!(checkout_pinned_tag(&target, pin(COMFYUI_PINNED_TAG, &pinned), true).unwrap(), PinOutcome::Moved);
         assert_eq!(git(&target, &["rev-parse", "HEAD"]), pinned);
-        let err = checkout_pinned_tag(&target, "v99.0.0", true).unwrap_err();
+        let err = checkout_pinned_tag(&target, pin("v99.0.0", &pinned), true).unwrap_err();
         assert!(err.contains("Could not fetch"), "{err}");
     }
 
@@ -275,5 +426,92 @@ mod tests {
         std::fs::create_dir(&portable).unwrap();
         assert!(mark_lu_installed(&portable).is_err());
         assert!(!is_lu_installed(&portable));
+    }
+
+    /// 314-PINS: the commit is the checksum. A tag re-created upstream on
+    /// another commit moves nothing, and the checkout keeps its branch.
+    #[test]
+    fn a_tag_on_another_commit_than_the_tested_one_is_refused_and_moves_nothing() {
+        let (tmp, origin, [old, _pinned, untested]) = origin();
+        let target = tmp.path().join("ComfyUI");
+        git(tmp.path(), &["clone", &origin.to_string_lossy(), &target.to_string_lossy()]);
+        let err = checkout_pinned_tag(&target, pin(COMFYUI_PINNED_TAG, &old), true).unwrap_err();
+        assert!(err.contains("changed upstream") && err.contains(&old[..8]), "{err}");
+        assert_eq!(git(&target, &["rev-parse", "HEAD"]), untested, "a refused pin moved the checkout");
+        assert_eq!(git(&target, &["symbolic-ref", "--short", "HEAD"]), "master");
+    }
+
+    /// A fresh clone of a re-created tag is refused and leaves no half
+    /// install: a folder LU created is gone, a folder that was there (empty)
+    /// stays empty.
+    #[test]
+    fn a_fresh_clone_off_the_tested_commit_is_refused_and_removed() {
+        let (tmp, origin, [_old, pinned, untested]) = origin();
+        git(&origin, &["tag", "-f", COMFYUI_PINNED_TAG, &untested]);
+
+        let target = tmp.path().join("ComfyUI");
+        clone_pinned(&origin, &target);
+        assert_eq!(git(&target, &["rev-parse", "HEAD"]), untested);
+        let err = verify_pinned_clone(&target, pin(COMFYUI_PINNED_TAG, &pinned)).unwrap_err();
+        assert!(err.contains(&untested[..8]) && err.contains(&pinned[..8]) && err.contains("removed the download"), "{err}");
+        discard_refused_clone(&target, false).unwrap();
+        assert!(!target.exists(), "the refused clone is still there");
+
+        let chosen = tmp.path().join("chosen");
+        std::fs::create_dir(&chosen).unwrap();
+        clone_pinned(&origin, &chosen);
+        assert!(verify_pinned_clone(&chosen, pin(COMFYUI_PINNED_TAG, &pinned)).is_err());
+        discard_refused_clone(&chosen, true).unwrap();
+        assert!(chosen.is_dir(), "the folder the customer chose was removed");
+        assert_eq!(std::fs::read_dir(&chosen).unwrap().count(), 0, "the refused clone left files behind");
+    }
+
+    /// A hook that runs once and deletes itself, so the way back is a plain
+    /// checkout again.
+    #[cfg(unix)]
+    fn one_shot_post_checkout_hook(repo: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let hook = repo.join(".git").join("hooks").join("post-checkout");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, format!("#!/bin/sh\nrm -f \"$0\"\n{body}\n")).unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The way back, case 1: git moved HEAD and then failed (here a failing
+    /// post-checkout hook, on a customer box a locked file or a full disk).
+    /// The checkout is put back on its branch and commit from before.
+    #[cfg(unix)]
+    #[test]
+    fn a_checkout_that_fails_halfway_is_rolled_back() {
+        let (tmp, origin, [_old, pinned, untested]) = origin();
+        let target = tmp.path().join("ComfyUI");
+        git(tmp.path(), &["clone", &origin.to_string_lossy(), &target.to_string_lossy()]);
+        one_shot_post_checkout_hook(&target, "exit 1");
+        let err = checkout_pinned_tag(&target, pin(COMFYUI_PINNED_TAG, &pinned), true).unwrap_err();
+        assert!(err.contains("Could not check out") && err.contains("is back on"), "{err}");
+        assert_eq!(git(&target, &["rev-parse", "HEAD"]), untested, "the failed move was not rolled back");
+        assert_eq!(git(&target, &["symbolic-ref", "--short", "HEAD"]), "master", "the branch was lost");
+        assert_eq!(git(&target, &["status", "--porcelain"]), "");
+    }
+
+    /// The way back, case 2: git reported success, but HEAD is not the
+    /// tested commit. Refused and put back where it was (detached, here).
+    #[cfg(unix)]
+    #[test]
+    fn a_checkout_that_lands_off_the_tested_commit_is_rolled_back() {
+        let (tmp, origin, [old, pinned, _untested]) = origin();
+        let target = tmp.path().join("ComfyUI");
+        clone_pinned(&origin, &target);
+        git(&target, &["-c", "advice.detachedHead=false", "checkout", "--detach", &old]);
+        std::fs::write(origin.join("main.py"), "next").unwrap();
+        git(&origin, &["commit", "-am", "next"]);
+        git(&origin, &["tag", "v9.0.0"]);
+        let next = git(&origin, &["rev-parse", "HEAD"]);
+        // Lands one commit short of the target, and says nothing.
+        one_shot_post_checkout_hook(&target, "git -c advice.detachedHead=false checkout -q --detach HEAD~1");
+        let err = checkout_pinned_tag(&target, pin("v9.0.0", &next), true).unwrap_err();
+        assert!(err.contains("not on the tested commit") && err.contains(&next[..8]) && err.contains("is back on"), "{err}");
+        assert_eq!(git(&target, &["rev-parse", "HEAD"]), old, "the wrong landing was not rolled back");
+        assert_ne!(git(&target, &["rev-parse", "HEAD"]), pinned);
     }
 }
