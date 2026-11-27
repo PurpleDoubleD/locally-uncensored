@@ -21,6 +21,8 @@ let info: McpRouteInfo = { route: 'shell', sandboxOn: false, exempt: false, bloc
 /** What the system window answers: true lets the server out. */
 let dialogSaysYes = true
 let routeFails = false
+/** Rust's answer when it cannot ask (Linux without zenity). */
+let noSystemWindow: string | null = null
 const exemptCalls: { id: string; exempt: boolean }[] = []
 const forgotten: string[] = []
 const connects: string[] = []
@@ -35,6 +37,7 @@ vi.mock('../../../api/mcp/stdio-sandbox', async (importOriginal) => ({
   },
   setMcpSandboxExempt: async (server: MCPServerConfig, exempt: boolean) => {
     exemptCalls.push({ id: server.id, exempt })
+    if (exempt && noSystemWindow) throw noSystemWindow
     if (exempt && !dialogSaysYes) return info
     info = { ...info, exempt, route: exempt ? 'shell' : 'sandbox' }
     return info
@@ -69,6 +72,7 @@ beforeEach(() => {
   info = { route: 'shell', sandboxOn: false, exempt: false, blockNetwork: false }
   dialogSaysYes = true
   routeFails = false
+  noSystemWindow = null
   for (const a of [exemptCalls, forgotten, connects, disconnects]) a.length = 0
   useMCPStore.setState({ servers: [stdio, viaUrl], connectedServers: [], serverTools: {} })
 })
@@ -178,6 +182,25 @@ describe('the sandbox line of an MCP server', () => {
     expect(exemptCalls).toEqual([{ id: 'sb3', exempt: true }])
     expect(disconnects).toEqual([])
     expect(connects).toEqual(['sb3'])
+  })
+
+  // Linux run 27.11.2026: without zenity the question could not be asked,
+  // the switch sprang back and the row said nothing.
+  it('says why when the system window cannot be shown, and the next try clears it', async () => {
+    info = { route: 'sandbox', sandboxOn: true, exempt: false, blockNetwork: false }
+    noSystemWindow = 'LU asks this in a system window, and on Linux that window needs the program zenity, which is not installed here. Nothing was changed.'
+    useMCPStore.setState({ servers: [{ ...stdio, id: 'sb5' }] })
+    render(createElement(MCPServerSettings))
+    await flush()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Run outside the sandbox' }))
+    await flush()
+    expect(screen.getByTestId('mcp-sandbox-refused').textContent).toBe(noSystemWindow)
+    expect(screen.getByText('Runs in the sandbox')).toBeTruthy()
+    noSystemWindow = null
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Run outside the sandbox' }))
+    await flush()
+    expect(screen.queryByTestId('mcp-sandbox-refused')).toBeNull()
+    expect(screen.getByText('Runs outside the sandbox')).toBeTruthy()
   })
 
   it('a removed server leaves no exception behind', async () => {

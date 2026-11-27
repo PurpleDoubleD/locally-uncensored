@@ -587,6 +587,9 @@ pub async fn mcp_sandbox_exempt(
             clip(&name, 80),
             line
         );
+        if let Some(why) = agent_sandbox::ask_window_missing() {
+            return Err(why);
+        }
         let answer = rfd::AsyncMessageDialog::new()
             .set_level(rfd::MessageLevel::Warning)
             .set_title("Run this MCP server outside the sandbox?")
@@ -681,14 +684,19 @@ mod tests {
 
     /// The registry is one per process, and a start sweeps the servers of
     /// other pages: the tests that start servers take turns.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     static SERIAL: Mutex<()> = Mutex::new(());
 
     /// A fenced stand-in server in a fresh folder: (root, own folder, fence).
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn fake_fence(name: &str) -> (tempfile::TempDir, PathBuf, PathBuf, Fence) {
         let real = agent_sandbox::real;
+        #[cfg(target_os = "macos")]
         let root = tempfile::tempdir().unwrap();
+        // bwrap lays the sandbox's own temp folder over /tmp: a folder there
+        // would be probed inside the sandbox's copy, not the real one.
+        #[cfg(target_os = "linux")]
+        let root = tempfile::Builder::new().prefix(".lu-mcp-test-").tempdir_in(crate::os_paths::home()).unwrap();
         let data = real(root.path()).join("data");
         let own = server_dir(&data, name);
         make_dirs(&own).unwrap();
@@ -699,18 +707,41 @@ mod tests {
         (root, data, own, fence)
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn fake_script() -> String {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mcp-fake-server.sh").to_string_lossy().to_string()
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn alive(pid: i32) -> bool {
         // SAFETY: signal 0 only asks whether the process exists.
         unsafe { libc::kill(pid, 0) == 0 }
     }
 
-    #[cfg(target_os = "macos")]
+    /// Everything below a started server, as this system numbers it. Under
+    /// bwrap the server has process ids of its own, so the number in its
+    /// `child.pid` says nothing out here (Linux run 27.11.2026).
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn below(pid: u32) -> Vec<i32> {
+        use sysinfo::{ProcessesToUpdate, System};
+        let mut sys = System::new();
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+        crate::commands::shell::descendants(pid, &sys).into_iter().map(|p| p as i32).collect()
+    }
+
+    /// False, with a line that says so, where the sandbox cannot start (a
+    /// Linux without bwrap or without user namespaces, as on a CI runner).
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn sandbox_runs_here() -> bool {
+        let (support, note) = agent_sandbox::support();
+        if support == agent_sandbox::Support::None {
+            println!("no sandbox on this machine, nothing to prove here: {}", note.unwrap_or_default());
+            return false;
+        }
+        true
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn wait_until(secs: u64, done: impl Fn() -> bool) -> bool {
         let until = Instant::now() + Duration::from_secs(secs);
         while Instant::now() < until {
@@ -844,17 +875,21 @@ mod tests {
         assert_eq!(envs["TMPDIR"], own.join("tmp").to_string_lossy());
     }
 
-    /// A real start under Seatbelt on a Mac, through the one start function:
+    /// A real start in the sandbox (Seatbelt on a Mac, bwrap on Linux; the
+    /// name is from the first version), through the one start function:
     /// a stand-in MCP server (tests/fixtures/mcp-fake-server.sh, JSON-RPC over
     /// stdio, no dependencies) answers the handshake, writes in its own
     /// folder and its temp folder, not beside them, does not read `~/.ssh`,
     /// and the kill takes the process and the child it started.
     ///
     /// The probes print only OPEN or BLOCKED, never a name or a content.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn a_server_really_runs_fenced_under_seatbelt() {
         let _turn = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        if !sandbox_runs_here() {
+            return;
+        }
         let (_root, data, own, fence) = fake_fence("fake-1");
         let home = agent_sandbox::real(&crate::os_paths::home());
 
@@ -896,10 +931,13 @@ mod tests {
             println!("this machine has no readable ~/.ssh; the ssh probe proves nothing here");
         }
 
-        let child: i32 = std::fs::read_to_string(own.join("child.pid")).unwrap().trim().parse().unwrap();
-        assert!(alive(child), "the server's own child runs");
+        let tree = below(started.pid);
+        assert!(!tree.is_empty() && tree.iter().all(|p| alive(*p)), "the server's own child runs: {tree:?}");
+        // On a Mac the server keeps this system's numbers: its child is the one it wrote down.
+        #[cfg(target_os = "macos")]
+        assert!(tree.contains(&std::fs::read_to_string(own.join("child.pid")).unwrap().trim().parse().unwrap()), "{tree:?}");
         assert!(kill(started.handle));
-        assert!(wait_until(5, || !alive(child) && !alive(started.pid as i32)), "the server and its child are gone");
+        assert!(wait_until(5, || !alive(started.pid as i32) && tree.iter().all(|p| !alive(*p))), "the server and its child are gone: {tree:?}");
         wait_until(3, || events.lock().unwrap().iter().any(|e| matches!(e, StdioEvent::Exit { .. })));
         assert!(events.lock().unwrap().iter().any(|e| matches!(e, StdioEvent::Exit { code: None, .. })), "the end is reported");
         assert!(!kill(started.handle), "a second kill finds nothing");
@@ -908,18 +946,22 @@ mod tests {
 
     /// A reload loses every handle of the page. The next start of the live
     /// page takes the servers of the old one down, its own stay.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn the_next_start_takes_down_what_a_reloaded_page_left() {
         let _turn = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        if !sandbox_runs_here() {
+            return;
+        }
         let quiet: Sink = Arc::new(|_| {});
         let (_r1, _d1, own1, fence1) = fake_fence("old-page-server");
         let old = start_confined("page-before-reload", Path::new("/bin/sh"), &[fake_script()], &HashMap::new(), &own1, &fence1, std::slice::from_ref(&own1), quiet.clone()).unwrap();
         assert!(wait_until(5, || own1.join("child.pid").exists()));
-        let old_child: i32 = std::fs::read_to_string(own1.join("child.pid")).unwrap().trim().parse().unwrap();
+        let old_tree = below(old.pid);
+        assert!(!old_tree.is_empty(), "the old server's child runs");
         let (_r2, _d2, own2, fence2) = fake_fence("new-page-server");
         let new = start_confined("page-after-reload", Path::new("/bin/sh"), &[fake_script()], &HashMap::new(), &own2, &fence2, std::slice::from_ref(&own2), quiet.clone()).unwrap();
-        assert!(wait_until(5, || !alive(old.pid as i32) && !alive(old_child)), "the old page's server and its child are gone");
+        assert!(wait_until(5, || !alive(old.pid as i32) && old_tree.iter().all(|p| !alive(*p))), "the old page's server and its child are gone: {old_tree:?}");
         assert!(!kill(old.handle), "and out of the registry");
         let (_r3, _d3, own3, fence3) = fake_fence("second-new-page-server");
         let second = start_confined("page-after-reload", Path::new("/bin/sh"), &[fake_script()], &HashMap::new(), &own3, &fence3, std::slice::from_ref(&own3), quiet).unwrap();
@@ -935,7 +977,7 @@ mod tests {
     /// does not work in the fence: npm links it and then changes the mode of
     /// its bin file, which lies outside the fence. Run:
     /// LU_MCP_NPX_PKG=<dir> cargo test npx_runs_a_local_package -- --ignored --nocapture
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     #[ignore]
     fn npx_runs_a_local_package_fenced_and_offline() {
