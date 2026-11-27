@@ -1,0 +1,29 @@
+# A Windows sandbox for LU's agent commands (314). NOT part of the app build:
+# this package has its own empty workspace and its own lock file, and nothing
+# in src-tauri depends on it. It stays that way until the Windows box has built
+# it and run `examples/probe.rs` (see 314-SANDBOX.md, "Nachtrag WINSANDBOX").
+[package]
+name = "lu-win-sandbox"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+description = "Job object, AppContainer and low integrity confinement for LU's agent commands on Windows."
+
+# Its own workspace root, so cargo never folds it into src-tauri's build.
+[workspace]
+
+# The same windows-sys as the app (src-tauri/Cargo.lock: 0.59.0). Only the
+# feature list is longer; features are not part of the lock.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.59.0", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
