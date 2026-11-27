@@ -1,10 +1,11 @@
 // C55: two or three trained characters in one picture. The character on the
 // chip leads; up to two more join it, each with a place (left, center, right)
-// and a prompt of its own. The run puts every character's LoRA on its own
-// area (api/character-regions.ts). With no second character nothing here is
-// used and a run is the one-character run it always was.
+// and a prompt of its own. No pass of the run has two character LoRAs at
+// once (api/character-regions.ts), on ComfyUI as on a Mac. With no second
+// character nothing here is used and a run is the one-character run it
+// always was.
 import { CHARACTER_AREAS, MAX_CAST, castProblem, type CharacterArea, type CharacterRegion } from '../api/character-regions'
-import { LOCAL_PREFIX, characterLoraFile, type CharacterRef } from './character-ref'
+import { LOCAL_PREFIX, MLX_PREFIX, characterLoraFile, type CharacterRef } from './character-ref'
 
 export interface CastSlot {
   area: CharacterArea
@@ -20,10 +21,10 @@ export const CAST_LEAD_DEFAULT: CastSlot = { area: 'left', prompt: '' }
 /** The note under the cast while it cannot run, keyed by why. */
 export const CAST_ONLY_IMAGE = 'Several characters in one picture work on the Image tab. Remove the others to use one character here.'
 export const CAST_NEEDS_ZIMAGE = 'Several characters in one picture need a Z Image model, the one they were trained for.'
-export const CAST_NOT_ON_MAC = 'Several characters in one picture need ComfyUI. On this Mac one character goes into a picture.'
 
-/** Only ComfyUI characters: the Mac's mflux run takes one LoRA stack. */
-export const castable = (c: CharacterRef | null | undefined): c is CharacterRef => !!c && c.id.startsWith(LOCAL_PREFIX)
+/** Characters of this machine: ComfyUI's, or the Mac's LoRA folder's. */
+export const castable = (c: CharacterRef | null | undefined): c is CharacterRef =>
+  !!c && (c.id.startsWith(LOCAL_PREFIX) || c.id.startsWith(MLX_PREFIX))
 
 /** The first place none of the others takes, in reading order. */
 export function nextFreeArea(taken: CharacterArea[]): CharacterArea {
@@ -38,7 +39,7 @@ const AREA_ORDER: Record<CharacterArea, number> = { left: 0, center: 1, right: 2
 /**
  * The regions of a run: the lead and the extras with their LoRA files and
  * strengths, left to right. Null when there is no cast (fewer than two
- * ComfyUI characters), which means: run as before.
+ * characters of this machine), which means: run as before.
  */
 export function castRegions(
   lead: CharacterRef | null,
@@ -59,7 +60,6 @@ export function castRegions(
 
 export interface CastRunInput {
   intent: string
-  mac: boolean
   /** The type of the image model the run takes. */
   imageModelType: string
 }
@@ -67,7 +67,6 @@ export interface CastRunInput {
 /** Why this cast cannot run here, or null. Said before the run, never a
  *  silent run with one character. */
 export function castRunProblem(regions: CharacterRegion[], input: CastRunInput): string | null {
-  if (input.mac) return CAST_NOT_ON_MAC
   if (input.intent !== 'image') return CAST_ONLY_IMAGE
   if (input.imageModelType !== 'zimage' && input.imageModelType !== 'unknown') return CAST_NEEDS_ZIMAGE
   return castProblem(regions)

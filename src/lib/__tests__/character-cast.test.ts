@@ -4,7 +4,7 @@
  * keeps its own place and prompt, and a cast that cannot run says why.
  */
 import { describe, it, expect, beforeEach } from 'vitest'
-import { CAST_NEEDS_ZIMAGE, CAST_NOT_ON_MAC, CAST_ONLY_IMAGE, castRegions, castRunProblem, nextFreeArea } from '../character-cast'
+import { CAST_NEEDS_ZIMAGE, CAST_ONLY_IMAGE, castRegions, castRunProblem, nextFreeArea } from '../character-cast'
 import { useCreateStore } from '../../stores/createStore'
 import type { CharacterRef } from '../character-ref'
 
@@ -18,8 +18,13 @@ describe('castRegions', () => {
     expect(castRegions(anna, { area: 'left', prompt: '' }, [], () => 1)).toBeNull()
   })
 
-  it('a Mac character is no cast', () => {
-    expect(castRegions(char('anna', 'mlx:'), { area: 'left', prompt: '' }, [{ character: boris, area: 'right', prompt: '' }], () => 1)).toBeNull()
+  it('the Mac\'s characters make a cast too, with the files of its LoRA folder', () => {
+    const r = castRegions(char('anna', 'mlx:'), { area: 'left', prompt: '' }, [{ character: char('boris', 'mlx:'), area: 'right', prompt: '' }], () => 1)
+    expect(r?.map((x) => x.lora)).toEqual(['char_anna_zimage.safetensors', 'char_boris_zimage.safetensors'])
+  })
+
+  it('a character of no machine is no cast', () => {
+    expect(castRegions(char('anna', 'cloud:'), { area: 'left', prompt: '' }, [{ character: boris, area: 'right', prompt: '' }], () => 1)).toBeNull()
   })
 
   it('lists the characters left to right with their files and strengths', () => {
@@ -34,12 +39,11 @@ describe('castRegions', () => {
 describe('castRunProblem', () => {
   const regions = castRegions(anna, { area: 'left', prompt: '' }, [{ character: boris, area: 'right', prompt: '' }], () => 1)!
   it('runs on the Image tab with Z Image', () => {
-    expect(castRunProblem(regions, { intent: 'image', mac: false, imageModelType: 'zimage' })).toBeNull()
+    expect(castRunProblem(regions, { intent: 'image', imageModelType: 'zimage' })).toBeNull()
   })
   it('says why elsewhere, never runs one character silently', () => {
-    expect(castRunProblem(regions, { intent: 'edit', mac: false, imageModelType: 'zimage' })).toBe(CAST_ONLY_IMAGE)
-    expect(castRunProblem(regions, { intent: 'image', mac: false, imageModelType: 'sdxl' })).toBe(CAST_NEEDS_ZIMAGE)
-    expect(castRunProblem(regions, { intent: 'image', mac: true, imageModelType: 'zimage' })).toBe(CAST_NOT_ON_MAC)
+    expect(castRunProblem(regions, { intent: 'edit', imageModelType: 'zimage' })).toBe(CAST_ONLY_IMAGE)
+    expect(castRunProblem(regions, { intent: 'image', imageModelType: 'sdxl' })).toBe(CAST_NEEDS_ZIMAGE)
   })
 })
 

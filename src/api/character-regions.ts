@@ -1,17 +1,21 @@
-// C55 (phreaky_p, Discord 08.11.2026): two or three trained characters in one
-// picture. Loading both LoRAs on the whole model melts the faces into one
-// person, so every character gets its own part of the picture instead:
+// C55 (phreaky_p, Discord 08.11.2026; pixelprincess6969, thirdorbital,
+// 20.-22.11.2026): two or three trained characters in one picture. Loading
+// both LoRAs on the whole model melts the faces into one person, so no pass
+// ever runs two character LoRAs at once:
 //
-//   - the scene prompt runs on the plain model and leads the background;
-//   - each character's prompt runs with that character's LoRA as a ComfyUI
-//     hook (CreateHookLoraModelOnly), masked to its area
-//     (ConditioningSetProperties with mask + hooks).
+//   1. the composition: the scene, and each character's prompt in its own
+//      area (ConditioningSetProperties with a mask), with no character LoRA;
+//   2. per character, a paint-over of its area alone with only its LoRA
+//      (LoraLoaderModelOnly, DifferentialDiffusion, SetLatentNoiseMask).
 //
-// ComfyUI groups the conditionings by their hooks and runs the model once per
-// group and step with only that group's LoRA patched in (comfy/samplers.py,
-// calc_cond_batch), then mixes the results by the masks. Only core nodes,
-// present since ComfyUI 0.3.x (comfy_extras/nodes_hooks.py, checked against
-// v0.43.0). The cost is one extra model pass per character and step.
+// That is the default ('refine'). The hooked modes ('areas', 'areas+refine')
+// put each LoRA on its area inside one pass instead (CreateHookLoraModelOnly);
+// they stay selectable, but one hooked Z-Image pass did not finish in 45
+// minutes on a real run (10.11.2026). Only core ComfyUI nodes.
+//
+// On a Mac the engine (mflux) has no area prompt and no mask, so the same
+// passes run there in pixels: castScenePrompt for the composition, castPasses
+// for each character, put together in Rust (commands/image_mflux.rs).
 import type { ComfyApiGraph, ComfyNodeInputs } from '../types/comfy-graph'
 
 /** Where a character stands in the picture. */
@@ -65,6 +69,39 @@ export function regionPrompt(trigger: string, part: string, scene: string): stri
   const own = part.trim()
   const head = own.toLowerCase().includes(trigger.toLowerCase()) ? own : [trigger, own].filter(Boolean).join(', ')
   return [head, scene.trim()].filter(Boolean).join('. ')
+}
+
+/** Where an area is, in words a prompt reads. */
+const AREA_WORDS: Record<CharacterArea, string> = { left: 'On the left', center: 'In the middle', right: 'On the right' }
+
+/**
+ * The composition's prompt on a Mac, where one prompt has to place
+ * everyone: the scene, then each character's own part at its place. No
+ * trigger words: the composition runs without any character LoRA, and
+ * there a trigger word is a made-up word.
+ */
+export function castScenePrompt(scene: string, regions: Pick<CharacterRegion, 'prompt' | 'area'>[]): string {
+  const people = regions.map((r) => `${AREA_WORDS[r.area]}, ${r.prompt.trim() || 'a person'}`)
+  return [scene.trim(), ...people].filter(Boolean).join('. ')
+}
+
+/** One character's pass on a Mac: its LoRA, the prompt of its area and the
+ *  share of the width it stands in (the same areas as the ComfyUI masks). */
+export interface CastPass {
+  name: string
+  strength: number
+  prompt: string
+  x0: number
+  x1: number
+}
+
+export function castPasses(regions: CharacterRegion[], scene: string): CastPass[] {
+  return regions.map((r) => ({
+    name: r.lora,
+    strength: r.strength,
+    prompt: regionPrompt(r.trigger, r.prompt, scene),
+    ...areaSpan(r.area, regions.length),
+  }))
 }
 
 /** Why a cast cannot run, or null. Two characters on one area would paint

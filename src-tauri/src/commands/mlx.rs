@@ -2277,10 +2277,28 @@ struct GenerateArgs {
     /// strength, in the order they were picked. See `mlx_loras`.
     #[serde(default)]
     loras: Vec<LoraArg>,
+    /// C55: two or three characters in one picture, each with its LoRA, its
+    /// own prompt and its share of the width. See `mflux::render_cast`.
+    #[serde(default)]
+    cast: Vec<CastArg>,
     /// How long an image of the sidecar may go without any progress before
     /// it is ended, in seconds (Settings, Image timeout). Absent: 20 minutes.
     #[serde(default)]
     stall_timeout_secs: Option<u64>,
+}
+
+/// C55: one character of a cast, as Create sends it.
+#[derive(serde::Deserialize)]
+struct CastArg {
+    /// The character's LoRA, a file of the LoRA folder by name.
+    name: String,
+    #[serde(default = "full_strength")]
+    strength: f32,
+    /// Its own prompt, trigger word first.
+    prompt: String,
+    /// Its share of the width, 0 the left edge and 1 the right one.
+    x0: f32,
+    x1: f32,
 }
 
 #[derive(serde::Deserialize)]
@@ -2573,6 +2591,9 @@ pub async fn mlx_generate(_state: &AppState, args: &Value) -> CmdResult {
         // not after minutes of loading.
         let asked: Vec<(String, f32)> = req.loras.iter().map(|l| (l.name.clone(), l.strength)).collect();
         let loras = mflux::request_loras(entry, pack, &asked).map_err(crate::commands::bad_request)?;
+        let cast_asked: Vec<(String, f32, String, f32, f32)> =
+            req.cast.iter().map(|c| (c.name.clone(), c.strength, c.prompt.clone(), c.x0, c.x1)).collect();
+        let cast = mflux::request_cast(entry, pack, &images, &cast_asked).map_err(crate::commands::bad_request)?;
         // An image in the sidecar holds its model until it is through, and
         // the unload below would wait behind it and then be given up on. The
         // second engine would load its pack next to it, into the one memory.
@@ -2604,6 +2625,8 @@ pub async fn mlx_generate(_state: &AppState, args: &Value) -> CmdResult {
             mask,
             strength,
             loras,
+            init: None,
+            cast,
         };
         return mflux::generate(entry, pack, request).await;
     }
@@ -2612,6 +2635,14 @@ pub async fn mlx_generate(_state: &AppState, args: &Value) -> CmdResult {
         // prompt alone made an unrelated picture and passed it off as the edit.
         return Err(crate::commands::bad_request(format!(
             "{} cannot edit an image. Pick Qwen-Image 2.1 for Edit.",
+            entry.name
+        )));
+    }
+    if !req.cast.is_empty() {
+        // C55: run without the cast, the picture would pass for one with the
+        // characters in it.
+        return Err(crate::commands::bad_request(format!(
+            "Several characters in one picture need Z-Image Turbo on a Mac. {} makes one character at a time.",
             entry.name
         )));
     }

@@ -718,6 +718,7 @@ fn delete_at(root: &Path, id: &str, pack: &Pack) -> Result<(), DeleteError> {
 
 // ── Generate ──────────────────────────────────────────────────────────
 
+#[derive(Clone)]
 pub(super) struct Request {
     pub prompt: String,
     pub negative_prompt: Option<String>,
@@ -746,7 +747,35 @@ pub(super) struct Request {
     /// strengths the engine is handed, in the order they were picked. See
     /// `request_loras`.
     pub loras: Vec<(PathBuf, f32)>,
+    /// C55: an image the run starts from, with how strongly it holds
+    /// (`--image PATH STRENGTH`, 0 = not at all). Only the passes of a cast
+    /// set it; the user's own image to image is an edit.
+    pub init: Option<(PathBuf, f32)>,
+    /// C55: two or three characters in one picture. Empty: the run it always
+    /// was. See `generate_cast`.
+    pub cast: Vec<CastPass>,
 }
+
+/// C55: one character of a cast on the Mac. Its LoRA, the strength it was
+/// picked at, its own prompt (trigger word first) and the share of the
+/// width it stands in, 0 the left edge and 1 the right one.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CastPass {
+    pub lora: PathBuf,
+    pub strength: f32,
+    pub prompt: String,
+    pub x0: f32,
+    pub x1: f32,
+}
+
+/// C55: how strongly a character's pass holds on to the composition. The
+/// engine's image strength is the share of the picture kept, so this is
+/// 1 minus the denoise of the ComfyUI paint-over (`REFINE_DENOISE`, 0.55,
+/// src/api/character-regions.ts).
+pub(super) const CAST_KEEP: f32 = 0.45;
+
+/// The most characters a cast takes (`MAX_CAST`).
+const CAST_MOST: usize = 3;
 
 /// Every run passes `--low-ram`: the engine then caps its buffer cache at
 /// 1 GB, decodes the image in tiles and drops the transformer the moment the
@@ -925,6 +954,14 @@ fn command_args(
             args.push("--strength".into());
             args.push(strength.to_string().into());
         }
+    }
+    if let Some((image, keep)) = &req.init {
+        // C55: a character's pass starts from the composition. One `--image`
+        // with the path and its strength, the form the engine prefers over
+        // `--image-path` / `--image-strength` (cli/parser/parsers.py, 0.22.0).
+        args.push("--image".into());
+        args.push(image.into());
+        args.push(keep.to_string().into());
     }
     let adapter = pack.lora.as_ref().zip(lora);
     if let Some((adapter, file)) = adapter {
@@ -1374,6 +1411,110 @@ pub(super) fn request_strength(images: &[PathBuf], asked: Option<f32>) -> Option
     edit_strength(images, asked)
 }
 
+/// C55: the cast of a run, checked: only Z-Image Turbo makes one, never with
+/// an edit's images, two or three characters, each with a share of the width
+/// and a LoRA the engine reads. Empty when none was asked for.
+pub(super) fn request_cast(
+    entry: &ImageCatalogEntry,
+    pack: &Pack,
+    images: &[PathBuf],
+    asked: &[(String, f32, String, f32, f32)],
+) -> Result<Vec<CastPass>, String> {
+    if asked.is_empty() {
+        return Ok(Vec::new());
+    }
+    cast_passes(entry, pack, images, asked, &crate::commands::mlx_loras::loras_root())
+}
+
+fn cast_passes(
+    entry: &ImageCatalogEntry,
+    pack: &Pack,
+    images: &[PathBuf],
+    asked: &[(String, f32, String, f32, f32)],
+    folder: &Path,
+) -> Result<Vec<CastPass>, String> {
+    if pack.family != Family::ZImageTurbo {
+        return Err(format!("Several characters in one picture need Z-Image Turbo on a Mac. {} makes one character at a time.", entry.name));
+    }
+    if !images.is_empty() {
+        return Err("Several characters in one picture work on the Image tab. Remove the others to use one character here.".to_string());
+    }
+    if asked.len() < 2 || asked.len() > CAST_MOST {
+        return Err(format!("A picture takes two or three characters, not {}.", asked.len()));
+    }
+    let stack: Vec<(String, f32)> = asked.iter().map(|(name, strength, ..)| (name.clone(), *strength)).collect();
+    let files = lora_files(entry, pack, &stack, folder)?;
+    asked
+        .iter()
+        .zip(files)
+        .map(|((_, _, prompt, x0, x1), (lora, strength))| {
+            let (x0, x1) = (*x0, *x1);
+            if !(x0.is_finite() && x1.is_finite() && 0.0 <= x0 && x0 < x1 && x1 <= 1.0) {
+                return Err("A character's place in the picture is out of range. Pick left, center or right again.".to_string());
+            }
+            Ok(CastPass { lora, strength, prompt: prompt.clone(), x0, x1 })
+        })
+        .collect()
+}
+
+/// C55: how much of a character's pass a column of the picture takes, from
+/// 0 to 1. Its share of the width counts fully; the edges it shares with
+/// another character fade over `feather` pixels inside it, the picture's own
+/// edges do not. The same mask the ComfyUI graph paints (SolidMask, then
+/// FeatherMask on the inner edges, src/api/character-regions.ts).
+pub(super) fn cast_weight(x: u32, width: u32, x0: f32, x1: f32, feather: u32) -> f32 {
+    let left = (x0 * width as f32).round();
+    let right = (x1 * width as f32).round();
+    let at = x as f32 + 0.5;
+    if at < left || at > right {
+        return 0.0;
+    }
+    let f = feather.max(1) as f32;
+    let mut w: f32 = 1.0;
+    if x0 > 0.0 {
+        w = w.min((at - left) / f);
+    }
+    if x1 < 1.0 {
+        w = w.min((right - at) / f);
+    }
+    w.clamp(0.0, 1.0)
+}
+
+/// C55: the width over which neighbours blend: 6 % of the picture, at least
+/// 8 pixels (`featherOf` in src/api/character-regions.ts).
+pub(super) fn cast_feather(width: u32) -> u32 {
+    ((width as f32 * 0.06).round() as u32).max(8)
+}
+
+/// C55: the picture of a cast. Each character's pass goes over the
+/// composition in its own share of the width, left to right; the seams fade.
+/// Pure pixels: nothing here runs a model.
+fn composite_cast(base: &Path, passes: &[(PathBuf, f32, f32)], out: &Path) -> Result<(), String> {
+    let open = |p: &Path| image::open(p).map(|i| i.to_rgb8()).map_err(|e| format!("read {}: {e}", p.display()));
+    let mut canvas = open(base)?;
+    let (width, height) = canvas.dimensions();
+    let feather = cast_feather(width);
+    for (path, x0, x1) in passes {
+        let pass = open(path)?;
+        if pass.dimensions() != (width, height) {
+            return Err(format!("A character came back at {:?}, the picture is {width}x{height}.", pass.dimensions()));
+        }
+        for x in 0..width {
+            let w = cast_weight(x, width, *x0, *x1, feather);
+            if w <= 0.0 {
+                continue;
+            }
+            for y in 0..height {
+                let a = canvas.get_pixel(x, y).0;
+                let b = pass.get_pixel(x, y).0;
+                let mix = |i: usize| (a[i] as f32 * (1.0 - w) + b[i] as f32 * w).round().clamp(0.0, 255.0) as u8;
+                canvas.put_pixel(x, y, image::Rgb([mix(0), mix(1), mix(2)]));
+            }
+        }
+    }
+    canvas.save(out).map_err(|e| format!("write {}: {e}", out.display()))
+}
+
 /// The LoRA stack of a run, checked. See `lora_files`.
 pub(super) fn request_loras(entry: &ImageCatalogEntry, pack: &Pack, asked: &[(String, f32)]) -> Result<Vec<(PathBuf, f32)>, String> {
     if asked.is_empty() {
@@ -1383,8 +1524,6 @@ pub(super) fn request_loras(entry: &ImageCatalogEntry, pack: &Pack, asked: &[(St
 }
 
 pub(super) async fn generate(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: Request) -> CmdResult {
-    let root = models_root();
-    let python = venv_python(&venv_dir());
     if !usable(entry.id, pack) {
         return Err(crate::commands::bad_request(format!(
             "{} is not installed. Install it in the Model Manager first.",
@@ -1397,13 +1536,41 @@ pub(super) async fn generate(entry: &'static ImageCatalogEntry, pack: &'static P
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let out = out_dir.join(format!("mlx-{stamp}-{}.png", std::process::id()));
 
-    let model = pack_dir(&root, pack);
     let size = canvas(entry, &req);
     let steps = steps_for(entry, pack, req.steps);
     let guidance = guidance_taken(entry, pack, req.guidance);
+    if req.cast.is_empty() {
+        render(entry, pack, &req, size, &out).await?;
+    } else {
+        render_cast(entry, pack, &req, size, &out).await?;
+    }
+
+    use base64::Engine as _;
+    let bytes = std::fs::read(&out).map_err(|e| crate::commands::internal(format!("read {}: {}", out.display(), os_error::english(&e))))?;
+    // What the file is, and not what was asked for: an edit without a size
+    // of its own comes back in the shape of its image.
+    let (width, height) = png_size(&out).or(size).unwrap_or((entry.default_size, entry.default_size));
+    Ok(json!({
+        "image_base64": base64::engine::general_purpose::STANDARD.encode(bytes),
+        "width": width,
+        "height": height,
+        "steps": steps,
+        // What the run took, for the entry in the gallery: where the
+        // command got no flag, the number it runs at by itself.
+        "guidance": guidance,
+        "output": out.to_string_lossy(),
+    }))
+}
+
+/// One run of the engine: `req` into the PNG at `out`.
+async fn render(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Request, size: Option<(u32, u32)>, out: &Path) -> Result<(), String> {
+    let root = models_root();
+    let python = venv_python(&venv_dir());
+    let model = pack_dir(&root, pack);
+    let steps = steps_for(entry, pack, req.steps);
     let low_ram = LOW_RAM;
     let lora = pack.lora.as_ref().map(|l| lora_dir(&root, l).join(l.file));
-    let args = command_args(entry, pack, &model, lora.as_deref(), &req, size, &out, low_ram);
+    let args = command_args(entry, pack, &model, lora.as_deref(), req, size, out, low_ram);
 
     let mut cmd = crate::python::python_command(&python);
     cmd.args(&args)
@@ -1428,27 +1595,62 @@ pub(super) async fn generate(entry: &'static ImageCatalogEntry, pack: &'static P
         if low_ram { ", low-ram" } else { "" }
     );
 
-    let run_out = out.clone();
+    let run_out = out.to_path_buf();
     tokio::task::spawn_blocking(move || run(&RUNS, cmd, &run_out, steps, Some(&run_pid_file())))
         .await
         .map_err(|e| crate::commands::internal(format!("The image engine did not report back ({e}).")))?
         .map_err(crate::commands::internal)?;
 
-    use base64::Engine as _;
-    let bytes = std::fs::read(&out).map_err(|e| crate::commands::internal(format!("read {}: {}", out.display(), os_error::english(&e))))?;
-    // What the file is, and not what was asked for: an edit without a size
-    // of its own comes back in the shape of its image.
-    let (width, height) = png_size(&out).or(size).unwrap_or((entry.default_size, entry.default_size));
-    Ok(json!({
-        "image_base64": base64::engine::general_purpose::STANDARD.encode(bytes),
-        "width": width,
-        "height": height,
-        "steps": steps,
-        // What the run took, for the entry in the gallery: where the
-        // command got no flag, the number it runs at by itself.
-        "guidance": guidance,
-        "output": out.to_string_lossy(),
-    }))
+    Ok(())
+}
+
+/// C55: two or three characters in one picture on a Mac.
+///
+/// mflux has no regional prompt and no mask for Z-Image, so the cast runs
+/// in passes, as the ComfyUI graph does in latents:
+///   1. the composition from the scene prompt, with no character LoRA, so
+///      no face is any character's yet;
+///   2. per character, the composition again as the start image (kept at
+///      `CAST_KEEP`), its own prompt and only its own LoRA, on top of the
+///      user's stack, with a seed of its own;
+///   3. each pass laid over the composition in that character's share of
+///      the width, the shared edges faded (`composite_cast`).
+/// Two LoRAs never act on the same pass, so faces cannot blend. The passes
+/// are files in the engine's scratch and are gone when the picture is.
+async fn render_cast(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Request, size: Option<(u32, u32)>, out: &Path) -> Result<(), String> {
+    let work = scratch(&models_root()).join(format!("cast-{}", out.file_stem().and_then(|s| s.to_str()).unwrap_or("run")));
+    std::fs::create_dir_all(&work).map_err(|e| format!("mkdir {}: {}", work.display(), os_error::english(&e)))?;
+    let done = cast_passes_run(entry, pack, req, size, out, &work).await;
+    let _ = std::fs::remove_dir_all(&work);
+    done
+}
+
+async fn cast_passes_run(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Request, size: Option<(u32, u32)>, out: &Path, work: &Path) -> Result<(), String> {
+    let composition = work.join("composition.png");
+    let scene = Request { cast: Vec::new(), init: None, ..req.clone() };
+    tracing::info!("[mflux] cast of {}: composition", req.cast.len());
+    render(entry, pack, &scene, size, &composition).await?;
+    let mut laid = Vec::with_capacity(req.cast.len());
+    for (i, pass) in req.cast.iter().enumerate() {
+        let file = work.join(format!("character-{}.png", i + 1));
+        let mut loras = req.loras.clone();
+        loras.push((pass.lora.clone(), pass.strength));
+        let one = Request {
+            prompt: pass.prompt.clone(),
+            seed: req.seed.map(|s| s.wrapping_add(i as u64 + 1)),
+            loras,
+            init: Some((composition.clone(), CAST_KEEP)),
+            cast: Vec::new(),
+            ..req.clone()
+        };
+        tracing::info!("[mflux] cast character {} of {} at {:.2}..{:.2}", i + 1, req.cast.len(), pass.x0, pass.x1);
+        render(entry, pack, &one, size, &file).await?;
+        laid.push((file, pass.x0, pass.x1));
+    }
+    let out = out.to_path_buf();
+    tokio::task::spawn_blocking(move || composite_cast(&composition, &laid, &out))
+        .await
+        .map_err(|e| format!("The picture could not be put together ({e})."))?
 }
 
 // ── Enhance ───────────────────────────────────────────────────────────
@@ -1904,6 +2106,8 @@ mod tests {
             mask: None,
             strength: None,
             loras: Vec::new(),
+            init: None,
+            cast: Vec::new(),
         }
     }
 
@@ -2369,12 +2573,15 @@ mod tests {
         // picture commands never get it.
         let picture = &production()[production().find("fn command_args(").unwrap()..];
         let picture = &picture[..picture.find("\n}\n").unwrap()];
-        for flag in ["--image", "--image-path", "--auto-mask"] {
+        for flag in ["--image-path", "--auto-mask"] {
             assert!(!picture.contains(&format!("\"{flag}\"")), "{flag}");
         }
-        for flag in ["--image", "--auto-mask"] {
-            assert!(!production().contains(&format!("\"{flag}\"")), "{flag}");
-        }
+        assert!(!production().contains("\"--auto-mask\""));
+        // C55: `--image` once, and only for the start image of a cast pass.
+        assert_eq!(production().matches("\"--image\"").count(), 1);
+        let init = picture.find("if let Some((image, keep)) = &req.init {").expect("the start image of a cast pass");
+        let flag = picture.find("\"--image\"").unwrap();
+        assert!(init < flag && flag < init + 400);
 
         // A prompt that begins with a dash stays the prompt, and a smaller
         // Mac gets the flag. Steps the caller asked for are kept.
@@ -2741,6 +2948,122 @@ mod tests {
             let args = strings(&command_args(entry(id), pack_of(id), Path::new("/m"), None, &req, Some((1024, 1024)), Path::new("/o.png"), false));
             assert!(args.windows(4).any(|w| w == ["--lora", "/d/loras/style.safetensors", "1.25", "--no-bake-lora"]), "{id}: {args:?}");
         }
+    }
+
+    // ── C55: two or three characters in one picture ──
+
+    #[test]
+    fn a_cast_pass_starts_from_the_composition_with_one_image_flag() {
+        let (e, pack) = (entry("z-image-turbo-4bit"), pack_of("z-image-turbo-4bit"));
+        let mut req = request("nrxelia, white blouse. two women at a cafe");
+        req.init = Some((PathBuf::from("/s/cast-1/composition.png"), CAST_KEEP));
+        req.loras = vec![(PathBuf::from("/d/loras/char_nrxelia_zimage.safetensors"), 1.0)];
+        let args = strings(&command_args(e, pack, Path::new("/m"), None, &req, Some((1344, 768)), Path::new("/o.png"), true));
+        assert!(args.windows(3).any(|w| w == ["--image", "/s/cast-1/composition.png", "0.45"]), "{args:?}");
+        assert!(args.windows(4).any(|w| w == ["--lora", "/d/loras/char_nrxelia_zimage.safetensors", "1", "--no-bake-lora"]), "{args:?}");
+        // Not an edit: no edit flags, and no init image without a cast pass.
+        assert!(!args.iter().any(|a| a == "--image-paths" || a == "--image-path" || a == "--image-strength"), "{args:?}");
+        req.init = None;
+        let args = strings(&command_args(e, pack, Path::new("/m"), None, &req, Some((1344, 768)), Path::new("/o.png"), true));
+        assert!(!args.iter().any(|a| a == "--image"), "{args:?}");
+    }
+
+    #[test]
+    fn a_cast_is_two_or_three_characters_on_z_image_turbo_with_places_in_range() {
+        use crate::commands::mlx_loras::tests::{write_lora, KOHYA, PEFT};
+        let dir = crate::os_paths::test_dir("mflux-cast");
+        let folder = dir.join("loras");
+        write_lora(&folder.join("char_anna_zimage.safetensors"), PEFT);
+        write_lora(&folder.join("char_boris_zimage.safetensors"), KOHYA);
+        let real = folder.canonicalize().unwrap();
+        let (e, pack) = (entry("z-image-turbo-4bit"), pack_of("z-image-turbo-4bit"));
+        let one = |name: &str, x0: f32, x1: f32| (name.to_string(), 0.9_f32, format!("{name}, smiling"), x0, x1);
+        let two = vec![one("char_anna_zimage.safetensors", 0.0, 0.5), one("char_boris_zimage.safetensors", 0.5, 1.0)];
+        let passes = cast_passes(e, pack, &[], &two, &folder).unwrap();
+        assert_eq!(passes.len(), 2);
+        assert_eq!(passes[0].lora, real.join("char_anna_zimage.safetensors"));
+        assert_eq!((passes[1].x0, passes[1].x1, passes[1].strength), (0.5, 1.0, 0.9));
+        assert_eq!(passes[1].prompt, "char_boris_zimage.safetensors, smiling");
+
+        // Another model, an edit, one or four characters, a place out of range, a missing file.
+        let qwen = entry("qwen-image-2.1-4bit");
+        assert!(cast_passes(qwen, pack_of(qwen.id), &[], &two, &folder).unwrap_err().contains("need Z-Image Turbo on a Mac"));
+        assert!(cast_passes(e, pack, &[PathBuf::from("/v/a.png")], &two, &folder).unwrap_err().contains("Image tab"));
+        assert!(cast_passes(e, pack, &[], &two[..1], &folder).unwrap_err().contains("two or three"));
+        let four: Vec<_> = (0..4).map(|_| two[0].clone()).collect();
+        assert!(cast_passes(e, pack, &[], &four, &folder).unwrap_err().contains("two or three"));
+        for (x0, x1) in [(0.5, 0.5), (-0.1, 0.5), (0.5, 1.2), (f32::NAN, 0.5)] {
+            let bad = vec![two[0].clone(), one("char_boris_zimage.safetensors", x0, x1)];
+            assert!(cast_passes(e, pack, &[], &bad, &folder).unwrap_err().contains("out of range"), "{x0} {x1}");
+        }
+        let gone = vec![two[0].clone(), one("char_clara_zimage.safetensors", 0.5, 1.0)];
+        assert!(cast_passes(e, pack, &[], &gone, &folder).is_err());
+    }
+
+    #[test]
+    fn a_character_takes_its_share_of_the_width_and_fades_only_where_it_meets_another() {
+        let w = 1000;
+        let f = cast_feather(w);
+        assert_eq!(f, 60);
+        assert_eq!(cast_feather(64), 8, "at least 8 pixels");
+        // Left half: full at the picture's edge, fading towards the middle.
+        assert_eq!(cast_weight(0, w, 0.0, 0.5, f), 1.0);
+        assert_eq!(cast_weight(400, w, 0.0, 0.5, f), 1.0);
+        assert!(cast_weight(480, w, 0.0, 0.5, f) > 0.0 && cast_weight(480, w, 0.0, 0.5, f) < 1.0);
+        assert_eq!(cast_weight(520, w, 0.0, 0.5, f), 0.0);
+        // Right half: the mirror of it.
+        assert_eq!(cast_weight(999, w, 0.5, 1.0, f), 1.0);
+        assert_eq!(cast_weight(480, w, 0.5, 1.0, f), 0.0);
+        // The middle of three fades on both sides.
+        assert!(cast_weight(340, w, 1.0 / 3.0, 2.0 / 3.0, f) < 1.0);
+        assert_eq!(cast_weight(500, w, 1.0 / 3.0, 2.0 / 3.0, f), 1.0);
+        assert!(cast_weight(660, w, 1.0 / 3.0, 2.0 / 3.0, f) < 1.0);
+    }
+
+    #[test]
+    fn the_cast_picture_is_each_pass_in_its_own_share_over_the_composition() {
+        let dir = crate::os_paths::test_dir("mflux-cast-composite");
+        let (w, h) = (200, 20);
+        let solid = |name: &str, rgb: [u8; 3]| {
+            let p = dir.join(name);
+            image::RgbImage::from_pixel(w, h, image::Rgb(rgb)).save(&p).unwrap();
+            p
+        };
+        let base = solid("composition.png", [128, 128, 128]);
+        let red = solid("character-1.png", [255, 0, 0]);
+        let blue = solid("character-2.png", [0, 0, 255]);
+        let out = dir.join("out.png");
+        composite_cast(&base, &[(red, 0.0, 0.5), (blue, 0.5, 1.0)], &out).unwrap();
+        let img = image::open(&out).unwrap().to_rgb8();
+        assert_eq!(img.get_pixel(0, 5).0, [255, 0, 0], "the left character at the left edge");
+        assert_eq!(img.get_pixel(199, 5).0, [0, 0, 255], "the right character at the right edge");
+        // At the seam the composition shows: neither character reaches it fully.
+        let mid = img.get_pixel(100, 5).0;
+        assert!(mid[0] < 255 && mid[2] < 255, "{mid:?}");
+        // A pass of another size is refused, not stretched.
+        let small = dir.join("small.png");
+        image::RgbImage::from_pixel(10, 10, image::Rgb([0, 0, 0])).save(&small).unwrap();
+        assert!(composite_cast(&base, &[(small, 0.0, 0.5)], &out).unwrap_err().contains("came back at"));
+    }
+
+    #[test]
+    fn a_cast_runs_the_composition_first_then_each_character_alone() {
+        let src = include_str!("image_mflux.rs");
+        let body = &src[src.find("async fn cast_passes_run(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let scene = body.find("render(entry, pack, &scene").unwrap();
+        let each = body.find("for (i, pass) in req.cast.iter().enumerate()").unwrap();
+        let laid = body.find("composite_cast(").unwrap();
+        assert!(scene < each && each < laid);
+        // The composition has no cast and no start image; a pass adds only its own LoRA.
+        assert!(body.contains("let scene = Request { cast: Vec::new(), init: None, ..req.clone() };"));
+        assert!(body.contains("loras.push((pass.lora.clone(), pass.strength));"));
+        assert!(body.contains("init: Some((composition.clone(), CAST_KEEP))"));
+        // The scratch folder goes whether the run worked or not.
+        let outer = &src[src.find("async fn render_cast(").unwrap()..];
+        let outer = &outer[..outer.find("\n}\n").unwrap()];
+        let ran = outer.find("cast_passes_run(").unwrap();
+        assert!(outer[ran..].contains("remove_dir_all(&work)"));
     }
 
     #[test]

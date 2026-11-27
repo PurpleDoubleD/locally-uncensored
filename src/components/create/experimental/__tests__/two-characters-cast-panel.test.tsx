@@ -42,13 +42,13 @@ function on(intent: CreateIntent, imageModel = ZIMG) {
 beforeEach(() => cleanup())
 
 describe('the cast panel', () => {
-  it('stands on the Image tab of ComfyUI only', () => {
-    expect(castShown('local', 'image', MIRA, false)).toBe(true)
-    expect(castShown('local', 'edit', MIRA, false)).toBe(false)
-    expect(castShown('local', 'video', MIRA, false)).toBe(false)
-    expect(castShown('cloud', 'image', MIRA, false)).toBe(false)
-    expect(castShown('local', 'image', MIRA, true)).toBe(false)
-    expect(castShown('local', 'image', { ...MIRA, id: 'mlx:char_mira_zimage.safetensors' }, false)).toBe(false)
+  it('stands on the Image tab of this machine, ComfyUI or the Mac', () => {
+    expect(castShown('local', 'image', MIRA)).toBe(true)
+    expect(castShown('local', 'edit', MIRA)).toBe(false)
+    expect(castShown('local', 'video', MIRA)).toBe(false)
+    expect(castShown('cloud', 'image', MIRA)).toBe(false)
+    expect(castShown('local', 'image', { ...MIRA, id: 'mlx:char_mira_zimage.safetensors' })).toBe(true)
+    expect(castShown('local', 'image', { ...MIRA, id: 'cloud:mira' })).toBe(false)
   })
 
   it('with one character: the note as before and one link', async () => {

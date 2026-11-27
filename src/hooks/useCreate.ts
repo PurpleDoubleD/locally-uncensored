@@ -138,7 +138,7 @@ import {
   characterImagePrompt, characterImageSize, characterRunPlan, characterVideoLaneEmpty, CHARACTER_VIDEO_LANES, withCharacterLora, withoutCharacterLoras,
 } from '../lib/character-run'
 import { castRegions, castRunProblem } from '../lib/character-cast'
-import type { CharacterRegion } from '../api/character-regions'
+import { castPasses, castScenePrompt, type CharacterRegion } from '../api/character-regions'
 import { defaultLoraStrength } from '../lib/lora-strength'
 import { fetchGalleryItemBlob } from '../components/create/experimental/galleryUrl'
 import { LongRunStopped, longVideoRequest, runLongVideo, type ClipItem } from '../lib/long-video-run'
@@ -1346,8 +1346,11 @@ export function useCreate() {
           const nth = count > 1 ? `Image ${n + 1} of ${count}. ` : ''
           state.setProgressPhase('sampling')
           setProgress(40, `${nth}Generating with MLX...`)
+          // C55: a cast runs the composition from the scene and each
+          // character's place, then one pass per character (image_mflux.rs).
+          const cast = opts.regions?.length ? castPasses(opts.regions, prompt) : null
           const made = await generateMlxImageDataUrl({
-            prompt: macRefs ? canonicalImageRefs(prompt, editImages.length, 'qwen21') : transparent ? transparentPrompt(prompt) : prompt,
+            prompt: cast ? castScenePrompt(prompt, opts.regions!) : macRefs ? canonicalImageRefs(prompt, editImages.length, 'qwen21') : transparent ? transparentPrompt(prompt) : prompt,
             steps, seed: imageSeed, guidance: cfgScale,
             ...(mlxEdit
               ? { images: editImages, resolution: editSide, ...(editSize ?? {}), mask: editMask, strength: removeRun ? 1 : state.editStrength }
@@ -1355,6 +1358,7 @@ export function useCreate() {
             model: mlxModelIdFor(effImageModel),
             negativePrompt: (macRefs ? canonicalImageRefs(negativePrompt, editImages.length, 'qwen21') : negativePrompt) || undefined,
             ...(runLoras.length ? { loras: runLoras } : {}),
+            ...(cast ? { cast } : {}),
           }, {
             signal: own.signal,
             onStep: (step, of) => setProgress(Math.min(95, 10 + Math.round((step / of) * 85)), `${nth}Step ${step}/${of}`),
@@ -3049,7 +3053,7 @@ export function useCreate() {
       const lane = imageLaneModels(s.imageModelList, intent)
       const model = lane.some((m) => m.name === s.imageModel) ? s.imageModel : (lane[0]?.name ?? s.imageModel)
       const problem = castRunProblem(regions, {
-        intent, mac, imageModelType: s.imageModelList.find((m) => m.name === model)?.type ?? classifyModel(model),
+        intent, imageModelType: s.imageModelList.find((m) => m.name === model)?.type ?? classifyModel(model),
       })
       if (problem) { s.setError(problem); return }
       await runOnce({ selectedLoras: withoutCharacterLoras(s.selectedLoras) }, { regions })

@@ -6,7 +6,6 @@
 import { useEffect, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
-import { isMlxImageHost } from '../../../api/mlx-image'
 import { classifyModel } from '../../../api/comfyui'
 import { CHARACTER_AREAS, type CharacterArea } from '../../../api/character-regions'
 import { listLocalCharacters, type CharacterRef } from '../../../lib/characters'
@@ -22,10 +21,10 @@ import { useLocalPick } from './localPick'
 const AREA_LABEL: Record<CharacterArea, string> = { left: 'Left', center: 'Center', right: 'Right' }
 const AREA_OPTIONS = CHARACTER_AREAS.map((a) => ({ value: a, label: AREA_LABEL[a] }))
 
-/** True where a cast is offered: the Image tab on ComfyUI with a ComfyUI
- *  character on the chip. */
-export function castShown(backend: string, intent: string, lead: CharacterRef | null, mac = isMlxImageHost()): boolean {
-  return backend === 'local' && !mac && intent === 'image' && castable(lead)
+/** True where a cast is offered: the Image tab of this machine (ComfyUI,
+ *  or the Mac's own engine) with one of its characters on the chip. */
+export function castShown(backend: string, intent: string, lead: CharacterRef | null): boolean {
+  return backend === 'local' && intent === 'image' && castable(lead)
 }
 
 function CastRow({ index, character, area, prompt, choices, onPick, onArea, onPrompt, onRemove }: {
@@ -132,7 +131,7 @@ export function CastPanel() {
 
   const regions = castRegions(lead, castLead, extras, () => 1) ?? []
   const imageType = list.find((m) => m.name === value)?.type ?? classifyModel(value)
-  const problem = castRunProblem(regions, { intent, mac: false, imageModelType: imageType })
+  const problem = castRunProblem(regions, { intent, imageModelType: imageType })
   const base = characterBaseModel(characterLoraFile(lead) ?? '', imageModelList, value)
 
   return (
