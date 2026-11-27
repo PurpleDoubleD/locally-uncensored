@@ -2,7 +2,9 @@
  * MCP External Client — connects to external MCP servers via stdio JSON-RPC.
  *
  * Uses @tauri-apps/plugin-shell to spawn server processes
- * and communicate via stdin/stdout JSON-RPC 2.0. Servers reached over a URL
+ * and communicate via stdin/stdout JSON-RPC 2.0. With the agent sandbox on,
+ * Rust starts the process instead, confined (`stdio-sandbox.ts`); everything
+ * above the process (handshake, waits, requests, shutdown) is the same. Servers reached over a URL
  * (Streamable HTTP) use `http-client.ts`; the parsing of what a server sends
  * back (responses, tool lists, tool results) is shared from here.
  */
@@ -15,6 +17,7 @@ import { APP_VERSION } from '../../lib/app-version'
 // handover (api/in-tauri.ts).
 import { isTauri } from '../in-tauri'
 import { isRecord, prop, asString, asNumber, asRecordArray, errorText } from '../../types/json-guards'
+import { mcpRoute, sandboxFailureNote, startSandboxed, type McpRouteInfo, type SandboxedProcess } from './stdio-sandbox'
 
 // ── JSON-RPC message types ──────────────────────────────────────
 //
@@ -265,6 +268,12 @@ export class MCPExternalClient {
    * (reading 'write')".
    */
   private child: Child | null = null
+  /** The process when Rust started it in the sandbox; then `child` stays null. */
+  private sandboxed: SandboxedProcess | null = null
+  /** Which way this connect started the server (Rust's answer). */
+  private route: McpRouteInfo | null = null
+  /** The sandboxed process ended and its stderr read like a refusal. */
+  private exitBlocked = false
   private requestId = 0
   private pendingRequests = new Map<number, {
     resolve: (value: unknown) => void
@@ -300,14 +309,18 @@ export class MCPExternalClient {
   private lastOutputAt = 0
 
   private readonly config: MCPServerConfig
+  /** Where the error line sends a user whose server the sandbox stopped. */
+  private readonly sandboxHint?: string
 
   constructor(config: MCPServerConfig, opts?: {
     onExit?: (serverId: string) => void
     onProgress?: (note: string | null) => void
+    sandboxHint?: string
   }) {
     this.config = config
     this.onExit = opts?.onExit
     this.onProgress = opts?.onProgress
+    this.sandboxHint = opts?.sandboxHint
   }
 
   async connect(): Promise<MCPToolDefinition[]> {
@@ -338,7 +351,30 @@ export class MCPExternalClient {
       // LU was started with) reached the user as Tauri's scope refusal for
       // `uvx.cmd` (Discord, 27.10.2026), which says nothing about uv.
       const spawnErrors: unknown[] = []
-      for (const program of candidates) {
+      // Rust says which way: the shell plugin below (sandbox off, no sandbox
+      // on this machine, or the user let this server out), or confined.
+      this.route = await mcpRoute(this.config)
+      if (this.route.route === 'sandbox') {
+        for (const program of candidates) {
+          try {
+            this.sandboxed = await startSandboxed(this.config, program, env, {
+              onStdout: (data) => {
+                this.outputBuffer += data
+                this.processBuffer()
+              },
+              onStderr: (data) => this.handleStderr(data),
+              onExit: (blocked) => {
+                this.exitBlocked = blocked
+                this.handleClose()
+              },
+            })
+            break
+          } catch (err) {
+            spawnErrors.push(err)
+          }
+        }
+      }
+      for (const program of this.route.route === 'shell' ? candidates : []) {
         const command = Command.create(program, this.config.args, {
           env,
           ...(this.config.cwd ? { cwd: this.config.cwd } : {}),
@@ -350,28 +386,9 @@ export class MCPExternalClient {
           this.processBuffer()
         })
 
-        command.stderr.on('data', (data: string) => {
-          if (isNpmNotice(data)) log.info(`[MCP:${this.config.name}] npm`, { data })
-          else log.warn(`[MCP:${this.config.name}] stderr`, { data })
-          this.lastOutputAt = Date.now()
-          if (!this.registered) this.onProgress?.(INSTALLING_NOTE)
-        })
+        command.stderr.on('data', (data: string) => this.handleStderr(data))
 
-        command.on('close', () => {
-          const wasConnected = this.connected
-          this.connected = false
-          this.child = null
-          // The process is gone: nothing left for a shutdown sweep to kill.
-          liveClients.delete(this)
-          this.rejectAllPending('Server process exited')
-          // A crash, an OOM kill, a server that quits on a bad config: the
-          // tools it registered are dead weight from this moment on, and the
-          // only honest UI is one that says so.
-          if (wasConnected && this.registered && !this.closingOnPurpose) {
-            log.warn(`[MCP:${this.config.name}] server process exited unexpectedly`, { id: this.config.id })
-            this.onExit?.(this.config.id)
-          }
-        })
+        command.on('close', () => this.handleClose())
 
         try {
           this.child = await command.spawn()
@@ -380,7 +397,7 @@ export class MCPExternalClient {
           spawnErrors.push(err)
         }
       }
-      if (!this.child) throw new Error(spawnFailureMessage(this.config.command, spawnErrors))
+      if (!this.child && !this.sandboxed) throw new Error(spawnFailureMessage(this.config.command, spawnErrors))
       this.connected = true
       // Enrolled the moment a process exists, not once the handshake is
       // through: a server that spawns and then hangs in `initialize` is
@@ -416,7 +433,37 @@ export class MCPExternalClient {
       // caller never gets a client it could disconnect. Take it down here.
       await this.killServerProcess()
       liveClients.delete(this)
-      throw new Error(`Failed to connect to MCP server "${this.config.name}": ${err instanceof Error ? err.message : String(err)}`)
+      const why = err instanceof Error ? err.message : String(err)
+      const note = this.route?.route === 'sandbox'
+        ? sandboxFailureNote(this.route.blockNetwork, this.exitBlocked, this.sandboxHint)
+        : null
+      throw new Error(`Failed to connect to MCP server "${this.config.name}": ${why}${note ? ` ${note}` : ''}`)
+    }
+  }
+
+  /** One chunk of the server's stderr, whichever way it was started. */
+  private handleStderr(data: string) {
+    if (isNpmNotice(data)) log.info(`[MCP:${this.config.name}] npm`, { data })
+    else log.warn(`[MCP:${this.config.name}] stderr`, { data })
+    this.lastOutputAt = Date.now()
+    if (!this.registered) this.onProgress?.(INSTALLING_NOTE)
+  }
+
+  /** The server process is gone, whichever way it was started. */
+  private handleClose() {
+    const wasConnected = this.connected
+    this.connected = false
+    this.child = null
+    this.sandboxed = null
+    // The process is gone: nothing left for a shutdown sweep to kill.
+    liveClients.delete(this)
+    this.rejectAllPending('Server process exited')
+    // A crash, an OOM kill, a server that quits on a bad config: the
+    // tools it registered are dead weight from this moment on, and the
+    // only honest UI is one that says so.
+    if (wasConnected && this.registered && !this.closingOnPurpose) {
+      log.warn(`[MCP:${this.config.name}] server process exited unexpectedly`, { id: this.config.id })
+      this.onExit?.(this.config.id)
     }
   }
 
@@ -486,6 +533,17 @@ export class MCPExternalClient {
    * where a rejection is an unhandled one.
    */
   private async killServerProcess(): Promise<void> {
+    // A server Rust started: Rust holds the process and kills its tree.
+    const sandboxed = this.sandboxed
+    if (sandboxed) {
+      this.sandboxed = null
+      try {
+        await sandboxed.kill()
+      } catch {
+        // Already gone
+      }
+      return
+    }
     const child = this.child
     if (!child) return
     // Dropped before the awaits: a second disconnect (the sweep racing a
@@ -533,7 +591,8 @@ export class MCPExternalClient {
     timeoutWhy?: string,
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      if (!this.child) {
+      const proc = this.sandboxed ?? this.child
+      if (!proc) {
         reject(new Error('Not connected'))
         return
       }
@@ -563,7 +622,7 @@ export class MCPExternalClient {
       // Child.write is async: a failed write has to fail the request instead
       // of becoming an unhandled rejection and letting it sit for 30 s.
       const msg = JSON.stringify(request) + '\n'
-      Promise.resolve(this.child.write(msg)).catch((err: unknown) => {
+      Promise.resolve(proc.write(msg)).catch((err: unknown) => {
         const entry = this.pendingRequests.get(id)
         if (entry && this.pendingRequests.delete(id)) {
           clearTimeout(entry.timer)

@@ -63,6 +63,12 @@
  * the launcher is the direct child and the real `node` server is a grandchild,
  * is covered on the path this file drives.
  *
+ * With the agent sandbox on (314), Rust starts the servers itself
+ * (`commands/mcp_stdio.rs`, see `stdio-sandbox.ts`). Then `disconnect()` asks
+ * Rust to take the tree down, Rust's own exit hook sweeps whatever is left
+ * when the app quits, and a server a reloaded page started is taken down at
+ * the next start of the live page. None of that needs this file to change.
+ *
  * What remains unpromised is the fallback: outside Tauri, against a Rust side
  * older than `c5773322`, or when the guard refuses because the process already
  * exited on its own, `external-client.ts` falls back to the plugin's kill of

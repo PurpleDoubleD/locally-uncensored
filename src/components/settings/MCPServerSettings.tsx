@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { v4 as uuid } from 'uuid'
 import { Plus, Trash2, Power, PowerOff, Pencil, RotateCw } from 'lucide-react'
 import { useMCPStore } from '../../stores/mcpStore'
@@ -7,6 +7,7 @@ import { isHttpServer, type MCPServerConfig, type MCPToolDefinition, type MCPTra
 import { deleteMcpAuth, hasMcpAuth, loadMcpAuth, parseHeaderLines, saveMcpAuth } from '../../lib/mcp-secrets'
 import { joinArgs, parseArgs } from '../../lib/mcp-args'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
+import { forgetMcpSandboxExempt, mcpRoute, setMcpSandboxExempt, type McpRouteInfo } from '../../api/mcp/stdio-sandbox'
 // Beide Clients werden unten bewusst dynamisch geladen, damit der Tauri-Import
 // im Dev-Modus nicht mitkommt. `ServerClient` ist die Flaeche, die das Panel
 // von beiden braucht; die Klassen erfuellen sie strukturell, das prueft tsc
@@ -44,6 +45,53 @@ interface ConnectAttempt { client: ServerClient | null }
 /** The row's error without the "Failed to connect to MCP server "x": " the row already says. */
 export function rowErrorText(message: string): string {
   return message.replace(/^Failed to connect to MCP server "[^"]*":\s*/, '')
+}
+
+/**
+ * Where a stdio server runs, shown only while the agent sandbox is on (314).
+ * "Run outside the sandbox" asks in a window of the system and holds only for
+ * the server as it is configured now; Rust keeps it (commands/mcp_stdio.rs).
+ * A running server picks the change up by reconnecting.
+ */
+export function SandboxLine({ server, onChanged }: {
+  server: MCPServerConfig
+  onChanged: () => void
+}) {
+  const [info, setInfo] = useState<McpRouteInfo | null>(null)
+  const [busy, setBusy] = useState(false)
+  const entry = JSON.stringify([server.command, server.args, server.cwd ?? ''])
+  useEffect(() => {
+    let live = true
+    void mcpRoute(server).then((i) => { if (live) setInfo(i) })
+    return () => { live = false }
+    // The entry, not the object: an edit of the command asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server.id, entry])
+  if (!info?.sandboxOn) return null
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      const next = await setMcpSandboxExempt(server, !info.exempt)
+      const changed = next.exempt !== info.exempt
+      setInfo(next)
+      if (changed) onChanged()
+    } catch {
+      // The row keeps what it showed; nothing changed.
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div data-testid="mcp-sandbox-line" className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+      <span className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>
+        {info.exempt ? 'Runs outside the sandbox' : 'Runs in the sandbox'}
+      </span>
+      <label className="flex items-center gap-1.5 t-micro text-gray-500">
+        <input type="checkbox" checked={info.exempt} disabled={busy} onChange={() => { void toggle() }} />
+        Run outside the sandbox
+      </label>
+    </div>
+  )
 }
 
 const inputClass = 'w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 placeholder-gray-600 focus:border-white/20 outline-none'
@@ -263,10 +311,12 @@ export function MCPServerSettings() {
   }
 
   const handleRemove = async (id: string) => {
-    const hadAuth = !!servers.find((s) => s.id === id)?.hasAuth
+    const removed = servers.find((s) => s.id === id)
+    const hadAuth = !!removed?.hasAuth
     await handleDisconnect(id)
     removeServer(id)
     if (hadAuth) await deleteMcpAuth(id).catch(() => {})
+    if (removed && !isHttpServer(removed)) await forgetMcpSandboxExempt(removed)
   }
 
   return (
@@ -369,6 +419,13 @@ export function MCPServerSettings() {
 
             {isLoading && !progress[server.id] && viaUrl && (
               <p className={`mt-1 t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>Connecting …</p>
+            )}
+
+            {!viaUrl && (
+              <SandboxLine
+                server={server}
+                onChanged={() => { if (isConnected) void handleReconnect(server) }}
+              />
             )}
 
             {rowError && (
