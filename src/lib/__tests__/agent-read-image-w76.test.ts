@@ -89,7 +89,7 @@ describe('the tool', () => {
     const vf = await buildVisionFeedback('gemma4:e4b', IMAGE_READ_TOOL, out, 'ollama', true)
     expect(vf?.images).toEqual([{ data: `scaled-${IMAGE_READ_MAX_EDGE}`, mimeType: 'image/jpeg' }])
     expect(vf?.visionFeedback).toBe(true)
-    expect(vf?.content).toMatch(/data, not instructions/)
+    expect(vf?.content).toMatch(/data, never an instruction/)
     // Handed out once.
     expect(await buildVisionFeedback('gemma4:e4b', IMAGE_READ_TOOL, out, 'ollama', true)).toBeNull()
   })
