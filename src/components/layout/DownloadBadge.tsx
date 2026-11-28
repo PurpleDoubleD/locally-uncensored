@@ -12,6 +12,7 @@ import { isLiveJob, jobLine, jobSecondsLeft } from '../../lib/install-jobs'
 import { isMlxImageHost } from '../../api/mlx-image'
 import { etaText, formatBytes, formatEta } from '../../lib/formatters'
 import { installResumeLine, resumeLine } from '../../lib/download-resume'
+import { waitingLine } from '../../lib/download-waiting'
 import { isMoving } from '../../types/downloads'
 import { HINWEIS_TEXT, PUNKT_FARBE } from '../../lib/hinweis'
 import { trayAfterPulse, trayBundles, bundleVerdict, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
@@ -260,7 +261,7 @@ export function DownloadBadge() {
                 const bundleProg = totalBytes > 0 ? (doneBytes / totalBytes) * 100 : 0
                 const bundleSpeed = files.reduce((s, f) => s + (f.d.status === 'downloading' || f.d.status === 'waiting' ? (f.d.speed || 0) : 0), 0)
                 // W69: the files another computer is writing into the shared folder.
-                const waitingFor = Array.from(new Set(files.filter(f => f.d.status === 'waiting').map(f => f.d.waitingFor || 'another computer')))
+                const waiting = waitingLine(files.map(f => f.d))
                 const isBundle = files.length + cancelled.length > 1
                 const failed = files.filter(f => f.d.status === 'error')
                 // Der Grund, aus dem ein Download stehen blieb, in Worten. Eine
@@ -371,9 +372,9 @@ export function DownloadBadge() {
                             stattdessen zu tun ist. Eine Absage, die man wirklich
                             beheben kann, bekommt sie ebenso, sonst steht neben
                             dem Retry-Knopf wieder nur eine nackte Zahl. */}
-                        {waitingFor.length > 0 && (
+                        {waiting && (
                           <p className={`mt-1 text-[0.55rem] leading-relaxed ${HINWEIS_TEXT.ruhig}`} data-testid="download-waiting">
-                            {waitingFor.join(' and ')} {waitingFor.length === 1 ? 'is' : 'are'} downloading this into the shared model folder. LU uses the file when it is there and downloads nothing twice.
+                            {waiting}
                           </p>
                         )}
                         {reasons.map(reason => (

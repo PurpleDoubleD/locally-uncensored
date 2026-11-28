@@ -63,7 +63,7 @@ pub(crate) fn to_progress(download: &BgDownload) -> Option<(String, DownloadProg
             None
         },
         dest: download.dest.clone(),
-        waiting_for: None,
+        waiting_for: None, waiting_here: false, takeover_in: None,
         resumed_from: 0,
         reconnecting: false,
     };
@@ -481,7 +481,7 @@ mod tests {
             status: "error".to_string(),
             error: Some("old".to_string()),
             dest: String::new(),
-            waiting_for: None,
+            waiting_for: None, waiting_here: false, takeover_in: None,
             resumed_from: 0,
             reconnecting: false,
         };

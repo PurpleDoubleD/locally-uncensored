@@ -1589,7 +1589,7 @@ pub fn claim_download(
             status: "connecting".to_string(),
             error: None,
             dest: dest_str,
-            waiting_for: None,
+            waiting_for: None, waiting_here: false, takeover_in: None,
             resumed_from: resume_offset,
             reconnecting: false,
         },
@@ -2175,7 +2175,8 @@ async fn wait_for_other_computer(
     token: &CancellationToken,
     first: &crate::commands::shared_folder::LockNote,
 ) -> Result<Waited, String> {
-    use crate::commands::shared_folder::{holder, Holder};
+    use crate::commands::shared_folder::{holder, machine_id, takeover_in, Holder};
+    let me = machine_id();
     println!("[Download] {} is being written by {} into the shared folder, waiting", id, first.name);
     let part = dest.with_extension("download");
     let mut last: Option<(Instant, u64)> = None;
@@ -2195,6 +2196,8 @@ async fn wait_for_other_computer(
             if let Some(p) = dl.get_mut(id) {
                 p.status = "waiting".to_string();
                 p.waiting_for = Some(note.name.clone());
+                p.waiting_here = !note.id.is_empty() && note.id == me;
+                p.takeover_in = takeover_in(&note, crate::commands::shared_folder::now_secs());
                 if note.total > 0 {
                     p.total = note.total;
                 }
@@ -2208,6 +2211,8 @@ async fn wait_for_other_computer(
                 if let Ok(mut dl) = downloads.lock() {
                     if let Some(p) = dl.get_mut(id) {
                         p.waiting_for = None;
+                        p.waiting_here = false;
+                        p.takeover_in = None;
                         if pausing { p.status = "paused".to_string(); }
                     }
                 }
@@ -2221,6 +2226,8 @@ async fn wait_for_other_computer(
                 if let Ok(mut dl) = downloads.lock() {
                     if let Some(p) = dl.get_mut(id) {
                         p.waiting_for = None;
+                        p.waiting_here = false;
+                        p.takeover_in = None;
                     }
                 }
                 if dest.is_file() {
@@ -2502,6 +2509,8 @@ async fn do_download_once(
             p.total = total;
             p.status = "downloading".to_string();
             p.waiting_for = None;
+            p.waiting_here = false;
+            p.takeover_in = None;
             p.reconnecting = false;
             p.progress = already_on_disk;
             if resumed && p.resumed_from == 0 {
@@ -4424,7 +4433,7 @@ mod tests {
                     status: status.into(),
                     error: None,
                     dest: format!("/models/{id}"),
-                    waiting_for: None,
+                    waiting_for: None, waiting_here: false, takeover_in: None,
                     resumed_from: 0,
                     reconnecting: false,
                 },
@@ -4560,7 +4569,7 @@ mod claim_tests {
             status: "downloading".into(),
             error: None,
             dest: dest.into(),
-            waiting_for: None,
+            waiting_for: None, waiting_here: false, takeover_in: None,
             resumed_from: 0,
             reconnecting: false,
         }
@@ -4648,14 +4657,14 @@ mod shared_folder_wait_tests {
         let mut map = HashMap::new();
         map.insert(id.to_string(), DownloadProgress {
             progress: 0, total: 0, speed: 0.0, filename: id.to_string(), status: "connecting".to_string(),
-            error: None, dest: String::new(), waiting_for: None, resumed_from: 0, reconnecting: false,
+            error: None, dest: String::new(), waiting_for: None, waiting_here: false, takeover_in: None, resumed_from: 0, reconnecting: false,
         });
         Arc::new(Mutex::new(map))
     }
 
     fn other(total: u64) -> LockNote {
         let now = SystemTimeNow::secs();
-        LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total, beat: now }
+        LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total, beat: now, ..Default::default() }
     }
 
     struct SystemTimeNow;
@@ -4698,6 +4707,42 @@ mod shared_folder_wait_tests {
         assert!(mid.speed > 0.0, "and the speed they grow at");
         assert_eq!(waited, Waited::Done);
         assert!(!dest.with_extension("download").exists());
+    }
+
+    /// The row tells a second LU on this computer apart from another
+    /// computer, and a writer that went quiet from one that writes.
+    #[tokio::test]
+    async fn the_waiting_row_says_who_and_when_honestly() {
+        use crate::commands::shared_folder::{machine_id, STALE_LOCK};
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        let now = SystemTimeNow::secs();
+        let cases = [
+            ("another computer, writing", LockNote { beat: now, ..other(64) }, false, None),
+            ("another computer, quiet for a minute", LockNote { beat: now - 60, ..other(64) }, false, Some(STALE_LOCK.as_secs() - 60)),
+            ("a second LU on this computer", LockNote { id: machine_id(), pid: std::process::id() + 1, beat: now, ..other(64) }, true, None),
+        ];
+        for (what, note, here, takeover) in cases {
+            std::fs::write(lock_path(&dest), serde_json::to_vec(&note).unwrap()).unwrap();
+            let downloads = row("model.gguf");
+            let token = CancellationToken::new();
+            let t2 = token.clone();
+            let watch = Arc::clone(&downloads);
+            let seen = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                let p = watch.lock().unwrap().get("model.gguf").cloned().unwrap();
+                t2.cancel();
+                p
+            });
+            let _ = wait_for_other_computer(&dest, &downloads, "model.gguf", &token, &note).await;
+            let p = seen.await.unwrap();
+            assert_eq!(p.status, "waiting", "{what}");
+            assert_eq!(p.waiting_here, here, "{what}");
+            let off = p.takeover_in.zip(takeover).map(|(a, b)| a.abs_diff(b));
+            assert!(p.takeover_in.is_some() == takeover.is_some() && off.unwrap_or(0) <= 1, "{what}: {:?}", p.takeover_in);
+            let json = serde_json::to_value(&p).unwrap();
+            assert_eq!(json.get("waitingHere").is_some(), here, "{what}");
+        }
     }
 
     #[tokio::test]
@@ -4746,7 +4791,7 @@ mod shared_folder_cancel_tests {
         let shared = tempfile::tempdir().unwrap();
         let dest = shared.path().join("model.gguf");
         std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
-        let werkstatt = LockNote { id: "id-werkstatt-2".into(), name: "WERKSTATT".into(), pid: 1, total: 4096, beat: now() };
+        let werkstatt = LockNote { id: "id-werkstatt-2".into(), name: "WERKSTATT".into(), pid: 1, total: 4096, beat: now(), ..Default::default() };
         std::fs::write(lock_path(&dest), serde_json::to_vec(&werkstatt).unwrap()).unwrap();
 
         assert!(!remove_partial(dest.to_str().unwrap()));
@@ -4770,7 +4815,7 @@ mod shared_folder_cancel_tests {
         let shared = tempfile::tempdir().unwrap();
         let dest = shared.path().join("model.gguf");
         std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
-        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 4096, beat: now() - 3600 };
+        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 4096, beat: now() - 3600, ..Default::default() };
         std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
 
         assert!(remove_partial(dest.to_str().unwrap()));
@@ -4818,7 +4863,7 @@ mod shared_folder_orphan_tests {
         let left = shared.path().join("old-model.gguf");
         std::fs::write(running.with_extension("download"), vec![0u8; 64]).unwrap();
         std::fs::write(left.with_extension("download"), vec![0u8; 32]).unwrap();
-        let studio = LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total: 128, beat: now() };
+        let studio = LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total: 128, beat: now(), ..Default::default() };
         std::fs::write(lock_path(&running), serde_json::to_vec(&studio).unwrap()).unwrap();
 
         assert_eq!(part_writer_at(&running.with_extension("download"), "id-werkstatt-2", now()).map(|n| n.name), Some("STUDIO".into()));
@@ -4834,7 +4879,7 @@ mod shared_folder_orphan_tests {
         let shared = tempfile::tempdir().unwrap();
         let dest = shared.path().join("nomic.gguf");
         std::fs::write(dest.with_extension("download"), vec![0u8; 64]).unwrap();
-        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 128, beat: now() - 3600 };
+        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 128, beat: now() - 3600, ..Default::default() };
         std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
         assert_eq!(part_writer_at(&dest.with_extension("download"), "id-werkstatt-2", now()), None);
         assert_eq!(scan_for_partials(vec![shared.path().to_path_buf()], vec![]).len(), 1);
@@ -4889,6 +4934,51 @@ mod retry_tests {
         assert!(!shown.reconnecting);
         // The digest covers the bytes of every try, not the last one alone.
         assert!(!dest.with_extension("download").exists());
+    }
+
+    /// 3.1.4, report 314 6e: LU was ended hard in the middle of a download.
+    /// Its lock stayed beside the part, naming this computer and the dead
+    /// process. The next start continues the part at once: no two minutes of
+    /// "waiting", no row that says this computer is downloading it.
+    #[tokio::test]
+    async fn after_a_crash_the_restart_continues_its_own_part_at_once() {
+        use crate::commands::shared_folder::{lock_path, look_up_process, machine_id, machine_name, LockNote};
+        let data = body(300_000);
+        let server = served(data.clone()).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), &data[..120_000]).unwrap();
+        #[cfg(windows)]
+        let mut crashed = std::process::Command::new("cmd").args(["/C", "ping -n 60 127.0.0.1 >NUL"]).spawn().unwrap();
+        #[cfg(not(windows))]
+        let mut crashed = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let (started, prog) = look_up_process(crashed.id()).unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let left = LockNote { id: machine_id(), name: machine_name(), pid: crashed.id(), total: 300_000, beat: now, started, prog };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&left).unwrap()).unwrap();
+        crashed.kill().unwrap();
+        crashed.wait().unwrap();
+        let rows = row("model.gguf", &dest, 120_000);
+        let watch = Arc::clone(&rows);
+        let waited = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let w2 = Arc::clone(&waited);
+        let looker = tokio::spawn(async move {
+            for _ in 0..100 {
+                if watch.lock().unwrap().get("model.gguf").is_some_and(|p| p.status == "waiting" || p.waiting_for.is_some()) {
+                    w2.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        let at = Instant::now();
+        do_download(&server.url, &dest, &rows, "model.gguf", CancellationToken::new(), 120_000, claims(&data)).await.unwrap();
+        let took = at.elapsed();
+        looker.abort();
+        assert!(took < Duration::from_secs(5), "{took:?}");
+        assert!(!waited.load(std::sync::atomic::Ordering::SeqCst), "never shown as waiting for itself");
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert_eq!(server.ranges.lock().unwrap().clone(), vec![Some("bytes=120000-".to_string())], "the part continued, not started again");
+        assert!(!lock_path(&dest).exists(), "and the lock is gone when the file is done");
     }
 
     #[tokio::test]
