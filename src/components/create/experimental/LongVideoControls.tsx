@@ -20,6 +20,7 @@ import { hasWanFastMode, type VideoSpeed } from '../../../lib/wan-speed'
 import { MAX_LONG_SECONDS, planLongVideo, sectionSpec, secondsOf, type LongVideoMode } from '../../../lib/long-video'
 import { planExtension } from '../../../lib/long-video-run'
 import { estimateVideoRun } from '../../../lib/video-estimate'
+import { planScenes, sceneFrameList } from '../../../lib/video-scenes'
 import { Slider } from '../ui/Slider'
 import { cn } from '../ui/cn'
 
@@ -73,13 +74,16 @@ export function LongVideoControls({ model, intent }: { model: string; intent: st
   const extend = intent === 'extend'
   const nativeSeconds = spec ? Math.round((spec.native / spec.fps) * 10) / 10 : 0
   const seconds = s.longVideoSeconds
-  const long = !!spec && (extend ? !!s.extendClip : seconds * (s.fps || spec.fps) > spec.native)
+  // W46: a clip of scenes (the Scenes control above) sets the length itself.
+  const scenes = !extend && (intent === 'video' || intent === 'animate') ? s.videoScenes.length : 0
+  const long = !!spec && (scenes > 0 || (extend ? !!s.extendClip : seconds * (s.fps || spec.fps) > spec.native))
 
   const plan = useMemo(() => {
     if (!spec) return null
+    if (scenes > 0) return planScenes(type, sceneFrameList(scenes + 1, s.videoSceneSeconds, s.frames, s.fps || spec.fps), s.fps)
     if (extend) return planExtension(type, seconds > 0 ? seconds : (spec.native - spec.overlap) / spec.fps, s.fps)
     return seconds > 0 ? planLongVideo(type, seconds, s.fps) : null
-  }, [spec, extend, type, seconds, s.fps])
+  }, [spec, extend, type, seconds, s.fps, scenes, s.frames, s.videoSceneSeconds])
 
   const estimate = useMemo(() => estimateVideoRun({
     type, model,
@@ -103,7 +107,7 @@ export function LongVideoControls({ model, intent }: { model: string; intent: st
           ]}
         />
       )}
-      {spec && (
+      {spec && scenes === 0 && (
         <Slider
           label={extend ? 'Add' : 'Length'}
           min={0}
@@ -122,7 +126,7 @@ export function LongVideoControls({ model, intent }: { model: string; intent: st
           }}
         />
       )}
-      {spec && !extend && long && (
+      {spec && !extend && long && scenes === 0 && (
         <Choice<LongVideoMode>
           label="Made as"
           value={s.longVideoMode}
@@ -133,7 +137,7 @@ export function LongVideoControls({ model, intent }: { model: string; intent: st
           ]}
         />
       )}
-      {spec && long && (
+      {spec && long && scenes === 0 && (
         <p className="t-micro text-gray-500" data-testid="long-video-note">
           {extend
             ? 'Continues from the last frames of the clip, the result is the whole clip, longer.'
@@ -141,7 +145,7 @@ export function LongVideoControls({ model, intent }: { model: string; intent: st
             // take which, where they are chosen.
             : s.longVideoMode === 'one-pass'
               ? 'One pass: the whole length in one run. Keeps the scene even, but motion may repeat. Best for calm scenes.'
-              : `Sections: made in ${nativeSeconds} s pieces, each continuing from the last frames of the one before and held to the colours and sharpness of the first. Best for action. One pass keeps calm scenes more even.`}
+              : `Sections: made in ${nativeSeconds} s pieces, each continuing from the last frames of the one before and held to the colours and sharpness of the first. Best for action. One pass keeps calm scenes more even. For a clip that moves on, use Scenes.`}
         </p>
       )}
       {estimate && (

@@ -7,8 +7,8 @@
  *             its LoRA stops with the file names instead of making mush.
  *   Shift     A quality Wan run gets the template's shift 8 (it had none).
  *   Continue  A later section loads the clip so far (LoadVideo,
- *             GetVideoComponents), starts on its last frames, pads with its
- *             first frame (ref_pad_image) and saves the whole clip: the
+ *             GetVideoComponents), starts on its last frames, pads grey
+ *             (no ref_pad_image, A67) and saves the whole clip: the
  *             section without the repeated frames behind the clip so far.
  *   Windows   One pass past the native length: the family's context window
  *             node on the model.
@@ -154,7 +154,7 @@ describe('Fast mode: Wan 2.2 A14B with the lightx2v 4 step LoRAs', () => {
 describe('a later section continues the clip so far (core nodes only)', () => {
   beforeEach(() => serve(base([LORA_HIGH, LORA_LOW])))
 
-  it('Wan A14B: last 5 frames in, first frame as padding, whole clip out', async () => {
+  it('Wan A14B: last 5 frames in, grey padding, whole clip out', async () => {
     const wf = await buildDynamicWorkflow(run(HIGH, { continueFrom: { video: 'lu_long_1.mp4', overlap: 5 } }))
     expect(nodeOf(wf, 'LoadVideo')![1].inputs.file).toBe('lu_long_1.mp4')
     expect(classTypes(wf)).not.toContain('LoadImage')
@@ -162,8 +162,11 @@ describe('a later section continues the clip so far (core nodes only)', () => {
     const tail = nodeAt(wf, (i2v.inputs.start_image as [string, number])[0])!
     expect(tail.class_type).toBe('ImageFromBatch')
     expect(tail.inputs).toMatchObject({ batch_index: -5, length: 5 })
-    const pad = nodeAt(wf, (i2v.inputs.ref_pad_image as [string, number])[0])!
-    expect(pad.inputs).toMatchObject({ batch_index: 0, length: 1 })
+    // A67: the clip's first picture as padding pulled every section back to
+    // it. The node offers it; the graph leaves it out, and with it the node
+    // that took that picture.
+    expect(i2v.inputs.ref_pad_image).toBeUndefined()
+    expect(nodesOf(wf, 'ImageFromBatch').map(([, n]) => n.inputs.batch_index)).not.toContain(0)
     // The save gets the joined frames: clip so far + section from frame 5.
     const create = nodeOf(wf, 'CreateVideo')![1]
     const join = nodeAt(wf, (create.inputs.images as [string, number])[0])!

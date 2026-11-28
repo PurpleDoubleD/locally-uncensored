@@ -16,6 +16,7 @@
 
 import type { ModelType } from '../api/comfyui'
 import { MAX_LONG_SECONDS, planLongVideo, sectionSpec, type LongVideoPlan } from './long-video'
+import { planScenes, sceneFrameList } from './video-scenes'
 
 /** What the chain needs to know about a gallery entry. */
 export interface ClipItem {
@@ -43,6 +44,8 @@ export interface LongRunDeps {
    *  before the newest boundary are taken from it, not from ComfyUI's copy. */
   settle?: (item: ClipItem, boundaries: number[], anchorEnd: number, base?: ClipItem) => Promise<ClipItem | null>
   aborted: () => boolean
+  /** Told before each section starts (from 0), for the scene bars. */
+  onStep?: (index: number) => void
 }
 
 export interface LongRunStart {
@@ -54,6 +57,9 @@ export interface LongRunStart {
   clip?: Blob
   /** Its frame count, when known: the first seam for the colour settle. */
   clipFrames?: number
+  /** W46: one prompt per section, for a clip made of scenes. The sections
+   *  are then called scenes. */
+  scenePrompts?: string[]
 }
 
 export class LongRunStopped extends Error {
@@ -108,6 +114,9 @@ function newestVideo(before: Set<string>, gallery: readonly ClipItem[]): ClipIte
  */
 export async function runLongVideo(plan: LongVideoPlan, start: LongRunStart, deps: LongRunDeps): Promise<ClipItem | null> {
   const total = plan.sections.length
+  const scenes = start.scenePrompts && start.scenePrompts.length === total ? start.scenePrompts : null
+  const label = (i: number) => `${scenes ? 'Scene' : 'Section'} ${i + 1} of ${total}`
+  const words = (i: number): Record<string, unknown> => (scenes ? { prompt: scenes[i] } : {})
   let current: ClipItem | null = null
   let blob: Blob | null = start.clip ?? null
   let index = 0
@@ -122,14 +131,15 @@ export async function runLongVideo(plan: LongVideoPlan, start: LongRunStart, dep
     const err = deps.error()
     if (err) throw new LongRunStopped(err)
     const made = newestVideo(before, deps.gallery())
-    if (!made) throw new LongRunStopped(`Section ${index + 1} of ${total} did not come out, so the clip stops here.`)
+    if (!made) throw new LongRunStopped(`${label(index)} did not come out, so the clip stops here.`)
     return made
   }
 
   if (!blob) {
+    deps.onStep?.(0)
     current = await runAndTake(
-      { videoModel: start.firstModel, frames: plan.sections[0] },
-      { stepLabel: `Section 1 of ${total}` },
+      { videoModel: start.firstModel, frames: plan.sections[0], ...words(0) },
+      { stepLabel: label(0) },
     )
     frames = plan.sections[0]
     index = 1
@@ -145,9 +155,10 @@ export async function runLongVideo(plan: LongVideoPlan, start: LongRunStart, dep
     if (!blob) throw new LongRunStopped('The clip so far could not be read.')
     const name = await deps.upload(blob, `lu_long_${Date.now()}_${index + 1}.mp4`)
     const sectionFrames = plan.sections[index]
+    deps.onStep?.(index)
     const made = await runAndTake(
-      { videoModel: start.continueModel, frames: sectionFrames, cloudOp: 'extend', mode: 'video' },
-      { stepLabel: `Section ${index + 1} of ${total}`, continueFrom: { video: name, overlap: plan.overlap } },
+      { videoModel: start.continueModel, frames: sectionFrames, cloudOp: 'extend', mode: 'video', ...words(index) },
+      { stepLabel: label(index), continueFrom: { video: name, overlap: plan.overlap } },
     )
     // The clip this section continued, when it is our own (not a brought
     // one): ComfyUI hands back the whole clip, and its copy of these frames
@@ -174,6 +185,11 @@ export async function runLongVideo(plan: LongVideoPlan, start: LongRunStart, dep
   return current
 }
 
+const noScenesI2v = (model: string): LongVideoRequest => ({
+  kind: 'error',
+  message: `Each scene starts from the last frames of the one before, which needs an image to video model of the same family. Install the image to video bundle of ${model.replace(/\.[^.]+$/, '')}, or make it one scene.`,
+})
+
 /** What the Create button asks for, read off the store. */
 export interface LongVideoAsk {
   mode: string
@@ -188,6 +204,12 @@ export interface LongVideoAsk {
   /** Frames of a single run as the slider stands. */
   frames: number
   extendClip: Blob | null
+  /** W46: the prompts of every scene, the prompt window first. Two or more
+   *  make the clip from scenes. */
+  scenes?: string[]
+  /** Their lengths in seconds, scene 1 first; 0 (or none) runs a scene at
+   *  `frames`. */
+  sceneSeconds?: number[]
 }
 
 export type LongVideoRequest =
@@ -215,6 +237,12 @@ export function longVideoRequest(ask: LongVideoAsk): LongVideoRequest | null {
     kind: 'error',
     message: `Clips past ${Math.round(spec.native / spec.fps)} s continue from their last frames, which needs an image to video model of the same family. Install the image to video bundle of ${ask.model.replace(/\.[^.]+$/, '')}, or make the clip shorter.`,
   })
+  if (ask.scenes && ask.scenes.length > 1 && ask.intent !== 'extend') {
+    const plan = planScenes(ask.type, sceneFrameList(ask.scenes.length, ask.sceneSeconds ?? [], ask.frames, fps), fps)
+    if (!plan) return null
+    if (!continueModel) return noScenesI2v(ask.model)
+    return { kind: 'sections', plan, start: { firstModel: ask.model, continueModel, scenePrompts: ask.scenes } }
+  }
   if (ask.intent === 'extend') {
     if (!ask.extendClip) return null
     const add = seconds > 0 ? seconds : (spec.native - spec.overlap) / spec.fps

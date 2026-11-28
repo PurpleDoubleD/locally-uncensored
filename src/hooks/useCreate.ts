@@ -141,6 +141,9 @@ import {
 import { defaultLoraStrength } from '../lib/lora-strength'
 import { fetchGalleryItemBlob } from '../components/create/experimental/galleryUrl'
 import { LongRunStopped, longVideoRequest, runLongVideo, type ClipItem } from '../lib/long-video-run'
+import { advanceSceneRun, MAC_SCENES_NEED_START_IMAGE, macSceneFrames, sceneFrameList, scenePrompts, startSceneRun } from '../lib/video-scenes'
+import { MacScenesStopped, runMacScenes } from '../lib/mac-scenes-run'
+import { lastFrame } from '../lib/video-frames'
 import { settleSeams } from '../api/video-settle'
 import { ownWorkflowMisfitNote } from '../lib/own-workflow-fit'
 import { ensureLocalFilename, loadImageRef } from '../components/create/experimental/loadImage'
@@ -149,7 +152,7 @@ import { mediaSeconds } from '../components/create/experimental/useStudioPrice'
 import { listMlxLoras } from '../api/mlx-loras'
 import {
   getVideoStatus, listVideoModels, generateVideo, getVideoProgress, cancelVideo,
-  buildMlxVideoModels, mlxFramesOnGrid, mlxTakesStartImage, mlxVideoModelIdFor, mlxVideoRunSize, mlxVideoRunSteps, mlxVideoSeconds, readVideoAsBlobUrl, stageStartImage, mlxTalking, mlxTalkingEntry, stageVoice,
+  buildMlxVideoModels, mlxFramesOnGrid, mlxTakesStartImage, mlxVideoModelIdFor, mlxVideoRunSize, mlxVideoRunSteps, mlxVideoSeconds, readVideoAsBlobUrl, joinVideoClips, stageStartImage, mlxTalking, mlxTalkingEntry, stageVoice,
   buildMlxMotionModels, mlxFollowsMotion, stageMotionVideo, MLX_MOTION_PROMPT,
 } from '../api/mlx-video'
 import { MAC_TALKING_NO_MODEL, macTalkingPrompt } from '../lib/mac-talking'
@@ -2984,6 +2987,66 @@ export function useCreate() {
       }
       return
     }
+    // W46: a clip of scenes on the Mac. Each scene after the first animates
+    // the last frame of the one before; the clips are joined at the end.
+    if (mac && s.backend === 'local' && s.mode === 'video' && s.videoScenes.length > 0
+      && (s.intent() === 'video' || s.intent() === 'animate') && !isLocalCharacter(s.selectedCharacter)) {
+      const prompts = scenePrompts(s.prompt, s.videoScenes)
+      const entry = s.videoModelList.find((m) => m.name === s.videoModel)
+      if (!entry || (entry.startImage !== 'optional' && entry.startImage !== 'required')) {
+        s.setError(MAC_SCENES_NEED_START_IMAGE)
+        return
+      }
+      const clip = entry.mlxVideo
+      const rate = clip?.fps || s.fps || 24
+      // Each scene at its own length, on the model's grid and under its ceiling.
+      const frames = sceneFrameList(prompts.length, s.videoSceneSeconds, s.frames, rate)
+        .map((f) => (clip ? mlxFramesOnGrid(f, clip.frameStep, knownMacMemoryGb()) : f))
+      const own = new AbortController()
+      chainAbort.current = own
+      s.setError(null)
+      s.setSceneRun(startSceneRun(prompts.length, macSceneFrames(frames) / rate, Date.now()))
+      try {
+        await runMacScenes(prompts, {
+          run: (override, opts) => runOnce(override as Partial<CreateState>, opts),
+          gallery: () => useCreateStore.getState().gallery,
+          error: () => useCreateStore.getState().error,
+          lastFrame: async (item) => {
+            const blob = await lastFrame(item.dataUrl || '')
+            return loadImageRef(new File([blob], 'scene-last-frame.png', { type: 'image/png' }))
+          },
+          join: (paths) => joinVideoClips(paths),
+          addJoined: async (path) => {
+            const st = useCreateStore.getState()
+            const last = st.gallery.find((g) => g.type === 'video' && g.localPath)
+            // The joined clip takes the last scene's entry, its run note
+            // (skipped LoRAs) included, with its own path and all prompts.
+            const joined = {
+              ...(last ?? { type: 'video', filename: '', subfolder: '', model: s.videoModel, seed: 0, steps: s.steps, cfgScale: s.cfgScale, sampler: s.sampler, scheduler: s.scheduler, width: s.width, height: s.height, batchSize: 1, builderUsed: 'dynamic' }),
+              id: uuid(), type: 'video', localPath: path, dataUrl: await readVideoAsBlobUrl(path),
+              prompt: prompts.map((p, i) => `Scene ${i + 1}: ${p}`).join('\n'), intent: 'video', createdAt: Date.now(),
+            } as GalleryItem
+            st.addToGallery(joined)
+          },
+          remove: (id) => useCreateStore.getState().removeFromGallery(id),
+          aborted: () => own.signal.aborted,
+          onStep: (index) => {
+            const st = useCreateStore.getState()
+            if (st.sceneRun) st.setSceneRun(advanceSceneRun(st.sceneRun, index, Date.now()))
+          },
+        }, frames)
+      } catch (e) {
+        if (!(e instanceof MacScenesStopped) || e.message !== 'Stopped.') {
+          useCreateStore.getState().setError(e instanceof Error ? e.message : String(e))
+        }
+      } finally {
+        useCreateStore.getState().setSceneRun(null)
+        if (chainAbort.current === own) chainAbort.current = null
+        useCreateStore.getState().setIsGenerating(false)
+        useCreateStore.getState().setProgress(0)
+      }
+      return
+    }
     // A long local clip (B18): several sections, each continuing the clip so
     // far, or one pass with context windows. ComfyUI only; the Mac's MLX
     // lanes keep their own lengths.
@@ -2997,6 +3060,7 @@ export function useCreate() {
         installed: s.videoModelList.map((m) => m.name),
         longVideoSeconds: s.longVideoSeconds, longVideoMode: s.longVideoMode,
         fps: s.fps, frames: s.frames, extendClip: s.extendClip,
+        ...(s.videoScenes.length > 0 ? { scenes: scenePrompts(s.prompt, s.videoScenes), sceneSeconds: s.videoSceneSeconds } : {}),
       })
       if (long?.kind === 'error') { s.setError(long.message); return }
       // B38: a clip in sections would end its FIRST section on the end
@@ -3010,6 +3074,8 @@ export function useCreate() {
         const own = new AbortController()
         chainAbort.current = own
         s.setError(null)
+        const scenes = !!long.start.scenePrompts
+        if (scenes) s.setSceneRun(startSceneRun(long.plan.sections.length, long.plan.seconds, Date.now()))
         try {
           await runLongVideo(long.plan, long.start, {
             run: (override, opts) => runOnce(override as Partial<CreateState>, opts),
@@ -3030,12 +3096,17 @@ export function useCreate() {
               return next
             },
             aborted: () => own.signal.aborted,
+            onStep: (index) => {
+              const st = useCreateStore.getState()
+              if (scenes && st.sceneRun) st.setSceneRun(advanceSceneRun(st.sceneRun, index, Date.now()))
+            },
           })
         } catch (e) {
           if (!(e instanceof LongRunStopped) || e.message !== 'Stopped.') {
             useCreateStore.getState().setError(e instanceof Error ? e.message : String(e))
           }
         } finally {
+          if (scenes) useCreateStore.getState().setSceneRun(null)
           if (chainAbort.current === own) chainAbort.current = null
           useCreateStore.getState().setIsGenerating(false)
           useCreateStore.getState().setProgress(0)

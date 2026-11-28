@@ -1744,10 +1744,13 @@ export async function buildDynamicWorkflow(
       workflow[endId] = { class_type: 'LoadImage', inputs: { image: endImage } }
       inputs.end_image = [endId, 0]
     }
-    // SVI-style anti-drift padding (core WanImageToVideo, 2026): the empty
-    // frames of a continued section are filled with the clip's first picture
-    // instead of grey, so faces and colours stay where the clip started.
-    if (continued && decl.ref_pad_image) inputs.ref_pad_image = continued.first
+    // No ref_pad_image (A67, 3.1.4). Core WanImageToVideo fills every frame
+    // of the conditioning image after the held ones with it instead of grey
+    // (0.5), unmasked: with the clip's first picture there, each later
+    // section was steered towards that picture up to its last frame, and the
+    // clip went back to its start. The node's own tooltip names it for
+    // models trained so (SVI, ID-V2V); Wan's image to video was trained on
+    // grey, which is what a section now gets.
     // Remaining REQUIRED widgets we don't model: take the schema default,
     // for a combo the first option. Same live-schema pattern as the RMBG
     // builder, and the combo read goes through the one shared reader so the

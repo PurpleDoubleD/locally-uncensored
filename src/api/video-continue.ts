@@ -5,10 +5,11 @@
 //
 //   continue  LoadVideo → GetVideoComponents gives the clip so far as frames
 //             (and its sound). ImageFromBatch at index -overlap takes its last
-//             frames for the I2V node, index 0 its very first frame for Wan's
-//             ref_pad_image ("SVI-style anti-drift padding": the empty frames
-//             of the conditioning are filled with the first picture instead of
-//             grey, which keeps faces and colours where they started).
+//             frames for the I2V node. The rest of the conditioning stays
+//             grey, as Wan's image to video was trained: until 3.1.4 it was
+//             filled with the clip's first picture (ref_pad_image), and every
+//             section was pulled back to that picture (A67, see
+//             dynamic-workflow).
 //   stitch    The new section repeats the overlap frames it was given. They
 //             are cut off (ImageFromBatch from index `overlap`) and the rest
 //             goes behind the clip so far (BatchImagesNode, or the older
@@ -71,11 +72,9 @@ export interface ContinueSource {
   audio: Ref
   /** The last `overlap` frames. */
   tail: Ref
-  /** The clip's very first frame. */
-  first: Ref
 }
 
-/** LoadVideo → GetVideoComponents → the tail and the first frame. */
+/** LoadVideo → GetVideoComponents → the tail. */
 export function addContinueSource(workflow: ComfyApiGraph, n: number, from: ContinueFrom, allNodes: NodeTable): ContinueSource {
   const missing = ['LoadVideo', 'GetVideoComponents', 'ImageFromBatch'].filter((c) => !allNodes[c])
   if (missing.length) throw new Error(CONTINUE_NEEDS_UPDATE)
@@ -89,9 +88,7 @@ export function addContinueSource(workflow: ComfyApiGraph, n: number, from: Cont
     inputs: { image: [partsId, 0], batch_index: -Math.max(1, from.overlap), length: Math.max(1, from.overlap) },
     _meta: { title: 'Last frames' },
   }
-  const firstId = String(n++)
-  workflow[firstId] = { class_type: 'ImageFromBatch', inputs: { image: [partsId, 0], batch_index: 0, length: 1 }, _meta: { title: 'First frame' } }
-  return { n, frames: [partsId, 0], audio: [partsId, 1], tail: [tailId, 0], first: [firstId, 0] }
+  return { n, frames: [partsId, 0], audio: [partsId, 1], tail: [tailId, 0] }
 }
 
 /** The new section without its repeated frames, behind the clip so far.

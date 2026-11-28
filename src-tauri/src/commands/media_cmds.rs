@@ -291,6 +291,13 @@ pub async fn video_progress(app: AppHandle, args: Value) -> Result<Value, String
     off_main(app, args, crate::commands::video::video_progress).await
 }
 
+/// W46: joins the clips of a scene run; ffmpeg works for some seconds, off
+/// the main thread.
+#[tauri::command]
+pub async fn video_join_clips(app: AppHandle, args: Value) -> Result<Value, String> {
+    off_main(app, args, crate::commands::video::video_join_clips).await
+}
+
 #[tauri::command]
 pub async fn video_cancel(app: AppHandle, args: Value) -> Result<Value, String> {
     off_main(app, args, crate::commands::video::video_cancel).await

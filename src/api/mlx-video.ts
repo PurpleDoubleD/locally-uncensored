@@ -222,6 +222,13 @@ export async function getVideoProgress(): Promise<VideoProgress> {
   return invokeMedia<VideoProgress>('video_progress')
 }
 
+/** W46: the clips of a scene run joined into one, each later clip without
+ *  its first frame (the last frame of the clip before). Returns its path. */
+export async function joinVideoClips(paths: string[]): Promise<string> {
+  const { path } = await invokeMedia<{ path: string }>('video_join_clips', { paths })
+  return path
+}
+
 export async function cancelVideo(): Promise<{ ok: boolean }> {
   return invokeMedia<{ ok: boolean }>('video_cancel')
 }
