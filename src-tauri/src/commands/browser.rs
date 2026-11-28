@@ -36,6 +36,9 @@
 #![cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code, unused_imports))]
 
 mod act;
+mod cdp;
+#[cfg(target_os = "windows")]
+mod cdp_win;
 
 use serde_json::{json, Value};
 use std::sync::{LazyLock, Mutex};
@@ -208,7 +211,9 @@ mod platform {
                 let _ = tx.send(r);
             }
         };
-        win.with_webview(move |pw| eval_native(pw, expr, Box::new(send))).map_err(|e| e.to_string())?;
+        // The page load the answer belongs to (Windows keeps LU's world per load).
+        let starts = state().starts;
+        win.with_webview(move |pw| eval_native(pw, starts, expr, Box::new(send))).map_err(|e| e.to_string())?;
         match tokio::time::timeout(EVAL_DEADLINE, rx).await {
             Ok(Ok(r)) => r,
             Ok(Err(_)) => Err("the page did not answer".to_string()),
@@ -219,7 +224,7 @@ mod platform {
     type Done = Box<dyn Fn(Result<String, String>) + Send + 'static>;
 
     #[cfg(target_os = "macos")]
-    fn eval_native(pw: tauri::webview::PlatformWebview, expr: String, done: Done) {
+    fn eval_native(pw: tauri::webview::PlatformWebview, _starts: u64, expr: String, done: Done) {
         use objc2::rc::Retained;
         use objc2::runtime::AnyObject;
         use objc2::MainThreadMarker;
@@ -259,7 +264,7 @@ mod platform {
     }
 
     #[cfg(target_os = "windows")]
-    fn eval_native(pw: tauri::webview::PlatformWebview, expr: String, done: Done) {
+    fn eval_native(pw: tauri::webview::PlatformWebview, starts: u64, expr: String, done: Done) {
         use webview2_com::ExecuteScriptCompletedHandler;
         use windows::core::HSTRING;
         let core = match unsafe { pw.controller().CoreWebView2() } {
@@ -269,6 +274,11 @@ mod platform {
                 return;
             }
         };
+        if cdp::WINDOWS_ISOLATED_WORLD {
+            // LU's own world: the page cannot see or bend these scripts.
+            cdp_win::eval_isolated(core, starts, expr, done);
+            return;
+        }
         let handler = ExecuteScriptCompletedHandler::create(Box::new(move |res, json: String| {
             match res {
                 // ExecuteScript answers the value as JSON: our string, quoted.
@@ -419,8 +429,11 @@ mod platform {
                 s.links.clear();
                 s.typed_url = None;
                 s.planned = None;
+                cdp::forget_world();
             }
         });
+        // A new window starts without a world of LU's (browser/cdp.rs).
+        cdp::forget_world();
         Ok((w, true))
     }
 }
@@ -602,11 +615,24 @@ async fn settle_after_action(win: &tauri::WebviewWindow, starts_before: u64, loa
     false
 }
 
+/// Why the agent may not act in the LU browser on this system, if it may not.
+/// Windows: WebView2 runs the scripts of LU in the world of the page, so the
+/// page could see or bend them. Until that is solved and shown on the box,
+/// the agent reads there but does not click, type, choose or submit (C53).
+pub(crate) const NO_ACTING_ON_WINDOWS: &str = "Refused: On Windows the agent reads in the LU browser but does not click, type, choose or send there. The user can take over the browser and do it themselves.";
+
+pub(crate) fn acting_refused_on(os: &str) -> Option<&'static str> {
+    (os == "windows").then_some(NO_ACTING_ON_WINDOWS)
+}
+
 /// Look at element `E<n>` for an action and judge it. Acts on nothing.
 /// Answers what the yes card shows and a token for `browser_act`, or the
 /// reason the action is refused.
 #[tauri::command]
 pub async fn browser_plan(app: tauri::AppHandle, action: String, element: String, text: Option<String>, option: Option<String>) -> Result<Value, String> {
+    if let Some(why) = acting_refused_on(std::env::consts::OS) {
+        return Err(why.into());
+    }
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         if let Some(why) = taken_over() {
@@ -668,6 +694,9 @@ pub async fn browser_plan(app: tauri::AppHandle, action: String, element: String
 /// said yes on the card; an action the judgement marked is not run without it.
 #[tauri::command]
 pub async fn browser_act(app: tauri::AppHandle, token: String, approved: Option<bool>) -> Result<Value, String> {
+    if let Some(why) = acting_refused_on(std::env::consts::OS) {
+        return Err(why.into());
+    }
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         if let Some(why) = taken_over() {
@@ -801,6 +830,7 @@ pub async fn browser_control(app: tauri::AppHandle, action: String) -> Result<Va
                 s.links.clear();
                 s.typed_url = None;
                 s.planned = None;
+                cdp::forget_world();
             }
             "status" => {}
             other => return Err(format!("unknown browser action: {other}")),
@@ -822,6 +852,18 @@ mod tests {
 
     fn ok(s: &str) -> bool {
         nav_allowed(&url::Url::parse(s).unwrap())
+    }
+
+    #[test]
+    fn on_windows_the_agent_reads_but_does_not_act() {
+        assert_eq!(acting_refused_on("windows"), Some(NO_ACTING_ON_WINDOWS));
+        assert!(NO_ACTING_ON_WINDOWS.starts_with("Refused:"));
+        assert_eq!(acting_refused_on("macos"), None);
+        // Reading in 3.1.3 is untouched: the guard stands only in plan and act.
+        let src = include_str!("browser.rs");
+        // Built from two halves so this test does not count itself.
+        let needle = ["if let Some(why) = acting_refused_on(", "std::env::consts::OS)"].concat();
+        assert_eq!(src.matches(needle.as_str()).count(), 2);
     }
 
     #[test]

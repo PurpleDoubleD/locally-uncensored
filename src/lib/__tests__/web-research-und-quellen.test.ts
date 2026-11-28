@@ -127,7 +127,7 @@ describe('the LU browser for the model', () => {
       passwordFields: 1,
       flags: ['injection-suspect'],
     })
-    // C53: the browser acts now, but never types a password.
+    // C53: the agent may fill other fields now, never the password.
     expect(out).toContain('The page has a login form. LU never types passwords')
     expect(out).toContain('1200px more below (browser_scroll)')
     expect(out).toContain('[L1] Forgot password → https://shop.example/forgot')

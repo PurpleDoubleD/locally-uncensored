@@ -30,12 +30,16 @@ vi.mock('../../api/backend', () => ({
 }))
 vi.mock('../web-url-provenance', () => ({ guardWebUrl: async () => null, rememberUrls: () => {} }))
 
+let platform: 'macos' | 'windows' = 'macos'
+vi.mock('../host-platform', () => ({ hostPlatform: () => platform }))
+vi.mock('../../api/in-tauri', () => ({ isTauri: () => true }))
+
 let level: 'blocked' | 'confirm' | 'auto' = 'confirm'
 vi.mock('../../stores/permissionStore', () => ({
   usePermissionStore: { getState: () => ({ getEffectivePermissionForTool: (_t: string, cat: string) => (cat === 'desktop' ? level : 'auto') }) },
 }))
 
-import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, snapshotText, isBrowserActTool } from '../browser-tools'
+import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, NO_ACTING_ON_WINDOWS, browserActsHere, browserExistsHere, snapshotText, isBrowserActTool } from '../browser-tools'
 import { useWebUrlConfirmStore } from '../../stores/webUrlConfirmStore'
 import { resolveApprovalLevel } from '../agent-approval-policy'
 import { browserSaidNoInRun, SCREEN_AFTER_BROWSER_NO } from '../browser-said-no'
@@ -59,6 +63,7 @@ async function answerNextCard(allow: boolean) {
 beforeEach(() => {
   calls.length = 0
   level = 'confirm'
+  platform = 'macos'
   planAnswer = { token: 'tok-1', action: 'click', describe: 'Click "Search"', host: 'example.com', url: 'https://example.com/', ask: null }
   useWebUrlConfirmStore.setState({ queue: [] })
 })
@@ -192,5 +197,37 @@ describe('what the model reads', () => {
     const t = snapshotText({ ...snap, passwordFields: 0 }, false)
     expect(t).not.toContain('[E1]')
     expect(t).toMatch(/Desktop Control is blocked/)
+  })
+})
+
+describe('Windows reads only until its page world is isolated', () => {
+  it('the acting four exist on macOS only; the browser itself stays on Windows', () => {
+    expect(browserActsHere()).toBe(true)
+    platform = 'windows'
+    expect(browserExistsHere()).toBe(true)
+    expect(browserActsHere()).toBe(false)
+    const reg = readFileSync(new URL('../../api/mcp/builtin-tools.ts', import.meta.url), 'utf8')
+    expect(reg).toContain('if (isBrowserActTool(def.name) && !browserActsHere()) continue')
+  })
+
+  it('an acting call that still arrives is refused before anything reaches the browser', async () => {
+    platform = 'windows'
+    level = 'auto'
+    for (const [tool, args] of [['browser_click', { element: 'E1' }], ['browser_type', { element: 'E2', text: 'tea' }], ['browser_select', { element: 'E4', option: 'Deutsch' }], ['browser_submit', { element: 'E2' }]] as const) {
+      expect(await BROWSER_EXECUTORS[tool](args, run)).toBe(`Error: ${NO_ACTING_ON_WINDOWS}`)
+    }
+    expect(calls).toEqual([])
+    expect(useWebUrlConfirmStore.getState().queue).toEqual([])
+  })
+
+  it('reading works as in 3.1.3 and the page says why there are no controls', async () => {
+    platform = 'windows'
+    level = 'auto'
+    const out = await BROWSER_EXECUTORS.browser_open({ url: 'https://example.com/' }, run)
+    expect(calls.map((c) => c.cmd)).toEqual(['browser_open'])
+    expect(out).not.toContain('Controls:')
+    const t = snapshotText({ url: 'https://example.com/', title: 'x', text: 'y', links: [], forms: 1, controls: [{ ref: 'E1', kind: 'text', label: 'Name' }] } as never, false, 'windows')
+    expect(t).toContain(NO_ACTING_ON_WINDOWS)
+    expect(t).not.toContain('[E1]')
   })
 })
