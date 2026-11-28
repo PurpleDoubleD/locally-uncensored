@@ -1004,6 +1004,9 @@ mod tests {
         assert!(!p.contains("(deny network-outbound)"));
     }
 
+    // Unix paths in, Unix paths out: on Windows the joins use a backslash and
+    // neither fence exists there.
+    #[cfg(unix)]
     #[test]
     fn seatbelt_closes_secrets_after_it_opens_the_workspace() {
         let p = seatbelt_profile(&fence(false));
@@ -1042,6 +1045,9 @@ mod tests {
         assert!(p.contains(r#"(subpath "/Users/u/a\") (allow file-write* (subpath \"/")"#));
     }
 
+    // Unix paths in, Unix paths out: on Windows the joins use a backslash and
+    // neither fence exists there.
+    #[cfg(unix)]
     #[test]
     fn bwrap_binds_the_disk_read_only_and_the_workspace_writable() {
         let f = fence(false);
@@ -1063,6 +1069,9 @@ mod tests {
         assert!(bwrap_args(&fence(true), 1000, &exists, Cover::default()).contains(&"--unshare-net".to_string()));
     }
 
+    // Unix paths in, Unix paths out: on Windows the joins use a backslash and
+    // neither fence exists there.
+    #[cfg(unix)]
     #[test]
     fn a_covered_secret_refuses_instead_of_looking_empty() {
         let f = fence(false);
@@ -1100,6 +1109,9 @@ mod tests {
         }
     }
 
+    // Unix paths in, Unix paths out: on Windows the joins use a backslash and
+    // neither fence exists there.
+    #[cfg(unix)]
     #[test]
     fn bwrap_covers_secrets_after_it_binds_the_workspace() {
         let f = fence(false);

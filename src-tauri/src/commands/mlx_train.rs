@@ -1462,7 +1462,8 @@ mod tests {
         assert_eq!(job["family"], "flux2");
         assert_eq!(job["base_revision"], FLUX2_BASE.revision);
         assert_eq!(job["base_bytes"], FLUX2_BASE.bytes());
-        assert_eq!(job["base_dir"], "/r/flux2-klein-base-4b-train");
+        // Compared as a path: the test also runs on Windows, where the join is a backslash.
+        assert_eq!(Path::new(job["base_dir"].as_str().unwrap()), Path::new("/r").join("flux2-klein-base-4b-train"));
     }
 
     #[test]
