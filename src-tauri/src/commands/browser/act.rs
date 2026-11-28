@@ -23,8 +23,25 @@
 
 use serde::Deserialize;
 
+#[cfg(desktop)]
 use crate::commands::computer::desk::sensitive::sensitive_click;
+#[cfg(desktop)]
 use crate::commands::computer::desk::types::ElementInfo;
+
+// A phone has neither computer control nor the LU browser (`browser.rs`
+// answers "not there yet"), but this file is compiled there too. Its
+// stand-in for the judgement of a click asks every time.
+#[cfg(not(desktop))]
+struct ElementInfo {
+    role: String,
+    name: String,
+    password: bool,
+}
+#[cfg(not(desktop))]
+fn sensitive_click(element: Option<&ElementInfo>) -> Option<String> {
+    let _ = element.map(|e| (&e.role, &e.name, e.password));
+    Some("LU asks before every click here.".to_string())
+}
 
 /// Controls one snapshot numbers at most.
 pub(crate) const MAX_CONTROLS: usize = 80;
