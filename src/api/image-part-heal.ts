@@ -25,16 +25,16 @@
  * and Ollama, but read the free memory before they had let go, and planned
  * the part out again. Now a restart for a picture:
  *   - waits for a render that parked the chat model to give it back first,
- *   - unloads LM Studio's models too (ComfyUI and Ollama are freed by the
- *     engine start itself),
- *   - asks the engine to keep the part even when that costs layers, and the
- *     engine waits until the freed memory has landed before it plans
- *     (engine.rs `settle_vram_reading`, `image_wanted_for`).
+ *   - asks the engine to keep the part even when that costs layers
+ *     (engine.rs `image_wanted_for`).
+ * Making room is the engine start's own step, the app's one way for every
+ * run (vram_room.rs, `make_room`): it frees ComfyUI and Ollama, waits until
+ * the memory has landed, and unloads LM Studio's models when the model with
+ * its part does not fit beside them. Nothing is unloaded from here.
  * When the part still cannot fit, the refusal says so.
  */
 import { backendCall } from './backend'
 import { listBundledModels, stopBundledEngine, swapBundledModel } from './engine'
-import { readLoadedLmStudioModels } from './lmstudio'
 import { chatBackendsBack } from '../lib/chat-backends-gate'
 import { bareBuiltinModelName } from '../lib/builtin-model-identity'
 import { preservedSwapCtx } from '../lib/builtin-ctx'
@@ -98,22 +98,6 @@ export async function imagePartState(modelName: string | null | undefined): Prom
 }
 
 /**
- * W60: LM Studio's loaded models hold graphics memory the engine start does
- * not free itself. Best effort: a LM Studio that is not running or does not
- * answer changes nothing.
- */
-async function freeLmStudioForPicture(): Promise<void> {
-  try {
-    const loaded = await readLoadedLmStudioModels()
-    if (loaded.length === 0) return
-    await backendCall('lmstudio_unload_model', { model: '--all' })
-    log.info('engine.image_part_freed_lmstudio', { models: loaded.length })
-  } catch {
-    /* nothing to free there */
-  }
-}
-
-/**
  * Restart the engine with the same model so it takes its image part again.
  * Returns the state after the restart: `sees` when it worked.
  */
@@ -135,7 +119,6 @@ export async function reloadWithImagePart(state: Extract<ImagePartState, { kind:
     // An engine pinned as running without its part answers a start for the
     // same model with "already running" (engine.rs, argv idempotence). Only a
     // stopped engine plans the memory again and takes the part when it fits.
-    await freeLmStudioForPicture()
     if (state.note) await stopBundledEngine()
     await swapBundledModel(state.path, tuning, { imageFirst: true })
   } catch (err) {

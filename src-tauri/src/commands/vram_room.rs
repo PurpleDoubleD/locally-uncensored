@@ -211,16 +211,20 @@ pub(crate) fn settle_vram_reading(
 
 // ── The card, as this machine can measure it ─────────────────────────────
 
-/// The memory a model run can plan with on this machine right now.
+/// The free memory a model run can plan with on this machine right now, or
+/// `None` where nothing measures it.
 ///
-/// A PC: the graphics card's free memory (`gpu::engine_vram_reading`). A Mac:
-/// the memory the system can still hand out, of all it has, because there the
-/// card is the machine's memory.
+/// A PC: the graphics card's free memory as `nvidia-smi` reports it. A card
+/// of which only the size is known (AMD and Intel on Windows) is `None` here:
+/// a total does not move, so there is nothing to wait for, and finding it out
+/// costs the whole `detect_gpus` sweep, which a render must not pay before
+/// every picture. A Mac: the memory the system can still hand out, of all it
+/// has, because there the card is the machine's memory.
 pub(crate) fn card_now() -> Option<VramReading> {
     if cfg!(target_os = "macos") {
         return unified_now();
     }
-    crate::commands::gpu::engine_vram_reading()
+    crate::commands::gpu::measured_free_reading()
 }
 
 /// Available and total memory of a machine whose graphics share it.

@@ -224,6 +224,8 @@ export interface TauriMockOptions {
    * `memory_note_for`), as a start that did not fit whole leaves it.
    */
   engineMemoryNote?: string
+  /** 3.1.4: how long the model reads before its first word, so the first wait of a turn can be seen. */
+  firstChunkDelayMs?: number
   /** 3.1.4: what `vram_reading` answers (the card right now). */
   vramReading?: { freeMib: number | null; totalMib: number | null; usedMib: number | null; unified?: boolean }
   /** 3.1.4: what `offload_local_models` answers, or 'fail' for a call that throws. */
@@ -1908,6 +1910,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
           ? agentTurnSse(script[Math.min(agentTurnIndex++, script.length - 1)])
           : chatSseParts(opts.assistantReply, opts.replyChunks ?? 1)
         const gap = opts.replyChunkDelayMs ?? 0
+        const first = opts.firstChunkDelayMs ?? 0
         // Deliver on a macrotask so the app's `settled` promise is already
         // being awaited, mirroring the async Rust→WebView channel delivery.
         const eof = () => { try { channel?.onmessage?.([]) } catch { /* reader gone */ } } // empty chunk = EOF
@@ -1916,12 +1919,12 @@ export function tauriMockInit(opts: TauriMockOptions) {
         parts.forEach((part, i) => {
           stream.timers.push(setTimeout(() => {
             try { channel?.onmessage?.(enc(part)) } catch { /* reader gone */ }
-          }, i * gap))
+          }, first + i * gap))
         })
         stream.timers.push(setTimeout(() => {
           openStreams.delete(stream)
           eof()
-        }, parts.length * gap))
+        }, first + parts.length * gap))
         return Promise.resolve(null)
       }
       case 'proxy_localhost_stream':

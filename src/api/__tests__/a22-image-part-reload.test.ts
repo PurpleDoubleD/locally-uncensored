@@ -155,16 +155,14 @@ describe('W60: a picture frees the graphics memory it needs', () => {
     expect(engine.swapArgs[0]?.imageFirst).toBe(true)
   })
 
-  it('LM Studio models on the card are unloaded before the restart', async () => {
+  it('making room is the engine start\'s step: the reload unloads nothing itself', async () => {
+    // 3.1.4: one way for every run (vram_room.rs). LM Studio's models go in
+    // the engine start, and only when the model does not fit beside them.
     engine.lmsLoaded = ['qwen3-14b']
     await ensureImagePartLoaded(MODEL)
-    expect(engine.lmsUnloads).toBe(1)
-    expect(engine.calls.indexOf('lmstudio_unload_model')).toBeLessThan(engine.calls.indexOf('swap_bundled_model'))
-  })
-
-  it('nothing loaded in LM Studio: nothing unloaded there', async () => {
-    await ensureImagePartLoaded(MODEL)
     expect(engine.lmsUnloads).toBe(0)
+    expect(engine.calls).not.toContain('lmstudio_unload_model')
+    expect(engine.calls).not.toContain('offload_local_models')
   })
 
   it('a render that parked the chat model gives it back before the check', async () => {

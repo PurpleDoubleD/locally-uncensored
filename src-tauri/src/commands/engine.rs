@@ -3862,7 +3862,10 @@ fn start_after_stop(
     let reading_of = |pinned: Option<&crate::commands::gpu_roles::LlamaDevice>, room: &crate::commands::vram_room::Room| {
         pinned
             .map(|d| crate::commands::gpu::VramReading { bytes: d.free_mib * 1024 * 1024, free: true, source: "llama-server --list-devices", total: (d.total_mib > 0).then_some(d.total_mib * 1024 * 1024) })
-            .or_else(|| if mac { crate::commands::gpu::engine_vram_reading() } else { room.after.clone() })
+            // No free reading (a card that is not NVIDIA's): the card's size,
+            // found once per start as before 3.1.4.
+            .or_else(|| if mac { None } else { room.after.clone() })
+            .or_else(crate::commands::gpu::engine_vram_reading)
     };
     let mut card_reading = reading_of(pinned.as_ref(), &room);
     let want_image = image_wanted_for(model_path);

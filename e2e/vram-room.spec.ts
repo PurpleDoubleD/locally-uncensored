@@ -120,4 +120,59 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByText('Freeing the graphics memory failed, nothing changed.')).toBeVisible({ timeout: 20_000 })
     await shot(page, '05-agent-free-failed', theme)
   })
+
+  // The sentence the engine start leaves when the model still does not fit
+  // (vram_room.rs, room_sentence; engine.rs appends it to the fit advice).
+  const NOTE_PC = 'This model is larger than the graphics card: 24 of 41 layers fit, the rest run on the processor, which is slower. '
+    + 'LU already unloaded Ollama and ComfyUI, which freed 6.8 GB. Other programs hold 4.0 GB of the graphics memory; closing a video, a game or a browser gives it back.'
+  const NOTE_MAC = 'This model needs about 21 GB and this Mac has 8.0 GB free right now, so macOS moves other programs to the disk while it runs and everything gets slower. '
+    + 'LU already unloaded ComfyUI, which freed 8.8 GB. The other programs on this Mac use 20 GB of its memory; closing some of them gives it back.'
+
+  for (const [name, note, platform] of [['pc', NOTE_PC, 'windows'], ['mac', NOTE_MAC, 'mac']] as const) {
+    test(`a model that still does not fit says what LU unloaded and what others hold (${name}, ${theme})`, async ({ page }) => {
+      await boot(page, { engineMemoryNote: note, platform }, theme)
+      await page.getByRole('button', { name: 'Settings' }).click()
+      await page.getByRole('button', { name: /AI Backends/i }).click()
+      await page.getByRole('button', { name: /LU Engine \(expert\)/i }).click()
+      const fit = page.getByTestId('builtin-engine-fit')
+      await expect(fit).toBeVisible({ timeout: 20_000 })
+      await expect(fit).toContainText(note)
+      await fit.scrollIntoViewIfNeeded()
+      await shot(page, `06-engine-still-does-not-fit-${name}`, theme)
+    })
+  }
+
+  test(`an Ollama model that still runs partly on the CPU says what LU already did (${theme})`, async ({ page }) => {
+    const MODEL = 'big-model:27b'
+    const GB = 1024 * 1024 * 1024
+    await boot(page, {
+      assistantReply: 'Here is the answer.',
+      ollamaModels: [MODEL],
+      ollamaLoaded: [],
+      ollamaContextLength: 16384,
+      ollamaPs: { [MODEL]: { size: 4 * GB, size_vram: 2 * GB } },
+      firstChunkDelayMs: 60_000,
+      // 3 GB free, and the model needs about 5.2 GB: LU makes room first.
+      vramReading: { freeMib: 3000, totalMib: 16384, usedMib: 13384 },
+      roomReply: { offloaded: ['comfyui'], freeBeforeMib: 3000, freeAfterMib: 4800, totalMib: 16384, heldByOthersMib: 11584 },
+    }, theme)
+    const picker = page.getByRole('button', { name: 'Select chat model', exact: true })
+    await picker.click()
+    await page.getByTestId('model-picker-menu').getByRole('button').filter({ hasText: MODEL }).first().click()
+    await expect(picker).toContainText('big-model')
+    const composer = page.locator('textarea').first()
+    await composer.fill('Summarize our plan.')
+    await composer.press('Enter')
+    // Room was made before the load, and Ollama itself stayed.
+    await expect.poll(() => roomCalls(page), { timeout: 15_000 }).toEqual([{ includeComfyui: true, lmstudio: true, keep: ['ollama', 'voice'] }])
+    const hint = page.getByText(/LU already unloaded ComfyUI, which freed 1\.8 GB\. Other programs hold 11 GB of the graphics memory/)
+    await expect(hint).toBeVisible({ timeout: 20_000 })
+    await expect(hint).toContainText(/Only 2(\.0)? GB of big-model:27b's 4(\.0)? GB fit on your graphics card\./)
+    await shot(page, '07-ollama-partly-on-the-cpu', theme)
+    // The run is ended here. The mock answers the stream command at once, and
+    // the app closes a stream 15 s after that command has returned (backend.ts,
+    // the grace for a lost end marker), so in the mock no answer can follow a
+    // first wait this long. The real bridge returns when the stream is done.
+    await page.getByRole('button', { name: /Stop/i }).first().click()
+  })
 }
