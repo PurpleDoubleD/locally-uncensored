@@ -15,7 +15,7 @@ import { installResumeLine, resumeLine } from '../../lib/download-resume'
 import { waitingLine } from '../../lib/download-waiting'
 import { isMoving } from '../../types/downloads'
 import { HINWEIS_TEXT, PUNKT_FARBE } from '../../lib/hinweis'
-import { trayAfterPulse, trayBundles, bundleVerdict, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
+import { trayAfterPulse, trayBundles, bundleVerdict, sharedLineNote, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
 import { ContextMenu } from '../ui/ContextMenu'
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
@@ -89,6 +89,13 @@ export function DownloadBadge() {
   const jobsActiveCount = installJobs.filter(isLiveJob).length
 
   const totalActive = textActiveCount + comfyActiveCount + mlxActiveCount + jobsActiveCount
+  // What fetches bytes right now, a bundle counted once (lib/download-tray).
+  const sharedNote = sharedLineNote(
+    textActiveCount
+    + comfyBundles.filter(b => b.files.some(f => isMoving(f.d.status))).length
+    + mlxActiveCount
+    + installJobs.filter(j => j.status === 'running' && j.total > 0).length,
+  )
   // A cancelled file has no row and still has something to say: its bundle is
   // listed until the user closes it, so the tray does not shut itself (and
   // then read "No active downloads") the moment the last transfer is stopped.
@@ -196,6 +203,8 @@ export function DownloadBadge() {
                 </button>
               )}
             </div>
+
+            {sharedNote && <p className="px-3 pb-1 text-[0.6rem] text-gray-500" data-shared-line>{sharedNote}</p>}
 
             {/* Download list */}
             <div className="max-h-[300px] overflow-y-auto">

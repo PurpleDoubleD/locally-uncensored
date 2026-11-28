@@ -79,3 +79,14 @@ describe('a start beats a finish in the same change', () => {
       .toEqual(OPEN_AUTO)
   })
 })
+
+describe('several downloads at once', () => {
+  it('says that they share the connection, from two on', async () => {
+    const { sharedLineNote } = await import('../download-tray')
+    expect(sharedLineNote(0)).toBeNull()
+    expect(sharedLineNote(1)).toBeNull()
+    expect(sharedLineNote(2)).toBe('2 downloads share your connection, so each one is slower than it would be alone.')
+    expect(sharedLineNote(3)).toMatch(/^3 downloads share/)
+  })
+})
+

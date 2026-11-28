@@ -127,3 +127,20 @@ export function bundleVerdict(bundle: TrayBundle<TrayRow>): { state: 'complete' 
   const total = done + bundle.cancelled.length
   return { state: 'partial', line: `${done} of ${countLabel(total, 'file')} downloaded, ${bundle.cancelled.length} cancelled` }
 }
+
+/**
+ * The line under the tray's header when several things load at once: they
+ * share one connection, and nothing in the tray said so. Each row shows its
+ * own speed, so a model file beside a 2 GB PyTorch install looked slow for
+ * no reason (purple, 28.11.2026).
+ *
+ * `loading` counts what is fetching bytes right now: Ollama pulls, bundles
+ * with a moving file (a bundle is one thing, however many files it has),
+ * the Mac's engine and model installs, and installs that have announced
+ * bytes. Null for one or none.
+ */
+export function sharedLineNote(loading: number): string | null {
+  if (!(loading >= 2)) return null
+  return `${loading} downloads share your connection, so each one is slower than it would be alone.`
+}
+
