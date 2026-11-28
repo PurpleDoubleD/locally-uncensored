@@ -11,7 +11,7 @@ import { ComputerNote } from '../computer/ComputerNote'
 import { dismissComputerStop } from '../../api/computer-use'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { composerHint, composerPlaceholder, composerSends, enterKeyMode } from '../../lib/enter-key'
+import { composerHint, composerPlaceholder, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
 import { isMacOS } from '../../lib/device-kind'
 import { useUIStore } from '../../stores/uiStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -192,8 +192,10 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   const imageJob = useRef({ busy: false, epoch: 0 })
   const fileJob = useRef({ busy: false })
   const [isVoiceRecording, setIsVoiceRecording] = useState(false)
-  // When the take started, for the running time of the live trace.
-  const [recordingSince, setRecordingSince] = useState(0)
+  // When the take delivered its first real sound: the trace and its running
+  // time start there, never before (3.1.4, nobody talks into a microphone
+  // that is not recording yet; until then the button spins).
+  const micLiveAt = useVoiceStore((s) => s.micLiveAt)
   const voiceRef = useRef<VoiceButtonHandle>(null)
   // Slash-command autocomplete (v2.5.3). When the input is a lone "/token", show
   // the matching agent commands; ↑/↓ to move, Enter/Tab to pick, Esc to dismiss.
@@ -624,10 +626,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   // Write a dictation transcript (interim or final) into the input as
   // base + transcript; the layout effect above sizes the field. NEVER sends,
   // because the user reviews and presses Send (2026-06-06).
-  const applyDictation = (text: string) => {
+  const withDictation = (text: string) => {
     const base = dictationBaseRef.current
     const sep = base && !/\s$/.test(base) ? ' ' : ''
-    setInput(base + sep + text)
+    return base + sep + text
+  }
+  const applyDictation = (text: string) => {
+    setInput(withDictation(text))
   }
 
   // Synchronous double-fire guard (2026-06-20: "ok generiere jetzt" landed
@@ -636,9 +641,11 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   // / a held Enter) both pass the checks below and send the identical message
   // twice. A short monotonic lock closes that window.
   const sendLockRef = useRef<SendLock>({ at: 0, message: '' })
-  const handleSend = () => {
+  // `field` is the field as it reads after a dictation Enter ended: the words
+  // were written with setInput a moment ago and this render has not seen them.
+  const handleSend = (field: string = input) => {
     // Enter ends the last word as a space would, so an emoticon there turns.
-    const trimmed = (emojiOn ? turnOnSend(input) : input).trim()
+    const trimmed = (emojiOn ? turnOnSend(field) : field).trim()
     // CA U2: during a run, a plain message waits for the run to read it after
     // its current step. Attachments and commands still wait for the run's end.
     if (isGenerating && onSteer && trimmed && !trimmed.startsWith('/') && images.length === 0 && files.length === 0 && media.length === 0 && !disabled) {
@@ -774,6 +781,55 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     textareaRef.current?.focus()
   }
 
+  // The latest render's send and field, for a dictation Enter that resolves
+  // after the take was transcribed (images or a run may have changed meanwhile).
+  const handleSendRef = useRef(handleSend)
+  handleSendRef.current = handleSend
+  const inputRef = useRef(input)
+  inputRef.current = input
+  const dictationKeyBusyRef = useRef(false)
+
+  // Enter while the microphone records (3.1.4, from the field: only another
+  // click on the microphone ended a dictation). Cause: the key went the send
+  // path. With 'Enter sends' handleSend saw an empty field (cloud dictation
+  // writes its words only when the take ends, local dictation every 1.4 s)
+  // and did nothing; with words in the field it sent those and DROPPED the
+  // take (endOnSend), so what was still being said was lost. With 'Enter adds a line' it only broke the
+  // line. Now the key ends the take as the microphone does; the send key
+  // then sends the field with the new words, plain Enter in the newline mode
+  // leaves them in the field, Escape drops the take.
+  const handleDictationKey = (e: React.KeyboardEvent): boolean => {
+    if (!isVoiceRecording) return false
+    const action = dictationKeyAction({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }, enterMode)
+    if (action === 'none') return false
+    e.preventDefault()
+    if (action === 'cancel') {
+      voiceRef.current?.cancel()
+      setInput(dictationBaseRef.current)
+      return true
+    }
+    finishDictation(action === 'finish-send')
+    return true
+  }
+
+  // End the running take as a click on the microphone does, wait for its
+  // words, and with `send` send the field with them. Enter and the Send
+  // button both come here while recording (3.1.4: the Send button used to
+  // send what the field showed and drop the rest of the take).
+  const finishDictation = (send: boolean) => {
+    if (dictationKeyBusyRef.current) return
+    dictationKeyBusyRef.current = true
+    void (async () => {
+      try {
+        const words = await voiceRef.current?.finish()
+        if (!send || words == null) return
+        handleSendRef.current(words ? withDictation(words) : inputRef.current)
+      } finally {
+        dictationKeyBusyRef.current = false
+      }
+    })()
+  }
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // A Backspace right after a turn takes it back: the emoticon as typed.
     const turn = emojiTurnRef.current
@@ -835,11 +891,11 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
         }
       }
     }
+    if (handleDictationKey(e)) return
     if (composerSends({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }, enterMode)) {
       e.preventDefault()
       // While the last words are still being transcribed, Enter waits for
-      // them. While recording it sends what the field shows and ends the
-      // take, as the Send button does.
+      // them.
       if (isTranscribing) return
       handleSend()
     }
@@ -1145,7 +1201,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             onKeyDown={handleKeyDown}
             onBlur={() => setTimeout(() => { setCmdMenu([]); setMention(null) }, 120)}
             onPaste={handlePaste}
-            placeholder={disabled ? "Unavailable" : isGenerating && onSteer ? "Add to the task, the agent reads it after this step…" : isDragOver ? "Drop files here..." : isTranscribing ? "Transcribing..." : isVoiceRecording ? "Recording..." : composerPlaceholder(enterMode, isMacOS())}
+            placeholder={disabled ? "Unavailable" : isGenerating && onSteer ? "Add to the task, the agent reads it after this step…" : isDragOver ? "Drop files here..." : isTranscribing ? "Transcribing..." : isVoiceRecording ? (micLiveAt === null ? "Starting microphone..." : "Recording...") : composerPlaceholder(enterMode, isMacOS())}
             disabled={disabled}
             rows={1}
             className="lu-fokus-am-kasten w-full bg-transparent resize-none text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-none text-[12px] leading-relaxed max-h-[200px] disabled:opacity-50 scrollbar-thin"
@@ -1179,7 +1235,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
         {/* The live trace of the microphone while a take runs (14.11.2026):
             a line of its own under the text, so the action row keeps its
             room; moves with the voice, says so when nothing arrives. */}
-        {isVoiceRecording && <MicLevelTrace since={recordingSince} className="px-3 pb-1.5" />}
+        {isVoiceRecording && micLiveAt !== null && <MicLevelTrace since={micLiveAt} className="px-3 pb-1.5" />}
         <div className="@container">
         <div className="flex flex-nowrap items-center gap-1 px-2 py-1.5 min-h-[38px] border-t border-gray-200 dark:border-white/[0.05] @max-[26rem]:flex-wrap">
           {/* Clip button */}
@@ -1210,7 +1266,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             onRecordingChange={(r) => {
               if (r) {
                 dictationBaseRef.current = input
-                setRecordingSince(Date.now())
+                // The keys that end a take (Enter, Escape) belong to the field.
+                // After a click on the microphone the focus sat on the button
+                // (Chromium, WebView2) or nowhere (WebKit), so Enter never
+                // reached the composer (3.1.4). Not on a touch screen, where
+                // the focus would open the keyboard over the dictation.
+                const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+                if (!coarse) textareaRef.current?.focus({ preventScroll: true })
               }
               setIsVoiceRecording(r)
             }}
@@ -1352,8 +1414,10 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
               </button>
             ) : (
               <button
-                onClick={handleSend}
-                disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0) || isTranscribing || !!waitingForLocalLane}
+                onClick={() => (isVoiceRecording ? finishDictation(true) : handleSend())}
+                // While a take records the field may still be empty: its words
+                // come when the take ends, so Send is live then too.
+                disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0 && !isVoiceRecording) || isTranscribing || !!waitingForLocalLane}
                 className="lu-control lu-control--icon lu-primary w-full h-full"
                 aria-label="Send message"
                 title={composerHint(enterMode, isMacOS())}

@@ -153,7 +153,7 @@ describe('the calls themselves refuse without consent', () => {
     const hook = read('../useVoice.ts')
     const start = hook.slice(hook.indexOf('const startRecording = useCallback('))
     expect(start.indexOf('cloudContentAllowed()')).toBeGreaterThan(0)
-    expect(start.indexOf('cloudContentAllowed()')).toBeLessThan(start.indexOf('createAudioRecorder()'))
+    expect(start.indexOf('cloudContentAllowed()')).toBeLessThan(start.indexOf('createAudioRecorder('))
     const page = read('../../mobile/screens/chat/ChatPage.tsx')
     const dictate = page.slice(page.indexOf('const dictate = async'))
     expect(dictate.indexOf('ensureAiConsent()')).toBeGreaterThan(0)

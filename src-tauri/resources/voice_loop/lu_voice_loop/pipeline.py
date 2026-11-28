@@ -26,6 +26,8 @@ from openai import APIStatusError, AsyncOpenAI, DefaultAsyncHttpxClient
 from pipecat.frames.frames import Frame, InterruptionFrame, LLMContextFrame, LLMTextFrame, TTSSpeakFrame
 from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.pipeline import Pipeline
+from pipecat.turns.user_stop import SpeechTimeoutUserTurnStopStrategy
+from pipecat.turns.user_turn_strategies import UserTurnStrategies
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.adapters.schemas.tools_schema import ToolsSchema
@@ -503,8 +505,12 @@ class SessionControl:
     and ignores the rest: a malformed message changes nothing.
     """
 
-    def __init__(self, worker: PipelineWorker, llm: OpenAILLMService, gate: VoiceCommandGate, context: LLMContext | None = None, tools: list | None = None):
+    def __init__(
+        self, worker: PipelineWorker, llm: OpenAILLMService, gate: VoiceCommandGate, context: LLMContext | None = None,
+        tools: list | None = None, push_to_talk: "PushToTalkStopStrategy | None" = None,
+    ):
         self._worker = worker
+        self._push_to_talk = push_to_talk
         self._llm = llm
         self._gate = gate
         self._context = context
@@ -523,6 +529,10 @@ class SessionControl:
                 # to the result, or starts the task again after a spoken stop
                 # (Qwen3.5-9B, 06.10.2026). The result says what happened.
                 await self._say(data.get("text"))
+        elif kind == "talk":
+            # Push to talk: the key went down or up. Ignored hands-free.
+            if self._push_to_talk is not None and isinstance(data.get("held"), bool):
+                await self._push_to_talk.set_held(data["held"])
         elif kind == "question-closed":
             question_id = data.get("id")
             self._gate.close_question(question_id if isinstance(question_id, str) else None)
@@ -573,6 +583,49 @@ def user_turn_params(gate: VoiceCommandGate, **kwargs) -> LLMUserAggregatorParam
     return LLMUserAggregatorParams(empty_user_turn=EmptyTurnUnlessCommand(gate), **kwargs)
 
 
+# Push to talk: the pause after the key is let go before the turn ends, on top
+# of the VAD's own stop_secs. The words still have to be transcribed first.
+PUSH_TO_TALK_RELEASE_SECS = 0.15
+
+
+class PushToTalkStopStrategy(SpeechTimeoutUserTurnStopStrategy):
+    """The end of a turn is the key being let go (W52, 3.1.4).
+
+    Hands-free, Smart Turn decides when a sentence is over. With push to talk
+    the user says it: while the key is down a pause in the sentence never
+    ends the turn, and once it is up the turn ends as soon as the words are
+    in. The speech timeout strategy of Pipecat does the waiting for the
+    transcript; this only holds its trigger while the key is down.
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(user_speech_timeout=PUSH_TO_TALK_RELEASE_SECS, **kwargs)
+        self._held = False
+
+    @property
+    def held(self) -> bool:
+        return self._held
+
+    async def set_held(self, held: bool) -> None:
+        self._held = held
+        if not held:
+            # Every wait may be over already, with only the key keeping the turn open.
+            await self._maybe_trigger_user_turn_stopped()
+
+    async def _maybe_trigger_user_turn_stopped(self):
+        if self._held:
+            return
+        await super()._maybe_trigger_user_turn_stopped()
+
+
+def turn_strategies(config: SessionConfig) -> tuple[UserTurnStrategies | None, PushToTalkStopStrategy | None]:
+    """Pipecat's own turn detection, or the end of the turn at the key for push to talk."""
+    if not config.push_to_talk:
+        return None, None
+    stop = PushToTalkStopStrategy()
+    return UserTurnStrategies(stop=[stop]), stop
+
+
 def speech_services(config: SessionConfig, engines: Engines) -> tuple[FrameProcessor, FrameProcessor]:
     """The ear and the voice of a session: the app's choice, else the built-in models."""
     if config.stt is not None:
@@ -616,6 +669,7 @@ def build_worker(websocket, config: SessionConfig, engines: Engines) -> tuple[Pi
     context = LLMContext(tools=schema) if schema else LLMContext()
     rtvi = RelayRTVIProcessor(relay)
     gate = VoiceCommandGate(rtvi.send_server_message)
+    strategies, push_to_talk = turn_strategies(config)
     aggregators = LLMContextAggregatorPair(
         context,
         user_params=user_turn_params(
@@ -623,6 +677,7 @@ def build_worker(websocket, config: SessionConfig, engines: Engines) -> tuple[Pi
             # Smart Turn decides when the turn is over, so the VAD only needs
             # a short pause before it asks.
             vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.2, min_volume=VAD_MIN_VOLUME)),
+            **({"user_turn_strategies": strategies} if strategies else {}),
         ),
         assistant_params=summarization_params(config),
     )
@@ -683,7 +738,7 @@ def build_worker(websocket, config: SessionConfig, engines: Engines) -> tuple[Pi
             await rtvi.send_server_message(message)
 
     llm.set_thought_listener(rtvi.send_server_message)
-    control = SessionControl(worker, llm, gate, context, all_tools)
+    control = SessionControl(worker, llm, gate, context, all_tools, push_to_talk)
     warming: list[asyncio.Task] = []
 
     @rtvi.event_handler("on_client_message")

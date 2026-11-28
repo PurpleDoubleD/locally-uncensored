@@ -1245,6 +1245,8 @@ pub fn run() {
             commands::voice_loop::voice_loop_requirements,
             #[cfg(desktop)]
             commands::voice_loop::voice_loop_install,
+            commands::voice_loop::voice_loop_voice_status,
+            commands::voice_loop::voice_loop_voice_cancel,
             #[cfg(desktop)]
             commands::voice_loop::voice_loop_install_status,
             #[cfg(desktop)]

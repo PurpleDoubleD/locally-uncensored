@@ -225,6 +225,16 @@ export function setVoiceLoopVoice(voice: string): Promise<void> {
   return call<void>('voice_loop_set_voice', { voice })
 }
 
+/** How the download of a picked voice is doing (its own job, not the setup). */
+export function getVoiceDownloadStatus(): Promise<VoiceLoopInstallStatus> {
+  return call<VoiceLoopInstallStatus>('voice_loop_voice_status')
+}
+
+/** Stop the download of a picked voice. The voice stays as it was. */
+export function cancelVoiceDownload(): Promise<void> {
+  return call<void>('voice_loop_voice_cancel')
+}
+
 /** How a voice is shown: its name with a capital, without underscores. */
 export function voiceLabel(name: string): string {
   const words = name.replace(/_/g, ' ').trim()

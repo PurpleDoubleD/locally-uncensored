@@ -1,11 +1,11 @@
 /**
  * The live trace of the microphone while a dictation records (David,
  * 14.11.2026): a slim waveform that moves with the voice, the running time
- * next to it, and a quiet word when the microphone has heard nothing for a
- * few seconds. So a long dictation shows all along that sound arrives.
+ * next to it. So a long dictation shows all along that sound arrives. Since
+ * 3.1.4 without a word about silence: the trace alone says it (David).
  *
- * Pure on purpose: the level comes from `useVoiceLevel()` (an AnalyserNode on
- * the real microphone stream, hooks/useVoice.ts), the drawing from
+ * Pure on purpose: the level comes from `useVoiceLevel()` (measured on the
+ * samples the recorder keeps, api/voice.ts pcmLevel), the drawing from
  * components/voice/MicLevelTrace.tsx. Desktop, web and phone use the same
  * numbers.
  */
@@ -16,13 +16,8 @@ export const LEVEL_HISTORY = 28
 /** Below this the microphone hears nothing worth showing: room noise, a fan. */
 export const HEARD_LEVEL = 0.06
 
-/** After this long without a level above HEARD_LEVEL the trace says so. */
-export const QUIET_AFTER_MS = 3000
-
 /** A bar never disappears: at silence the trace is a flat line of dots. */
 export const BAR_FLOOR = 0.08
-
-export const NO_SOUND_TEXT = 'No sound from mic'
 
 /** An empty trace: flat. */
 export function emptyHistory(size = LEVEL_HISTORY): number[] {
@@ -48,11 +43,6 @@ export function barHeight(level: number): number {
   const l = clamp01(level)
   if (l < HEARD_LEVEL) return BAR_FLOOR
   return Math.max(BAR_FLOOR, Math.min(1, Math.sqrt(l) * 1.2))
-}
-
-/** Whether the microphone has been silent long enough to say so. */
-export function isQuiet(lastHeardAt: number, now: number): boolean {
-  return now - lastHeardAt >= QUIET_AFTER_MS
 }
 
 /** Milliseconds as "0:07", "12:30" or "1:02:03". */

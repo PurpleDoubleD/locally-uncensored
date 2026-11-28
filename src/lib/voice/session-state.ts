@@ -85,6 +85,12 @@ export interface VoiceSessionState {
   startedAt: number | null
   activity: VoiceActivity
   muted: boolean
+  /** W52: the session hears only while Space or the microphone button is held. */
+  pushToTalk: boolean
+  /** Push to talk is held right now. */
+  talkHeld: boolean
+  /** W52: echo protection, the session hears nothing while the answer plays. */
+  echoGuard: boolean
   lines: VoiceLine[]
   tools: VoiceToolLine[]
   approval: VoiceApprovalRequest | null
@@ -113,6 +119,11 @@ export interface VoiceSessionState {
    * Chat now, which is the one the next session would talk to.
    */
   modelLabel: string | null
+  /**
+   * The chat this session writes into, or the last one wrote into. Kept after
+   * the end, so the surface can open it in Chat. Null after a new chat.
+   */
+  conversationId: string | null
   mics: VoiceMic[]
   micId: string | null
   nextLineId: number
@@ -125,6 +136,9 @@ export const VOICE_IDLE: VoiceSessionState = {
   startedAt: null,
   activity: 'listening',
   muted: false,
+  pushToTalk: false,
+  talkHeld: false,
+  echoGuard: false,
   lines: [],
   tools: [],
   approval: null,
@@ -135,13 +149,14 @@ export const VOICE_IDLE: VoiceSessionState = {
   hint: null,
   endNote: null,
   modelLabel: null,
+  conversationId: null,
   mics: [],
   micId: null,
   nextLineId: 1,
 }
 
 export type VoiceEvent =
-  | { type: 'start'; at: number; muted: boolean }
+  | { type: 'start'; at: number; muted: boolean; pushToTalk?: boolean; echoGuard?: boolean }
   | { type: 'start-step'; step: VoiceStartStep; coldStart?: boolean }
   | { type: 'brain'; modelLabel: string; notice: string | null }
   | { type: 'ready' }
@@ -160,10 +175,15 @@ export type VoiceEvent =
   | { type: 'latency'; ms: number }
   | { type: 'hint'; text: string }
   | { type: 'muted'; muted: boolean }
+  | { type: 'talk-held'; held: boolean }
   | { type: 'mics'; mics: VoiceMic[]; micId: string | null }
   | { type: 'stopping' }
   | { type: 'stopped'; note?: string }
   | { type: 'failed'; error: VoiceError }
+  /** The session writes into this chat. */
+  | { type: 'record'; conversationId: string }
+  /** A new chat: the surface forgets the last session. */
+  | { type: 'cleared' }
 
 /** The longest transcript the surface keeps. The chat history keeps all of it. */
 export const MAX_VOICE_LINES = 200
@@ -211,10 +231,14 @@ export function reduceVoiceSession(state: VoiceSessionState, event: VoiceEvent):
   // A session that is over ignores what still trickles in from its
   // connection. Only a new start, the device list and the end of a stop pass.
   const over = state.phase === 'idle' || state.phase === 'error'
-  if (over && event.type !== 'start' && event.type !== 'mics' && event.type !== 'muted') return state
+  if (over && event.type !== 'start' && event.type !== 'mics' && event.type !== 'muted' && event.type !== 'cleared') return state
   if (state.phase === 'stopping' && event.type !== 'stopped' && event.type !== 'failed' && event.type !== 'mics') return state
 
   switch (event.type) {
+    case 'cleared':
+      return over ? { ...VOICE_IDLE, mics: state.mics, micId: state.micId, muted: state.muted } : state
+    case 'record':
+      return { ...state, conversationId: event.conversationId }
     case 'start':
       return {
         ...VOICE_IDLE,
@@ -224,6 +248,8 @@ export function reduceVoiceSession(state: VoiceSessionState, event: VoiceEvent):
         startStep: 'microphone',
         startedAt: event.at,
         muted: event.muted,
+        pushToTalk: event.pushToTalk ?? false,
+        echoGuard: event.echoGuard ?? false,
       }
     case 'start-step':
       if (state.phase !== 'starting') return state
@@ -352,6 +378,8 @@ export function reduceVoiceSession(state: VoiceSessionState, event: VoiceEvent):
       return { ...state, latencyMs: Math.round(event.ms) }
     case 'muted':
       return { ...state, muted: event.muted }
+    case 'talk-held':
+      return state.pushToTalk ? { ...state, talkHeld: event.held } : state
     case 'mics':
       return { ...state, mics: event.mics, micId: event.micId }
     case 'stopping':

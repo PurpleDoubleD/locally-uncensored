@@ -2102,15 +2102,13 @@ for (const size of SIZES) {
       await expect(page.getByTestId('m-chat-dictation')).toHaveCount(0)
       expect(takes).toBe(0)
 
-      // A take with sound: the bars follow the level, and the line knows that it heard something.
+      // A take with sound: the trace (the one of the desktop composer) follows the level and says nothing about silence.
       await page.getByTestId('m-chat-mic').tap()
       await page.getByTestId('m-consent-agree').tap()
       const meter = page.getByTestId('m-chat-dictation')
       await expect(meter).toHaveAttribute('data-state', 'recording')
-      const level = page.getByTestId('m-chat-dictation-level')
-      await expect.poll(async () => Number(await level.getAttribute('data-m-level'))).toBeGreaterThan(6)
-      await expect(level).toHaveAttribute('data-m-heard', '')
-      await expect(page.getByTestId('m-chat-dictation-quiet')).toHaveCount(0)
+      const trace = meter.getByTestId('mic-level-trace')
+      await expect.poll(async () => Number(await trace.getAttribute('data-peak'))).toBeGreaterThan(6)
       expect(await layout(page)).toEqual(CLEAN)
       await page.waitForTimeout(700)
       await meter.tap()
@@ -2143,7 +2141,11 @@ for (const size of SIZES) {
       await page.evaluate('window.__MIC__.gain = 0')
       await page.getByTestId('m-chat-mic').tap()
       await expect(meter).toHaveAttribute('data-state', 'recording')
-      await expect(page.getByTestId('m-chat-dictation-quiet')).toHaveText('Nothing heard yet', { timeout: 8000 })
+      // A microphone that hears nothing: the trace stays flat and says nothing about it.
+      await expect(meter.getByTestId('mic-level-trace')).toBeVisible({ timeout: 8000 })
+      await page.waitForTimeout(3500)
+      expect(Number(await meter.getByTestId('mic-level-trace').getAttribute('data-peak'))).toBeLessThan(6)
+      await expect(meter).not.toContainText('No sound from mic')
       expect(await layout(page)).toEqual(CLEAN)
       await meter.tap()
       await expect(meter).toHaveCount(0, { timeout: 20_000 })

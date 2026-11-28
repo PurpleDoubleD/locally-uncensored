@@ -40,6 +40,9 @@ use sidecar::{LaunchSpec, LoopFailure, LoopPhase, Session, VoiceLoop};
 #[derive(Clone, Default)]
 pub struct VoiceLoopHandle {
     pub job: InstallJob,
+    /// The download of one voice, picked in the list. A job of its own: the
+    /// setup panel must not show it as a setup.
+    pub voice_job: InstallJob,
     pub sidecar: VoiceLoop,
 }
 
@@ -49,6 +52,7 @@ impl VoiceLoopHandle {
     /// the sidecar is given a moment to leave before it is killed.
     pub fn shutdown(&self) {
         self.job.cancel();
+        self.voice_job.cancel();
         if self.sidecar.is_running() {
             self.sidecar.stop(sidecar::SHUTDOWN_GRACE);
         }
@@ -227,9 +231,12 @@ pub fn set_voice(dirs: &VoiceDirs, sidecar_dir: &Path, handle: &VoiceLoopHandle,
     if handle.job.is_running() {
         return Err("The voice setup is still running. Wait until it has finished, then pick the voice.".to_string());
     }
-    // A job of its own: the download is one small file, and the setup panel
-    // must not show it as a setup.
-    install::select_voice(dirs, sidecar_dir, voice, &InstallJob::default())
+    if !handle.voice_job.begin() {
+        return Err("Another voice is being downloaded. Wait until it is done, then pick again.".to_string());
+    }
+    let result = install::select_voice(dirs, sidecar_dir, voice, &handle.voice_job);
+    handle.voice_job.finish(result.clone());
+    result
 }
 
 /// Stop the sidecar and remove everything the setup wrote.
@@ -384,6 +391,18 @@ pub async fn voice_loop_set_voice(app: AppHandle, state: State<'_, AppState>, vo
     blocking(move || set_voice(&VoiceDirs::current(), &sidecar_dir, &handle, &voice)).await
 }
 
+/// How the download of a picked voice is doing.
+#[tauri::command]
+pub fn voice_loop_voice_status(state: State<'_, AppState>) -> InstallSnapshot {
+    state.voice_loop.voice_job.snapshot()
+}
+
+/// Stop the download of a picked voice. What was fetched is thrown away.
+#[tauri::command]
+pub fn voice_loop_voice_cancel(state: State<'_, AppState>) {
+    state.voice_loop.voice_job.cancel();
+}
+
 /// Stop the sidecar. Returns when the process is gone.
 #[tauri::command]
 pub async fn voice_loop_stop(state: State<'_, AppState>) -> Result<(), String> {
@@ -526,6 +545,23 @@ mod tests {
         assert_eq!(versions(&dirs, &real_sidecar()).models.len(), 3);
         assert!(versions(&dirs, &real_sidecar()).models.iter().any(|m| m.name == other));
         assert!(set_voice(&dirs, &real_sidecar(), &handle, "nobody").unwrap_err().contains("no voice named nobody"));
+    }
+
+    #[test]
+    fn a_voice_download_runs_on_its_own_job_one_at_a_time() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = VoiceDirs::at(tmp.path().join("voice"));
+        let handle = VoiceLoopHandle::default();
+        // A second pick while one voice downloads is refused, not queued.
+        assert!(handle.voice_job.begin());
+        let err = set_voice(&dirs, &real_sidecar(), &handle, "alba").unwrap_err();
+        assert!(err.contains("Another voice is being downloaded"), "{err}");
+        handle.voice_job.finish(Ok(()));
+        // A pick runs the voice job, never the setup job the setup panel follows.
+        set_voice(&dirs, &real_sidecar(), &handle, "alba").unwrap();
+        assert!(!handle.job.is_running());
+        assert_eq!(handle.job.snapshot().status, install::JobStatus::Idle);
+        assert_eq!(handle.voice_job.snapshot().status, install::JobStatus::Complete);
     }
 
     #[test]
@@ -693,7 +729,7 @@ mod tests {
                 commands.push(name.to_string());
             }
         }
-        assert_eq!(commands.len(), 10, "{commands:?}");
+        assert_eq!(commands.len(), 12, "{commands:?}");
         for command in commands {
             assert!(
                 main_rs.contains(&format!("commands::voice_loop::{command},")),

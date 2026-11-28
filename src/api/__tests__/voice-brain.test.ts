@@ -230,8 +230,8 @@ describe('the key stays out of stores and logs', () => {
     expect(kept.loopStartMuted).toBe(true)
     expect(kept.loopStartSound).toBe(false)
     expect(Object.keys(kept).filter((key) => key.startsWith('loop')).sort()).toEqual([
-      'loopAgent', 'loopComputerConfirmed', 'loopScope', 'loopStartMuted', 'loopStartSound',
-      'loopThinking', 'loopThinkingBudget', 'loopWorkspace',
+      'loopAgent', 'loopComputerConfirmed', 'loopEchoGuard', 'loopMicThreshold', 'loopScope', 'loopStartMuted', 'loopStartSound',
+      'loopTalkMode', 'loopThinking', 'loopThinkingBudget', 'loopWorkspace',
     ])
     // A fresh installation starts narrow: tools in the folder only, no thinking.
     expect(kept.loopScope).toBe('workspace')

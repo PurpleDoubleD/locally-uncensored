@@ -14,7 +14,7 @@ import type { VoiceSample } from '../../api/voice-sample'
 import { voiceLabel } from '../../api/voice-loop'
 import { detailOf } from '../../lib/error-text'
 import { voiceSetupCredits } from '../../lib/voice/setup-view'
-import { VoicePicker, voiceDownloadHint } from './VoicePicker'
+import { VoiceDownloadStrip, VoicePicker, voiceDownloadHint } from './VoicePicker'
 import type { VoiceSetup } from './useVoiceSetup'
 
 interface Props {
@@ -159,12 +159,24 @@ export function VoiceSettingsPopup({ open, onClose, setup }: Props) {
           <section className="space-y-1.5 pt-3 border-t border-gray-200 dark:border-white/[0.08]" aria-label="Voice choice">
             <label htmlFor="voice-voice" className={labelCls}>Voice</label>
             <div className="flex items-center gap-2">
-              <VoicePicker id="voice-voice" voices={voices} value={voice} onChange={chooseVoice} disabled={busy || choosing !== null} />
+              <VoicePicker id="voice-voice" voices={voices} value={setup.voiceAsk?.name ?? choosing ?? voice} onChange={chooseVoice} disabled={busy || choosing !== null} engineInstalled={installed} />
               <ModalButton onClick={listen} disabled={!installed || busy || choosing !== null || (sessionRunning && !sampling)}>
                 {sampling ? 'Stop' : 'Listen'}
               </ModalButton>
             </div>
-            <p role="status" data-testid="voice-voice-line" className={hintCls}>{voiceLine}</p>
+            {setup.voiceAsk || setup.voiceDownload ? (
+              <VoiceDownloadStrip
+                ask={setup.voiceAsk}
+                current={voice}
+                download={setup.voiceDownload}
+                fetching={choosing}
+                onYes={() => { void setup.confirmVoice() }}
+                onNo={setup.declineVoice}
+                onCancel={() => { void setup.cancelVoice() }}
+              />
+            ) : (
+              <p role="status" data-testid="voice-voice-line" className={hintCls}>{voiceLine}</p>
+            )}
             {(sample.error || setup.actionError) && (
               <p role="alert" className="t-micro leading-relaxed text-red-700 dark:text-red-300">{sample.error ?? setup.actionError}</p>
             )}

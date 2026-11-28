@@ -50,6 +50,7 @@ import type { AgentWorkspace } from '../types/agent-workspace'
 import { spokenCommand } from '../lib/voice/commands'
 import { HeardUtterances } from '../lib/voice/heard-utterances'
 import { readLoopError } from '../lib/voice/loop-errors'
+import { unkeptPromise, unkeptPromiseHint } from '../lib/voice/unkept-promise'
 import { voiceContextLimit, voiceToolSet } from '../lib/voice/tool-set'
 import { useComputerStore } from '../stores/computerStore'
 import { LuVoiceMediaManager, VoiceMicError } from './voice-media'
@@ -507,15 +508,21 @@ export async function startVoiceSession(): Promise<void> {
   if (active) return
   cancelIdleStop()
   const prefs = useVoiceStore.getState()
-  const muted = prefs.loopStartMuted
-  const media = new LuVoiceMediaManager({ micId: prefs.micId || null, micEnabled: !muted })
+  // W52: push to talk has its own way of being quiet, so it never starts muted.
+  const pushToTalk = prefs.loopTalkMode === 'push-to-talk'
+  const muted = prefs.loopStartMuted && !pushToTalk
+  const media = new LuVoiceMediaManager({
+    micId: prefs.micId || null,
+    micEnabled: !muted,
+    gate: { threshold: prefs.loopMicThreshold, quietWhileSpeaking: prefs.loopEchoGuard, talkMode: prefs.loopTalkMode },
+  })
   const session: ActiveSession = {
     media, abort: new AbortController(), client: null, bridge: null, history: null, run: null,
     timer: null, secret: null, ended: false, cleanup: [], warmed: null, startedAt: Date.now(), liveAt: null, work: null,
   }
   active = session
   session.cleanup.push(onMicrophoneChosen((deviceId) => { void switchMic(session, deviceId) }))
-  dispatch({ type: 'start', at: Date.now(), muted })
+  dispatch({ type: 'start', at: Date.now(), muted, pushToTalk, echoGuard: prefs.loopEchoGuard })
   // The limit of the start, set again for a step that has its own.
   const limit = (step: VoiceStartStep | null) => {
     if (session.timer) clearTimeout(session.timer)
@@ -578,6 +585,7 @@ export async function startVoiceSession(): Promise<void> {
     // asked to go. Whatever chat was open stays open.
     useChatStore.getState().setActiveConversation(shown)
     const conversation = useChatStore.getState().conversations.find((c) => c.id === conversationId)
+    dispatch({ type: 'record', conversationId })
     session.history = new VoiceHistory({ conversationId, modelId: voiceModelRecord(brain.providerId, brain.llm.model), memoryScope: conversation?.memoryScope })
 
     let workspace = voiceWorkspace()
@@ -666,6 +674,9 @@ export async function startVoiceSession(): Promise<void> {
         // keeps them. Without this the first answer waits for that.
         prewarm: brain.local,
         context_limit_tokens: voiceContextLimit(brain.local),
+        // Letting go of the key ends the turn at once, without waiting for
+        // the turn detection to decide that the sentence is over.
+        push_to_talk: pushToTalk,
         ...speech,
       }),
       signal: session.abort.signal,
@@ -741,6 +752,29 @@ export async function startVoiceSession(): Promise<void> {
   }
 }
 
+/** How long after the answer fell silent a tool call may still arrive. */
+export const UNKEPT_PROMISE_GRACE_MS = 1500
+
+/**
+ * 3.1.4: the answer only said what Voice would do, and no tool followed. The
+ * status says that nothing was run, instead of the session going quiet.
+ * Thinking stays the user's choice; the sentence names it while it is off.
+ */
+function checkUnkeptPromise(session: ActiveSession): void {
+  const before = useVoiceSessionStore.getState()
+  const linesBefore = before.lines.length
+  setTimeout(() => {
+    if (session.ended || active !== session || !session.work) return
+    const now = useVoiceSessionStore.getState()
+    // Something happened since: the user spoke, the model went on, a tool started.
+    if (now.phase !== 'live' || now.activity !== 'listening' || now.lines.length !== linesBefore) return
+    if (shownTools(session.work.all, voiceWork()).length === 0) return
+    if (!unkeptPromise(now.lines, now.tools)) return
+    log.info('voice.unkept_promise', {})
+    dispatch({ type: 'hint', text: unkeptPromiseHint(useVoiceStore.getState().loopThinking) })
+  }, UNKEPT_PROMISE_GRACE_MS)
+}
+
 function wire(
   session: ActiveSession,
   client: PipecatClient,
@@ -794,6 +828,7 @@ function wire(
   client.on(RTVIEvent.BotStoppedSpeaking, live(() => {
     history?.botTurnEnded()
     dispatch({ type: 'bot-silent' })
+    checkUnkeptPromise(session)
   }))
   client.on(RTVIEvent.ServerMessage, live((data: unknown) => {
     const message = data as { type?: unknown; total_secs?: unknown; id?: unknown; answer?: unknown; phase?: unknown; text?: unknown; secs?: unknown; cut?: unknown } | null
@@ -923,7 +958,7 @@ function keepCloudKeyFresh(session: ActiveSession, client: PipecatClient): void 
 }
 
 /** Who ended a session that did not fail. */
-export type VoiceStopReason = 'user' | 'left' | 'repair' | 'uninstall' | 'unload'
+export type VoiceStopReason = 'user' | 'left' | 'repair' | 'uninstall' | 'unload' | 'new-chat'
 
 /**
  * What the surface says after a session that ended without the Stop button.
@@ -946,6 +981,19 @@ export function stopVoiceSession(reason: VoiceStopReason = 'user'): void {
   dispatch({ type: 'stopped', note: VOICE_END_NOTES[reason] })
 }
 
+/**
+ * A new chat, from the plus next to the switches. A running session ends and
+ * a fresh one starts at once in a chat of its own; without a session the
+ * surface only forgets the last one. What was said stays in its chat. Call it
+ * directly from the click: a fresh session needs the user gesture.
+ */
+export function newVoiceChat(): void {
+  const running = active !== null
+  stopVoiceSession('new-chat')
+  dispatch({ type: 'cleared' })
+  if (running) void startVoiceSession()
+}
+
 export function answerVoiceApproval(approved: boolean): void {
   active?.bridge?.answer(approved)
 }
@@ -955,6 +1003,19 @@ export function setVoiceMuted(muted: boolean): void {
   if (session?.client) session.client.enableMic(!muted)
   else session?.media.enableMic(!muted)
   dispatch({ type: 'muted', muted })
+}
+
+/** Push to talk (W52): Space or the microphone button went down or up. */
+export function holdVoiceTalk(down: boolean): void {
+  const session = active
+  if (!session || session.media.talkHeld === down) return
+  session.media.holdToTalk(down)
+  const held = session.media.talkHeld
+  dispatch({ type: 'talk-held', held })
+  // The voice loop ends the turn when the key comes up (pipeline.py PushToTalkStopStrategy).
+  if (session.client?.connected) {
+    try { session.client.sendClientMessage('talk', { held }) } catch { /* the connection is going down; the session ends by itself */ }
+  }
 }
 
 /** Loudness of microphone and answer, 0 to 1. Zero without a session. */

@@ -13,10 +13,13 @@ import type { VoiceMood } from './VoiceWaves'
 import { MOTION_S } from '../ui/motion'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useModelStore } from '../../stores/modelStore'
+import { useChatStore } from '../../stores/chatStore'
+import { useUIStore } from '../../stores/uiStore'
 import { displayModelName } from '../../api/providers/model-name'
 import { isLinux, isMacOS, isWindows } from '../../api/backend'
 import {
   answerVoiceApproval,
+  holdVoiceTalk,
   setVoiceMuted,
   startVoiceSession,
   stopVoiceSession,
@@ -27,6 +30,10 @@ import { voiceTimeline, voiceToolCall } from '../../lib/voice/tool-view'
 import { askingWord } from '../status/run-status'
 import { voiceModelAdvice } from '../../lib/voice/model-advice'
 import { useComputerStore } from '../../stores/computerStore'
+import { useVoiceStore } from '../../stores/voiceStore'
+import { voiceThinkingLock } from '../../api/voice-brain'
+import { isThinkingCompatible } from '../../lib/model-compatibility'
+import { canUseTools } from '../../lib/tool-support'
 import type { VoiceError } from '../../lib/voice/session-state'
 
 const focusCls = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 dark:focus-visible:ring-white/40'
@@ -82,6 +89,9 @@ export function VoiceSessionPanel() {
   const startedAt = useVoiceSessionStore((s) => s.startedAt)
   const activity = useVoiceSessionStore((s) => s.activity)
   const muted = useVoiceSessionStore((s) => s.muted)
+  const pushToTalk = useVoiceSessionStore((s) => s.pushToTalk)
+  const talkHeld = useVoiceSessionStore((s) => s.talkHeld)
+  const echoGuard = useVoiceSessionStore((s) => s.echoGuard)
   const lines = useVoiceSessionStore((s) => s.lines)
   const tools = useVoiceSessionStore((s) => s.tools)
   const approval = useVoiceSessionStore((s) => s.approval)
@@ -97,6 +107,10 @@ export function VoiceSessionPanel() {
   const notice = useVoiceSessionStore((s) => s.hint ?? s.notice)
   const endNote = useVoiceSessionStore((s) => s.endNote)
   const sessionModel = useVoiceSessionStore((s) => s.modelLabel)
+  // The chat the last session was written into, while it is still there (a
+  // session in which nothing was said removes its chat again).
+  const recordId = useVoiceSessionStore((s) => s.conversationId)
+  const recorded = useChatStore((s) => recordId !== null && s.conversations.some((c) => c.id === recordId))
   const activeModel = useModelStore((s) => s.activeModel)
   // One calm line when the selected model is a poor fit for Voice. Advice only.
   const modelAdvice = useModelStore((s) => {
@@ -107,6 +121,20 @@ export function VoiceSessionPanel() {
       parameterSize: meta && 'details' in meta ? meta.details?.parameter_size : undefined,
     })
   })
+
+  // 3.1.4, David's choice: Voice never switches thinking on by itself. While
+  // the agent is on and thinking off, one quiet line says what thinking is for.
+  const agentWithoutThinking = useVoiceStore((s) => s.loopAgent && !s.loopThinking)
+  const thinkingSwitchable = useModelStore((s) => {
+    const meta = s.models.find((m) => m.name === s.activeModel)
+    if (!s.activeModel) return false
+    const thinkMode = meta && 'thinkMode' in meta ? meta.thinkMode : undefined
+    const reasons = isThinkingCompatible(s.activeModel)
+    const switchable = thinkMode ? thinkMode === 'toggle' : reasons
+    const tools = canUseTools({ name: s.activeModel, supportsTools: meta && 'supportsTools' in meta ? meta.supportsTools : undefined })
+    return switchable && tools && voiceThinkingLock({ thinkMode, reasons }) !== 'always'
+  })
+  const thinkingTip = agentWithoutThinking && thinkingSwitchable
 
   const starting = phase === 'starting'
   const live = phase === 'live'
@@ -147,6 +175,34 @@ export function VoiceSessionPanel() {
     return () => window.removeEventListener('keydown', onKey)
   }, [approval])
 
+  // Push to talk (W52): Space held anywhere on the surface, except where Space
+  // types. Letting go of the window counts as letting go of the key.
+  useEffect(() => {
+    if (!pushToTalk || !running) return
+    const typing = (target: EventTarget | null) =>
+      !!(target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')
+    const down = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || typing(event.target)) return
+      event.preventDefault()
+      if (!event.repeat) holdVoiceTalk(true)
+    }
+    const up = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return
+      if (!typing(event.target)) event.preventDefault()
+      holdVoiceTalk(false)
+    }
+    const release = () => holdVoiceTalk(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', release)
+      release()
+    }
+  }, [pushToTalk, running])
+
   // The session belongs to this surface. Leaving it ends it: no open
   // microphone behind another view.
   useEffect(() => () => stopVoiceSession('left'), [])
@@ -156,7 +212,7 @@ export function VoiceSessionPanel() {
     ? { step: screenTask.steps[screenTask.steps.length - 1]?.label ?? null, asking: screenAsking, paused: screenPaused }
     : screenAsking || screenPaused ? { step: null, asking: screenAsking, paused: screenPaused } : null
   const modelName = sessionModel ?? (activeModel ? displayModelName(activeModel) : null)
-  const liveStatus = live ? voiceStatus({ activity, muted, approval, runningTool }, screen) : null
+  const liveStatus = live ? voiceStatus({ activity, muted, approval, runningTool, pushToTalk, talkHeld }, screen) : null
   const status = starting
     ? startLabel(startStep, coldStart, elapsed)
     : liveStatus ? voiceStatusText(liveStatus)
@@ -169,7 +225,7 @@ export function VoiceSessionPanel() {
       : approval || screenAsking || screenPaused ? 'waiting'
         : activity === 'speaking' ? 'speaking'
           : activity === 'thinking' || activity === 'tool' ? 'thinking'
-            : muted ? 'muted' : 'listening'
+            : muted || (pushToTalk && !talkHeld) ? 'muted' : 'listening'
   const latency = latencyLabel(latencyMs)
   const timeline = useMemo(() => voiceTimeline(lines, tools), [lines, tools])
   const lastTools = timeline.findLast((item) => item.kind === 'tools')?.key
@@ -261,12 +317,21 @@ export function VoiceSessionPanel() {
         {empty && (
           <p className="mx-auto mt-1 mb-4 max-w-sm text-center t-body leading-relaxed text-gray-500 dark:text-gray-400">
             {running
-              ? 'Just talk. You can speak over the answer at any time.'
+              ? pushToTalk
+                ? 'Hold Space or the microphone button while you talk.'
+                : echoGuard
+                  ? 'Just talk. Voice does not listen while it answers.'
+                  : 'Just talk. You can speak over the answer at any time.'
               : modelName
                 ? <>Voice answers with <span className="text-gray-700 dark:text-gray-300">{modelName}</span>, the model selected in Chat.</>
                 : 'Pick a chat model first. Voice answers with the model selected in Chat.'}
             {!running && modelAdvice && (
               <span data-testid="voice-model-advice" className="block mt-1 t-micro text-gray-500 dark:text-gray-500">{modelAdvice}</span>
+            )}
+            {!running && modelName && thinkingTip && (
+              <span data-testid="voice-thinking-tip" className="block mt-1 t-micro text-gray-500 dark:text-gray-500">
+                For tasks in several steps, switch on Thinking. Answers take a little longer.
+              </span>
             )}
           </p>
         )}
@@ -274,7 +339,24 @@ export function VoiceSessionPanel() {
         <div className="flex items-center justify-center gap-4 mt-1">
           {/* Two keys, so the Start button is not turned into the mute button in place: it kept the
               keyboard focus that way, and a second Enter on Start muted the microphone (seen on Windows, 08.10.2026). */}
-          {running ? (
+          {running && pushToTalk ? (
+            <button
+              key="talk"
+              type="button"
+              data-testid="voice-hold-to-talk"
+              className={`${sideCls} touch-none select-none ${talkHeld ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 hover:bg-gray-900 dark:hover:bg-white' : ''}`}
+              onPointerDown={(event) => { event.currentTarget.setPointerCapture?.(event.pointerId); holdVoiceTalk(true) }}
+              onPointerUp={() => holdVoiceTalk(false)}
+              onPointerCancel={() => holdVoiceTalk(false)}
+              onLostPointerCapture={() => holdVoiceTalk(false)}
+              onContextMenu={(event) => event.preventDefault()}
+              aria-pressed={talkHeld}
+              aria-label="Hold to talk"
+              title="Hold to talk, or hold Space"
+            >
+              <Mic size={15} />
+            </button>
+          ) : running ? (
             <button
               key="mute"
               type="button"
@@ -321,6 +403,19 @@ export function VoiceSessionPanel() {
 
         <div className="mt-2 text-center min-h-[1rem] t-micro text-gray-500 dark:text-gray-400">
           {!running && <span role="status" data-testid="voice-status">{status}</span>}
+          {!running && recorded && recordId && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                data-testid="voice-open-chat"
+                className="underline underline-offset-2 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+                onClick={() => { useChatStore.getState().setActiveConversation(recordId); useUIStore.getState().setView('chat') }}
+              >
+                Open in Chat
+              </button>
+            </>
+          )}
           {live && notice ? <span data-testid="voice-notice">{notice}</span> : null}
           {live && notice && latency ? ' · ' : null}
           {live && latency ? <span data-testid="voice-latency" title="From the end of your sentence to the first sound of the answer">Answered in {latency}</span> : null}

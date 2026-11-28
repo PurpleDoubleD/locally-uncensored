@@ -378,3 +378,26 @@ describe('voice session: what the model thinks', () => {
     expect(play([{ type: 'thought-end', secs: 1 }], before)).toBe(before)
   })
 })
+
+describe('voice session: a new chat (3.1.4)', () => {
+  it('remembers the chat a session writes into, also after the end', () => {
+    const state = play([...LIVE, { type: 'record', conversationId: 'c1' }, { type: 'stopped' }])
+    expect(state.conversationId).toBe('c1')
+  })
+
+  it('a new chat forgets what the last session said, keeps the microphones and the mute', () => {
+    const before = play([...LIVE, { type: 'record', conversationId: 'c1' }, { type: 'user-text', text: 'hallo', final: true },
+      { type: 'mics', mics: [{ deviceId: 'a', label: 'A' }], micId: 'a' }, { type: 'muted', muted: true }, { type: 'stopped', note: 'ended' }])
+    const state = play([{ type: 'cleared' }], before)
+    expect(state.lines).toEqual([])
+    expect(state.endNote).toBeNull()
+    expect(state.conversationId).toBeNull()
+    expect(state.micId).toBe('a')
+    expect(state.muted).toBe(true)
+  })
+
+  it('a running session is not cleared from under itself', () => {
+    const live = play([...LIVE, { type: 'user-text', text: 'hallo', final: true }])
+    expect(play([{ type: 'cleared' }], live)).toBe(live)
+  })
+})

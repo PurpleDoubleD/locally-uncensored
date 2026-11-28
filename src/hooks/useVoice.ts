@@ -345,6 +345,10 @@ export function levelFromSamples(samples: ArrayLike<number>): number {
 
 export const LEVEL_INTERVAL_MS = 90;
 
+/** Interim dictation text: the first try after this long, then every INTERIM_EVERY_MS. */
+export const FIRST_INTERIM_MS = 700;
+export const INTERIM_EVERY_MS = 1400;
+
 export interface LevelMeter {
   stop: () => void;
 }
@@ -378,6 +382,31 @@ export function startLevelMeter(stream: MediaStream): LevelMeter | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Report the level the recorder measures on its own samples (3.1.4), the
+ * same smoothing as the analyser. Null when the recorder has no such reading.
+ */
+export function startRecorderMeter(recorder: Pick<AudioRecorder, "level">): LevelMeter | null {
+  const read = recorder.level;
+  if (typeof read !== "function") return null;
+  const timer = setInterval(() => {
+    let now = 0;
+    try { now = read(); } catch { now = 0; }
+    setMicLevel(now >= micLevel ? now : micLevel * 0.6 + now * 0.4);
+  }, LEVEL_INTERVAL_MS);
+  return {
+    stop: () => {
+      clearInterval(timer);
+      setMicLevel(0);
+    },
+  };
+}
+
+/** The recorder's own reading first; an analyser on the stream where it has none. */
+export function meterFor(recorder: Pick<AudioRecorder, "level">, stream: MediaStream | null): LevelMeter | null {
+  return startRecorderMeter(recorder) ?? (stream ? startLevelMeter(stream) : null);
 }
 
 function dropMeter(ref: { current: LevelMeter | null }): void {
@@ -725,7 +754,14 @@ export function useVoice() {
       }
       // A new take replaces one that was kept for a retry (phone only).
       discardFailedTake();
-      const recorder = createAudioRecorder();
+      store.setMicLive(null);
+      const recorder = createAudioRecorder({
+        // The first real sound: from here the button stops spinning and the
+        // trace shows (3.1.4). A take that is already over keeps no mark.
+        onFirstAudio: () => {
+          if (recorderRef.current === recorder) useVoiceStore.getState().setMicLive(Date.now());
+        },
+      });
       recorderRef.current = recorder;
 
       try {
@@ -733,7 +769,7 @@ export function useVoice() {
         // (the live trace in every composer, 14.11.2026).
         const stream = await startRecorderWithStream(recorder);
         dropMeter(meterRef);
-        meterRef.current = stream ? startLevelMeter(stream) : null;
+        meterRef.current = meterFor(recorder, stream);
         store.setRecording(true);
         store.setTranscript("");
 
@@ -741,9 +777,10 @@ export function useVoice() {
         // 1.4 s would bill a full transcription each time. Cloud dictation
         // transcribes the final take only.
         if (onInterim && !cloudVoice) {
-          streamTimerRef.current = setInterval(async () => {
+          const interimTick = async () => {
             const rec = recorderRef.current;
-            if (!rec?.isRecording() || interimBusyRef.current) return;
+            // A tick of an earlier take (the early one below) does nothing.
+            if (rec !== recorder || !rec?.isRecording() || interimBusyRef.current) return;
             const snap = rec.snapshot();
             // ~0.4 s of 16 kHz / 16-bit mono ≈ 12.8 KB — wait for a little audio.
             if (!snap || snap.size < 12000) return;
@@ -763,7 +800,12 @@ export function useVoice() {
             } finally {
               interimBusyRef.current = false;
             }
-          }, 1400);
+          };
+          // The first words show sooner (3.1.4: "2 to 3 seconds until it
+          // records" was the wait for the first words, the take itself ran
+          // after about 0.3 s): one early tick at 0.7 s, then every 1.4 s.
+          streamTimerRef.current = setInterval(interimTick, INTERIM_EVERY_MS);
+          setTimeout(() => { void interimTick(); }, FIRST_INTERIM_MS);
         }
         return true;
       } catch (err) {

@@ -20,7 +20,7 @@ export interface VoiceStatus {
  * technical name.
  */
 export function voiceStatus(
-  state: Pick<VoiceSessionState, 'activity' | 'muted' | 'approval' | 'runningTool'>,
+  state: Pick<VoiceSessionState, 'activity' | 'muted' | 'approval' | 'runningTool'> & Partial<Pick<VoiceSessionState, 'pushToTalk' | 'talkHeld'>>,
   /** A screen task that is running: its latest step, whether it waits for an answer, and whether it is paused. */
   screen?: { step: string | null; asking: boolean; paused?: boolean } | null,
 ): VoiceStatus {
@@ -42,6 +42,7 @@ export function voiceStatus(
     case 'tool':
       return state.runningTool ? toolFace(state.runningTool) : { kind: 'tool', word: 'Using tool' }
     case 'listening':
+      if (state.pushToTalk && !state.talkHeld) return { kind: null, word: 'Hold Space to talk' }
       return { kind: null, word: state.muted ? 'Microphone muted' : 'Listening' }
   }
 }

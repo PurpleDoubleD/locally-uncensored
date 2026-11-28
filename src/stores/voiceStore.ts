@@ -5,10 +5,15 @@ import { safeJSONStorage } from "../lib/storage-quota"
 import { VOICE_WORK_DEFAULTS } from "../lib/voice/work-scope"
 import type { VoiceWorkScope } from "../lib/voice/work-scope"
 import type { AgentWorkspace } from "../types/agent-workspace"
+import type { VoiceTalkMode } from "../lib/voice/mic-gate"
 
 interface VoiceState {
   // Transient state (not persisted)
   isRecording: boolean;
+  /** When the running take delivered its first real sound (ms epoch), null
+   *  before that and between takes. Until then the microphone button shows
+   *  that it is starting and no trace is drawn (3.1.4). */
+  micLiveAt: number | null;
   isTranscribing: boolean;
   isSpeaking: boolean;
   transcript: string;
@@ -87,6 +92,12 @@ interface VoiceState {
   loopStartMuted: boolean;
   /** Voice surface: a short quiet sound says that a session is listening. */
   loopStartSound: boolean;
+  /** Voice surface (W52): hands-free, or heard only while Space or the mic button is held. */
+  loopTalkMode: VoiceTalkMode;
+  /** Voice surface (W52): microphone threshold 0 to 100, sound under it is not heard. 0 is off. */
+  loopMicThreshold: number;
+  /** Voice surface (W52): echo protection, nothing is heard while the answer plays. */
+  loopEchoGuard: boolean;
   /** Voice surface: the model may use the agent tools. Off, it talks and searches the web (GitHub #187). */
   loopAgent: boolean;
   /** Voice surface: where the tools may work. */
@@ -102,6 +113,7 @@ interface VoiceState {
 
   // Actions
   setRecording: (recording: boolean) => void;
+  setMicLive: (at: number | null) => void;
   setTranscribing: (transcribing: boolean) => void;
   setSpeaking: (speaking: boolean) => void;
   setTranscript: (transcript: string) => void;
@@ -132,6 +144,9 @@ interface VoiceState {
       micLabel: string;
       loopStartMuted: boolean;
       loopStartSound: boolean;
+      loopTalkMode: VoiceTalkMode;
+      loopMicThreshold: number;
+      loopEchoGuard: boolean;
       loopAgent: boolean;
       loopScope: VoiceWorkScope;
       loopWorkspace: AgentWorkspace | null;
@@ -177,6 +192,7 @@ export const useVoiceStore = create<VoiceState>()(
     (set) => ({
       // Transient state
       isRecording: false,
+      micLiveAt: null,
       isTranscribing: false,
       isSpeaking: false,
       transcript: "",
@@ -211,10 +227,15 @@ export const useVoiceStore = create<VoiceState>()(
       micLabel: "",
       loopStartMuted: false,
       loopStartSound: true,
+      loopTalkMode: "hands-free",
+      loopMicThreshold: 0,
+      loopEchoGuard: false,
       ...VOICE_WORK_DEFAULTS,
 
       // Actions
-      setRecording: (recording) => set({ isRecording: recording }),
+      // A take that ends takes its "live" mark with it.
+      setRecording: (recording) => set(recording ? { isRecording: true } : { isRecording: false, micLiveAt: null }),
+      setMicLive: (at) => set({ micLiveAt: at }),
       setTranscribing: (transcribing) => set({ isTranscribing: transcribing }),
       setSpeaking: (speaking) => set({ isSpeaking: speaking }),
       setTranscript: (transcript) => set({ transcript }),
@@ -237,6 +258,7 @@ export const useVoiceStore = create<VoiceState>()(
       resetTransient: () =>
         set({
           isRecording: false,
+          micLiveAt: null,
           isTranscribing: false,
           isSpeaking: false,
           transcript: "",
@@ -264,6 +286,9 @@ export const useVoiceStore = create<VoiceState>()(
       micLabel: "",
           loopStartMuted: false,
           loopStartSound: true,
+          loopTalkMode: "hands-free",
+          loopMicThreshold: 0,
+          loopEchoGuard: false,
           ...VOICE_WORK_DEFAULTS,
         }),
     }),
@@ -296,6 +321,9 @@ export const useVoiceStore = create<VoiceState>()(
         micLabel: state.micLabel,
         loopStartMuted: state.loopStartMuted,
         loopStartSound: state.loopStartSound,
+        loopTalkMode: state.loopTalkMode,
+        loopMicThreshold: state.loopMicThreshold,
+        loopEchoGuard: state.loopEchoGuard,
         loopAgent: state.loopAgent,
         loopScope: state.loopScope,
         loopWorkspace: state.loopWorkspace,

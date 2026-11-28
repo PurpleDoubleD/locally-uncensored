@@ -58,6 +58,7 @@ function setup(patch: Partial<VoiceSetup> = {}): VoiceSetup {
     mode: 'ready', requirements: requirements(), status: null, loadError: null, actionError: null,
     install: vi.fn(async () => {}), cancel: vi.fn(async () => {}), uninstall: vi.fn(async () => {}), refresh: vi.fn(async () => {}),
     chooseVoice: vi.fn(async () => {}), choosingVoice: null,
+    voiceAsk: null, confirmVoice: vi.fn(async () => {}), declineVoice: vi.fn(), voiceDownload: null, cancelVoice: vi.fn(async () => {}),
     ...patch,
   }
 }
@@ -76,8 +77,8 @@ describe('the voice in the voice settings', () => {
     const view = open(setup())
     const picker = view.getByLabelText('Voice') as HTMLSelectElement
     expect(picker.value).toBe('alba')
-    expect([...picker.options].map((option) => option.textContent)).toEqual(['Alba', 'Anna', 'Marius'])
-    expect(line(view)).toBe('A voice that is not on this computer yet is downloaded when you pick it, up to 7.5 MB. A new voice speaks from the next session on.')
+    expect([...picker.options].map((option) => option.textContent)).toEqual(['Alba', 'Anna · 7.5 MB', 'Marius · 5.9 MB'])
+    expect(line(view)).toBe('A voice that is not on this computer yet is downloaded after you say yes, up to 7.5 MB. A new voice speaks from the next session on.')
   })
 
   it('picking a voice hands its name to the setup', () => {
@@ -92,6 +93,31 @@ describe('the voice in the voice settings', () => {
     expect((view.getByLabelText('Voice') as HTMLSelectElement).disabled).toBe(true)
     expect((view.getByRole('button', { name: 'Listen' }) as HTMLButtonElement).disabled).toBe(true)
     expect(line(view)).toBe('Getting Anna ready.')
+  })
+
+  it('a voice that is not on this computer asks first, with its size, and No keeps the old one', () => {
+    const value = setup({ voiceAsk: VOICES[1] })
+    const view = open(value)
+    expect((view.getByLabelText('Voice') as HTMLSelectElement).value).toBe('anna')
+    expect(view.getByTestId('voice-download-ask').textContent).toContain('Anna is not on this computer yet. Download it now? 7.5 MB.')
+    fireEvent.click(view.getByRole('button', { name: 'Keep Alba' }))
+    expect(value.declineVoice).toHaveBeenCalledTimes(1)
+    fireEvent.click(view.getByRole('button', { name: 'Download' }))
+    expect(value.confirmVoice).toHaveBeenCalledTimes(1)
+  })
+
+  it('while it downloads the bar shows how much of how much, how fast and how long still, and Cancel stops it', () => {
+    const value = setup({
+      choosingVoice: 'anna',
+      voiceDownload: { status: 'running', phase: 'models', message: 'Downloading the voice anna.', currentFile: 'anna', bytesDone: 3_000_000, bytesTotal: 7_864_320, bytesPerSecond: 1_000_000, logs: [], detail: [], error: null },
+    })
+    const view = open(value)
+    expect((view.getByLabelText('Voice') as HTMLSelectElement).value).toBe('anna')
+    const bar = view.getByRole('progressbar', { name: 'Downloading Anna' })
+    expect(bar.getAttribute('aria-valuenow')).toBe('38')
+    expect(view.getByTestId('voice-download-progress').textContent).toContain('2.9 MB of 7.5 MB · 976.6 KB/s · 5s left')
+    fireEvent.click(view.getByRole('button', { name: 'Cancel' }))
+    expect(value.cancelVoice).toHaveBeenCalledTimes(1)
   })
 
   it('a voice that could not be fetched says why', () => {
