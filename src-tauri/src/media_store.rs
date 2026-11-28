@@ -846,6 +846,9 @@ mod tests {
         let named_only = [
             ("commands/filesystem.rs", "crate::os_paths::cache_dir(),"),
             ("agent_sandbox.rs", "crate::os_paths::cache_dir().join(\"agent-sandbox\")"),
+            // The music engine's install (314) only measures how pip's own
+            // cache grows, to count the download; it keeps nothing there.
+            ("commands/music.rs", "dirs::cache_dir().unwrap_or_else(|| PathBuf::from(\".\")).join(\"pip\")"),
         ];
         let call = ["cache", "_dir("].concat();
         let mut found: Vec<String> = Vec::new();

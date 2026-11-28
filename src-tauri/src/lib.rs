@@ -1163,6 +1163,7 @@ pub fn run() {
             commands::media_cmds::video_delete_model,
             #[cfg(desktop)]
             commands::media_cmds::video_generate,
+            #[cfg(desktop)]
             commands::media_cmds::video_add_sound,
             #[cfg(desktop)]
             commands::media_cmds::video_progress,
@@ -1194,6 +1195,7 @@ pub fn run() {
             commands::media_cmds::mlx_music_delete,
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_generate,
+            #[cfg(desktop)]
             commands::media_cmds::mlx_music_stage_guide,
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_progress,
