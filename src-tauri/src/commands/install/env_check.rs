@@ -1637,7 +1637,7 @@ fn verify_requirement_dists(
             Err(_) => {
                 // pip resolves a batch as one: a single line without a build
                 // takes every other line of the batch down with it. Measured on
-                // the droplet, one impossible line left comfy-kitchen, the
+                // the Linux test machine, one impossible line left comfy-kitchen, the
                 // frontend and four more out, and all six were then called
                 // impossible. One run per line names only the one that is.
                 push_install_log(
@@ -2972,7 +2972,7 @@ mod start_tests {
         assert!(!both.contains("CUDA build"), "{both}");
     }
 
-    /// Measured on the droplet (Kali, Python 3.14, torch 2.15.0+cu132 from
+    /// Measured on the Linux test machine (Kali, Python 3.14, torch 2.15.0+cu132 from
     /// plain PyPI): with a driver that crashes on `is_available()`, ComfyUI
     /// 0.42.4 dies under `--cpu` too, inside `comfy_kitchen`'s import. The way
     /// out is the processor build, and Repair is what installs it.
@@ -3087,7 +3087,7 @@ mod start_tests {
         assert!(!net.contains("Python 3.14"), "a failure that is not about the version must not blame it: {net}");
     }
 
-    /// Measured on the droplet: Repair moved to LU's own Python 3.12 and the
+    /// Measured on the Linux test machine: Repair moved to LU's own Python 3.12 and the
     /// package still had no build. Offering "another Python" again would send
     /// the user round in a circle.
     #[test]
