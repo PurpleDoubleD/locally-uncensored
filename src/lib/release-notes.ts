@@ -932,6 +932,14 @@ const NOTE_314: ReleaseNote = {
           title: 'Agent in a chat with a greeting.',
           detail: 'It turns on in that chat instead of opening a second empty one.',
         },
+        {
+          title: 'The agent looks at pictures in its folder.',
+          detail: 'In Agent and Code mode a model that reads pictures opens a png, jpg, webp, gif or bmp from its own folder and sees it. Nothing is fetched from the web.',
+        },
+        {
+          title: 'Long agent chats keep their compaction.',
+          detail: 'The summary of a long chat in Agent or Code mode is stored, so the next turns no longer summarize the same history again.',
+        },
       ],
     },
     {

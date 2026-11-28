@@ -109,6 +109,11 @@ in the cloud catalogue.
   terminal command or code from the agent runs only with an approval that LU's
   core gave for exactly that command, once. Loosening it asks in a window of
   the system, and nothing can be loosened from the phone.
+- **The agent looks at pictures in its folder** (GH #274). In Agent and Code
+  mode the model opens a png, jpg, webp, gif or bmp from its own folder with
+  `image_read` and sees it, when the model reads pictures. Files up to 16 MB,
+  large pictures are made smaller first, nothing is fetched from the web, and
+  a model without vision says so instead of guessing.
 
 ### Changed
 - **Animate goes by the model's file header**, not its name, for the LoRA list
@@ -158,6 +163,10 @@ in the cloud catalogue.
 - Right-click Paste reads the system clipboard, and the menu has Delete.
 - Agent turns on in a new chat that opens with a character's greeting, instead
   of opening a second empty chat.
+- A long chat in Agent or Code mode keeps its automatic compaction (GH #275).
+  The summary is stored at the start of a turn, so the next turns no longer
+  summarize the same history again, and a summary that was cut off at its
+  token limit is not taken.
 - The Computer Control question scrolls, so its answers stay in reach at large
   text sizes.
 - A LU Engine that stops answering is started again once before the error.
