@@ -14,6 +14,9 @@ import { cn } from '../ui/cn'
 import { ModelThumb } from '../../three/ModelThumb'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../../lib/hinweis'
 import { hiddenCount, itemsInView } from '../../../lib/gallery-tags'
+import { UNSORTED_VIEW } from '../../../lib/gallery-folders'
+import { translateTextPrompt } from '../../../lib/translate-text'
+import { TranslateTextModal } from './TranslateTextModal'
 import { FolderFilter, MoveToFolderModal, OnBody } from './GalleryFolders'
 import { TagFilter, TagsModal } from './GalleryTags'
 import { RestoreFromOutputButton } from './GalleryRestore'
@@ -35,6 +38,9 @@ interface Props {
   onOpenChange: (open: boolean) => void
   activeId: string | null
   onSelect: (id: string) => void
+  /** W45 (3.1.4): a picture of the gallery into Create, Edit. Missing where
+   *  Edit is not available here. W47 hands a prepared prompt along. */
+  onEdit?: (item: GalleryItem, prompt?: string) => void
 }
 
 /**
@@ -43,7 +49,7 @@ interface Props {
  * vertical thumbnail grid, replacing the old bottom strip. Keeps the desktop's
  * local-availability affordances (recover/mark, the "unavailable" overlay).
  */
-export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
+export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: Props) {
   const all = useCreateStore((s) => s.gallery)
   // What Delete does to each tile: a local file to the bin, a cloud result
   // only out of this gallery (lib/gallery-trash.ts).
@@ -90,6 +96,8 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
   const [stored, setSel] = useState<GallerySelection>(EMPTY_SELECTION)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [confirming, setConfirming] = useState<readonly string[]>([])
+  // W47: the picture whose text is to be translated, while its dialog is open.
+  const [translating, setTranslating] = useState<GalleryItem | null>(null)
   const order = gallery.map((g) => g.id)
   // Items no longer shown (another folder, deleted) are not selected.
   const sel = keepShown(stored, order)
@@ -131,7 +139,14 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
     setConfirming([])
     setSel(EMPTY_SELECTION)
   }
+  // One picture that is on this computer or in the cloud, not a lost one.
+  const editable = (ids: readonly string[]) => {
+    const g = ids.length === 1 ? all.find((x) => x.id === ids[0]) : undefined
+    return g && g.type === 'image' && !g.unavailable ? g : null
+  }
   const actionsFor = (ids: readonly string[]) => ({
+    edit: onEdit && editable(ids) ? () => { const g = editable(ids); setSel(EMPTY_SELECTION); if (g) onEdit(g) } : undefined,
+    translate: onEdit && editable(ids) ? () => { setTranslating(editable(ids)); setSel(EMPTY_SELECTION) } : undefined,
     move: () => setMoving([...ids]),
     download: () => { void downloadAll(ids) },
     remove: () => setConfirming(ids),
@@ -239,6 +254,17 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
               </div>
             </Modal>
           </OnBody>
+          <OnBody>
+            <TranslateTextModal
+              open={!!translating}
+              onClose={() => setTranslating(null)}
+              onContinue={(language) => {
+                const g = translating
+                setTranslating(null)
+                if (g && onEdit) onEdit(g, translateTextPrompt(language))
+              }}
+            />
+          </OnBody>
           {menu && selecting && (
             <ContextMenu
               items={buildGalleryMenu(actionsFor(sel.ids), sel.ids.length)}
@@ -268,7 +294,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
 
           <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3">
             {count === 0 ? (
-              <p className="t-body text-gray-500 py-2">{emptyLine(all.length, { folder: folderOpen !== null, tag: tagOpen !== null, hidden: showHidden })}</p>
+              <p className="t-body text-gray-500 py-2">{emptyLine(all.length, { folder: folderOpen !== null, unsorted: folderOpen === UNSORTED_VIEW, tag: tagOpen !== null, hidden: showHidden })}</p>
             ) : (
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Gallery items" onKeyDown={onGridKey}>
                 {shown.map((g) => (
@@ -355,10 +381,11 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect }: Props) {
 }
 
 /** What an empty view says. */
-export function emptyLine(total: number, filter: { folder: boolean; tag: boolean; hidden: boolean }): string {
+export function emptyLine(total: number, filter: { folder: boolean; unsorted?: boolean; tag: boolean; hidden: boolean }): string {
   if (total === 0) return 'Nothing generated yet.'
   if (filter.hidden) return 'Nothing hidden here.'
   if (filter.tag) return 'No items with this tag here.'
+  if (filter.unsorted) return 'Everything is in a folder.'
   return filter.folder ? 'Nothing in this folder yet.' : 'Everything here is hidden.'
 }
 

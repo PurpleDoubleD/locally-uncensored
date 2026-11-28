@@ -1,7 +1,8 @@
 import { itemHasAlpha } from '../../../lib/transparent-image'
+import { isTauri } from '../../../api/backend'
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Sparkles, UserRoundPlus, FolderInput, ChevronLeft, ChevronRight } from 'lucide-react'
+import { X, Sparkles, UserRoundPlus, FolderInput, ChevronLeft, ChevronRight, Trash2, FolderOpen, Maximize, Minimize, Wand2, Languages } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import { runCredits } from '../../../stores/cloudCatalogStore'
 import { useCreateExp } from './CreateContext'
@@ -12,6 +13,16 @@ import { LazyModelViewer } from '../../three/LazyModelViewer'
 import { MoveToFolderModal, OnBody } from './GalleryFolders'
 import { playsAsVideo } from './galleryUrl'
 import { itemsInView } from '../../../lib/gallery-tags'
+import { deleteFates } from '../../../lib/gallery-trash'
+import { revealGalleryFile, revealWay } from '../../../lib/gallery-reveal'
+import { setWindowFullscreen } from '../../../lib/window-fullscreen'
+import { isMlxImageHost } from '../../../api/mlx-image'
+import { Modal } from '../../ui/Modal'
+import { ModalActions, ModalButton } from '../../ui/ModalActions'
+import { deleteConfirmLine } from './gallerySelection'
+import { deleteTitle } from './galleryWording'
+import { TranslateTextModal } from './TranslateTextModal'
+import { translateTextPrompt } from '../../../lib/translate-text'
 
 /** How far the mouse wheel zooms a picture in the large view, and the step per notch. */
 const MAX_ZOOM = 5
@@ -47,7 +58,30 @@ export function viewSuccessor(before: readonly string[], now: readonly string[],
   return before.slice(at + 1).find((x) => still.has(x)) ?? before.slice(0, at).reverse().find((x) => still.has(x)) ?? null
 }
 
-export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpen = false }: {
+/** A button of the top rows of the large view. A click never reaches the
+ *  backdrop, which closes the view. */
+function TopBtn({ onClick, title, label, disabled, square, children }: {
+  onClick: () => void; title: string; label?: string; disabled?: boolean; square?: boolean; children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onClick() }}
+      title={title}
+      aria-label={label}
+      disabled={disabled}
+      className={cn(
+        'h-9 flex items-center justify-center gap-1.5 rounded-lg t-control',
+        square ? 'w-9' : 'px-3',
+        disabled ? 'bg-white/5 text-gray-500 cursor-not-allowed' : 'bg-white/10 text-gray-200 hover:bg-white/20',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, promptOpen = false }: {
   item: GalleryItem | null
   onClose: () => void
   /** The prompt unfolded from the start: asked for by the Prompt word on the
@@ -58,14 +92,27 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpe
   onNavigate?: (item: GalleryItem) => void
   /** Take frames of this video for a character: a training set or a saved character. */
   onSaveCharacter?: (item: GalleryItem) => void
+  /** W45 (3.1.4): this picture into Create, Edit. Missing where Edit is not
+   *  available here. W47 hands a prepared prompt along. */
+  onEdit?: (item: GalleryItem, prompt?: string) => void
 }) {
   const backend = useCreateStore((s) => s.backend)
+  const isTauriHost = isTauri()
   const isGenerating = useCreateStore((s) => s.isGenerating)
   const { enhanceVideo, quota } = useCreateExp()
   const { src: mediaUrl, onError: onMediaError } = useComfyMedia(item)
   // D3: "Move to folder" from the large view. Keyed by the entry, so the
   // dialog never comes back up for another one.
   const [movingId, setMovingId] = useState<string | null>(null)
+  // 3.1.4 (Discord 23.11.2026): Delete, "Open file location" and fullscreen
+  // in the large view too. Delete asks first and moves a local file to the
+  // bin, exactly as the gallery panel does (lib/gallery-trash.ts).
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  // W47 (3.1.4): the language dialog of "Translate text", keyed by the entry.
+  const [translatingId, setTranslatingId] = useState<string | null>(null)
+  const [fileNote, setFileNote] = useState<{ id: string; text: string } | null>(null)
+  const [full, setFull] = useState(false)
+  const removeFromGallery = useCreateStore((s) => s.removeFromGallery)
   // Discord (20.10.): step through the gallery with the arrows
   // and zoom a picture with the mouse wheel, as a photo viewer does.
   const all = useCreateStore((s) => s.gallery)
@@ -110,18 +157,37 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpe
   // fresh element (this key), without the opening animation.
   const [layer, setLayer] = useState(0)
 
+  // The window goes to fullscreen with the view and leaves it with the view.
+  const isOpen = !!item
+  const fullNow = full && isOpen
+  useEffect(() => {
+    if (!fullNow) return
+    void setWindowFullscreen(true)
+    return () => { void setWindowFullscreen(false) }
+  }, [fullNow])
+  // A closed view forgets fullscreen, so the next one opens in the window.
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen)
+    if (!isOpen) setFull(false)
+  }
+
   useEffect(() => {
     if (!item) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      // The folder dialog and a playing video keep their own keys.
-      if (movingId || (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, video, [contenteditable="true"]'))) return
+      // A dialog over the view keeps Escape for itself.
+      if (movingId || deletingId || translatingId) return
+      // Escape leaves fullscreen first, then the view.
+      if (e.key === 'Escape') { if (full) setFull(false); else onClose(); return }
+      // A playing video and a field keep their own keys.
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, video, [contenteditable="true"]')) return
       if (e.key === 'ArrowLeft' && prev && onNavigate) { e.preventDefault(); onNavigate(prev) }
       if (e.key === 'ArrowRight' && next && onNavigate) { e.preventDefault(); onNavigate(next) }
+      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setFull((f) => !f) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [item, onClose, prev, next, onNavigate, movingId])
+  }, [item, onClose, prev, next, onNavigate, movingId, deletingId, translatingId, full])
 
   const onWheel = (e: React.WheelEvent<HTMLImageElement>) => {
     if (!item) return
@@ -194,56 +260,130 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpe
             onClose()
           }}
           // Opaque: a stale layer of a zoom must never let the app show through.
-          className="lu-on-dark fixed inset-0 z-[80] bg-black flex flex-col items-center justify-center gap-3 p-8"
+          className={cn('lu-on-dark fixed inset-0 z-[80] bg-black flex flex-col items-center justify-center gap-3', full ? 'p-0' : 'px-8 pb-8 pt-16')}
+          data-fullscreen={full || undefined}
+          data-testid="lightbox"
         >
-          <button onClick={onClose} className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-lg bg-white/10 text-gray-200 hover:bg-white/20">
-            <X size={18} />
-          </button>
-          {canEnhance && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                if (!enhanceOk) return
-                onClose()
-                void enhanceVideo(item)
-              }}
-              disabled={!enhanceOk}
-              title={
-                enhanceOk
-                  ? 'Upscale this clip to 1080p on the cloud fleet'
-                  : 'Not enough credits left this billing period for a video enhance'
-              }
-              className={cn(
-                'absolute top-4 right-16 h-9 px-3 flex items-center gap-1.5 rounded-lg text-[0.7rem] font-medium',
-                enhanceOk ? 'bg-white/10 text-gray-200 hover:bg-white/20' : 'bg-white/5 text-gray-500 cursor-not-allowed',
+          {/* The buttons sit in two rows at the top corners. In fullscreen
+              only the way back out stays, so nothing lies on the picture. */}
+          <div className="absolute top-4 left-4 right-4 z-10 flex items-start justify-between gap-2 pointer-events-none">
+            <div className={cn('flex flex-wrap items-center gap-2 pointer-events-auto', full && 'hidden')}>
+              {onEdit && item.type === 'image' && !item.unavailable && (
+                <TopBtn onClick={() => { onClose(); onEdit(item) }} title="Open this picture in Create, Edit">
+                  <Wand2 size={13} /> Edit
+                </TopBtn>
               )}
-            >
-              <Sparkles size={13} /> Enhance
-            </button>
-          )}
-          {onSaveCharacter && item.type === 'video' && !item.unavailable && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                onClose()
-                onSaveCharacter(item)
-              }}
-              title="Take frames of this video for a training set or a saved character"
-              className={cn(
-                'absolute top-4 h-9 px-3 flex items-center gap-1.5 rounded-lg t-control bg-white/10 text-gray-200 hover:bg-white/20',
-                canEnhance ? 'right-[10.5rem]' : 'right-16',
+              {onEdit && item.type === 'image' && !item.unavailable && (
+                <TopBtn onClick={() => setTranslatingId(item.id)} title="Translate the text in this picture, in Create, Edit">
+                  <Languages size={13} /> Translate text
+                </TopBtn>
               )}
-            >
-              <UserRoundPlus size={13} /> Use frames for a character
-            </button>
+              <TopBtn onClick={() => setMovingId(item.id)} title="Move to folder"><FolderInput size={13} /> Move to folder</TopBtn>
+              {revealWay(item) && isTauriHost && (
+                <TopBtn
+                  onClick={() => {
+                    setFileNote(null)
+                    void revealGalleryFile(item).then((err) => { if (err) setFileNote({ id: item.id, text: err }) })
+                  }}
+                  title="Show the file in Explorer or Finder"
+                >
+                  <FolderOpen size={13} /> Open file location
+                </TopBtn>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+              {!full && onSaveCharacter && item.type === 'video' && !item.unavailable && (
+                <TopBtn
+                  onClick={() => { onClose(); onSaveCharacter(item) }}
+                  title="Take frames of this video for a training set or a saved character"
+                >
+                  <UserRoundPlus size={13} /> Use frames for a character
+                </TopBtn>
+              )}
+              {!full && canEnhance && (
+                <TopBtn
+                  onClick={() => {
+                    if (!enhanceOk) return
+                    onClose()
+                    void enhanceVideo(item)
+                  }}
+                  disabled={!enhanceOk}
+                  title={
+                    enhanceOk
+                      ? 'Upscale this clip to 1080p on the cloud fleet'
+                      : 'Not enough credits left this billing period for a video enhance'
+                  }
+                >
+                  <Sparkles size={13} /> Enhance
+                </TopBtn>
+              )}
+              {!full && (
+                <TopBtn onClick={() => setDeletingId(item.id)} title={deleteTitle(isMlxImageHost(), deleteFates([item.id], all)[0])} label="Delete">
+                  <Trash2 size={13} /> Delete
+                </TopBtn>
+              )}
+              {item.type !== 'audio' && (
+                <TopBtn
+                  onClick={() => setFull((f) => !f)}
+                  title={full ? 'Leave fullscreen (F or Esc)' : 'Fullscreen (F)'}
+                  label={full ? 'Leave fullscreen' : 'Fullscreen'}
+                  square
+                >
+                  {full ? <Minimize size={16} /> : <Maximize size={16} />}
+                </TopBtn>
+              )}
+              {!full && (
+                <TopBtn onClick={onClose} title="Close" label="Close" square><X size={18} /></TopBtn>
+              )}
+            </div>
+          </div>
+          {fileNote?.id === item.id && !full && (
+            <p role="status" className="absolute top-16 left-4 z-10 max-w-md t-control text-gray-300 bg-black/70 rounded-lg px-3 py-2">{fileNote.text}</p>
           )}
-          <button
-            onClick={(e) => { e.stopPropagation(); setMovingId(item.id) }}
-            title="Move to folder"
-            className="absolute top-4 left-4 h-9 px-3 flex items-center gap-1.5 rounded-lg t-control bg-white/10 text-gray-200 hover:bg-white/20"
-          >
-            <FolderInput size={13} /> Move to folder
-          </button>
+          {translatingId === item.id && onEdit && (
+            <div className="contents" onClick={(e) => e.stopPropagation()}>
+              <OnBody>
+                <div className="fixed inset-0 z-[90]">
+                  <TranslateTextModal
+                    open
+                    onClose={() => setTranslatingId(null)}
+                    onContinue={(language) => {
+                      setTranslatingId(null)
+                      onClose()
+                      onEdit(item, translateTextPrompt(language))
+                    }}
+                  />
+                </div>
+              </OnBody>
+            </div>
+          )}
+          {deletingId === item.id && (
+            <div className="contents" onClick={(e) => e.stopPropagation()}>
+              <OnBody>
+                <div className="fixed inset-0 z-[90]">
+                  <Modal open onClose={() => setDeletingId(null)} title="Delete from the gallery" maxWidth="max-w-md">
+                    <div data-testid="lightbox-delete-confirm">
+                      <p className="t-body text-gray-700 dark:text-gray-200">
+                        {deleteConfirmLine(deleteFates([item.id], all), isMlxImageHost())}
+                      </p>
+                      <ModalActions>
+                        <ModalButton onClick={() => setDeletingId(null)}>Cancel</ModalButton>
+                        <ModalButton
+                          variant="danger"
+                          onClick={() => {
+                            setDeletingId(null)
+                            removeFromGallery(item.id)
+                          }}
+                        >
+                          Delete
+                        </ModalButton>
+                      </ModalActions>
+                    </div>
+                  </Modal>
+                </div>
+              </OnBody>
+            </div>
+          )}
           {prev && onNavigate && (
             <button
               onClick={(e) => { e.stopPropagation(); onNavigate(prev) }}
@@ -351,7 +491,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, promptOpe
           )}
           {/* Folded, as under the stage of Create (Discord, 20.10.): the
               picture is what the large view is opened for. */}
-          <PromptDetails item={item} open={promptOpen} className="shrink-0 max-h-[40vh] overflow-y-auto scrollbar-thin bg-black/70" />
+          {!full && <PromptDetails item={item} open={promptOpen} className="shrink-0 max-h-[40vh] overflow-y-auto scrollbar-thin bg-black/70" />}
         </motion.div>
       )}
     </AnimatePresence>

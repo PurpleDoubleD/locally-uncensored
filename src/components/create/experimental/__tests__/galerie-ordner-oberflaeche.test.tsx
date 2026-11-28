@@ -57,7 +57,7 @@ describe('the folder filter in the gallery', () => {
     expect(tiles()).toBe(3)
     fireEvent.click(filter)
     const options = screen.getAllByRole('option').map((o) => o.textContent)
-    expect(options).toEqual(['All (3)', 'Portraits (2)', 'Empty (0)'])
+    expect(options).toEqual(['All (3)', 'Uncategorized (1)', 'Portraits (2)', 'Empty (0)'])
     fireEvent.click(screen.getByRole('option', { name: 'Portraits (2)' }))
     expect(st().galleryFolderOpen).toBe('f-1')
     expect(tiles()).toBe(2)

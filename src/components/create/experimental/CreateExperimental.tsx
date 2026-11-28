@@ -51,6 +51,7 @@ import { modelForOp, useCloudCatalogStore } from '../../../stores/cloudCatalogSt
 import { stageShowsSetupCard, laneModelCount } from './stageGate'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { mlxTakesStartImage } from '../../../api/mlx-video'
+import { editGalleryPicture } from './galleryEdit'
 import { mlxTakesEditImage } from '../../../lib/image-engines'
 import { fetchGalleryItemBlob } from './galleryUrl'
 import { loadImageRef } from './loadImage'
@@ -338,6 +339,12 @@ function CreateExperimentalInner() {
     }
   }, [adoptResult, setError])
 
+  // W45 (3.1.4): a picture of the gallery into Edit (galleryEdit.ts).
+  const editFromGallery = useCallback(async (item: GalleryItem, prompt?: string) => {
+    const err = await editGalleryPicture(item, adoptResult, prompt)
+    if (err) setError(err)
+  }, [adoptResult, setError])
+
   // C1: "Animate this image" on a finished result (web parity, createStore's
   // animateFrom / OutputView.tsx). setIntent('animate') already keeps the
   // current source in place (see createStore.ts's 'animate' case, which
@@ -546,7 +553,7 @@ function CreateExperimentalInner() {
         {/* On a phone-wide window the Character area takes the whole width
             (its rails would leave the column 200 px). */}
         <div ref={rails} className={hubOpen ? 'lu-hub-rails max-[520px]:hidden' : 'contents'}>
-          <CreatePanel open={panelOpen} onOpenChange={setPanelOpen} activeId={shownId} onSelect={openGalleryItem} />
+          <CreatePanel open={panelOpen} onOpenChange={setPanelOpen} activeId={shownId} onSelect={openGalleryItem} onEdit={editAvailable ? (it, prompt) => { void editFromGallery(it, prompt) } : undefined} />
           <PresetShelf
             open={presetsOpen}
             onOpenChange={setPresetsOpen}
@@ -614,7 +621,7 @@ function CreateExperimentalInner() {
         </Modal>
       )}
 
-      <Lightbox item={lightbox} promptOpen={lightboxPrompt} onClose={() => { setLightbox(null); setLightboxPrompt(false) }} onSaveCharacter={setCharacterFrom} onNavigate={(it) => { setLightboxPrompt(false); setLightbox(it) }} />
+      <Lightbox item={lightbox} promptOpen={lightboxPrompt} onClose={() => { setLightbox(null); setLightboxPrompt(false) }} onSaveCharacter={setCharacterFrom} onNavigate={(it) => { setLightboxPrompt(false); setLightbox(it) }} onEdit={editAvailable ? (it, prompt) => { void editFromGallery(it, prompt) } : undefined} />
       <SaveCharacterModal item={characterFrom} onClose={() => setCharacterFrom(null)} />
       <VhsInstallModal />
     </div>

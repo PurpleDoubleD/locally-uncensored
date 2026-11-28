@@ -174,6 +174,12 @@ pub async fn mlx_output_trash(app: AppHandle, args: Value) -> Result<Value, Stri
     off_main(app, args, crate::commands::mlx_outputs::mlx_output_trash).await
 }
 
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn mlx_output_reveal(app: AppHandle, args: Value) -> Result<Value, String> {
+    off_main(app, args, crate::commands::mlx_outputs::mlx_output_reveal).await
+}
+
 // Remove Background on a Mac, through Vision (`commands::mlx_cutout`).
 
 #[tauri::command]

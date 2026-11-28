@@ -6,6 +6,8 @@
 // its folder; a tag is a short word on the entry that the gallery can filter
 // by. Nothing here reaches a file.
 
+import { inFolderView } from './gallery-folders'
+
 /** Longest tag kept. */
 export const TAG_MAX = 32
 /** Most tags on one entry. */
@@ -95,7 +97,7 @@ export interface GalleryView {
 export function itemsInView<T extends TaggedItem>(items: readonly T[], view: GalleryView): T[] {
   return items.filter((g) =>
     !!g.hidden === view.hidden
-    && (view.folderId === null || g.folderId === view.folderId)
+    && inFolderView(g, view.folderId)
     && (view.tag === null || hasTag(g, view.tag)))
 }
 

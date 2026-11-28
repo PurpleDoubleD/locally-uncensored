@@ -78,11 +78,17 @@ export interface GalleryMenuHandlers {
   readonly hide?: () => void
   /** True in the Hidden view: the entry is shown again instead. */
   readonly hidden?: boolean
+  /** W45 (3.1.4): this picture into Create, Edit. Only for one picture. */
+  readonly edit?: () => void
+  /** W47 (3.1.4): the language dialog for "Translate text". One picture. */
+  readonly translate?: () => void
 }
 
 export function buildGalleryMenu(h: GalleryMenuHandlers, count: number): MenuAction[] {
   const n = count > 1 ? ` ${count}` : ''
   return [
+    ...(h.edit && count === 1 ? [{ id: 'edit', label: 'Edit', run: h.edit }] : []),
+    ...(h.translate && count === 1 ? [{ id: 'translate', label: 'Translate text…', run: h.translate }] : []),
     { id: 'move', label: count > 1 ? `Move${n} to folder…` : 'Move to folder…', run: h.move },
     ...(h.tags ? [{ id: 'tags', label: count > 1 ? `Tag${n}…` : 'Tags…', run: h.tags }] : []),
     ...(h.hide ? [{ id: 'hide', label: h.hidden ? `Show${n} again` : `Hide${n} from gallery`, run: h.hide }] : []),

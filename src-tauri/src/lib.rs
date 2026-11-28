@@ -996,6 +996,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::gallery_files::trash_comfy_output,
             #[cfg(desktop)]
+            commands::gallery_files::reveal_comfy_output,
+            #[cfg(desktop)]
             commands::gallery_files::scan_comfy_output,
             commands::system::restore_stores,
             commands::system::chat_backup_conversations,
@@ -1118,6 +1120,8 @@ pub fn run() {
             commands::media_cmds::mlx_lora_delete,
             #[cfg(desktop)]
             commands::media_cmds::mlx_output_trash,
+            #[cfg(desktop)]
+            commands::media_cmds::mlx_output_reveal,
             #[cfg(desktop)]
             commands::media_cmds::mlx_cutout,
             #[cfg(desktop)]

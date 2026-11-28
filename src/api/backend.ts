@@ -553,6 +553,10 @@ export async function backendCall<T = unknown>(
     mlx_loras_open_folder: { path: "/local-api/mlx-loras-open-folder", method: "POST" },
     mlx_lora_delete: { path: "/local-api/mlx-lora-delete", method: "POST" },
     mlx_output_trash: { path: "/local-api/mlx-output-trash", method: "POST" },
+    // 3.1.4 (W15): "Open file location" in the large view of the gallery,
+    // desktop only (Explorer or Finder); the dev server answers 501.
+    mlx_output_reveal: { path: "/local-api/mlx-output-reveal", method: "POST" },
+    reveal_comfy_output: { path: "/local-api/reveal-comfy-output", method: "POST" },
     // C27 (3.1.0): "Restore from the output folder" reads a local ComfyUI's
     // output folder from the Rust process; desktop-only answer in the browser.
     scan_comfy_output: { path: "/local-api/scan-comfy-output" },

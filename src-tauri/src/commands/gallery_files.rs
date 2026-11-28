@@ -44,8 +44,8 @@ pub fn output_file(output_dir: &Path, filename: &str, subfolder: &str) -> Option
     Some(dir.join(filename))
 }
 
-#[tauri::command]
-pub async fn trash_comfy_output(filename: String, subfolder: String, state: State<'_, AppState>) -> Result<TrashResult, String> {
+/// The output folder of the ComfyUI LU uses, or None when none is known.
+fn comfy_output_dir(state: &AppState) -> Result<Option<PathBuf>, String> {
     let comfy_path = {
         let mut p = state.comfy_path.lock().map_err(|e| e.to_string())?;
         if p.is_none() {
@@ -55,13 +55,18 @@ pub async fn trash_comfy_output(filename: String, subfolder: String, state: Stat
         }
         p.clone()
     };
-    let Some(base) = comfy_path else {
-        return Ok(TrashResult { trashed: false, missing: true });
-    };
     // GH #183: the output folder the user set for ComfyUI (start script or
     // ComfyUI Desktop), which is where a ComfyUI LU starts writes now too.
-    let output_dir = crate::commands::comfy_user_paths::UserComfyPaths::discover(Path::new(&base))
-        .output_dir_or(&PathBuf::from(&base));
+    Ok(comfy_path.map(|base| {
+        crate::commands::comfy_user_paths::UserComfyPaths::discover(Path::new(&base)).output_dir_or(&PathBuf::from(&base))
+    }))
+}
+
+#[tauri::command]
+pub async fn trash_comfy_output(filename: String, subfolder: String, state: State<'_, AppState>) -> Result<TrashResult, String> {
+    let Some(output_dir) = comfy_output_dir(&state)? else {
+        return Ok(TrashResult { trashed: false, missing: true });
+    };
     let path = output_file(&output_dir, &filename, &subfolder)
         .ok_or_else(|| "That gallery entry does not name a file in the ComfyUI output folder.".to_string())?;
     if !path.is_file() {
@@ -72,6 +77,21 @@ pub async fn trash_comfy_output(filename: String, subfolder: String, state: Stat
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("Could not move the file to the trash: {e}"))?;
     Ok(TrashResult { trashed: true, missing: false })
+}
+
+/// "Open file location" in the large view of the gallery (3.1.4, Discord
+/// 23.11.2026): the render selected in Explorer or Finder. Only a file in the
+/// output folder, by the same rules as the trash above; nothing is changed.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn reveal_comfy_output(filename: String, subfolder: String, state: State<'_, AppState>) -> Result<(), String> {
+    let output_dir = comfy_output_dir(&state)?.ok_or_else(|| "LU does not know the ComfyUI output folder.".to_string())?;
+    let path = output_file(&output_dir, &filename, &subfolder)
+        .ok_or_else(|| "That gallery entry does not name a file in the ComfyUI output folder.".to_string())?;
+    if !path.is_file() {
+        return Err(format!("{filename} is no longer in the ComfyUI output folder."));
+    }
+    crate::commands::download::reveal_in_file_manager(&path)
 }
 
 // ── Restore from the output folder (3.1.0, C27) ──────────────────────────────
