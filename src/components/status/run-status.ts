@@ -42,7 +42,7 @@ const TOOL_FACES: Record<string, ToolFace> = {}
 const face = (kind: StatusKind, word: string, preparing: string, asking: string, names: string[]) => {
   for (const name of names) TOOL_FACES[name] = { kind, word, preparing, asking }
 }
-face('reading', 'Reading', 'Preparing to read', 'read files', ['file_read', 'file_list', 'file_search'])
+face('reading', 'Reading', 'Preparing to read', 'read files', ['file_read', 'file_list', 'file_search', 'image_read'])
 face('writing', 'Writing', 'Preparing to write', 'change a file', ['file_write', 'file_edit'])
 face('running', 'Running', 'Preparing to run', 'run a command', [
   'shell_execute', 'shell_execute_background', 'shell_task_status', 'shell_task_kill', 'shell_task_list',

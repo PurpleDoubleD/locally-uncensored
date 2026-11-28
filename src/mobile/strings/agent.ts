@@ -44,6 +44,7 @@ export const AGENT_STRINGS = {
       web_fetch: 'Read a page',
       web_research: 'Research the web',
       file_read: 'Read a file',
+      image_read: 'Look at a picture',
       file_write: 'Write a file',
       file_edit: 'Change a file',
       file_list: 'List files',

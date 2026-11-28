@@ -79,7 +79,14 @@ import { isLocalModelByName } from '../api/agents/model-locality'
 import { useStagedChangesStore, flushStagedPersist } from '../stores/stagedChangesStore'
 import { log } from '../lib/logger'
 import type { AgentToolCall } from '../types/agent-mode'
-import { isThinkingCompatible, isPlainTextPlanner } from '../lib/model-compatibility'
+import { isThinkingCompatible, isPlainTextPlanner, declaredVision } from '../lib/model-compatibility'
+import { buildVisionFeedback, modelCanSee } from '../api/vision-feedback'
+import { ensureImagePartLoaded } from '../api/image-part-heal'
+import { readPictureDropNote } from '../lib/context-images'
+
+/** The file of a picture message image_read put into the run (W76). */
+const readPictureOf = (m: unknown): string | undefined => (m as { readPicture?: string }).readPicture
+import { IMAGE_READ_TOOL, MAX_READ_PICTURES_PER_ROUND, onceAsked, pictureNotAttachedText } from '../lib/agent-read-image'
 import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import type { ChatMessage, ToolCall, ToolCallProgress, ToolDefinition } from '../api/providers/types'
 import { useRunActivityStore, toolProgressActivity, waitBeforeRetry } from '../stores/runActivityStore'
@@ -813,6 +820,11 @@ export function useCodex() {
       // ausschaltet, und sie gehoert dem Lauf, nicht dem Unteragenten.
       cloudReason: !settings.codexConfirmShell && codexMode !== 'ask' && providerId === 'lu-cloud',
     }
+    // W76: image_read asks before it opens a picture, with the answer the
+    // vision feedback after the results gives (api/vision-feedback).
+    run.canSeeImages = onceAsked(() => modelCanSee(modelToUse, providerId, declaredVision(
+      useModelStore.getState().models.find((m) => m.name === activeModel),
+    )))
     // The merged shell_execute stays offered on read-only turns (it carries
     // git status/log/diff now); the executor refuses everything else while the
     // run's flag is up. The flag lives on the run object (set at
@@ -1329,6 +1341,8 @@ export function useCodex() {
       // again with a shorter history (codex/context-overflow.ts), at most this
       // many times in a row. Reset by every step that gets through.
       let overflowRetries = 0
+      /** A picture was attached since the last image part check (W76). */
+      let pictureAttached = false
       const MAX_OVERFLOW_RETRIES = 3
       // Agentic harness for SMALL local models (v2.5.0). qwen2.5-coder:7b and
       // similar 7B/8B models frequently NARRATE the next step ("I'm about to
@@ -1590,6 +1604,13 @@ export function useCodex() {
           if (!fit.fits) throw new ContextFullError(fit.tokens, numCtx)
           sendMessages = fit.messages
           if (fit.shortened) stepPromptEstimate = Math.max(0, fit.tokens - lastToolsEstimate)
+        }
+        // W76: the step after image_read carries a picture. The LU Engine may
+        // run this model without its image part; load it first, the one way
+        // the chat and the agent use (api/image-part-heal, imageFirst).
+        if (pictureAttached && (sendMessages as Array<{ images?: unknown[] }>).some((m) => m.images?.length)) {
+          await ensureImagePartLoaded(activeModel).catch(() => undefined)
+          pictureAttached = false
         }
 
         // Live paint for EVERY transport branch below (Ollama, openai-compat
@@ -2466,7 +2487,7 @@ export function useCodex() {
           // threw a TypeError out of the tool loop. Checking it here lets such
           // a call reach the tool, which rejects it with its own message.
           // The truthiness of the old guard is kept: '' still skips.
-          if ((toolName === 'file_read' || toolName === 'file_write' || toolName === 'file_edit' || toolName === 'file_list' || toolName === 'file_search') && typeof toolArgs.path === 'string' && toolArgs.path) {
+          if ((toolName === 'file_read' || toolName === 'image_read' || toolName === 'file_write' || toolName === 'file_edit' || toolName === 'file_list' || toolName === 'file_search') && typeof toolArgs.path === 'string' && toolArgs.path) {
             const p: string = toolArgs.path
             const isAbsolute =
               /^[a-zA-Z]:[/\\]/.test(p) ||  // Windows drive letter: C:/ D:\ etc.
@@ -2856,6 +2877,25 @@ export function useCodex() {
         // nothing, so a run of them is a stall the call-shape detectors above
         // cannot see (they only look at what was asked for, and they skip
         // shell on purpose).
+        // W76: the picture image_read opened goes to the model as the next
+        // message, as in Agent mode. The model asked for each, up to two.
+        let readPicturesThisRound = 0
+        for (const { tc, ac } of batch) {
+          const result = results.find((r) => r.id === ac.id)
+          if (tc.function.name !== IMAGE_READ_TOOL || result?.status !== 'completed' || !result.result) continue
+          const vf = await buildVisionFeedback(modelToUse, tc.function.name, result.result, providerId, declaredVision(
+            useModelStore.getState().models.find((m) => m.name === activeModel),
+          )).catch(() => null)
+          if (!vf) continue
+          if (vf.readPicture && readPicturesThisRound >= MAX_READ_PICTURES_PER_ROUND) {
+            messages.push({ role: 'user', content: pictureNotAttachedText(vf.readPicture) } as ChatMessage)
+            continue
+          }
+          messages.push(vf as unknown as ChatMessage)
+          pictureAttached = true
+          readPicturesThisRound++
+        }
+
         const failVerdict = loopGuard.recordResults(
           results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs })),
         )
@@ -3076,7 +3116,11 @@ export function useCodex() {
           store.insertMessagesBefore(convId, assistantMsg.id, toolHistory.map((tm) => ({
             id: uuid(),
             role: tm.role as 'assistant' | 'tool',
-            content: tm.content || '',
+            // W76: a picture image_read opened is not stored; the next turn
+            // reads that it was shown and how to open it again.
+            content: readPictureOf(tm)
+              ? readPictureDropNote(readPictureOf(tm)!)
+              : tm.content || '',
             timestamp: Date.now(),
             hidden: true,
             tool_calls: tm.tool_calls,

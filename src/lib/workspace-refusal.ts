@@ -20,7 +20,7 @@ import { platformText } from './platform-text'
 export const OUTSIDE_WORKSPACE = /escapes the allowed workspace|Not an allowed workspace folder/i
 
 /** The tools that go through the jail. */
-const FILE_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'file_list', 'file_search'])
+const FILE_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'file_list', 'file_search', 'image_read'])
 
 /** Did a file tool fail because the path is outside the chat's folder? */
 export function isOutsideWorkspaceRefusal(toolName: string, error: string | null | undefined): boolean {

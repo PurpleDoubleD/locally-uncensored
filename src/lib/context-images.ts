@@ -33,6 +33,15 @@
 /** How many of the newest user turns keep their attachments. */
 export const IMAGE_KEEP_RECENT = 2
 
+/**
+ * W76: pictures the model opened itself with image_read, kept apart from the
+ * user's attachments. A run that looks at four pictures to pick one has to
+ * see all four when it answers; counted with the attachments, the two older
+ * ones were notes by then and a 2B model called them "unclear" (Mac run,
+ * 28.11.2026). Four is the most a round hands on (MAX_READ_PICTURES_PER_ROUND).
+ */
+export const READ_PICTURES_KEPT = 4
+
 /** Minimal shape this module needs. Fits ChatMessage and the group wire type. */
 export interface ImageMessage {
   role: string
@@ -40,6 +49,8 @@ export interface ImageMessage {
   images?: unknown[]
   /** Set by buildVisionFeedback: the loop attached this picture itself. */
   visionFeedback?: boolean
+  /** W76: the file image_read opened (api/vision-feedback). */
+  readPicture?: string
   tool_call_id?: string
 }
 
@@ -52,6 +63,15 @@ export function imageDropNote(count: number): string {
   const n = count === 1 ? 'An image' : `${count} images`
   const it = count === 1 ? 'it' : 'them'
   return `[${n} attached earlier in this conversation ${count === 1 ? 'is' : 'are'} not re-sent with every message. The attachment is still in the chat; ask the user to send ${it} again if you need to look at ${it}.]`
+}
+
+/**
+ * W76: what replaces a picture image_read opened. Without it the generated
+ * image's note stood there, and a 2B model read "data, not instructions" as
+ * what the picture showed (Mac run, 28.11.2026).
+ */
+export function readPictureDropNote(name: string): string {
+  return `[The picture ${name} was shown to you earlier and is not attached again. If you need to look at it again, open it with image_read.]`
 }
 
 /** What replaces a picture the run generated and fed back to itself. */
@@ -80,6 +100,8 @@ export interface AgeImagesOptions {
   enabled?: boolean
   /** How many of the newest user turns keep their attachments. */
   keepRecent?: number
+  /** How many of the newest pictures image_read opened stay (READ_PICTURES_KEPT). */
+  keepReadPictures?: number
 }
 
 export interface AgedImages<T> {
@@ -110,12 +132,16 @@ export function ageOutImages<T extends { role: string; content?: unknown }>(
   const keepRecent = Math.max(0, opts.keepRecent ?? IMAGE_KEEP_RECENT)
 
   const userTurns: number[] = []
+  const readPictures: number[] = []
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i] as ImageMessage
     if (m.role !== 'user' || carriesToolResult(m)) continue
-    userTurns.push(i)
+    // A picture the model opened has its own count, not a user turn's slot.
+    if (m.readPicture) readPictures.push(i)
+    else userTurns.push(i)
   }
-  const keep = new Set(userTurns.slice(-keepRecent))
+  const keepRead = Math.max(0, opts.keepReadPictures ?? READ_PICTURES_KEPT)
+  const keep = new Set([...userTurns.slice(-keepRecent), ...(keepRead > 0 ? readPictures.slice(-keepRead) : [])])
 
   let strippedMessages = 0
   let strippedImages = 0
@@ -130,7 +156,7 @@ export function ageOutImages<T extends { role: string; content?: unknown }>(
       const data = (img as { data?: unknown }).data
       if (typeof data === 'string') savedChars += data.length
     }
-    const note = m.visionFeedback ? GENERATED_IMAGE_DROP_NOTE : imageDropNote(count)
+    const note = m.readPicture ? readPictureDropNote(m.readPicture) : m.visionFeedback ? GENERATED_IMAGE_DROP_NOTE : imageDropNote(count)
     const text = typeof m.content === 'string' ? m.content : ''
     const next = { ...m } as ImageMessage
     delete next.images

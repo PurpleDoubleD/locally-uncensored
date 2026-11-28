@@ -65,6 +65,8 @@ export const WORKSPACE_READ_TOOLS: ReadonlySet<string> = new Set([
   'file_read',
   'file_list',
   'file_search',
+  // W76: opens a picture of the same folder, changes nothing.
+  'image_read',
 ])
 
 /**
