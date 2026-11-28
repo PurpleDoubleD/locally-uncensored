@@ -979,6 +979,10 @@ const NOTE_314: ReleaseNote = {
           detail: 'Also Ollama pulls and the pip steps of an install.',
         },
         {
+          title: 'A model download goes on where it stopped.',
+          detail: 'After a lost connection, a stop or a restart of LU, also for the models LU fetches as a whole Hugging Face repository. A line under the bar says how much was already there.',
+        },
+        {
           title: 'Paste a Hugging Face link into the Models search.',
           detail: 'It opens the download dialog, which says where the file goes. With Ollama off, nothing goes to Ollama.',
         },

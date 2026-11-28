@@ -1364,7 +1364,7 @@ pub const IMAGE_CATALOG: &[ImageCatalogEntry] = &[
         default_size: 1024,
         unfiltered: false,
         retired: false,
-        description: "Krea 2 Turbo, quantized to 4-bit for the MLX image engine. Eight steps. Runs the Krea 2 characters this Mac trains. Krea 2 Community License: free up to $1M yearly revenue. Experimental: not yet tested in LU.",
+        description: "Krea 2 Turbo, quantized to 4-bit for the MLX image engine. Eight steps. Runs the Krea 2 characters this Mac trains. Krea 2 Community License: free up to $1M yearly revenue.",
         mflux: Some(&mflux::KREA2_TURBO_4BIT),
         allow: allow![],
     },

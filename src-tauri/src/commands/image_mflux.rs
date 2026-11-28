@@ -2319,8 +2319,10 @@ mod tests {
             // 09.10.2026: text to image and edit on each pack, Turbo with
             // its adapter and with a LoRA on top), and so have Z-Image Turbo
             // 4-bit (with a LoRA, and as the base of a training) and SeedVR2
-            // 3B (2x and 4x) on 14 and 15.10.2026.
-            let ran = ["qwen-image-2.1-4bit", "qwen-image-2.1-8bit", "qwen-image-2.1-turbo", "z-image-turbo-4bit", "seedvr2-3b"];
+            // 3B (2x and 4x) on 14 and 15.10.2026. Krea 2 Turbo 4-bit made
+            // pictures from text on 28.11.2026 (1024x1024, eight steps); a
+            // Krea 2 character on it and the Krea 2 training have not run.
+            let ran = ["qwen-image-2.1-4bit", "qwen-image-2.1-8bit", "qwen-image-2.1-turbo", "z-image-turbo-4bit", "seedvr2-3b", "krea-2-turbo-4bit"];
             assert_eq!(c.description.ends_with("Experimental: not yet tested in LU."), !ran.contains(&c.id), "{}", c.id);
             assert!(!c.retired && !c.unfiltered, "{}", c.id);
             assert_eq!(c.default_size % 32, 0, "{}", c.id);

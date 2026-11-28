@@ -165,6 +165,12 @@ in the cloud catalogue.
   shows "rendering" for a clip that is already in the gallery.
 - The sections of a long clip no longer drift back to its first picture.
 - A refused CivitAI download says why at the result, instead of nothing.
+- A model download goes on where it stopped after a lost connection, a stop or
+  a restart of LU. That now holds for the models LU fetches as a whole
+  Hugging Face repository as well: image, video, music and training models on
+  a Mac. A lost connection is tried again by itself, and a line under the bar
+  says how much was already there. The small Piper voices and Whisper "base"
+  still start over.
 - Right-click Paste reads the system clipboard, and the menu has Delete.
 - Agent turns on in a new chat that opens with a character's greeting, instead
   of opening a second empty chat.
