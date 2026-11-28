@@ -801,7 +801,194 @@ const NOTE_313: ReleaseNote = {
   ],
 }
 
+// 3.1.4 (Integration 314, 27.11.2026). Feature-Blatt: vorn die fuenf Dinge,
+// die ein Nutzer zuerst merkt (zwei Figuren, Szenen, Sound, VRAM, Galerie),
+// darunter der Rest aus CHANGELOG [3.1.4]. Was nur auf einem System laeuft
+// oder standardmaessig aus ist, sagt die Zeile selbst.
+const NOTE_314: ReleaseNote = {
+  version: '3.1.4',
+  headline: 'Two or three of your characters in one picture, long videos from scenes, and LU makes room on the graphics card by itself.',
+  lines: [
+    {
+      title: 'Two or three trained characters in one picture.',
+      detail: 'On the Image tab, the character chip has "Add another character to this picture". Each one gets a place and a prompt of its own, and their faces no longer blend. It needs a Z-Image model, on a Mac and through ComfyUI on Windows and Linux.',
+    },
+    {
+      title: 'Long videos from scenes.',
+      detail: 'Video and Animate have Scenes under Output: up to six, each with its own words and length. Every scene starts where the one before ends, and you get one clip in the gallery.',
+    },
+    {
+      title: 'A Sound tab in Create.',
+      detail: 'Type words and Pocket TTS speaks them on your computer in the voice of Voice. On a Mac, Add Sound gives a silent clip sound that fits what it shows, with LTX-2.3 and the Foley LoRA of Lightricks.',
+    },
+    {
+      title: 'LU frees the graphics card before a run.',
+      detail: 'Before a chat, picture, video or training that needs the memory, LU unloads what is not needed and waits until the memory is back. In Agent mode you can ask the model to free it.',
+    },
+    {
+      title: 'Edit and translate pictures from the gallery.',
+      detail: 'Edit puts a picture into Create, Edit. Translate text opens Edit with a prompt that puts the text into the language you pick, on an edit model that can write text.',
+    },
+  ],
+  details: [
+    {
+      title: 'Create',
+      items: [
+        {
+          title: 'Paste a picture into Create.',
+          detail: 'Ctrl+V or Cmd+V puts it where a dropped picture would go: the source in Edit, Animate, Cutout, Enhance and 3D, or a reference on the Image tab.',
+        },
+        {
+          title: 'A guide track for Music on a Mac.',
+          detail: 'Guide lets a track lead the new one: Follow, Style or Redo seconds, on ACE-Step 1.5 Turbo.',
+        },
+        {
+          title: 'Animate reads the model, not its name.',
+          detail: 'The LoRA list and the run go by the file header, so a MiniMax H3 repack under its own name runs in Animate. Wan and Hunyuan run on the size and frame grid ComfyUI takes, and Create says so.',
+        },
+        {
+          title: 'The Video tab points to Animate.',
+          detail: 'A video model that only runs under Animate is named there, with a button to open Animate.',
+        },
+        {
+          title: 'Own workflows take Animate\'s pictures.',
+          detail: 'Further pictures go into a workflow assigned to the Animate model, and picture inputs under Workflow parameters have a Browse button.',
+        },
+        {
+          title: 'Sections and One pass say when to take which.',
+          detail: 'For a clip that moves on, the note points to Scenes.',
+        },
+        {
+          title: 'Long clips no longer drift back.',
+          detail: 'The sections of a long clip no longer pull back to the first picture.',
+        },
+        {
+          title: 'ComfyUI runs end when ComfyUI is done.',
+          detail: 'A finished clip no longer stays on "rendering", and a large run is no longer called busy while it works.',
+        },
+        {
+          title: 'Wan 2.2 with a start and an end picture runs.',
+          detail: 'A video run no longer takes the VAE picked for pictures.',
+        },
+      ],
+    },
+    {
+      title: 'Characters and gallery',
+      items: [
+        {
+          title: 'Pick the base model a character trains for.',
+          detail: 'Z-Image and FLUX.2 Klein 4B on every computer, and Krea 2 on Windows and Linux. A character runs on the family of its base.',
+        },
+        {
+          title: 'From one picture to a trained character.',
+          detail: 'Where the photos are picked, "Only one picture?" leads there in four steps.',
+        },
+        {
+          title: 'Folders in your order, and Uncategorized.',
+          detail: 'Put the gallery folders in an order of your own, and see what is in no folder.',
+        },
+        {
+          title: 'More in the large view.',
+          detail: 'Delete, Open file location and full screen (F).',
+        },
+        {
+          title: 'Leave folders out of the gallery restore.',
+          detail: 'Settings, AI Backends, ComfyUI lists the folders under output that the restore skips.',
+        },
+      ],
+    },
+    {
+      title: 'Agent and chat',
+      items: [
+        {
+          title: 'The agent works in the LU browser on a Mac.',
+          detail: 'It clicks, types, chooses and sends with the rights of Desktop Control, never into password or payment fields, and asks before a form is sent. On Windows it reads in the LU browser and does not act.',
+        },
+        {
+          title: 'LU browser or Computer Control.',
+          detail: 'A task in the LU browser goes to the browser tools, a task on your own screen to Computer Control.',
+        },
+        {
+          title: 'A sandbox for agent commands, off by default.',
+          detail: 'On macOS and Linux, Settings, Agent Permissions runs agent commands and MCP servers in a sandbox that writes only in their folder.',
+        },
+        {
+          title: 'An approval check for agent commands, off by default.',
+          detail: 'When on, a command runs only with an approval LU\'s core gave for exactly that command, and loosening it asks in a window of the system.',
+        },
+        {
+          title: 'Right-click Paste and Delete.',
+          detail: 'Paste reads the system clipboard, and the menu has Delete.',
+        },
+        {
+          title: 'Bigger pictures in a chat.',
+          detail: 'Up to 50 MB on a computer. A larger one is named with its size and the limit.',
+        },
+        {
+          title: 'A LU Engine that stops answering starts again.',
+          detail: 'Once, before the error. An image model also reads a picture when the card is nearly full.',
+        },
+        {
+          title: 'Agent in a chat with a greeting.',
+          detail: 'It turns on in that chat instead of opening a second empty one.',
+        },
+      ],
+    },
+    {
+      title: 'Voice',
+      items: [
+        {
+          title: 'Push to talk, a threshold and echo protection.',
+          detail: 'In Settings, Voice & Remote, with a microphone test that shows the level.',
+        },
+        {
+          title: 'A new chat from Voice.',
+          detail: 'The plus next to Thinking starts one, and Open in Chat opens the session afterwards.',
+        },
+        {
+          title: 'Voices download after a yes.',
+          detail: 'With the size, a bar, the speed and the time left.',
+        },
+        {
+          title: 'Read aloud in the voice of Voice.',
+          detail: 'Sentence by sentence. German, Spanish, Portuguese and Italian are a download each, and the first click installs what is missing.',
+        },
+        {
+          title: 'Dictation sends with Enter.',
+          detail: 'Enter and Send end the take and send all of it, Escape drops it. The button turns until real sound arrives.',
+        },
+      ],
+    },
+    {
+      title: 'Models, downloads and phone',
+      items: [
+        {
+          title: 'Several computers on one model folder.',
+          detail: 'Settings, AI Backends, Storage, "Other computers use this folder too". Each computer keeps its own Python and gallery, and a file is downloaded once.',
+        },
+        {
+          title: 'Every download shows speed and time left.',
+          detail: 'Also Ollama pulls and the pip steps of an install.',
+        },
+        {
+          title: 'Paste a Hugging Face link into the Models search.',
+          detail: 'It opens the download dialog, which says where the file goes. With Ollama off, nothing goes to Ollama.',
+        },
+        {
+          title: 'ComfyUI on Linux without a graphics card.',
+          detail: 'It installs the processor build of PyTorch and starts.',
+        },
+        {
+          title: 'The phone picks LoRAs of your computer.',
+          detail: 'And a picture from the phone keeps its real seed, steps and CFG. The phone no longer says "not reachable" while the computer reloads its chat model.',
+        },
+      ],
+    },
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  NOTE_314,
   NOTE_313,
   // 3.1.2 (19.11.2026, Hotfix A40, GH #259). Wer von 3.1.1 oder 3.0.10 kommt,
   // sieht das Blatt von 3.1.1 mit der Mac-Zeile vorn.

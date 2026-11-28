@@ -2,6 +2,193 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [3.1.4] - 2026-11-30
+
+Two or three of your trained characters in one picture, long videos from
+scenes, a Sound tab in Create, and LU makes room on the graphics card by itself.
+LU Cloud keeps its open models: seventeen video models and eight image models
+in the cloud catalogue.
+
+### Added
+- **Two or three trained characters in one picture.** On the Image tab, the
+  character chip has "Add another character to this picture". Each character
+  gets a place (Left, Center or Right) and a prompt of its own. LU first makes
+  the picture without any character and then paints each one over in its own
+  place with only its own LoRA, so the faces no longer blend into one. It needs
+  a Z-Image model: Z-Image Turbo on a Mac, Z-Image through ComfyUI on Windows
+  and Linux. With one character everything stays as before.
+- **Long videos from scenes.** Create, Video and Animate have Scenes under
+  Output: up to six, each with its own words and its own length. Every scene
+  starts where the one before ends, and the result is one clip in the gallery,
+  with a bar per scene, one for the whole clip and the time left. Through
+  ComfyUI on Windows and Linux with an image to video model, and on a Mac with
+  a model that takes a start image. A stop keeps the part that was made.
+- **A Sound tab in Create** in Local mode. Speech: type the words, and Pocket
+  TTS speaks them on your computer in the voice chosen in Voice. The track lands
+  in the gallery and can be the voice of a Talking Character. On a Mac the tab
+  also has Add Sound: a silent clip gets sound made from what it shows, for its
+  first 10 seconds, and the picture stays as it is. Add Sound runs on
+  LTX-2.3 Distilled with its full transformer and the Foley LoRA of Lightricks
+  (227 MB), which needs a Hugging Face token and the accepted terms of its page.
+  The tab says what is missing, in that order.
+- **A guide track for Music on a Mac.** With Guide, a track of the gallery or a
+  file leads the new one. Follow keeps its structure and melody in the style of
+  your prompt, Style makes a new song that sounds like it, and Redo seconds
+  makes the seconds you set again and keeps the rest. On ACE-Step 1.5 Turbo of
+  the Mac's own engine.
+- **LU makes room on the graphics card by itself.** Before a chat, an Agent
+  run, a picture, a video, a training or a model change that needs the memory,
+  LU unloads what is not needed at that moment from the LU Engine, ComfyUI,
+  Ollama and LM Studio, and waits until the memory is really back before it
+  starts. Memory that other programs hold on the card is counted. When a run
+  still does not fit, LU says what it already unloaded and how much other
+  programs hold. In Agent mode you can ask the model to free the graphics
+  memory, and it does after a card with Accept. The model that is answering
+  stays loaded, and no program outside LU is ever closed.
+- **Several computers on one model folder.** Settings, AI Backends, Storage has
+  "Other computers use this folder too", and LU switches it on by itself when
+  it finds another computer there. The models are shared, while every computer
+  keeps its own Python, voice engine and gallery folder, so ComfyUI keeps
+  working on each of them. Two computers never write the same file: the second
+  waits, shows the progress of the first and uses the finished file, or takes
+  over a part the first one stopped. A cancel or an uninstall never removes a
+  part another computer is writing.
+- **The agent works in the LU browser on a Mac.** It clicks, types, chooses
+  and sends in LU's own private browser window, with the rights of Desktop
+  Control (Blocked, Ask, Auto). It never types into password, payment or
+  one-time code fields, never types card numbers or IBANs, and never uses file
+  pickers or downloads. Sending a form, signing in, buying or deleting asks
+  first, and Take over hands the browser to you while the agent waits. On
+  Windows the agent reads pages in the LU browser as before and does not act
+  there.
+- **Character Studio picks the base model** a character trains for: Z-Image and
+  FLUX.2 Klein 4B on every computer, and Krea 2 on Windows and Linux. Krea 2
+  shows its license when picked. A trained character runs on the model family
+  of its base.
+- **The gallery edits and translates.** Edit in the large view and in the menu
+  of a tile puts the picture into Create, Edit. Translate text picks one of 14
+  languages or one you type, and opens Edit with the picture and a prompt that
+  puts each translation where the original text is. It runs on the edit model
+  you pick, one that can write text.
+- **More in the gallery.** Folders can be put in an order of their own, the
+  filter has Uncategorized, and the large view has Delete, Open file location
+  and full screen (F).
+- **Paste a picture into Create** with Ctrl+V or Cmd+V. It lands where a
+  dropped picture would: as the source in Edit, Animate, Cutout, Enhance and 3D,
+  or as a reference on the Image tab.
+- **The LoRAs of your computer on the phone (GH #272).** When the phone makes a
+  picture on your computer, it lists the LoRAs that fit the model, each with a
+  switch and a strength, and both galleries show which ones were used.
+- **Microphone settings for Voice.** Settings, Voice & Remote: Push to talk
+  (hold Space or the microphone button), a microphone threshold with a test
+  that shows the level, and "Voice: don't listen while it speaks" for speakers.
+- **Voice starts a new chat** with the plus next to Thinking, and after a
+  session "Open in Chat" opens it. A voice that is not on the computer is
+  downloaded only after a yes, with its size, a bar, the speed and the time
+  left. With the agent on and Thinking off, Voice says once that Thinking helps
+  with tasks in several steps, and when it only said what it would do, the
+  status says that nothing was run.
+- **Read aloud speaks in the voice of Voice** by default (Pocket TTS), sentence
+  by sentence. The first click installs what is missing at the button, with
+  the step, MB of MB and Cancel. German, Spanish, Portuguese and Italian are a
+  download of 209 MB each. For other languages, or after a cancel, Piper reads
+  English and the system voice the rest, and the button says which and why.
+  A choice of External HTTP or LU Engine stays as it was.
+- **Handbook links for beginners.** The empty chat and Settings, General,
+  Onboarding open the handbook. Where the photos for a character are picked,
+  "Only one picture?" leads in four steps from one picture to a trained
+  character.
+- **A sandbox for agent commands on macOS and Linux, off by default.**
+  Settings, Agent Permissions, "Run agent commands in a sandbox": commands
+  write only in their folder, key, token and browser folders and LU's own data
+  stay closed, and the internet can be blocked. Loosening it asks in a window of the system.
+  With the sandbox on, MCP servers that LU starts by command (npx, uvx) run
+  inside it too, each in a folder of its own. On Linux it needs bubblewrap.
+  Windows shows "Not available".
+- **An approval check for agent commands, off by default.** When it is on, a
+  terminal command or code from the agent runs only with an approval that LU's
+  core gave for exactly that command, once. Loosening it asks in a window of
+  the system, and nothing can be loosened from the phone.
+
+### Changed
+- **Animate goes by the model's file header**, not its name, for the LoRA list
+  and for the run, so a MiniMax H3 repack under a name of its own runs there.
+  Wan and Hunyuan run on the size and frame grid ComfyUI takes, and Create
+  says so when it differs from what you set.
+- The Video tab names video models that only run under Animate, with a button
+  "Open Animate", instead of offering a download.
+- An own workflow assigned to the Animate model takes Animate's further
+  pictures, and every picture input under "Workflow parameters" has a Browse
+  button.
+- Sections and One pass say what each is best for. The Sections note points to
+  Scenes for a clip that moves on.
+- Settings, AI Backends, ComfyUI has "Gallery restore leaves out": folders
+  under output that the gallery restore skips.
+- A Hugging Face link pasted into the Models search opens the download dialog,
+  and the dialog says where the file goes.
+- Every download shows its speed and the time left, also Ollama pulls, and a
+  pip step counts the bytes it receives.
+- Pictures up to 50 MB attach to a chat on a computer. The message for a larger
+  one names its size and the limit.
+- The hint under "Use character" says to use the model the character was
+  trained on.
+- Dictation keeps faster-whisper base as the default, now at a pinned version.
+  Parakeet in Settings, Voice shows where it comes from, the checksum and a bar
+  with speed and time left.
+- LU installs and updates ComfyUI at v0.46.0, checked against its commit. An
+  update that fails goes back to the version before.
+- The six video node packs LU installs are pinned to fixed commits.
+- Remote over the internet downloads cloudflared at one pinned version and
+  checks its SHA-256. Apple Silicon and Linux on ARM64 get their own build.
+
+### Fixed
+- ComfyUI installs and starts on Linux without a graphics card LU can use
+  (GH #266). The processor plan installs the processor build of PyTorch, and
+  the card check names the step where it stopped.
+- An image model on the LU Engine reads a picture also when the graphics card
+  is nearly full. LU frees the memory, waits for it and loads the image part,
+  and when the card is too small, the chat says what LU already unloaded.
+- Wan 2.2 with a start and an end picture no longer stops in the KSampler,
+  because a video run no longer takes the VAE picked for pictures.
+- A large ComfyUI run is no longer called busy while it works.
+- A finished ComfyUI run ends on ComfyUI's own done event, so Create no longer
+  shows "rendering" for a clip that is already in the gallery.
+- The sections of a long clip no longer drift back to its first picture.
+- A refused CivitAI download says why at the result, instead of nothing.
+- Right-click Paste reads the system clipboard, and the menu has Delete.
+- Agent turns on in a new chat that opens with a character's greeting, instead
+  of opening a second empty chat.
+- The Computer Control question scrolls, so its answers stay in reach at large
+  text sizes.
+- A LU Engine that stops answering is started again once before the error.
+- A file dropped on the chat on Linux that does not arrive is named, with the
+  paper clip as the way in.
+- With Ollama switched off, no download goes to Ollama.
+- Settings could lose entries when two parts of LU saved at the same moment.
+- A task in the LU browser goes to the browser tools, and a task on your own
+  screen to Computer Control.
+- Dictation: Enter and the Send button end the take and send all of it, Shift
+  and Enter add a line, and Escape drops the take. The microphone button turns
+  until real sound arrives.
+- The 3D view frees its large textures when it closes and says why a model is
+  missing: no longer stored, sign in, or could not be fetched right now, with
+  Try again.
+- A phone no longer reads "not reachable" while your computer reloads its chat
+  model (GH #270). The computer loads it again and the phone says so.
+- A refused pairing or message says what happened on the phone (GH #271).
+- A picture made from the phone keeps its real seed, steps and CFG in both
+  galleries (GH #272), and a seed set on the phone goes back to random with
+  "Use a random seed" (GH #273).
+- A picture made through ComfyUI for the phone is taken from the output folder
+  set for ComfyUI.
+- On the phone the 3D view shows the whole model, with the bars beside it.
+
+### Build
+- The AppImage tools of the Linux build are checked against SHA-256 values in
+  the repository before the build.
+- The deb and rpm packages recommend zenity, which the sandbox uses to ask on
+  Linux.
+
 ## [3.1.3] - 2026-11-23
 
 Scene to Video comes to the desktop app, and Agent mode asks in the chat where

@@ -66,10 +66,39 @@ const ITEMS_310: readonly NoteItem[] = [
   'Settings, Account says that your account keeps credits and memories, not chats.',
 ]
 
+// 3.1.3 (#255): the memory line, shown again on the 3.1.4 page for whoever skipped 3.1.3.
+const MEMORY_313 = 'A memory is no longer cut at 500 characters without a word. A long one ends at a sentence and says how much was left out, and Japanese, Chinese and Korean words are found by the search.'
+
 export const MOBILE_RELEASE_NOTES: readonly MobileReleaseNote[] = [
+  // 3.1.4 (desktop feature release): on the phone Create on your computer (A75, A76, A77, A80), the engine that wakes (W72), the pairing sentences (W73), the 3D view and the microphone; the 3.1.3 memory line follows for whoever skipped it.
+  note('3.1.4', 'Pick the LoRAs of your computer in Create.', [
+    {
+      text: 'Create on your computer lists the LoRAs there that fit the model, each with a switch and a strength. Both galleries show which ones a picture used.',
+      needs: 'remoteCreate',
+    },
+    {
+      text: 'A picture made on your computer keeps its real seed, steps and CFG in both galleries. A seed you set goes back to random with "Use a random seed".',
+      needs: 'remoteCreate',
+    },
+    {
+      text: 'A picture your computer makes for this phone arrives also when the computer saves its pictures to an output folder of its own.',
+      needs: 'remoteCreate',
+    },
+    {
+      text: 'When your computer has unloaded its chat model, this phone says that the computer is loading it, and the computer loads it again, instead of "not reachable".',
+      needs: 'remoteDesktop',
+    },
+    {
+      text: 'A refused pairing or message says what happened: a code that is no longer valid, or a connection that was disturbed on the way.',
+      needs: 'remoteDesktop',
+    },
+    'The 3D view shows the whole model, with the bars beside it, also in the large view.',
+    'The microphone button turns until real sound arrives, and the line under the text moves with your voice.',
+    MEMORY_313,
+  ]),
   // 3.1.3 (desktop feature release): on the phone only the shared memory store changed (#255), so that line leads and the 3.1.2 page follows for whoever skipped it.
   note('3.1.3', 'Long chats keep their memories whole.', [
-    'A memory is no longer cut at 500 characters without a word. A long one ends at a sentence and says how much was left out, and Japanese, Chinese and Korean words are found by the search.',
+    MEMORY_313,
     {
       text: 'Once a long chat had to be shortened, the app cut it at a different place on every message, so LU Cloud could not reuse what it had already read and every message was charged in full. Now the cut stays in place and the earlier part is reused.',
       unpriced: 'Once a long chat had to be shortened, the app cut it at a different place on every message, so LU Cloud could not reuse what it had already read. Now the cut stays in place and the earlier part is reused.',
