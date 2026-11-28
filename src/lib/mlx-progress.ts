@@ -4,7 +4,7 @@
 // Settings joined percent, bytes and speed with a dash and a middot, the tiles
 // with commas ("12%, 1 GB of 8 GB").
 
-import { formatBytes } from './formatters'
+import { etaText, formatBytes } from './formatters'
 import type { MlxInstallEntry } from '../stores/mlxInstallStore'
 
 type Progress = Pick<MlxInstallEntry, 'progress' | 'total' | 'speed' | 'lastLog'>
@@ -15,11 +15,14 @@ export function mlxPercent(e: Progress): number | null {
   return Math.min(100, Math.round((e.progress / e.total) * 100))
 }
 
-/** "1.2 GB of 8 GB, 3 MB/s", or the last log line while only the log talks. */
+/** "1.2 GB of 8 GB, 3 MB/s, ~38 min left", or the last log line while only
+ *  the log talks. The time left was missing here until 28.11.2026: a 5.5 GB
+ *  image model at 0.9 MB/s showed its bytes and its speed and not how long. */
 export function mlxProgressDetail(e: Progress): string {
   if (!e.total) return e.lastLog
   const speed = e.speed > 0 ? `, ${formatBytes(e.speed)}/s` : ''
-  return `${formatBytes(e.progress)} of ${formatBytes(e.total)}${speed}`
+  const eta = etaText(e.progress, e.total, e.speed)
+  return `${formatBytes(e.progress)} of ${formatBytes(e.total)}${speed}${eta ? `, ${eta}` : ''}`
 }
 
 /** The whole line: "12%, 1.2 GB of 8 GB, 3 MB/s". */
