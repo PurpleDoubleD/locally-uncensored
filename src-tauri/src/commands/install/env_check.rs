@@ -697,6 +697,8 @@ pub(crate) fn describe_exit(status: &std::process::ExitStatus) -> Option<String>
 }
 
 /// The signals a crashing native library actually dies on, by name.
+// Signals exist on Unix only; Windows keeps the function for its tests.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn describe_signal(sig: i32) -> String {
     let name = match sig {
         4 => Some("SIGILL, an instruction this processor does not have"),

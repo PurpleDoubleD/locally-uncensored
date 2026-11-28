@@ -510,6 +510,9 @@ pub fn kill(handle: u64) -> bool {
 }
 
 /// Every server this module started, on quit.
+// Called from the exit sweep, which is armed on Unix only: Windows starts no
+// server through this module (no sandbox there).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn kill_all() -> usize {
     let handles: Vec<u64> = {
         // try_lock with a short retry: this also runs from the exit hook,
