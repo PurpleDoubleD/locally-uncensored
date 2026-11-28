@@ -40,6 +40,8 @@ export interface ImageMessage {
   images?: unknown[]
   /** Set by buildVisionFeedback: the loop attached this picture itself. */
   visionFeedback?: boolean
+  /** W76: the file image_read opened (api/vision-feedback). */
+  readPicture?: string
   tool_call_id?: string
 }
 
@@ -52,6 +54,15 @@ export function imageDropNote(count: number): string {
   const n = count === 1 ? 'An image' : `${count} images`
   const it = count === 1 ? 'it' : 'them'
   return `[${n} attached earlier in this conversation ${count === 1 ? 'is' : 'are'} not re-sent with every message. The attachment is still in the chat; ask the user to send ${it} again if you need to look at ${it}.]`
+}
+
+/**
+ * W76: what replaces a picture image_read opened. Without it the generated
+ * image's note stood there, and a 2B model read "data, not instructions" as
+ * what the picture showed (Mac run, 28.11.2026).
+ */
+export function readPictureDropNote(name: string): string {
+  return `[The picture ${name} was shown to you earlier and is not attached again. If you need to look at it again, open it with image_read.]`
 }
 
 /** What replaces a picture the run generated and fed back to itself. */
@@ -130,7 +141,7 @@ export function ageOutImages<T extends { role: string; content?: unknown }>(
       const data = (img as { data?: unknown }).data
       if (typeof data === 'string') savedChars += data.length
     }
-    const note = m.visionFeedback ? GENERATED_IMAGE_DROP_NOTE : imageDropNote(count)
+    const note = m.readPicture ? readPictureDropNote(m.readPicture) : m.visionFeedback ? GENERATED_IMAGE_DROP_NOTE : imageDropNote(count)
     const text = typeof m.content === 'string' ? m.content : ''
     const next = { ...m } as ImageMessage
     delete next.images

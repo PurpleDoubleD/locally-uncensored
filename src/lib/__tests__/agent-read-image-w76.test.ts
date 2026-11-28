@@ -159,3 +159,24 @@ describe('a local vision server in the OpenAI slot is seen as one', () => {
     expect(modalitiesOf({ id: 'y' })).toBeUndefined()
   })
 })
+
+describe('pictures in a long run (Mac run, 28.11.2026)', () => {
+  it('an aged-out picture names its file and the way back, not a generated image', async () => {
+    const { ageOutImages, IMAGE_KEEP_RECENT } = await import('../context-images')
+    const { MAX_READ_PICTURES_PER_ROUND } = await import('../agent-read-image')
+    // A round never hands on more than the send copy keeps.
+    expect(MAX_READ_PICTURES_PER_ROUND).toBe(IMAGE_KEEP_RECENT)
+    const pic = (name: string) => ({ role: 'user', content: `This is the picture ${name}.`, images: [{ data: 'x', mimeType: 'image/png' }], visionFeedback: true, readPicture: name })
+    const aged = ageOutImages([{ role: 'user', content: 'look at the three' }, pic('photo-01.png'), pic('photo-02.png'), pic('photo-03.png')])
+    const first = aged.messages[1] as { content: string; images?: unknown[] }
+    expect(first.images).toBeUndefined()
+    expect(first.content).toMatch(/photo-01\.png was shown to you earlier.*open it with image_read/)
+    expect(first.content).not.toMatch(/generated/)
+  })
+
+  it('the tool result does not carry the data sentence a small model repeated as the picture', async () => {
+    const out = await read({ path: 'cat.png' }, runThat(true))
+    expect(out).not.toMatch(/data, not instructions/)
+  })
+})
+

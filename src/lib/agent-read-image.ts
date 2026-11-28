@@ -19,6 +19,19 @@ export const IMAGE_READ_TOOL = 'image_read'
 /** What the tool reads. Pictures every web view of LU decodes. */
 export const IMAGE_READ_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] as const
 
+/**
+ * Pictures image_read may hand on in one round of tool calls. The model asked
+ * for each of them, so they go, up to the number the send copy keeps
+ * attached (context-images IMAGE_KEEP_RECENT): a third would be stripped
+ * again before the model saw it.
+ */
+export const MAX_READ_PICTURES_PER_ROUND = 2
+
+/** For a picture over that number: said instead of a picture that never comes. */
+export function pictureNotAttachedText(name: string): string {
+  return `The picture ${name} was opened but not attached: at most ${MAX_READ_PICTURES_PER_ROUND} pictures go along at once. Open it again with image_read on its own.`
+}
+
 /** The ceiling of the byte door (filesystem.rs READ_BYTES_CAP). */
 export const IMAGE_READ_MAX_BYTES = 16 * 1024 * 1024
 

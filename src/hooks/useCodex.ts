@@ -82,7 +82,7 @@ import type { AgentToolCall } from '../types/agent-mode'
 import { isThinkingCompatible, isPlainTextPlanner, declaredVision } from '../lib/model-compatibility'
 import { buildVisionFeedback, modelCanSee } from '../api/vision-feedback'
 import { ensureImagePartLoaded } from '../api/image-part-heal'
-import { IMAGE_READ_TOOL, onceAsked } from '../lib/agent-read-image'
+import { IMAGE_READ_TOOL, MAX_READ_PICTURES_PER_ROUND, onceAsked, pictureNotAttachedText } from '../lib/agent-read-image'
 import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import type { ChatMessage, ToolCall, ToolCallProgress, ToolDefinition } from '../api/providers/types'
 import { useRunActivityStore, toolProgressActivity, waitBeforeRetry } from '../stores/runActivityStore'
@@ -2874,18 +2874,22 @@ export function useCodex() {
         // cannot see (they only look at what was asked for, and they skip
         // shell on purpose).
         // W76: the picture image_read opened goes to the model as the next
-        // message, as in Agent mode. One picture per round is enough context.
+        // message, as in Agent mode. The model asked for each, up to two.
+        let readPicturesThisRound = 0
         for (const { tc, ac } of batch) {
           const result = results.find((r) => r.id === ac.id)
           if (tc.function.name !== IMAGE_READ_TOOL || result?.status !== 'completed' || !result.result) continue
           const vf = await buildVisionFeedback(modelToUse, tc.function.name, result.result, providerId, declaredVision(
             useModelStore.getState().models.find((m) => m.name === activeModel),
           )).catch(() => null)
-          if (vf) {
-            messages.push(vf as unknown as ChatMessage)
-            pictureAttached = true
-            break
+          if (!vf) continue
+          if (vf.readPicture && readPicturesThisRound >= MAX_READ_PICTURES_PER_ROUND) {
+            messages.push({ role: 'user', content: pictureNotAttachedText(vf.readPicture) } as ChatMessage)
+            continue
           }
+          messages.push(vf as unknown as ChatMessage)
+          pictureAttached = true
+          readPicturesThisRound++
         }
 
         const failVerdict = loopGuard.recordResults(

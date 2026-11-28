@@ -75,7 +75,7 @@ import {
 import { detachToolCall, runMessageStarted, runMessageEnded } from '../stores/backgroundJobStore'
 import { summarizeTurn } from '../lib/turn-summary'
 import { buildVisionFeedback, dropOlderScreenFrames, modelCanSee } from '../api/vision-feedback'
-import { onceAsked } from '../lib/agent-read-image'
+import { MAX_READ_PICTURES_PER_ROUND, onceAsked, pictureNotAttachedText } from '../lib/agent-read-image'
 import { COMPUTER_TASK_TOOL_NAME, COMPUTER_USE_TOOL_NAME, onlyTheTaskForTheScreen, withComputerUsePrompt } from '../lib/computer/prompt'
 import { browserStepsAside, isLuBrowserTool, isScreenControlTool, screenStepsAside, withScreenTools } from '../lib/computer/screen-or-browser'
 import { memoryPairForRun } from '../lib/computer/memory-policy'
@@ -3727,6 +3727,7 @@ export function useAgentChat() {
         // A screenshot is only worth showing when it is the newest one: with
         // several computer_use calls in a batch, the last result wins.
         const feedbackOrder = batch.some(({ tc }) => tc.function.name === COMPUTER_USE_TOOL_NAME) ? [...batch].reverse() : batch
+        let readPicturesThisRound = 0
         for (const { tc, ac } of feedbackOrder) {
           const result = results.find((r) => r.id === ac.id)
           // G22: once this run proved the model text-only, stop attaching.
@@ -3735,6 +3736,11 @@ export function useAgentChat() {
             try {
               const vf = await buildVisionFeedback(modelToUse, tc.function.name, result.result, providerId, declaredSight)
               if (vf) {
+                // W76: a picture past the round's number is said, not sent.
+                if (vf.readPicture && readPicturesThisRound >= MAX_READ_PICTURES_PER_ROUND) {
+                  agentMessages.push({ role: 'user', content: pictureNotAttachedText(vf.readPicture) } as ChatMessage)
+                  continue
+                }
                 // Only the newest screenshot stays a picture. The ones before
                 // it are out of date and would fill the context window.
                 if (vf.screenFrame) dropOlderScreenFrames(agentMessages)
@@ -3742,7 +3748,10 @@ export function useAgentChat() {
                 visionFeedbackGiven = true
                 pictureAttached = true
                 log.info('agent.vision_feedback_attached', { tool: tc.function.name, provider: providerId })
-                break // one image per batch is enough context
+                // One image per batch is enough context, except the pictures
+                // the model opened itself: it asked for each (W76).
+                if (!vf.readPicture) break
+                readPicturesThisRound++
               }
             } catch { /* non-fatal — flow still works without the visual */ }
           }
