@@ -302,8 +302,29 @@ fn own_read_bytes(pid: u32) -> Option<u64> {
         // is measured against a baseline taken at the start of this run and
         // clamped to the announced total by the caller, so the bar can move
         // too fast but never past the end and never backwards.
-        (ok != 0).then_some(counters.read_bytes.saturating_add(counters.other_bytes))
+        (ok != 0).then_some(received_from_counters(counters.read_bytes, counters.write_bytes, counters.other_bytes))
     }
+}
+
+/// What a pip process has fetched so far, from its three I/O byte counters.
+///
+/// Reads plus "other" is the socket side (see `own_read_bytes`), but it is
+/// not where every Windows books a download. On Windows 11 with Python
+/// 3.11.9 (purple, 28.11.2026, ComfyUI install, torch 2.14.1+cu130) the
+/// interpreter stood at read 12,506,950 and other 2,386,456 while it had
+/// written 1,869,883,033 bytes of the 1990.6 MB wheel to disk, and the
+/// panel said "2.2 MB of 1.9 GB, 3.5 KB/s, ~155 h 27 min left" eleven
+/// minutes into the download. pip writes every byte it fetches twice while
+/// it comes in, once into its HTTP cache and once into the wheel file:
+/// measured in the same run, 3,899,881,113 bytes were written at the moment
+/// the 1990.6 MB wheel was complete. So half of the bytes written follows
+/// the download on any Windows. With pip's cache switched off that half
+/// runs behind until the wheel is done, and the finished wheels catch up.
+/// The larger of the two meters counts; the caller clamps it to the
+/// announced total.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn received_from_counters(read: u64, written: u64, other: u64) -> u64 {
+    read.saturating_add(other).max(written / 2)
 }
 
 /// Every process below `root` in a list of (pid, parent pid) pairs.
@@ -1206,6 +1227,19 @@ mod tests {
         assert!(src.contains("descendants_of(pid, &process_parents())"));
     }
 
+    /// purple, 28.11.2026: the sockets were booked in neither "read" nor
+    /// "other", the download showed only in the bytes written.
+    #[test]
+    fn a_download_that_only_shows_in_the_bytes_written_is_counted() {
+        assert_eq!(received_from_counters(12_506_950, 1_869_883_033, 2_386_456), 934_941_516);
+        // The moment the 1990.6 MB wheel was complete: within 3 % of its size.
+        let done = received_from_counters(12_506_950, 3_899_881_113, 3_798_392);
+        assert!((1_930_000_000..=1_990_720_700).contains(&done), "{done}");
+        // The box (11.09.2026): sockets booked as "other", little written yet.
+        assert_eq!(received_from_counters(1_000, 0, 500_000_000), 500_001_000);
+        assert_eq!(received_from_counters(u64::MAX, 0, 5), u64::MAX);
+    }
+
     #[test]
     fn the_wheels_pip_is_through_with_carry_the_bar_when_the_byte_counter_stalls() {
         // The box: 9 MB read, 95 MB of wheels behind pip, 137 MB announced.
@@ -1229,9 +1263,11 @@ mod tests {
             .expect("der Windows-Zweig von process_read_bytes");
         let win = &win[..win.find("#[cfg(target_os = \"linux\")]").unwrap_or(win.len())];
         assert!(
-            win.contains("counters.read_bytes.saturating_add(counters.other_bytes)"),
+            win.contains("received_from_counters(counters.read_bytes, counters.write_bytes, counters.other_bytes)"),
             "der Windows-Zaehler laesst den Netzverkehr wieder liegen"
         );
+        // Sockets as "other" (box, 11.09.2026) stay counted.
+        assert_eq!(received_from_counters(0, 0, 7), 7);
         // Gegenprobe: der Linux-Zweig bleibt bei rchar, das den Socket schon
         // mitzaehlt; dort waere eine Summe eine Doppelzaehlung.
         assert!(src.contains("strip_prefix(\"rchar:\")"));
