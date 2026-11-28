@@ -565,6 +565,16 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      # tauri's AppImage bundler fetches five tools from addresses that move
+      # (linuxdeploy, its plugins, AppRun) and checks none of them. This puts
+      # the same five into its cache first, each against the sha256 in
+      # scripts/appimage-tools.sha256; the bundler fetches nothing that is
+      # there. A file that changed at its address stops the build here.
+      - name: Pin tauri's AppImage tools (sha256)
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: bash scripts/pin-appimage-tools.sh
+
       # No `continue-on-error`, no `|| true`, no `if: secrets…` — see the
       # header. Deliberately the last word on whether this commit is shippable.
       - name: Tauri build (unsigned — exit code is the verdict)

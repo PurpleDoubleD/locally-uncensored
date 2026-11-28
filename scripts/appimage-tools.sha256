@@ -1,0 +1,19 @@
+# The five files tauri's AppImage bundler (tauri-cli 2.11.5) would fetch by
+# itself into ~/.cache/tauri, from addresses that move (the tags apprun-old,
+# linuxdeploy and continuous, the branch master). scripts/pin-appimage-tools.sh
+# fetches them first and stops the build when one is not the file named here.
+#
+# Format: sha256, name in the cache, address. Measured twice, on two machines
+# (Linux 27.11.2026, macOS 28.11.2026). The two plugin scripts are fetched by
+# commit. linuxdeploy-x86_64.AppImage is checked as it comes from the address;
+# the bundler then clears the three AppImage magic bytes at offset 8 in its
+# cache, and the script does the same (sha256 afterwards:
+# 20eebde3c18ae2e44279bd624fc72482503aece216d5d77f10932235342f71c1).
+#
+# To move a pin: fetch the new file into an empty folder, read what changed,
+# write its sha256 here.
+f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  AppRun-x86_64  https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+e762bea85c8eb0d4b3508d46e5c1f037f717d0f9303ae3b4aafc8b04991fa1ef  linuxdeploy-x86_64.AppImage  https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage
+7804c9eef13e59bf2783aad9882ef9db8f3f3f9e8d631874b1d348d550a3693f  linuxdeploy-plugin-gtk.sh  https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/dda522bce37387f1b853d9095713bfaa924c8423/linuxdeploy-plugin-gtk.sh
+c107b49d84edbffc6ab226ed1007e0626a4f7aa2c3a36b7782bef62351d49e94  linuxdeploy-plugin-gstreamer.sh  https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/2a2e67491c32995a3f279ad0ecbe77abd512b42a/linuxdeploy-plugin-gstreamer.sh
+49d6a17160675a6bd1781699aae6bdf7692d98552e02a3671d2183d10547842e  linuxdeploy-plugin-appimage.AppImage  https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
