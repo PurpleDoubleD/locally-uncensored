@@ -545,6 +545,10 @@ pub fn install_comfyui(
         let torch_package_refs: Vec<&str> = torch_packages.iter().map(|s| s.as_str()).collect();
 
         let effective_python = if let Some(venv_py) = existing_venv {
+            if let Some(msg) = super::torch::existing_venv_mismatch(&target_dir, &venv_py) {
+                update("error", &msg);
+                return;
+            }
             // Runde 4, B3 (review Runde 3, Abschnitt 2): Runde 3 moved the
             // whole preflight into the "no existing venv" branch below and
             // left THIS branch with no check at all, a regression against
@@ -583,6 +587,7 @@ pub fn install_comfyui(
             // Nothing on the machine fits: LU's own Python 3.12 instead of a
             // dead end (Discord 14.10.2026, a machine with only 3.15).
             let decision = super::torch::choose_torch_python(&python_bin, torch_index.as_deref(), &torch_package_refs, "press Install ComfyUI again", true);
+            let decision = super::torch::decide_with_mismatch(&target_dir, decision, &python_bin, &|line| update("installing", line));
             let progress = crate::private_python::StatusProgress { status: &install_status, cancel: &cancel_flag };
             let chosen_python = match super::torch::base_for_new_venv(decision, &python_bin, &progress, &|line| update("installing", line)) {
                 Ok(path) => path,

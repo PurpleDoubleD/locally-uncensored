@@ -47,8 +47,10 @@ pub(crate) fn decide(machine: Option<String>, own: Option<(u32, u32)>, accepts: 
 /// ComfyUI's reason, for the log line and the failure sentence of the
 /// download.
 pub(crate) const FOR_PYTORCH: Why<'static> = Why {
-    log: "no Python on this computer has a PyTorch wheel for this machine",
-    sentence: "No Python on this computer has a PyTorch wheel for this machine",
+    // GH #266: also the reason when PyTorch is served and another package
+    // ComfyUI needs has no build for this Python (`avoid_mismatched_python`).
+    log: "no Python on this computer fits ComfyUI's packages on this machine",
+    sentence: "No Python on this computer fits ComfyUI's packages on this machine",
 };
 
 /// The trainer's reason.

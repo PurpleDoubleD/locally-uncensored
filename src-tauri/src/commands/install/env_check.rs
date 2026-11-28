@@ -149,6 +149,10 @@ pub(crate) struct RequirementLine {
     /// to see that the file has spoken about the package, or its floor would
     /// put a Windows only package back on a Linux box.
     pub(crate) platform_gated: bool,
+    /// The line as pip reads it, version pins included and the marker cut
+    /// off: what the heal installs, so a pinned `comfy-kitchen==0.2.39` comes
+    /// back as 0.2.39 and not as whatever PyPI has today.
+    pub(crate) spec: String,
 }
 
 /// Distribution names a requirements.txt asks for. Options (`-r`, `-e`,
@@ -195,6 +199,7 @@ pub(crate) fn parse_requirement_lines(text: &str) -> Vec<RequirementLine> {
             dist,
             essential,
             platform_gated,
+            spec: code.trim().to_string(),
         });
     }
     out
@@ -667,6 +672,44 @@ pub(crate) struct BoundedRun {
     pub(crate) success: bool,
     pub(crate) timed_out: bool,
     pub(crate) spawn_error: Option<String>,
+    /// How a run that did not succeed ended: "exit code 1", or the signal
+    /// that killed it. GH #266: a probe that died on a signal was reported
+    /// with neither, so nobody could tell a crash from a refusal.
+    pub(crate) exit: Option<String>,
+}
+
+/// "exit code 1", "killed by signal 11 (SIGSEGV)", or None for a success.
+pub(crate) fn describe_exit(status: &std::process::ExitStatus) -> Option<String> {
+    if status.success() {
+        return None;
+    }
+    if let Some(code) = status.code() {
+        return Some(format!("exit code {code}"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(sig) = status.signal() {
+            return Some(describe_signal(sig));
+        }
+    }
+    Some("it ended without an exit code".to_string())
+}
+
+/// The signals a crashing native library actually dies on, by name.
+pub(crate) fn describe_signal(sig: i32) -> String {
+    let name = match sig {
+        4 => Some("SIGILL, an instruction this processor does not have"),
+        6 => Some("SIGABRT, a library aborted"),
+        7 => Some("SIGBUS"),
+        9 => Some("SIGKILL, often the system running out of memory"),
+        11 => Some("SIGSEGV, a native library crashed"),
+        _ => None,
+    };
+    match name {
+        Some(n) => format!("killed by signal {sig} ({n})"),
+        None => format!("killed by signal {sig}"),
+    }
 }
 
 /// Start a python, read both pipes line by line, and stop it at the deadline or
@@ -708,6 +751,7 @@ pub(crate) fn run_python_bounded(
                 success: false,
                 timed_out: false,
                 spawn_error: Some(os_error::english(&e)),
+                exit: None,
             })
         }
     };
@@ -803,6 +847,7 @@ pub(crate) fn run_python_bounded(
         success: exit.map(|s| s.success()).unwrap_or(false),
         timed_out,
         spawn_error: None,
+        exit: exit.as_ref().and_then(describe_exit),
     })
 }
 
@@ -844,6 +889,7 @@ say("RUN_TORCH " + str(torch.__version__))
 say("RUN_HIP " + str(getattr(torch.version, "hip", None)))
 say("RUN_CUDA " + str(getattr(torch.version, "cuda", None)))
 try:
+    say("RUN_TRY available")
     available = bool(torch.cuda.is_available())
 except BaseException as e:
     say("RUN_FAIL available :: " + why(e))
@@ -886,6 +932,9 @@ pub(crate) struct RuntimeProbe {
     /// Stage and the exception, for the first stage that failed.
     pub(crate) failure: Option<(String, String)>,
     pub(crate) finished: bool,
+    /// The last `RUN_TRY` the program announced. When the interpreter dies
+    /// without a word (GH #266), this is the only thing that says where.
+    pub(crate) stage: Option<String>,
 }
 
 pub(crate) fn parse_runtime_probe(stdout: &str) -> RuntimeProbe {
@@ -904,6 +953,8 @@ pub(crate) fn parse_runtime_probe(stdout: &str) -> RuntimeProbe {
         } else if let Some(v) = line.strip_prefix("RUN_DEVICE ") {
             let v = v.trim();
             p.device_arch = (!v.is_empty()).then(|| v.to_string());
+        } else if let Some(v) = line.strip_prefix("RUN_TRY ") {
+            p.stage = Some(v.trim().to_string());
         } else if let Some(rest) = line.strip_prefix("RUN_FAIL ") {
             if p.failure.is_none() {
                 let (stage, why) = rest.split_once(" :: ").unwrap_or((rest, ""));
@@ -919,6 +970,7 @@ pub(crate) fn parse_runtime_probe(stdout: &str) -> RuntimeProbe {
 /// Live lines for the status panel while the runtime probe runs.
 pub(crate) fn runtime_progress_line(line: &str) -> Option<String> {
     match line.trim() {
+        "RUN_TRY available" => Some("Asking torch whether it sees a card...".to_string()),
         "RUN_TRY allocate" => Some("Putting a tensor on the card...".to_string()),
         "RUN_TRY compute" => Some("Running one operation on the card...".to_string()),
         l => l
@@ -1144,6 +1196,106 @@ pub(crate) fn runtime_verdict(p: &RuntimeProbe) -> RuntimeVerdict {
     })
 }
 
+/// A runtime probe whose interpreter died without saying why.
+///
+/// GH #266 (Kali Linux, Python 3.14): every package imported, then the card
+/// check ended with no `RUN_DONE` and no `RUN_FAIL`, and the install stopped on
+/// "The check that the card really works did not finish". The interpreter had
+/// died, and its exit status and stderr were thrown away, so the sentence
+/// named neither the cause nor the place. Worse, the place decides the
+/// answer: a crash inside `import torch` is a broken environment, a crash
+/// while torch asks the driver for a card is the driver's, and LU's own start
+/// already treats that case as "no card" and runs ComfyUI on the processor.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum RuntimeDeath {
+    /// torch itself never finished loading. The environment is broken.
+    BeforeTorch(String),
+    /// torch loaded and the process died while asking the card. The packages
+    /// are fine; the card or its driver is not.
+    InCardCheck(String),
+}
+
+/// Whether the runtime probe died, and the sentence that says where and how.
+/// None for a probe that finished or that reported its own failure.
+pub(crate) fn runtime_death(p: &RuntimeProbe, exit: Option<&str>, cause: Option<&str>) -> Option<RuntimeDeath> {
+    if p.finished || p.failure.is_some() {
+        return None;
+    }
+    let place = if p.torch.is_none() {
+        "while loading torch"
+    } else {
+        match p.stage.as_deref() {
+            Some("available") => "while torch asked the driver whether there is a card",
+            Some("allocate") => "while putting a tensor on the card",
+            Some("compute") => "while running one operation on the card",
+            _ => "while torch was talking to the card",
+        }
+    };
+    let mut detail = format!("The Python process of the check stopped {place}");
+    match exit {
+        Some(how) => detail.push_str(&format!(" ({how}).")),
+        None => detail.push('.'),
+    }
+    if let Some(line) = cause.map(str::trim).filter(|l| !l.is_empty()) {
+        detail.push_str(&format!(" Its last error line: {line}"));
+    }
+    Some(if p.torch.is_none() {
+        RuntimeDeath::BeforeTorch(detail)
+    } else {
+        RuntimeDeath::InCardCheck(detail)
+    })
+}
+
+/// What a card check that crashed comes to, once ComfyUI's own start has been
+/// tried on the processor. `start_failure` is that start's sentence, None when
+/// it came up. `launcher_uses_cpu` is `needs_cpu_fallback()`: no NVIDIA driver,
+/// so LU's launcher asks torch the same question before every start, reads a
+/// crash as "no card" and adds `--cpu` by itself.
+///
+/// Ok carries the line for the log. Pure, so every branch is testable
+/// without a card that crashes.
+pub(crate) fn card_crash_outcome(
+    detail: &str,
+    start_failure: Option<&str>,
+    launcher_uses_cpu: bool,
+    torch_build: Option<&str>,
+) -> Result<String, String> {
+    if let Some(why) = start_failure {
+        // The CUDA build on a machine without an NVIDIA driver: ComfyUI's own
+        // packages ask the card at import, `--cpu` or not, so the processor
+        // start dies the same way. Repair builds the processor build there
+        // (`processor_index_for`), which never asks a driver.
+        let cuda_build = torch_build.is_some_and(|v| v.contains("+cu"));
+        if cuda_build && launcher_uses_cpu {
+            return Err(format!(
+                "torch crashed while asking for a graphics card, and ComfyUI does not start on the \
+                 processor either, because its own packages ask for the card too. This environment \
+                 holds the CUDA build of PyTorch ({}), and this machine has no NVIDIA driver LU \
+                 can see. Press Repair environment: LU rebuilds the environment with the \
+                 processor build of PyTorch, which never asks a driver. Models and custom nodes \
+                 stay.\n\n{detail}\n\n{why}",
+                torch_build.unwrap_or_default()
+            ));
+        }
+        return Err(format!(
+            "torch crashed while asking for the graphics card, and ComfyUI does not start on the \
+             processor either.\n\n{detail}\n\n{why}"
+        ));
+    }
+    if launcher_uses_cpu {
+        return Ok(format!(
+            "torch crashes when it asks this machine for a graphics card. {detail} ComfyUI \
+             starts on the processor, and LU starts it that way here. That is slow but it works. \
+             A graphics driver update can bring the card back."
+        ));
+    }
+    Err(format!(
+        "torch crashes when it asks the NVIDIA card for itself, so ComfyUI would crash on every \
+         start. {detail}\n\nComfyUI does start on the processor. Update the NVIDIA driver and \
+         restart the PC, or set Settings, Hardware to Force CPU and start ComfyUI from Settings."
+    ))
+}
+
 /// Import every package we can name, install back what is missing, import
 /// again. Ok means every package the environment needs is there; Err carries a
 /// finished sentence for the status line.
@@ -1230,6 +1382,18 @@ fn verify_imports(
                         .is_ok()
                 };
             if !escaped {
+                // The hint inside the diagnosis promises that Repair builds
+                // from another Python. The marker is what keeps that promise.
+                if matches!(
+                    pip_failure_kind(&f.stderr),
+                    PipFailureKind::NoMatchingWheel | PipFailureKind::UnsupportedPython
+                ) {
+                    if let (Some(dir), Some(v)) =
+                        (requirements.parent(), super::torch::python_version_tuple(python_bin))
+                    {
+                        write_python_mismatch(dir, v);
+                    }
+                }
                 return Err(format!(
                     "The ComfyUI environment is missing {} and they could not be installed.\n\n{}",
                     heal.join(", "),
@@ -1257,6 +1421,301 @@ fn verify_imports(
             })
         }
     }
+}
+
+// ── GH #266: every line of requirements.txt, not only the ones we can import ──
+//
+// The import probe above knows 28 packages by their import name. The rest of
+// requirements.txt (comfy-kitchen, comfy-aimdo, the frontend package, the
+// workflow templates, comfy-angle, PyOpenGL) was never looked at again once
+// `pip install -r` had failed, so a run that fell back to "the packages LU
+// knows about" could finish with core packages missing and call that a
+// warning. Asking for import names would mean guessing them; asking pip's own
+// metadata for the DISTRIBUTION names needs no guess at all.
+
+/// The file next to `requirements.txt` that says which Python the packages of
+/// this ComfyUI have no build for. Written when a heal fails because pip found
+/// no build for this Python, read by Repair and Install, which then build the
+/// environment from another Python instead of the same one again.
+pub(crate) const PYTHON_MISMATCH_MARKER: &str = ".lu-python-mismatch";
+
+/// The Python version recorded in the marker, if there is one.
+pub(crate) fn read_python_mismatch(comfy_dir: &Path) -> Option<(u32, u32)> {
+    let text = fs::read_to_string(comfy_dir.join(PYTHON_MISMATCH_MARKER)).ok()?;
+    let mut parts = text.trim().split('.');
+    let major = parts.next()?.trim().parse().ok()?;
+    let minor = parts.next()?.trim().parse().ok()?;
+    Some((major, minor))
+}
+
+fn write_python_mismatch(comfy_dir: &Path, version: (u32, u32)) {
+    let _ = fs::write(comfy_dir.join(PYTHON_MISMATCH_MARKER), format!("{}.{}\n", version.0, version.1));
+}
+
+/// The program that asks pip's metadata whether each distribution is
+/// installed. `importlib.metadata` normalises the names the way pip does.
+pub(crate) fn dist_probe_script(dists: &[&str]) -> String {
+    let list = dists
+        .iter()
+        .map(|d| format!("\"{d}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "import sys\n\
+         from importlib import metadata\n\
+         print(\"REQ_PY %d.%d\" % sys.version_info[:2], flush=True)\n\
+         for d in [{list}]:\n\
+         \x20   try:\n\
+         \x20       metadata.distribution(d)\n\
+         \x20       print(\"REQ_OK \" + d, flush=True)\n\
+         \x20   except BaseException:\n\
+         \x20       print(\"REQ_MISSING \" + d, flush=True)\n\
+         print(\"REQ_DONE\", flush=True)\n"
+    )
+}
+
+/// What the metadata probe said.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct DistReport {
+    pub(crate) missing: Vec<String>,
+    pub(crate) python: Option<(u32, u32)>,
+    pub(crate) finished: bool,
+}
+
+pub(crate) fn parse_dist_probe(stdout: &str) -> DistReport {
+    let mut r = DistReport::default();
+    for line in stdout.lines().map(str::trim) {
+        if let Some(d) = line.strip_prefix("REQ_MISSING ") {
+            r.missing.push(d.trim().to_string());
+        } else if let Some(v) = line.strip_prefix("REQ_PY ") {
+            let mut parts = v.trim().split('.');
+            r.python = match (parts.next().and_then(|p| p.parse().ok()), parts.next().and_then(|p| p.parse().ok())) {
+                (Some(a), Some(b)) => Some((a, b)),
+                _ => None,
+            };
+        } else if line == "REQ_DONE" {
+            r.finished = true;
+        }
+    }
+    r
+}
+
+/// The lines of requirements.txt this check owns: everything pip installs on
+/// this machine except the PyTorch trio, which comes from the channel the card
+/// decides and must never be reinstalled from plain PyPI.
+pub(crate) fn dist_check_lines(requirements: &str) -> Vec<RequirementLine> {
+    parse_requirement_lines(requirements)
+        .into_iter()
+        .filter(|l| !l.platform_gated && !torch_wheels::TORCH_TRIO.contains(&l.dist.as_str()))
+        .collect()
+}
+
+/// The specs a heal installs for the missing distributions, split into the
+/// ones a core cannot start without and the optional ones. Two pip runs, so
+/// an optional package without a build never takes a required one down with it.
+pub(crate) fn heal_specs(lines: &[RequirementLine], missing: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut essential = Vec::new();
+    let mut optional = Vec::new();
+    for line in lines {
+        if !missing.iter().any(|m| normalize_dist(m) == line.dist) {
+            continue;
+        }
+        if line.essential {
+            essential.push(line.spec.clone());
+        } else {
+            optional.push(line.spec.clone());
+        }
+    }
+    (essential, optional)
+}
+
+/// The sentence for a required package pip could not bring back. Names the
+/// Python version when that is the reason, because it is the one case where
+/// pressing Repair on the same Python can never help.
+pub(crate) fn missing_requirements_message(
+    names: &[String],
+    python: Option<(u32, u32)>,
+    own_python: Option<(u32, u32)>,
+    kind: PipFailureKind,
+    pip_detail: &str,
+) -> String {
+    let joined = names.join(", ");
+    let version_problem = matches!(kind, PipFailureKind::NoMatchingWheel | PipFailureKind::UnsupportedPython);
+    match (version_problem, python) {
+        // Already on LU's own Python: there is no other one to offer.
+        (true, Some((maj, min))) if own_python == Some((maj, min)) => format!(
+            "ComfyUI needs {joined}, and pip found no build of it for Python {maj}.{min}, which is \
+             LU's own Python, so there is no other Python left to try. The package may not exist \
+             for this system at all. Send the log from this panel.\n\n{pip_detail}"
+        ),
+        (true, Some((maj, min))) => format!(
+            "ComfyUI needs {joined}, and pip found no build of it for Python {maj}.{min}, the \
+             Python this environment runs on. Press Repair environment: LU then builds ComfyUI's \
+             environment from another Python, one already on this machine or LU's own Python \
+             (downloaded once, no administrator rights needed).\n\n{pip_detail}"
+        ),
+        _ => {
+            let hint = pip_failure_hint(kind, pip_detail);
+            let hint = if hint.is_empty() {
+                "Press Repair environment to rebuild the environment. If it stops here again, send \
+                 the log from this panel."
+                    .to_string()
+            } else {
+                hint
+            };
+            format!(
+                "ComfyUI needs {joined} from its requirements.txt, and it is not installed in the \
+                 environment. pip could not install it.\n\n{hint}\n\n{pip_detail}"
+            )
+        }
+    }
+}
+
+fn run_dist_probe(
+    python_bin: &str,
+    dists: &[&str],
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<DistReport, String> {
+    let script = dist_probe_script(dists);
+    let run = run_python_bounded(python_bin, &["-c", &script], None, None, |_| None, cancel, IMPORT_PROBE_DEADLINE)?;
+    Ok(parse_dist_probe(&run.stdout))
+}
+
+/// Every distribution requirements.txt asks for is installed, or the run
+/// stops with its name. Required ones are installed again from their own line
+/// first; optional ones are tried, and only reported when pip cannot bring them.
+fn verify_requirement_dists(
+    python_bin: &str,
+    requirements: &Path,
+    install_status: &Arc<Mutex<InstallState>>,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<(), String> {
+    let Ok(text) = fs::read_to_string(requirements) else {
+        // verify_imports has already said so and checked the floor.
+        return Ok(());
+    };
+    let lines = dist_check_lines(&text);
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let dists: Vec<&str> = lines.iter().map(|l| l.dist.as_str()).collect();
+    let report = run_dist_probe(python_bin, &dists, cancel)?;
+    if !report.finished {
+        push_install_log(
+            install_status,
+            "Could not ask the environment which packages from requirements.txt it has, so that \
+             check was skipped. ComfyUI's own start check below still runs.",
+        );
+        return Ok(());
+    }
+    if report.missing.is_empty() {
+        push_install_log(
+            install_status,
+            &format!("All {} packages from requirements.txt are installed.", lines.len()),
+        );
+        return Ok(());
+    }
+    let (essential, optional) = heal_specs(&lines, &report.missing);
+    push_install_log(
+        install_status,
+        &format!(
+            "These packages from requirements.txt are not installed and are being installed now: {}.",
+            report.missing.join(", ")
+        ),
+    );
+    let comfy_dir = requirements.parent().unwrap_or(Path::new("."));
+    let base = ["-m", "pip", "install", "--progress-bar", "off", "--no-input"];
+    // The failure of the line pip could not bring, kept for the message.
+    let mut essential_failure: Option<super::pip::PipFailure> = None;
+    if !essential.is_empty() {
+        let mut args: Vec<&str> = base.to_vec();
+        args.extend(essential.iter().map(String::as_str));
+        match pip_install_streaming_with_retry_raw(&args, python_bin, 3, install_status, cancel) {
+            Ok(()) => {}
+            Err(f) if f.diagnosis == "cancelled" => return Err("cancelled".to_string()),
+            Err(f) if essential.len() == 1 => essential_failure = Some(f),
+            Err(_) => {
+                // pip resolves a batch as one: a single line without a build
+                // takes every other line of the batch down with it. Measured on
+                // the droplet, one impossible line left comfy-kitchen, the
+                // frontend and four more out, and all six were then called
+                // impossible. One run per line names only the one that is.
+                push_install_log(
+                    install_status,
+                    "Not all of them installed together. Installing them one by one to find the \
+                     one that cannot be installed.",
+                );
+                for spec in &essential {
+                    let mut one: Vec<&str> = base.to_vec();
+                    one.push(spec.as_str());
+                    match pip_install_streaming_with_retry_raw(&one, python_bin, 2, install_status, cancel) {
+                        Ok(()) => {}
+                        Err(f) if f.diagnosis == "cancelled" => return Err("cancelled".to_string()),
+                        Err(f) => {
+                            if essential_failure.is_none() {
+                                essential_failure = Some(f);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !optional.is_empty() {
+        let mut args: Vec<&str> = base.to_vec();
+        args.extend(optional.iter().map(String::as_str));
+        match pip_install_streaming_with_retry_raw(&args, python_bin, 2, install_status, cancel) {
+            Ok(()) => {}
+            Err(f) if f.diagnosis == "cancelled" => return Err("cancelled".to_string()),
+            Err(_) => {}
+        }
+    }
+    let after = run_dist_probe(python_bin, &dists, cancel)?;
+    if !after.finished {
+        return Err(
+            "The packages from requirements.txt were installed, but the environment could not be \
+             asked again whether they are there. Press Repair environment to rebuild it."
+                .to_string(),
+        );
+    }
+    let still_essential: Vec<String> = lines
+        .iter()
+        .filter(|l| l.essential && after.missing.iter().any(|m| normalize_dist(m) == l.dist))
+        .map(|l| l.dist.clone())
+        .collect();
+    if !still_essential.is_empty() {
+        let (kind, detail) = match &essential_failure {
+            Some(f) => (pip_failure_kind(&f.stderr), f.diagnosis.clone()),
+            None => (PipFailureKind::Unknown, String::new()),
+        };
+        let own = crate::private_python::version_here();
+        if matches!(kind, PipFailureKind::NoMatchingWheel | PipFailureKind::UnsupportedPython) {
+            // Never LU's own Python: the marker would then send the next
+            // Repair back to the system Python, and the two would take turns.
+            if let Some(v) = after.python.filter(|v| Some(*v) != own) {
+                write_python_mismatch(comfy_dir, v);
+            }
+        }
+        return Err(missing_requirements_message(&still_essential, after.python, own, kind, &detail));
+    }
+    let still_optional: Vec<String> = lines
+        .iter()
+        .filter(|l| !l.essential && after.missing.iter().any(|m| normalize_dist(m) == l.dist))
+        .map(|l| l.dist.clone())
+        .collect();
+    if still_optional.is_empty() {
+        push_install_log(install_status, "Every package from requirements.txt is installed now.");
+    } else {
+        push_install_log(
+            install_status,
+            &format!(
+                "These optional packages from requirements.txt could not be installed: {}. \
+                 ComfyUI starts without them, but the nodes that use them will not appear.",
+                still_optional.join(", ")
+            ),
+        );
+    }
+    Ok(())
 }
 
 /// How long ComfyUI's own start self test may take.
@@ -1427,6 +1886,38 @@ fn verify_environment_really_starts(
                 .to_string(),
         );
     }
+    // GH #266: an interpreter that died says nothing on stdout, so its exit
+    // and its stderr are the evidence. stdout only carries our own lines.
+    let cause = real_error_line("", &run.stderr);
+    match runtime_death(&probe, run.exit.as_deref(), cause.as_deref()) {
+        None => {}
+        Some(RuntimeDeath::BeforeTorch(detail)) => {
+            return Err(format!(
+                "torch could not be loaded in this environment, so ComfyUI cannot start.\n\n\
+                 {detail}\n\nPress Repair environment to rebuild it. If it stops here again, \
+                 send the log from this panel."
+            ));
+        }
+        Some(RuntimeDeath::InCardCheck(detail)) => {
+            push_install_log(
+                install_status,
+                &format!(
+                    "{detail} The packages are in place, so LU checks whether ComfyUI starts on \
+                     the processor instead."
+                ),
+            );
+            let start = run_start_probe(python_bin, comfy_dir, true, install_status, cancel)?;
+            let line = card_crash_outcome(
+                &detail,
+                start.as_deref(),
+                crate::commands::process::needs_cpu_fallback(),
+                probe.torch.as_deref(),
+            )?;
+            push_install_log(install_status, &line);
+            push_install_log(install_status, "ComfyUI starts.");
+            return Ok(());
+        }
+    }
     let cpu = match runtime_verdict(&probe) {
         RuntimeVerdict::Gpu(msg) => {
             push_install_log(install_status, &msg);
@@ -1466,6 +1957,7 @@ pub(super) fn verify_and_heal_environment(
     cancel: Option<&Arc<AtomicBool>>,
 ) -> Result<(), String> {
     verify_imports(python_bin, requirements, install_status, cancel)?;
+    verify_requirement_dists(python_bin, requirements, install_status, cancel)?;
     verify_environment_really_starts(python_bin, comfy_dir, install_status, cancel)
 }
 
@@ -2338,6 +2830,51 @@ mod start_tests {
         assert!(msg.contains("Do not set HSA_OVERRIDE_GFX_VERSION"), "{msg}");
     }
 
+    /// GH #266: an interpreter that dies while torch asks for the card leaves
+    /// no RUN_DONE and no RUN_FAIL. The probe now says where it was and how it
+    /// ended, and that place is the card check, not a broken environment.
+    #[cfg(unix)]
+    #[test]
+    fn a_card_check_that_kills_the_interpreter_is_named_with_its_place_and_signal() {
+        let _turn = PYTHONPATH_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(python) = probe_python() else {
+            eprintln!("no usable Python on this box, skipping the live runtime probe");
+            return;
+        };
+        let dir = fixture_path("lu-fake-torch-segv");
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(
+            dir.join("torch.py"),
+            "import os, signal, sys, types\n\
+             __version__ = \"2.15.0+cu132\"\n\
+             version = types.SimpleNamespace(hip=None, cuda=\"13.2\")\n\
+             def _boom():\n\
+             \x20   sys.stderr.write(\"Segmentation fault in libcuda.so.1\\n\"); sys.stderr.flush()\n\
+             \x20   os.kill(os.getpid(), signal.SIGSEGV)\n\
+             cuda = types.SimpleNamespace(is_available=_boom)\n",
+        )
+        .expect("fake torch");
+        std::env::set_var("PYTHONPATH", &dir);
+        let run = run_python_bounded(&python, &["-c", RUNTIME_PROBE_SRC], None, None, runtime_progress_line, None, std::time::Duration::from_secs(60))
+            .expect("not cancelled");
+        std::env::remove_var("PYTHONPATH");
+        let _ = std::fs::remove_dir_all(&dir);
+        let probe = parse_runtime_probe(&run.stdout);
+        assert!(!probe.finished && probe.failure.is_none(), "{probe:?}");
+        assert_eq!(probe.stage.as_deref(), Some("available"), "{probe:?}");
+        let exit = run.exit.clone().expect("a killed probe has an exit to name");
+        assert!(exit.contains("signal 11") && exit.contains("SIGSEGV"), "{exit}");
+        let cause = real_error_line("", &run.stderr);
+        match runtime_death(&probe, run.exit.as_deref(), cause.as_deref()) {
+            Some(RuntimeDeath::InCardCheck(detail)) => {
+                assert!(detail.contains("asked the driver whether there is a card"), "{detail}");
+                assert!(detail.contains("SIGSEGV"), "{detail}");
+                assert!(detail.contains("libcuda.so.1"), "{detail}");
+            }
+            other => panic!("a crash after torch loaded is the card's, got {other:?}"),
+        }
+    }
+
     #[test]
     fn a_card_that_works_is_the_only_thing_that_passes() {
         let _turn = PYTHONPATH_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -2370,6 +2907,213 @@ mod start_tests {
         };
         assert!(msg.contains("gfx1201"), "{msg}");
         assert!(msg.contains("gfx1030, gfx1100"), "{msg}");
+    }
+
+    // ── GH #266: the card check that dies without a word ───────────────────
+
+    fn probe_lines(lines: &[&str]) -> RuntimeProbe {
+        parse_runtime_probe(&lines.join("\n"))
+    }
+
+    #[test]
+    fn a_death_before_torch_loaded_is_a_broken_environment() {
+        let p = probe_lines(&["RUN_VENV 1"]);
+        match runtime_death(&p, Some("killed by signal 4 (SIGILL, an instruction this processor does not have)"), None) {
+            Some(RuntimeDeath::BeforeTorch(d)) => {
+                assert!(d.contains("while loading torch"), "{d}");
+                assert!(d.contains("SIGILL"), "{d}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn each_card_stage_is_named_where_it_died() {
+        for (stage, words) in [
+            ("available", "whether there is a card"),
+            ("allocate", "putting a tensor on the card"),
+            ("compute", "running one operation on the card"),
+        ] {
+            let p = probe_lines(&["RUN_VENV 1", "RUN_TORCH 2.15.0", &format!("RUN_TRY {stage}")]);
+            match runtime_death(&p, Some("exit code 1"), Some("RuntimeError: driver gone")) {
+                Some(RuntimeDeath::InCardCheck(d)) => {
+                    assert!(d.contains(words), "{stage}: {d}");
+                    assert!(d.contains("exit code 1"), "{d}");
+                    assert!(d.contains("RuntimeError: driver gone"), "{d}");
+                }
+                other => panic!("{stage}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_probe_that_finished_or_said_why_is_no_death() {
+        let done = probe_lines(&["RUN_TORCH 2.15.0", "RUN_TRY available", "RUN_AVAILABLE 0", "RUN_DONE"]);
+        assert_eq!(runtime_death(&done, None, None), None);
+        let said = probe_lines(&["RUN_TORCH 2.15.0", "RUN_TRY available", "RUN_FAIL available :: RuntimeError: x"]);
+        assert_eq!(runtime_death(&said, Some("exit code 0"), None), None);
+    }
+
+    #[test]
+    fn a_crashing_card_check_falls_back_to_the_processor_where_the_launcher_does_too() {
+        // No NVIDIA driver: the launcher asks torch before every start, reads a
+        // crash as "no card" and adds --cpu. The install must not refuse what
+        // the start would do anyway.
+        let ok = card_crash_outcome("The check stopped (killed by signal 11).", None, true, Some("2.15.0+cpu")).expect("processor start works");
+        assert!(ok.contains("processor"), "{ok}");
+        assert!(ok.contains("signal 11"), "{ok}");
+        // An NVIDIA driver: the launcher would not add --cpu, so the start
+        // would crash. The answer names the two ways out.
+        let nv = card_crash_outcome("x", None, false, Some("2.15.0+cu132")).expect_err("the NVIDIA start would crash");
+        assert!(nv.contains("Force CPU") && nv.contains("NVIDIA driver"), "{nv}");
+        // And a processor start that fails too is never a pass.
+        let both = card_crash_outcome("x", Some("No module named 'yaml'"), true, Some("2.15.0+cpu")).expect_err("nothing starts");
+        assert!(both.contains("No module named 'yaml'"), "{both}");
+        assert!(!both.contains("CUDA build"), "{both}");
+    }
+
+    /// Measured on the droplet (Kali, Python 3.14, torch 2.15.0+cu132 from
+    /// plain PyPI): with a driver that crashes on `is_available()`, ComfyUI
+    /// 0.42.4 dies under `--cpu` too, inside `comfy_kitchen`'s import. The way
+    /// out is the processor build, and Repair is what installs it.
+    #[test]
+    fn the_cuda_build_without_a_driver_is_sent_to_repair_for_the_processor_build() {
+        let msg = card_crash_outcome(
+            "The Python process of the check stopped (killed by signal 11).",
+            Some("Fatal Python error: Segmentation fault"),
+            true,
+            Some("2.15.0+cu132"),
+        )
+        .expect_err("nothing starts");
+        assert!(msg.contains("Repair environment"), "{msg}");
+        assert!(msg.contains("processor build"), "{msg}");
+        assert!(msg.contains("2.15.0+cu132"), "{msg}");
+        assert!(msg.contains("signal 11") && msg.contains("Segmentation fault"), "{msg}");
+    }
+
+    #[test]
+    fn exit_statuses_are_described_by_code_and_signal() {
+        assert_eq!(describe_signal(11), "killed by signal 11 (SIGSEGV, a native library crashed)");
+        assert_eq!(describe_signal(64), "killed by signal 64");
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            assert_eq!(describe_exit(&std::process::ExitStatus::from_raw(0)), None);
+            assert_eq!(describe_exit(&std::process::ExitStatus::from_raw(1 << 8)).as_deref(), Some("exit code 1"));
+            assert!(describe_exit(&std::process::ExitStatus::from_raw(9)).unwrap().contains("SIGKILL"));
+        }
+    }
+
+    // ── GH #266: every line of requirements.txt ────────────────────────────
+
+    const REQS_0_42_4: &str = "comfyui-frontend-package==1.55.18\n\
+         comfyui-workflow-templates==0.11.94\n\
+         torch\n\
+         torchsde\n\
+         torchvision\n\
+         numpy>=1.25.0\n\
+         pyyaml\n\
+         comfy-kitchen==0.2.39\n\
+         comfy-aimdo==0.5.6\n\
+         \n\
+         #non essential dependencies:\n\
+         kornia>=0.7.1\n\
+         PyOpenGL>=3.1.8\n\
+         comfy-angle\n\
+         windows-only ; sys_platform == \"win32\"\n";
+
+    #[test]
+    fn the_dist_check_covers_every_line_but_the_torch_trio_and_gated_ones() {
+        let dists: Vec<String> = dist_check_lines(REQS_0_42_4).into_iter().map(|l| l.dist).collect();
+        for want in ["comfyui-frontend-package", "comfy-kitchen", "comfy-aimdo", "pyyaml", "comfy-angle", "pyopengl"] {
+            assert!(dists.iter().any(|d| d == want), "{want} missing from {dists:?}");
+        }
+        for never in ["torch", "torchvision", "windows-only"] {
+            assert!(!dists.iter().any(|d| d == never), "{never} in {dists:?}");
+        }
+        // torchsde is not part of the trio: it is a plain PyPI package.
+        assert!(dists.iter().any(|d| d == "torchsde"), "{dists:?}");
+    }
+
+    #[test]
+    fn the_heal_installs_the_pinned_line_and_keeps_optional_apart() {
+        let lines = dist_check_lines(REQS_0_42_4);
+        let missing = vec!["comfy_kitchen".to_string(), "PyYAML".to_string(), "comfy-angle".to_string()];
+        let (essential, optional) = heal_specs(&lines, &missing);
+        assert_eq!(essential, vec!["pyyaml".to_string(), "comfy-kitchen==0.2.39".to_string()]);
+        assert_eq!(optional, vec!["comfy-angle".to_string()]);
+    }
+
+    #[test]
+    fn the_dist_probe_protocol_is_read_back_whole() {
+        let r = parse_dist_probe("REQ_PY 3.14\nREQ_OK numpy\nREQ_MISSING pyyaml\nREQ_MISSING comfy-kitchen\nREQ_DONE\n");
+        assert!(r.finished);
+        assert_eq!(r.python, Some((3, 14)));
+        assert_eq!(r.missing, vec!["pyyaml".to_string(), "comfy-kitchen".to_string()]);
+        let cut = parse_dist_probe("REQ_PY 3.14\nREQ_OK numpy\n");
+        assert!(!cut.finished);
+    }
+
+    #[test]
+    fn the_dist_probe_runs_against_a_real_interpreter() {
+        let Some(python) = probe_python() else {
+            eprintln!("no usable Python on this box, skipping the live dist probe");
+            return;
+        };
+        // pip is in every Python LU accepts; the other name never exists.
+        let script = dist_probe_script(&["pip", "lu-no-such-dist-266"]);
+        let run = run_python_bounded(&python, &["-c", &script], None, None, |_| None, None, std::time::Duration::from_secs(60))
+            .expect("not cancelled");
+        let r = parse_dist_probe(&run.stdout);
+        assert!(r.finished, "{}\n{}", run.stdout, run.stderr);
+        assert!(r.python.is_some());
+        assert_eq!(r.missing, vec!["lu-no-such-dist-266".to_string()]);
+    }
+
+    #[test]
+    fn a_package_without_a_build_for_this_python_says_which_python() {
+        let msg = missing_requirements_message(
+            &["comfy-kitchen".to_string()],
+            Some((3, 15)),
+            Some((3, 12)),
+            PipFailureKind::NoMatchingWheel,
+            "ERROR: No matching distribution found for comfy-kitchen==0.2.39",
+        );
+        assert!(msg.contains("Python 3.15"), "{msg}");
+        assert!(msg.contains("Repair environment"), "{msg}");
+        assert!(msg.contains("comfy-kitchen"), "{msg}");
+        let net = missing_requirements_message(&["pyyaml".to_string()], Some((3, 14)), Some((3, 12)), PipFailureKind::Unknown, "");
+        assert!(net.contains("pyyaml") && net.contains("Repair environment"), "{net}");
+        assert!(!net.contains("Python 3.14"), "a failure that is not about the version must not blame it: {net}");
+    }
+
+    /// Measured on the droplet: Repair moved to LU's own Python 3.12 and the
+    /// package still had no build. Offering "another Python" again would send
+    /// the user round in a circle.
+    #[test]
+    fn on_lus_own_python_the_message_offers_no_other_python() {
+        let msg = missing_requirements_message(
+            &["lu-no-build-266".to_string()],
+            Some((3, 12)),
+            Some((3, 12)),
+            PipFailureKind::NoMatchingWheel,
+            "ERROR: No matching distribution found for lu-no-build-266==1.0",
+        );
+        assert!(msg.contains("LU's own Python"), "{msg}");
+        assert!(!msg.contains("Press Repair environment"), "{msg}");
+        assert!(msg.contains("Send the log"), "{msg}");
+    }
+
+    #[test]
+    fn the_mismatch_marker_round_trips() {
+        let dir = fixture_path("lu-mismatch-marker");
+        std::fs::create_dir_all(&dir).expect("dir");
+        assert_eq!(read_python_mismatch(&dir), None);
+        write_python_mismatch(&dir, (3, 14));
+        assert_eq!(read_python_mismatch(&dir), Some((3, 14)));
+        std::fs::write(dir.join(PYTHON_MISMATCH_MARKER), "garbage").unwrap();
+        assert_eq!(read_python_mismatch(&dir), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ── ComfyUI's own start ───────────────────────────────────────────────
