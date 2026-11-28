@@ -845,6 +845,54 @@ fn qwen21_config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -
     })
 }
 
+/// Fetch the weights of `base` into its folder, with the run's bar: the
+/// same `LU-TRAIN` notes the trainer writes while it downloads, so the panel
+/// shows the bytes, the speed and the time left as before, and "Resuming"
+/// with what is there already. A stop of the run stops the fetch; what
+/// arrived stays.
+fn fetch_base(runs: &'static Runs, base: &'static FetchedBase, root: &Path) -> Result<(), String> {
+    let slot = crate::install_state::InstallSlot::default();
+    slot.start();
+    let total = base.bytes();
+    let done = std::sync::Arc::new(AtomicBool::new(false));
+    let say = move |slot: &crate::install_state::InstallSlot| {
+        let shown = slot.snapshot();
+        let line = json!({ "phase": "base", "done": shown.download_progress, "total": total, "label": base.label, "resumed": shown.resumed_bytes });
+        runs.note(&format!("LU-TRAIN {line}"));
+    };
+    let mirror = {
+        let (slot, done) = (slot.clone(), done.clone());
+        std::thread::spawn(move || {
+            while !done.load(SeqCst) {
+                if runs.stopped.load(SeqCst) {
+                    slot.cancel();
+                }
+                say(&slot);
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        })
+    };
+    let patterns: Vec<String> = base.patterns.iter().map(|p| p.to_string()).collect();
+    let dir = base.dir_in(root);
+    let fetched = std::fs::create_dir_all(&dir).map_err(|e| os_error::english(&e)).and_then(|()| {
+        crate::commands::hub_prefetch::prefetch_patterns(
+            &slot,
+            base.repo,
+            Some(base.revision),
+            Some(&patterns),
+            crate::commands::hub_prefetch::Place::LocalDir(&dir),
+            crate::commands::hub_prefetch::Meter::Own,
+        )
+    });
+    done.store(true, SeqCst);
+    let _ = mirror.join();
+    say(&slot);
+    if runs.stopped.load(SeqCst) {
+        return Err(STOPPED.to_string());
+    }
+    fetched
+}
+
 const JOB_FLAG: &str = "--lu-train-job";
 
 fn run_command(root: &Path, work: &Path, job_file: &Path) -> Command {
@@ -1002,7 +1050,12 @@ impl Runs {
                 "base" => {
                     let (done, total) = (said["done"].as_u64().unwrap_or(0), said["total"].as_u64().unwrap_or(0));
                     let label = said["label"].as_str().map(str::to_string).or_else(|| view.base_label.clone()).unwrap_or_else(|| "the base model".to_string());
-                    view.phase = format!("Downloading {label} (one time)");
+                    let resumed = said["resumed"].as_u64().unwrap_or(0);
+                    view.phase = if resumed > 0 {
+                        format!("Resuming {label} (one time), {} already here", crate::commands::mlx_snapshot::human_bytes(resumed))
+                    } else {
+                        format!("Downloading {label} (one time)")
+                    };
                     view.base_label = Some(label);
                     view.bytes_done = done.min(total);
                     view.bytes_total = total;
@@ -1289,6 +1342,37 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     }
     tracing::info!("[train] {} on {}: {photos} photos, {epochs} epochs", trigger, base_name);
     let pid_file = run_pid_file(&root);
+    // A base that is not here yet comes through LU's own resumable fetcher
+    // first (hub_prefetch), on the run's thread: a cut line, a stop or a
+    // restart continue the files where they were. The trainer then finds
+    // them in place and fetches only the small files.
+    if let Some(base) = fetched.filter(|b| !b.ready(&root)) {
+        let out = output.clone();
+        let (thread_root, thread_work) = (root.clone(), work.clone());
+        std::thread::spawn(move || {
+            let verdict = fetch_base(&RUNS, base, &thread_root).and_then(|()| {
+                let child = start(&RUNS, run_command(&thread_root, &thread_work, &job_file), &pid_file)?;
+                finish(&RUNS, child, &out, &pid_file, RUN_TIMEOUT, STALL_AFTER)
+            });
+            match &verdict {
+                Ok(()) => RUNS.view().output = Some(out.to_string_lossy().to_string()),
+                Err(why) => tracing::error!("[train] {why}"),
+            }
+            RUNS.conclude(&verdict);
+            let _ = std::fs::remove_dir_all(&thread_work);
+            drop(claim);
+        });
+        return Ok(json!({
+            "ok": true,
+            "jobId": job,
+            "pid": null,
+            "base": base_name,
+            "photos": photos,
+            "epochs": epochs,
+            "steps": epochs * photos as u32,
+            "output": output,
+        }));
+    }
     let child = match start(&RUNS, run_command(&root, &work, &job_file), &pid_file) {
         Ok(child) => child,
         Err(why) => {

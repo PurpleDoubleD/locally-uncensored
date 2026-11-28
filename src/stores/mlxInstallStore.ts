@@ -41,6 +41,8 @@ export interface MlxInstallEntry {
   progress: number
   total: number
   speed: number
+  /** A84: bytes an earlier, stopped run left that this one continues. */
+  resumed?: number
   lastLog: string
   error: string | null
   /** Shown because it was clicked. Rust has not confirmed the install yet. */
@@ -193,6 +195,7 @@ export const useMlxInstallStore = create<MlxInstallStoreState>()((set, get) => (
             progress: s.download_progress,
             total: s.download_total,
             speed: s.download_speed,
+            resumed: 'resumed_bytes' in s ? (s.resumed_bytes ?? 0) : 0,
             lastLog: s.logs.length ? String(s.logs[s.logs.length - 1]) : '',
             error: s.error,
           },

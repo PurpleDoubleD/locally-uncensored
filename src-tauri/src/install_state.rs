@@ -13,6 +13,9 @@ pub struct InstallProgress {
     pub download_progress: u64,
     pub download_total: u64,
     pub download_speed: u64,
+    /// Bytes of this download that an earlier, stopped run left on disk and
+    /// this run continues from. 0 for a download that starts empty.
+    pub resumed_bytes: u64,
     pub error: Option<String>,
 }
 
@@ -24,6 +27,7 @@ impl Default for InstallProgress {
             download_progress: 0,
             download_total: 0,
             download_speed: 0,
+            resumed_bytes: 0,
             error: None,
         }
     }
@@ -104,6 +108,13 @@ impl InstallSlot {
         if g.logs.len() > 200 {
             let drop = g.logs.len() - 200;
             g.logs.drain(..drop);
+        }
+    }
+
+    /// What an earlier run of this download left and this one continues.
+    pub fn set_resumed(&self, bytes: u64) {
+        if let Ok(mut p) = self.inner.lock() {
+            p.resumed_bytes = bytes;
         }
     }
 

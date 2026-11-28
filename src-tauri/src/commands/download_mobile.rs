@@ -64,6 +64,8 @@ pub(crate) fn to_progress(download: &BgDownload) -> Option<(String, DownloadProg
         },
         dest: download.dest.clone(),
         waiting_for: None,
+        resumed_from: 0,
+        reconnecting: false,
     };
     Some((download.id.clone(), progress))
 }
@@ -480,6 +482,8 @@ mod tests {
             error: Some("old".to_string()),
             dest: String::new(),
             waiting_for: None,
+            resumed_from: 0,
+            reconnecting: false,
         };
         own.insert("m.gguf".to_string(), stale.clone());
         own.insert("other.safetensors".to_string(), DownloadProgress { filename: "other.safetensors".to_string(), ..stale });

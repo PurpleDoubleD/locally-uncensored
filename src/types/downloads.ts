@@ -25,6 +25,10 @@ export interface DownloadProgress {
   error?: string
   /** W69: the name of the computer that writes the file, while `waiting`. */
   waitingFor?: string
+  /** A84: the bytes an earlier, stopped transfer left and this one continues. */
+  resumedFrom?: number
+  /** A84: the line dropped, LU tries again by itself from the part. */
+  reconnecting?: boolean
 }
 
 /** The file is on its way: being fetched, connecting, or being fetched by

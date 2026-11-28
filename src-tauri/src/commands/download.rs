@@ -1590,6 +1590,8 @@ pub fn claim_download(
             error: None,
             dest: dest_str,
             waiting_for: None,
+            resumed_from: resume_offset,
+            reconnecting: false,
         },
     );
     Claim::Ok
@@ -1646,6 +1648,14 @@ fn throttle_wait(slot: &mut Option<Instant>, limit_bps: u64, bytes: u64, now: In
     let done = start + Duration::from_secs_f64(bytes as f64 / limit_bps as f64);
     *slot = Some(done);
     done.saturating_duration_since(now)
+}
+
+/// The wait for `bytes` just received on the shared line, for a fetcher
+/// outside `do_download` (the hub weights, the voice and 3D packs): every
+/// model file LU fetches itself counts against the one limit from Settings.
+pub(crate) fn shared_throttle_wait(bytes: u64) -> Duration {
+    let mut slot = DOWNLOAD_NEXT_SLOT.lock().unwrap_or_else(|p| p.into_inner());
+    throttle_wait(&mut slot, DOWNLOAD_LIMIT_BPS.load(Ordering::Relaxed), bytes, Instant::now())
 }
 
 /// The limit in bytes per second, or why the number is not one.
@@ -2127,6 +2137,7 @@ async fn digest_of_prefix(path: &Path, len: u64) -> Result<Sha256, String> {
 /// itself, so they ride as one. That also keeps the argument count under
 /// `clippy::too_many_arguments`'s threshold without an `allow`, which the
 /// CivitAI key would otherwise have pushed it over.
+#[derive(Clone)]
 struct CatalogClaims {
     /// Catalog estimate. Plans the space guard when the server states no length;
     /// never decides that a transfer is finished.
@@ -2229,7 +2240,111 @@ async fn wait_for_other_computer(
     }
 }
 
+/// Tries in a row that bring no byte before a download gives up and shows
+/// its error. A try that adds to the part starts the count again, so a line
+/// that drops every few minutes still brings a 40 GB file, and one that stays
+/// dead gives up after about six minutes. The tests wait in milliseconds.
+const RETRIES_WITHOUT_PROGRESS: u32 = 10;
+const FIRST_RETRY_WAIT: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
+const LONGEST_RETRY_WAIT: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(60) };
+
+/// A failure a second try can fix: the line, not the file or the host's
+/// answer. The part is kept for each of them.
+pub(crate) fn worth_another_try(error: &str) -> bool {
+    ["Stream error", "Download ended early", "Request failed", "Could not reach '", "Could not look up '"]
+        .iter()
+        .any(|start| error.starts_with(start))
+}
+
+fn part_len(dest: &Path) -> u64 {
+    std::fs::metadata(dest.with_extension("download")).map(|m| m.len()).unwrap_or(0)
+}
+
+/// A pause or a cancel that came while the download waited between two
+/// tries, said the way `do_download_once` says it.
+fn stopped_between_tries(dest: &Path, downloads: &Arc<Mutex<HashMap<String, DownloadProgress>>>, id: &str) -> String {
+    let mut dl = downloads.lock().unwrap_or_else(|p| p.into_inner());
+    let pausing = dl.get(id).is_some_and(|p| p.status == "pausing");
+    if pausing {
+        if let Some(p) = dl.get_mut(id) {
+            p.status = "paused".to_string();
+            p.reconnecting = false;
+            p.progress = part_len(dest);
+        }
+        return "paused".to_string();
+    }
+    drop(dl);
+    // W69: the part goes only while this computer holds the lock, so it is
+    // never the part another computer took over in the meantime.
+    let me = crate::commands::shared_folder::machine_id();
+    let me_name = crate::commands::shared_folder::machine_name();
+    if let Ok(lock) = crate::commands::shared_folder::DownloadLock::take(dest, &me, &me_name, 0) {
+        let _ = std::fs::remove_file(dest.with_extension("download"));
+        drop(lock);
+    }
+    "cancelled".to_string()
+}
+
+/// `do_download_once`, tried again after a cut line until the file is whole,
+/// the user stops it, or the line stays dead. Every try continues the part.
 async fn do_download(
+    url: &str,
+    dest: &PathBuf,
+    downloads: &Arc<Mutex<HashMap<String, DownloadProgress>>>,
+    id: &str,
+    token: CancellationToken,
+    resume_offset: u64,
+    claims: CatalogClaims,
+) -> Result<(), String> {
+    let mut offset = resume_offset;
+    let mut misses = 0u32;
+    let mut wait = FIRST_RETRY_WAIT;
+    loop {
+        let before = part_len(dest);
+        let error = match do_download_once(url, dest, downloads, id, token.clone(), offset, claims.clone()).await {
+            Ok(()) => return Ok(()),
+            Err(e) => e,
+        };
+        if token.is_cancelled() && worth_another_try(&error) {
+            return Err(stopped_between_tries(dest, downloads, id));
+        }
+        if !worth_another_try(&error) {
+            return Err(error);
+        }
+        let after = part_len(dest);
+        if after > before {
+            misses = 0;
+            wait = FIRST_RETRY_WAIT;
+        } else {
+            misses += 1;
+        }
+        if misses >= RETRIES_WITHOUT_PROGRESS {
+            return Err(error);
+        }
+        println!("[Download] {id}: {error}. Trying again in {} s from byte {after}", wait.as_secs());
+        if let Ok(mut dl) = downloads.lock() {
+            if let Some(p) = dl.get_mut(id) {
+                if p.status != "pausing" {
+                    p.status = "connecting".to_string();
+                }
+                p.reconnecting = true;
+                p.progress = after;
+                p.speed = 0.0;
+            }
+        }
+        tokio::select! {
+            _ = token.cancelled() => {}
+            _ = tokio::time::sleep(wait) => {}
+        }
+        if token.is_cancelled() {
+            return Err(stopped_between_tries(dest, downloads, id));
+        }
+        wait = (wait * 3).min(LONGEST_RETRY_WAIT);
+        offset = after;
+    }
+}
+
+async fn do_download_once(
     url: &str,
     dest: &PathBuf,
     downloads: &Arc<Mutex<HashMap<String, DownloadProgress>>>,
@@ -2387,6 +2502,11 @@ async fn do_download(
             p.total = total;
             p.status = "downloading".to_string();
             p.waiting_for = None;
+            p.reconnecting = false;
+            p.progress = already_on_disk;
+            if resumed && p.resumed_from == 0 {
+                p.resumed_from = already_on_disk;
+            }
         }
     }
     // A computer that waits for this file shows its size from here on.
@@ -3755,7 +3875,7 @@ mod tests {
             assert!(!super::partial_cannot_continue(1_000, status), "{status}");
         }
         let src = include_str!("download.rs");
-        let body = &src[src.find("async fn do_download(").unwrap()..];
+        let body = &src[src.find("async fn do_download_once(").unwrap()..];
         let body = &body[..body.find("let already_on_disk").unwrap()];
         assert!(body.contains("partial_cannot_continue(resume_offset"), "the check sits in the transfer");
         assert!(body.contains("system_trash"), "the partial goes to the Trash");
@@ -4305,6 +4425,8 @@ mod tests {
                     error: None,
                     dest: format!("/models/{id}"),
                     waiting_for: None,
+                    resumed_from: 0,
+                    reconnecting: false,
                 },
             );
         };
@@ -4439,6 +4561,8 @@ mod claim_tests {
             error: None,
             dest: dest.into(),
             waiting_for: None,
+            resumed_from: 0,
+            reconnecting: false,
         }
     }
 
@@ -4524,7 +4648,7 @@ mod shared_folder_wait_tests {
         let mut map = HashMap::new();
         map.insert(id.to_string(), DownloadProgress {
             progress: 0, total: 0, speed: 0.0, filename: id.to_string(), status: "connecting".to_string(),
-            error: None, dest: String::new(), waiting_for: None,
+            error: None, dest: String::new(), waiting_for: None, resumed_from: 0, reconnecting: false,
         });
         Arc::new(Mutex::new(map))
     }
@@ -4659,7 +4783,7 @@ mod shared_folder_cancel_tests {
         // inside it: removed by the caller afterwards, it could already be
         // the part another computer took over in that moment.
         let src = include_str!("download.rs");
-        let body = &src[src.find("\nasync fn do_download(").unwrap()..];
+        let body = &src[src.find("\nasync fn do_download_once(").unwrap()..];
         let cancel = body.find("return Err(\"cancelled\".to_string());").unwrap();
         let removal = body[..cancel].rfind("std::fs::remove_file(dest.with_extension(\"download\"))").unwrap();
         assert!(cancel - removal < 200, "the removal sits right before the cancel return");
@@ -4714,5 +4838,126 @@ mod shared_folder_orphan_tests {
         std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
         assert_eq!(part_writer_at(&dest.with_extension("download"), "id-werkstatt-2", now()), None);
         assert_eq!(scan_for_partials(vec![shared.path().to_path_buf()], vec![]).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    //! A84: a download that loses its line goes on by itself, from the part.
+    use super::*;
+    use crate::commands::voice_loop::fetch::test_server::{start, TestServer};
+
+    fn body(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i * 13 % 241) as u8).collect()
+    }
+
+    fn sha(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
+    async fn served(data: Vec<u8>) -> TestServer {
+        let server = start(data).await;
+        let port = url::Url::parse(&server.url).unwrap().port().unwrap();
+        crate::commands::proxy::TEST_LOOPBACK_PORTS.lock().unwrap().push(port);
+        server
+    }
+
+    fn row(id: &str, dest: &Path, offset: u64) -> Arc<Mutex<HashMap<String, DownloadProgress>>> {
+        let mut map = HashMap::new();
+        assert_eq!(claim_download(&mut map, id, id, dest, offset), Claim::Ok);
+        Arc::new(Mutex::new(map))
+    }
+
+    fn claims(data: &[u8]) -> CatalogClaims {
+        CatalogClaims { expected_bytes: Some(data.len() as u64), expected_sha256: Some(sha(data)), auth_token: None }
+    }
+
+    #[tokio::test]
+    async fn a_line_that_drops_again_and_again_still_brings_the_file() {
+        let data = body(600_000);
+        let server = served(data.clone()).await;
+        server.behaviour.lock().unwrap().cut_every_response_at = Some(80_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("model.gguf");
+        let rows = row("model.gguf", &dest, 0);
+        do_download(&server.url, &dest, &rows, "model.gguf", CancellationToken::new(), 0, claims(&data)).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        let ranges = server.ranges.lock().unwrap().clone();
+        assert!(ranges.len() >= 8, "{ranges:?}");
+        assert!(ranges[1..].iter().all(|r| r.as_deref().is_some_and(|r| r.starts_with("bytes=") && r != "bytes=0-")), "{ranges:?}");
+        let shown = rows.lock().unwrap().get("model.gguf").cloned().unwrap();
+        assert!(!shown.reconnecting);
+        // The digest covers the bytes of every try, not the last one alone.
+        assert!(!dest.with_extension("download").exists());
+    }
+
+    #[tokio::test]
+    async fn a_restart_resumes_the_part_and_the_row_says_from_where() {
+        let data = body(300_000);
+        let server = served(data.clone()).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("model.safetensors");
+        std::fs::write(dest.with_extension("download"), &data[..120_000]).unwrap();
+        let rows = row("model.safetensors", &dest, 120_000);
+        assert_eq!(rows.lock().unwrap()["model.safetensors"].resumed_from, 120_000);
+        do_download(&server.url, &dest, &rows, "model.safetensors", CancellationToken::new(), 120_000, claims(&data)).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert_eq!(server.ranges.lock().unwrap().clone(), vec![Some("bytes=120000-".to_string())]);
+        let shown = serde_json::to_value(&rows.lock().unwrap()["model.safetensors"]).unwrap();
+        assert_eq!(shown["resumedFrom"], 120_000);
+    }
+
+    #[tokio::test]
+    async fn a_dead_line_gives_up_in_words_and_keeps_the_part() {
+        let data = body(300_000);
+        let server = served(data.clone()).await;
+        server.behaviour.lock().unwrap().cut_first_response_at = Some(90_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("model.gguf");
+        let rows = row("model.gguf", &dest, 0);
+        let behaviour = server.behaviour.clone();
+        // The server dies for good after the first, cut answer.
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            behaviour.lock().unwrap().cut_every_response_at = Some(0);
+        });
+        let error = do_download(&server.url, &dest, &rows, "model.gguf", CancellationToken::new(), 0, claims(&data)).await.unwrap_err();
+        assert!(worth_another_try(&error), "{error}");
+        assert_eq!(std::fs::metadata(dest.with_extension("download")).unwrap().len(), 90_000);
+        assert!(server.ranges.lock().unwrap().len() as u32 > RETRIES_WITHOUT_PROGRESS);
+    }
+
+    #[tokio::test]
+    async fn a_pause_while_it_waits_to_try_again_keeps_the_part() {
+        let data = body(300_000);
+        let server = served(data.clone()).await;
+        server.behaviour.lock().unwrap().cut_every_response_at = Some(0);
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), &data[..50_000]).unwrap();
+        let rows = row("model.gguf", &dest, 50_000);
+        let token = CancellationToken::new();
+        let (pauser, pause_rows) = (token.clone(), rows.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            pause_rows.lock().unwrap().get_mut("model.gguf").unwrap().status = "pausing".to_string();
+            pauser.cancel();
+        });
+        let error = do_download(&server.url, &dest, &rows, "model.gguf", token, 50_000, claims(&data)).await.unwrap_err();
+        assert_eq!(error, "paused");
+        assert_eq!(rows.lock().unwrap()["model.gguf"].status, "paused");
+        assert_eq!(std::fs::metadata(dest.with_extension("download")).unwrap().len(), 50_000);
+    }
+
+    #[test]
+    fn only_the_line_is_worth_another_try() {
+        assert!(worth_another_try("Stream error: error decoding response body"));
+        assert!(worth_another_try("Download ended early: 5 of 9 bytes received. Start it again to resume."));
+        assert!(worth_another_try("Could not reach 'huggingface.co'. The network seems to be slow or offline."));
+        assert!(worth_another_try("Could not look up 'huggingface.co'. The network seems to be slow or offline."));
+        assert!(!worth_another_try("x.gguf does not match the checksum the catalog lists for it"));
+        assert!(!worth_another_try("Not enough free space for x.gguf."));
+        assert!(!worth_another_try("paused"));
+        assert!(!worth_another_try("cancelled"));
     }
 }

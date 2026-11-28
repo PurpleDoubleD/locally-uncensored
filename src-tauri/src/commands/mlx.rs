@@ -550,6 +550,10 @@ fn install_mlx_steps(slot: &crate::install_state::InstallSlot, root: &Path) -> R
         .env("HF_HOME", root.join("cache"))
         .env("HF_XET_CACHE", root.join("cache").join("xet"));
     apply_hf_token(&mut prefetch_cmd);
+    let starter_patterns: Vec<String> = starter.allow.iter().map(|p| p.to_string()).collect();
+    let starter_storage = root.join("cache").join("hub").join(format!("models--{}", starter.repo.replace('/', "--")));
+    crate::commands::hub_prefetch::prefetch_patterns(slot, starter.repo, None, Some(&starter_patterns), crate::commands::hub_prefetch::Place::Cache(&starter_storage), crate::commands::hub_prefetch::Meter::Own)
+        .map_err(|e| format!("The engine is set up, but the starter model did not download. {e}"))?;
     run_hub_step(slot, &mut prefetch_cmd, &[&root.join("cache")])
         .map_err(|e| format!("The engine is set up, but the starter model did not download. {e}"))?;
     slot.log("model pre-pull complete");
@@ -1790,7 +1794,7 @@ fn is_repo_id(repo: &str) -> bool {
 }
 
 /// One GET against the hub, with the Settings token when there is one.
-fn hub_get(url: &str) -> Result<String, String> {
+pub(crate) fn hub_get(url: &str) -> Result<String, String> {
     crate::commands::note_hub_request();
     crate::commands::proxy::validate_public_url(url)?;
     let client = reqwest::blocking::Client::builder()
@@ -1812,6 +1816,21 @@ fn hub_get(url: &str) -> Result<String, String> {
         });
     }
     response.text().map_err(|e| e.to_string())
+}
+
+/// The commit a branch or tag of `repo` stands for right now.
+pub(crate) fn fetch_revision_commit(repo: &str, revision: &str) -> Result<String, String> {
+    if !is_repo_id(repo) || revision.is_empty() || revision.contains(['?', '#', ' ', '%']) {
+        return Err("not a repository id".into());
+    }
+    let raw = hub_get(&format!("https://huggingface.co/api/models/{repo}/revision/{revision}"))?;
+    let value: Value = serde_json::from_str(&raw).map_err(|_| "the hub returned an unreadable answer")?;
+    value
+        .get("sha")
+        .and_then(|s| s.as_str())
+        .filter(|s| crate::commands::hub_prefetch::is_commit(s))
+        .map(str::to_string)
+        .ok_or_else(|| "the hub named no commit".to_string())
 }
 
 /// The commit the hub serves as `main` right now.
@@ -1887,6 +1906,12 @@ fn refetch_file(
         slot.log(format!("discarded the broken copy of {}", repair.path));
     }
     if let Some(sha) = &repair.sha256 {
+        // LU's own resumable fetcher brings the blob, continuing what an
+        // earlier try left; the hub client below only links it.
+        let file = crate::commands::mlx_snapshot::RepoFile { path: repair.path.clone(), size: repair.expected_size, sha256: Some(sha.clone()) };
+        let storage = cache.join("hub").join(format!("models--{}", repo.replace('/', "--")));
+        crate::commands::hub_prefetch::prefetch(slot, repo, Some(revision), std::slice::from_ref(&file), crate::commands::hub_prefetch::Place::Cache(&storage), crate::commands::hub_prefetch::Meter::Own)
+            .map_err(|e| format!("re-fetching {}: {e}", repair.path))?;
         let dropped = crate::commands::mlx_snapshot::drop_orphaned_partials(snap, sha);
         if dropped > 0 {
             slot.log(format!(
@@ -2121,6 +2146,14 @@ fn install_image_model(
         .env("HF_HOME", mlx_root().join("cache"))
         .env("HF_XET_CACHE", hf_xet_cache_dir());
     apply_hf_token(&mut cmd);
+    crate::commands::hub_prefetch::prefetch_patterns(
+        slot,
+        entry.repo,
+        revision.as_deref(),
+        Some(&patterns),
+        crate::commands::hub_prefetch::Place::Cache(&image_model_cache_dir(entry.repo)),
+        crate::commands::hub_prefetch::Meter::Watched,
+    )?;
     run_hub_step(slot, &mut cmd, &[&mlx_root().join("cache")])?;
     finish_image_install(slot, &python, entry, revision.as_deref(), listing.as_deref())
 }

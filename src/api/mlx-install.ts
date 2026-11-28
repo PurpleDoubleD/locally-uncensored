@@ -50,7 +50,8 @@ export function mlxProgressLine(s: MlxInstallStatus | InstallStatus): string | n
   if (!('download_total' in s) || !s.download_total) return null
   const pct = Math.min(100, Math.round((s.download_progress / s.download_total) * 100))
   const speed = s.download_speed > 0 ? ` · ${formatBytes(s.download_speed)}/s` : ''
-  return `${pct}% — ${formatBytes(s.download_progress)} of ${formatBytes(s.download_total)}${speed}`
+  const resumed = 'resumed_bytes' in s && (s.resumed_bytes ?? 0) > 0 ? ` · resuming, ${formatBytes(s.resumed_bytes ?? 0)} were already here` : ''
+  return `${pct}% — ${formatBytes(s.download_progress)} of ${formatBytes(s.download_total)}${speed}${resumed}`
 }
 
 /**

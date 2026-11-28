@@ -2071,6 +2071,16 @@ fn hub_download_at(
     crate::commands::mlx::apply_hf_token(&mut cmd);
     // A gated repository (LTX-2.5) answers 401 or 403. That becomes the
     // sentence about the Hugging Face token, as for the image models.
+    // The weights first, through LU's own resumable fetcher (hub_prefetch).
+    let wanted: Vec<String> = files.iter().map(|f| f.to_string()).collect();
+    crate::commands::hub_prefetch::prefetch_patterns(
+        slot,
+        repo,
+        revision,
+        (!wanted.is_empty()).then_some(wanted.as_slice()),
+        crate::commands::hub_prefetch::Place::LocalDir(target),
+        crate::commands::hub_prefetch::Meter::Watched,
+    )?;
     let freed = crate::commands::mlx::drop_stale_partials(target);
     if freed > 0 {
         slot.log(format!("removed {} that a stopped download left half written", crate::commands::mlx_snapshot::human_bytes(freed)));

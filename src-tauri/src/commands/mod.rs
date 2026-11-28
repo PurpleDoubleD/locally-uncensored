@@ -74,6 +74,7 @@ pub mod blender;
 pub mod mesh3d;
 // Stable Fast 3D, the second model of the 3D lane, see mesh3d_sf3d.rs.
 pub mod mesh3d_sf3d;
+pub mod hub_prefetch;
 pub mod mlx;
 pub mod mlx_cutout;
 pub mod mlx_loras;

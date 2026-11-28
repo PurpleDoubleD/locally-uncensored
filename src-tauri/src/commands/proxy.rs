@@ -647,16 +647,28 @@ pub(crate) async fn send_download_request<F>(
 where
     F: Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
 {
-    send_download_request_with(
-        url,
-        connect_secs,
-        read_secs,
-        max_hops,
-        build,
-        validate_public_url_addrs_patient,
-        CONNECT_RETRY_PAUSES,
-    )
-    .await
+    #[cfg(test)]
+    let gate: fn(&str) -> Result<Vec<SocketAddr>, String> = |raw| match test_loopback_addr(raw) {
+        Some(addr) => Ok(vec![addr]),
+        None => validate_public_url_addrs_patient(raw),
+    };
+    #[cfg(not(test))]
+    let gate: fn(&str) -> Result<Vec<SocketAddr>, String> = validate_public_url_addrs_patient;
+    send_download_request_with(url, connect_secs, read_secs, max_hops, build, gate, CONNECT_RETRY_PAUSES).await
+}
+
+/// Loopback ports a download test serves files on. Only these pass the gate,
+/// and only in a test build: every other address meets the full gate, so the
+/// tests of the gate itself see no difference.
+#[cfg(test)]
+pub(crate) static TEST_LOOPBACK_PORTS: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn test_loopback_addr(raw: &str) -> Option<SocketAddr> {
+    let parsed = url::Url::parse(raw).ok()?;
+    let port = parsed.port()?;
+    let listed = TEST_LOOPBACK_PORTS.lock().map(|ports| ports.contains(&port)).unwrap_or(false);
+    (parsed.host_str() == Some("127.0.0.1") && listed).then(|| SocketAddr::from(([127, 0, 0, 1], port)))
 }
 
 async fn send_download_request_with<F>(
