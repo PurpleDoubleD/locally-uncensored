@@ -272,6 +272,8 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     'list_agent_workspaces', 'list_bundled_models', 'list_importable_models', 'lmstudio_list_loaded',
     'lmstudio_load_model', 'lmstudio_model_context', 'lmstudio_model_dir', 'lmstudio_server_status',
     'lmstudio_unload_model', 'local_api_new_token', 'local_api_status', 'log_file_path', 'log_reveal',
+    // 3.1.4: the card's free memory, only behind isTauri() (lib/vram-room, readCard).
+    'vram_reading',
     'offload_local_models', 'pick_folder', 'python_check', 'repair_comfyui_env', 'repo_map',
     'restart_remote_server', 'restore_rag_chunks', 'restore_stores', 'revoke_remote_memory',
     'save_text_file_dialog', 'self_migrate_finish', 'self_migrate_stage', 'set_chat_workspace_override',

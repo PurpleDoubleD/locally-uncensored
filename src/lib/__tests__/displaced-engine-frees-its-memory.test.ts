@@ -212,7 +212,8 @@ describe('NEGATIVE CONTROL: nobody else loses their model over this', () => {
 
   it('round 7 keeps its own wiring on the window X', () => {
     const main = read('src-tauri/src/lib.rs')
-    expect(main).toMatch(/offload_local_models_blocking\(&state, Some\(true\)\)/)
+    // 3.1.4: two more arguments, LM Studio left alone and nothing kept (vram_room).
+    expect(main).toMatch(/offload_local_models_blocking\(&state, Some\(true\), None, &\[\]\)/)
     expect(main).toMatch(/should_offload_after_hide/)
   })
 

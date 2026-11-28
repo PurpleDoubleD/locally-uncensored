@@ -19,9 +19,23 @@
  *      the part is not loaded (and why), or it is not installed at all.
  *
  * Everything else (Ollama, LM Studio, cloud models) keeps the old message.
+ *
+ * W60 (3.1.4, Discord 21.11.2026): Qwen 3.8 still lost its eyes whenever
+ * ComfyUI or another model held graphics memory. The restart freed ComfyUI
+ * and Ollama, but read the free memory before they had let go, and planned
+ * the part out again. Now a restart for a picture:
+ *   - waits for a render that parked the chat model to give it back first,
+ *   - asks the engine to keep the part even when that costs layers
+ *     (engine.rs `image_wanted_for`).
+ * Making room is the engine start's own step, the app's one way for every
+ * run (vram_room.rs, `make_room`): it frees ComfyUI and Ollama, waits until
+ * the memory has landed, and unloads LM Studio's models when the model with
+ * its part does not fit beside them. Nothing is unloaded from here.
+ * When the part still cannot fit, the refusal says so.
  */
 import { backendCall } from './backend'
 import { listBundledModels, stopBundledEngine, swapBundledModel } from './engine'
+import { chatBackendsBack } from '../lib/chat-backends-gate'
 import { bareBuiltinModelName } from '../lib/builtin-model-identity'
 import { preservedSwapCtx } from '../lib/builtin-ctx'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -106,7 +120,7 @@ export async function reloadWithImagePart(state: Extract<ImagePartState, { kind:
     // same model with "already running" (engine.rs, argv idempotence). Only a
     // stopped engine plans the memory again and takes the part when it fits.
     if (state.note) await stopBundledEngine()
-    await swapBundledModel(state.path, tuning)
+    await swapBundledModel(state.path, tuning, { imageFirst: true })
   } catch (err) {
     log.warn('engine.image_part_reload_failed', { model: state.model, err: String(err) })
     failedReloads.set(state.path, Date.now())
@@ -128,6 +142,9 @@ export async function reloadWithImagePart(state: Extract<ImagePartState, { kind:
  * `onReload` is told before the restart starts, so the caller can say so.
  */
 export async function ensureImagePartLoaded(modelName: string | null | undefined, onReload?: (model: string) => void): Promise<ImagePartState> {
+  // A render may have parked the chat model. Its restore starts the engine
+  // again, so the check below has to see that engine and not the gap.
+  await chatBackendsBack().catch(() => undefined)
   const state = await imagePartState(modelName)
   if (state.kind !== 'not-loaded') return state
   onReload?.(state.model)

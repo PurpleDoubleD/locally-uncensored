@@ -46,6 +46,7 @@
 
 import { setChatBackendsRestore, holdChatBackends } from '../lib/chat-backends-gate'
 import { gpuRolesSeparate } from '../lib/gpu-roles'
+import { makeRoom, readCard, waitForFreedVram } from '../lib/vram-room'
 import { backendCall, ollamaUrl, localFetch, isOllamaLocal, isWindows, fetchLocalhostBytes } from './backend'
 import { apiNodes, type ComfyApiGraph } from '../types/comfy-graph'
 import { injectParameters } from './workflows'
@@ -62,6 +63,7 @@ import {
   getVideoModels,
   detectVideoBackend,
   getSystemVRAM,
+  getComfyHeldVramBytes,
   submitWorkflow,
   getHistory,
   freeMemory,
@@ -301,6 +303,10 @@ export interface DecideUnloadInput {
   systemVramGB: number | null
   /** Governing setting. */
   mode: ExclusiveVramMode
+  /** GB other programs hold on the card right now (a browser playing a
+   *  video, a game). Unknown or absent counts as nothing, the rule before
+   *  3.1.4. */
+  heldByOthersGB?: number | null
 }
 
 export interface DecideUnloadResult {
@@ -355,16 +361,44 @@ export function decideUnload(input: DecideUnloadInput): DecideUnloadResult {
     // user sees the verbatim ComfyUI error and can switch to 'always'.
     return { unload: false, reason: 'auto: unknown footprint or system VRAM, not unloading on a guess' }
   }
-  const needed = textGB + modelFootprintGB
+  // 3.1.4: the card is not LU's alone. What other programs hold counts,
+  // or two models that fit on paper fill a card a video is playing on.
+  const othersGB = input.heldByOthersGB != null && input.heldByOthersGB > 0 ? input.heldByOthersGB : 0
+  const others = othersGB > 0 ? ` + other programs ${othersGB.toFixed(1)}GB` : ''
+  const needed = textGB + modelFootprintGB + othersGB
   if (needed > systemVramGB) {
     return {
       unload: true,
-      reason: `auto: text ${textGB.toFixed(1)}GB + model ${modelFootprintGB}GB = ${needed.toFixed(1)}GB > ${systemVramGB}GB VRAM`,
+      reason: `auto: text ${textGB.toFixed(1)}GB + model ${modelFootprintGB}GB${others} = ${needed.toFixed(1)}GB > ${systemVramGB}GB VRAM`,
     }
   }
   return {
     unload: false,
-    reason: `auto: text ${textGB.toFixed(1)}GB + model ${modelFootprintGB}GB = ${needed.toFixed(1)}GB fits in ${systemVramGB}GB VRAM`,
+    reason: `auto: text ${textGB.toFixed(1)}GB + model ${modelFootprintGB}GB${others} = ${needed.toFixed(1)}GB fits in ${systemVramGB}GB VRAM`,
+  }
+}
+
+/**
+ * What programs that are not LU's hold on the card, in GB: everything in use
+ * minus the chat models LU knows of and minus what ComfyUI holds. Null when
+ * the card was not measured. Never negative: sizes of chat models are
+ * estimates, and an estimate that is too high must read as "nothing known
+ * about others", which is the rule before 3.1.4.
+ */
+export function heldByOthersGB(usedMib: number | null, residentChatBytes: number, comfyHeldBytes: number | null): number | null {
+  if (usedMib == null) return null
+  const others = usedMib * 1024 * 1024 - residentChatBytes - (comfyHeldBytes ?? 0)
+  return Math.max(0, others) / BYTES_PER_GB
+}
+
+/** `heldByOthersGB` for the card as it is now. A reading that fails says
+ *  nothing about others and never stops the decision. */
+async function othersOnCardGB(residentChatBytes: number): Promise<number | null> {
+  try {
+    const [card, comfyHeld] = await Promise.all([readCard(), getComfyHeldVramBytes()])
+    return heldByOthersGB(card?.usedMib ?? null, residentChatBytes, comfyHeld)
+  } catch {
+    return null
   }
 }
 
@@ -1146,6 +1180,7 @@ async function runHandoff(
         modelFootprintGB: footprint,
         systemVramGB: systemVram,
         mode,
+        heldByOthersGB: await othersOnCardGB(residentBytes),
       })
       // Two cards, one per service (3.0.8, A2): the chat engine LU starts
       // (LU Engine, Ollama) is pinned to another card than ComfyUI, so taking
@@ -1273,6 +1308,11 @@ async function runHandoff(
         log.warn('vram_handoff.bundled_stop_failed', { err: String(e) })
       }
     }
+
+    // 3.1.4: what was just unloaded frees its memory in its own time. The
+    // render waits until it has landed (at most five seconds), so ComfyUI
+    // does not load into a card the chat model is still leaving.
+    if (evictedModel || evictedLms || evictedBundled) await waitForFreedVram()
 
     // Cancelled while freeing VRAM / waiting for eviction — bail before we even
     // touch ComfyUI. The finally still restores the text model.
@@ -2632,20 +2672,27 @@ function mergeEvictions(base: RenderEviction | null, add: RenderEviction): Rende
  * probe just means that backend is not in the haul. `onPhase` is told what
  * the wait is spent on (RenderEvictionPhase).
  */
-export function evictChatBackendsForRender(onPhase?: (phase: RenderEvictionPhase) => void): Promise<RenderEviction> {
+export function evictChatBackendsForRender(
+  onPhase?: (phase: RenderEvictionPhase) => void,
+  options: EvictOptions = {},
+): Promise<RenderEviction> {
   // A restore that is only planned is called off here and now: this render
   // inherits its haul (evictBody) instead of waiting for a reload.
   clearRestoreTimer()
   if (_restoreInFlight) onPhase?.('waiting-for-chat-model')
   const run = _renderJuggle.catch(() => {}).then(() => {
     onPhase?.('freeing')
-    return evictBody()
+    return evictBody(options)
   })
   _renderJuggle = run.catch(() => {})
   return run.catch(() => ({ ...EMPTY_EVICTION }))
 }
 
-async function evictBody(): Promise<RenderEviction> {
+/** `comfyui: true` also drops ComfyUI's cached checkpoint: for a run that
+ *  does not render with ComfyUI (the trainer), which it would only crowd. */
+export interface EvictOptions { comfyui?: boolean }
+
+async function evictBody(options: EvictOptions = {}): Promise<RenderEviction> {
   // A restore that has not run yet is inherited wholesale: whatever it wanted
   // to bring back stays evicted and becomes THIS render's restore duty.
   const inherited = _pendingRestore
@@ -2704,14 +2751,13 @@ async function evictBody(): Promise<RenderEviction> {
     result.bundled = { ...bundled, slotSaved: saved?.ok === true }
   }
 
-  // The actual eviction, exactly the pair of calls the Create tab always
-  // made: offload_local_models stops Ollama residents and both managed
-  // sidecars, lmstudio_unload_model clears LM Studio. Best effort, a failed
-  // call must never block a render.
-  await Promise.all([
-    backendCall('offload_local_models', { includeComfyui: false }).catch(() => {}),
-    backendCall('lmstudio_unload_model', { model: '--all' }).catch(() => {}),
-  ])
+  // The actual eviction, through the app's one way to make room (3.1.4,
+  // lib/vram-room): Ollama's residents, both managed sidecars and LM Studio's
+  // models go, ComfyUI keeps its checkpoint. The call answers once the freed
+  // memory has landed, so ComfyUI does not start loading into a card the
+  // chat model is still leaving. Best effort, a failed call never blocks a
+  // render.
+  await makeRoom({ comfyui: options.comfyui === true, lmstudio: true })
 
   // Merge an inherited haul: it describes models that are STILL evicted from
   // an earlier render whose restore never ran. Fresh captures win on

@@ -807,12 +807,17 @@ pub(crate) struct Budget {
     /// card beyond its buffers (`Calibration::overhead`), 0 when nothing
     /// was learned yet.
     pub learned_overhead: u64,
+    /// What other programs hold on the card at the moment of the reading
+    /// (`vram_room::held_by_others`), 0 when the probe could not say.
+    pub held_by_others: u64,
 }
 
 impl Budget {
     pub(crate) fn reserve(&self) -> u64 {
         let base = if self.free { RESERVE_MEASURED } else { RESERVE_UNMEASURED };
-        base.max(self.learned_overhead + 256 * MIB)
+        // 3.1.4: a card other programs are busy on keeps more free
+        // (`vram_room::foreign_margin`); an ordinary desktop adds nothing.
+        base.max(self.learned_overhead + 256 * MIB) + crate::commands::vram_room::foreign_margin(self.held_by_others)
     }
 
     /// What the buffers may take.
@@ -1052,6 +1057,10 @@ pub(crate) struct Request {
     pub ctx_chosen: bool,
     /// A layer count typed into Settings; `None` is the auto default.
     pub typed_layers: Option<u32>,
+    /// A picture is waiting for this model (W60): the image part stays even
+    /// when the model then loses layers to the processor. Without it a model
+    /// that only fits whole without its part is loaded blind.
+    pub image_first: bool,
 }
 
 /// The machine side of a start.
@@ -1275,7 +1284,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
 
             let mut with_part = true;
             let mut use_part = part;
-            let pushes_off = !full(&cfg, &part) && full(&cfg, &none);
+            let pushes_off = !req.image_first && !full(&cfg, &part) && full(&cfg, &none);
             let never_fits = part.bytes + part.compute >= usable;
             if part.bytes > 0 && (pushes_off || never_fits) {
                 with_part = false;

@@ -1838,6 +1838,10 @@ pub struct VramReading {
     pub free: bool,
     /// The probe that produced the number, for the log line.
     pub source: &'static str,
+    /// The card's whole memory in bytes, when the probe that measured free
+    /// memory said it too. With it, what other programs hold can be worked
+    /// out (`vram_room::held_by_others`).
+    pub total: Option<u64>,
 }
 
 /// `nvidia-smi --query-gpu=memory.free,memory.total --format=csv,noheader,nounits`
@@ -1878,22 +1882,31 @@ pub(crate) fn parse_nvidia_memory(raw: &str) -> Option<(u64, u64)> {
 /// `detect_gpus` sweep, which is bounded at five seconds per probe; it runs
 /// only on machines without NVIDIA, and only once per engine start.
 pub fn engine_vram_reading() -> Option<VramReading> {
+    if let Some(free) = measured_free_reading() {
+        return Some(free);
+    }
+    let biggest = detect_gpus().ok()?.into_iter().filter_map(|g| g.memory_mib).max()?;
+    Some(VramReading { bytes: biggest * MIB, free: false, source: "detect_gpus", total: Some(biggest * MIB) })
+}
+
+/// The half of `engine_vram_reading` that measures FREE memory, and nothing
+/// when no probe can: `nvidia-smi`, which answers in milliseconds and fails
+/// at once where it is not installed. For a caller that reads often
+/// (`vram_room::make_room` waits on it) and has no use for a card's total,
+/// which costs the full `detect_gpus` sweep and does not move.
+pub fn measured_free_reading() -> Option<VramReading> {
     // Free, not total: a desktop compositor, a browser and whatever the Create
     // tab just rendered are all holding pages this engine cannot have. Total
     // would plan with memory that is not there. The total half of the reading
     // is only there so `parse_nvidia_memory` can throw out a card whose driver
-    // answers nonsense.
-    if let Some((free, _total)) = run_cmd(
+    // answers nonsense, and so what other programs hold can be worked out.
+    let (free, total) = run_cmd(
         "nvidia-smi",
         &["--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
     )
     .as_deref()
-    .and_then(parse_nvidia_memory)
-    {
-        return Some(VramReading { bytes: free * MIB, free: true, source: "nvidia-smi" });
-    }
-    let biggest = detect_gpus().ok()?.into_iter().filter_map(|g| g.memory_mib).max()?;
-    Some(VramReading { bytes: biggest * MIB, free: false, source: "detect_gpus" })
+    .and_then(parse_nvidia_memory)?;
+    Some(VramReading { bytes: free * MIB, free: true, source: "nvidia-smi", total: Some(total * MIB) })
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

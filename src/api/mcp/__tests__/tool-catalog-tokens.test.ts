@@ -159,8 +159,12 @@ const CODING_TOKEN_CEILING = 1730
 // spaetere Zeit oder eine Wiederholung mit. Token-Decke im selben Verhaeltnis.
 // Beide zusammen (CA-Satz und Waechter): gemessen 28.441 Zeichen, Deckel plus
 // Rand. Token-Decke im selben Verhaeltnis wie beim Waechter (6170 / 28380).
-const FULL_CHAR_CEILING = 28470
-const FULL_TOKEN_CEILING = 6190
+// 3.1.4 (VRAM): +107 Zeichen fuer `vram` in lu_service (Dienst, Aktion `free`
+// und ein Halbsatz), gemessen 28.548, Deckel plus Rand. Der codierende Zug
+// bleibt gleich: lu_service steht hinter dem Tor. Token-Decke im selben
+// Verhaeltnis (6190 / 28470).
+const FULL_CHAR_CEILING = 28580
+const FULL_TOKEN_CEILING = 6215
 
 describe('the coding step carries a catalog the diet actually shrank', () => {
   it('the gate really is what a plain coding turn gets', () => {

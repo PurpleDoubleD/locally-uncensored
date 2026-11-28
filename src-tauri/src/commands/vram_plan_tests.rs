@@ -169,7 +169,7 @@ fn a_dense_model_has_no_experts_and_an_moe_model_is_mostly_experts() {
 // ── the start decision ───────────────────────────────────────────────────
 
 fn req(ctx: u32, kv: &str, chosen: bool) -> Request {
-    Request { cache: CacheConfig::new(ctx, kv, kv, "auto"), ctx_chosen: chosen, typed_layers: None }
+    Request { cache: CacheConfig::new(ctx, kv, kv, "auto"), ctx_chosen: chosen, image_first: false, typed_layers: None }
 }
 
 fn pc(ram_gib: u64) -> Host {
@@ -177,7 +177,7 @@ fn pc(ram_gib: u64) -> Host {
 }
 
 fn free(mib: u64) -> Card {
-    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0 })
+    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0, held_by_others: 0 })
 }
 
 /// The image part of the Discord report's gemma-4-31B, 1.2 GB BF16.
@@ -426,11 +426,11 @@ fn a_card_only_its_total_is_known_of_gets_no_layer_numbers_in_the_advice() {
     // AMD and Intel on Windows and Linux: llama.cpp's own fit picks the
     // layers there (GH #156), so the advice must not promise a count.
     let s = shape_of("gemma-4-31B-it-Q4_K_M");
-    let total = Card::Measured(Budget { bytes: 16_368 * MIB, free: false, learned_overhead: 0 });
+    let total = Card::Measured(Budget { bytes: 16_368 * MIB, free: false, learned_overhead: 0, held_by_others: 0 });
     let d = decide(&s, &req(65536, "f16", true), total, pc(64), ImagePart::default(), Calibration::default());
     assert!(d.advice.is_none(), "{:?}", d.advice);
     // And the default context is not raised against a total either.
-    let d = decide(&shape_of("qwen3-8B-Q4_K_M"), &req(8192, "f16", false), Card::Measured(Budget { bytes: 24_000 * MIB, free: false, learned_overhead: 0 }), pc(64), ImagePart::default(), Calibration::default());
+    let d = decide(&shape_of("qwen3-8B-Q4_K_M"), &req(8192, "f16", false), Card::Measured(Budget { bytes: 24_000 * MIB, free: false, learned_overhead: 0, held_by_others: 0 }), pc(64), ImagePart::default(), Calibration::default());
     assert_eq!(d.ctx, 8192);
 }
 
@@ -542,7 +542,7 @@ fn a_model_far_too_big_for_the_card_is_told_of_a_better_file() {
     let usable = 4_000 * MIB;
     let p = place(&s, &cfg, &none, usable);
     let plan = s.split(p, &cfg, &none);
-    let r = Request { cache: cfg, typed_layers: None, ctx_chosen: true };
+    let r = Request { cache: cfg, typed_layers: None, ctx_chosen: true, image_first: false };
     let a = card_advice(&s, &r, &cfg, &none, usable, p, &plan, pc(64));
     assert!(a.text.contains("smaller quantization"), "{}", a.text);
     assert!(!a.text.trim_end().ends_with("for you."), "{}", a.text);

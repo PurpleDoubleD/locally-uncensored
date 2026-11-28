@@ -14,11 +14,19 @@ const engine = vi.hoisted(() => ({
   swaps: [] as string[],
   stops: 0,
   tunings: [] as unknown[],
+  swapArgs: [] as Array<Record<string, unknown>>,
+  /** W60: what LM Studio holds, and what the app was asked to do with it. */
+  lmsLoaded: [] as string[],
+  lmsUnloads: 0,
+  calls: [] as string[],
 }))
 
 vi.mock('../backend', () => ({
   isTauri: () => true,
   backendCall: vi.fn(async (cmd: string, args?: { modelPath?: string }) => {
+    engine.calls.push(cmd)
+    if (cmd === 'lmstudio_list_loaded') return { loaded: engine.lmsLoaded, readable: true }
+    if (cmd === 'lmstudio_unload_model') { engine.lmsUnloads++; engine.lmsLoaded = []; return null }
     if (cmd === 'list_bundled_models') {
       return {
         dir: '/models',
@@ -33,6 +41,7 @@ vi.mock('../backend', () => ({
     if (cmd === 'swap_bundled_model') {
       engine.swaps.push(args!.modelPath!)
       engine.tunings.push((args as { tuning?: unknown }).tuning)
+      engine.swapArgs.push(args as Record<string, unknown>)
       if (engine.fitsOnRestart) engine.vision = true
       return { status: 'ok', port: 8127, model_path: args!.modelPath }
     }
@@ -43,6 +52,7 @@ vi.mock('../backend', () => ({
 import { __resetImagePartReloads, ensureImagePartLoaded, explainImageRefusal, imagePartState } from '../image-part-heal'
 import { useProviderStore } from '../../stores/providerStore'
 import { MULTIMODAL_UNSUPPORTED_MESSAGE, isMultimodalUnsupportedError } from '../../lib/ollama-errors'
+import { setChatBackendsRestore } from '../../lib/chat-backends-gate'
 
 const MODEL = 'openai::gemma-4-12b-it-abliterated-Q4_K_M'
 
@@ -53,6 +63,11 @@ beforeEach(() => {
   engine.swaps = []
   engine.stops = 0
   engine.tunings = []
+  engine.swapArgs = []
+  engine.lmsLoaded = []
+  engine.lmsUnloads = 0
+  engine.calls = []
+  setChatBackendsRestore(null)
   __resetImagePartReloads()
   useProviderStore.setState((s) => ({ providers: { ...s.providers, openai: { ...s.providers.openai, enabled: true, managed: true } } }) as never)
 })
@@ -131,5 +146,63 @@ describe('A22: the refusal of the real llama-server', () => {
   it('is the one the chat recognises (measured 13.11.2026, llama.cpp 8642541, LFM3 VL 2B without --mmproj)', () => {
     const real = '{"error":{"code":500,"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj","type":"server_error"}}'
     expect(isMultimodalUnsupportedError(real)).toBe(true)
+  })
+})
+
+describe('W60: a picture frees the graphics memory it needs', () => {
+  it('the reload for a picture asks the engine to keep the part, also at the cost of layers', async () => {
+    await ensureImagePartLoaded(MODEL)
+    expect(engine.swapArgs[0]?.imageFirst).toBe(true)
+  })
+
+  it('making room is the engine start\'s step: the reload unloads nothing itself', async () => {
+    // 3.1.4: one way for every run (vram_room.rs). LM Studio's models go in
+    // the engine start, and only when the model does not fit beside them.
+    engine.lmsLoaded = ['qwen3-14b']
+    await ensureImagePartLoaded(MODEL)
+    expect(engine.lmsUnloads).toBe(0)
+    expect(engine.calls).not.toContain('lmstudio_unload_model')
+    expect(engine.calls).not.toContain('offload_local_models')
+  })
+
+  it('a render that parked the chat model gives it back before the check', async () => {
+    // The restore brings the engine back with its part, the way the
+    // hand-off reloads the chat engine. Checked before it, the engine would
+    // look absent and the picture would go to a model that cannot see.
+    let restored = false
+    setChatBackendsRestore(async () => {
+      restored = true
+      engine.vision = true
+      setChatBackendsRestore(null)
+    })
+    const st = await ensureImagePartLoaded(MODEL)
+    expect(restored).toBe(true)
+    expect(st.kind).toBe('sees')
+    expect(engine.swaps).toEqual([])
+  })
+
+  it('when the card is really too small, the message says what LU already freed', async () => {
+    engine.fitsOnRestart = false
+    const msg = await explainImageRefusal(MODEL)
+    expect(msg).toMatch(/unloaded the other models on the graphics card \(ComfyUI, Ollama, LM Studio\), loaded it again, and it still does not fit/)
+    expect(msg).toMatch(/Lower the context/)
+  })
+
+  it('the agent keeps the pictures for a model whose part is installed but was left out', async () => {
+    // Before W60 the agent with Create on dropped them for such a model, and
+    // the heal that would have loaded the part never ran.
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/hooks/useAgentChat.ts', 'utf8')
+    expect(src).toMatch(/const seesImages = \(activeMeta as \{ imagePartInstalled\?: boolean \} \| undefined\)\?\.imagePartInstalled === true/)
+  })
+
+  it('a send without a picture never reaches any of this', async () => {
+    // The callers only call ensureImagePartLoaded for a message with images
+    // (useChat, useAgentChat). Pinned in the source, so it stays that way.
+    const { readFileSync } = await import('node:fs')
+    for (const f of ['src/hooks/useChat.ts', 'src/hooks/useAgentChat.ts']) {
+      const src = readFileSync(f, 'utf8')
+      expect(src).toMatch(/images\?\.length\)\)\s*\{\s*\n\s*await ensureImagePartLoaded/)
+    }
   })
 })

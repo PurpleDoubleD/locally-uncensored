@@ -20,6 +20,7 @@
 import { listModels, readLoadedModels, type LoadedOllamaModel } from '../api/ollama'
 import { getProviderIdFromModel } from '../api/providers/model-name'
 import { cpuSharePercent } from './ollama-window-fit'
+import { lastChatRoomSentence } from './vram-room'
 import { useRunActivityStore, type RunActivity } from '../stores/runActivityStore'
 
 /** How long a first wait runs before LU looks why. A turn that answers sooner needs no sentence. */
@@ -94,7 +95,10 @@ export function firstWaitActivity(input: {
     : onCard > 0
       ? `A model under ${gigabytes(onCard * FIT_HEADROOM)} fits on your card and answers much faster.`
       : 'A smaller model, or one with a lower quantization, answers much faster.'
-  return { ...reading, hint: `${where} ${advice}` }
+  // 3.1.4: what LU already unloaded for this model and what other programs
+  // still hold, when it made room before the load (lib/vram-room).
+  const room = lastChatRoomSentence('ollama', model)
+  return { ...reading, hint: room ? `${where} ${room} ${advice}` : `${where} ${advice}` }
 }
 
 /**

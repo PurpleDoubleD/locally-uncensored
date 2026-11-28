@@ -50,7 +50,7 @@ export const SETTINGS_PROMPT_LINE = 'LU app settings: read them with get_setting
 /** The line for Agent and Code, which also carry the actions (C60). */
 export const SELF_CONTROL_PROMPT_LINE = 'You can run LU itself. get_settings (by area or query), then set_setting or set_settings '
   + '(several at once, one card). lu_models switches, loads or unloads models; lu_service starts and stops ComfyUI, '
-  + 'the engine, the local API and the phone remote; lu_download fetches models from the LU catalog; '
+  + 'the engine, the local API and the phone remote, and sees and frees the graphics memory (service vram); lu_download fetches models from the LU catalog; '
   + 'lu_open_settings shows the user the place for what only they may change. '
   + 'Change only what the user asked for: every change waits for their card. Never ask twice after a no.'
 
@@ -65,6 +65,8 @@ const ACTION_WORDS = [
   'comfyui', 'comfy', 'neustart', 'restart', 'starte', 'stoppe', 'start comfy', 'stop comfy',
   'local api', 'lokale api', 'localapi', 'api server', 'api-server',
   'remote', 'handy', 'phone', 'smartphone', 'fernzugriff',
+  // 3.1.4: the graphics memory (lu_service vram).
+  'vram', 'graphics memory', 'gpu memory', 'video memory', 'grafikspeicher', 'videospeicher',
   ...WORKFLOW_GATE_WORDS,
   // The look, in the words people use (the old A11 list had them; the live
   // probe of 09.11.2026 lost "Stell das Design von LU auf hell" without them).

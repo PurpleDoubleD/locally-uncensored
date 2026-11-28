@@ -1481,7 +1481,12 @@ export function useAgentChat() {
     const werkzeugKette: ChatMessage[] = []
     // Create on and a model without eyes: the image is the template for an
     // order, the model knows it from the note on the message.
-    const seesImages = declaredVision(useModelStore.getState().models.find((m) => m.name === activeModel)) ?? isVisionCompatible(activeModel)
+    // W60: a model whose image part is installed but was left out at the
+    // start sees again once the send has loaded it (api/image-part-heal), so
+    // its pictures go along instead of being dropped here.
+    const activeMeta = useModelStore.getState().models.find((m) => m.name === activeModel)
+    const seesImages = (activeMeta as { imagePartInstalled?: boolean } | undefined)?.imagePartInstalled === true
+      || (declaredVision(activeMeta) ?? isVisionCompatible(activeModel))
     // The same for a model without eyes whose chat can hand a picture to the
     // image tool: the note names it, the bytes would only be refused, on this
     // turn and on every later one that carries the history.

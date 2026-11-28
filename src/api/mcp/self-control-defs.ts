@@ -61,13 +61,14 @@ const LU_MODELS_TOOL: MCPToolDefinition = {
 
 const LU_SERVICE_TOOL: MCPToolDefinition = {
   name: LU_SERVICE,
-  description: 'Start, stop, restart or check a part of LU: comfyui, engine (LU Engine), local_api (this computer only), remote (phone, home network). The user confirms on a card.',
-  brief: 'Start, stop or restart ComfyUI, LU Engine, the local API or the phone remote.',
+  description: 'Start, stop, restart or check a part of LU: comfyui, engine (LU Engine), local_api (this computer only), remote (phone, home network), '
+    + 'vram (graphics memory: status, or free to unload models not in use). The user confirms on a card.',
+  brief: 'Start, stop or restart ComfyUI, LU Engine, the local API or the phone remote; free graphics memory.',
   inputSchema: {
     type: 'object',
     properties: {
-      service: { type: 'string', enum: ['comfyui', 'engine', 'local_api', 'remote'], description: 'Which part.' },
-      action: { type: 'string', enum: ['status', 'start', 'stop', 'restart'], description: 'What to do.' },
+      service: { type: 'string', enum: ['comfyui', 'engine', 'local_api', 'remote', 'vram'], description: 'Which part.' },
+      action: { type: 'string', enum: ['status', 'start', 'stop', 'restart', 'free'], description: 'What to do.' },
     },
     required: ['service', 'action'],
   },

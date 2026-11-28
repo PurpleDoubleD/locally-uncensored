@@ -94,7 +94,7 @@ export const IMAGE_INPUT_MISSING = 'This model can take images, but its image pa
 /** Said where a picture was handed to a model whose image part is installed
  *  and was left out when the model was loaded. The model menu carries the
  *  reason the engine gave. */
-export const IMAGE_INPUT_LOADED_WITHOUT = 'This model was loaded without its image part, so it cannot read the attachment. The model menu says why.'
+export const IMAGE_INPUT_LOADED_WITHOUT = 'This model was loaded without its image part. When you send, LU frees graphics memory and loads the part first. The model menu says why it was left out.'
 
 /** Said where a picture was handed to a model that has no image input at all. */
 export const NO_IMAGE_INPUT = 'This model has no image input.'

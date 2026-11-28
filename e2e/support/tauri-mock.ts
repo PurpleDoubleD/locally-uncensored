@@ -211,6 +211,32 @@ export interface TauriMockOptions {
    * way engine.rs does (IMAGE_PART_NO_ROOM_NOTE).
    */
   imagePartFits?: boolean
+  /**
+   * W60: with `imagePartFits: false`, a start for a picture (`imageFirst`)
+   * finds room after all, the way the engine does once ComfyUI and Ollama
+   * have let go of their memory.
+   */
+  imagePartFitsWhenFreed?: boolean
+  /** W60: how long an engine start or swap takes, so its state can be seen. */
+  engineSwapDelayMs?: number
+  /**
+   * 3.1.4: the memory advice of the engine that runs (engine.rs,
+   * `memory_note_for`), as a start that did not fit whole leaves it.
+   */
+  engineMemoryNote?: string
+  /** 3.1.4: how long the model reads before its first word, so the first wait of a turn can be seen. */
+  firstChunkDelayMs?: number
+  /** 3.1.4: what `vram_reading` answers (the card right now). */
+  vramReading?: { freeMib: number | null; totalMib: number | null; usedMib: number | null; unified?: boolean }
+  /** 3.1.4: what `offload_local_models` answers, or 'fail' for a call that throws. */
+  roomReply?: 'fail' | {
+    offloaded: string[]
+    notOurs?: Array<{ backend: string; target?: string; why: string }>
+    freeBeforeMib?: number | null
+    freeAfterMib?: number | null
+    totalMib?: number | null
+    heldByOthersMib?: number | null
+  }
   /** The drive has room for at most this many bytes of a new download. */
   freeDiskBytes?: number
   /**
@@ -439,11 +465,11 @@ export function tauriMockInit(opts: TauriMockOptions) {
   }
   let starterOnDisk = !!opts.bundledModels
   const loaded = { path: bundled[0].path, withPart: false, note: null as string | null }
-  function loadModel(path: string) {
+  function loadModel(path: string, imageFirst = false) {
     const m = bundled.find((b) => b.path === path)
     loaded.path = path
     const has = !!m?.imagePart
-    const fits = opts.imagePartFits !== false
+    const fits = opts.imagePartFits !== false || (imageFirst && opts.imagePartFitsWhenFreed === true)
     loaded.withPart = has && fits
     loaded.note = has && !fits ? IMAGE_PART_NO_ROOM_NOTE : null
   }
@@ -1000,19 +1026,21 @@ export function tauriMockInit(opts: TauriMockOptions) {
           cmd,
           modelPath: args?.modelPath,
           tuning: args?.tuning,
+          imageFirst: args?.imageFirst === true,
         })
         const t = args?.tuning
         engineCtx = t && typeof t.ctx === 'number' && t.ctx > 0 ? t.ctx : 8192
         // As with the real engine: another file means another process, and
         // an answer the old one was still writing loses its wire.
         if (typeof args?.modelPath === 'string' && args.modelPath !== loaded.path) cutOpenStreams()
-        if (typeof args?.modelPath === 'string') loadModel(args.modelPath)
+        if (typeof args?.modelPath === 'string') loadModel(args.modelPath, args?.imageFirst === true)
+        if (opts.engineSwapDelayMs) return new Promise((r) => setTimeout(() => r(8127), opts.engineSwapDelayMs))
         return Promise.resolve(8127)
       }
       case 'stop_bundled_engine':
         return Promise.resolve(null)
       case 'bundled_engine_status':
-        return Promise.resolve({ running: true, healthy: true, port: 8127, model_path: loaded.path, ctx: engineCtx, imageNote: loaded.note })
+        return Promise.resolve({ running: true, healthy: true, port: 8127, model_path: loaded.path, ctx: engineCtx, imageNote: loaded.note, ...(opts.engineMemoryNote ? { memoryNote: opts.engineMemoryNote, fitActions: [] } : {}) })
       case 'list_bundled_models':
         return Promise.resolve({
           dir: MODELS_DIR,
@@ -1869,6 +1897,11 @@ export function tauriMockInit(opts: TauriMockOptions) {
         // mitging — Specs koennen das jetzt genauso pruefen, statt sich auf
         // das zu verlassen, was gerade auf dem Schirm steht.
         ;(w.__E2E_CHAT_BODIES__ = w.__E2E_CHAT_BODIES__ || []).push(args?.body ?? '')
+        // W60: llama-server without its image part refuses a picture, with
+        // the answer measured on 13.11.2026 (a22-image-part-reload.test.ts).
+        if (opts.bundledModels && String(args?.body ?? '').includes('"image_url"') && !loaded.withPart) {
+          return Promise.reject('{"error":{"code":500,"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj","type":"server_error"}}')
+        }
         const channel = args?.onChunk
         const script = opts.agentTurns
         const parts = ollamaSpeaksItsOwnChat(args?.url || '')
@@ -1877,6 +1910,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
           ? agentTurnSse(script[Math.min(agentTurnIndex++, script.length - 1)])
           : chatSseParts(opts.assistantReply, opts.replyChunks ?? 1)
         const gap = opts.replyChunkDelayMs ?? 0
+        const first = opts.firstChunkDelayMs ?? 0
         // Deliver on a macrotask so the app's `settled` promise is already
         // being awaited, mirroring the async Rust→WebView channel delivery.
         const eof = () => { try { channel?.onmessage?.([]) } catch { /* reader gone */ } } // empty chunk = EOF
@@ -1885,12 +1919,12 @@ export function tauriMockInit(opts: TauriMockOptions) {
         parts.forEach((part, i) => {
           stream.timers.push(setTimeout(() => {
             try { channel?.onmessage?.(enc(part)) } catch { /* reader gone */ }
-          }, i * gap))
+          }, first + i * gap))
         })
         stream.timers.push(setTimeout(() => {
           openStreams.delete(stream)
           eof()
-        }, parts.length * gap))
+        }, first + parts.length * gap))
         return Promise.resolve(null)
       }
       case 'proxy_localhost_stream':
@@ -2097,8 +2131,15 @@ export function tauriMockInit(opts: TauriMockOptions) {
       // "Unload all models" frees the LU Engine and ComfyUI's memory too
       // (#235). Here neither runs: nothing to free, and ComfyUI did not answer,
       // which the app reads as "not running", as process.rs reports it.
-      case 'offload_local_models':
+      case 'offload_local_models': {
+        const w = window as unknown as { __E2E_ROOM_CALLS__?: unknown[] }
+        ;(w.__E2E_ROOM_CALLS__ ??= []).push(args ?? {})
+        if (opts.roomReply === 'fail') return Promise.reject('offload_local_models task: the app did not answer')
+        if (opts.roomReply) return Promise.resolve({ notOurs: [], freeBeforeMib: null, freeAfterMib: null, totalMib: null, heldByOthersMib: null, ...opts.roomReply })
         return Promise.resolve({ offloaded: [], notOurs: [{ backend: 'comfyui', why: 'nothing answered /free there (connection refused)' }] })
+      }
+      case 'vram_reading':
+        return Promise.resolve({ freeMib: null, totalMib: null, usedMib: null, unified: false, ...(opts.vramReading ?? {}) })
 
       default:
         // Tauri v2 unlisten calls the injected event registry before IPC.

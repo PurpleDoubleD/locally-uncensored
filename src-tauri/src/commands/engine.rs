@@ -447,7 +447,70 @@ pub(crate) fn plan_request(tuning: &EngineTuning) -> crate::commands::vram_plan:
         // further and never lowers.
         ctx_chosen: tuning.ctx_chosen || effective_ctx(tuning) > crate::commands::vram_plan::AUTO_CTX_CAP,
         typed_layers: (tuning.gpu_layers >= 0).then_some(tuning.gpu_layers as u32),
+        image_first: false,
     }
+}
+
+/// W60: the model a picture was sent to while it ran without its image part.
+/// From then on every start of that model in this session keeps the part,
+/// also the restart after a render gave the card back. One model at a time,
+/// like the requested context beside it.
+static IMAGE_WANTED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub(crate) fn remember_image_wanted(model_path: &str) {
+    let mut slot = IMAGE_WANTED.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = Some(model_path.to_string());
+}
+
+pub(crate) fn image_wanted_for(model_path: &str) -> bool {
+    let slot = IMAGE_WANTED.lock().unwrap_or_else(|e| e.into_inner());
+    slot.as_deref() == Some(model_path)
+}
+
+/// What a Mac keeps free for the system and the other programs when a model
+/// loads into the memory they share.
+pub(crate) const MAC_KEEP_FREE: u64 = 2 * 1024 * 1024 * 1024;
+
+/// Does this start get less than it asked for: layers on the processor, no
+/// image part although the model has one, or, on a Mac, more memory than is
+/// free right now?
+pub(crate) fn model_is_short_of_memory(
+    decision: &crate::commands::vram_plan::StartDecision,
+    has_image_part: bool,
+    free_now: Option<&crate::commands::gpu::VramReading>,
+    mac: bool,
+) -> bool {
+    if mac {
+        return mac_shortfall(decision, free_now) > 0;
+    }
+    decision.ngl.is_some() || decision.cpu_moe > 0 || decision.cpu_ffn > 0 || (has_image_part && !decision.with_image_part)
+}
+
+/// How much more a Mac would need free for this start not to push other
+/// programs into the swap file, 0 when it fits or nothing was measured.
+pub(crate) fn mac_shortfall(decision: &crate::commands::vram_plan::StartDecision, free_now: Option<&crate::commands::gpu::VramReading>) -> u64 {
+    let (Some(plan), Some(free)) = (decision.plan.as_ref(), free_now.filter(|r| r.free)) else { return 0 };
+    (plan.card.total() + MAC_KEEP_FREE).saturating_sub(free.bytes)
+}
+
+/// The sentence for a Mac whose memory is taken right now. The model is
+/// loaded all the same (macOS pages other programs out rather than failing),
+/// so this says what will happen and what helps.
+pub(crate) fn mac_memory_advice(decision: &crate::commands::vram_plan::StartDecision, free_now: Option<&crate::commands::gpu::VramReading>) -> Option<String> {
+    let short = mac_shortfall(decision, free_now);
+    let (plan, free) = (decision.plan.as_ref()?, free_now?);
+    if short == 0 {
+        return None;
+    }
+    let gb = |b: u64| {
+        let v = b as f64 / (1024.0 * 1024.0 * 1024.0);
+        if v >= 10.0 { format!("{v:.0} GB") } else { format!("{v:.1} GB") }
+    };
+    Some(format!(
+        "This model needs about {} and this Mac has {} free right now, so macOS moves other programs to the disk while it runs and everything gets slower.",
+        gb(plan.card.total()),
+        gb(free.bytes)
+    ))
 }
 
 /// The fit advice of the engine that runs, with the model it is about. Kept
@@ -3718,32 +3781,23 @@ fn start_after_stop(
     // T-65: the address comes from AppState (user-configured port/host), and a
     // ComfyUI that is not this machine's is reported as such instead of
     // reading like an idle one.
-    match crate::commands::process::free_comfyui_memory(state) {
-        r if r.released() => {
-            tracing::info!(target: "engine", "asked ComfyUI to free VRAM before engine start")
-        }
-        r => {
-            if let Some((addr, why)) = r.not_responsible() {
-                tracing::info!(target: "engine", addr = %addr, reason = %why, "did not free ComfyUI VRAM");
-            }
-        }
-    }
-
+    //
+    // 3.1.4: one way for every run (`vram_room::make_room`). It asks ComfyUI
+    // and Ollama (the two paragraphs above and below say why each) and
+    // answers once the freed memory has landed, so the plan further down is
+    // worked out against what is really free. LM Studio is left alone here
+    // and asked later, only when the model does not fit beside it.
+    //
     // Ollama fights for the same VRAM and, unlike ComfyUI, its freshly-used
     // pages are hot enough that WDDM won't demote them: on a 12 GB 3060 with a
     // just-active 14B loaded, this engine's own load crawled through paging and
     // blew the health budget (live repro 2026-07-31; an IDLE model gets evicted
     // fine). Evict via keep_alive:0 — Ollama reloads lazily on its next use.
-    match crate::commands::process::offload_ollama_loaded_models(state) {
-        r if r.released() => {
-            tracing::info!(target: "engine", "asked Ollama to evict loaded models before engine start")
-        }
-        r => {
-            if let Some((addr, why)) = r.not_responsible() {
-                tracing::info!(target: "engine", addr = %addr, reason = %why, "did not evict Ollama models");
-            }
-        }
-    }
+    use crate::commands::vram_room::Holder;
+    let mut room = crate::commands::vram_room::make_room(
+        state,
+        &[Holder::Engine, Holder::Embed, Holder::Voice, Holder::LmStudio],
+    );
 
     let candidates = engine_binary_candidates(app);
     let binary = pick_engine_binary(&candidates).ok_or_else(|| {
@@ -3810,10 +3864,21 @@ fn start_after_stop(
     // is the budget, not the biggest card's. The device list is read once here
     // and its pick kept for the attempts below (chat_engine_device).
     let pinned = pinned_chat_device(state, &binary, backend_dir.as_deref());
-    let card_reading = pinned
-        .as_ref()
-        .map(|d| crate::commands::gpu::VramReading { bytes: d.free_mib * 1024 * 1024, free: true, source: "llama-server --list-devices" })
-        .or_else(crate::commands::gpu::engine_vram_reading);
+    // 3.1.4: `room.after` is the card once ComfyUI and Ollama have really let
+    // go (`vram_room::make_room` waits for it), for every start and no longer
+    // only for one with a picture (W60). A Mac keeps the reading it always
+    // took here; what is free of its memory is `room.after` and only feeds
+    // the advice.
+    let reading_of = |pinned: Option<&crate::commands::gpu_roles::LlamaDevice>, room: &crate::commands::vram_room::Room| {
+        pinned
+            .map(|d| crate::commands::gpu::VramReading { bytes: d.free_mib * 1024 * 1024, free: true, source: "llama-server --list-devices", total: (d.total_mib > 0).then_some(d.total_mib * 1024 * 1024) })
+            // No free reading (a card that is not NVIDIA's): the card's size,
+            // found once per start as before 3.1.4.
+            .or_else(|| if mac { None } else { room.after.clone() })
+            .or_else(crate::commands::gpu::engine_vram_reading)
+    };
+    let mut card_reading = reading_of(pinned.as_ref(), &room);
+    let want_image = image_wanted_for(model_path);
     let engine_fits = auto_layers && engine_fits_layers(card_reading.as_ref(), mac);
     // 3.0.8 (A25): the whole memory decision, from the GGUF head
     // (vram_plan.rs): context, layers, MoE experts, image part, prompt cache,
@@ -3824,33 +3889,77 @@ fn start_after_stop(
     let on_cuda = cuda_launch_for(state, &binary, backend_dir.as_deref()).0.is_some();
     let calibration_key = calibration_key_on(calibration_key(model_path, tuning), on_cuda);
     let learned = load_calibration(&calibration_key);
-    let request = plan_request(tuning);
+    let request = crate::commands::vram_plan::Request { image_first: want_image, ..plan_request(tuning) };
     remember_requested_ctx(model_path, effective_ctx(tuning));
     let host = crate::commands::vram_plan::Host { total_ram: crate::commands::system::total_memory_bytes(), mac };
-    let card = if mac {
-        crate::commands::vram_plan::Card::Unified {
-            budget: crate::commands::vram_plan::mac_gpu_budget(host.total_ram, mac_wired_limit_mb()),
-        }
-    } else {
-        match card_reading.as_ref() {
-            Some(r) => crate::commands::vram_plan::Card::Measured(crate::commands::vram_plan::Budget {
-                bytes: r.bytes,
-                free: r.free,
-                learned_overhead: learned.machine.overhead,
-            }),
-            None => crate::commands::vram_plan::Card::None,
-        }
-    };
     let part_head = image_part.and_then(crate::commands::gguf::read_model_head);
     let part_bytes = image_part.map(|p| crate::commands::gguf::model_file_bytes_of(p, part_head.as_ref())).unwrap_or(0);
-    let decision = crate::commands::vram_plan::decide(
-        &shape,
-        &request,
-        card,
-        host,
-        crate::commands::vram_plan::ImagePart::from_head(part_bytes, part_head.as_ref()),
-        learned.model,
-    );
+    let plan_with = |reading: Option<&crate::commands::gpu::VramReading>| {
+        let card = if mac {
+            crate::commands::vram_plan::Card::Unified {
+                budget: crate::commands::vram_plan::mac_gpu_budget(host.total_ram, mac_wired_limit_mb()),
+            }
+        } else {
+            match reading {
+                Some(r) => crate::commands::vram_plan::Card::Measured(crate::commands::vram_plan::Budget {
+                    bytes: r.bytes,
+                    free: r.free,
+                    learned_overhead: learned.machine.overhead,
+                    held_by_others: crate::commands::vram_room::held_by_others(r).unwrap_or(0),
+                }),
+                None => crate::commands::vram_plan::Card::None,
+            }
+        };
+        crate::commands::vram_plan::decide(
+            &shape,
+            &request,
+            card,
+            host,
+            crate::commands::vram_plan::ImagePart::from_head(part_bytes, part_head.as_ref()),
+            learned.model,
+        )
+    };
+    let mut decision = plan_with(card_reading.as_ref());
+    // LM Studio is the third program that may sit on the card. Its models are
+    // only unloaded when this model does not fit beside them: on a card with
+    // room for both, a person who uses both keeps both.
+    // Only against memory that was measured: a card of which only the size is
+    // known gets its layers from the engine's own fit, and that is no reason
+    // to unload anything.
+    let measured = mac || card_reading.as_ref().is_some_and(|r| r.free);
+    if auto_layers && measured && model_is_short_of_memory(&decision, image_part.is_some(), room.after.as_ref(), mac) {
+        let more = crate::commands::vram_room::make_room(
+            state,
+            &[Holder::Engine, Holder::Embed, Holder::Voice, Holder::Ollama, Holder::Comfyui],
+        );
+        if !more.freed.is_empty() {
+            room.freed.extend(more.freed.iter().copied());
+            room.after = more.after.clone();
+            // A pinned card is read again by the engine itself; one more
+            // short call, and only on this path.
+            let pinned_again = pinned.as_ref().and_then(|_| pinned_chat_device(state, &binary, backend_dir.as_deref()));
+            card_reading = reading_of(pinned_again.as_ref().or(pinned.as_ref()), &room);
+            decision = plan_with(card_reading.as_ref());
+        }
+        room.not_freed.extend(more.not_freed);
+    }
+    // What the person reads when it still does not fit: what LU freed and
+    // what other programs hold (`vram_room::room_sentence`).
+    if auto_layers && measured && model_is_short_of_memory(&decision, image_part.is_some(), room.after.as_ref(), mac) {
+        if let Some(said) = crate::commands::vram_room::room_sentence(&room, mac) {
+            match decision.advice.as_mut() {
+                Some(a) => a.text = format!("{} {said}", a.text),
+                None if mac => {
+                    decision.advice = mac_memory_advice(&decision, room.after.as_ref())
+                        .map(|text| crate::commands::vram_plan::FitAdvice { text: format!("{text} {said}"), actions: vec![] })
+                }
+                None => {}
+            }
+        } else if mac && decision.advice.is_none() {
+            decision.advice = mac_memory_advice(&decision, room.after.as_ref())
+                .map(|text| crate::commands::vram_plan::FitAdvice { text, actions: vec![] });
+        }
+    }
     // What this start really runs with. Every attempt and every restart
     // below builds its argv from this, so the plan is decided once.
     let planned = EngineTuning {
@@ -4947,7 +5056,13 @@ pub async fn swap_bundled_model(
     app: AppHandle,
     model_path: String,
     tuning: Option<EngineTuning>,
+    image_first: Option<bool>,
 ) -> Result<serde_json::Value, String> {
+    // W60: the start is for a picture, so this model keeps its image part from
+    // now on, also when that costs layers.
+    if image_first == Some(true) {
+        remember_image_wanted(&model_path);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         // No port is passed on purpose. This used to hand back the port the
@@ -6803,7 +6918,7 @@ mod tests {
         let card = if mac {
             Card::Unified { budget: mac_gpu_budget(ram_gb * GB, 0) }
         } else {
-            vram_gb.map(|g| Card::Measured(Budget { bytes: g * GB, free: true, learned_overhead: 0 })).unwrap_or(Card::None)
+            vram_gb.map(|g| Card::Measured(Budget { bytes: g * GB, free: true, learned_overhead: 0, held_by_others: 0 })).unwrap_or(Card::None)
         };
         decide(&shape, &plan_request(&tuning), card, Host { total_ram: ram_gb * GB, mac }, ImagePart::default(), Calibration::default())
             .advice
@@ -7501,7 +7616,7 @@ mod tests {
         use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape};
         let shape = ModelShape::rough(model, blocks);
         let tuning = EngineTuning { ctx, ctx_chosen: true, ..Default::default() };
-        let card = vram.map(|b| Card::Measured(Budget { bytes: b, free, learned_overhead: 0 })).unwrap_or(Card::None);
+        let card = vram.map(|b| Card::Measured(Budget { bytes: b, free, learned_overhead: 0, held_by_others: 0 })).unwrap_or(Card::None);
         decide(&shape, &plan_request(&tuning), card, Host { total_ram: 64 * GB, mac: false }, ImagePart::of(part), Calibration::default())
     }
 
@@ -7516,7 +7631,7 @@ mod tests {
         let d = plan(model, Some(blocks), Some(vram), ctx);
         let ngl = d.ngl.expect("does not fit whole");
         let shape = ModelShape::rough(model, Some(blocks));
-        let usable = Budget { bytes: vram, free: true, learned_overhead: 0 }.usable();
+        let usable = Budget { bytes: vram, free: true, learned_overhead: 0, held_by_others: 0 }.usable();
         let cfg = CacheConfig::new(ctx, "f16", "f16", "auto");
         let at = |n: u32| shape.split(Placement { ngl: n, cpu_moe: 0, cpu_ffn: 0 }, &cfg, &ImagePart::default()).card.total();
         assert!(at(ngl) <= usable, "-ngl {ngl} does not fit: {} > {}", at(ngl), usable);
@@ -7547,7 +7662,7 @@ mod tests {
         let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
         let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
         let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
-        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0 }.reserve();
+        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
         let p = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768);
         // Every layer on the card, exactly as without a part: nothing moves to
         // the processor because of the image part.
@@ -7571,6 +7686,150 @@ mod tests {
         assert!(with.with_image_part);
         let (a, b) = (without.ngl.unwrap(), with.ngl.unwrap());
         assert!(b < a && b > 0, "the part costs layers and leaves some: {a} without, {b} with");
+    }
+
+    // ── 3.1.4: the card other programs are busy on, and the Mac ─────────────
+
+    fn plan_beside_others(vram_free: u64, others: u64) -> crate::commands::vram_plan::StartDecision {
+        use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape};
+        let shape = ModelShape::rough(NINE_B, Some(32));
+        let tuning = EngineTuning { ctx: 8192, ctx_chosen: true, ..Default::default() };
+        let card = Card::Measured(Budget { bytes: vram_free, free: true, learned_overhead: 0, held_by_others: others });
+        decide(&shape, &plan_request(&tuning), card, Host { total_ram: 64 * GB, mac: false }, ImagePart::default(), Calibration::default())
+    }
+
+    #[test]
+    fn a_card_a_video_and_a_game_are_busy_on_keeps_more_free_for_them() {
+        use crate::commands::vram_plan::{Budget, CacheConfig, ImagePart, ModelShape, Placement};
+        // Free memory that takes the model whole with 200 MiB to spare.
+        let shape = ModelShape::rough(NINE_B, Some(32));
+        let cfg = CacheConfig::new(8192, "f16", "f16", "auto");
+        let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
+        let whole = shape.split(all, &cfg, &ImagePart::default()).card.total();
+        let free = whole + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        // An ordinary desktop (1 GB held by others): every layer, as before.
+        let quiet = plan_beside_others(free, GB);
+        assert!(!model_is_short_of_memory(&quiet, false, None, false), "{}", quiet.why);
+        // The same free memory with 6 GB held by a video and a game: the plan
+        // leaves them room to grow and moves layers instead of filling the card.
+        let busy = plan_beside_others(free, 6 * GB);
+        assert!(model_is_short_of_memory(&busy, false, None, false), "{}", busy.why);
+        let used = busy.plan.as_ref().unwrap().card.total();
+        assert!(free - used >= 768 * MIB + GB, "left free: {} MiB", (free - used) / MIB);
+    }
+
+    fn mac_plan(model_gb: u64, ram_gb: u64) -> crate::commands::vram_plan::StartDecision {
+        use crate::commands::vram_plan::{decide, mac_gpu_budget, Calibration, Card, Host, ImagePart, ModelShape};
+        let shape = ModelShape::rough(model_gb * GB, Some(40));
+        let tuning = EngineTuning { ctx: 8192, ctx_chosen: true, ..Default::default() };
+        decide(&shape, &plan_request(&tuning), Card::Unified { budget: mac_gpu_budget(ram_gb * GB, 0) }, Host { total_ram: ram_gb * GB, mac: true }, ImagePart::default(), Calibration::default())
+    }
+
+    fn mac_free(gb: u64, total_gb: u64) -> crate::commands::gpu::VramReading {
+        crate::commands::gpu::VramReading { bytes: gb * GB, free: true, source: "available memory", total: Some(total_gb * GB) }
+    }
+
+    #[test]
+    fn a_mac_with_room_right_now_is_not_short_and_says_nothing() {
+        let d = mac_plan(10, 48);
+        let free = mac_free(30, 48);
+        assert_eq!(mac_shortfall(&d, Some(&free)), 0);
+        assert!(!model_is_short_of_memory(&d, false, Some(&free), true));
+        assert_eq!(mac_memory_advice(&d, Some(&free)), None);
+        // Nothing measured: nothing claimed.
+        assert!(!model_is_short_of_memory(&d, false, None, true));
+    }
+
+    #[test]
+    fn a_mac_whose_memory_is_taken_right_now_says_what_will_happen() {
+        // A 10 GB model fits a 48 GB Mac on paper, but a render holds most of
+        // it: 8 GB are free.
+        let d = mac_plan(10, 48);
+        assert!(d.advice.is_none(), "on paper it fits");
+        let free = mac_free(8, 48);
+        assert!(model_is_short_of_memory(&d, false, Some(&free), true));
+        let said = mac_memory_advice(&d, Some(&free)).unwrap();
+        assert!(said.starts_with("This model needs about "), "{said}");
+        assert!(said.contains("this Mac has 8.0 GB free right now"), "{said}");
+        assert!(said.ends_with("everything gets slower."), "{said}");
+    }
+
+    #[test]
+    fn the_start_makes_room_one_way_and_asks_lm_studio_only_when_short() {
+        let start = include_str!("engine.rs")
+            .split("\nfn start_after_stop(")
+            .nth(1)
+            .expect("the desktop start");
+        let start = &start[..start.find("\n}\n").unwrap_or(start.len())];
+        assert!(!start.contains("free_comfyui_memory("), "ComfyUI is asked through make_room");
+        assert!(!start.contains("offload_ollama_loaded_models("), "Ollama is asked through make_room");
+        let first = start.find("vram_room::make_room(").expect("make_room");
+        let second = first + 1 + start[first + 1..].find("vram_room::make_room(").expect("the LM Studio step");
+        let short = start.find("model_is_short_of_memory(").expect("the check");
+        assert!(first < short && short < second, "LM Studio is asked after the plan said the model is short");
+        assert!(start[first..short].contains("Holder::LmStudio"), "the first step leaves LM Studio alone");
+    }
+
+    // ── W60: a picture is waiting (3.1.4) ───────────────────────────────────
+
+    fn plan_for_picture(model: u64, part: u64, blocks: Option<u32>, vram: u64, ctx: u32) -> crate::commands::vram_plan::StartDecision {
+        use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape, Request};
+        let shape = ModelShape::rough(model, blocks);
+        let tuning = EngineTuning { ctx, ctx_chosen: true, ..Default::default() };
+        let request = Request { image_first: true, ..plan_request(&tuning) };
+        let card = Card::Measured(Budget { bytes: vram, free: true, learned_overhead: 0, held_by_others: 0 });
+        decide(&shape, &request, card, Host { total_ram: 64 * GB, mac: false }, ImagePart::of(part), Calibration::default())
+    }
+
+    #[test]
+    fn a_picture_keeps_the_part_that_would_have_pushed_the_model_off_the_card() {
+        use crate::commands::vram_plan::{Budget, CacheConfig, ImagePart, ModelShape, Placement};
+        // The same card as the test above: room for the model, not for the
+        // part beside it. Without a picture the model is loaded blind.
+        let shape = ModelShape::rough(NINE_B, Some(32));
+        let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
+        let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
+        let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
+        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        assert!(!plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768).with_image_part);
+        // With a picture waiting, the part stays and some layers move instead.
+        let p = plan_for_picture(NINE_B, NINE_B_PART, Some(32), free, 32768);
+        assert!(p.with_image_part, "{}", p.why);
+        assert!(p.ngl.is_some_and(|n| n > 0), "the model keeps most of its layers: {}", p.why);
+        // A part that cannot fit at all is still left out: then the message
+        // says so instead of a start that cannot work.
+        let tiny = plan_for_picture(45_000_000_000, 5_356_846_528, Some(88), CARD_2_GB, 8192);
+        assert!(!tiny.with_image_part);
+    }
+
+    #[test]
+    fn w60_a_reading_taken_while_comfyui_still_lets_go_leaves_the_part_out() {
+        use crate::commands::vram_plan::{Budget, CacheConfig, ImagePart, ModelShape, Placement};
+        // The cause, reproduced in the plan: ComfyUI was asked to free its
+        // 6 GB, and the first reading comes before the driver has the pages
+        // back. In that reading the 9B fits whole and its part does not, so
+        // the start loads it blind.
+        let shape = ModelShape::rough(NINE_B, Some(32));
+        let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
+        let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
+        let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
+        let early = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        let comfy_still_held = 6 * GB;
+        let blind = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(early), 32768);
+        assert!(!blind.with_image_part, "{}", blind.why);
+        // Once ComfyUI's memory has landed, the same start takes the part.
+        let settled = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(early + comfy_still_held), 32768);
+        assert!(settled.with_image_part, "{}", settled.why);
+        assert_eq!(settled.ngl, None, "{}", settled.why);
+    }
+
+    #[test]
+    fn a_model_a_picture_was_sent_to_keeps_its_part_on_later_starts() {
+        remember_image_wanted("/models/w60-a.gguf");
+        assert!(image_wanted_for("/models/w60-a.gguf"));
+        assert!(!image_wanted_for("/models/w60-b.gguf"), "another model plans as before");
+        remember_image_wanted("/models/w60-b.gguf");
+        assert!(!image_wanted_for("/models/w60-a.gguf"), "one model at a time");
     }
 
     #[test]
@@ -7740,10 +7999,10 @@ mod tests {
         use crate::commands::gpu::VramReading;
         // The RX 5700 of GH #156: Vulkan, no nvidia-smi, the card's total out
         // of sysfs or the registry. The engine measures, LU does not guess.
-        let total = VramReading { bytes: 8176 * 1024 * 1024, free: false, source: "detect_gpus" };
+        let total = VramReading { bytes: 8176 * 1024 * 1024, free: false, source: "detect_gpus", total: None };
         assert!(engine_fits_layers(Some(&total), false), "an AMD or Intel card on Windows or Linux");
         // A measured-free reading keeps the plan, and so does the Mac.
-        let measured = VramReading { bytes: 7000 * 1024 * 1024, free: true, source: "nvidia-smi" };
+        let measured = VramReading { bytes: 7000 * 1024 * 1024, free: true, source: "nvidia-smi", total: None };
         assert!(!engine_fits_layers(Some(&measured), false), "nvidia-smi measured it");
         assert!(!engine_fits_layers(Some(&total), true), "the Mac keeps its plan");
         // Nothing measured at all: every layer, as it always was.
@@ -10576,8 +10835,10 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         // The requests from outside set the mark, the start's own stops do not.
         let command = body_of("pub async fn stop_bundled_engine(");
         assert!(command.contains("stop_engine_on_request(&state)"), "the frontend's stop no longer says that it is one");
-        let cloud = include_str!("process.rs");
-        assert!(cloud.contains("commands::engine::stop_engine_on_request(state)"), "the switch into Cloud no longer says that it is a stop");
+        // 3.1.4: the switch into Cloud and every other release go through
+        // `vram_room::make_room`.
+        let cloud = include_str!("vram_room.rs");
+        assert!(cloud.contains("commands::engine::stop_engine_on_request(self.state)"), "the switch into Cloud no longer says that it is a stop");
         for own in ["fn start_after_stop(", "fn serve_or_heal_garbled(", "fn spawn_engine_attempt(", "fn spawn_engine_process("] {
             assert!(!body_of(own).contains("stop_engine_on_request("), "`{own}` marks its own stop as a request");
         }

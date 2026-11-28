@@ -135,9 +135,10 @@ describe('evictChatBackendsForRender', () => {
     expect(saveIdx).toBeGreaterThanOrEqual(0)
     expect(killIdx).toBeGreaterThanOrEqual(0)
     expect(saveIdx).toBeLessThan(killIdx)
-    // The eviction pair still fires exactly as the Create tab always did.
-    expect(callsTo('offload_local_models')[0][1]).toEqual({ includeComfyui: false })
-    expect(callsTo('lmstudio_unload_model')).toHaveLength(1)
+    // 3.1.4: one call makes room (lib/vram-room): ComfyUI keeps its
+    // checkpoint, LM Studio's models go with the rest.
+    expect(callsTo('offload_local_models')[0][1]).toEqual({ includeComfyui: false, lmstudio: true })
+    expect(callsTo('lmstudio_unload_model')).toHaveLength(0)
   })
 
   it('NEGATIVE: exclusiveVramMode never means no eviction at all', async () => {
@@ -529,7 +530,7 @@ describe('wiring: useCreate uses the hand-off helpers', () => {
 
   it('evicts via the helper, restores in its finally, bare offload pair is gone', () => {
     const src = read('../../hooks/useCreate.ts')
-    expect(src).toContain('evictChatBackendsForRender()')
+    expect(src).toContain('evictChatBackendsForRender(undefined, { comfyui: true })')
     expect(src).toContain('renderEviction = await evictChatBackendsForRender((phase) => handoff.setLabel(HANDOFF_LINE[phase]))')
     expect(src).toContain('restoreChatBackendsAfterRender(renderEviction)')
     // The exact uncaptured kill Z36 flagged must not come back.

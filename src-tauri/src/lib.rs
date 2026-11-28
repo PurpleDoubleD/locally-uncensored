@@ -755,6 +755,7 @@ pub fn run() {
             commands::process::set_ollama_host,
             commands::process::get_ollama_host,
             commands::process::offload_local_models,
+            commands::vram_room::vram_reading,
             // ComfyUI progress WebSocket via Rust (0.19+ origin-check bypass)
             #[cfg(desktop)]
             commands::comfy_ws::comfy_ws_connect,
@@ -1731,7 +1732,7 @@ pub fn run() {
                             }
                             let app = w2.app_handle();
                             let state = app.state::<AppState>();
-                            match commands::process::offload_local_models_blocking(&state, Some(true)) {
+                            match commands::process::offload_local_models_blocking(&state, Some(true), None, &[]) {
                                 Ok(v) => println!("[Window] hidden to tray, released local backends: {v}"),
                                 Err(e) => println!("[Window] hidden to tray, offload failed: {e}"),
                             }

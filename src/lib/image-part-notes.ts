@@ -14,12 +14,18 @@ export function noImagePartSentence(model: string): string {
 }
 
 export function imagePartNotLoadedSentence(model: string, note: string | null): string {
-  const why = note ? `: ${note.replace(/^Loaded without image input: /, '')}` : '.'
+  // The advice comes once, at the end, not also inside the engine's note.
+  const why = note ? `: ${note.replace(/^Loaded without image input: /, '').replace(/ A smaller context makes room\.$/, '')}` : '.'
   const help = /smaller context/i.test(note ?? '')
     ? 'Lower the context in the engine settings, then send again.'
     : 'Restart the engine from the model picker, then send again.'
+  // W60: a reload for a picture frees the other models first and waits for
+  // their memory, so "no room" after it means the card is really too small.
+  const tried = /no room/i.test(note ?? '')
+    ? ' LU unloaded the other models on the graphics card (ComfyUI, Ollama, LM Studio), loaded it again, and it still does not fit.'
+    : ' LU tried to load it again and it did not come up.'
   return `${IMAGE_PART_NOT_LOADED_HEAD} ${model} can read images, but the LU Engine is running it without its image part (mmproj)${why}` +
-    ` LU tried to load it again and it did not come up. ${help}`
+    `${tried} ${help}`
 }
 
 export function imagePartReloadedSentence(model: string): string {

@@ -30,6 +30,7 @@ import { signalCreditsExhausted } from '../../lib/credits-exhausted'
 import { parseRetryAfter } from '../../lib/http-status'
 import { requestLimitMessage } from '../../lib/request-limit'
 import { localFetch, localFetchStream, isPrivateOrLanHost, isDirectFetchAllowed, hostnameOf, ensureProxyAllowsHost, backendCall } from '../backend'
+import { makeRoomForLmStudioChat } from '../chat-room'
 import { chatBackendsBack } from '../../lib/chat-backends-gate'
 import { openAiSamplerFields } from './sampler-fields'
 import { openAiCustomFields } from '../../lib/custom-params'
@@ -552,6 +553,23 @@ export class OpenAIProvider implements ProviderClient {
   /** GH #175 with #173: what sampler-fields.ts decides on for this server. */
   private get samplerTarget(): { id: ProviderConfig['id']; isLocal: boolean; managed?: boolean } {
     return { id: this.config.id, isLocal: this.isLanBackend, managed: this.config.managed }
+  }
+
+  /**
+   * 3.1.4: an LM Studio on this machine loads the model by itself on the
+   * first request. When it would not fit beside what LU's other programs
+   * hold, those are asked to let go first (api/chat-room). Any other server:
+   * nothing.
+   */
+  private async makeRoomForLocalModel(model: string): Promise<void> {
+    if (!this.isLanBackend) return
+    const host = hostnameOf(this.baseUrl)
+    if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && host !== '[::1]') return
+    // LM Studio's own port, the one the app asks for its loaded models. No
+    // question to the server from here: a server that is not LM Studio does
+    // not answer that list, and then nothing is known and nothing is freed.
+    if (!/:1234(\/|$)/.test(this.baseUrl)) return
+    await makeRoomForLmStudioChat(model)
   }
 
   private get isLanBackend(): boolean {
@@ -1252,6 +1270,7 @@ export class OpenAIProvider implements ProviderClient {
     // A Create render may have moved this backend's model out (vram-handoff).
     if (this.isLanBackend) await chatBackendsBack()
     if (this.config.managed === true) await ensureBuiltinEngineAlive(model)
+    else await this.makeRoomForLocalModel(model)
 
     if (this.useLocalProxy) await ensureProxyAllowsHost(this.baseUrl)
     const fetcher = this.useLocalProxy ? localFetchStream : fetch
@@ -1495,6 +1514,7 @@ export class OpenAIProvider implements ProviderClient {
     // A Create render may have moved this backend's model out (vram-handoff).
     if (this.isLanBackend) await chatBackendsBack()
     if (this.config.managed === true) await ensureBuiltinEngineAlive(model)
+    else await this.makeRoomForLocalModel(model)
 
     if (this.useLocalProxy) await ensureProxyAllowsHost(this.baseUrl)
     const fetcher = this.useLocalProxy ? localFetch : fetch

@@ -964,6 +964,29 @@ export async function getSystemVRAM(): Promise<number | null> {
 }
 
 /**
+ * Graphics memory ComfyUI's own process holds right now, in bytes
+ * (`torch_vram_total` of /system_stats: what torch has reserved, its cached
+ * checkpoint included). Null when ComfyUI is not running or does not say.
+ * Not cached: it changes with every render.
+ */
+export async function getComfyHeldVramBytes(): Promise<number | null> {
+  try {
+    const res = await localFetch(comfyuiUrl('/system_stats'), { timeoutMs: COMFY_STATS_TIMEOUT_MS })
+    if (!res.ok) return null
+    const data: unknown = await res.json()
+    const devices = isRecord(data) && Array.isArray(data.devices) ? data.devices : []
+    let held: number | null = null
+    for (const d of devices) {
+      const v = isRecord(d) ? d.torch_vram_total : undefined
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) held = (held ?? 0) + v
+    }
+    return held
+  } catch {
+    return null
+  }
+}
+
+/**
  * The running ComfyUI's own version string, or null if it does not say.
  *
  * /system_stats carries `system.comfyui_version` on every current build; very
