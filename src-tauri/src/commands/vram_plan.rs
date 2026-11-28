@@ -824,6 +824,17 @@ impl Budget {
     pub(crate) fn usable(&self) -> u64 {
         self.bytes.saturating_sub(self.reserve())
     }
+
+    /// What the buffers may take without the extra room for other programs:
+    /// the reserve of 3.1.3. Measured on an RTX 5080 (28.11.2026): with
+    /// another program holding 13.8 GB and 2148 MiB free, the extra room
+    /// left 356 MiB, less than the 1.1 GB an image part takes, and a picture
+    /// that 3.1.3 could read was refused. A picture that is waiting is
+    /// weighed against this.
+    pub(crate) fn usable_before_others(&self) -> u64 {
+        let base = if self.free { RESERVE_MEASURED } else { RESERVE_UNMEASURED };
+        self.bytes.saturating_sub(base.max(self.learned_overhead + 256 * MIB))
+    }
 }
 
 /// The best placement within `usable` bytes of the card: as many layers as
@@ -1285,7 +1296,11 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             let mut with_part = true;
             let mut use_part = part;
             let pushes_off = !req.image_first && !full(&cfg, &part) && full(&cfg, &none);
-            let never_fits = part.bytes + part.compute >= usable;
+            // A picture that is waiting keeps the part as long as the card
+            // holds the part at all; the room left for other programs is not
+            // taken out of the picture (`usable_before_others`).
+            let room_for_part = if req.image_first { budget.usable_before_others().saturating_sub(calibration.extra) } else { usable };
+            let never_fits = part.bytes + part.compute >= room_for_part;
             if part.bytes > 0 && (pushes_off || never_fits) {
                 with_part = false;
                 use_part = none;

@@ -7564,6 +7564,24 @@ mod tests {
         assert!(free - used >= 768 * MIB + GB, "left free: {} MiB", (free - used) / MIB);
     }
 
+    #[test]
+    fn a_waiting_picture_is_not_refused_over_the_room_kept_for_other_programs() {
+        use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape, Request};
+        // The owner's PC, 28.11.2026: another program holds 13.8 GB of the
+        // 16 GB card, 2148 MiB are free, the image part takes about 1.1 GB.
+        let shape = ModelShape::rough(17 * GB, Some(65));
+        let part = ImagePart::of(931 * MIB);
+        let tuning = EngineTuning { ctx: 8192, ctx_chosen: true, ..Default::default() };
+        let card = Card::Measured(Budget { bytes: 2148 * MIB, free: true, learned_overhead: 0, held_by_others: 14155 * MIB });
+        let host = Host { total_ram: 64 * GB, mac: false };
+        let picture = decide(&shape, &Request { image_first: true, ..plan_request(&tuning) }, card, host, part, Calibration::default());
+        assert!(picture.with_image_part, "{}", picture.why);
+        // A card that cannot hold the part at all still loads without it.
+        let tiny = Card::Measured(Budget { bytes: 1500 * MIB, free: true, learned_overhead: 0, held_by_others: 14800 * MIB });
+        let none = decide(&shape, &Request { image_first: true, ..plan_request(&tuning) }, tiny, host, part, Calibration::default());
+        assert!(!none.with_image_part, "{}", none.why);
+    }
+
     fn mac_plan(model_gb: u64, ram_gb: u64) -> crate::commands::vram_plan::StartDecision {
         use crate::commands::vram_plan::{decide, mac_gpu_budget, Calibration, Card, Host, ImagePart, ModelShape};
         let shape = ModelShape::rough(model_gb * GB, Some(40));
