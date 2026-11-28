@@ -50,6 +50,7 @@ import type { AgentWorkspace } from '../types/agent-workspace'
 import { spokenCommand } from '../lib/voice/commands'
 import { HeardUtterances } from '../lib/voice/heard-utterances'
 import { readLoopError } from '../lib/voice/loop-errors'
+import { unkeptPromise, unkeptPromiseHint } from '../lib/voice/unkept-promise'
 import { voiceContextLimit, voiceToolSet } from '../lib/voice/tool-set'
 import { useComputerStore } from '../stores/computerStore'
 import { LuVoiceMediaManager, VoiceMicError } from './voice-media'
@@ -751,6 +752,29 @@ export async function startVoiceSession(): Promise<void> {
   }
 }
 
+/** How long after the answer fell silent a tool call may still arrive. */
+export const UNKEPT_PROMISE_GRACE_MS = 1500
+
+/**
+ * 3.1.4: the answer only said what Voice would do, and no tool followed. The
+ * status says that nothing was run, instead of the session going quiet.
+ * Thinking stays the user's choice; the sentence names it while it is off.
+ */
+function checkUnkeptPromise(session: ActiveSession): void {
+  const before = useVoiceSessionStore.getState()
+  const linesBefore = before.lines.length
+  setTimeout(() => {
+    if (session.ended || active !== session || !session.work) return
+    const now = useVoiceSessionStore.getState()
+    // Something happened since: the user spoke, the model went on, a tool started.
+    if (now.phase !== 'live' || now.activity !== 'listening' || now.lines.length !== linesBefore) return
+    if (shownTools(session.work.all, voiceWork()).length === 0) return
+    if (!unkeptPromise(now.lines, now.tools)) return
+    log.info('voice.unkept_promise', {})
+    dispatch({ type: 'hint', text: unkeptPromiseHint(useVoiceStore.getState().loopThinking) })
+  }, UNKEPT_PROMISE_GRACE_MS)
+}
+
 function wire(
   session: ActiveSession,
   client: PipecatClient,
@@ -804,6 +828,7 @@ function wire(
   client.on(RTVIEvent.BotStoppedSpeaking, live(() => {
     history?.botTurnEnded()
     dispatch({ type: 'bot-silent' })
+    checkUnkeptPromise(session)
   }))
   client.on(RTVIEvent.ServerMessage, live((data: unknown) => {
     const message = data as { type?: unknown; total_secs?: unknown; id?: unknown; answer?: unknown; phase?: unknown; text?: unknown; secs?: unknown; cut?: unknown } | null

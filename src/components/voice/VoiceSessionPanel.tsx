@@ -30,6 +30,10 @@ import { voiceTimeline, voiceToolCall } from '../../lib/voice/tool-view'
 import { askingWord } from '../status/run-status'
 import { voiceModelAdvice } from '../../lib/voice/model-advice'
 import { useComputerStore } from '../../stores/computerStore'
+import { useVoiceStore } from '../../stores/voiceStore'
+import { voiceThinkingLock } from '../../api/voice-brain'
+import { isThinkingCompatible } from '../../lib/model-compatibility'
+import { canUseTools } from '../../lib/tool-support'
 import type { VoiceError } from '../../lib/voice/session-state'
 
 const focusCls = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 dark:focus-visible:ring-white/40'
@@ -117,6 +121,20 @@ export function VoiceSessionPanel() {
       parameterSize: meta && 'details' in meta ? meta.details?.parameter_size : undefined,
     })
   })
+
+  // 3.1.4, David's choice: Voice never switches thinking on by itself. While
+  // the agent is on and thinking off, one quiet line says what thinking is for.
+  const agentWithoutThinking = useVoiceStore((s) => s.loopAgent && !s.loopThinking)
+  const thinkingSwitchable = useModelStore((s) => {
+    const meta = s.models.find((m) => m.name === s.activeModel)
+    if (!s.activeModel) return false
+    const thinkMode = meta && 'thinkMode' in meta ? meta.thinkMode : undefined
+    const reasons = isThinkingCompatible(s.activeModel)
+    const switchable = thinkMode ? thinkMode === 'toggle' : reasons
+    const tools = canUseTools({ name: s.activeModel, supportsTools: meta && 'supportsTools' in meta ? meta.supportsTools : undefined })
+    return switchable && tools && voiceThinkingLock({ thinkMode, reasons }) !== 'always'
+  })
+  const thinkingTip = agentWithoutThinking && thinkingSwitchable
 
   const starting = phase === 'starting'
   const live = phase === 'live'
@@ -309,6 +327,11 @@ export function VoiceSessionPanel() {
                 : 'Pick a chat model first. Voice answers with the model selected in Chat.'}
             {!running && modelAdvice && (
               <span data-testid="voice-model-advice" className="block mt-1 t-micro text-gray-500 dark:text-gray-500">{modelAdvice}</span>
+            )}
+            {!running && modelName && thinkingTip && (
+              <span data-testid="voice-thinking-tip" className="block mt-1 t-micro text-gray-500 dark:text-gray-500">
+                For tasks in several steps, switch on Thinking. Answers take a little longer.
+              </span>
             )}
           </p>
         )}

@@ -24,6 +24,7 @@ vi.mock('../../../api/voice-session', () => session)
 import { VoiceSetupPanel } from '../VoiceSetupPanel'
 import { VoiceSessionPanel } from '../VoiceSessionPanel'
 import { useVoiceSessionStore } from '../../../stores/voiceSessionStore'
+import { useVoiceStore } from '../../../stores/voiceStore'
 import { useModelStore } from '../../../stores/modelStore'
 
 function requirements(patch: Partial<VoiceLoopRequirements> = {}): VoiceLoopRequirements {
@@ -461,6 +462,30 @@ describe('VoiceSessionPanel', () => {
     send(...live())
     expect(view.queryByTestId('voice-model-advice')).toBeNull()
     act(() => { useModelStore.setState({ activeModel: null }) })
+  })
+
+  it('3.1.4: with the agent on and thinking off, one quiet line says what thinking is for, and it never switches it', () => {
+    useModelStore.setState({ activeModel: 'ollama::qwen3.5:9b', models: [{ name: 'ollama::qwen3.5:9b', supportsTools: true, thinkMode: 'toggle' }] } as never)
+    useVoiceStore.setState({ loopAgent: true, loopThinking: false })
+    const view = render(createElement(VoiceSessionPanel))
+    expect(view.getByTestId('voice-thinking-tip').textContent).toBe('For tasks in several steps, switch on Thinking. Answers take a little longer.')
+    expect(useVoiceStore.getState().loopThinking).toBe(false)
+    // Not while a session runs, not with thinking on, not without the agent.
+    send(...live())
+    expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
+    send({ type: 'stopped' })
+    act(() => { useVoiceStore.setState({ loopThinking: true }) })
+    expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
+    act(() => { useVoiceStore.setState({ loopThinking: false, loopAgent: false }) })
+    expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
+    act(() => { useVoiceStore.setState({ loopAgent: true }) })
+    expect(view.getByTestId('voice-thinking-tip')).toBeTruthy()
+    // A model that always thinks, or never can, needs no tip.
+    act(() => { useModelStore.setState({ models: [{ name: 'ollama::qwen3.5:9b', supportsTools: true, thinkMode: 'always' }] } as never) })
+    expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
+    act(() => { useModelStore.setState({ models: [{ name: 'ollama::qwen3.5:9b', supportsTools: true, thinkMode: 'never' }] } as never) })
+    expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
+    act(() => { useModelStore.setState({ activeModel: null, models: [] }) })
   })
 
   it('a 9B chat model gets no advice', () => {
