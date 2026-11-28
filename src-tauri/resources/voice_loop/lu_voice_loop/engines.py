@@ -9,9 +9,13 @@ import os
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from .models import STT_ID, TTS_ID, ModelEntry, ModelFile, installed_voices, voices
+from .models import (
+    STT_ID, TTS_ID, Language, ModelEntry, ModelFile, installed_voices, language_installed, languages, voices,
+)
+
+ENGLISH = "english"
 
 # CPU threads for Whisper. The LLM usually runs on the same machine, so the
 # recognizer must not grab every core.
@@ -28,6 +32,13 @@ class Engines:
     # user picked after this process started is on disk but not loaded yet.
     models_dir: Path | None = None
     voice_files: dict[str, ModelFile] = field(default_factory=dict)
+    # The other languages of read-aloud. One of them is held in memory at a
+    # time, next to the English model the sessions use: a speech model is
+    # about 400 MB once loaded.
+    languages: dict[str, Language] = field(default_factory=dict)
+    language_loader: Callable[[Path, str], Any] | None = None
+    _language: tuple[str, Any] | None = None
+    _language_states: dict[str, Any] = field(default_factory=dict)
 
     def _voice_path(self, name: str) -> Path | None:
         f = self.voice_files.get(name)
@@ -55,8 +66,40 @@ class Engines:
         return state
 
 
-def _pocket_tts_config(tts_dir: Path) -> str:
-    """Pocket TTS config for the English model, pointing at the installed files.
+    def speaks(self, language: str, voice: str) -> bool:
+        """Read-aloud can use `voice` in `language` right now, without a download."""
+        if language == ENGLISH:
+            return self.has_voice(voice)
+        entry = self.languages.get(language)
+        return entry is not None and self.models_dir is not None and language_installed(self.models_dir, entry, voice)
+
+    def speech_for(self, language: str, voice: str) -> tuple[Any, Any]:
+        """Blocking. The speech model of `language` and the state of `voice` for it.
+
+        English is the model every session uses. Another language is loaded
+        the first time it is asked for and replaces the one held before.
+        """
+        if language == ENGLISH:
+            return self.tts, self.voice_state(voice)
+        if not self.speaks(language, voice):
+            raise KeyError(language)
+        entry = self.languages[language]
+        if self._language is None or self._language[0] != language:
+            self._language = None
+            self._language_states = {}
+            loader = self.language_loader or load_tts
+            model = loader(self.models_dir / Path(entry.model.path).parent, language)
+            self._language = (language, model)
+        model = self._language[1]
+        state = self._language_states.get(voice)
+        if state is None:
+            state = model.get_state_for_audio_prompt(str(self.models_dir / entry.voices[voice].path))
+            self._language_states[voice] = state
+        return model, state
+
+
+def _pocket_tts_config(tts_dir: Path, language: str = ENGLISH) -> str:
+    """Pocket TTS config for the model of `language`, pointing at the installed files.
 
     The packaged config names Hugging Face paths, which would download at
     first use. The architecture is copied from it and only the three file
@@ -65,12 +108,30 @@ def _pocket_tts_config(tts_dir: Path) -> str:
     import yaml
     from pocket_tts.models import tts_model as pocket_module
 
-    packaged = Path(pocket_module.CONFIGS_DIR) / "english.yaml"
+    packaged = Path(pocket_module.CONFIGS_DIR) / ("%s.yaml" % language)
     config = yaml.safe_load(packaged.read_text(encoding="utf-8"))
     config["weights_path"] = str(tts_dir / "model.safetensors")
     config.pop("weights_path_without_voice_cloning", None)
     config["flow_lm"]["lookup_table"]["tokenizer_path"] = str(tts_dir / "tokenizer.model")
     return yaml.safe_dump(config)
+
+
+def load_tts(tts_dir: Path, language: str = ENGLISH) -> Any:
+    """Blocking. The Pocket TTS model of `language` from its installed files."""
+    from pocket_tts import TTSModel
+
+    # load_model only accepts a config file path. The file is removed again
+    # right after loading.
+    fd, config_path = tempfile.mkstemp(prefix="lu-voice-tts-", suffix=".yaml")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(_pocket_tts_config(tts_dir, language))
+        return TTSModel.load_model(config=config_path)
+    finally:
+        try:
+            os.unlink(config_path)
+        except OSError:
+            pass
 
 
 def load_engines(models_dir: Path, manifest: dict[str, ModelEntry]) -> Engines:
@@ -84,26 +145,13 @@ def load_engines(models_dir: Path, manifest: dict[str, ModelEntry]) -> Engines:
     tqdm.set_lock(threading.RLock())
 
     from faster_whisper import WhisperModel
-    from pocket_tts import TTSModel
 
     whisper = WhisperModel(
         str(models_dir / manifest[STT_ID].dir), device="cpu", compute_type="int8",
         cpu_threads=STT_THREADS, local_files_only=True,
     )
 
-    tts_dir = models_dir / manifest[TTS_ID].dir
-    # load_model only accepts a config file path. The file is removed again
-    # right after loading.
-    fd, config_path = tempfile.mkstemp(prefix="lu-voice-tts-", suffix=".yaml")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(_pocket_tts_config(tts_dir))
-        tts = TTSModel.load_model(config=config_path)
-    finally:
-        try:
-            os.unlink(config_path)
-        except OSError:
-            pass
+    tts = load_tts(models_dir / manifest[TTS_ID].dir)
 
     states = {
         name: tts.get_state_for_audio_prompt(str(path))
@@ -122,5 +170,5 @@ def load_engines(models_dir: Path, manifest: dict[str, ModelEntry]) -> Engines:
 
     return Engines(
         whisper=whisper, tts=tts, voice_states=states, tts_sample_rate=int(tts.sample_rate),
-        models_dir=models_dir, voice_files=voices(manifest),
+        models_dir=models_dir, voice_files=voices(manifest), languages=languages(manifest),
     )

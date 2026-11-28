@@ -48,7 +48,7 @@ function requirements(patch: Partial<VoiceLoopRequirements> = {}): VoiceLoopRequ
       { id: 'tts-voice-alba', name: 'alba', role: 'tts-voice', license: 'CC-BY-4.0', attribution: VOICES[0].attribution, bytes: 6_194_424, installed: true },
     ],
     modelsBytes: 225_282_959, voice: 'alba', voices: VOICES,
-    downloadBytes: 0, diskBytesNeeded: 0, diskBytesFree: 50_000_000_000, enoughSpace: true,
+    downloadBytes: 0, diskBytesNeeded: 0, diskBytesFree: 50_000_000_000, enoughSpace: true, languages: [],
     ...patch,
   }
 }

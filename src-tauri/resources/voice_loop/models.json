@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Every file is fetched by pinned revision and verified against sha256 after download. Paths are relative to the voice models directory. Of the entries with role tts-voice only the chosen one is installed; the others are fetched when the user picks them.",
+  "note": "Every file is fetched by pinned revision and verified against sha256 after download. Paths are relative to the voice models directory. Of the entries with role tts-voice only the chosen one is installed; the others are fetched when the user picks them. Entries with role tts-language and tts-language-voice are the other languages of read-aloud: none is part of the setup, each is fetched when the user installs that language, with the language file of the chosen voice.",
   "models": [
     {
       "id": "stt-faster-whisper-base-en",
@@ -360,6 +360,1310 @@
           "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/english/embeddings/vera.safetensors",
           "size": 6735096,
           "sha256": "4bf50ddd957b5d218b264fdcf18efbbc7384d12da3eca98ca19b9e8dd6976acc"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-german",
+      "role": "tts-language",
+      "name": "Kyutai Pocket TTS, German",
+      "language": "de",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "attribution": "Pocket TTS by Kyutai, licensed under CC BY 4.0.",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/model.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/model.safetensors",
+          "size": 219029196,
+          "sha256": "40825d6b86ba45dbd539dc2137a63f5198174eed37e41ab15046055851e93341"
+        },
+        {
+          "path": "tts/pocket-tts-german/tokenizer.model",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/tokenizer.model",
+          "size": 59837,
+          "sha256": "389079b9c67cd17ff1c565d53bc695df390b4ca8abf2300947e659585edd9d2a"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-alba",
+      "role": "tts-language-voice",
+      "name": "alba, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"alba\" from recordings by Alba MacKenna (kyutai/tts-voices, alba-mackenna/casual.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/alba.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/alba.safetensors",
+          "size": 6194424,
+          "sha256": "b5a1933388634f63f0f709d3139f64d3c78281160d4a3bf6ea3bd1abc3ba94b6"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-anna",
+      "role": "tts-language-voice",
+      "name": "anna, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"anna\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p228 (kyutai/tts-voices, vctk/p228_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/anna.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/anna.safetensors",
+          "size": 7816440,
+          "sha256": "6aa8e46421e4a8a602976918ed407fde55e7603b313acbe2e4432905b8bee7bc"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-azelma",
+      "role": "tts-language-voice",
+      "name": "azelma, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"azelma\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p303 (kyutai/tts-voices, vctk/p303_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/azelma.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/azelma.safetensors",
+          "size": 7963896,
+          "sha256": "e8fab25e856720159754ecda80a8791d6da09f70cdda32be2eda887e0ff1dcf6"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-charles",
+      "role": "tts-language-voice",
+      "name": "charles, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"charles\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p254 (kyutai/tts-voices, vctk/p254_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/charles.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/charles.safetensors",
+          "size": 6194424,
+          "sha256": "c8bbc4a0e46cd0f16df2aaed7dfe811a0ca2d93799837ca4200851db906530b4"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-eponine",
+      "role": "tts-language-voice",
+      "name": "eponine, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eponine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p262 (kyutai/tts-voices, vctk/p262_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/eponine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/eponine.safetensors",
+          "size": 6931704,
+          "sha256": "111350eaf68881da45a08239541b445481756365ac03308234a863f070334f33"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-eve",
+      "role": "tts-language-voice",
+      "name": "eve, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eve\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p361 (kyutai/tts-voices, vctk/p361_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/eve.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/eve.safetensors",
+          "size": 6538488,
+          "sha256": "223f60a58a28236b27ca361e01f182fb919e72f0e3dceffb3bf18f006a0d0097"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-fantine",
+      "role": "tts-language-voice",
+      "name": "fantine, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"fantine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p244 (kyutai/tts-voices, vctk/p244_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/fantine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/fantine.safetensors",
+          "size": 6538488,
+          "sha256": "f0c2c0d22f5835c8cf8698cc7cb6ab93778229163eb1c55c86fe7e4ec512501a"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-george",
+      "role": "tts-language-voice",
+      "name": "george, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"george\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p315 (kyutai/tts-voices, vctk/p315_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/george.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/george.safetensors",
+          "size": 6243576,
+          "sha256": "bb0ecc9d5524fe64102f44c190be74d2dbee33bcf51f44dbb16e9b6b046496e1"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-jane",
+      "role": "tts-language-voice",
+      "name": "jane, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"jane\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p339 (kyutai/tts-voices, vctk/p339_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/jane.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/jane.safetensors",
+          "size": 7374072,
+          "sha256": "4572c0d06ce058ecb4f54d5059dcb872b3084d0cef95958faaf73bd4e1ccaf28"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-javert",
+      "role": "tts-language-voice",
+      "name": "javert, German",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"javert\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Butter.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/javert.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/javert.safetensors",
+          "size": 6194424,
+          "sha256": "71eed75d77eb0c3f902ef0900401530c06983aa100ea4cdbec036ad607778a16"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-marius",
+      "role": "tts-language-voice",
+      "name": "marius, German",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"marius\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Selfie.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/marius.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/marius.safetensors",
+          "size": 6194424,
+          "sha256": "7f74e9727ee0ad2698113e07b75e24519c7a180f9ba3b033bd54bc1ef18c5d0f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-mary",
+      "role": "tts-language-voice",
+      "name": "mary, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"mary\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p333 (kyutai/tts-voices, vctk/p333_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/mary.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/mary.safetensors",
+          "size": 6194424,
+          "sha256": "476f100e38206c5dff2cb22d582857241b7b718376f65d0ac69b9b0ea9dc1ebb"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-michael",
+      "role": "tts-language-voice",
+      "name": "michael, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"michael\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p360 (kyutai/tts-voices, vctk/p360_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/michael.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/michael.safetensors",
+          "size": 7275768,
+          "sha256": "6a491e111f277fab05bc05696691d621fd0847ae3b3be9271beb64453970d0f2"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-paul",
+      "role": "tts-language-voice",
+      "name": "paul, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"paul\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p259 (kyutai/tts-voices, vctk/p259_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/paul.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/paul.safetensors",
+          "size": 6980856,
+          "sha256": "3f74b464af87e9f8ee59895d806d6a2a05b5e7c345491d03177a92bc66a0eede"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-german-vera",
+      "role": "tts-language-voice",
+      "name": "vera, German",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"vera\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p229 (kyutai/tts-voices, vctk/p229_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-german",
+      "files": [
+        {
+          "path": "tts/pocket-tts-german/vera.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/german/embeddings/vera.safetensors",
+          "size": 6735096,
+          "sha256": "53727005ebf05cac548aa372e26f93ca89b883210b904b58449c247a4f5444d1"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-spanish",
+      "role": "tts-language",
+      "name": "Kyutai Pocket TTS, Spanish",
+      "language": "es",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "attribution": "Pocket TTS by Kyutai, licensed under CC BY 4.0.",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/model.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/model.safetensors",
+          "size": 219029196,
+          "sha256": "68a2e5af5d411633cdbc1a5163a31faf80f4c15632b91ba5f368553a46454ef1"
+        },
+        {
+          "path": "tts/pocket-tts-spanish/tokenizer.model",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/tokenizer.model",
+          "size": 60895,
+          "sha256": "aac2b96478e3e3068712bd5c45dc196f84b7341ea72587c33a2094957f0c1b0c"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-alba",
+      "role": "tts-language-voice",
+      "name": "alba, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"alba\" from recordings by Alba MacKenna (kyutai/tts-voices, alba-mackenna/casual.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/alba.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/alba.safetensors",
+          "size": 6194424,
+          "sha256": "694be334ed6dda508b125e22a6ae480036d1c99923cccd92a643a348867f3235"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-anna",
+      "role": "tts-language-voice",
+      "name": "anna, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"anna\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p228 (kyutai/tts-voices, vctk/p228_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/anna.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/anna.safetensors",
+          "size": 7816440,
+          "sha256": "fe964cdad79e8c2c0d2ca30bc9dc8479c6f38b45b77512975a6e272109367337"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-azelma",
+      "role": "tts-language-voice",
+      "name": "azelma, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"azelma\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p303 (kyutai/tts-voices, vctk/p303_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/azelma.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/azelma.safetensors",
+          "size": 7963896,
+          "sha256": "7fe8e3e2bf5258c73c765f5553478b95386e760ccecbb46fe24c2632b5fd7458"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-charles",
+      "role": "tts-language-voice",
+      "name": "charles, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"charles\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p254 (kyutai/tts-voices, vctk/p254_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/charles.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/charles.safetensors",
+          "size": 6194424,
+          "sha256": "d620942926b0a30dcf002212221c89bb4f3b8b9b9bd2cc7d034c5e1c792a675f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-eponine",
+      "role": "tts-language-voice",
+      "name": "eponine, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eponine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p262 (kyutai/tts-voices, vctk/p262_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/eponine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/eponine.safetensors",
+          "size": 6931704,
+          "sha256": "06e688d7b179125afc56009a0f9d263768daa2c9ac3a0c7d07d70e411c01d5a7"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-eve",
+      "role": "tts-language-voice",
+      "name": "eve, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eve\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p361 (kyutai/tts-voices, vctk/p361_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/eve.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/eve.safetensors",
+          "size": 6538488,
+          "sha256": "3fdb6a2ddd06f339b015ec90aea2ea004c260fe463c9526e020249b307096a41"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-fantine",
+      "role": "tts-language-voice",
+      "name": "fantine, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"fantine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p244 (kyutai/tts-voices, vctk/p244_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/fantine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/fantine.safetensors",
+          "size": 6538488,
+          "sha256": "7941dd5a2666afc6db9dadfcd27ee0255df89b50227cbd9628a3c0f280ff6f91"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-george",
+      "role": "tts-language-voice",
+      "name": "george, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"george\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p315 (kyutai/tts-voices, vctk/p315_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/george.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/george.safetensors",
+          "size": 6243576,
+          "sha256": "da140d63300c46c31b49ec26402a0b4efed5d773da8310cf4ccca115853cdc87"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-jane",
+      "role": "tts-language-voice",
+      "name": "jane, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"jane\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p339 (kyutai/tts-voices, vctk/p339_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/jane.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/jane.safetensors",
+          "size": 7374072,
+          "sha256": "1bf9bfe3172412c44d0c7227e49eeb40b060f6833e2f6f365f0bbcde757afd09"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-javert",
+      "role": "tts-language-voice",
+      "name": "javert, Spanish",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"javert\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Butter.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/javert.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/javert.safetensors",
+          "size": 6194424,
+          "sha256": "8a1d914ade79e8e470de3bd0725ad8bce62081976e352929d9d958a8773eba56"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-marius",
+      "role": "tts-language-voice",
+      "name": "marius, Spanish",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"marius\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Selfie.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/marius.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/marius.safetensors",
+          "size": 6194424,
+          "sha256": "56490a863e39b33fd1ab9c9e1fdaa87127f7b73cf73f259dc308c40015abb9f9"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-mary",
+      "role": "tts-language-voice",
+      "name": "mary, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"mary\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p333 (kyutai/tts-voices, vctk/p333_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/mary.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/mary.safetensors",
+          "size": 6194424,
+          "sha256": "9a2ccf97785a059592b3e56c6277ec1091b997e38452c69dd3f0e10ba1096603"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-michael",
+      "role": "tts-language-voice",
+      "name": "michael, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"michael\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p360 (kyutai/tts-voices, vctk/p360_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/michael.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/michael.safetensors",
+          "size": 7275768,
+          "sha256": "ca3dfdaff6a2bf70ef9b2ab69bc66dce6d16fb06d4d7473be92610d3e43e9e15"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-paul",
+      "role": "tts-language-voice",
+      "name": "paul, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"paul\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p259 (kyutai/tts-voices, vctk/p259_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/paul.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/paul.safetensors",
+          "size": 6980856,
+          "sha256": "fcd677f0459352f7cdf62d7a1424a663bd49fc8921fb2b8e346ef9b45c92dd04"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-spanish-vera",
+      "role": "tts-language-voice",
+      "name": "vera, Spanish",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"vera\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p229 (kyutai/tts-voices, vctk/p229_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-spanish",
+      "files": [
+        {
+          "path": "tts/pocket-tts-spanish/vera.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/spanish/embeddings/vera.safetensors",
+          "size": 6735096,
+          "sha256": "65787d133a1a55bc26ce50bb9cc0a992e8343b3ab006e27c2e755239512cd727"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-portuguese",
+      "role": "tts-language",
+      "name": "Kyutai Pocket TTS, Portuguese",
+      "language": "pt",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "attribution": "Pocket TTS by Kyutai, licensed under CC BY 4.0.",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/model.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/model.safetensors",
+          "size": 219029196,
+          "sha256": "169e79c70259a26044172d1134444d02228ce29bb6ea6993ecc634fc28190f80"
+        },
+        {
+          "path": "tts/pocket-tts-portuguese/tokenizer.model",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/tokenizer.model",
+          "size": 60995,
+          "sha256": "3aa51309c55f114771c156aaeb86f6fc325991364aa3c38af74aecf1cbd0fade"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-alba",
+      "role": "tts-language-voice",
+      "name": "alba, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"alba\" from recordings by Alba MacKenna (kyutai/tts-voices, alba-mackenna/casual.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/alba.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/alba.safetensors",
+          "size": 6194424,
+          "sha256": "855b277ffa0e1f1600acacdb72f4e8609af7db7bbb5236dd904d1472c27541d2"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-anna",
+      "role": "tts-language-voice",
+      "name": "anna, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"anna\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p228 (kyutai/tts-voices, vctk/p228_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/anna.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/anna.safetensors",
+          "size": 7816440,
+          "sha256": "70ef78480c1d90f502826c10b0512effa34262453e22a76d5992d5fa1e8182bb"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-azelma",
+      "role": "tts-language-voice",
+      "name": "azelma, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"azelma\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p303 (kyutai/tts-voices, vctk/p303_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/azelma.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/azelma.safetensors",
+          "size": 7963896,
+          "sha256": "9abb3ad69fbea053e44faa7c93d62d660b3552157ee02bcefc9157101ef269c2"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-charles",
+      "role": "tts-language-voice",
+      "name": "charles, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"charles\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p254 (kyutai/tts-voices, vctk/p254_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/charles.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/charles.safetensors",
+          "size": 6194424,
+          "sha256": "e643bddfba4c1c302f0589c09a18ac553af9fa2c7e82109e12a1a89225dd06bb"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-eponine",
+      "role": "tts-language-voice",
+      "name": "eponine, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eponine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p262 (kyutai/tts-voices, vctk/p262_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/eponine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/eponine.safetensors",
+          "size": 6931704,
+          "sha256": "268bf106463dc70867a965a724af55c7d25c926d5408a6d962cb601c7bdac957"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-eve",
+      "role": "tts-language-voice",
+      "name": "eve, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eve\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p361 (kyutai/tts-voices, vctk/p361_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/eve.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/eve.safetensors",
+          "size": 6538488,
+          "sha256": "c3d3526bdf0d4f82a3e6cc8bca62148a20c69bbe6596fb72920478688f378488"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-fantine",
+      "role": "tts-language-voice",
+      "name": "fantine, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"fantine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p244 (kyutai/tts-voices, vctk/p244_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/fantine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/fantine.safetensors",
+          "size": 6538488,
+          "sha256": "826b7131c94bb43ef9123780189e1f1ffac737c2bfec1c897e1244437b481d06"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-george",
+      "role": "tts-language-voice",
+      "name": "george, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"george\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p315 (kyutai/tts-voices, vctk/p315_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/george.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/george.safetensors",
+          "size": 6243576,
+          "sha256": "f727f2820a343dc8cb0f867478e8feae9ecc8da41d6a84e6e051f1c192d20bb4"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-jane",
+      "role": "tts-language-voice",
+      "name": "jane, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"jane\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p339 (kyutai/tts-voices, vctk/p339_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/jane.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/jane.safetensors",
+          "size": 7374072,
+          "sha256": "de8f3516290a8f554785366cd2ce5dac1ad6abf694b6d37a41553b092eeb508e"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-javert",
+      "role": "tts-language-voice",
+      "name": "javert, Portuguese",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"javert\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Butter.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/javert.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/javert.safetensors",
+          "size": 6194424,
+          "sha256": "d4f340f52817471a7460530eddb77e8a6b4c06fea5bf285fb80dae46f1e73254"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-marius",
+      "role": "tts-language-voice",
+      "name": "marius, Portuguese",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"marius\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Selfie.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/marius.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/marius.safetensors",
+          "size": 6194424,
+          "sha256": "dda7f1265e424907c0260b8b640b4aaae6a2e926e7fa40ceda3ac270f316308f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-mary",
+      "role": "tts-language-voice",
+      "name": "mary, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"mary\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p333 (kyutai/tts-voices, vctk/p333_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/mary.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/mary.safetensors",
+          "size": 6194424,
+          "sha256": "7c7a02fa20d4581e36b54fef748d189873e2ce398ccc57376bf76a8466a6d9cb"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-michael",
+      "role": "tts-language-voice",
+      "name": "michael, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"michael\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p360 (kyutai/tts-voices, vctk/p360_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/michael.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/michael.safetensors",
+          "size": 7275768,
+          "sha256": "d9348313f6e9d7badd420cffac11a59dc5767eeeccc7a679f8cfaaffecce7f2c"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-paul",
+      "role": "tts-language-voice",
+      "name": "paul, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"paul\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p259 (kyutai/tts-voices, vctk/p259_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/paul.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/paul.safetensors",
+          "size": 6980856,
+          "sha256": "ce48b67d732704f38985b38f5d5dea54175fa5bca795379cad0cffd55e534668"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-portuguese-vera",
+      "role": "tts-language-voice",
+      "name": "vera, Portuguese",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"vera\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p229 (kyutai/tts-voices, vctk/p229_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-portuguese",
+      "files": [
+        {
+          "path": "tts/pocket-tts-portuguese/vera.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/portuguese/embeddings/vera.safetensors",
+          "size": 6735096,
+          "sha256": "af141d1203871caef36d734d28b3aaee1acd2db00cf690fedcbc48d8268887de"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-italian",
+      "role": "tts-language",
+      "name": "Kyutai Pocket TTS, Italian",
+      "language": "it",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "attribution": "Pocket TTS by Kyutai, licensed under CC BY 4.0.",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/model.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/model.safetensors",
+          "size": 219029196,
+          "sha256": "ea3ea6455daa9c9ce6e2333444f4c1f1d32ff36310f126fc3df2ea44036be5af"
+        },
+        {
+          "path": "tts/pocket-tts-italian/tokenizer.model",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/tokenizer.model",
+          "size": 60078,
+          "sha256": "6583b974a11b90e14d8a4c8e9c43f06c3861b9ede6e5023a4c27ab5a3a7d4c39"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-alba",
+      "role": "tts-language-voice",
+      "name": "alba, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"alba\" from recordings by Alba MacKenna (kyutai/tts-voices, alba-mackenna/casual.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/alba-mackenna/casual.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/alba.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/alba.safetensors",
+          "size": 6194424,
+          "sha256": "7d2bd2e5df41e5ede229857bcc2b56d41856725465260c330ba847e8a945442c"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-anna",
+      "role": "tts-language-voice",
+      "name": "anna, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"anna\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p228 (kyutai/tts-voices, vctk/p228_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p228_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/anna.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/anna.safetensors",
+          "size": 7816440,
+          "sha256": "2d1bb064780b6b3c4a77a336c51335fde6dd07b506ccf329d2d0872ad6327c5f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-azelma",
+      "role": "tts-language-voice",
+      "name": "azelma, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"azelma\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p303 (kyutai/tts-voices, vctk/p303_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p303_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/azelma.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/azelma.safetensors",
+          "size": 7963896,
+          "sha256": "bbd40c3dd7d74434e5d274ab87a1e00ea1c06216a3242eec783a7b6c882cf3ba"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-charles",
+      "role": "tts-language-voice",
+      "name": "charles, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"charles\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p254 (kyutai/tts-voices, vctk/p254_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p254_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/charles.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/charles.safetensors",
+          "size": 6194424,
+          "sha256": "1e4b6dafd17e0bb4489590f821f7083b598bd0dbe6d93bcabc8b72bb383881d5"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-eponine",
+      "role": "tts-language-voice",
+      "name": "eponine, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eponine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p262 (kyutai/tts-voices, vctk/p262_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p262_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/eponine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/eponine.safetensors",
+          "size": 6931704,
+          "sha256": "31259726243a19758b6ba2d6dfa80bae3db70eedd96a183f5ce05d496eff4cdb"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-eve",
+      "role": "tts-language-voice",
+      "name": "eve, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"eve\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p361 (kyutai/tts-voices, vctk/p361_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p361_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/eve.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/eve.safetensors",
+          "size": 6538488,
+          "sha256": "6bd49ded51178b6a388bfad57360d4f3b795f89fa7155923efbd968405f01c9f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-fantine",
+      "role": "tts-language-voice",
+      "name": "fantine, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"fantine\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p244 (kyutai/tts-voices, vctk/p244_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p244_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/fantine.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/fantine.safetensors",
+          "size": 6538488,
+          "sha256": "88a60059c7bed630cb77de4787b473da747e20140dfb93a4ade353c176bae7f1"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-george",
+      "role": "tts-language-voice",
+      "name": "george, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"george\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p315 (kyutai/tts-voices, vctk/p315_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p315_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/george.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/george.safetensors",
+          "size": 6243576,
+          "sha256": "c54fd34b252255f61f007fda923d8cb33b3f960b4806335ace0a74c2227a878d"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-jane",
+      "role": "tts-language-voice",
+      "name": "jane, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"jane\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p339 (kyutai/tts-voices, vctk/p339_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p339_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/jane.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/jane.safetensors",
+          "size": 7374072,
+          "sha256": "56bcf13e73c2143ab431e59be4d4b67ef0cb086ce63626f290a5edcbd1c3fa7f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-javert",
+      "role": "tts-language-voice",
+      "name": "javert, Italian",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"javert\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Butter.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Butter.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/javert.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/javert.safetensors",
+          "size": 6194424,
+          "sha256": "a4f0b3ca1da9b276b0304f67f83342147afd28e823f7dd9775b62cc1c588bba5"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-marius",
+      "role": "tts-language-voice",
+      "name": "marius, Italian",
+      "license": "CC0-1.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"marius\" from the Unmute Voice Donation Project (kyutai/tts-voices, voice-donations/Selfie.wav), released as CC0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/voice-donations/Selfie.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/marius.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/marius.safetensors",
+          "size": 6194424,
+          "sha256": "ed70813d5f48d0b37ab671051fc2226588aec0922bf589f8a2f99fb4db6f199f"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-mary",
+      "role": "tts-language-voice",
+      "name": "mary, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"mary\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p333 (kyutai/tts-voices, vctk/p333_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p333_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/mary.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/mary.safetensors",
+          "size": 6194424,
+          "sha256": "8cb071cafd9f2490094715ab3dc7c84a5f10b9c0539ab30526a1cce0416696b4"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-michael",
+      "role": "tts-language-voice",
+      "name": "michael, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"michael\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p360 (kyutai/tts-voices, vctk/p360_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p360_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/michael.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/michael.safetensors",
+          "size": 7275768,
+          "sha256": "3a52c4eb205affd8da5b8d8d2e384328b258f6652f2ad170311bb28f5cdab714"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-paul",
+      "role": "tts-language-voice",
+      "name": "paul, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"paul\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p259 (kyutai/tts-voices, vctk/p259_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p259_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/paul.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/paul.safetensors",
+          "size": 6980856,
+          "sha256": "c0a1913b9bf224d61d15562c3f1ff778e6ecfb77432c998ce785b3c04a19d9a0"
+        }
+      ]
+    },
+    {
+      "id": "tts-language-voice-italian-vera",
+      "role": "tts-language-voice",
+      "name": "vera, Italian",
+      "license": "CC-BY-4.0",
+      "license_url": "https://huggingface.co/kyutai/tts-voices",
+      "attribution": "Voice \"vera\" from the CSTR VCTK Corpus (version 0.92) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, University of Edinburgh, speaker p229 (kyutai/tts-voices, vctk/p229_023_enhanced.wav), licensed under CC BY 4.0.",
+      "origin": "https://huggingface.co/kyutai/tts-voices/blob/main/vctk/p229_023_enhanced.wav",
+      "source": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning",
+      "revision": "e041936c75475d350b405bc870bcf7c22da4e9e6",
+      "dir": "tts/pocket-tts-italian",
+      "files": [
+        {
+          "path": "tts/pocket-tts-italian/vera.safetensors",
+          "url": "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/e041936c75475d350b405bc870bcf7c22da4e9e6/languages/italian/embeddings/vera.safetensors",
+          "size": 6735096,
+          "sha256": "e5e506fda84961dba96295915a9957c4e0c3db00a49f946cd9ec3f7a546a4583"
         }
       ]
     }

@@ -28,6 +28,7 @@ import { useAgentModeStore } from '../../stores/agentModeStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useReplyWriteStore } from '../../stores/replyWriteStore'
+import { useReadAloudSetupStore } from '../../stores/readAloudSetupStore'
 import { chatToolsReach } from '../../lib/chat-tools-reach'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { extractToolCallsFromContent, looksLikeToolIntent } from '../../lib/tool-call-repair'
@@ -336,8 +337,11 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
    * mac/Windows/Linux, also heute kein realer Fall — aber es ist einer, falls
    * die App je auf ein Tablet geht.
    */
+  // 3.1.4: the download a Read aloud started, its progress and its Cancel
+  // stay in sight at this answer, not only under the pointer.
+  const readAloudSetupHere = useReadAloudSetupStore((st) => !isUser && st.offer !== null && st.offer.text === shown.spoken)
   const actionBarVisibility =
-    copied || confirmDelete
+    copied || confirmDelete || readAloudSetupHere
       ? 'opacity-100'
       : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity'
 

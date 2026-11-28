@@ -54,6 +54,21 @@ export interface VoiceLoopVoice {
   installed: boolean
 }
 
+/** Another language read-aloud can speak (3.1.4). */
+export interface VoiceLoopLanguage {
+  /** The name the voice engine knows it by: german, spanish, portuguese, italian. */
+  name: string
+  /** ISO 639-1 code. */
+  code: string
+  license: string
+  attribution: string | null
+  /** The speech model of the language and the file of the chosen voice. */
+  bytes: number
+  /** What installing it would still download. */
+  downloadBytes: number
+  installed: boolean
+}
+
 /** What the setup would download and write right now. */
 export interface VoiceLoopRequirements {
   supported: boolean
@@ -71,6 +86,8 @@ export interface VoiceLoopRequirements {
   voice: string
   /** Every voice LU offers. */
   voices: VoiceLoopVoice[]
+  /** The other languages read-aloud can speak, with the chosen voice. */
+  languages: VoiceLoopLanguage[]
   /** Everything still to download, with the package estimate when needed. */
   downloadBytes: number
   diskBytesNeeded: number
@@ -166,6 +183,15 @@ export function getVoiceLoopRequirements(): Promise<VoiceLoopRequirements> {
  */
 export function installVoiceLoop(options?: { force?: boolean }): Promise<{ status: 'started' | 'already_running' }> {
   return call('voice_loop_install', { force: options?.force ?? false })
+}
+
+/**
+ * Install another language for read-aloud: its speech model and the file of
+ * the chosen voice. Runs as the setup job, so `getVoiceLoopInstallStatus`
+ * shows its progress and `cancelVoiceLoopInstall` stops it.
+ */
+export function installVoiceLoopLanguage(language: string): Promise<{ status: 'started' | 'already_running' }> {
+  return call('voice_loop_install_language', { language })
 }
 
 export function getVoiceLoopInstallStatus(): Promise<VoiceLoopInstallStatus> {

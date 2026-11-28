@@ -1,6 +1,6 @@
 import {
   Image as ImageIcon, Wand2, Scissors, Video, Film, Maximize2, Eraser,
-  UserRound, Mic, Music, FastForward, PersonStanding, Box, Replace, Clapperboard,
+  UserRound, Mic, Music, FastForward, PersonStanding, Box, Replace, Clapperboard, AudioLines,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CreateBackend, CreateCapability, CreateIntent, ThreeDWay } from '../../../stores/createStore'
@@ -175,6 +175,17 @@ export const INTENTS: IntentMeta[] = [
     ],
   },
   {
+    // Sound (3.1.4, Discord wish W67): speech in the voice of Voice, through
+    // Pocket TTS on this computer (api/pocket-speech speakToWav). A local
+    // tab on every computer and no cloud tab: the cloud has its speech and
+    // soundtrack models in the presets. The prompt is the words.
+    id: 'sound', label: 'Sound', short: 'Sound', icon: AudioLines,
+    placeholder: 'What should the voice say?',
+    needsSource: false, needsPrompt: true, allowsMask: false, isVideo: false,
+    cloudOnly: true, hasLocalLane: true, isNew: true,
+    examples: [],
+  },
+  {
     // Local lane: the picked clip's LAST FRAME becomes the I2V start image,
     // so it gates on the regular video models like animate does.
     id: 'extend', label: 'Extend Video', short: 'Extend', icon: FastForward,
@@ -290,7 +301,7 @@ export function intentTakesOptionalPrompt(intent: CreateIntent, backend: CreateB
 // ComfyUI/CUDA trainer); the tab says where to train instead.
 // 3D (3.1.0) is a local tab on every Mac: without the engine the Stage shows
 // its one-time setup card (commands/mesh3d.rs, TripoSR).
-const MLX_LOCAL_INTENTS: ReadonlySet<CreateIntent> = new Set<CreateIntent>(['image', 'video', 'removebg', 'character', '3d'])
+const MLX_LOCAL_INTENTS: ReadonlySet<CreateIntent> = new Set<CreateIntent>(['image', 'video', 'removebg', 'character', '3d', 'sound'])
 
 /**
  * Edit is the second lane with a source that the Mac serves: Qwen-Image 2.1
@@ -351,7 +362,9 @@ function runsOnMlx(id: CreateIntent, mlxAnimate: boolean, mlxEdit: boolean, mlxU
  * Cloud sheet (the box, 04.10.2026).
  */
 export function visibleIntents(backend: CreateBackend, mlxHost: boolean, cloudFeatures: boolean, mlxAnimate = false, mlxEdit = false, mlxUpscale = false, mlxMusic = false, mlxMotion = false, mlxTalk = false): IntentMeta[] {
-  if (backend === 'cloud') return INTENTS
+  // Sound runs on this computer only, and the cloud's speech lives in its
+  // presets: the cloud bar has no Sound tab.
+  if (backend === 'cloud') return INTENTS.filter((m) => m.id !== 'sound')
   const local = INTENTS.filter((m) => m.id !== 'eraser')
   const shown = mlxHost ? local.filter((m) => runsOnMlx(m.id, mlxAnimate, mlxEdit, mlxUpscale, mlxMusic, mlxMotion, mlxTalk) || m.cloudOnly === true) : local
   return cloudFeatures ? shown : shown.filter((m) => !isIntentLocked(m, backend, mlxHost, mlxAnimate, mlxEdit, mlxUpscale, mlxMusic, mlxMotion, mlxTalk))

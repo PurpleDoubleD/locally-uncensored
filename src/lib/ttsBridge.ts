@@ -17,6 +17,12 @@ export function registerAutoSpeak(fn: (text: string) => void): void {
   current = fn
 }
 
+/** Read `text` with the current read-aloud ladder, e.g. once the voice of
+ *  Voice finished installing (stores/readAloudSetupStore.ts). */
+export function speakAgain(text: string): void {
+  current?.(text)
+}
+
 // Reads the finished turn as its bubble shows it (lib/shown-answer.ts), never
 // the text the run holds: that one still carries what the display takes out.
 export function autoSpeak(conversationId: string, messageId: string): void {

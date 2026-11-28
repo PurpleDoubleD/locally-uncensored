@@ -32,6 +32,8 @@ export interface VideoStatus {
   /** The LoRA of Motion Control is on disk (`motion` in video.rs). It runs on
    *  the models whose entry says `motion`. */
   motionInstalled?: boolean
+  /** The LoRA of Add Sound (3.1.4, commands/video_foley.rs). */
+  foleyInstalled?: boolean
   running: boolean
 }
 
@@ -354,7 +356,7 @@ export function mlxTakesStartImage(list: readonly Pick<ClassifiedModel, 'startIm
   return list.some((m) => m.startImage === 'optional' || m.startImage === 'required')
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
+export function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''))

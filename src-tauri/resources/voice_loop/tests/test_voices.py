@@ -38,6 +38,8 @@ def hollow(models_dir: Path, names: set[str] | None = None) -> None:
     for entry in load_manifest().values():
         if entry.role == "tts-voice" and names is not None and entry.id[len("tts-voice-"):] not in names:
             continue
+        if entry.role.startswith("tts-language"):
+            continue
         for f in entry.files:
             target = models_dir / f.path
             target.parent.mkdir(parents=True, exist_ok=True)

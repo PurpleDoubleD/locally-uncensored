@@ -29,6 +29,8 @@ mod ltx2mlx;
 mod motion;
 #[path = "video_join.rs"]
 mod join;
+#[path = "video_foley.rs"]
+mod foley;
 
 // ── Hardware guard ────────────────────────────────────────────────────
 
@@ -1420,6 +1422,8 @@ pub fn video_status(state: &AppState, _args: &Value) -> CmdResult {
         "installedModels": installed_ids,
         // The LoRA of Motion Control (`motion`), which runs on the LTX-2.3 packs.
         "motionInstalled": motion::installed(),
+        // The LoRA of Add Sound (`foley`), on the same packs.
+        "foleyInstalled": foley::installed(),
         "running": running,
     }))
 }
@@ -1433,6 +1437,9 @@ pub fn video_delete_model(state: &AppState, args: &Value) -> CmdResult {
         .ok_or_else(|| crate::commands::bad_request("missing id".to_string()))?;
     if id == motion::ID {
         return delete_motion(state);
+    }
+    if id == foley::ID {
+        return delete_foley(state);
     }
     let entry = catalog_lookup(id)
         .ok_or_else(|| crate::commands::bad_request(format!("unknown video model id: {id}")))?;
@@ -1641,6 +1648,9 @@ pub fn video_install_model(state: &AppState, args: &Value) -> CmdResult {
         serde_json::from_value(args.clone()).map_err(|e| bad_request(e.to_string()))?;
     if a.id == motion::ID {
         return install_motion(state);
+    }
+    if a.id == foley::ID {
+        return install_foley(state);
     }
     let entry = catalog_lookup(&a.id)
         .ok_or_else(|| bad_request(format!("unknown video model id: {}", a.id)))?;
@@ -2034,9 +2044,23 @@ fn hub_download(
     files: &[&str],
     target: &std::path::Path,
 ) -> Result<(), String> {
+    hub_download_at(slot, python, repo, None, files, target)
+}
+
+/// `hub_download` at one revision of the repository, for a file whose
+/// licence and size were checked at that revision (Add Sound).
+fn hub_download_at(
+    slot: &crate::install_state::InstallSlot,
+    python: &str,
+    repo: &str,
+    revision: Option<&str>,
+    files: &[&str],
+    target: &std::path::Path,
+) -> Result<(), String> {
     let script = format!(
-        "from huggingface_hub import snapshot_download; snapshot_download(repo_id={r:?}, local_dir={t:?}, allow_patterns={p})",
+        "from huggingface_hub import snapshot_download; snapshot_download(repo_id={r:?}, revision={v}, local_dir={t:?}, allow_patterns={p})",
         r = repo,
+        v = revision.map_or_else(|| "None".to_string(), |v| format!("{v:?}")),
         t = target.to_string_lossy(),
         p = python_patterns(files),
     );
@@ -2134,6 +2158,57 @@ fn install_motion(state: &AppState) -> CmdResult {
         Ok(format!("{} installed", motion::ID))
     });
     Ok(json!({ "ok": true, "status": "installing", "id": motion::ID }))
+}
+
+/// The download of the Add Sound LoRA, as `install_motion` does it. The
+/// repository is gated: without a token, or with one whose account has not
+/// accepted the terms, `hub_download` ends with the sentence that says so.
+fn install_foley(state: &AppState) -> CmdResult {
+    ensure_apple_silicon()?;
+    let slot = state.install_video_model();
+    if slot.is_running() {
+        return Ok(json!({ "ok": true, "status": "installing" }));
+    }
+    if foley::installed() {
+        if slot.try_start() {
+            slot.complete(format!("{} already installed", foley::ID));
+        }
+        return Ok(json!({ "ok": true, "status": "complete", "id": foley::ID }));
+    }
+    let python = ltx2mlx::python()
+        .ok_or_else(|| bad_request("Add Sound runs on an LTX-2.3 model. Install one in the Model Manager first."))?;
+    crate::commands::system::ensure_free_space(&models_root(), foley::NAME, foley::SIZE_BYTES, "").map_err(bad_request)?;
+    let target = foley::dir();
+    std::fs::create_dir_all(&target).map_err(|e| internal(os_error::english(&e)))?;
+    crate::media_store::keep_out_of_backups(&models_root());
+    if !slot.try_start() {
+        return Ok(json!({ "ok": true, "status": "installing" }));
+    }
+    crate::install_state::watch_dir_size(slot.clone(), target.clone(), Vec::new(), foley::SIZE_BYTES);
+    crate::install_state::spawn_install(slot, move |slot| {
+        slot.log(format!("downloading {} ({} MB)", foley::REPO, foley::SIZE_BYTES / 1_000_000));
+        hub_download_at(slot, &python, foley::REPO, Some(foley::REVISION), &[foley::FILE], &target)?;
+        if !foley::installed() {
+            return Err("The download finished, but Add Sound is not complete on disk. Start it again.".to_string());
+        }
+        Ok(format!("{} installed", foley::ID))
+    });
+    Ok(json!({ "ok": true, "status": "installing", "id": foley::ID }))
+}
+
+/// Remove the Add Sound LoRA. Its folder is the one place it lives.
+fn delete_foley(state: &AppState) -> CmdResult {
+    if state.video_process().lock().unwrap().is_some() {
+        return Err(bad_request("A video is being generated. Cancel it before removing Add Sound."));
+    }
+    if state.install_video_model().is_running() {
+        return Err(bad_request("A video model is still installing. Wait for it to finish, or stop it first."));
+    }
+    let dir = foley::dir();
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| internal(format!("delete {}: {}", foley::ID, os_error::english(&e))))?;
+    }
+    Ok(json!({ "ok": true, "id": foley::ID }))
 }
 
 /// Remove the Motion Control LoRA. Its folder is the one place it lives.
@@ -2563,6 +2638,136 @@ pub fn video_generate(state: &AppState, args: &Value) -> CmdResult {
         "pid": pid,
         "output": out_path,
     }))
+}
+
+#[derive(serde::Deserialize)]
+struct AddSoundArgs {
+    /// The LTX-2.3 pack the sound is made with.
+    id: String,
+    /// The clip on this Mac.
+    video: String,
+    /// What should be heard. Empty: the picture alone decides.
+    #[serde(default)]
+    prompt: String,
+    #[serde(default)]
+    seed: Option<i64>,
+}
+
+/// What the prompt is when none is typed: the Foley LoRA was trained on
+/// clips and their sound, and the picture is what it reads.
+const ADD_SOUND_PROMPT: &str = "the natural sound of what happens in the video, realistic, in sync with the picture";
+
+/// Add Sound (`foley`): the sound of a silent clip, laid under the original.
+/// The same one run at a time, progress and Stop as `video_generate`.
+pub fn video_add_sound(state: &AppState, args: &Value) -> CmdResult {
+    ensure_apple_silicon()?;
+    if crate::commands::music::busy() {
+        return Err(bad_request("A track is being made on this Mac. Wait for it to finish, then add the sound."));
+    }
+    if let Some(why) = crate::commands::mlx::train::refusal() {
+        return Err(bad_request(why));
+    }
+    if let Some(why) = crate::commands::mesh3d::refusal() {
+        return Err(bad_request(why));
+    }
+    let a: AddSoundArgs = serde_json::from_value(args.clone()).map_err(|e| bad_request(e.to_string()))?;
+    let entry = catalog_lookup(&a.id).ok_or_else(|| bad_request(format!("unknown video model id: {}", a.id)))?;
+    if !model_is_usable(entry) {
+        return Err(bad_request(format!("{} is not installed. Install it in the Model Manager first.", entry.name)));
+    }
+    let clip = PathBuf::from(a.video.trim());
+    let dev_ready = ltx2mlx::talking_files_present(&weights_dir(entry));
+    if let Some(refusal) = foley::refusal(entry, foley::installed(), dev_ready, &clip) {
+        return Err(bad_request(refusal));
+    }
+    if let Some(refusal) = talking_needs_more_memory(entry, machine_memory_bytes()) {
+        return Err(bad_request(refusal));
+    }
+    let python = ltx2mlx::python().ok_or_else(|| bad_request("The video engine is not installed. Install an LTX-2.3 model first."))?;
+    {
+        let video_process = state.video_process();
+        let g = video_process.lock().unwrap();
+        if g.is_some() {
+            return Err(bad_request("A video generation is already running. Cancel it first."));
+        }
+    }
+    let out_dir = outputs_root();
+    std::fs::create_dir_all(&out_dir).map_err(|e| internal(os_error::english(&e)))?;
+    let job_id = uuid::Uuid::new_v4().simple().to_string();
+    let out_path = out_dir.join(format!("{job_id}.mp4"));
+    let work = out_dir.join("add-sound").join(&job_id);
+    std::fs::create_dir_all(&work).map_err(|e| internal(os_error::english(&e)))?;
+    let mdir = weights_dir(entry);
+    let encoder = (!entry.text_encoder_repo.is_empty()).then(|| text_encoder_dir(entry.text_encoder_repo));
+    let prompt = if a.prompt.trim().is_empty() { ADD_SOUND_PROMPT.to_string() } else { a.prompt.trim().to_string() };
+    let seed = a.seed.filter(|s| *s >= 0).map(|s| s as u64).unwrap_or_else(|| {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as u64).unwrap_or(7)
+    });
+    // The dev transformer streams always, as in a Talking Character run.
+    let job = foley::job_json(&mdir, encoder.as_deref(), &clip, &prompt, seed, &work, &out_path, true);
+    let job_file = work.join("job.json");
+    std::fs::write(&job_file, job.to_string()).map_err(|e| internal(os_error::english(&e)))?;
+
+    let mut cmd = crate::python::python_command(&python);
+    cmd.arg("-u").arg("-c").arg(foley::RUNNER).arg(foley::JOB_FLAG).arg(job_file.as_os_str());
+    cmd.env("PYTHONUNBUFFERED", "1").stdin(Stdio::null());
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let progress = state.video_progress();
+    progress.start();
+    progress.log(format!("add sound {} → {}", job_id, out_path.display()));
+    progress.log(format!("{} with {} ({} steps)", entry.name, foley::NAME, foley::STEPS));
+    let mut child = cmd.spawn().map_err(|e| internal(format!("spawn add sound: {}", os_error::english(&e))))?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let pid = child.id();
+    *state.video_process().lock().unwrap() = Some(child);
+    let p_out = progress.clone();
+    let p_err = progress.clone();
+    let pumps = [
+        std::thread::spawn(move || {
+            if let Some(s) = stdout {
+                pump_lines(s, BAR_EVERY, |line| p_out.log(os_error::english_child_text(line).into_owned()));
+            }
+        }),
+        std::thread::spawn(move || {
+            if let Some(s) = stderr {
+                pump_lines(s, BAR_EVERY, |line| p_err.log(os_error::english_child_text(line).into_owned()));
+            }
+        }),
+    ];
+    let video_process = state.video_process();
+    let slot = state.video_progress();
+    let out = out_path.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let mut guard = video_process.lock().unwrap();
+        let Some(child) = guard.as_mut() else {
+            let _ = std::fs::remove_dir_all(&work);
+            return;
+        };
+        let status = match child.try_wait() {
+            Ok(None) => continue,
+            Ok(Some(s)) => Ok(s),
+            Err(e) => Err(e),
+        };
+        *guard = None;
+        drop(guard);
+        let waited = std::time::Instant::now();
+        while pumps.iter().any(|p| !p.is_finished()) && waited.elapsed() < std::time::Duration::from_secs(2) {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // The read copy and the sound are of no use once the run has ended.
+        let _ = std::fs::remove_dir_all(&work);
+        let out_of_memory = ran_out_of_memory(&slot.snapshot().logs);
+        match status.map(|s| job_outcome(&s, out.exists(), out_of_memory)) {
+            Ok(Ok(())) => slot.complete(format!("add sound complete → {}", out.display())),
+            Ok(Err(reason)) => slot.fail(reason),
+            Err(e) => slot.fail(format!("wait failed: {}", os_error::english(&e))),
+        }
+        return;
+    });
+    Ok(json!({ "ok": true, "jobId": job_id, "pid": pid, "output": out_path, "seed": seed }))
 }
 
 pub fn video_progress(state: &AppState, _args: &Value) -> CmdResult {
@@ -3790,7 +3995,8 @@ mod tests {
         let src = include_str!("video.rs");
         let production = &src[..src.find("#[cfg(test)]\nmod tests").unwrap()];
         assert!(!production.contains(".lines().map_while(Result::ok)"), "a child's output is read line feed by line feed again");
-        assert_eq!(production.matches("pump_lines(s, BAR_EVERY").count(), 4);
+        // run_streamed, video_generate and video_add_sound, two pipes each.
+        assert_eq!(production.matches("pump_lines(s, BAR_EVERY").count(), 6);
     }
 
     #[test]
@@ -4289,7 +4495,7 @@ mod tests {
         assert!(steps.find("if entry.family != ltx2mlx::FAMILY {").unwrap() < steps.find("\"mlx_video\"").unwrap(), "mlx-video goes into the second engine's venv");
         assert!(steps.contains("ltx2mlx::verify_pack(&download_to, owner.repo_files)?"));
         // A gated repository answers with the token sentence.
-        assert!(between("fn hub_download(", "fn python_patterns(").contains("crate::commands::mlx::run_hub_step(slot, &mut cmd, &[target, &hf_home_dir()])"));
+        assert!(between("fn hub_download_at(", "fn python_patterns(").contains("crate::commands::mlx::run_hub_step(slot, &mut cmd, &[target, &hf_home_dir()])"));
         // Generate: its own interpreter, its own flags, and memory decides on streaming.
         let generate = between("pub fn video_generate(", "pub fn video_progress(");
         assert!(generate.contains("ltx2mlx::python()") && generate.contains("ltx2mlx::model_args("));

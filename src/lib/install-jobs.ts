@@ -48,8 +48,10 @@ export function visibleJobs(raw: readonly InstallJob[], memory: JobMemory): { jo
 }
 
 /**
- * Seconds until a download is through, from what is left and the speed.
- * Null when there is nothing to count: no total, no speed yet, or done.
+ * Seconds until a download is through, from what is left and the speed,
+ * rounded up. Null when there is nothing to count: no total, no speed, or
+ * done. David, 25.11.2026: every download shows a bar, MB of MB, a speed and
+ * the time left.
  */
 export function jobSecondsLeft(job: Pick<InstallJob, 'progress' | 'total' | 'speed'>): number | null {
   if (!(job.total > 0) || !(job.speed > 0) || job.progress >= job.total) return null

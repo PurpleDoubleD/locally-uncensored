@@ -12,4 +12,6 @@ import type { StudioIntent } from '../../render/create-studio'
 //
 // Scene to Video (3.1.3) is left out the same way, as on the web: it needs the
 // customer's scene video, which a chat order has no place for.
-export type CreateIntent = Exclude<StudioIntent, '3d-text' | '3d-image' | '3d-video' | 'swap_character' | 'scene'>
+//
+// Sound (3.1.4) is left out too: it runs on this computer only.
+export type CreateIntent = Exclude<StudioIntent, '3d-text' | '3d-image' | '3d-video' | 'swap_character' | 'scene' | 'sound'>

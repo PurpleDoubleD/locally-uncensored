@@ -12,7 +12,7 @@
 // too and which therefore cannot name CreateIntent either.
 export type CreateIntentLike =
   | 'image' | 'edit' | 'removebg' | 'video' | 'animate' | 'upscale' | 'eraser'
-  | 'character' | 'lipsync' | 'music' | 'extend' | 'motion' | '3d' | 'swap_character' | 'scene'
+  | 'character' | 'lipsync' | 'music' | 'extend' | 'motion' | '3d' | 'swap_character' | 'scene' | 'sound'
 
 // '3d' (3.1.0): a GLB model. Cloud 3D runs as op 'studio' only.
 export type RenderKind = 'image' | 'video' | 'audio' | '3d'
@@ -98,6 +98,11 @@ export function intentToJob(intent: CreateIntentLike): { kind: RenderKind; op: R
     // (hooks/useCloudCreate.ts, the scene block), none of the shared op paths.
     case 'scene':
       return { kind: 'video', op: 'studio' }
+    // Sound (3.1.4) is a local tab: speech through the voice loop and sound
+    // for a silent clip. It sends nothing to the cloud; the pair only says
+    // what it makes.
+    case 'sound':
+      return { kind: 'audio', op: 'tts' }
     default:
       return { kind: 'image', op: 'generate' }
   }

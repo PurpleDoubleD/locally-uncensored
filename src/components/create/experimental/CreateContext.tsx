@@ -73,6 +73,9 @@ interface CreateExpValue {
     voice?: string
     description?: string
   }) => Promise<void>
+  /** Speak text on this computer (W67): Pocket TTS in the voice of Voice. The
+   *  track lands in the gallery and becomes the Talking Character's voice. */
+  speakText: (text: string) => Promise<void>
   /** ComfyUI /object_info sampler + scheduler names (fallback lists until loaded). */
   samplerList: string[]
   schedulerList: string[]
@@ -137,7 +140,7 @@ export function useCreateExp(): CreateExpValue {
 export function CreateExpProvider({ children }: { children: ReactNode }) {
   const {
     generate, cancel, samplerList, schedulerList,
-    connected, modelsLoaded, modelLoadError, mlxMissing, checkConnection, fetchModels,
+    connected, modelsLoaded, modelLoadError, mlxMissing, checkConnection, fetchModels, speakText,
   } = useCreate()
   const { cloudAvailable, quota, refreshQuota } = useCloudSession()
   const cloud = useCloudCreate({ onQuotaChange: refreshQuota })
@@ -626,7 +629,9 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
 
   // Several source images (lib/batch-edit): Create runs the same single run
   // once per image, on the backend the batch started on.
-  const runOne = backend === 'cloud' ? cloud.generate : generate
+  // Sound runs on this computer whatever the switch says: the cloud has no
+  // such tab (intents.ts visibleIntents).
+  const runOne = () => (backend === 'cloud' && useCreateStore.getState().intent() !== 'sound' ? cloud.generate() : generate())
   const value: CreateExpValue = {
     generate: () => (batchReady() ? runBatchEdit(runOne) : runOne()),
     // Cancel routes by the backend that STARTED the run, not the current axis:
@@ -641,6 +646,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     },
     enhanceVideo: cloud.enhanceVideo,
     makeVoice: cloud.makeVoice,
+    speakText,
     samplerList, schedulerList, loraList, loraKeys, loraAlpha, vaeList, refreshModelLists,
     connected, modelsLoaded, modelLoadError, capsPending: connected === true && !capsAsked, mlxMissing, comfyOnCpu, comfyCpuBanner, installCapability, installModelBundle,
     cloudAvailable, quota, refreshQuota,

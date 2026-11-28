@@ -387,6 +387,9 @@ pub(crate) fn process_read_bytes(pid: u32) -> Option<u64> {
         .and_then(|v| v.trim().parse().ok())
 }
 
+/// Whether `process_read_bytes` can measure on this platform at all.
+const HAS_READ_PROBE: bool = cfg!(any(target_os = "windows", target_os = "linux"));
+
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub(crate) fn process_read_bytes(_pid: u32) -> Option<u64> {
     None
@@ -946,6 +949,8 @@ fn pip_install_streaming_with_retry_using(
         let pid = child.id();
         let mut io_baseline: Option<(u64, Instant)> = None;
         let mut shown: u64 = 0;
+        // macOS reads what pip received through nettop (install_state).
+        let mut received = crate::install_state::ReceivedGain::default();
         let mut tick: u32 = 0;
         let exit_status = loop {
             if cancel.as_ref().map(|c| c.load(Ordering::SeqCst)).unwrap_or(false) {
@@ -966,7 +971,19 @@ fn pip_install_streaming_with_retry_using(
                     if tick.is_multiple_of(5) {
                         let total = announced_total.load(Ordering::Relaxed);
                         if total > 0 {
-                            if let Some(read) = process_read_bytes(pid) {
+                            // macOS has no counter of what a process read:
+                            // there nettop says what pip received from the
+                            // network. The voice setup stood at "5.0 B of
+                            // 319.5 MB" for minutes while 20 MB/s came in
+                            // (test app, 27.11.2026): one large wheel is
+                            // "finished" only at its end. Where nettop has no
+                            // answer, the finished wheels are the progress.
+                            let probe = if HAS_READ_PROBE {
+                                process_read_bytes(pid)
+                            } else {
+                                Some(received.step(crate::install_state::received_bytes(pid)).unwrap_or(0))
+                            };
+                            if let Some(read) = probe {
                                 let (base, since) =
                                     *io_baseline.get_or_insert((read, Instant::now()));
                                 // A child that exits takes its counter along.

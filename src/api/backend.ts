@@ -582,6 +582,7 @@ export async function backendCall<T = unknown>(
     video_stage_motion_video: { path: "/local-api/video-stage-motion-video", method: "POST" },
     video_stage_voice: { path: "/local-api/video-stage-voice", method: "POST" },
     video_generate: { path: "/local-api/video-generate", method: "POST" },
+    video_add_sound: { path: "/local-api/video-add-sound", method: "POST" },
     video_progress: { path: "/local-api/video-progress" },
     video_cancel: { path: "/local-api/video-cancel", method: "POST" },
     // W46: the scenes of a long video joined into one clip (Mac).
@@ -600,6 +601,7 @@ export async function backendCall<T = unknown>(
     mlx_music_cancel_install: { path: "/local-api/mlx-music-cancel-install", method: "POST" },
     mlx_music_delete: { path: "/local-api/mlx-music-delete", method: "POST" },
     mlx_music_generate: { path: "/local-api/mlx-music-generate", method: "POST" },
+    mlx_music_stage_guide: { path: "/local-api/mlx-music-stage-guide", method: "POST" },
     mlx_music_progress: { path: "/local-api/mlx-music-progress" },
     mlx_music_cancel: { path: "/local-api/mlx-music-cancel", method: "POST" },
     // The 3D engine of the Mac (commands/mesh3d.rs, 3.1.0), desktop only:
@@ -629,6 +631,7 @@ export async function backendCall<T = unknown>(
     engine_key_for: { path: "/local-api/engine-key-for", method: "POST" },
     voice_loop_start: { path: "/local-api/voice-loop-start", method: "POST" },
     voice_loop_set_voice: { path: "/local-api/voice-loop-set-voice", method: "POST" },
+    voice_loop_install_language: { path: "/local-api/voice-loop-install-language", method: "POST" },
     voice_loop_stop: { path: "/local-api/voice-loop-stop", method: "POST" },
     // The "Whole computer" grant of a voice session lives in the Rust file
     // jail. The dev server has none to give and answers 501.

@@ -48,6 +48,7 @@ function requirements(patch: Partial<VoiceLoopRequirements> = {}): VoiceLoopRequ
     diskBytesNeeded: 2_300_000_000,
     diskBytesFree: 50_000_000_000,
     enoughSpace: true,
+    languages: [],
     ...patch,
   }
 }

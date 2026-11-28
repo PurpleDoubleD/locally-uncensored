@@ -57,8 +57,9 @@ interface VoiceState {
   ttsVoice: string;
   ttsRate: number;
   ttsPitch: number;
-  /** TTS engine: bundled Piper (local) or a user-configured external HTTP
-   *  endpoint (OpenAI-compatible, e.g. Kokoro-FastAPI) — GitHub #58. */
+  /** TTS engine of read-aloud: Pocket TTS in the voice of Voice (default
+   *  since 3.1.4), Piper, a user-configured external HTTP endpoint
+   *  (OpenAI-compatible, e.g. Kokoro-FastAPI, GitHub #58) or the LU Engine. */
   ttsMode: TtsMode;
   /** External TTS endpoint URL, e.g. http://localhost:8880/v1/audio/speech. */
   externalTtsUrl: string;
@@ -146,6 +147,31 @@ interface VoiceState {
   resetVoiceDefaults: () => void;
 }
 
+/** Read-aloud speaks in the voice of Voice unless the user picked another engine (3.1.4). */
+export const DEFAULT_TTS_MODE: TtsMode = "pocket";
+
+/** 1: 3.1.4, Pocket TTS became the default of read-aloud. */
+export const VOICE_STORE_VERSION = 1;
+
+/**
+ * Settings saved by an older LU, brought to this version.
+ *
+ * Before 3.1.4 every install stored ttsMode "piper", because that was the
+ * default and the whole engine choice is saved (GitHub #58). A stored "piper"
+ * therefore says nothing about a choice, and David's decision of 25.11.2026
+ * is that read-aloud uses the voice of Voice: it becomes "pocket". Piper
+ * still reads when Pocket TTS cannot (lib/read-aloud.ts). Who picked
+ * External HTTP or the LU Engine made a choice, and keeps it.
+ */
+export function migrateVoiceSettings(persisted: unknown, version: number): unknown {
+  if (!persisted || typeof persisted !== "object") return persisted;
+  const state = { ...(persisted as Record<string, unknown>) };
+  if (version < 1 && (state.ttsMode === "piper" || state.ttsMode === undefined)) {
+    state.ttsMode = DEFAULT_TTS_MODE;
+  }
+  return state;
+}
+
 export const useVoiceStore = create<VoiceState>()(
   persist(
     (set) => ({
@@ -173,7 +199,7 @@ export const useVoiceStore = create<VoiceState>()(
       ttsVoice: "",
       ttsRate: 1.0,
       ttsPitch: 1.0,
-      ttsMode: "piper",
+      ttsMode: DEFAULT_TTS_MODE,
       externalTtsUrl: "",
       externalTtsVoice: "",
       externalTtsModel: "",
@@ -226,7 +252,7 @@ export const useVoiceStore = create<VoiceState>()(
           ttsVoice: "",
           ttsRate: 1.0,
           ttsPitch: 1.0,
-          ttsMode: "piper",
+          ttsMode: DEFAULT_TTS_MODE,
           externalTtsUrl: "",
           externalTtsVoice: "",
           externalTtsModel: "",
@@ -244,6 +270,8 @@ export const useVoiceStore = create<VoiceState>()(
     {
       name: "locally-uncensored-voice",
       storage: safeJSONStorage(),
+      version: VOICE_STORE_VERSION,
+      migrate: (persisted, version) => migrateVoiceSettings(persisted, version) as VoiceState,
       partialize: (state) => ({
         sttEnabled: state.sttEnabled,
         ttsEnabled: state.ttsEnabled,

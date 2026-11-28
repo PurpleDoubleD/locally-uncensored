@@ -27,6 +27,8 @@ describe('intentToJob', () => {
       swap_character: { kind: 'video', op: 'motion' },
       // Scene to Video runs studio models only, its inputs are its own.
       scene: { kind: 'video', op: 'studio' },
+      // The Sound tab runs on this computer; its cloud shape is speech.
+      sound: { kind: 'audio', op: 'tts' },
     }
     for (const [intent, expected] of Object.entries(cases)) {
       expect(intentToJob(intent as CreateIntent)).toEqual(expected)

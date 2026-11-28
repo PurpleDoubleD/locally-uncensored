@@ -358,7 +358,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('voice.sttEnabled', 'Dictation (STT)', 'voice-remote', 'Microphone button in the composer.', bool(), { store: 'voice', area: 'voice' }),
   e('voice.ttsRate', 'Speech rate', 'voice-remote', 'How fast the voice speaks, 1 = normal.', real(0.5, 2), { store: 'voice', area: 'voice' }),
   e('voice.ttsPitch', 'Speech pitch', 'voice-remote', 'Pitch of the browser voice, 1 = normal.', real(0.5, 2), { store: 'voice', area: 'voice' }),
-  e('voice.ttsMode', 'Voice engine', 'voice-remote', 'piper = local neural voice, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['piper', 'engine']), { store: 'voice', area: 'voice' }),
+  e('voice.ttsMode', 'Voice engine', 'voice-remote', 'pocket = the voice of Voice (Kyutai Pocket TTS, default), piper = Piper neural voice, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['pocket', 'piper', 'engine']), { store: 'voice', area: 'voice' }),
   e('voice.sttMode', 'Dictation engine', 'voice-remote', 'whisper = local faster-whisper, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['whisper', 'engine']), { store: 'voice', area: 'voice' }),
   e('voice.loopThinking', 'Voice: think first', 'voice-remote', 'In a Voice session the model may think before it answers.', bool(), { store: 'voice', area: 'voice' }),
   e('voice.loopAgent', 'Voice: agent tools', 'voice-remote', 'In a Voice session the model may use the agent tools.', bool(), {

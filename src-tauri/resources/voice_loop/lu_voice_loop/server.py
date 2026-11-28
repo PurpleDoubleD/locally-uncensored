@@ -3,6 +3,7 @@
     GET  /health    liveness and load state, no secrets
     POST /session   app sends the session config, gets {wsUrl, token}
     POST /sample    one fixed sentence in an installed voice, as a WAV file
+    POST /speak     a short piece of a chat answer, read aloud, as a WAV file
     WS   /ws        RTVI over protobuf frames for @pipecat-ai/websocket-transport
 
 POST /session answers in the shape PipecatClient.startBotAndConnect() hands to
@@ -12,6 +13,8 @@ the WebSocket transport, so the client needs no glue code.
 import asyncio
 import io
 import json
+import re
+import time
 import wave
 from dataclasses import dataclass
 from typing import Any
@@ -35,22 +38,39 @@ MAX_BODY_BYTES = 1024 * 1024
 SAMPLE_TEXT = "Hello. This is how I sound when I answer you."
 
 
-def sample_wav(engines: Engines, voice: str) -> bytes:
-    """Blocking. The sample sentence in `voice`, mono 16 bit at the model's rate."""
+# Read-aloud sends an answer piece by piece, a sentence or a few, so the first
+# one sounds quickly and Stop drops the rest. A piece longer than this is not a
+# piece of an answer.
+MAX_SPEAK_CHARS = 1200
+LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,20}$")
+
+
+def _wav(model, state, text: str) -> bytes:
+    """Blocking. `text` in the voice `state`, mono 16 bit at the model's rate."""
     import torch
 
-    state = engines.voice_state(voice)
     pcm = b"".join(
         (chunk.clamp(-1.0, 1.0) * 32767).to(torch.int16).numpy().tobytes()
-        for chunk in engines.tts.generate_audio_stream(state, SAMPLE_TEXT, copy_state=True)
+        for chunk in model.generate_audio_stream(state, text, copy_state=True)
     )
     out = io.BytesIO()
     with wave.open(out, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
-        wav.setframerate(engines.tts_sample_rate)
+        wav.setframerate(int(getattr(model, "sample_rate", 24000)))
         wav.writeframes(pcm)
     return out.getvalue()
+
+
+def sample_wav(engines: Engines, voice: str) -> bytes:
+    """Blocking. The sample sentence in `voice`."""
+    return _wav(engines.tts, engines.voice_state(voice), SAMPLE_TEXT)
+
+
+def speak_wav(engines: Engines, language: str, voice: str, text: str) -> bytes:
+    """Blocking. `text` in `voice`, spoken by the model of `language`."""
+    model, state = engines.speech_for(language, voice)
+    return _wav(model, state, text)
 
 # WebSocket close codes in the application range.
 WS_FORBIDDEN = 4403
@@ -196,6 +216,57 @@ class VoiceServer:
                 except Exception as e:
                     logger.error("The voice sample failed (%s)." % safe_error_text(e))
                     return JSONResponse({"error": "The voice sample could not be made (%s)." % type(e).__name__}, status_code=500)
+            return Response(content=audio, media_type="audio/wav", headers={"cache-control": "no-store"})
+
+        @app.post("/speak")
+        async def speak(request: Request):
+            refusal = self._request_refusal(request.headers)
+            if refusal:
+                return JSONResponse({"error": refusal[1]}, status_code=refusal[0])
+            if not bearer_matches(request.headers.get("authorization"), self._token):
+                return JSONResponse({"error": "Missing or wrong voice loop token."}, status_code=401)
+            if self._closing:
+                return JSONResponse({"error": "The voice loop is shutting down."}, status_code=503)
+            body = await request.body()
+            if len(body) > MAX_BODY_BYTES:
+                return JSONResponse({"error": "The request is too large."}, status_code=413)
+            try:
+                raw = json.loads(body)
+                voice, text, language = raw.get("voice"), raw.get("text"), raw.get("language", "english")
+            except (ValueError, UnicodeDecodeError, AttributeError):
+                return JSONResponse({"error": "The request is not valid JSON."}, status_code=400)
+            if not isinstance(voice, str) or not VOICE_PATTERN.fullmatch(voice):
+                return JSONResponse({"error": "The request names no voice."}, status_code=422)
+            if not isinstance(language, str) or not LANGUAGE_PATTERN.fullmatch(language):
+                return JSONResponse({"error": "The request names no language."}, status_code=422)
+            if not isinstance(text, str) or not text.strip():
+                return JSONResponse({"error": "The request has no text to read."}, status_code=422)
+            if len(text) > MAX_SPEAK_CHARS:
+                return JSONResponse({"error": "The text is too long for one piece."}, status_code=413)
+            if self.state == "error":
+                return JSONResponse({"error": "The voice models failed to load."}, status_code=503)
+            if self.engines is None:
+                return JSONResponse({"error": "The voice models are still loading."}, status_code=503)
+            if not self.engines.speaks(language, voice):
+                code = "voice_missing" if language == "english" else "language_missing"
+                return JSONResponse(
+                    {"error": "The voice %s is not installed for %s." % (voice, language.capitalize()), "code": code},
+                    status_code=422,
+                )
+            if self._active is not None:
+                return JSONResponse({"error": "A voice session is running. Read-aloud waits until it ends.", "code": "session"}, status_code=409)
+            async with self._sampling:
+                if await request.is_disconnected():
+                    # Stop was pressed while this piece waited for the model.
+                    return Response(status_code=204)
+                started = time.monotonic()
+                try:
+                    audio = await asyncio.to_thread(speak_wav, self.engines, language, voice, text.strip())
+                    # Sizes and times only, never the text.
+                    logger.info("Read-aloud piece: %d chars in %s, %d ms." % (len(text.strip()), language, (time.monotonic() - started) * 1000))
+                except Exception as e:
+                    logger.error("Read-aloud failed (%s)." % safe_error_text(e))
+                    return JSONResponse({"error": "The text could not be read aloud (%s)." % type(e).__name__}, status_code=500)
             return Response(content=audio, media_type="audio/wav", headers={"cache-control": "no-store"})
 
         @app.websocket("/ws")

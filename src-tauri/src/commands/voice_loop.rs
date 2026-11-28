@@ -209,6 +209,17 @@ pub fn begin_install(dirs: &VoiceDirs, sidecar_dir: &Path, handle: &VoiceLoopHan
     }
 }
 
+/// Install another language for read-aloud. Returns `already_running` when a
+/// job is in progress. The running sidecar keeps running: the files are new,
+/// and it loads the language the first time it is asked to read in it.
+pub fn begin_language_install(dirs: &VoiceDirs, sidecar_dir: &Path, handle: &VoiceLoopHandle, language: &str) -> &'static str {
+    if install::spawn_language_install(dirs.clone(), sidecar_dir.to_path_buf(), handle.job.clone(), language.to_string()) {
+        "started"
+    } else {
+        "already_running"
+    }
+}
+
 /// Make `voice` the voice the answers are spoken in. On an installed engine
 /// this fetches the one voice file when it is not there yet; the sidecar keeps
 /// running and uses the voice from the next session on.
@@ -347,6 +358,19 @@ pub async fn voice_loop_start(app: AppHandle, state: State<'_, AppState>) -> Res
             // The voice the next session asks the sidecar for.
             "voice": install::chosen_voice(&VoiceDirs::current(), &sidecar_dir),
         }))
+    })
+    .await
+}
+
+/// Install another language for read-aloud in the background. Progress and
+/// Cancel are those of the setup (`voice_loop_install_status`, `_cancel`).
+#[tauri::command]
+pub async fn voice_loop_install_language(app: AppHandle, state: State<'_, AppState>, language: String) -> Result<serde_json::Value, String> {
+    let handle = state.voice_loop.clone();
+    let sidecar_dir = sidecar_dir(&app)?;
+    blocking(move || {
+        let status = begin_language_install(&VoiceDirs::current(), &sidecar_dir, &handle, &language);
+        Ok(serde_json::json!({ "status": status }))
     })
     .await
 }
@@ -669,7 +693,7 @@ mod tests {
                 commands.push(name.to_string());
             }
         }
-        assert_eq!(commands.len(), 9, "{commands:?}");
+        assert_eq!(commands.len(), 10, "{commands:?}");
         for command in commands {
             assert!(
                 main_rs.contains(&format!("commands::voice_loop::{command},")),

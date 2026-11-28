@@ -106,6 +106,8 @@ export function musicLength(model: string): MusicLength | null {
 export function musicHowtoLines(
   backend: CreateBackendKind,
   cloud: { text: MusicText; length: MusicLength | null } = { text: LOCAL_MUSIC_TEXT, length: SECONDS_LENGTH },
+  /** The Mac's own engine, which can be led by a guide track (W68). */
+  guide = false,
 ): string[] {
   const lines = ['Make it sing your words']
   if (backend === 'local') {
@@ -115,6 +117,9 @@ export function musicHowtoLines(
       'Leave the lyrics box empty for an instrumental track, and write in the language you want sung.',
       'The length slider sets the track length, up to 4 minutes. Local runs cost nothing but time.',
     )
+    if (guide) {
+      lines.push('Guide leads the track with one you have. Follow keeps its structure and melody, Style takes its sound, Redo seconds makes the stretch you set again and keeps the rest. Pick the result as the next guide to work through a song section by section.')
+    }
     return lines
   }
   const { text, length } = cloud

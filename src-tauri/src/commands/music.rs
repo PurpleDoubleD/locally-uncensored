@@ -257,6 +257,12 @@ fn pip_engine_args() -> Vec<String> {
         .collect()
 }
 
+/// Where pip keeps the wheels it fetched: its default on a Mac, as no
+/// `PIP_CACHE_DIR` is set for the engine.
+fn pip_cache() -> PathBuf {
+    dirs::cache_dir().unwrap_or_else(|| PathBuf::from(".")).join("pip")
+}
+
 /// Written when the install ran to its end. It records what was installed,
 /// so a venv from an older pin does not pass for the current engine.
 fn stamp_file(venv: &Path) -> PathBuf {
@@ -328,6 +334,11 @@ fn ensure_engine_at(slot: &InstallSlot, base: Option<String>, venv: &Path) -> Re
     }
     let _ = std::fs::remove_file(stamp_file(venv));
     slot.log(format!("installing the music engine, ACE-Step {VERSION} at {} (one-time)", &COMMIT[..7]));
+    // pip prints no bar a pipe could read. The step is counted by what it
+    // writes: the wheels into pip's cache, then the packages into the venv,
+    // against the size the engine takes on disk (David's rule of 25.11:
+    // every download step shows its bar, MB of MB, speed and time left).
+    let _counted = crate::install_state::watch_step(slot.clone(), vec![venv.to_path_buf(), pip_cache()], ENGINE_INSTALL_BYTES);
     let mut build = crate::python::python_command(&python);
     build.args(pip_build_args());
     crate::commands::video::run_streamed(slot, &mut build).map_err(|e| format!("Could not install the music engine. {e}"))?;
@@ -593,6 +604,7 @@ fn delete_at(root: &Path) -> Result<(), String> {
     }
     std::fs::remove_dir_all(&dir).map_err(|e| internal(format!("delete {MODEL_ID}: {}", os_error::english(&e))))?;
     let _ = std::fs::remove_dir_all(hf_home(root));
+    let _ = std::fs::remove_dir_all(guides_dir(root));
     Ok(())
 }
 
@@ -611,6 +623,159 @@ struct GenerateArgs {
     /// The name the caller gives the run, for a Cancel of this run alone.
     #[serde(default)]
     run: Option<String>,
+    /// A track the run is led by (W68), or none for a track from the
+    /// prompt alone.
+    #[serde(default)]
+    guide: Option<GuideArgs>,
+}
+
+/// A guide track as the Create tab sends it.
+#[derive(Deserialize, Debug, Default, Clone)]
+struct GuideArgs {
+    /// The audio file on this Mac: a track of the gallery or one the user
+    /// picked.
+    path: String,
+    /// `follow`, `style` or `redo`.
+    mode: String,
+    #[serde(default)]
+    strength: Option<f64>,
+    #[serde(default)]
+    from: Option<f64>,
+    #[serde(default)]
+    to: Option<f64>,
+}
+
+/// How a guide track leads the run. The turbo model takes three of the
+/// engine's tasks (`TASK_TYPES_TURBO` in `acestep/constants.py`):
+///   - `Follow`: the `cover` task. The new track keeps the structure and the
+///     melody of the guide and takes the style of the prompt; the strength is
+///     `audio_cover_strength`, how close it stays.
+///   - `Style`: `text2music` with the guide as `reference_audio`. A new song
+///     from the prompt that sounds like the guide.
+///   - `Redo`: the `repaint` task. The seconds from `from` to `to` are made
+///     again from the prompt, the rest of the guide stays as it is. With
+///     `chunk_mask_mode="explicit"` the engine keeps to the seconds given
+///     (`docs/en/INFERENCE.md`, Repaint).
+#[derive(Debug, Clone, PartialEq)]
+enum GuideMode {
+    Follow { strength: f64 },
+    Style,
+    Redo { from: f64, to: f64 },
+}
+
+/// The formats the engine reads a guide in: it reads with soundfile first and
+/// only then with torchaudio, which needs FFmpeg libraries a Mac does not have
+/// (`_read_audio_file` in `acestep/core/generation/handler/io_audio.py`). So
+/// M4A and AAC are refused here and not in the middle of a run.
+const GUIDE_FORMATS: [&str; 5] = ["wav", "flac", "ogg", "mp3", "aiff"];
+
+/// A guide larger than this is not a song: ten minutes of 48 kHz stereo WAV
+/// at 24 bit are 520 MB.
+const GUIDE_MAX_BYTES: u64 = 600_000_000;
+
+/// The longest guide second a Redo may name, the engine's own limit
+/// (`DURATION_MAX` in `acestep/constants.py` is 600).
+const GUIDE_MAX_SECONDS: f64 = 600.0;
+
+/// The shortest stretch a Redo makes again: under a second the model has no
+/// room for anything but a click.
+const REDO_MIN_SECONDS: f64 = 1.0;
+
+/// The largest guide the WebView hands over as bytes. A track of the gallery
+/// is passed by its path and has the larger limit above.
+const GUIDE_UPLOAD_MAX_BYTES: usize = 200 * 1024 * 1024;
+
+/// Where a guide the user picked is written: beside the engine's work, under
+/// the hash of its content, so the same track picked twice is one file. Remove
+/// in the Model Manager takes the folder along.
+fn guides_dir(root: &Path) -> PathBuf {
+    work_dir(root).join("guides")
+}
+
+/// Write a picked guide track to disk and return where it is.
+pub(crate) fn stage_guide(bytes: &[u8]) -> Result<PathBuf, String> {
+    stage_guide_in(&guides_dir(&root()), bytes)
+}
+
+fn stage_guide_in(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+    use sha2::{Digest, Sha256};
+    if bytes.is_empty() {
+        return Err("The guide track is empty. Pick another one.".to_string());
+    }
+    if bytes.len() > GUIDE_UPLOAD_MAX_BYTES {
+        return Err("The guide track is larger than 200 MB. Pick a shorter one, or a WAV of the gallery.".to_string());
+    }
+    let ext = match crate::commands::media_cmds::voice_ext(bytes) {
+        Some(ext) if GUIDE_FORMATS.contains(&ext) => ext,
+        _ => return Err("The guide track has to be a WAV, FLAC, OGG, MP3 or AIFF file.".to_string()),
+    };
+    let hash: String = Sha256::digest(bytes).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let path = dir.join(format!("{hash}.{ext}"));
+    if path.is_file() {
+        return Ok(path);
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("Could not create the folder for guide tracks: {}", os_error::english(&e)))?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("Could not write the guide track: {}", os_error::english(&e)))?;
+    std::io::Write::write_all(&mut tmp, bytes).map_err(|e| format!("Could not write the guide track: {}", os_error::english(&e)))?;
+    tmp.persist(&path).map_err(|e| format!("Could not write the guide track: {}", os_error::english(&e.error)))?;
+    Ok(path)
+}
+
+/// The guide of a run, checked: the file and how it leads.
+fn guide_for(args: &GuideArgs) -> Result<(PathBuf, GuideMode), String> {
+    let path = PathBuf::from(args.path.trim());
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    if !GUIDE_FORMATS.contains(&ext.as_str()) {
+        return Err("The guide track has to be a WAV, FLAC, OGG, MP3 or AIFF file.".to_string());
+    }
+    let meta = std::fs::metadata(&path).map_err(|_| "The guide track is not on this Mac any more. Pick it again.".to_string())?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Err("The guide track is empty. Pick another one.".to_string());
+    }
+    if meta.len() > GUIDE_MAX_BYTES {
+        return Err("The guide track is larger than 600 MB. Pick a shorter one.".to_string());
+    }
+    let mode = match args.mode.as_str() {
+        "follow" => {
+            let strength = args.strength.filter(|s| s.is_finite()).unwrap_or(0.7).clamp(0.1, 1.0);
+            GuideMode::Follow { strength: (strength * 100.0).round() / 100.0 }
+        }
+        "style" => GuideMode::Style,
+        "redo" => {
+            let from = args.from.filter(|s| s.is_finite()).unwrap_or(-1.0);
+            let to = args.to.filter(|s| s.is_finite()).unwrap_or(-1.0);
+            if from < 0.0 || to > GUIDE_MAX_SECONDS || to - from < REDO_MIN_SECONDS {
+                return Err("Set the seconds to make again: From has to be at least one second before To.".to_string());
+            }
+            GuideMode::Redo { from: (from * 10.0).round() / 10.0, to: (to * 10.0).round() / 10.0 }
+        }
+        _ => return Err("Pick how the guide track leads: Follow, Style or Redo seconds.".to_string()),
+    };
+    Ok((path, mode))
+}
+
+/// The job with its guide: the task, the file the runner reads and the
+/// numbers of the mode. Without a guide the job is a track from the prompt.
+fn with_guide(mut job: Value, guide: Option<(&Path, &GuideMode)>) -> Value {
+    let Some((file, mode)) = guide else {
+        job["task"] = json!("text2music");
+        job["guide"] = Value::Null;
+        return job;
+    };
+    job["guide"] = json!(file);
+    match mode {
+        GuideMode::Follow { strength } => {
+            job["task"] = json!("cover");
+            job["strength"] = json!(strength);
+        }
+        GuideMode::Style => job["task"] = json!("text2music"),
+        GuideMode::Redo { from, to } => {
+            job["task"] = json!("repaint");
+            job["from"] = json!(from);
+            job["to"] = json!(to);
+        }
+    }
+    job
 }
 
 /// The length the engine is asked for, in whole seconds within what this
@@ -704,11 +869,18 @@ try:
     if not ok:
         say(phase="error", error=str(status)[-600:])
         sys.exit(3)
-    say(phase="load_lm")
+    task = job.get("task") or "text2music"
+    guide = job.get("guide")
     llm = LLMHandler()
-    status, lm_ok = llm.initialize(checkpoint_dir=job["checkpoints"], lm_model_path=job["lm"], backend="mlx", device="auto")
-    if not lm_ok:
-        say(phase="note", note="the song-writing model did not load, the track is made without it: " + str(status)[-300:])
+    lm_ok = False
+    # Follow and Redo work on the guide's own audio, and the engine skips the
+    # language model for them (DIRECT_CONDITIONING_TASKS in
+    # acestep/inference.py). Loading it would only take memory and time.
+    if task == "text2music":
+        say(phase="load_lm")
+        status, lm_ok = llm.initialize(checkpoint_dir=job["checkpoints"], lm_model_path=job["lm"], backend="mlx", device="auto")
+        if not lm_ok:
+            say(phase="note", note="the song-writing model did not load, the track is made without it: " + str(status)[-300:])
 
     class Progress:
         def __call__(self, value=None, desc=None, *args, **kwargs):
@@ -721,15 +893,25 @@ try:
             return iterable
 
     lyrics = job["lyrics"]
+    led = {}
+    if task == "cover":
+        led = dict(task_type="cover", src_audio=guide, audio_cover_strength=float(job["strength"]))
+    elif task == "repaint":
+        led = dict(task_type="repaint", src_audio=guide, repainting_start=float(job["from"]), repainting_end=float(job["to"]), chunk_mask_mode="explicit")
+    elif guide:
+        led = dict(reference_audio=guide)
     params = GenerationParams(
         caption=job["caption"],
         lyrics=lyrics or "[Instrumental]",
         instrumental=not lyrics,
-        duration=float(job["seconds"]),
+        # Follow and Redo are as long as the guide: -1 lets the engine take
+        # its length.
+        duration=float(job["seconds"]) if task == "text2music" else -1.0,
         inference_steps=int(job["steps"]),
         seed=int(job["seed"]),
         thinking=bool(lm_ok),
         use_cot_caption=False,
+        **led,
     )
     config = GenerationConfig(batch_size=1, use_random_seed=False, seeds=[int(job["seed"])])
     say(phase="generate")
@@ -745,7 +927,7 @@ try:
     soundfile.write(part, samples, int(audio.get("sample_rate") or 48000), subtype="PCM_16", format="WAV")
     os.makedirs(os.path.dirname(job["output"]), exist_ok=True)
     shutil.move(part, job["output"])
-    say(phase="done", output=job["output"])
+    say(phase="done", output=job["output"], seconds=round(samples.shape[0] / float(audio.get("sample_rate") or 48000), 1))
 except SystemExit:
     raise
 except BaseException as e:
@@ -820,6 +1002,9 @@ struct View {
     steps: u32,
     error: Option<String>,
     output: Option<String>,
+    /// The length of the finished track. A track led by a guide is as long
+    /// as the guide, which only the engine knows.
+    seconds: Option<f64>,
     logs: Vec<String>,
 }
 
@@ -854,6 +1039,7 @@ impl Runs {
                 steps: 0,
                 error: None,
                 output: None,
+                seconds: None,
                 logs: Vec::new(),
             }),
             heard: Mutex::new(None),
@@ -960,7 +1146,10 @@ impl Runs {
                 }
                 "note" => view.detail = said["note"].as_str().unwrap_or("").to_string(),
                 "error" => view.error = said["error"].as_str().map(str::to_string),
-                "done" => view.percent = 100,
+                "done" => {
+                    view.percent = 100;
+                    view.seconds = said["seconds"].as_f64().filter(|s| s.is_finite() && *s > 0.0);
+                }
                 _ => {}
             }
             return;
@@ -1187,6 +1376,7 @@ pub async fn music_generate(state: &AppState, args: &Value) -> CmdResult {
     if state.video_process().lock().map(|p| p.is_some()).unwrap_or(true) {
         return Err(bad_request("A video is being generated on this Mac. Wait for it to finish, then make the track."));
     }
+    let guide = req.guide.as_ref().map(guide_for).transpose().map_err(bad_request)?;
     let job = uuid::Uuid::new_v4().simple().to_string();
     let claim = RUNS
         .claim(req.run.clone(), &job)
@@ -1208,14 +1398,31 @@ pub async fn music_generate(state: &AppState, args: &Value) -> CmdResult {
     let seconds = seconds_for(req.seconds);
     let seed = seed_for(req.seed);
     let lyrics = lyrics_for(req.lyrics.as_deref());
+    // The engine reads a copy in the job folder: the original may be renamed
+    // or deleted while the run reads it, and the folder goes with the run.
+    let guide_copy = match &guide {
+        Some((file, mode)) => {
+            let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_ascii_lowercase();
+            let copy = job_dir.join(format!("guide.{ext}"));
+            if let Err(e) = std::fs::copy(file, &copy) {
+                let why = format!("The guide track could not be read: {}", os_error::english(&e));
+                RUNS.conclude(&Err(why.clone()));
+                let _ = std::fs::remove_dir_all(&job_dir);
+                return Err(bad_request(why));
+            }
+            Some((copy, mode.clone()))
+        }
+        None => None,
+    };
     let job_file = job_dir.join("job.json");
-    let written = std::fs::write(&job_file, job_json(&root, &caption, &lyrics, seconds, seed, &job_dir, &output).to_string());
+    let job_value = with_guide(job_json(&root, &caption, &lyrics, seconds, seed, &job_dir, &output), guide_copy.as_ref().map(|(f, m)| (f.as_path(), m)));
+    let written = std::fs::write(&job_file, job_value.to_string());
     if let Err(e) = written {
         let why = format!("write {}: {}", job_file.display(), os_error::english(&e));
         RUNS.conclude(&Err(why.clone()));
         return Err(internal(why));
     }
-    tracing::info!("[music] ACE-Step {VERSION}: {seconds} s, seed {seed}, {} characters of lyrics", lyrics.chars().count());
+    tracing::info!("[music] ACE-Step {VERSION}: {seconds} s, seed {seed}, {} characters of lyrics, led by {:?}", lyrics.chars().count(), guide_copy.as_ref().map(|(_, m)| m));
     let pid_file = run_pid_file(&root);
     let child = match start(&RUNS, run_command(&root, &job_file), Some(&pid_file)) {
         Ok(child) => child,
@@ -1563,6 +1770,106 @@ mod tests {
             assert!(RUNNER.contains(&format!("job[\"{key}\"]")), "the runner does not read {key}");
             assert!(!job[key].is_null(), "{key}");
         }
+    }
+
+    fn guide(path: &Path, mode: &str) -> GuideArgs {
+        GuideArgs { path: path.display().to_string(), mode: mode.into(), ..GuideArgs::default() }
+    }
+
+    #[test]
+    fn a_guide_track_is_checked_before_anything_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("Lead Track.WAV");
+        std::fs::write(&wav, b"RIFF....WAVE").unwrap();
+        let m4a = dir.path().join("voice.m4a");
+        std::fs::write(&m4a, b"....").unwrap();
+        let empty = dir.path().join("empty.mp3");
+        std::fs::write(&empty, b"").unwrap();
+
+        let (file, mode) = guide_for(&GuideArgs { strength: Some(0.456), ..guide(&wav, "follow") }).unwrap();
+        assert_eq!(file, wav, "the file is taken where it is, whatever the case of its ending");
+        assert_eq!(mode, GuideMode::Follow { strength: 0.46 });
+        assert_eq!(guide_for(&guide(&wav, "follow")).unwrap().1, GuideMode::Follow { strength: 0.7 }, "no strength: the middle of the slider");
+        assert_eq!(guide_for(&GuideArgs { strength: Some(5.0), ..guide(&wav, "follow") }).unwrap().1, GuideMode::Follow { strength: 1.0 });
+        assert_eq!(guide_for(&guide(&wav, "style")).unwrap().1, GuideMode::Style);
+        assert_eq!(
+            guide_for(&GuideArgs { from: Some(12.04), to: Some(20.0), ..guide(&wav, "redo") }).unwrap().1,
+            GuideMode::Redo { from: 12.0, to: 20.0 },
+            "Redo keeps to the tenth of a second"
+        );
+
+        let refused = |args: GuideArgs| guide_for(&args).unwrap_err();
+        assert!(refused(guide(&m4a, "follow")).contains("WAV, FLAC, OGG, MP3 or AIFF"), "the engine cannot read M4A on a Mac");
+        assert!(refused(guide(&empty, "follow")).contains("empty"));
+        assert!(refused(guide(&dir.path().join("gone.wav"), "follow")).contains("not on this Mac"));
+        assert!(refused(guide(&wav, "remix")).contains("Follow, Style or Redo"));
+        assert!(refused(guide(&wav, "redo")).contains("From has to be"), "Redo without seconds");
+        assert!(refused(GuideArgs { from: Some(20.0), to: Some(10.0), ..guide(&wav, "redo") }).contains("From has to be"));
+        assert!(refused(GuideArgs { from: Some(10.0), to: Some(10.5), ..guide(&wav, "redo") }).contains("From has to be"), "under a second");
+        assert!(refused(GuideArgs { from: Some(-1.0), to: Some(10.0), ..guide(&wav, "redo") }).contains("From has to be"));
+        assert!(refused(GuideArgs { from: Some(0.0), to: Some(700.0), ..guide(&wav, "redo") }).contains("From has to be"));
+    }
+
+    #[test]
+    fn the_engine_install_is_counted_from_the_first_pip_call_on() {
+        let src = production_source();
+        let body = &src[src.find("fn ensure_engine_at(").unwrap()..src.find("// ── The weights").unwrap()];
+        let watch = body.find("watch_step(slot.clone(), vec![venv.to_path_buf(), pip_cache()], ENGINE_INSTALL_BYTES)").expect("the pip step is counted");
+        assert!(watch < body.find("pip_build_args()").unwrap() && watch < body.find("pip_engine_args()").unwrap());
+        assert!(!body.contains("let _ = crate::install_state::watch_step"), "a guard dropped at once counts nothing");
+    }
+
+    #[test]
+    fn a_picked_guide_lands_once_under_the_name_of_its_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav = b"RIFF\x24\0\0\0WAVEfmt the rest of the song";
+        let first = stage_guide_in(dir.path(), wav).unwrap();
+        assert_eq!(first.extension().unwrap(), "wav");
+        assert_eq!(stage_guide_in(dir.path(), wav).unwrap(), first);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        // It passes the check of a run as it is.
+        assert!(guide_for(&guide(&first, "style")).is_ok());
+        assert!(stage_guide_in(dir.path(), b"").unwrap_err().contains("empty"));
+        assert!(stage_guide_in(dir.path(), b"\0\0\0\x20ftypM4A ").unwrap_err().contains("WAV, FLAC"), "M4A is a voice, not a guide");
+        assert!(stage_guide_in(dir.path(), b"#!/bin/sh\n").unwrap_err().contains("WAV, FLAC"));
+    }
+
+    #[test]
+    fn the_job_says_how_the_guide_leads_and_the_runner_reads_it() {
+        let base = || job_json(Path::new("/r"), "lofi", "", 60, 1, Path::new("/j"), Path::new("/o.wav"));
+        let plain = with_guide(base(), None);
+        assert_eq!(plain["task"], "text2music");
+        assert!(plain["guide"].is_null());
+
+        let file = Path::new("/j/guide.wav");
+        let follow = with_guide(base(), Some((file, &GuideMode::Follow { strength: 0.6 })));
+        assert_eq!((follow["task"].as_str(), follow["guide"].as_str(), follow["strength"].as_f64()), (Some("cover"), Some("/j/guide.wav"), Some(0.6)));
+        let style = with_guide(base(), Some((file, &GuideMode::Style)));
+        assert_eq!((style["task"].as_str(), style["guide"].as_str()), (Some("text2music"), Some("/j/guide.wav")));
+        let redo = with_guide(base(), Some((file, &GuideMode::Redo { from: 30.0, to: 45.5 })));
+        assert_eq!((redo["task"].as_str(), redo["from"].as_f64(), redo["to"].as_f64()), (Some("repaint"), Some(30.0), Some(45.5)));
+
+        for key in ["strength", "from", "to"] {
+            assert!(RUNNER.contains(&format!("job[\"{key}\"]")), "the runner does not read {key}");
+        }
+        // The engine's names at the pinned commit (GenerationParams in
+        // acestep/inference.py, TASK_TYPES_TURBO in acestep/constants.py).
+        for name in [
+            "task_type=\"cover\"", "task_type=\"repaint\"", "src_audio=guide", "reference_audio=guide",
+            "audio_cover_strength=", "repainting_start=", "repainting_end=", "chunk_mask_mode=\"explicit\"",
+        ] {
+            assert!(RUNNER.contains(name), "{name}");
+        }
+        // Follow and Redo take the length of the guide and skip the song writer.
+        assert!(RUNNER.contains("if task == \"text2music\" else -1.0"));
+        assert!(RUNNER.find("if task == \"text2music\":").unwrap() < RUNNER.find("llm.initialize(").unwrap());
+    }
+
+    #[test]
+    fn the_finished_track_says_how_long_it_is() {
+        let runs = Runs::new();
+        runs.note(r#"LU-MUSIC {"phase": "done", "output": "/o.wav", "seconds": 93.4}"#);
+        assert_eq!(runs.view().seconds, Some(93.4));
     }
 
     #[test]

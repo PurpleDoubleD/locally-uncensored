@@ -58,6 +58,59 @@ fn packages_meter(done: u64, announced: u64, unpacking: bool) -> (u64, u64) {
     (done, announced.max(PACKAGES_DOWNLOAD_ESTIMATE))
 }
 
+/// Bytes done, bytes in all and speed while pip downloads.
+///
+/// pip's own count moves only where LU can read what the process took off the
+/// network (Windows, Linux). On macOS there is no such counter and the step
+/// stood at "0 B of 319.5 MB" for minutes while pip fetched (test app,
+/// 25.11.2026). pip writes each wheel into its cache as it comes in, so the
+/// growth of the cache is the download, measured on disk. The larger count
+/// wins, never past the total.
+fn download_meter(pip_done: u64, pip_total: u64, pip_speed: u64, cache: DiskMeter) -> (u64, u64, u64) {
+    let (done, total) = packages_meter(pip_done, pip_total, false);
+    let cached = cache.now.saturating_sub(cache.base);
+    if cached > done {
+        (cached.min(total), total, cache.rate)
+    } else {
+        (done, total, pip_speed)
+    }
+}
+
+/// The unpacking half of the packages step: pip prints nothing while it
+/// writes the wheels into the environment, so the environment is measured on
+/// disk instead, against what the packages take there. Never an empty step.
+fn unpack_meter(base: u64, now: u64) -> (u64, u64) {
+    let grown = now.saturating_sub(base);
+    (grown.min(PACKAGES_DISK_ESTIMATE), PACKAGES_DISK_ESTIMATE)
+}
+
+/// What the environment holds on disk now, in bytes. Symlinks are not followed.
+fn tree_bytes(path: &Path) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![path.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                total += meta.len();
+            }
+        }
+    }
+    total
+}
+
+/// The size of the environment while pip runs: where it started, where it is,
+/// and how fast it grows.
+#[derive(Default, Clone, Copy)]
+struct DiskMeter {
+    base: u64,
+    now: u64,
+    rate: u64,
+}
+
 /// Has pip moved on from downloading to unpacking? Read from its own lines,
 /// newest first: a run that downloads again after an earlier one unpacked
 /// (pip upgrades itself first) is downloading.
@@ -187,6 +240,10 @@ pub struct InstallJob {
     cancel: Arc<AtomicBool>,
     /// The existing pip runner reports into this shape.
     pip: Arc<Mutex<InstallState>>,
+    /// The environment on disk during the packages step.
+    disk: Arc<Mutex<DiskMeter>>,
+    /// pip's download cache during the packages step.
+    cache: Arc<Mutex<DiskMeter>>,
 }
 
 impl InstallJob {
@@ -234,8 +291,16 @@ impl InstallJob {
         snap.logs = st.logs.iter().cloned().collect();
         if snap.status == JobStatus::Running && snap.phase == Phase::Packages {
             let pip = self.pip.lock().unwrap_or_else(|e| e.into_inner());
-            (snap.bytes_done, snap.bytes_total) = packages_meter(pip.download_progress, pip.download_total, unpacking(&pip.logs));
-            snap.bytes_per_second = pip.download_speed.max(0.0) as u64;
+            if unpacking(&pip.logs) {
+                let disk = *self.disk.lock().unwrap_or_else(|e| e.into_inner());
+                (snap.bytes_done, snap.bytes_total) = unpack_meter(disk.base, disk.now);
+                snap.bytes_per_second = disk.rate;
+                snap.message = UNPACKING_HEADLINE.to_string();
+            } else {
+                let cache = *self.cache.lock().unwrap_or_else(|e| e.into_inner());
+                (snap.bytes_done, snap.bytes_total, snap.bytes_per_second) =
+                    download_meter(pip.download_progress, pip.download_total, pip.download_speed.max(0.0) as u64, cache);
+            }
             let skip = pip.logs.len().saturating_sub(30);
             snap.detail = pip.logs.iter().skip(skip).cloned().collect();
         }
@@ -412,6 +477,24 @@ pub struct VoiceChoice {
     pub installed: bool,
 }
 
+/// Another language read-aloud can speak (3.1.4).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageChoice {
+    /// The name the sidecar knows the language by: german, spanish, ...
+    pub name: String,
+    /// ISO 639-1 code, as the interface tells the language of a text.
+    pub code: String,
+    pub license: String,
+    pub attribution: Option<String>,
+    /// The speech model and the file of the chosen voice.
+    pub bytes: u64,
+    /// What installing it would still download.
+    pub download_bytes: u64,
+    /// Both are on disk and verified, so reading in it downloads nothing.
+    pub installed: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PythonNeed {
@@ -459,6 +542,8 @@ pub struct Requirements {
     pub voice: String,
     /// Every voice LU offers.
     pub voices: Vec<VoiceChoice>,
+    /// The other languages read-aloud can speak, with the chosen voice.
+    pub languages: Vec<LanguageChoice>,
     /// Everything that is still to be downloaded. Contains the estimate for
     /// the packages when they are not installed yet.
     pub download_bytes: u64,
@@ -496,6 +581,7 @@ pub fn requirements(
             installed: entry.files.iter().all(|f| is_verified(dirs, &marker, f)),
         })
         .collect();
+    let languages = language_choices(dirs, &all_models, &marker, &voice);
 
     let mut download = 0u64;
     let mut disk = 0u64;
@@ -572,11 +658,47 @@ pub fn requirements(
         models: model_needs,
         voice,
         voices,
+        languages,
         download_bytes: download,
         disk_bytes_needed,
         disk_bytes_free: free,
         enough_space: free.is_none_or(|f| f >= disk_bytes_needed),
     })
+}
+
+/// What a file of the list still costs: nothing when it is verified, the rest
+/// when part of it is on disk.
+fn missing_bytes(dirs: &VoiceDirs, marker: &Marker, file: &manifest::ModelFile) -> u64 {
+    if is_verified(dirs, marker, file) {
+        return 0;
+    }
+    let dest = model_path(dirs, &file.path);
+    let on_disk = if has_size(&dest, file.remote.size) {
+        file.remote.size
+    } else {
+        std::fs::metadata(layout::twin(&dest)).map(|m| m.len().min(file.remote.size)).unwrap_or(0)
+    };
+    file.remote.size - on_disk
+}
+
+fn language_choices(dirs: &VoiceDirs, all: &ModelManifest, marker: &Marker, voice: &str) -> Vec<LanguageChoice> {
+    all.languages()
+        .filter_map(|entry| {
+            let name = entry.language_name()?;
+            let parts = all.language_parts(name, voice)?;
+            let installed = parts.files().all(|f| is_verified(dirs, marker, f));
+            let download_bytes = parts.files().map(|f| missing_bytes(dirs, marker, f)).sum();
+            Some(LanguageChoice {
+                name: name.to_string(),
+                code: entry.language.clone().unwrap_or_default(),
+                license: entry.license.clone(),
+                attribution: entry.attribution.clone(),
+                bytes: parts.total_bytes(),
+                download_bytes,
+                installed,
+            })
+        })
+        .collect()
 }
 
 /// Megabytes the way the setup panel counts them (formatBytes in the
@@ -817,6 +939,61 @@ fn packages_headline(in_place: bool) -> String {
     }
 }
 
+/// The headline while pip writes the packages into the environment.
+const UNPACKING_HEADLINE: &str = "Unpacking the voice packages into place.";
+
+/// Measures the environment on disk every second and a half until dropped.
+struct EnvironmentWatch {
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for EnvironmentWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+/// pip writes in bursts: over a second and a half the cache often does not
+/// grow at all, and the speed (and with it the time left) blinked to nothing
+/// (test app, 25.11.2026). The speed is taken over the last fifteen seconds.
+const RATE_WINDOW: Duration = Duration::from_secs(15);
+
+/// Bytes per second between the oldest and the newest sample within `window`;
+/// older samples are dropped, the newest is the last one pushed.
+fn rate_over(samples: &mut std::collections::VecDeque<(Instant, u64)>, window: Duration) -> u64 {
+    let Some(&(newest_at, newest)) = samples.back() else { return 0 };
+    while samples.len() > 2 && newest_at.duration_since(samples[1].0) >= window {
+        samples.pop_front();
+    }
+    let (oldest_at, oldest) = samples[0];
+    let secs = newest_at.duration_since(oldest_at).as_secs_f64();
+    if secs <= 0.0 {
+        return 0;
+    }
+    (newest.saturating_sub(oldest) as f64 / secs) as u64
+}
+
+fn watch_environment(venv: PathBuf, meter: Arc<Mutex<DiskMeter>>) -> EnvironmentWatch {
+    let stop = Arc::new(AtomicBool::new(false));
+    let base = tree_bytes(&venv);
+    *meter.lock().unwrap_or_else(|e| e.into_inner()) = DiskMeter { base, now: base, rate: 0 };
+    let flag = stop.clone();
+    std::thread::spawn(move || {
+        let mut samples: std::collections::VecDeque<(Instant, u64)> = std::collections::VecDeque::new();
+        samples.push_back((Instant::now(), base));
+        while !flag.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1500));
+            let now = tree_bytes(&venv);
+            samples.push_back((Instant::now(), now));
+            let rate = rate_over(&mut samples, RATE_WINDOW);
+            let mut m = meter.lock().unwrap_or_else(|e| e.into_inner());
+            m.now = now;
+            m.rate = rate;
+        }
+    });
+    EnvironmentWatch { stop }
+}
+
 fn ensure_packages(
     dirs: &VoiceDirs,
     sidecar_dir: &Path,
@@ -836,6 +1013,8 @@ fn ensure_packages(
     marker.requirements_sha256.clear();
     marker.save(dirs)?;
 
+    let _watch = watch_environment(dirs.venv(), job.disk.clone());
+    let _cache_watch = watch_environment(dirs.pip_cache(), job.cache.clone());
     let python = dirs.venv_python().to_string_lossy().to_string();
     let args = pip_args(&requirements, &dirs.pip_cache());
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -1023,9 +1202,89 @@ fn select_voice_from(
             marker.verified_models.insert(file.path.clone(), file.remote.sha256.clone());
             marker.save(dirs)?;
         }
+        // An installed language reads in the chosen voice too: its file for
+        // that language comes along, a few megabytes each.
+        for language in all_models.languages() {
+            let Some(name) = language.language_name() else { continue };
+            if !language.files.iter().all(|f| is_verified(dirs, &marker, f)) {
+                continue;
+            }
+            let Some(entry) = all_models.language_voice(name, voice) else { continue };
+            for file in &entry.files {
+                if is_verified(dirs, &marker, file) {
+                    continue;
+                }
+                marker.verified_models.remove(&file.path);
+                let what = format!("the voice {voice} for {name} ({})", file.path);
+                fetch_blocking(&runtime, job, &file.remote, &model_path(dirs, &file.path), &what, &mut |_| {})
+                    .map_err(voice_wording)?;
+                marker.verified_models.insert(file.path.clone(), file.remote.sha256.clone());
+                marker.save(dirs)?;
+            }
+        }
     }
     marker.voice = voice.to_string();
     marker.save(dirs)
+}
+
+/// Install `language` for read-aloud: its speech model and the file of the
+/// chosen voice, under the same rules as every model of the setup (resumable,
+/// verified against the sha256 of the list). The engine has to be installed:
+/// this adds a language, it is not a way into the setup.
+pub fn run_language_install(dirs: &VoiceDirs, sidecar_dir: &Path, job: &InstallJob, language: &str) -> Result<(), String> {
+    let all_models = ModelManifest::load(sidecar_dir)?;
+    let engine_installed = installed(dirs, sidecar_dir).complete;
+    install_language_from(dirs, &all_models, engine_installed, language, job)
+}
+
+fn install_language_from(
+    dirs: &VoiceDirs,
+    all_models: &ModelManifest,
+    engine_installed: bool,
+    language: &str,
+    job: &InstallJob,
+) -> Result<(), String> {
+    if !engine_installed {
+        return Err("The voice engine is not installed. Install it first, then add the language.".to_string());
+    }
+    let marker = Marker::load(dirs);
+    let voice = all_models.resolve_voice(&marker.voice);
+    let parts = all_models
+        .language_parts(language, &voice)
+        .ok_or_else(|| format!("LU has no read-aloud language named {language}."))?;
+    let need: u64 = parts.files().map(|f| missing_bytes(dirs, &marker, f)).sum();
+    if need > 0 {
+        if let Some(free) = free_space(dirs) {
+            if free < need + SPACE_RESERVE {
+                return Err(format!(
+                    "Not enough free space for this language. It needs about {} MB on the drive that holds {}, and {} MB are free.",
+                    megabytes(need + SPACE_RESERVE),
+                    dirs.root.display(),
+                    megabytes(free)
+                ));
+            }
+        }
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("The language could not be downloaded: {}.", os_error::io_english(&e)))?;
+    let mut marker = marker;
+    ensure_models(dirs, &parts, job, &runtime, &mut marker, false)
+}
+
+/// Install a language in the background, as the one job of the voice setup,
+/// so its progress and its Cancel are those of the setup. False when a job
+/// is already running.
+pub fn spawn_language_install(dirs: VoiceDirs, sidecar_dir: PathBuf, job: InstallJob, language: String) -> bool {
+    if !job.begin() {
+        return false;
+    }
+    std::thread::spawn(move || {
+        let result = run_language_install(&dirs, &sidecar_dir, &job, &language);
+        job.finish(result);
+    });
+    true
 }
 
 /// The download errors speak of the setup. Here the user picked a voice.
@@ -1257,7 +1516,7 @@ mod tests {
         assert_eq!(packages_meter(3_700, 3_700, false), (3_700, PACKAGES_DOWNLOAD_ESTIMATE));
         // The total only grows past the estimate when pip announces more than expected.
         assert_eq!(packages_meter(10, PACKAGES_DOWNLOAD_ESTIMATE + 5, false), (10, PACKAGES_DOWNLOAD_ESTIMATE + 5));
-        // Unpacking has no numbers.
+        // Unpacking is measured on disk instead (unpack_meter).
         assert_eq!(packages_meter(320_000_000, 320_000_000, true), (0, 0));
 
         let lines = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -1266,6 +1525,83 @@ mod tests {
         // pip upgraded itself first, then the real run downloads.
         assert!(!unpacking(&lines(&["Installing collected packages: pip", "Successfully installed pip-25", "Downloading av-19.0.1 (28.1 MB)"])));
         assert!(!unpacking(&[]));
+    }
+
+    #[test]
+    fn unpacking_is_a_step_of_its_own_with_a_bar_measured_on_disk() {
+        // David, 25.11.2026: every step shows a bar, MB of MB, a speed and the
+        // time left. pip prints nothing while it unpacks, so the environment
+        // on disk is the measure.
+        assert_eq!(unpack_meter(100, 100), (0, PACKAGES_DISK_ESTIMATE));
+        assert_eq!(unpack_meter(100, 600_000_100), (600_000_000, PACKAGES_DISK_ESTIMATE));
+        assert_eq!(unpack_meter(0, PACKAGES_DISK_ESTIMATE * 2), (PACKAGES_DISK_ESTIMATE, PACKAGES_DISK_ESTIMATE));
+
+        let job = InstallJob::default();
+        job.begin();
+        job.enter(Phase::Packages, "Installing the voice packages, about 319 MB.");
+        job.pip.lock().unwrap().logs.extend(["Downloading torch-2.14.1 (80.1 MB)".to_string(), "Installing collected packages: torch".to_string()]);
+        *job.disk.lock().unwrap() = DiskMeter { base: 1_000, now: 251_000, rate: 40_000_000 };
+        let snap = job.snapshot();
+        assert_eq!((snap.bytes_done, snap.bytes_total, snap.bytes_per_second), (250_000, PACKAGES_DISK_ESTIMATE, 40_000_000));
+        assert_eq!(snap.message, UNPACKING_HEADLINE);
+    }
+
+    #[test]
+    fn the_speed_is_taken_over_a_window_so_a_quiet_moment_does_not_zero_it() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        let mut samples: std::collections::VecDeque<(Instant, u64)> =
+            [(at(0), 0), (at(3), 900_000), (at(6), 900_000)].into_iter().collect();
+        // Nothing came in for the last three seconds, the speed stays.
+        assert_eq!(rate_over(&mut samples, Duration::from_secs(15)), 150_000);
+        // Samples older than the window go.
+        samples.push_back((at(30), 3_900_000));
+        assert_eq!(rate_over(&mut samples, Duration::from_secs(15)), 125_000);
+        assert_eq!(samples.len(), 2);
+        assert_eq!(rate_over(&mut std::collections::VecDeque::new(), Duration::from_secs(15)), 0);
+    }
+
+    #[test]
+    fn the_download_half_counts_the_cache_where_pip_counts_nothing() {
+        let quiet = DiskMeter::default();
+        // Windows and Linux: pip's own count stands.
+        assert_eq!(download_meter(40_000_000, 0, 2_000_000, quiet), (40_000_000, PACKAGES_DOWNLOAD_ESTIMATE, 2_000_000));
+        // macOS: pip counts nothing, the cache grows by what came in.
+        let cache = DiskMeter { base: 5_000, now: 8_005_000, rate: 330_000 };
+        assert_eq!(download_meter(0, 0, 0, cache), (8_000_000, PACKAGES_DOWNLOAD_ESTIMATE, 330_000));
+        // Never past the total.
+        let full = DiskMeter { base: 0, now: PACKAGES_DOWNLOAD_ESTIMATE * 2, rate: 1 };
+        assert_eq!(download_meter(0, 0, 0, full).0, PACKAGES_DOWNLOAD_ESTIMATE);
+
+        let job = InstallJob::default();
+        job.begin();
+        job.enter(Phase::Packages, "Installing the voice packages, about 319 MB.");
+        *job.cache.lock().unwrap() = cache;
+        let snap = job.snapshot();
+        assert_eq!((snap.bytes_done, snap.bytes_per_second), (8_000_000, 330_000));
+        assert!(snap.bytes_total >= PACKAGES_DOWNLOAD_ESTIMATE);
+    }
+
+    #[test]
+    fn the_environment_is_measured_while_it_grows_and_no_longer_after() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("lib/site")).unwrap();
+        std::fs::write(tmp.path().join("lib/site/a.py"), vec![0u8; 1000]).unwrap();
+        assert_eq!(tree_bytes(tmp.path()), 1000);
+        let meter = Arc::new(Mutex::new(DiskMeter::default()));
+        let watch = watch_environment(tmp.path().to_path_buf(), meter.clone());
+        assert_eq!(meter.lock().unwrap().base, 1000);
+        std::fs::write(tmp.path().join("lib/site/b.so"), vec![0u8; 5000]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while meter.lock().unwrap().now < 6000 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(meter.lock().unwrap().now, 6000);
+        drop(watch);
+        std::thread::sleep(Duration::from_millis(1700));
+        std::fs::write(tmp.path().join("lib/site/c.so"), vec![0u8; 5000]).unwrap();
+        std::thread::sleep(Duration::from_millis(1700));
+        assert_eq!(meter.lock().unwrap().now, 6000, "the watch stops when the step ends");
     }
 
     #[test]
@@ -1385,6 +1721,105 @@ mod tests {
         assert_eq!(need.models_bytes, 900 + 300);
         assert_eq!(need.models[1].id, "tts-voice-paul");
         assert_eq!(chosen_voice(&dirs, sidecar.path()), "paul");
+    }
+
+    /// The three voices plus German: its speech model, its tokenizer and a
+    /// file per voice, all fetched from `url`.
+    fn with_german(base: &str, url: &str, data: &[u8]) -> String {
+        let file = |path: &str| format!(r#"{{"path":"{path}","url":"{url}","size":{},"sha256":"{}"}}"#, data.len(), sha(data));
+        let mut extra = vec![format!(
+            r#"{{"id":"tts-language-german","role":"tts-language","name":"Pocket TTS, German","language":"de","license":"CC-BY-4.0","revision":"r","files":[{},{}]}}"#,
+            file("tts/de/model.bin"),
+            file("tts/de/tok.bin")
+        )];
+        for name in ["alba", "anna", "paul"] {
+            extra.push(format!(
+                r#"{{"id":"tts-language-voice-german-{name}","role":"tts-language-voice","name":"{name}, German","license":"CC0-1.0","revision":"r","files":[{}]}}"#,
+                file(&format!("tts/de/{name}.bin"))
+            ));
+        }
+        let cut = base.rfind("]}").unwrap();
+        format!("{},{}]}}", &base[..cut], extra.join(","))
+    }
+
+    #[test]
+    fn another_language_is_offered_with_the_chosen_voice_and_is_not_part_of_the_setup() {
+        let (a, b, c) = (body(100, 1), body(200, 2), body(300, 3));
+        let german = body(1000, 5);
+        let sidecar = sidecar_with(&with_german(
+            &model_and_voices(["https://e.org/a", "https://e.org/b", "https://e.org/c"], [&a, &b, &c]),
+            "https://e.org/de",
+            &german,
+        ));
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = VoiceDirs::at(tmp.path().join("voice"));
+        let need = requirements(&dirs, sidecar.path(), Ok("aarch64-apple-darwin"), Some(u64::MAX)).unwrap();
+        // The setup is the speech model and alba, as before.
+        assert_eq!(need.models_bytes, 900 + 100);
+        assert!(need.models.iter().all(|m| !m.role.starts_with("tts-language")));
+        assert_eq!(need.languages.len(), 1);
+        let de = &need.languages[0];
+        assert_eq!((de.name.as_str(), de.code.as_str()), ("german", "de"));
+        assert_eq!((de.bytes, de.download_bytes, de.installed), (3000, 3000, false));
+
+        // Installed with the engine: the setup is complete without German.
+        fake_python_and_packages(&dirs, sidecar.path());
+        let mut marker = Marker::load(&dirs);
+        place(&dirs, &mut marker, "tts/model.bin", &body(900, 9));
+        place(&dirs, &mut marker, "tts/alba.bin", &a);
+        place(&dirs, &mut marker, "tts/de/model.bin", &german);
+        marker.save(&dirs).unwrap();
+        assert!(installed(&dirs, sidecar.path()).complete);
+        let need = requirements(&dirs, sidecar.path(), Ok("aarch64-apple-darwin"), Some(u64::MAX)).unwrap();
+        assert_eq!((need.languages[0].download_bytes, need.languages[0].installed), (2000, false));
+        assert_eq!(need.download_bytes, 0);
+    }
+
+    #[test]
+    fn a_language_is_installed_with_the_file_of_the_chosen_voice_only_and_only_on_an_installed_engine() {
+        let server_rt = server_runtime();
+        let german = body(50_000, 5);
+        let server = server_rt.block_on(test_server::start(german.clone()));
+        let (a, b, c) = (body(100, 1), body(200, 2), body(300, 3));
+        let all = loopback_manifest(&with_german(
+            &model_and_voices(["http://127.0.0.1:9/a", "http://127.0.0.1:9/b", "http://127.0.0.1:9/c"], [&a, &b, &c]),
+            &server.url,
+            &german,
+        ));
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = VoiceDirs::at(tmp.path().join("voice"));
+        let mut marker = Marker::default();
+        place(&dirs, &mut marker, "tts/model.bin", &body(900, 9));
+        place(&dirs, &mut marker, "tts/anna.bin", &b);
+        marker.voice = "anna".into();
+        marker.save(&dirs).unwrap();
+        let job = InstallJob::default();
+
+        let err = install_language_from(&dirs, &all, false, "german", &job).unwrap_err();
+        assert!(err.contains("not installed"), "{err}");
+        assert!(!model_path(&dirs, "tts/de/model.bin").exists());
+        assert!(install_language_from(&dirs, &all, true, "klingon", &job).unwrap_err().contains("klingon"));
+
+        install_language_from(&dirs, &all, true, "german", &job).unwrap();
+        for path in ["tts/de/model.bin", "tts/de/tok.bin", "tts/de/anna.bin"] {
+            assert_eq!(std::fs::read(model_path(&dirs, path)).unwrap(), german, "{path}");
+            assert!(Marker::load(&dirs).verified_models.contains_key(path), "{path}");
+        }
+        assert!(!model_path(&dirs, "tts/de/alba.bin").exists());
+        assert!(!model_path(&dirs, "tts/de/paul.bin").exists());
+
+        // Picking another voice brings its German file along.
+        let before = server.ranges.lock().unwrap().len();
+        let paul_server = server_rt.block_on(test_server::start(c.clone()));
+        let all = loopback_manifest(&with_german(
+            &model_and_voices(["http://127.0.0.1:9/a", "http://127.0.0.1:9/b", &paul_server.url], [&a, &b, &c]),
+            &server.url,
+            &german,
+        ));
+        select_voice_from(&dirs, &all, true, "paul", &job).unwrap();
+        assert_eq!(std::fs::read(model_path(&dirs, "tts/de/paul.bin")).unwrap(), german);
+        assert_eq!(server.ranges.lock().unwrap().len(), before + 1, "only the voice file of German");
+        assert_eq!(Marker::load(&dirs).voice, "paul");
     }
 
     #[test]

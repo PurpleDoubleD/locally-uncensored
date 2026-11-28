@@ -167,7 +167,10 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // 2.5.8 categories with their own composer surfaces + input contracts.
   const special =
     intent === 'character' || intent === 'lipsync' || intent === 'music' ||
-    intent === 'extend' || intent === 'motion' || intent === 'swap_character'
+    intent === 'extend' || intent === 'motion' || intent === 'swap_character' || intent === 'sound'
+  // Sound (3.1.4) runs no model of Create's: no picker, no count, no
+  // advanced settings, no character, no negative prompt.
+  const soundTab = intent === 'sound'
   const swap = intent === 'swap_character'
   // Scene to Video (3.1.3): its inputs are the scene video and the own first
   // frame (SceneStage); the clip sets length and size (lib/render/scene.ts).
@@ -185,7 +188,13 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // The prompt field shows wherever the run consumes one — that's the meta
   // flag, plus Character-Studio's use-surface (train has no prompt), plus
   // Motion Control on the local lanes, whose prompt may stay empty.
-  const optionalPrompt = intentTakesOptionalPrompt(intent, backend)
+  // Add Sound (Sound tab on a Mac): the field says what should be heard and
+  // may stay empty, the picture decides then.
+  const soundWay = useCreateStore((s) => s.soundWay)
+  const addSound = intent === 'sound' && soundWay === 'video' && isMlxImageHost()
+  const soundClip = useCreateStore((s) => s.soundClip)
+  const soundAddReady = useCreateStore((s) => s.soundAddReady)
+  const optionalPrompt = intentTakesOptionalPrompt(intent, backend) || addSound
   const needPrompt = intentTakesPrompt(intent, characterUse, threeDWay) || optionalPrompt
   // Gate on the exact run's cost (model + op + clip length), the same figure
   // the CreditsMeter shows — quota.costs[kind] is only the tier's
@@ -352,7 +361,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   const macMusicLane = backend === 'local' && isMlxImageHost() && intent === 'music'
   const negSupported = backend === 'cloud'
     ? cloudModelById(runModel)?.negative_prompt === true
-    : macMusicLane ? false
+    : macMusicLane || soundTab ? false
     : !macVideoLane || mlxVideoLaneEntry(videoModels, videoModel, intent)?.mlxVideo?.negativePrompt === true
   // R5-66: see maskGate.ts for the full rule and why 'edit' differs from Web.
   const needsMask = needsMaskFor(intent, backend, !editNeedsMask(runModel))
@@ -410,7 +419,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                 hasVideo: !!videoInput, figures: swapFigures, consent: swapConsent,
                 frameJobId: swapConfirmedFrame(swapBuilt, videoInput?.url, swapFigures),
               })
-              : true
+              : addSound
+                ? soundAddReady && !!soundClip
+                : true
   // A half-installed bundle is pickable long before it is usable: the lane
   // list refills as soon as the diffusion model lands, while the VAE it needs
   // is still coming down. Measured on the box 2026-08-15 at 88 percent of the
@@ -451,7 +462,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
     upscaleReady &&
     creditsOk &&
     !installing
-  const showNoPromptHint = shouldShowLaneHint({ needPrompt: needPrompt && !optionalPrompt, isGenerating, intent, specialReady })
+  // The Sound tab says what it needs above the field (SoundTabControls); the
+  // generic line would be Cutout's "remove the background" (test app 27.11.).
+  const showNoPromptHint = intent !== 'sound' && shouldShowLaneHint({ needPrompt: needPrompt && !optionalPrompt, isGenerating, intent, specialReady })
   // A caption that names the missing inputs is a note above the prompt
   // window (laneHint.ts isInputHint); the action captions stay inside it.
   const inputNote = showNoPromptHint && !needsMask && isInputHint(intent)
@@ -589,7 +602,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                       // with it, a description or the lyrics it sings.
                       : intent === 'music' && backend === 'cloud'
                         ? MUSIC_PLACEHOLDER[musicText(runModel).main]
-                        : meta.placeholder)
+                        : addSound
+                          ? 'Optional: what should be heard. Rain on the window, footsteps on gravel…'
+                          : meta.placeholder)
                 }
                 onSubmit={submit}
               />
@@ -753,7 +768,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                 <Button variant="ghost" size="sm" icon={SlidersHorizontal} iconOnly onClick={onOpenAdvanced} title="Advanced settings" />
               </Tooltip>
             )}
-            {!isUtility && !hub && (
+            {!isUtility && !hub && !soundTab && (
               <>
                 <CharacterChip />
                 <ModelChip />
@@ -967,8 +982,9 @@ export function LaneControls() {
   if (backend === 'cloud' && !characterUse && !specialOp && isStudioModel(modelForOp(laneKind, cloudVideoOp, lanePicked))) return null
 
   if (characterTrain) return null
-  // 3D has its own row (ThreeDControls): no size, steps or aspect.
-  if (intent === '3d') return null
+  // 3D has its own row (ThreeDControls): no size, steps or aspect. Sound has
+  // no picture at all.
+  if (intent === '3d' || intent === 'sound') return null
 
   // ── Image lanes: quality + aspect (+ edit strength) ──
   if (kind === 'image') {

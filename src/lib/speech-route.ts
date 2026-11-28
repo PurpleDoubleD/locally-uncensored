@@ -19,7 +19,9 @@
 /** 'parakeet': NVIDIA Parakeet TDT on NVIDIA's own runtime, run by LU itself
  *  (#233, commands/parakeet.rs). Like 'whisper' it has no route here. */
 export type SttMode = 'whisper' | 'external' | 'engine' | 'parakeet'
-export type TtsMode = 'piper' | 'external' | 'engine'
+/** 'pocket': Kyutai Pocket TTS of the voice loop, in the voice of Voice
+ *  (3.1.4, the default). Like 'piper' it has no route here. */
+export type TtsMode = 'pocket' | 'piper' | 'external' | 'engine'
 
 export interface SpeechRoute {
   url: string
@@ -66,7 +68,7 @@ export function sttRoute(s: Pick<SpeechSettings, 'sttMode' | 'externalSttUrl' | 
   return s.sttMode === 'external' && url && model ? { url, model, engine: false } : null
 }
 
-/** Read-aloud's route, or null for Piper. */
+/** Read-aloud's route, or null for LU's own engines (Pocket TTS, Piper). */
 export function ttsRoute(s: Pick<SpeechSettings, 'ttsMode' | 'externalTtsUrl' | 'externalTtsModel' | 'externalTtsVoice'>, engineBaseUrl: string | null | undefined): SpeechRoute | null {
   if (s.ttsMode === 'engine') {
     const urls = engineSpeechUrls(engineBaseUrl ?? '')

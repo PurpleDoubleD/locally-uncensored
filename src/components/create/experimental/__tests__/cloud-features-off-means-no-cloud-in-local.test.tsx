@@ -54,12 +54,14 @@ describe('the rule', () => {
   })
 
   it('off on a Mac: only what the Mac runs itself', () => {
-    expect(visibleIntents('local', true, false).map((m) => m.id)).toEqual(['image', 'removebg', 'video', 'character', '3d'])
+    expect(visibleIntents('local', true, false).map((m) => m.id)).toEqual(['image', 'removebg', 'video', 'character', 'sound', '3d'])
   })
 
   it('cloud mode shows everything, whatever the switch says', () => {
-    expect(visibleIntents('cloud', false, false)).toEqual(INTENTS)
-    expect(visibleIntents('cloud', true, false)).toEqual(INTENTS)
+    // Everything but Sound, which runs on this computer only (3.1.4).
+    const cloud = INTENTS.filter((m) => m.id !== 'sound')
+    expect(visibleIntents('cloud', false, false)).toEqual(cloud)
+    expect(visibleIntents('cloud', true, false)).toEqual(cloud)
   })
 })
 

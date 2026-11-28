@@ -10,7 +10,8 @@ import { INTENTS } from '../../components/create/experimental/intents'
 // a film that is not there.
 // Scene to Video (3.1.3) likewise: the web's film (/howto/scene) shows the
 // web tab; the desktop film is recorded once the tab ships.
-const NO_FILM_YET = new Set(['swap_character', 'scene'])
+// Sound (3.1.4) has no film yet either.
+const NO_FILM_YET = new Set(['swap_character', 'scene', 'sound'])
 const FILMED = INTENTS.filter((i) => !NO_FILM_YET.has(i.id))
 
 describe('how it works', () => {

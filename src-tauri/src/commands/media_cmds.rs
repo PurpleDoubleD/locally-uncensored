@@ -284,6 +284,13 @@ pub fn video_generate(state: State<'_, AppState>, args: Value) -> Result<Value, 
     in_turn_or(&VIDEO_LANE, VIDEO_LANE_BUSY, || crate::commands::video::video_generate(state.inner(), &args))
 }
 
+/// Add Sound (3.1.4) in the same turn of the video lane, for the same
+/// reason as `video_generate`.
+#[tauri::command]
+pub fn video_add_sound(state: State<'_, AppState>, args: Value) -> Result<Value, String> {
+    in_turn_or(&VIDEO_LANE, VIDEO_LANE_BUSY, || crate::commands::video::video_add_sound(state.inner(), &args))
+}
+
 const VIDEO_LANE_BUSY: &str = "A video model is being installed or removed right now. Try again in a moment.";
 
 #[tauri::command]
@@ -336,6 +343,18 @@ pub async fn mlx_music_delete(app: AppHandle, args: Value) -> Result<Value, Stri
 #[tauri::command]
 pub async fn mlx_music_generate(state: State<'_, AppState>, args: Value) -> Result<Value, String> {
     crate::commands::music::music_generate(state.inner(), &args).await
+}
+
+/// Stage a guide track the user picked in the WebView (W68) and answer with
+/// its path. `args.data` is the audio as base64, without a `data:` prefix.
+#[tauri::command]
+pub fn mlx_music_stage_guide(args: Value) -> Result<Value, String> {
+    let data = args.get("data").and_then(Value::as_str).ok_or("mlx_music_stage_guide: data is missing")?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| "The guide track could not be read.".to_string())?;
+    let path = crate::commands::music::stage_guide(&bytes)?;
+    Ok(serde_json::json!({ "path": path.to_string_lossy() }))
 }
 
 #[tauri::command]
@@ -624,7 +643,7 @@ const VOICE_MAX_BYTES: usize = 50 * 1024 * 1024;
 
 /// What the audio is, read from its first bytes. The engine opens it with
 /// ffmpeg, which goes by content too.
-fn voice_ext(bytes: &[u8]) -> Option<&'static str> {
+pub(crate) fn voice_ext(bytes: &[u8]) -> Option<&'static str> {
     let tag = |at: usize, what: &[u8]| bytes.len() >= at + what.len() && &bytes[at..at + what.len()] == what;
     if tag(0, b"RIFF") && tag(8, b"WAVE") {
         Some("wav")
@@ -779,9 +798,11 @@ mod off_main_tests {
         ("set_hf_token", "writes one string into memory"),
         ("hf_token_present", "reads one flag out of memory"),
         ("video_generate", "its check and its claim must not be interleaved"),
+        ("video_add_sound", "its check and its claim must not be interleaved, as video_generate"),
         ("read_media_file", "playback, with a path for an argument and not this file's one shape"),
         ("video_stage_start_image", "is handed the bytes and writes one file"),
         ("video_stage_voice", "is handed the bytes and writes one file"),
+        ("mlx_music_stage_guide", "is handed the bytes and writes one file"),
     ];
 
     #[test]

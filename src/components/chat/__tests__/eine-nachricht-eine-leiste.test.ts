@@ -82,7 +82,13 @@ describe('D-S07: die Leiste erscheint, wenn man sie meint', () => {
   it('eine laufende Rueckmeldung haelt sie offen', () => {
     // „Copied" und „Click again to delete" sind Antworten auf einen Klick.
     // Zoege die Maus weiter, waere die Antwort auf die eigene Geste unsichtbar.
-    expect(CODE).toMatch(/copied \|\| confirmDelete\s*\?\s*'opacity-100'/)
+    expect(CODE).toMatch(/copied \|\| confirmDelete \|\| readAloudSetupHere\s*\?\s*'opacity-100'/)
+  })
+
+  it('ein Download, den Vorlesen gestartet hat, haelt sie offen (3.1.4)', () => {
+    // Fortschritt und Cancel des Downloads stehen in der Leiste. Unter dem
+    // Mauszeiger allein waere ein 700-MB-Download unsichtbar.
+    expect(CODE).toMatch(/readAloudSetupHere = useReadAloudSetupStore\(/)
   })
 })
 

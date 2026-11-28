@@ -22,6 +22,14 @@ pub const VOICE_ROLE: &str = "tts-voice";
 const VOICE_ID_PREFIX: &str = "tts-voice-";
 /// The voice of an installation that has never chosen one.
 pub const DEFAULT_VOICE: &str = "alba";
+/// Read-aloud in another language than English (3.1.4): the speech model of
+/// that language, and per voice its state file for that model. None of them
+/// is part of the setup. A language is fetched when the user installs it, with
+/// the file of the chosen voice only.
+pub const LANGUAGE_ROLE: &str = "tts-language";
+const LANGUAGE_ID_PREFIX: &str = "tts-language-";
+pub const LANGUAGE_VOICE_ROLE: &str = "tts-language-voice";
+const LANGUAGE_VOICE_ID_PREFIX: &str = "tts-language-voice-";
 
 /// One file to download and verify.
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
@@ -49,6 +57,9 @@ pub struct ModelEntry {
     pub revision: String,
     #[serde(default)]
     pub attribution: Option<String>,
+    /// ISO 639-1 code, on the entry of another language.
+    #[serde(default)]
+    pub language: Option<String>,
     pub files: Vec<ModelFile>,
 }
 
@@ -66,6 +77,25 @@ impl ModelEntry {
             None
         }
     }
+
+    /// The name of the language (german, spanish, ...), when this entry is
+    /// the speech model of one. The sidecar reads the same name out of the id.
+    pub fn language_name(&self) -> Option<&str> {
+        if self.role == LANGUAGE_ROLE {
+            self.id.strip_prefix(LANGUAGE_ID_PREFIX)
+        } else {
+            None
+        }
+    }
+
+    /// Part of another language, which the setup leaves out.
+    fn is_language_part(&self) -> bool {
+        self.role == LANGUAGE_ROLE || self.role == LANGUAGE_VOICE_ROLE
+    }
+}
+
+fn plain_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -97,14 +127,29 @@ impl ModelManifest {
         }
         for entry in manifest.models.iter().filter(|m| m.role == VOICE_ROLE) {
             // The name travels to the sidecar as the voice of a session.
-            let named = entry.voice().is_some_and(|name| {
-                !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-            });
+            let named = entry.voice().is_some_and(plain_name);
             if !named || entry.files.len() != 1 {
                 return Err(format!(
                     "The voice model list (models.json) has a voice it cannot use: {}.",
                     entry.id
                 ));
+            }
+        }
+        for entry in manifest.models.iter().filter(|m| m.role == LANGUAGE_ROLE) {
+            // The name travels to the sidecar as the language of a request.
+            let named = entry.language_name().is_some_and(|name| plain_name(name) && name.chars().all(|c| c.is_ascii_lowercase()));
+            if !named || entry.files.len() != 2 {
+                return Err(format!("The voice model list (models.json) has a language it cannot use: {}.", entry.id));
+            }
+        }
+        for entry in manifest.models.iter().filter(|m| m.role == LANGUAGE_VOICE_ROLE) {
+            let rest = entry.id.strip_prefix(LANGUAGE_VOICE_ID_PREFIX).unwrap_or("");
+            let fits = manifest
+                .languages()
+                .filter_map(ModelEntry::language_name)
+                .any(|lang| rest.strip_prefix(lang).and_then(|r| r.strip_prefix('-')).is_some_and(|voice| manifest.voice_entry(voice).is_some()));
+            if !fits || entry.files.len() != 1 {
+                return Err(format!("The voice model list (models.json) has a language voice it cannot use: {}.", entry.id));
             }
         }
         Ok(manifest)
@@ -144,12 +189,36 @@ impl ModelManifest {
     }
 
     /// What one installation is made of: every model, and of the voices only
-    /// `voice`.
+    /// `voice`. The other languages are not part of it.
     pub fn with_voice(&self, voice: &str) -> ModelManifest {
         ModelManifest {
             schema: self.schema,
-            models: self.models.iter().filter(|m| m.voice().is_none_or(|name| name == voice)).cloned().collect(),
+            models: self
+                .models
+                .iter()
+                .filter(|m| !m.is_language_part() && m.voice().is_none_or(|name| name == voice))
+                .cloned()
+                .collect(),
         }
+    }
+
+    /// The other languages read-aloud can speak, in the order of the list.
+    pub fn languages(&self) -> impl Iterator<Item = &ModelEntry> {
+        self.models.iter().filter(|m| m.language_name().is_some())
+    }
+
+    /// The file of `voice` for the speech model of `language`.
+    pub fn language_voice(&self, language: &str, voice: &str) -> Option<&ModelEntry> {
+        let id = format!("{LANGUAGE_VOICE_ID_PREFIX}{language}-{voice}");
+        self.models.iter().find(|m| m.role == LANGUAGE_VOICE_ROLE && m.id == id)
+    }
+
+    /// What reading in `language` with `voice` needs: the speech model of the
+    /// language and the voice's file for it. None when LU offers no such pair.
+    pub fn language_parts(&self, language: &str, voice: &str) -> Option<ModelManifest> {
+        let model = self.languages().find(|m| m.language_name() == Some(language))?;
+        let voice = self.language_voice(language, voice)?;
+        Some(ModelManifest { schema: self.schema, models: vec![model.clone(), voice.clone()] })
     }
 }
 
@@ -295,13 +364,62 @@ mod tests {
         assert_eq!(by_entry, manifest.total_bytes());
         // Hundreds of megabytes, not a few bytes and not tens of gigabytes: a
         // unit slip in the file would show here.
-        assert!((100 << 20..2 << 30).contains(&manifest.total_bytes()), "{}", manifest.total_bytes());
+        let setup = manifest.with_voice(DEFAULT_VOICE).total_bytes();
+        assert!((100 << 20..2 << 30).contains(&setup), "{setup}");
+        assert!(manifest.total_bytes() < 4 << 30, "{}", manifest.total_bytes());
         for entry in &manifest.models {
             assert!(!entry.revision.is_empty(), "{} has no pinned revision", entry.id);
             for file in &entry.files {
                 assert!(file.remote.url.contains(&entry.revision), "{} is not fetched by revision", file.path);
             }
         }
+    }
+
+    #[test]
+    fn the_other_languages_are_offered_but_never_part_of_the_setup() {
+        let manifest = ModelManifest::load(&sidecar()).unwrap();
+        let languages: Vec<&str> = manifest.languages().filter_map(ModelEntry::language_name).collect();
+        assert_eq!(languages, ["german", "spanish", "portuguese", "italian"]);
+        let setup = manifest.with_voice(DEFAULT_VOICE);
+        assert!(setup.models.iter().all(|m| !m.role.starts_with("tts-language")));
+        for language in &languages {
+            let parts = manifest.language_parts(language, "charles").unwrap();
+            assert_eq!(parts.models.len(), 2);
+            assert_eq!(parts.files().count(), 3);
+            // A speech model of 209 MB and one voice file.
+            assert!((200 << 20..240 << 20).contains(&parts.total_bytes()), "{language}: {}", parts.total_bytes());
+            assert!(parts.models.iter().all(|m| matches!(m.license.as_str(), "CC-BY-4.0" | "CC0-1.0")));
+            // Every voice of English is there for every language.
+            for voice in manifest.voices().filter_map(ModelEntry::voice) {
+                assert!(manifest.language_voice(language, voice).is_some(), "{language} {voice}");
+            }
+        }
+        assert!(manifest.language_parts("klingon", "alba").is_none());
+        assert!(manifest.language_parts("german", "nobody").is_none());
+    }
+
+    #[test]
+    fn a_language_entry_that_does_not_fit_is_refused() {
+        let lang = format!(
+            r#"{{"id":"tts-language-german","role":"tts-language","name":"G","license":"CC-BY-4.0","files":[
+                {{"path":"tts/g/model.bin","url":"https://example.org/g","size":5,"sha256":"{SHA}"}},
+                {{"path":"tts/g/tok.bin","url":"https://example.org/t","size":5,"sha256":"{SHA}"}}]}}"#
+        );
+        let voice = |id: &str| {
+            format!(
+                r#"{{"id":"{id}","role":"tts-language-voice","name":"v","license":"CC0-1.0","files":[{{"path":"tts/g/{id}.bin","url":"https://example.org/{id}","size":5,"sha256":"{SHA}"}}]}}"#
+            )
+        };
+        let list = |extra: &str| with_voices(&["anna"]).replace("]}]}", &format!("]}},{lang}{extra}]}}"));
+        let fine = ModelManifest::parse(&list(&format!(",{}", voice("tts-language-voice-german-anna")))).unwrap();
+        assert_eq!(fine.language_parts("german", "anna").unwrap().total_bytes(), 15);
+        assert!(fine.with_voice("anna").files().all(|f| !f.path.starts_with("tts/g/")));
+        for bad in ["tts-language-voice-german-paul", "tts-language-voice-french-anna", "tts-language-voice-germananna"] {
+            let err = ModelManifest::parse(&list(&format!(",{}", voice(bad)))).unwrap_err();
+            assert!(err.contains("language voice"), "{bad}: {err}");
+        }
+        let odd = list("").replace("tts-language-german", "tts-language-Ger man");
+        assert!(ModelManifest::parse(&odd).unwrap_err().contains("language it cannot use"));
     }
 
     fn with_voices(names: &[&str]) -> String {

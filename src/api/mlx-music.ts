@@ -9,10 +9,11 @@
  * the Model Manager shows it on its own rail.
  */
 import { invokeMedia } from './mlx-invoke'
-import { readMediaAsBlobUrl } from './mlx-video'
+import { blobToBase64, readMediaAsBlobUrl } from './mlx-video'
 import type { MlxInstallStatus } from './mlx-image'
 import { siGbToBytes } from '../lib/formatters'
 import { waitOrAbort } from '../lib/bundle-install'
+import type { MusicGuideRequest } from '../lib/music-guide'
 
 /** The one catalogue entry, in the fields `music_status` sends. */
 export interface MusicModel {
@@ -49,6 +50,9 @@ export interface MusicProgress {
   steps: number
   error: string | null
   output: string | null
+  /** The length of the finished track: a track led by a guide is as long as
+   *  the guide. */
+  seconds?: number | null
   logs: string[]
   running: boolean
 }
@@ -60,6 +64,8 @@ export interface MusicRequest {
   lyrics?: string
   seconds?: number
   seed?: number
+  /** A track the run is led by (W68), its file already on this Mac. */
+  guide?: MusicGuideRequest
 }
 
 export interface MusicStarted {
@@ -96,6 +102,13 @@ export async function deleteMusicModel(): Promise<{ ok: boolean; id: string }> {
 
 export async function generateMusic(request: MusicRequest & { run: string }): Promise<MusicStarted> {
   return invokeMedia<MusicStarted>('mlx_music_generate', { ...request })
+}
+
+/** Write a guide track the user picked to disk and return its path, as
+ *  `stageVoice` does for the voice of a Talking Character. */
+export async function stageMusicGuide(guide: Blob): Promise<string> {
+  const { path } = await invokeMedia<{ path: string }>('mlx_music_stage_guide', { data: await blobToBase64(guide) })
+  return path
 }
 
 export async function getMusicProgress(): Promise<MusicProgress> {
@@ -183,7 +196,7 @@ export async function runMacMusic(
       } catch (e) {
         console.error('read_media_file failed for a track of the music engine', e)
       }
-      return { url, output: job.output, seed: job.seed, seconds: job.seconds, steps: job.steps, elapsedSec }
+      return { url, output: job.output, seed: job.seed, seconds: p.seconds ?? job.seconds, steps: job.steps, elapsedSec }
     }
     if (p.status === 'cancelled') throw new MusicRunCancelled()
     if (p.status === 'error') throw new Error(p.error || 'The music engine stopped without a track.')

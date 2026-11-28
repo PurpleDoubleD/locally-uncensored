@@ -9,6 +9,7 @@ import { checkWhisperAvailable, checkTtsAvailable, downloadPiperVoice, listInsta
 import { InlineToggle } from './InlineToggle'
 import { MicrophoneSetting } from './MicrophoneSetting'
 import { ParakeetSetting } from './ParakeetSetting'
+import { PocketSpeechSetting } from './PocketSpeechSetting'
 import { initialProbe, makeProbeReducer, needsInstall, showsHint } from './probe-install'
 
 /**
@@ -343,7 +344,7 @@ export function SpeechSettings() {
           : tts.probe?.available ? <Check size={11} className="text-green-500" /> : <X size={11} className="text-red-500" />}
         <Volume2 size={11} className="text-gray-400" />
         <span className="text-gray-700 dark:text-gray-200 font-medium">Text-to-Speech</span>
-        <span className="text-gray-500">Piper neural</span>
+        <span className="text-gray-500">{voiceSettings.ttsMode === 'pocket' && isTauri() ? 'Piper neural, when Voice cannot read' : 'Piper neural'}</span>
       </span>
       {needsInstall(tts) && (
         <button
@@ -391,7 +392,7 @@ export function SpeechSettings() {
         apply to Piper. */}
     <div className="flex items-center justify-between gap-2">
       <span className="text-[0.7rem] text-gray-500 flex items-center gap-1">
-        Voice {voiceBusy && <Loader2 size={10} className="animate-spin text-gray-500" />}
+        {voiceSettings.ttsMode === 'pocket' && isTauri() ? 'Piper voice' : 'Voice'} {voiceBusy && <Loader2 size={10} className="animate-spin text-gray-500" />}
       </span>
       <select
         value={voiceSettings.piperVoice}
@@ -414,7 +415,7 @@ export function SpeechSettings() {
     <div className="flex items-center justify-between gap-2 pt-1">
       <span className="text-[0.7rem] text-gray-500">Engine</span>
       <div className="flex items-center gap-1 text-[0.6rem]">
-        {(['piper', 'external', 'engine'] as const).map((m) => (
+        {(isTauri() ? (['pocket', 'piper', 'external', 'engine'] as const) : (['piper', 'external', 'engine'] as const)).map((m) => (
           <button
             key={m}
             onClick={() => voiceSettings.updateVoiceSettings({ ttsMode: m })}
@@ -430,11 +431,12 @@ export function SpeechSettings() {
                 : 'text-gray-500 border-white/8 hover:text-gray-300')
             }
           >
-            {m === 'piper' ? 'Piper neural' : m === 'external' ? 'External HTTP' : 'LU Engine'}
+            {m === 'pocket' ? 'Voice' : m === 'piper' ? 'Piper neural' : m === 'external' ? 'External HTTP' : 'LU Engine'}
           </button>
         ))}
       </div>
     </div>
+    {voiceSettings.ttsMode === 'pocket' && isTauri() && <PocketSpeechSetting />}
     {voiceSettings.ttsMode === 'engine' && (
       <div className="space-y-1.5">
         <EngineSpeechNote what="speaks" />

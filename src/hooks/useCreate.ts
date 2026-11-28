@@ -159,7 +159,12 @@ import {
   buildMlxMotionModels, mlxFollowsMotion, stageMotionVideo, MLX_MOTION_PROMPT,
 } from '../api/mlx-video'
 import { MAC_TALKING_NO_MODEL, macTalkingPrompt } from '../lib/mac-talking'
-import { getMusicStatus, buildMacMusicModels, macMusicSeconds, runMacMusic, MusicRunCancelled, MAC_MUSIC_MODEL_NAME } from '../api/mlx-music'
+import { getMusicStatus, buildMacMusicModels, macMusicSeconds, runMacMusic, stageMusicGuide, MusicRunCancelled, MAC_MUSIC_MODEL_NAME } from '../api/mlx-music'
+import { musicGuideProblem, musicGuideRequest, type MusicGuideRequest } from '../lib/music-guide'
+import { speechFileName, speechMissLine } from '../lib/local-speech'
+import { addSoundModel } from '../lib/add-sound'
+import { AddSoundCancelled, runAddSound } from '../api/mlx-add-sound'
+import type { PocketMiss } from '../lib/read-aloud'
 
 /** What the stage says while the graphics card is handed to the render
  *  (api/vram-handoff, RenderEvictionPhase). */
@@ -326,6 +331,113 @@ function withRunOverride(live: CreateState, override?: Partial<CreateState>, ste
 
 /** A click on Create after Cancel, while the engine is still at the image. */
 const PREVIOUS_IMAGE_FINISHING = 'The previous image is still finishing. Try again in a moment.'
+
+/**
+ * Speak text (W67): the text becomes a voice track in the voice chosen in
+ * Voice, through Pocket TTS on this computer (api/pocket-speech speakToWav).
+ * The track lands in the gallery and becomes the voice of the Talking
+ * Character tab. Stop ends it like any local run.
+ */
+async function speakLocally(text: string, abortRef: { current: AbortController | null }): Promise<void> {
+  const st = useCreateStore.getState()
+  if (st.isGenerating) return
+  const words = text.trim()
+  if (!words) { st.setError('Write what the voice should say first.'); return }
+  const own = new AbortController()
+  abortRef.current = own
+  st.setError(null)
+  st.setIsGenerating(true)
+  st.setProgressPhase('sampling')
+  st.setProgress(0, 'Starting the voice...')
+  const started = Date.now()
+  try {
+    // The voice engine's module is loaded with the first spoken text, as
+    // Read aloud loads it (hooks/useVoice), not with the Create tab. The phone
+    // build has no Sound tab and leaves the module out, as useVoice does.
+    if (import.meta.env.VITE_LU_BUILD_TARGET === 'mobile') throw new Error('Speech is made on the computer.')
+    const { speakToWav } = await import('../api/pocket-speech')
+    const spoken = await speakToWav(words, {
+      signal: own.signal,
+      onPiece: (done, total) => useCreateStore.getState().setProgress(Math.min(95, Math.round((done / total) * 95)), `Speaking, piece ${done} of ${total}`),
+    })
+    const blob = new Blob([spoken.wav], { type: 'audio/wav' })
+    const localPath = await stageVoice(blob)
+    const url = URL.createObjectURL(blob)
+    const now = useCreateStore.getState()
+    now.setProgress(100, 'Complete!')
+    now.setLastGenTime(`${Math.round((Date.now() - started) / 1000)}s`)
+    now.addToGallery({
+      id: uuid(), type: 'audio', filename: '', subfolder: '',
+      dataUrl: url, localPath,
+      prompt: words, negativePrompt: '', model: `Pocket TTS · ${spoken.voice}`, modelType: 'unknown',
+      seed: 0, steps: 0, cfgScale: 0, sampler: '', scheduler: '',
+      width: 0, height: 0, batchSize: 1,
+      createdAt: Date.now(), builderUsed: 'dynamic', intent: 'sound',
+    })
+    now.setVoiceFromJob(null)
+    now.setAudioInput({ name: speechFileName(words), url: URL.createObjectURL(blob), blob })
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === 'AbortError')) {
+      const miss = (e as { miss?: PocketMiss } | null)?.miss
+      useCreateStore.getState().setError(miss ? speechMissLine(miss) : `Speaking failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  } finally {
+    useCreateStore.getState().setIsGenerating(false)
+    useCreateStore.getState().setProgress(0)
+    if (abortRef.current === own) abortRef.current = null
+  }
+}
+
+/**
+ * Add Sound on a Mac (3.1.4, W67): the clip on the Sound tab gets sound that
+ * fits its picture, through LTX-2.3 and the Foley LoRA (api/mlx-add-sound).
+ * The chat model is freed first and comes back whichever way it ends, as
+ * before a video.
+ */
+async function addSoundLocally(prompt: string, seed: number, abortRef: { current: AbortController | null }): Promise<void> {
+  const st = useCreateStore.getState()
+  if (st.isGenerating) return
+  const clip = st.soundClip
+  if (!clip || (!clip.path && !clip.blob)) { st.setError('Pick the clip that gets sound first.'); return }
+  const model = addSoundModel(st.videoModelList)
+  const id = model ? mlxVideoModelIdFor(model.name) : null
+  if (!model || !id || !st.soundAddReady) { st.setError('Add Sound is not ready on this Mac yet. The Sound tab says what is missing.'); return }
+  const own = new AbortController()
+  abortRef.current = own
+  st.setError(null)
+  st.setIsGenerating(true)
+  st.setProgressPhase('loading-model')
+  st.setProgress(0, 'Starting Add Sound...')
+  const eviction = await freeMacMemoryForRender((text) => useCreateStore.getState().setProgress(0, text))
+  try {
+    const video = clip.path ?? await stageMotionVideo(clip.blob as Blob)
+    useCreateStore.getState().setProgressPhase('sampling')
+    const made = await runAddSound(
+      { id, video, prompt: prompt.trim(), seed },
+      { signal: own.signal, onProgress: (percent, text) => useCreateStore.getState().setProgress(percent, text) },
+    )
+    const now = useCreateStore.getState()
+    now.setProgress(100, 'Complete!')
+    now.setLastGenTime(`${made.elapsedSec}s`)
+    now.addToGallery({
+      id: uuid(), type: 'video', filename: '', subfolder: '',
+      dataUrl: made.url, localPath: made.output,
+      prompt: prompt.trim() || `Sound for ${clip.name}`, negativePrompt: '', model: `${model.name} · Add Sound`, modelType: 'ltx',
+      seed: made.seed, steps: 0, cfgScale: 0, sampler: '', scheduler: '',
+      width: 0, height: 0, batchSize: 1,
+      createdAt: Date.now(), builderUsed: 'dynamic', intent: 'sound',
+    })
+  } catch (e) {
+    if (!(e instanceof AddSoundCancelled)) {
+      useCreateStore.getState().setError(`Add Sound failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  } finally {
+    useCreateStore.getState().setIsGenerating(false)
+    useCreateStore.getState().setProgress(0)
+    if (abortRef.current === own) abortRef.current = null
+    if (eviction) void restoreChatBackendsAfterRender(eviction)
+  }
+}
 
 export function useCreate() {
   const [connected, setConnected] = useState<boolean | null>(null)
@@ -870,6 +982,7 @@ export function useCreate() {
   // shape while the user stays on a video tab); `opts.stepLabel` puts
   // "Step 1 of 2" in front of every progress line, `opts.trigger` keeps the
   // character's trigger word in a prompt the chat model rewrote.
+
   const runOnce = useCallback(async (override?: Partial<CreateState>, opts: RunOpts = {}) => {
     const state = withRunOverride(useCreateStore.getState(), override, opts.stepLabel)
     // AI-CSAM gate — applies before any backend is touched. On this path there
@@ -953,6 +1066,13 @@ export function useCreate() {
     // painted that picture in a run of its own first (generateInner). ──
     if (intent === '3d') {
       await runLocalThreeD(state, runSeed, abortRef)
+      return
+    }
+    // ── Sound (3.1.4): the words become speech in the voice of Voice, on this
+    // computer (speakText). No model of Create's is involved. ──
+    if (intent === 'sound') {
+      if (state.soundWay === 'video' && isMlxImageHost()) await addSoundLocally(typedPrompt, runSeed, abortRef)
+      else await speakLocally(typedPrompt, abortRef)
       return
     }
     // The redesigned Create page drives its unified Stage input via `source`/`mask`
@@ -1725,6 +1845,12 @@ export function useCreate() {
         setError('The music engine is not installed on this Mac. Get ACE-Step 1.5 in the Model Manager, under Music.')
         return
       }
+      // A guide track (W68) is checked before anything loads. Its file is
+      // written to disk once the run has started, so a failure shows there.
+      const guide = state.musicGuide
+      const guideSettings = state.musicGuideSettings
+      const guideProblem = musicGuideProblem(guide, guideSettings)
+      if (guideProblem) { setError(guideProblem); return }
       const seconds = macMusicSeconds(state.musicDuration)
       const own = new AbortController()
       abortRef.current = own
@@ -1734,9 +1860,15 @@ export function useCreate() {
       addToPromptHistory(typedPrompt)
       const macEviction = await freeMacMemoryForRender((text) => setProgress(0, text))
       try {
+        let guideRequest: MusicGuideRequest | undefined
+        if (guide) {
+          setProgress(0, 'Reading the guide track...')
+          const path = guide.path ?? await stageMusicGuide(guide.blob as Blob)
+          guideRequest = musicGuideRequest(path, guideSettings)
+        }
         state.setProgressPhase('sampling')
         const track = await runMacMusic(
-          { prompt, lyrics: state.musicLyrics, seconds, seed: runSeed },
+          { prompt, lyrics: state.musicLyrics, seconds, seed: runSeed, ...(guideRequest ? { guide: guideRequest } : {}) },
           { signal: own.signal, onProgress: (percent, text) => setProgress(percent, text) },
         )
         setProgress(100, 'Complete!')
@@ -3286,6 +3418,9 @@ export function useCreate() {
   // so a second click racing the first must be blocked SYNCHRONOUSLY — two
   // fast clicks were live-reproduced queueing two ComfyUI jobs.
   const generateInFlight = useRef(false)
+  const speakText = useCallback((text: string) => speakLocally(text, abortRef), [])
+
+
   const generate = useCallback(async () => {
     if (generateInFlight.current) {
       // Not a double click: the run was cancelled, the surface is free, and
@@ -3351,5 +3486,6 @@ export function useCreate() {
     fetchModels,
     generate,
     cancel,
+    speakText,
   }
 }

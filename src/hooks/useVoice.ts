@@ -32,7 +32,7 @@ import { requestLimitMessageOf } from "../lib/request-limit";
 import { isTauri } from "../api/backend";
 import { systemVoiceFallbackAllowed } from "../lib/mobile-prefs";
 import { log } from "../lib/logger";
-import { registerAutoSpeak } from "../lib/ttsBridge";
+import { registerAutoSpeak, speakAgain } from "../lib/ttsBridge";
 import { hasLocalVoice } from "../lib/capabilities";
 import { isMobile } from "../lib/device-kind";
 import { onAppBackground } from "../lib/app-lifecycle";
@@ -41,6 +41,9 @@ import { discardFailedTake, failedTake, keepFailedTake } from "../lib/dictation-
 import { MOBILE_TEXT, platformText } from "../lib/platform-text";
 import { cloudContentAllowed, cloudContentConsented } from "../lib/cloud-content-gate";
 import { DICTATION_TEXT, MIN_TAKE_MS, phoneDictationError, takeCannotSucceed, wavDurationMs } from "../lib/dictation-errors";
+import { detectSpeechLanguage, fallbackAfterPocket, pocketFallbackReason, pocketLanguageFor, speechPieces } from "../lib/read-aloud";
+import type { PocketMiss } from "../lib/read-aloud";
+import { offerDeclined, startReadAloudSetup } from "../stores/readAloudSetupStore";
 
 /**
  * Whether dictation and read-aloud go through LU Cloud.
@@ -863,7 +866,10 @@ export function useVoice() {
       // its own hosted engine. Bail only if none of them can speak.
       const ttsExt = externalTts(store);
       const externalReady = ttsExt !== null;
-      if (!cloudVoice && !externalReady && !store.ttsAvailable && !ttsSupported) return;
+      // 3.1.4: the voice of Voice (Pocket TTS) is the default. It needs the
+      // desktop app, which runs the voice loop; the web keeps its road.
+      const pocketMode = store.ttsMode === "pocket" && isTauri() && !externalReady;
+      if (!cloudVoice && !externalReady && !pocketMode && !store.ttsAvailable && !ttsSupported) return;
 
       const gen = ++speakGen;
       // A new read-aloud (from any bubble) supersedes a running one — abort
@@ -901,8 +907,80 @@ export function useVoice() {
             if (played > 0) text = chunks.slice(played).join(" ");
           }
         }
+        // Pocket TTS in the voice of Voice, piece by piece (lib/read-aloud.ts).
+        // When it cannot read: Piper for English, then the system voice, and
+        // a sentence at the button that says so. A missing download is asked
+        // about at the button first, never fetched in silence.
+        let pocketMissed = false;
+        // The build constant stands here literally, as in main.tsx: in the
+        // phone bundle the branch is dead and the voice loop code stays out.
+        if (import.meta.env.VITE_LU_BUILD_TARGET !== "mobile" && pocketMode) {
+          const asked = performance.now();
+          // Loaded here, on the desktop only: it reaches the voice loop and
+          // the session code behind it, which a phone bundle must not carry.
+          const { PocketSpeechMiss, pocketReadiness, readWithPocket } = await import("../api/pocket-speech");
+          if (stopped()) return;
+          const code = detectSpeechLanguage(text);
+          const language = pocketLanguageFor(code);
+          let miss: PocketMiss = { kind: "unsupported-language", code };
+          let heard = 0;
+          if (language) {
+            try {
+              const ready = await pocketReadiness(language);
+              if (stopped()) return;
+              if (ready.ready) {
+                const pieces = speechPieces(text);
+                await readWithPocket(pieces, {
+                  language, signal: controller.signal, stopped,
+                  // Sizes and times only, never the text: what a slow first sound is made of.
+                  onFirstAudio: () => log.info("Read-aloud: first sound", { ms: Math.round(performance.now() - asked), pieces: pieces.length, language }),
+                });
+                if (!stopped()) store.setTtsFallbackReason(null);
+                return;
+              }
+              if (ready.offer && !offerDeclined(ready.offer)) {
+                // The first click installs what is missing, in sight at the
+                // button (size, progress, Cancel), then reads (startReadAloudSetup).
+                void startReadAloudSetup(ready.offer, text, speakAgain);
+                return;
+              }
+              miss = ready.miss;
+            } catch (err) {
+              if (stopped()) return;
+              log.error("Pocket TTS read-aloud failed, falling back", { err });
+              miss = err instanceof PocketSpeechMiss ? err.miss : { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
+              heard = err instanceof PocketSpeechMiss ? err.played : 0;
+            }
+          }
+          pocketMissed = true;
+          // What was heard is not read twice in another voice.
+          if (heard > 0) text = speechPieces(text).slice(heard).join(" ");
+          let piperReady = store.ttsAvailable;
+          if (!piperReady && code === "en" && lazyTtsReprobes < MAX_LAZY_TTS_REPROBES) {
+            lazyTtsReprobes++;
+            piperReady = await recheckTtsAvailable(store.piperVoice);
+            if (stopped()) return;
+            if (piperReady) store.setTtsAvailable(true);
+          }
+          const next = fallbackAfterPocket({ language: code, piperReady, systemVoice: ttsSupported });
+          store.setTtsFallbackReason(pocketFallbackReason(miss, next));
+          if (next === "piper") {
+            try {
+              const url = await synthesizeNeural(text, store.piperVoice);
+              if (stopped()) return;
+              await playNeuralAudio(url);
+              return;
+            } catch (err) {
+              if (stopped()) return;
+              log.error("Piper failed after Pocket TTS, falling back to the system voice", { err });
+              store.setTtsFallbackReason(pocketFallbackReason(miss, ttsSupported ? "system" : "none"));
+            }
+          }
+        }
         // External HTTP TTS engine takes precedence when selected + configured.
-        if (externalReady) {
+        if (pocketMissed) {
+          // Pocket TTS and Piper had their turn; the system voice is next.
+        } else if (externalReady) {
           try {
             const url = await synthesizeExternal(text, ttsExt!.url, ttsExt!.voice, ttsExt!.model || undefined);
             if (stopped()) return;
@@ -924,8 +1002,10 @@ export function useVoice() {
           // conceding to the browser SAPI fallback — a racy boot probe must not
           // permanently silence Piper (#77). A positive re-probe is
           // written back to the store so later reads skip straight to Piper.
+          // On the web "pocket" has no voice loop and reads as Piper did.
+          const piperMode = store.ttsMode === "piper" || store.ttsMode === "pocket";
           let piperReady = store.ttsAvailable;
-          if (!piperReady && lazyTtsReprobes < MAX_LAZY_TTS_REPROBES && store.ttsMode === "piper") {
+          if (!piperReady && lazyTtsReprobes < MAX_LAZY_TTS_REPROBES && piperMode) {
             lazyTtsReprobes++;
             piperReady = await recheckTtsAvailable(store.piperVoice);
             if (stopped()) return;
@@ -948,7 +1028,7 @@ export function useVoice() {
                 `Piper failed to speak (${err instanceof Error ? err.message : String(err)}). Read-aloud used the system voice instead.`,
               );
             }
-          } else if (store.ttsMode === "piper") {
+          } else if (piperMode) {
             // Say which of the three things is actually missing. The old text
             // asserted "installed but not responding" for all of them, so a
             // user who had never set Piper up was sent looking for a fault
