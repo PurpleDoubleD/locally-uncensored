@@ -19,6 +19,7 @@ import { PASSCODE_LENGTH, classifyHost, normalizePasscode } from './pairingLink'
 import {
   RemoteAbortedError,
   RemoteBackendError,
+  RemoteEngineLoadingError,
   RemoteConnectionLostError,
   RemoteError,
   RemoteInvalidCodeError,
@@ -577,6 +578,8 @@ export function createRemoteClient(options: RemoteClientOptions): RemoteClient {
     // schickt Kopfzeilen erst, wenn die ganze Antwort fertig ist, eine lange
     // Antwort kann ueber den Tunnel also genau so enden.
     if (status === 524) return new RemoteTimeoutError(`HTTP 524 ${text.slice(0, 120)}`)
+    // W72 (GH #270): the LU Engine on the computer was unloaded and loads now.
+    if (status === 503 && asRecord(parseJson(text))?.error === 'engine_loading') return new RemoteEngineLoadingError(text.slice(0, 120))
     if (viaTunnel && status >= 500 && /cloudflare|<html/i.test(text)) return new RemoteUnreachableError(true, `HTTP ${status}`)
     return new RemoteBackendError(status, text)
   }

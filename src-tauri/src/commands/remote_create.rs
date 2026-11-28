@@ -93,6 +93,11 @@ const MAX_STEPS: u32 = 100;
 const MAX_SEED: u64 = (1u64 << 53) - 1;
 const MAX_MODELS: usize = 200;
 const MAX_NAME_CHARS: usize = 200;
+/// A76: LoRAs one job may name, and the strength range of the desktop's stack
+/// (lib/lora-strength.ts).
+const MAX_JOB_LORAS: usize = 10;
+const LORA_STRENGTH_MIN: f64 = -20.0;
+const LORA_STRENGTH_MAX: f64 = 20.0;
 /// References of one edit (CREATE-V2.md `limits.max_edit_inputs`), whatever
 /// the window says its models take.
 pub const MAX_EDIT_INPUTS: usize = 5;
@@ -180,6 +185,11 @@ impl Kind {
     /// Kinds that may carry a trained character (`character`).
     fn takes_character(self) -> bool {
         matches!(self, Kind::Image | Kind::Video)
+    }
+
+    /// A76: kinds whose picture can take the LoRAs of the computer.
+    fn takes_loras(self) -> bool {
+        matches!(self, Kind::Image | Kind::ImageToImage)
     }
 
     /// Kinds with a size, steps and a negative prompt.
@@ -287,6 +297,57 @@ pub struct ResultFile {
     pub sha256: String,
     /// Which file it was when it was reported; a read serves only that one.
     pub(crate) ident: FileIdent,
+    /// A75 (GH #272): seed, steps and CFG the window says it made the file
+    /// with, for the phone's gallery. Absent when the engine does not tell.
+    pub used: UsedSampling,
+}
+
+/// What a result was made with, as far as the window knows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UsedSampling {
+    pub seed: Option<u64>,
+    pub steps: Option<u32>,
+    pub cfg: Option<f64>,
+    /// A76: the LoRAs the picture was made with.
+    pub loras: Vec<LoraPick>,
+}
+
+impl UsedSampling {
+    /// Only plausible numbers pass: they end up in a line of the phone's gallery.
+    fn of(out: &OutputRef) -> Self {
+        let whole = |v: Option<f64>, max: f64| v.filter(|n| n.is_finite() && n.fract() == 0.0 && (0.0..=max).contains(n));
+        UsedSampling {
+            seed: whole(out.seed, 9_007_199_254_740_991.0).map(|n| n as u64),
+            steps: whole(out.steps, 1000.0).filter(|n| *n >= 1.0).map(|n| n as u32),
+            cfg: out.cfg.filter(|c| c.is_finite() && (0.0..=100.0).contains(c)),
+            loras: out
+                .loras
+                .as_ref()
+                .and_then(Value::as_array)
+                .map(|l| {
+                    l.iter()
+                        .filter_map(|x| {
+                            let name = clean_text(x.get("name")?.as_str()?, MAX_NAME_CHARS);
+                            let strength = x.get("strength")?.as_f64().filter(|v| v.is_finite() && (LORA_STRENGTH_MIN..=LORA_STRENGTH_MAX).contains(v))?;
+                            (!name.is_empty()).then_some(LoraPick { name, strength })
+                        })
+                        .take(MAX_JOB_LORAS)
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
+
+    fn fill(&self, view: &mut Value) {
+        for (key, v) in [("seed", self.seed.map(Value::from)), ("steps", self.steps.map(Value::from)), ("cfg", self.cfg.map(Value::from))] {
+            if let Some(v) = v {
+                view[key] = v;
+            }
+        }
+        if !self.loras.is_empty() {
+            view["loras"] = Value::Array(self.loras.iter().map(LoraPick::view).collect());
+        }
+    }
 }
 
 /// What makes a file the same file: size and change time, on Unix also the
@@ -348,14 +409,29 @@ impl ResultFile {
                 "sha256": self.sha256,
             });
         }
-        json!({
+        let mut view = json!({
             "id": self.id,
             "mime": self.mime,
             "bytes": self.bytes,
             "width": self.width,
             "height": self.height,
             "sha256": self.sha256,
-        })
+        });
+        self.used.fill(&mut view);
+        view
+    }
+}
+
+/// A76: one LoRA of a job, by the name the computer lists, and its strength.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoraPick {
+    pub name: String,
+    pub strength: f64,
+}
+
+impl LoraPick {
+    fn view(&self) -> Value {
+        json!({ "name": self.name, "strength": self.strength })
     }
 }
 
@@ -382,6 +458,8 @@ pub struct JobSpec {
     pub lyrics: Option<String>,
     /// Music only, seconds.
     pub duration: Option<u32>,
+    /// A76: picked on the phone from the LoRAs the computer lists for the model.
+    pub loras: Vec<LoraPick>,
 }
 
 impl JobSpec {
@@ -404,6 +482,7 @@ impl JobSpec {
             factor: None,
             lyrics: None,
             duration: None,
+            loras: Vec::new(),
         }
     }
 
@@ -975,6 +1054,7 @@ impl CreateHub {
                 "factor": job.spec.factor,
                 "lyrics": job.spec.lyrics,
                 "duration": job.spec.duration,
+                "loras": job.spec.loras.iter().map(LoraPick::view).collect::<Vec<_>>(),
                 "conversation_id": format!("remote-create:{}", job.id),
             });
             if let Some(obj) = dispatch.as_object_mut() {
@@ -1197,6 +1277,7 @@ impl CreateHub {
             }
             None => None,
         };
+        let loras = validate_loras(body.loras.unwrap_or_default(), kind, model.as_deref(), character.is_some(), caps)?;
         Ok(JobSpec {
             kind,
             prompt,
@@ -1213,6 +1294,7 @@ impl CreateHub {
             factor,
             lyrics,
             duration,
+            loras,
         })
     }
 
@@ -1495,7 +1577,7 @@ impl CreateHub {
         let mut refused = Vec::new();
         for out in outputs.into_iter().take(MAX_COUNT as usize) {
             match resolve_output(&out, &roots, comfy.as_deref()).and_then(|p| describe_file(&p)) {
-                Ok(r) => results.push(r),
+                Ok(r) => results.push(ResultFile { used: UsedSampling::of(&out), ..r }),
                 Err(e) => refused.push(e),
             }
         }
@@ -2021,6 +2103,20 @@ fn sanitize_caps(raw: &Value) -> Value {
                         if let Some(note) = m.get("note").and_then(Value::as_str).map(|n| clean_text(n, 300)).filter(|n| !n.is_empty()) {
                             out["note"] = json!(note);
                         }
+                        // A76: the LoRAs on the computer that fit this model.
+                        // An empty list is kept: the model takes LoRAs, none fit.
+                        if let Some(l) = m.get("loras").and_then(Value::as_array) {
+                            let mut names: Vec<String> = Vec::new();
+                            for n in l.iter().filter_map(Value::as_str).map(|n| clean_text(n, MAX_NAME_CHARS)).filter(|n| !n.is_empty()) {
+                                if names.len() == MAX_MODEL_LORAS {
+                                    break;
+                                }
+                                if !names.contains(&n) {
+                                    names.push(n);
+                                }
+                            }
+                            out["loras"] = json!(names);
+                        }
                         Some(out)
                     })
                     .take(MAX_MODELS)
@@ -2260,8 +2356,24 @@ fn kind_schema(kind: Kind, models: &[String], characters: &[String], caps: Optio
             schema["x-model-sizes"] = Value::Object(sizes);
         }
     }
+    // A76 (GH #272): the LoRAs on the computer that fit each model, for the
+    // phone to pick from. A model with an empty list takes LoRAs, none fit.
+    if kind.takes_loras() {
+        let loras: serde_json::Map<String, Value> = caps
+            .map(|c| model_entries(c, kind))
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|m| Some((m.get("id")?.as_str()?.to_string(), Value::Array(m.get("loras")?.as_array()?.clone()))))
+            .collect();
+        if !loras.is_empty() {
+            schema["x-model-loras"] = Value::Object(loras);
+        }
+    }
     schema
 }
+
+/// At most this many LoRA names per model go to the phone; sanitize_caps cleans them.
+const MAX_MODEL_LORAS: usize = 200;
 
 // ─── Files ───
 
@@ -2420,6 +2532,16 @@ pub struct OutputRef {
     pub comfy_filename: Option<String>,
     #[serde(default)]
     pub comfy_subfolder: Option<String>,
+    /// Numbers as JSON has them: a wrong one is dropped, it never fails the job.
+    #[serde(default)]
+    pub seed: Option<f64>,
+    #[serde(default)]
+    pub steps: Option<f64>,
+    #[serde(default)]
+    pub cfg: Option<f64>,
+    /// A76: `[{name, strength}]` the picture was made with.
+    #[serde(default)]
+    pub loras: Option<Value>,
 }
 
 /// Where an output really is, or why it is refused. Only an existing file
@@ -2453,6 +2575,11 @@ fn resolve_output(out: &OutputRef, roots: &[PathBuf], comfy: Option<&Path>) -> R
         }
     }
     Err("The result is not a file in an output folder of this computer.".to_string())
+}
+
+/// A80: ComfyUI's output folder from the folders the user set for it.
+fn comfy_output_of(paths: &crate::commands::comfy_user_paths::UserComfyPaths, base: &Path) -> PathBuf {
+    paths.output_dir_or(base)
 }
 
 fn describe_file(path: &Path) -> Result<ResultFile, String> {
@@ -2501,7 +2628,7 @@ fn describe(path: &Path, hash: bool, prefix: &str) -> Result<ResultFile, String>
     if ident.len != bytes {
         return Err("The result changed while it was read.".to_string());
     }
-    Ok(ResultFile { id: new_id(prefix), path: path.to_path_buf(), mime: mime.to_string(), bytes, width, height, duration_ms, sha256, ident })
+    Ok(ResultFile { id: new_id(prefix), path: path.to_path_buf(), mime: mime.to_string(), bytes, width, height, duration_ms, sha256, ident, used: UsedSampling::default() })
 }
 
 /// The SHA-256 of a file that must still be the one `file` describes.
@@ -2558,6 +2685,7 @@ fn gallery_entries(raw: &Value, roots: &[PathBuf], comfy: Option<&Path>, old: &[
             path: Some(text("path").to_string()).filter(|p| !p.is_empty()),
             comfy_filename: Some(text("comfy_filename").to_string()).filter(|p| !p.is_empty()),
             comfy_subfolder: Some(text("comfy_subfolder").to_string()),
+            ..Default::default()
         };
         let Ok(path) = resolve_output(&out_ref, roots, comfy) else { continue };
         let id = gallery_id(&key, &path);
@@ -2784,7 +2912,75 @@ pub(crate) struct JobBody {
     #[serde(default)]
     duration: Option<u32>,
     #[serde(default)]
+    loras: Option<Vec<LoraIn>>,
+    #[serde(default)]
     client_request_id: Option<String>,
+}
+
+/// A76: a LoRA as the phone sends it.
+#[derive(Deserialize)]
+pub(crate) struct LoraIn {
+    name: String,
+    #[serde(default)]
+    strength: Option<f64>,
+}
+
+/// The LoRAs of a job: only for a picture, never next to a character (which
+/// brings its own), each one the computer lists for the model, once, with a
+/// strength inside the stack's range.
+fn validate_loras(raw: Vec<LoraIn>, kind: Kind, model: Option<&str>, character: bool, caps: Option<&Value>) -> Result<Vec<LoraPick>, CreateError> {
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let name = kind.as_str();
+    if !kind.takes_loras() {
+        return Err(CreateError::Bad(format!("{name} takes no LoRAs.")));
+    }
+    if character {
+        return Err(CreateError::Bad("A character brings its own LoRA. Send it without loras.".to_string()));
+    }
+    if raw.len() > MAX_JOB_LORAS {
+        return Err(CreateError::Bad(format!("A job takes at most {MAX_JOB_LORAS} LoRAs.")));
+    }
+    let Some(model) = model else {
+        return Err(CreateError::Bad("LoRAs need a model.".to_string()));
+    };
+    let listed = caps.and_then(|c| model_loras(c, kind, model));
+    if caps.is_some() && listed.is_none() {
+        return Err(CreateError::Unavailable("This model takes no LoRAs on your computer.".to_string()));
+    }
+    let mut out: Vec<LoraPick> = Vec::new();
+    for l in raw {
+        let n = clean_text(&l.name, MAX_NAME_CHARS);
+        if n.is_empty() {
+            return Err(CreateError::Bad("A LoRA needs a name.".to_string()));
+        }
+        if out.iter().any(|p| p.name == n) {
+            return Err(CreateError::Bad(format!("The LoRA \"{n}\" is named twice.")));
+        }
+        if let Some(list) = &listed {
+            if !list.contains(&n) {
+                return Err(CreateError::Bad(format!("The LoRA \"{n}\" is not on this computer for that model.")));
+            }
+        }
+        let strength = l.strength.unwrap_or(1.0);
+        if !strength.is_finite() || !(LORA_STRENGTH_MIN..=LORA_STRENGTH_MAX).contains(&strength) {
+            return Err(CreateError::Bad(format!("A LoRA strength must be between {LORA_STRENGTH_MIN} and {LORA_STRENGTH_MAX}.")));
+        }
+        out.push(LoraPick { name: n, strength: (strength * 100.0).round() / 100.0 + 0.0 });
+    }
+    Ok(out)
+}
+
+/// The LoRAs the window lists for a model of a kind, or None when it lists none
+/// for it (an older window, or a model that takes no LoRA).
+fn model_loras(caps: &Value, kind: Kind, model: &str) -> Option<Vec<String>> {
+    model_entries(caps, kind)
+        .into_iter()
+        .find(|m| m.get("id").and_then(Value::as_str) == Some(model))?
+        .get("loras")?
+        .as_array()
+        .map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect())
 }
 
 fn clean_request_id(raw: Option<String>) -> Result<Option<String>, CreateError> {
@@ -3287,7 +3483,12 @@ impl CreateHost for TauriCreateHost {
     }
 
     fn comfy_output_dir(&self) -> Option<PathBuf> {
-        self.comfy_base().map(|b| b.join("output"))
+        // A80: where ComfyUI really writes, as the desktop's gallery reads it
+        // (gallery_files.rs): the folder set for it (start script, ComfyUI
+        // Desktop, Settings → Storage), else `<ComfyUI>/output`. With only the
+        // latter, every result of a ComfyUI with its own output folder was
+        // refused, the job failed on the phone while the desktop kept the picture.
+        self.comfy_base().map(|b| comfy_output_of(&crate::commands::comfy_user_paths::UserComfyPaths::discover(&b), &b))
     }
 
     fn uploads_dir(&self) -> PathBuf {
@@ -3901,6 +4102,65 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_result_carries_the_seed_steps_and_cfg_it_was_made_with() {
+        let r = rig();
+        let file = r.out.path().join("used.png");
+        std::fs::write(&file, PNG_1X1).unwrap();
+        let (a, _) = r.hub.submit("dev", None, spec("used"), 1).unwrap();
+        let path = Some(file.to_string_lossy().into());
+        let good = OutputRef {
+            path: path.clone(),
+            seed: Some(1_234_567_890.0),
+            steps: Some(28.0),
+            cfg: Some(3.5),
+            loras: Some(json!([{"name":"detail.safetensors","strength":0.7},{"name":"","strength":1},{"name":"x","strength":"high"}])),
+            ..Default::default()
+        };
+        let v = r.hub.finish(a["id"].as_str().unwrap(), true, None, vec![good], 2).unwrap();
+        let res = &v["results"][0];
+        assert_eq!((res["seed"].as_u64(), res["steps"].as_u64(), res["cfg"].as_f64()), (Some(1_234_567_890), Some(28), Some(3.5)));
+        assert_eq!(res["loras"], json!([{"name":"detail.safetensors","strength":0.7}]), "only a named LoRA with a number");
+
+        // A number that cannot be right is left out; the result still counts.
+        let (b, _) = r.hub.submit("dev", None, spec("used2"), 1).unwrap();
+        let bad = OutputRef { path, seed: Some(-1.0), steps: Some(2.5), cfg: Some(f64::NAN), ..Default::default() };
+        let v = r.hub.finish(b["id"].as_str().unwrap(), true, None, vec![bad], 3).unwrap();
+        let res = &v["results"][0];
+        assert!(res["id"].is_string());
+        assert!(res.get("seed").is_none() && res.get("steps").is_none() && res.get("cfg").is_none() && res.get("loras").is_none());
+    }
+
+    /// A80: a portable ComfyUI whose start script names its own output
+    /// folder. The result is there, not in `<ComfyUI>/output`.
+    #[test]
+    fn a_result_in_the_output_folder_set_for_comfyui_is_taken() {
+        use crate::commands::comfy_user_paths::{Env, UserComfyPaths};
+        let root = tempfile::tempdir().unwrap();
+        let comfy = root.path().join("Comfy").join("ComfyUI");
+        let out = root.path().join("io").join("out");
+        std::fs::create_dir_all(&comfy).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(
+            root.path().join("Comfy").join("run_nvidia_gpu.bat"),
+            format!(".\\python_embeded\\python.exe -s ComfyUI\\main.py --windows-standalone-build --output-directory \"{}\"\r\n", out.display()),
+        )
+        .unwrap();
+        std::fs::write(out.join("lu_0001_.png"), PNG_1X1).unwrap();
+        let reported = OutputRef { comfy_filename: Some("lu_0001_.png".into()), comfy_subfolder: Some(String::new()), ..Default::default() };
+        let env = Env { home: None, appdata: None, localappdata: None, var: Box::new(|_| None) };
+        let set = comfy_output_of(&UserComfyPaths::discover_with(&comfy, &env), &comfy);
+        assert_eq!(set, out);
+        assert!(resolve_output(&reported, std::slice::from_ref(&set), Some(&set)).is_ok());
+        // What the phone got before: the folder beside main.py, and a refusal.
+        let old = comfy.join("output");
+        assert!(resolve_output(&reported, std::slice::from_ref(&old), Some(&old)).is_err());
+        // Without a folder set, it stays `<ComfyUI>/output`.
+        let plain = root.path().join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        assert_eq!(comfy_output_of(&UserComfyPaths::discover_with(&plain, &env), &plain), plain.join("output"));
+    }
+
+    #[test]
     fn a_result_swapped_after_it_was_reported_is_not_served() {
         let r = rig();
         let roots = vec![r.out.path().to_path_buf()];
@@ -4211,6 +4471,74 @@ pub(crate) mod tests {
         let image = plain["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "image").unwrap().clone();
         assert_eq!(image["schema"]["properties"]["width"]["default"], 1024);
         assert!(image["schema"].get("x-model-sizes").is_none());
+    }
+
+    fn lora_caps() -> Value {
+        sanitize_caps(&json!({
+            "kinds": {
+                "image": {"models": [
+                    {"id":"flux","name":"FLUX","loras":["detail.safetensors","detail.safetensors","",42,"style/grain.safetensors","line\nbreak"]},
+                    {"id":"sdxl","name":"SDXL","loras":[]},
+                    {"id":"plain","name":"Plain"}
+                ], "character": true},
+                "image-to-image": {"models":[{"id":"flux","name":"FLUX","loras":["detail.safetensors"]}]},
+                "video": {"models":[{"id":"wan","name":"Wan","loras":["detail.safetensors"]}]}
+            },
+            "characters": [{"id":"local:char_mia_zimage.safetensors","name":"mia","model_family":"zimage","trigger":"mia"}]
+        }))
+    }
+
+    #[test]
+    fn the_loras_that_fit_a_model_reach_the_phone_and_an_empty_list_says_none_fit() {
+        let r = rig();
+        let body = r.hub.capabilities_body(&lora_caps(), false);
+        let kind = |k: &str| body["kinds"].as_array().unwrap().iter().find(|x| x["kind"] == k).unwrap().clone();
+        let loras = &kind("image")["schema"]["x-model-loras"];
+        assert_eq!(loras["flux"], json!(["detail.safetensors", "style/grain.safetensors", "line break"]), "once each, no empty name, no number, one line");
+        assert_eq!(loras["sdxl"], json!([]), "takes LoRAs, none fit");
+        assert!(loras.get("plain").is_none(), "a model the window names no list for takes none");
+        assert_eq!(kind("image-to-image")["schema"]["x-model-loras"]["flux"], json!(["detail.safetensors"]));
+        assert!(kind("video")["schema"].get("x-model-loras").is_none(), "a clip takes none");
+        // An older window: no entry at all.
+        let plain = r.hub.capabilities_body(&full_caps(), false);
+        let image = plain["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "image").unwrap().clone();
+        assert!(image["schema"].get("x-model-loras").is_none());
+    }
+
+    #[test]
+    fn a_job_takes_only_loras_the_computer_lists_for_its_model() {
+        let r = rig();
+        let caps = lora_caps();
+        let ok = |v: Value| r.hub.validate(body(v), Some(&caps));
+        let bad = |v: Value| match r.hub.validate(body(v), Some(&caps)) {
+            Err(CreateError::Bad(m)) | Err(CreateError::Unavailable(m)) => m,
+            other => panic!("expected a refusal, got {other:?}"),
+        };
+        let spec = ok(json!({"kind":"image","prompt":"x","model":"flux","loras":[{"name":"detail.safetensors","strength":0.7},{"name":"style/grain.safetensors"}]})).unwrap();
+        assert_eq!(spec.loras, vec![LoraPick { name: "detail.safetensors".into(), strength: 0.7 }, LoraPick { name: "style/grain.safetensors".into(), strength: 1.0 }]);
+        assert!(ok(json!({"kind":"image","prompt":"x","model":"flux","loras":[{"name":"detail.safetensors","strength":-2.5}]})).is_ok(), "a slider LoRA goes below zero");
+        assert!(ok(json!({"kind":"image","prompt":"x","model":"flux"})).unwrap().loras.is_empty());
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"flux","loras":[{"name":"other.safetensors"}]})).contains("not on this computer"));
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"flux","loras":[{"name":"detail.safetensors"},{"name":"detail.safetensors"}]})).contains("twice"));
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"flux","loras":[{"name":"detail.safetensors","strength":25}]})).contains("between"));
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"plain","loras":[{"name":"detail.safetensors"}]})).contains("takes no LoRAs"));
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"sdxl","loras":[{"name":"detail.safetensors"}]})).contains("not on this computer"));
+        assert!(bad(json!({"kind":"image","prompt":"x","loras":[{"name":"detail.safetensors"}]})).contains("need a model"));
+        assert!(bad(json!({"kind":"video","prompt":"x","model":"wan","loras":[{"name":"detail.safetensors"}]})).contains("takes no LoRAs"));
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"flux","character":"local:char_mia_zimage.safetensors","loras":[{"name":"detail.safetensors"}]})).contains("character"));
+        let eleven: Vec<Value> = (0..11).map(|i| json!({"name": format!("l{i}")})).collect();
+        assert!(bad(json!({"kind":"image","prompt":"x","model":"flux","loras":eleven})).contains("at most"));
+    }
+
+    #[test]
+    fn the_window_gets_the_loras_of_the_job() {
+        let r = rig();
+        let mut s = JobSpec::text(Kind::Image, "a cat");
+        s.model = Some("flux".into());
+        s.loras = vec![LoraPick { name: "detail.safetensors".into(), strength: 0.7 }];
+        r.hub.submit("dev", None, s, 1).unwrap();
+        let run = &r.host.actions("run")[0]["job"];
+        assert_eq!(run["loras"], json!([{"name":"detail.safetensors","strength":0.7}]));
     }
 
     #[test]

@@ -43,6 +43,10 @@ export type RemoteErrorCode =
   | 'open-pairing'
   /** Ein gekoppelter Desktop antwortet unter dieser Adresse nicht mehr (404): Adresse veraltet. */
   | 'stale-address'
+  /** W73: eine Nachricht kam kaputt, doppelt oder ausser der Reihe an; ein neuer Versuch geht meist durch. */
+  | 'disturbed'
+  /** W72: die LU Engine am Computer war entladen und laedt jetzt das Chatmodell. */
+  | 'engine-loading'
 
 /** Was ein Store oder eine Oberflaeche von einem Fehler behalten darf. */
 export interface RemoteErrorInfo {
@@ -327,6 +331,27 @@ export class RemoteProtocolError extends RemoteError {
       'Your desktop sent an answer this app does not understand. Update LU on the desktop and on this phone.',
       { status, detail },
     )
+  }
+}
+
+/**
+ * W73 (GH #271): the encrypted channel refused a message that arrived broken,
+ * twice or out of order (`bad_frame`, `replay`, `bad_inner`, `bad_binding`,
+ * `decrypt_failed`). That is no version gap: a new try usually goes through.
+ */
+export class RemoteDisturbedError extends RemoteError {
+  constructor(detail?: string) {
+    super('disturbed', 'The connection to your computer was disturbed on the way. Try again.', { detail })
+  }
+}
+
+/**
+ * W72 (GH #270): the computer is there, its LU Engine was unloaded (for a
+ * render, or after a while) and loads the chat model now. Not "not reachable".
+ */
+export class RemoteEngineLoadingError extends RemoteError {
+  constructor(detail?: string) {
+    super('engine-loading', 'Your computer is loading its chat model. This takes a moment.', { status: 503, detail })
   }
 }
 

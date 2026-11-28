@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   createRemoteCreateRunner, parseMediaResult, useRemoteCreateStore,
-  type RemoteCreateDeps, type RemoteCreateJob,
+  type RemoteCreateDeps, type RemoteCreateJob, type RemoteCreateUsed,
 } from '../remote-create-runner'
 
 function job(over: Partial<RemoteCreateJob> = {}): RemoteCreateJob {
@@ -30,6 +30,7 @@ interface Rig {
   alive: { value: boolean }
   lanes: Array<{ job: RemoteCreateJob; signal: AbortSignal }>
   galleryReplies: Array<{ requestId: string; items: unknown[] }>
+  used: Array<RemoteCreateUsed | undefined>
 }
 
 function rig(
@@ -37,7 +38,7 @@ function rig(
   lane?: (job: RemoteCreateJob, signal: AbortSignal) => Promise<string>,
   tool: 'comfyui' | 'mlx' = 'comfyui',
 ): Rig {
-  const r: Rig = { progress: [], finished: [], generated: [], cancelled: [], gallery: [], signal: null, alive: { value: true }, lanes: [], galleryReplies: [], deps: null as unknown as RemoteCreateDeps }
+  const r: Rig = { progress: [], finished: [], generated: [], cancelled: [], gallery: [], signal: null, alive: { value: true }, lanes: [], galleryReplies: [], used: [], deps: null as unknown as RemoteCreateDeps }
   let clock = 0
   r.deps = {
     tool,
@@ -60,7 +61,7 @@ function rig(
     progress: async (id, p) => { r.progress.push({ id, ...p }); return r.alive.value },
     finish: async (id, ok, error, outputs) => { r.finished.push({ id, ok, error, outputs }) },
     replyCapabilities: async () => null,
-    addToGallery: (_j, out) => { r.gallery.push(out) },
+    addToGallery: (_j, out, _i, used) => { r.gallery.push(out); r.used.push(used) },
     watchEngine: (onSignal) => { r.signal = onSignal; return () => { r.signal = null } },
     now: () => (clock += 1000),
   }
@@ -86,7 +87,7 @@ describe('a job from the phone', () => {
     expect(r.progress.some((p) => p.stepText === 'Image 2 of 2' && p.index === 1)).toBe(true)
     expect(r.finished).toEqual([{
       id: 'job_1', ok: true, error: null,
-      outputs: [{ comfyFilename: 'lu_0001_.png', comfySubfolder: '' }, { comfyFilename: 'lu_0001_.png', comfySubfolder: '' }],
+      outputs: [{ comfyFilename: 'lu_0001_.png', comfySubfolder: '', seed: 7 }, { comfyFilename: 'lu_0001_.png', comfySubfolder: '', seed: 8 }],
     }])
     expect(r.gallery).toHaveLength(2)
   })
@@ -103,7 +104,7 @@ describe('a job from the phone', () => {
     release()
     await done
     expect(r.signal).toBeNull()
-    expect(r.finished[0].outputs).toEqual([{ path: '/out/images/a.png' }])
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/images/a.png', seed: 7 }])
   })
 
   it('a cancel stops the engine through its own conversation and reports no end', async () => {
@@ -154,7 +155,78 @@ describe('a job from the phone', () => {
     await runner.handle({ action: 'run', job: job({ kind: 'image-to-video', input_path: '/up/abc.png', model: 'wan' }) })
     expect(r.generated[0].media).toBe('video')
     expect(r.generated[0].args.inputImage).toBe('/up/abc.png')
-    expect(r.finished[0].outputs).toEqual([{ path: '/out/videos/c.mp4' }])
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/videos/c.mp4', seed: 7 }])
+  })
+})
+
+describe('A75 (GH #272): the gallery gets what the picture was made with', () => {
+  it('a random seed is drawn once, sent to the engine and reported, one up per picture', async () => {
+    const r = rig()
+    const runner = createRemoteCreateRunner(r.deps)
+    await runner.handle({ action: 'run', job: job({ seed: null, count: 2 }) })
+    const first = r.generated[0].args.seed as number
+    expect(Number.isInteger(first) && first >= 0).toBe(true)
+    expect(r.generated[1].args.seed).toBe(first + 1)
+    expect(r.used.map((u) => u?.seed)).toEqual([first, first + 1])
+    expect(r.finished[0].outputs.map((o) => (o as { seed: number }).seed)).toEqual([first, first + 1])
+  })
+
+  it('takes the steps and CFG the engine used, and the job steps when it says nothing', async () => {
+    const r = rig()
+    const asked: string[] = []
+    r.deps.usedSampling = (conv) => { asked.push(conv); return { steps: 28, cfg: 3.5 } }
+    const runner = createRemoteCreateRunner(r.deps)
+    await runner.handle({ action: 'run', job: job({ steps: 20 }) })
+    expect(asked).toEqual(['remote-create:job_1'])
+    expect(r.used[0]).toEqual({ seed: 7, steps: 28, cfg: 3.5 })
+    expect(r.finished[0].outputs).toEqual([{ comfyFilename: 'lu_0001_.png', comfySubfolder: '', seed: 7, steps: 28, cfg: 3.5 }])
+
+    const quiet = rig()
+    quiet.deps.usedSampling = () => null
+    await createRemoteCreateRunner(quiet.deps).handle({ action: 'run', job: job({ steps: 20 }) })
+    expect(quiet.used[0]).toEqual({ seed: 7, steps: 20, cfg: null })
+  })
+
+  it('a clip does not ask for the sampling of an image', async () => {
+    const r = rig(async () => 'Video generated: c.mp4 (prompt: "x")\nfile:///out/videos/c.mp4')
+    let asked = 0
+    r.deps.usedSampling = () => { asked++; return { steps: 1, cfg: 1 } }
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind: 'video', model: 'wan' }) })
+    expect(asked).toBe(0)
+    expect(r.used[0]).toEqual({ seed: 7, steps: null, cfg: null })
+  })
+})
+
+describe('A76 (GH #272): a picture runs with the LoRAs picked on the phone', () => {
+  const picks = [{ name: 'detail.safetensors', strength: 0.7 }, { name: 'grain.safetensors', strength: 1 }]
+
+  it('checked against the folder, then names and strengths go to the engine and into both galleries', async () => {
+    const r = rig()
+    const asked: Array<{ model: string; picks: unknown }> = []
+    r.deps.checkLoras = async (model, p) => { asked.push({ model, picks: p }); return p.slice(0, 1) }
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ model: 'flux', count: 2, loras: picks }) })
+    expect(asked).toEqual([{ model: 'flux', picks }])
+    for (const g of r.generated) expect(g.args).toMatchObject({ lora: ['detail.safetensors'], loraStrength: [0.7] })
+    expect(r.used.map((u) => u?.loras)).toEqual([[picks[0]], [picks[0]]])
+    expect(r.finished[0].outputs[0]).toMatchObject({ loras: [picks[0]] })
+  })
+
+  it('none picked, a character, a clip: no check, no LoRA; a failing check runs without', async () => {
+    const r = rig()
+    let asked = 0
+    r.deps.checkLoras = async (_m, p) => { asked++; return p }
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ model: 'flux' }) })
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ model: 'flux', character: 'mia', loras: picks }) })
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind: 'video', model: 'wan', loras: picks }) })
+    expect(asked).toBe(0)
+    expect(r.generated.every((g) => !('lora' in g.args))).toBe(true)
+    expect(r.used.every((u) => !u?.loras)).toBe(true)
+
+    const bad = rig()
+    bad.deps.checkLoras = async () => { throw new Error('ComfyUI went away') }
+    await createRemoteCreateRunner(bad.deps).handle({ action: 'run', job: job({ model: 'flux', loras: picks }) })
+    expect(bad.generated[0].args).not.toHaveProperty('lora')
+    expect(bad.finished[0].ok).toBe(true)
   })
 })
 

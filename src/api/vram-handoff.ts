@@ -682,6 +682,23 @@ let _cancelledThrough = 0
  * `null`-owned generations, never a real conversation's.
  */
 const _genOwner = new Map<number, string | null>()
+
+/** A75: steps and CFG of the last image per conversation, until the caller
+ *  takes them. Only the runner of phone jobs asks; a few entries at most. */
+const _usedSampling = new Map<string, { steps: number; cfg: number }>()
+
+function noteImageSampling(owner: string | null | undefined, steps: number, cfg: number): void {
+  if (!owner) return
+  if (_usedSampling.size > 16) _usedSampling.clear()
+  _usedSampling.set(owner, { steps, cfg })
+}
+
+/** The steps and CFG the last image of this conversation ran with, once. */
+export function takeImageSampling(owner: string): { steps: number; cfg: number } | null {
+  const used = _usedSampling.get(owner) ?? null
+  _usedSampling.delete(owner)
+  return used
+}
 /** Seqs cancelled by a conversation-scoped requestGenerationCancel(convId)
  *  call or by the signal of their own tool call, as opposed to the app-wide
  *  `_cancelledThrough` epoch below (still used by callers that pass no
@@ -714,6 +731,11 @@ let _currentPromptId: string | null = null
 // chat (no media gen in flight) skip the ComfyUI /interrupt + full /queue-clear
 // that would otherwise nuke an unrelated Create-tab render or another client.
 let _activeHandoffs = 0
+
+/** W72: a render holds the memory right now (lib/remote-engine-wake.ts). */
+export function handoffRunning(): boolean {
+  return _activeHandoffs > 0
+}
 
 /** Re-arm the cancel channel at the start of each generation. */
 function resetCancel(): void {
@@ -1515,6 +1537,9 @@ async function generateImage(
     const fromCreate = createSamplingFor(model, useCreateStore.getState())
     const tun = resolveTunables(args, caps, fromCreate ?? { steps: idef.steps, cfg: idef.cfg, sampler: idef.sampler, scheduler: idef.scheduler })
     if (tun.reject) return `Cannot generate: ${tun.reject}`
+    // A75 (GH #272): the steps and CFG this run really uses, for the gallery
+    // entry of a job sent from the phone (lib/remote-create-runner.ts).
+    noteImageSampling(_genOwner.get(seq), tun.steps, tun.cfg)
 
     const a = args as Record<string, unknown>
     // GH #142: a whole figure in the model's square default comes out as a

@@ -14,11 +14,12 @@ export function ConnectionLine() {
   const connection = useRemote((s) => s.connection)
   const attempts = useReconnect((s) => s.attempts)
   const lanBlocked = useRemote((s) => s.lanBlocked)
-  const kind = connectionLine({ status, connection, attempts })
+  const errorCode = useRemote((s) => s.error?.code ?? null)
+  const kind = connectionLine({ status, connection, attempts, errorCode })
   if (!kind) return null
   return (
     <div className="m-remote-line" role="status" aria-label={S.line.label} data-testid="m-remote-line" data-state={kind}>
-      {kind === 'reconnecting' ? <Spinner label={LINE_TEXT.reconnecting} /> : <i className="m-remote-dot" data-state={kind} aria-hidden="true" />}
+      {kind === 'reconnecting' || kind === 'engine-loading' ? <Spinner label={LINE_TEXT[kind]} /> : <i className="m-remote-dot" data-state={kind} aria-hidden="true" />}
       <span className="m-grow">
         <span data-testid="m-remote-line-text">{LINE_TEXT[kind]}</span>
         {/* The computer's Wi-Fi is blocked (its firewall): the phone came over the internet instead. */}

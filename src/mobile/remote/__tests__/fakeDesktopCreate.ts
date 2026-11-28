@@ -71,10 +71,12 @@ export interface FakeCreate {
   enabled: boolean
   tool: 'comfyui' | 'mlx'
   /** Bildmodelle duerfen ihre Groesse tragen (Desktop 256567535): width, height, recommended_max, note. */
-  models: Record<FakeKind, Array<{ id: string; name: string; width?: number; height?: number; recommended_max?: number; note?: string }>>
+  models: Record<FakeKind, Array<{ id: string; name: string; width?: number; height?: number; recommended_max?: number; note?: string; loras?: string[] }>>
   busy: boolean
   /** Fenster antwortet nicht: capabilities 503. */
   windowDown: boolean
+  /** A75: what the window says each result was made with (3.1.4 on); unset like an older desktop. */
+  used?: { seed: number; steps: number; cfg: number; loras?: { name: string; strength: number }[] }
   pollsToRun: number
   pollsToDone: number
   /** Groesse eines Bild-Ergebnisses (mehr als 4 MiB heisst: mehrere Stuecke). */
@@ -281,6 +283,12 @@ export function fakeKindSchema(kind: FakeKind, models: string[], characters: str
   return { type: 'object', properties: props, required, 'x-order-properties': order }
 }
 
+/** A76: the desktop names the LoRAs Create runs with a model, as Rust does in `x-model-loras`. */
+function withModelLoras(schema: Record<string, unknown>, models: Array<{ id: string; loras?: string[] }>): Record<string, unknown> {
+  const loras = Object.fromEntries(models.filter((m) => Array.isArray(m.loras)).map((m) => [m.id, m.loras]))
+  return Object.keys(loras).length ? { ...schema, 'x-model-loras': loras } : schema
+}
+
 function jobView(c: FakeCreate, j: FakeJob): Record<string, unknown> {
   const queuedBefore = c.jobs.filter((x) => x.state === 'queued')
   const position = j.state === 'queued' ? queuedBefore.indexOf(j) + 1 : 0
@@ -300,6 +308,7 @@ function jobView(c: FakeCreate, j: FakeJob): Record<string, unknown> {
       ...(r.width !== null ? { width: r.width, height: r.height } : {}),
       ...(r.duration_ms ? { duration_ms: r.duration_ms } : {}),
       sha256: r.sha256,
+      ...(c.used ?? {}),
     })),
     client_request_id: j.crid,
   }
@@ -410,10 +419,10 @@ export function fakeCreateRoute(c: FakeCreate, method: string, path: string, que
         engine_ready: true,
         stale: false,
         kinds: kindsOf(c).map((k) => {
-          if (!c.v2) return { kind: k, available: c.models[k].length > 0, models: c.models[k], schema: fakeKindSchema(k, c.models[k].map((m) => m.id)) }
+          if (!c.v2) return { kind: k, available: c.models[k].length > 0, models: c.models[k], schema: withModelLoras(fakeKindSchema(k, c.models[k].map((m) => m.id)), c.models[k]) }
           const ok = availableOf(c, k)
           const chars = hasCharacters(c) ? c.characters.map((x) => x.id) : []
-          return { kind: k, available: ok, ...(ok ? {} : { reason: c.unavailable[k] ?? 'No model for this is installed on your computer.' }), models: c.models[k], schema: fakeKindSchema(k, c.models[k].map((m) => m.id), chars) }
+          return { kind: k, available: ok, ...(ok ? {} : { reason: c.unavailable[k] ?? 'No model for this is installed on your computer.' }), models: c.models[k], schema: withModelLoras(fakeKindSchema(k, c.models[k].map((m) => m.id), chars), c.models[k]) }
         }),
         ...(hasCharacters(c) ? { characters: c.characters } : {}),
         limits: {

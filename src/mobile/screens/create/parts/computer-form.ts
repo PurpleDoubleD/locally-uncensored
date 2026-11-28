@@ -11,7 +11,8 @@
  */
 import { create } from 'zustand'
 import type { ImageRef } from '../../../../stores/createStore'
-import type { ComputerField, ComputerJobBody, ComputerKind, ComputerKindInfo, ComputerModel } from '../../../remote/desktopCreate'
+import { clampLoraStrength, defaultLoraStrength } from '../../../../lib/lora-strength'
+import { MAX_JOB_LORAS, type ComputerField, type ComputerJobBody, type ComputerKind, type ComputerKindInfo, type ComputerModel } from '../../../remote/desktopCreate'
 
 export interface StartImage {
   bytes: Uint8Array
@@ -41,6 +42,8 @@ interface FormStore {
   lyrics: string
   /** The first photo, the start image of image and video (3.0.7). */
   image: StartImage | null
+  /** A76: the LoRAs picked, by the name the computer lists, with their strengths. Kept across models; a job takes those its model lists. */
+  loras: LoraPick[]
   setModel: (kind: ComputerKind, id: string) => void
   setValue: (key: string, v: number | undefined) => void
   setNegative: (text: string) => void
@@ -51,6 +54,13 @@ interface FormStore {
   setMask: (mask: StartImage | null) => void
   setCharacter: (id: string | null) => void
   setLyrics: (text: string) => void
+  toggleLora: (name: string) => void
+  setLoraStrength: (name: string, strength: number) => void
+}
+
+export interface LoraPick {
+  name: string
+  strength: number
 }
 
 const MODELS_KEY = 'lu-computer-create-models'
@@ -73,6 +83,7 @@ export const useComputerForm = create<FormStore>()((set, get) => ({
   character: null,
   lyrics: '',
   image: null,
+  loras: [],
   setModel: (kind, id) => {
     const models = { ...get().models, [kind]: id }
     try {
@@ -98,7 +109,26 @@ export const useComputerForm = create<FormStore>()((set, get) => ({
   setMask: (mask) => set({ mask }),
   setCharacter: (character) => set({ character }),
   setLyrics: (lyrics) => set({ lyrics: lyrics.slice(0, MAX_LYRICS) }),
+  // As the desktop's stack: a new pick starts at its usual strength (lib/lora-strength).
+  toggleLora: (name) =>
+    set((s) => ({
+      loras: s.loras.some((l) => l.name === name)
+        ? s.loras.filter((l) => l.name !== name)
+        : s.loras.length >= MAX_JOB_LORAS ? s.loras : [...s.loras, { name, strength: defaultLoraStrength(name) }],
+    })),
+  setLoraStrength: (name, strength) => set((s) => ({ loras: s.loras.map((l) => (l.name === name ? { ...l, strength: clampLoraStrength(strength) } : l)) })),
 }))
+
+/** Pure: the picks a job of this kind and model takes: only a picture, no character, only names the computer lists for the model. */
+export function lorasOf(kind: ComputerKind, model: ComputerModel | null, picks: readonly LoraPick[], character?: string | null): LoraPick[] {
+  if ((kind !== 'image' && kind !== 'image-to-image') || character || !model?.loras) return []
+  return picks.filter((p) => model.loras!.includes(p.name)).slice(0, MAX_JOB_LORAS)
+}
+
+/** Pure: how a LoRA reads on the phone: the file without folder and ending. */
+export function loraLabel(name: string): string {
+  return name.replace(/^.*[\\/]/, '').replace(/\.safetensors$/i, '') || name
+}
 
 /** Keys the sheet never draws as a field: they have their own place (prompt, photos, model, mask, character, lyrics). */
 const OWN_PLACE = new Set(['prompt', 'input_id', 'input_ids', 'mask_id', 'model', 'character', 'lyrics'])
@@ -179,6 +209,7 @@ export function jobBodyOf(
     negative: string
     character?: string | null
     lyrics?: string
+    loras?: readonly LoraPick[]
   },
   prompt: string,
 ): JobBodyDraft {
@@ -192,6 +223,8 @@ export function jobBodyOf(
     if (!field?.enum || field.enum.includes(form.character)) body.character = form.character
   }
   if (kind === 'music' && form.lyrics?.trim()) body.lyrics = form.lyrics.trim().slice(0, MAX_LYRICS)
+  const loras = lorasOf(kind, model, form.loras ?? [], body.character)
+  if (loras.length) body.loras = loras.map((l) => ({ name: l.name, strength: l.strength }))
   for (const f of info?.fields ?? []) {
     if (f.type !== 'integer' || !NUMBER_KEYS.includes(f.key)) continue
     const v = fitNumber(f, form.values[f.key])
@@ -201,10 +234,16 @@ export function jobBodyOf(
 }
 
 /** Pure: the short line under the prompt: model, size, count, length. No price, no time. */
-export function summaryOf(info: ComputerKindInfo | null, form: { models: Partial<Record<ComputerKind, string>>; values: Record<string, number | undefined> }, kind: ComputerKind): string[] {
+export function summaryOf(
+  info: ComputerKindInfo | null,
+  form: { models: Partial<Record<ComputerKind, string>>; values: Record<string, number | undefined>; loras?: readonly LoraPick[]; character?: string | null },
+  kind: ComputerKind,
+): string[] {
   const parts: string[] = []
   const model = modelFor(info, form.models[kind])
   if (model) parts.push(model.name)
+  const loras = lorasOf(kind, model, form.loras ?? [], form.character).length
+  if (loras) parts.push(loras === 1 ? '1 LoRA' : `${loras} LoRAs`)
   const fields = new Map((info?.fields ?? []).map((f) => [f.key, f]))
   const w = fields.get('width')
   const h = fields.get('height')
@@ -225,5 +264,5 @@ export function summaryOf(info: ComputerKindInfo | null, form: { models: Partial
 
 /** Test seam. */
 export function __resetComputerFormForTests(): void {
-  useComputerForm.setState({ models: {}, values: {}, negative: '', image: null, inputs: [], mask: null, character: null, lyrics: '' })
+  useComputerForm.setState({ models: {}, values: {}, negative: '', image: null, inputs: [], mask: null, character: null, lyrics: '', loras: [] })
 }

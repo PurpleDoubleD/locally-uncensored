@@ -42,7 +42,7 @@ vi.mock('../../api/vram-handoff', () => ({
 vi.mock('../characters', () => ({
   listLocalCharacters: async () => [{ id: 'mlx:char_mia_zimage.safetensors', name: 'mia', triggerWord: 'mia', family: 'zimage' }],
 }))
-const comfy = { up: false }
+const comfy = { up: false, loras: null as string[] | null }
 vi.mock('../../api/comfyui', async (orig) => ({
   // The family defaults are the Create tab's own.
   classifyModel: ((await orig()) as { classifyModel: unknown }).classifyModel,
@@ -53,10 +53,13 @@ vi.mock('../../api/comfyui', async (orig) => ({
   getAudioModels: async () => [{ name: 'ace_step.safetensors' }],
   isT2VCapable: () => true,
   isI2VModel: () => false,
+  listedLoras: async () => comfy.loras,
 }))
+const macLoras = { names: [] as string[] }
+vi.mock('../../api/mlx-loras', () => ({ listMlxLoras: async () => ({ loras: macLoras.names.map((name) => ({ name })) }) }))
 vi.mock('../../api/comfyui-nodes', () => ({ getAllNodeInfo: async () => ({ RMBG: {} }) }))
 
-import { comfyCapabilities, galleryForRemote, macCapabilities, runLaneOnMac, imageModelEntry, MAC_REASONS, COMFY_REASONS, FROM_YOUR_PHONE, SD15_NOTE, SD15_RECOMMENDED_MAX } from '../remote-create-lanes'
+import { lorasForJob, comfyCapabilities, galleryForRemote, macCapabilities, runLaneOnMac, imageModelEntry, MAC_REASONS, COMFY_REASONS, FROM_YOUR_PHONE, SD15_NOTE, SD15_RECOMMENDED_MAX } from '../remote-create-lanes'
 import { classifyModel as realClassify, MODEL_TYPE_DEFAULTS as REAL_DEFAULTS } from '../../api/comfyui'
 
 const watch = () => ({ report: vi.fn(), signal: new AbortController().signal })
@@ -70,6 +73,8 @@ beforeEach(() => {
   music.installed = false
   music.run.mockReset()
   comfy.up = false
+  comfy.loras = null
+  macLoras.names = []
 })
 
 describe('what a Mac says it can do', () => {
@@ -181,5 +186,42 @@ describe('the gallery a phone sees', () => {
       { key: 'a', media: 'image', path: '/img/a.png', prompt: 'p', model: 'm', created_at: 5, from_phone: true },
       { key: 'b', media: 'video', comfy_filename: 'b.mp4', comfy_subfolder: '', prompt: 'p', model: 'm', created_at: 5, from_phone: false },
     ])
+  })
+})
+
+describe('A76 (GH #272): the LoRAs the phone can pick, and the check before a run', () => {
+  it('ComfyUI: every image model lists the LoRAs that fit it; an unreadable folder lists nothing', async () => {
+    comfy.up = true
+    // A Z-Image character fits no FLUX model; a LoRA of unknown origin fits every model.
+    comfy.loras = ['detail.safetensors', 'char_mia_zimage.safetensors']
+    const caps = await comfyCapabilities()
+    expect(caps.kinds.image?.models[0]).toMatchObject({ id: 'flux.safetensors', loras: ['detail.safetensors'] })
+    expect(caps.kinds['image-to-image']?.models[0]).toMatchObject({ loras: ['detail.safetensors'] })
+    // Edit, video and the rest keep their plain entries.
+    expect(caps.kinds.edit?.models[0]).toEqual({ id: 'flux.safetensors', name: 'flux.safetensors' })
+    comfy.loras = []
+    expect((await comfyCapabilities()).kinds.image?.models[0]).toMatchObject({ loras: [] })
+    comfy.loras = null
+    expect((await comfyCapabilities()).kinds.image?.models[0]).not.toHaveProperty('loras')
+  })
+
+  it('ComfyUI: before a run the picks are checked again; a removed or unfitting one is left out', async () => {
+    comfy.up = true
+    comfy.loras = ['detail.safetensors', 'char_mia_zimage.safetensors']
+    const picks = [{ name: 'detail.safetensors', strength: 0.7 }, { name: 'gone.safetensors', strength: 1 }, { name: 'char_mia_zimage.safetensors', strength: 1 }]
+    expect(await lorasForJob('comfyui', 'flux.safetensors', picks)).toEqual([{ name: 'detail.safetensors', strength: 0.7 }])
+    comfy.loras = null
+    expect(await lorasForJob('comfyui', 'flux.safetensors', picks)).toEqual([])
+    expect(await lorasForJob('comfyui', '', picks)).toEqual([])
+  })
+
+  it('Mac: only a model that takes LoRAs gets a list, by the names of the LoRA folder', async () => {
+    mlx.catalog = [{ name: 'Z-Image Turbo', installed: true, loras: true }, { name: 'FLUX.1 schnell', installed: true }]
+    macLoras.names = ['char_mia_zimage.safetensors']
+    const caps = await macCapabilities()
+    expect(caps.kinds.image?.models.find((m) => m.id === 'Z-Image Turbo')).toMatchObject({ loras: ['char_mia_zimage.safetensors'] })
+    expect(caps.kinds.image?.models.find((m) => m.id === 'FLUX.1 schnell')).not.toHaveProperty('loras')
+    expect(await lorasForJob('mlx', 'Z-Image Turbo', [{ name: 'char_mia_zimage.safetensors', strength: 0.9 }])).toEqual([{ name: 'char_mia_zimage.safetensors', strength: 0.9 }])
+    expect(await lorasForJob('mlx', 'FLUX.1 schnell', [{ name: 'char_mia_zimage.safetensors', strength: 0.9 }])).toEqual([])
   })
 })

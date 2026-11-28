@@ -15,6 +15,7 @@ import { ChevronLeft, ChevronRight, Download, Ellipsis, Flag, Share2, X, ZoomIn,
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import { modelLabel } from '../../../lib/render/preset-models'
 import { ranPrompt } from '../../../lib/render/ran-prompt'
+import { runSettings } from '../../../lib/render/run-settings'
 import { nav, useParams } from '../../nav'
 import { CLOUD_RETENTION_DAYS } from '../../../stores/cloudNoticeStore'
 import { CREATE_STRINGS as T } from '../../strings/create'
@@ -25,6 +26,7 @@ import { reportItem, shownCreateLabel, storePolicy } from './parts/policy'
 import { LazyModelViewer } from '../../../components/three/LazyModelViewer'
 import { MediaStateBox, itemName, useGalleryItem, useItemMedia } from './parts/ui'
 import { CheckerBoard, useChecker } from './parts/checker'
+import { isComputerItem } from './parts/computer-media'
 
 /** One tap on the picture: it has the whole screen, the bars are gone. One more tap brings them back. */
 const WholeScreen = createContext<() => void>(() => {})
@@ -295,6 +297,14 @@ function ItemView({ item }: { item: GalleryItem }) {
               </span>
             ) : null}
             <span className="m-mono">{`${T.item.model}: ${shownCreateLabel(modelLabel(item.model), item.model)}`}</span>
+            {/* A75/A76: a picture from the computer says what it was made with, as the desktop's gallery does. */}
+            {isComputerItem(item)
+              ? runSettings(item)
+                  .filter((x) => x.label !== 'Model')
+                  .map((x, i) => (
+                    <span className="m-mono" key={`${x.label}-${i}`} data-testid="m-create-item-setting">{`${x.label}: ${x.value}`}</span>
+                  ))
+              : null}
             {prompt ? (
               <Button compact onPress={() => void copyWithToast(prompt)} testid="m-create-item-prompt-copy">
                 {T.item.copy}

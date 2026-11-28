@@ -393,7 +393,7 @@ function Composer({ view, onCreate, startBelow }: { view: ComputerToolView; onCr
     el.style.height = `${el.scrollHeight}px`
   }, [prompt, promptShown])
   const model = modelFor(view.info, form.models[view.kind])
-  const line = summaryOf(view.info, form, view.kind).join(' · ')
+  const line = summaryOf(view.info, { ...form, character: view.tool === 'character' ? form.character : null }, view.kind).join(' · ')
   // The computer says when this size gets slow for the model (SD 1.5 above 768).
   const note = sizeNote(view.info, form, view.kind)
   const disabled = blockOf(view, prompt, busy, model) !== null

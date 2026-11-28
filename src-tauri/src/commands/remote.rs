@@ -1667,6 +1667,95 @@ fn upstream_failed(status: StatusCode, e: &dyn std::fmt::Display) -> Response {
     (status, "The engine on the computer could not be reached.").into_response()
 }
 
+// ─── W72 (GH #270): the phone wakes the LU Engine ───
+
+/// When the window was last asked to load the engine for a phone, in seconds.
+static ENGINE_WAKE_SENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A phone asks again every few seconds while the model loads; one ask is enough.
+const ENGINE_WAKE_EVERY_SECS: u64 = 10;
+
+/// Pure: a refused connection to the LU Engine's own port on this computer,
+/// which LU unloads for a render or after a while (offload_local_models). Not
+/// another server, not a timeout of a running engine.
+fn is_lu_engine_asleep(base: &str, connect_failed: bool) -> bool {
+    if !connect_failed {
+        return false;
+    }
+    let ports = crate::commands::engine::engine_port_candidates(crate::commands::engine::DEFAULT_ENGINE_PORT);
+    crate::commands::engine_key::goes_to_engine(&format!("{}/chat/completions", base.trim_end_matches('/')), &ports)
+}
+
+/// Pure: whether a new ask may go out now.
+fn engine_wake_due(last: u64, now: u64) -> bool {
+    last == 0 || now < last || now - last >= ENGINE_WAKE_EVERY_SECS
+}
+
+/// The phone's answer while the engine loads: 503 with a code it reads as
+/// "loading" (not "not reachable"), and when to ask again.
+fn engine_loading() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        [(header::RETRY_AFTER, "5")],
+        Json(serde_json::json!({ "error": "engine_loading", "message": "Your computer is loading its chat model." })),
+    )
+        .into_response()
+}
+
+/// The LU Engine did not answer because it is unloaded: ask the window to
+/// load the dispatched model the way a message on the desktop does
+/// (`ensureBuiltinEngineAlive`, lib/remote-engine-wake.ts), which also
+/// decides not to while a render runs or the engine is switched off. The
+/// phone gets "loading" at once: a load takes longer than its request may.
+async fn engine_asleep(state: &RemoteState, base: &str, e: &reqwest::Error) -> Option<Response> {
+    if !is_lu_engine_asleep(base, e.is_connect()) {
+        return None;
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let last = ENGINE_WAKE_SENT.load(std::sync::atomic::Ordering::Relaxed);
+    if engine_wake_due(last, now) {
+        ENGINE_WAKE_SENT.store(now, std::sync::atomic::Ordering::Relaxed);
+        let model = state.dispatched_model.lock().await.clone();
+        if let Some(app) = state.app_handle.handle() {
+            info!("remote: the LU Engine is unloaded, the window is asked to load it");
+            let _ = app.emit("remote-engine-wake", serde_json::json!({ "model": model }));
+        }
+    }
+    Some(engine_loading())
+}
+
+#[cfg(test)]
+mod engine_wake_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_refused_lu_engine_port_on_this_computer_counts_as_asleep() {
+        assert!(is_lu_engine_asleep("http://127.0.0.1:8127/v1", true));
+        assert!(is_lu_engine_asleep("http://localhost:8130/v1/", true), "the engine may take a later port (GH #118)");
+        assert!(!is_lu_engine_asleep("http://127.0.0.1:8127/v1", false), "a running engine that is slow is not asleep");
+        assert!(!is_lu_engine_asleep("http://127.0.0.1:1234/v1", true), "LM Studio and others are not ours to start");
+        assert!(!is_lu_engine_asleep("http://192.168.1.50:8127/v1", true), "an engine on another machine is not ours");
+        assert!(!is_lu_engine_asleep("http://127.0.0.1:8128/v1", true), "the embeddings server is not the chat engine");
+    }
+
+    #[test]
+    fn the_window_is_asked_once_per_ten_seconds() {
+        assert!(engine_wake_due(0, 100));
+        assert!(!engine_wake_due(100, 105));
+        assert!(engine_wake_due(100, 110));
+        assert!(engine_wake_due(100, 50), "a clock that went back asks again");
+    }
+
+    #[tokio::test]
+    async fn the_phone_reads_loading_and_when_to_ask_again() {
+        let r = engine_loading();
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(r.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok()), Some("5"));
+        let body = axum::body::to_bytes(r.into_body(), 1024).await.unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["error"], "engine_loading");
+    }
+}
+
 // ─── #87: OpenAI-compatible bridge for the mobile client ───
 //
 // The mobile page (see mobile_landing) is a self-contained Ollama client: it
@@ -1994,7 +2083,10 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
                     _ => Json(serde_json::json!({ "models": [] })).into_response(),
                 }
             }
-            Err(e) => upstream_failed(StatusCode::BAD_GATEWAY, &e),
+            Err(e) => match engine_asleep(state, &base_final, &e).await {
+                Some(waking) => waking,
+                None => upstream_failed(StatusCode::BAD_GATEWAY, &e),
+            },
         };
     }
 
@@ -2062,7 +2154,10 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
                     Err(e) => upstream_failed(StatusCode::BAD_GATEWAY, &e),
                 }
             }
-            Err(e) => upstream_failed(StatusCode::BAD_GATEWAY, &e),
+            Err(e) => match engine_asleep(state, &base_final, &e).await {
+                Some(waking) => waking,
+                None => upstream_failed(StatusCode::BAD_GATEWAY, &e),
+            },
         };
     }
 

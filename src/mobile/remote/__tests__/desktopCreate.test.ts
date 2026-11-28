@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { StateStorage } from 'zustand/middleware'
 import { createRemoteClientStore, type DesktopChannel, type RemoteClientStore } from '../remoteClientStore'
 import {
+  readModelLoras,
+  readUsedLoras,
   CAPABILITIES_EVERY_MS,
   COMPUTER_TEXT,
   ComputerCreateError,
@@ -352,6 +354,26 @@ describe('stage 2 (A17, CREATE-V2.md)', () => {
     expect(errorOfAnswer(409, { error: 'unavailable', reason: 'No music model is installed on your computer.' })).toMatchObject({ code: 'unavailable', message: 'No music model is installed on your computer.' })
     expect(errorOfAnswer(400, { error: 'unsupported_kind' }).message).toBe(COMPUTER_TEXT.unsupported)
     expect(computerOffers(['sealed', 'create-music'])).toBe(true)
+  })
+
+  it('A75 (GH #272): a result names the seed, steps and CFG it was made with; nonsense is left out', () => {
+    const sha = 'b'.repeat(64)
+    const res = (extra: Record<string, unknown>) => readJob({ id: `job_${'a'.repeat(32)}`, state: 'done', results: [{ id: `res_${'c'.repeat(32)}`, mime: 'image/png', bytes: 10, sha256: sha, width: 8, height: 8, ...extra }] }).results[0]
+    expect(res({ seed: 1234567890, steps: 28, cfg: 3.5 })).toMatchObject({ seed: 1234567890, steps: 28, cfg: 3.5 })
+    const bad = res({ seed: -1, steps: 0, cfg: 'x' })
+    expect([bad.seed, bad.steps, bad.cfg]).toEqual([undefined, undefined, undefined])
+    // An older computer says nothing: the phone keeps what it sent.
+    expect('seed' in res({})).toBe(false)
+  })
+
+  it('A76: the LoRA names of a model are one line each, once; a result names the LoRAs it ran with', () => {
+    expect(readModelLoras(['detail', 'detail', 'line\nbreak', '', 7, 's0'])).toEqual(['detail', 'line break', 's0'])
+    expect(readModelLoras(Array.from({ length: 300 }, (_, i) => `s${i}`))).toHaveLength(200)
+    expect(readModelLoras('detail')).toEqual([])
+    expect(readUsedLoras([{ name: 'detail.safetensors', strength: 0.7 }, { name: '', strength: 1 }, { name: 'x', strength: 'high' }, 'y'])).toEqual([{ name: 'detail.safetensors', strength: 0.7 }])
+    // In capabilities: a list (also an empty one) only where the computer names one.
+    const caps = readCapabilities({ tool: 'comfyui', kinds: [{ kind: 'image', available: true, models: [{ id: 'flux', name: 'FLUX' }, { id: 'sdxl', name: 'SDXL' }, { id: 'old', name: 'Old' }], schema: { properties: {}, 'x-model-loras': { flux: ['detail.safetensors'], sdxl: [] } } }] })
+    expect(caps.kinds[0].models.map((m) => m.loras)).toEqual([['detail.safetensors'], [], undefined])
   })
 
   it('a gallery entry is checked: id, media, mime', () => {

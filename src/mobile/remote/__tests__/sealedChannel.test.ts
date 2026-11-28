@@ -470,7 +470,15 @@ describe('Fehlertexte aus Rust', () => {
       ['remote_sealed: timeout', 'timeout'],
       ['remote_sealed: cancelled', 'aborted'],
       ['remote_sealed: address_refused: the code works on Wi-Fi only', 'scan-needed'],
-      ['remote_sealed: bad_reveal', 'protocol'],
+      // W73 (GH #271): the pairing was spent, the code is a new one now.
+      ['remote_sealed: bad_reveal', 'scan-again'],
+      // W73: a message broken on the way is no version gap.
+      ['remote_sealed: replay', 'disturbed'],
+      ['remote_sealed: bad_frame', 'disturbed'],
+      ['remote_sealed: bad_binding', 'disturbed'],
+      ['remote_sealed: decrypt_failed', 'disturbed'],
+      // Only what really is a version gap says "update".
+      ['remote_sealed: version_unsupported', 'protocol'],
     ]
     for (const [text, code] of cases) expect(sealedError(text, true).code, text).toBe(code)
     for (const [text] of cases) expect(sealedError(text, true).userMessage).not.toContain(String.fromCharCode(0x2014))
