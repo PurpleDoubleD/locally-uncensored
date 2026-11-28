@@ -182,7 +182,7 @@ fn hub_pieces(place: Place<'_>, file: &RepoFile) -> Vec<(PathBuf, u64)> {
             (ours && meta.is_file() && meta.len() <= file.size).then(|| (entry.path(), meta.len()))
         })
         .collect();
-    pieces.sort_by(|a, b| b.1.cmp(&a.1));
+    pieces.sort_by_key(|p| std::cmp::Reverse(p.1));
     pieces
 }
 
@@ -631,5 +631,53 @@ mod tests {
         let file = lfs("unet/x.safetensors", 1, 'b');
         assert_eq!(dest_of(Place::Cache(Path::new("/c/models--o--n")), &file), Path::new("/c/models--o--n/blobs").join("b".repeat(64)));
         assert_eq!(dest_of(Place::LocalDir(Path::new("/d")), &file), Path::new("/d/unet/x.safetensors"));
+    }
+
+    /// The real run on the Mac (A84): a small file of an official repository
+    /// from Hugging Face itself, stopped in the middle, then started again.
+    /// Run by hand with `LU_REAL_DIR=<empty folder>`; it fetches 91 MB at
+    /// 3 MB/s.
+    #[test]
+    #[ignore = "real network, by hand"]
+    fn real_run_a_stopped_hub_file_continues_where_it_stopped() {
+        let Some(dir) = std::env::var_os("LU_REAL_DIR").map(PathBuf::from) else { return };
+        crate::commands::download::set_download_limit(3.0).unwrap();
+        let repo = "sentence-transformers/all-MiniLM-L6-v2";
+        let commit = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41";
+        let patterns = vec!["model.safetensors".to_string(), "config.json".to_string()];
+        let target = dir.join("model.safetensors");
+
+        let slot = InstallSlot::default();
+        slot.start();
+        let stopper = slot.clone();
+        let watched = twin(&target);
+        std::thread::spawn(move || loop {
+            if std::fs::metadata(&watched).map(|m| m.len()).unwrap_or(0) >= 25_000_000 {
+                stopper.cancel();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        });
+        let started = Instant::now();
+        let first = prefetch_patterns(&slot, repo, Some(commit), Some(&patterns), Place::LocalDir(&dir), Meter::Own);
+        let kept = std::fs::metadata(twin(&target)).map(|m| m.len()).unwrap_or(0);
+        println!("REAL first run: {:?} after {:.1} s, twin {kept} bytes", first, started.elapsed().as_secs_f64());
+        assert!(first.is_err() && (25_000_000..90_868_376).contains(&kept));
+
+        let slot = InstallSlot::default();
+        slot.start();
+        let started = Instant::now();
+        prefetch_patterns(&slot, repo, Some(commit), Some(&patterns), Place::LocalDir(&dir), Meter::Own).unwrap();
+        let shown = slot.snapshot();
+        println!("REAL second run: {:.1} s, resumed_bytes {}, logs {:?}", started.elapsed().as_secs_f64(), shown.resumed_bytes, shown.logs);
+        assert_eq!(std::fs::metadata(&target).unwrap().len(), 90_868_376);
+        assert!(!twin(&target).exists());
+        assert_eq!(shown.resumed_bytes, kept);
+        assert!(shown.logs.iter().any(|l| l.starts_with("continuing model.safetensors at")));
+        let record = std::fs::read_to_string(dir.join(".cache/huggingface/download/model.safetensors.metadata")).unwrap();
+        assert!(record.starts_with(&format!("{commit}\n53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db\n")));
+        // config.json is no LFS file: the hub client fetches it.
+        assert!(!dir.join("config.json").exists());
+        crate::commands::download::set_download_limit(0.0).unwrap();
     }
 }
