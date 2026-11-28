@@ -30,6 +30,7 @@ import { getProviderForModel, getProviderIdFromModel } from '../api/providers'
 import { resolveAgentNumCtxWithConfidence } from './agent-num-ctx'
 import { runCompactSummary, type CompactRunReason } from './compact-run'
 import {
+  applyStoredCompaction,
   chainToSend,
   renderCompactSummary,
   stateFromStored,
@@ -47,7 +48,9 @@ import {
   resolveCompactThreshold,
   MIN_MESSAGES_SINCE_COMPACT,
 } from './compact-trigger'
-import { effectiveSendWindow, sendWindowFor } from './send-window'
+import { budgetBesideTheCatalog, effectiveSendWindow, sendWindowFor } from './send-window'
+import { newRunCompactState, runCompactionDue } from './run-compact-midway'
+import { budgetBelowTheFit } from './fit-to-window'
 import { sendsToALanBackend } from './lan-openai-slot'
 import { useSendSizeStore } from '../stores/sendSizeStore'
 import { COMPACTING_ACTIVITY, useRunActivityStore } from '../stores/runActivityStore'
@@ -136,6 +139,22 @@ function overWindowDetail(
   return sizes.reduce((a, b) => a + b, 0) > windowTokens ? 'over-window' : undefined
 }
 
+/**
+ * The cooldown anchor in the unit the cooldown counts: messages the model
+ * sees. A record keeps `atMessageCount` as the raw length of the chat, app
+ * notices and the hidden tool chain of Agent mode included, and the trigger
+ * compares it with the visible count. In Agent mode every turn adds hidden
+ * messages, so the gap grew turn by turn and the cooldown after a compaction
+ * lasted ever longer (A83: 9 visible messages after one, 21 after the next).
+ */
+export function visibleAtCompaction(
+  messages: readonly Message[],
+  record: Pick<CompactionRecord, 'atMessageCount'> | null | undefined,
+): number | undefined {
+  if (!record) return undefined
+  return messages.slice(0, record.atMessageCount).filter(isModelVisible).length
+}
+
 /** A stored message the model actually saw. App notices never reach a model. */
 export function isModelVisible(m: Message): boolean {
   return m.role !== 'system' && typeof m.content === 'string' && m.content.trim() !== ''
@@ -167,6 +186,13 @@ export async function runCompactForConversation(opts: {
    * resolves it; 0 means unknown and keeps KEEP_AFTER_COMPACT.
    */
   window?: number
+  /**
+   * A83: the budget the kept part has to fit, when it is smaller than
+   * `window`. Agent mode builds against the window less its tool catalogue,
+   * in the model's own tokens; kept against the whole window, the payload
+   * after a compaction was already over the run's own threshold again.
+   */
+  keepWindow?: number
 }): Promise<CompactOutcome> {
   if (!opts.activeModel) return { ok: false, reason: 'no-model' }
 
@@ -177,7 +203,8 @@ export async function runCompactForConversation(opts: {
   const visible = conv.messages.filter(isModelVisible)
   const window = opts.window
     ?? (await resolveSendWindow(opts.activeModel).catch(() => ({ window: 0 }))).window
-  const cutAt = visible.length - keepRecentCount(visible, window)
+  const keepWindow = opts.keepWindow && opts.keepWindow > 0 && !(window > 0 && opts.keepWindow >= window) ? opts.keepWindow : window
+  const cutAt = visible.length - keepRecentCount(visible, keepWindow)
   if (cutAt <= 0) {
     // Too few turns to cut anything is not the same as "short enough to send
     // whole": one huge answer in a short chat fills the window on its own
@@ -436,6 +463,88 @@ export async function resolveSendWindow(
 }
 
 /**
+ * A83 (GH #275): would the agent run that is about to start summarise its
+ * first step? Asked about the payload the loop builds from the stored
+ * conversation, against the budget the loop builds it against.
+ *
+ * The run's own summary (compactRunMidway) only shortens the loop's working
+ * copy, on purpose: within a run the store keeps every result whole. But the
+ * size report the loop leaves behind is then the size of that summarised
+ * copy, and the hidden tool chain written back after the run is skipped as
+ * already measured (computeContextFill). The check at the next turn start
+ * read the chat as small, never kept a compaction, and every run summarised
+ * the same old steps again: 23 summary calls in 30 turns on a 16K window
+ * (agent-auto-compact-is-kept-a83.test.ts).
+ *
+ * So the turn start asks what plain chat asks (trimImminent): does the
+ * payload as it is about to go out need shortening? The agent budget is
+ * smaller than the window by the tool catalogue and, from its second step
+ * on, by the tokenizer's ratio (TokenCalibration): the reasons the run
+ * reached its threshold first. The working copy and the meter stay as they are.
+ */
+export function agentRunWouldCompact(
+  conv: { id: string; messages: Message[]; compactions?: Parameters<typeof applyStoredCompaction>[1] },
+  systemPrompt: string,
+  activeModel: string,
+  modelWindow: number,
+): boolean {
+  const budget = agentRunBudget(conv.id, activeModel, modelWindow)
+  if (!(budget > 0)) return false
+  const decayOn = useSettingsStore.getState().settings.contextDecay !== false
+  // The same filter as the two loops: hidden turns are the tool chain.
+  const stored = applyStoredCompaction(
+    conv.messages.filter((m) => m.role !== 'system' && (m.content.trim() !== '' || m.hidden)),
+    conv.compactions,
+  ).messages
+  const probe = [
+    ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+    ...stored.map((m) => ({
+      role: m.role,
+      content: m.content,
+      ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}),
+      ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
+    })),
+  ]
+  return runCompactionDue({
+    messages: probe as Parameters<typeof runCompactionDue>[0]['messages'],
+    budgetTokens: budget,
+    modelWindow,
+    activeModel,
+    state: newRunCompactState(),
+    decay: { enabled: decayOn },
+  })
+}
+
+/** The message budget an agent run of this chat builds against, 0 if unknown. */
+export function agentRunBudget(convId: string, activeModel: string, modelWindow: number): number {
+  if (!(modelWindow > 0)) return 0
+  const settings = useSettingsStore.getState().settings
+  const providerId = getProviderIdFromModel(activeModel)
+  const decayOn = settings.contextDecay !== false
+  const sendWindow = effectiveSendWindow({
+    providerId,
+    modelWindow,
+    sendWindowTokens: sendWindowFor(settings, activeModel),
+    capEnabled: decayOn,
+    smallModelMode: settings.smallModelMode,
+    localBackend: sendsToALanBackend(providerId, activeModel),
+  })
+  // The catalogue and the token count of the run before: the router picks
+  // this run's catalogue later, and its calibration starts over at one.
+  const last = useSendSizeStore.getState().byConv[convId]
+  const catalog = last?.toolsTokens ?? 0
+  const factor = last?.calibration && last.calibration > 1 ? last.calibration : 1
+  const inModelTokens = (tokens: number) => Math.max(1, Math.floor(tokens / factor))
+  const budget = budgetBelowTheFit(
+    budgetBesideTheCatalog(inModelTokens(sendWindow), catalog),
+    inModelTokens(modelWindow),
+    catalog,
+    decayOn,
+  )
+  return budget
+}
+
+/**
  * Compact before this send, when the payload nears the window.
  *
  * Called from every payload builder. On by default since 3.0.7; does nothing
@@ -479,6 +588,13 @@ export async function maybeAutoCompact(opts: {
    * thing that runs instead of it. See CompactTriggerInput.trimImminent.
    */
   trimImminent?: boolean
+  /**
+   * A83 (GH #275), Agent and Codex: the system prompt of the run about to
+   * start. Given, this asks the run's own question about the payload the
+   * loop is about to build from the store (see agentRunWouldCompact), and a
+   * yes counts as trimImminent.
+   */
+  agentRun?: { systemPrompt: string }
   signal?: AbortSignal
 }): Promise<CompactionRecord | null> {
   const settings = useSettingsStore.getState().settings
@@ -530,6 +646,11 @@ export async function maybeAutoCompact(opts: {
   // resolved only now that the window is known.
   const threshold = resolveCompactThreshold(settings, window, modelWindow) ?? undefined
 
+  const runWouldCompact = opts.agentRun
+    ? agentRunWouldCompact(conv, opts.agentRun.systemPrompt, opts.activeModel, modelWindow || window)
+    : false
+  const keepWindow = opts.agentRun ? agentRunBudget(conv.id, opts.activeModel, modelWindow || window) : undefined
+
   const verdict = shouldAutoCompact({
     used: fill.used,
     window,
@@ -538,8 +659,8 @@ export async function maybeAutoCompact(opts: {
     windowIsTrue,
     messageCount: visible.length,
     threshold,
-    lastCompactAtMessageCount: newestCompaction(conv.compactions)?.atMessageCount,
-    trimImminent: opts.trimImminent,
+    lastCompactAtMessageCount: visibleAtCompaction(conv.messages, newestCompaction(conv.compactions)),
+    trimImminent: opts.trimImminent === true || runWouldCompact,
   })
   if (!verdict.shouldCompact) return null
 
@@ -551,6 +672,7 @@ export async function maybeAutoCompact(opts: {
     trigger: 'auto',
     signal: opts.signal,
     window,
+    keepWindow,
   })
   if (!outcome.ok) {
     meldeAutoFehlschlag(opts.conversationId, outcome)

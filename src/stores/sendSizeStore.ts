@@ -36,6 +36,11 @@ export interface SendSizeReport {
   trimmedResults: number
   /** Characters the capping saved on this step. */
   savedChars: number
+  /**
+   * Real tokens per estimated token the run measured (TokenCalibration), so
+   * the next turn start sizes the stored payload as the run will (A83).
+   */
+  calibration?: number
 }
 
 /**

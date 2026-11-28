@@ -255,6 +255,7 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
 
     const { provider, modelId } = getProviderForModel(input.activeModel)
     let raw = ''
+    let finishReason: string | undefined
     // chatStream, not chatWithTools: the no-chunk watchdog only exists here
     // (hazard 1). No `tools` field at all (hazard 6).
     const stream = provider.chatStream(modelId, [{ role: 'user', content: prompt }], {
@@ -278,7 +279,7 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
     })
     for await (const chunk of stream) {
       if (chunk.content) raw += chunk.content
-      if (chunk.done) break
+      if (chunk.done) { finishReason = chunk.finishReason; break }
     }
 
     if (input.signal?.aborted) return fail('aborted')
@@ -288,6 +289,10 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
     // never read the separate reasoning channel at all.
     const content = settleThinking(raw, '', false).content.trim()
     if (!content) return fail('unusable', 'empty answer')
+    // A83 (GH #275): stopped by its token limit, the summary misses its tail
+    // and would still stand in for every turn it replaces. A merge that fails
+    // here is retried by the caller as a summary of the new part only.
+    if (finishReason === 'length') return fail('unusable', 'cut-off')
 
     // The forgiving read first; a model that ignored the headings still said
     // something, and keeping it is the whole point of the loose fallback.

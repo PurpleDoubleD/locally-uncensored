@@ -1462,7 +1462,8 @@ export function useAgentChat() {
     // Not for a run that was stopped while it waited for the slot: a summary
     // is a request of its own and would wait for the document again.
     if (!abort.signal.aborted && autoCompactOn(useSettingsStore.getState().settings)) {
-      await maybeAutoCompact({ conversationId: convId, activeModel })
+      // A83: with the run's own question about the stored payload.
+      await maybeAutoCompact({ conversationId: convId, activeModel, agentRun: { systemPrompt: agentSystemPrompt } })
     }
     const convForPayload =
       useChatStore.getState().conversations.find((c) => c.id === convId) ?? conv
@@ -2076,6 +2077,7 @@ export function useAgentChat() {
                 useChatStore.getState().conversations.find((c) => c.id === convId)?.messages.length ?? 0,
               trimmedResults: built.trimmedCount,
               savedChars: built.savedChars,
+              calibration: calib.factor,
             })
             if (built.trimmedCount > 0 || built.prunedPlans > 0 || built.droppedImages > 0) {
               const auditId = useToolAuditStore.getState().record({

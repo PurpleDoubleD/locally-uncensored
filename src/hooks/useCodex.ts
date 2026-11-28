@@ -980,7 +980,8 @@ export function useCodex() {
     // 2.6.8 auto-compact, once per user turn — outside the iteration loop for
     // the same reason as in useAgentChat.
     if (autoCompactOn(settings)) {
-      await maybeAutoCompact({ conversationId: convId, activeModel })
+      // A83: with the run's own question about the stored payload.
+      await maybeAutoCompact({ conversationId: convId, activeModel, agentRun: { systemPrompt } })
     }
     const convForPayload =
       useChatStore.getState().conversations.find(c => c.id === convId) ?? conv
@@ -1539,6 +1540,7 @@ export function useCodex() {
                 useChatStore.getState().conversations.find((c) => c.id === convId)?.messages.length ?? 0,
               trimmedResults: built.trimmedCount,
               savedChars: built.savedChars,
+              calibration: calib.factor,
             })
             // Without a trace, support cannot tell decay apart from model
             // flakiness: a run that re-reads a file looks identical either
