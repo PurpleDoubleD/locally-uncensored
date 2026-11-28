@@ -41,6 +41,7 @@ import { applyStoredCompaction, EMPTY_SUMMARY, type CompactSummary } from '../co
 import { trimWorkingHistory, type DecayMessage } from '../context-decay'
 import { estimateMessageTokens } from '../context-compaction'
 import { budgetBesideTheCatalog, effectiveSendWindow } from '../send-window'
+import { budgetBelowTheFit } from '../fit-to-window'
 import { useChatStore } from '../../stores/chatStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useSendSizeStore } from '../../stores/sendSizeStore'
@@ -50,6 +51,8 @@ import type { Message } from '../../types/chat'
 const WINDOW = 16384
 /** An MCP server's tools plus LU's own, in tokens. */
 const CATALOG = 3500
+/** Real tokens per estimated one, as a Qwen tokenizer counts this text. */
+const TOKENIZER_RATIO = 1.25
 const MODEL = 'qwen3:4b'
 const SYSTEM = 'You are LU in Agent mode. Use the tools when they help.'
 const TURNS = 30
@@ -103,8 +106,12 @@ async function agentTurn(convId: string, n: number, atTurnStart: (convId: string
 
   await atTurnStart(convId)
 
-  // As the loop: the send window, less the tool catalogue that rides beside the messages.
-  const budget = budgetBesideTheCatalog(effectiveSendWindow({ providerId: 'ollama', modelWindow: WINDOW, capEnabled: true, localBackend: true }), CATALOG)
+  // As the loop: the send window in the model's own tokens (1 until the
+  // first step reported, then the tokenizer's ratio), less the tool
+  // catalogue that rides beside the messages, never past the last check.
+  const sendWindow = effectiveSendWindow({ providerId: 'ollama', modelWindow: WINDOW, capEnabled: true, localBackend: true })
+  const budgetAt = (factor: number) => budgetBelowTheFit(
+    budgetBesideTheCatalog(Math.floor(sendWindow / factor), CATALOG), Math.floor(WINDOW / factor), CATALOG, true)
   useSendSizeStore.getState().reportTools(convId, CATALOG)
   const state = newRunCompactState()
   let working = payloadFromStore(convId)
@@ -112,6 +119,8 @@ async function agentTurn(convId: string, n: number, atTurnStart: (convId: string
   const result: Wire = { role: 'tool', tool_call_id: `c${n}`, content: `Weather and news for turn ${n}: ` + 'sunny, 12 degrees, light wind from the west. '.repeat(40) } as Wire
 
   for (const step of [0, 1]) {
+    const factor = step === 0 ? 1 : TOKENIZER_RATIO
+    const budget = budgetAt(factor)
     if (step === 1) working = [...working, call, result]
     const window = trimWorkingHistory(working, budget, { enabled: true, hysteresis: true }).messages
     const outcome = await compactRunMidway({
@@ -130,6 +139,7 @@ async function agentTurn(convId: string, n: number, atTurnStart: (convId: string
       atMessageCount: useChatStore.getState().conversations.find((c) => c.id === convId)!.messages.length,
       trimmedResults: 0,
       savedChars: 0,
+      calibration: factor,
     })
   }
 

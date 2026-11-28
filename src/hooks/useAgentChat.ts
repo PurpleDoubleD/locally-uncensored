@@ -2077,6 +2077,7 @@ export function useAgentChat() {
                 useChatStore.getState().conversations.find((c) => c.id === convId)?.messages.length ?? 0,
               trimmedResults: built.trimmedCount,
               savedChars: built.savedChars,
+              calibration: calib.factor,
             })
             if (built.trimmedCount > 0 || built.prunedPlans > 0 || built.droppedImages > 0) {
               const auditId = useToolAuditStore.getState().record({

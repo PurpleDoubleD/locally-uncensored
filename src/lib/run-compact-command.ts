@@ -50,6 +50,7 @@ import {
 } from './compact-trigger'
 import { budgetBesideTheCatalog, effectiveSendWindow, sendWindowFor } from './send-window'
 import { newRunCompactState, runCompactionDue } from './run-compact-midway'
+import { budgetBelowTheFit } from './fit-to-window'
 import { sendsToALanBackend } from './lan-openai-slot'
 import { useSendSizeStore } from '../stores/sendSizeStore'
 import { COMPACTING_ACTIVITY, useRunActivityStore } from '../stores/runActivityStore'
@@ -185,6 +186,13 @@ export async function runCompactForConversation(opts: {
    * resolves it; 0 means unknown and keeps KEEP_AFTER_COMPACT.
    */
   window?: number
+  /**
+   * A83: the budget the kept part has to fit, when it is smaller than
+   * `window`. Agent mode builds against the window less its tool catalogue,
+   * in the model's own tokens; kept against the whole window, the payload
+   * after a compaction was already over the run's own threshold again.
+   */
+  keepWindow?: number
 }): Promise<CompactOutcome> {
   if (!opts.activeModel) return { ok: false, reason: 'no-model' }
 
@@ -195,7 +203,8 @@ export async function runCompactForConversation(opts: {
   const visible = conv.messages.filter(isModelVisible)
   const window = opts.window
     ?? (await resolveSendWindow(opts.activeModel).catch(() => ({ window: 0 }))).window
-  const cutAt = visible.length - keepRecentCount(visible, window)
+  const keepWindow = opts.keepWindow && opts.keepWindow > 0 && !(window > 0 && opts.keepWindow >= window) ? opts.keepWindow : window
+  const cutAt = visible.length - keepRecentCount(visible, keepWindow)
   if (cutAt <= 0) {
     // Too few turns to cut anything is not the same as "short enough to send
     // whole": one huge answer in a short chat fills the window on its own
@@ -469,8 +478,9 @@ export async function resolveSendWindow(
  *
  * So the turn start asks what plain chat asks (trimImminent): does the
  * payload as it is about to go out need shortening? The agent budget is
- * smaller than the window by the tool catalogue, the reason the run reached
- * its threshold first. The working copy and the meter stay as they are.
+ * smaller than the window by the tool catalogue and, from its second step
+ * on, by the tokenizer's ratio (TokenCalibration): the reasons the run
+ * reached its threshold first. The working copy and the meter stay as they are.
  */
 export function agentRunWouldCompact(
   conv: { id: string; messages: Message[]; compactions?: Parameters<typeof applyStoredCompaction>[1] },
@@ -478,21 +488,9 @@ export function agentRunWouldCompact(
   activeModel: string,
   modelWindow: number,
 ): boolean {
-  if (!(modelWindow > 0)) return false
-  const settings = useSettingsStore.getState().settings
-  const providerId = getProviderIdFromModel(activeModel)
-  const decayOn = settings.contextDecay !== false
-  const sendWindow = effectiveSendWindow({
-    providerId,
-    modelWindow,
-    sendWindowTokens: sendWindowFor(settings, activeModel),
-    capEnabled: decayOn,
-    smallModelMode: settings.smallModelMode,
-    localBackend: sendsToALanBackend(providerId, activeModel),
-  })
-  // The catalogue of the run before: the router picks this one later.
-  const catalog = useSendSizeStore.getState().byConv[conv.id]?.toolsTokens ?? 0
-  const budget = budgetBesideTheCatalog(sendWindow, catalog)
+  const budget = agentRunBudget(conv.id, activeModel, modelWindow)
+  if (!(budget > 0)) return false
+  const decayOn = useSettingsStore.getState().settings.contextDecay !== false
   // The same filter as the two loops: hidden turns are the tool chain.
   const stored = applyStoredCompaction(
     conv.messages.filter((m) => m.role !== 'system' && (m.content.trim() !== '' || m.hidden)),
@@ -515,6 +513,35 @@ export function agentRunWouldCompact(
     state: newRunCompactState(),
     decay: { enabled: decayOn },
   })
+}
+
+/** The message budget an agent run of this chat builds against, 0 if unknown. */
+export function agentRunBudget(convId: string, activeModel: string, modelWindow: number): number {
+  if (!(modelWindow > 0)) return 0
+  const settings = useSettingsStore.getState().settings
+  const providerId = getProviderIdFromModel(activeModel)
+  const decayOn = settings.contextDecay !== false
+  const sendWindow = effectiveSendWindow({
+    providerId,
+    modelWindow,
+    sendWindowTokens: sendWindowFor(settings, activeModel),
+    capEnabled: decayOn,
+    smallModelMode: settings.smallModelMode,
+    localBackend: sendsToALanBackend(providerId, activeModel),
+  })
+  // The catalogue and the token count of the run before: the router picks
+  // this run's catalogue later, and its calibration starts over at one.
+  const last = useSendSizeStore.getState().byConv[convId]
+  const catalog = last?.toolsTokens ?? 0
+  const factor = last?.calibration && last.calibration > 1 ? last.calibration : 1
+  const inModelTokens = (tokens: number) => Math.max(1, Math.floor(tokens / factor))
+  const budget = budgetBelowTheFit(
+    budgetBesideTheCatalog(inModelTokens(sendWindow), catalog),
+    inModelTokens(modelWindow),
+    catalog,
+    decayOn,
+  )
+  return budget
 }
 
 /**
@@ -622,6 +649,7 @@ export async function maybeAutoCompact(opts: {
   const runWouldCompact = opts.agentRun
     ? agentRunWouldCompact(conv, opts.agentRun.systemPrompt, opts.activeModel, modelWindow || window)
     : false
+  const keepWindow = opts.agentRun ? agentRunBudget(conv.id, opts.activeModel, modelWindow || window) : undefined
 
   const verdict = shouldAutoCompact({
     used: fill.used,
@@ -644,6 +672,7 @@ export async function maybeAutoCompact(opts: {
     trigger: 'auto',
     signal: opts.signal,
     window,
+    keepWindow,
   })
   if (!outcome.ok) {
     meldeAutoFehlschlag(opts.conversationId, outcome)

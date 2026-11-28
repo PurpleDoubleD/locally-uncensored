@@ -1540,6 +1540,7 @@ export function useCodex() {
                 useChatStore.getState().conversations.find((c) => c.id === convId)?.messages.length ?? 0,
               trimmedResults: built.trimmedCount,
               savedChars: built.savedChars,
+              calibration: calib.factor,
             })
             // Without a trace, support cannot tell decay apart from model
             // flakiness: a run that re-reads a file looks identical either
