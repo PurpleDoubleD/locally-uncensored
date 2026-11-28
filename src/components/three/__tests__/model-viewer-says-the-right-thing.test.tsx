@@ -12,7 +12,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 
 const fetchModel = vi.fn()
 const createMeshViewer = vi.fn()
-const saveBytes = vi.fn(async () => {})
+const saveBytes = vi.fn<(...a: unknown[]) => Promise<void>>(async () => {})
 vi.mock('../../../lib/three/model-fetch', () => ({ fetchModel: (...a: unknown[]) => fetchModel(...a) }))
 vi.mock('../../../lib/three/mesh-viewer', () => ({ webglAvailable: () => true, createMeshViewer: (...a: unknown[]) => createMeshViewer(...a) }))
 vi.mock('../../../lib/three/mesh-poster', () => ({ readPoster: async () => 'x', writePoster: async () => {} }))
