@@ -10,8 +10,11 @@ import { X } from 'lucide-react'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { normalizeSkipFolder } from '../../lib/gallery-restore'
 
+// One array for an unset setting; a new one per read loops the store hook.
+const NO_SKIP: string[] = []
+
 export function GalleryRestoreSkipSetting() {
-  const skip = useSettingsStore((s) => s.settings.galleryRestoreSkip ?? [])
+  const skip = useSettingsStore((s) => s.settings.galleryRestoreSkip ?? NO_SKIP)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const [draft, setDraft] = useState('')
   const folder = normalizeSkipFolder(draft)
