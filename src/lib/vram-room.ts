@@ -152,8 +152,14 @@ function list(names: string[]): string {
  * The sentence that goes with "it does not fit": what LU already freed and
  * what other programs still hold. Null when there is nothing to say. The same
  * words as the engine's own advice (vram_room.rs, `room_sentence`).
+ *
+ * `keptAnswering`: the chat model that is answering was kept on purpose (the
+ * agent's "free the graphics memory"). What is still in use then is that
+ * model and the other programs together, and saying "other programs hold
+ * 13 GB, close a browser" would blame the browser for LU's own model (found on
+ * the RTX 5080, 28.11.2026).
  */
-export function roomSentence(room: RoomReply | null, unified = false): string | null {
+export function roomSentence(room: RoomReply | null, unified = false, keptAnswering = false): string | null {
   if (!room) return null
   const parts: string[] = []
   const names = room.offloaded.map((k) => LABEL[k]).filter((n): n is string => !!n)
@@ -163,9 +169,15 @@ export function roomSentence(room: RoomReply | null, unified = false): string | 
   }
   const others = room.heldByOthersMib ?? 0
   if (others >= ORDINARY_DESKTOP_MIB) {
-    parts.push(unified
-      ? `The other programs on this Mac use ${vramGb(others)} of its memory; closing some of them gives it back.`
-      : `Other programs hold ${vramGb(others)} of the graphics memory; closing a video, a game or a browser gives it back.`)
+    if (keptAnswering) {
+      parts.push(unified
+        ? `The chat model that is answering stays loaded. It and the other programs on this Mac use ${vramGb(others)} of its memory.`
+        : `The chat model that is answering stays loaded. It and other programs hold ${vramGb(others)} of the graphics memory.`)
+    } else {
+      parts.push(unified
+        ? `The other programs on this Mac use ${vramGb(others)} of its memory; closing some of them gives it back.`
+        : `Other programs hold ${vramGb(others)} of the graphics memory; closing a video, a game or a browser gives it back.`)
+    }
   }
   return parts.length > 0 ? parts.join(' ') : null
 }

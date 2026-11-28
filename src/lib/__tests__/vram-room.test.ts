@@ -103,6 +103,20 @@ describe('roomSentence', () => {
       .toBe('LU already unloaded Ollama and ComfyUI, which freed 6.8 GB. Other programs hold 4.0 GB of the graphics memory; closing a video, a game or a browser gives it back.')
   })
 
+  // Found on the RTX 5080 (28.11.2026): the agent's "free the vram" keeps the
+  // model that is answering, and its 12 GB were blamed on "a video, a game or
+  // a browser".
+  it('a kept answering model is not called another program', () => {
+    expect(roomSentence(room({ heldByOthersMib: 12800 }), false, true))
+      .toBe('The chat model that is answering stays loaded. It and other programs hold 13 GB of the graphics memory.')
+    expect(roomSentence(room({ offloaded: ['comfyui'], freeBeforeMib: 1000, freeAfterMib: 7000, heldByOthersMib: 9300 }), false, true))
+      .toBe('LU already unloaded ComfyUI, which freed 5.9 GB. The chat model that is answering stays loaded. It and other programs hold 9.1 GB of the graphics memory.')
+    expect(roomSentence(room({ heldByOthersMib: 30000 }), true, true))
+      .toBe('The chat model that is answering stays loaded. It and the other programs on this Mac use 29 GB of its memory.')
+    // Nothing kept: the words about other programs stay as they were.
+    expect(roomSentence(room({ heldByOthersMib: 4096 }), false, false)).toContain('Other programs hold 4.0 GB')
+  })
+
   it('names three holders with commas and one without', () => {
     expect(roomSentence(room({ offloaded: ['bundled-engine', 'lmstudio', 'comfyui'] }))).toBe('LU already unloaded the LU Engine, LM Studio and ComfyUI.')
     expect(roomSentence(room({ offloaded: ['whisper'] }))).toBe('LU already unloaded dictation.')

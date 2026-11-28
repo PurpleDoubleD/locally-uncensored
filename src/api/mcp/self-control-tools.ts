@@ -237,7 +237,7 @@ async function executeVram(action: string, run?: AgentRunContext, signal?: Abort
     return 'Error: freeing the graphics memory failed. Nothing is known to have changed.'
   }
   auditAction(run, 'lu_service vram free', title, 'applied')
-  const said = roomSentence(room, card?.unified === true)
+  const said = roomSentence(room, card?.unified === true, !!keep)
   const now = room.freeAfterMib != null ? ` ${gbOf(room.freeAfterMib)} are free now${room.totalMib != null ? ` of ${gbOf(room.totalMib)}` : ''}.` : ''
   const not = room.notOurs.filter((n) => n.why && !/nothing answered/i.test(n.why)).map((n) => `${n.backend}: ${n.why}`)
   return `${said ?? 'Nothing was loaded that LU could unload.'}${now}${not.length > 0 ? ` Not freed: ${not.join('; ')}.` : ''}\n${markOf({ kind: 'service', title })}`
