@@ -4656,7 +4656,11 @@ fn cuda_launch_for(state: &AppState, binary: &Path, backend_dir: Option<&Path>) 
                 nvidia: &nvidia,
                 devices: &devices,
             });
-            tracing::info!(target: "engine", choice = ?c, devices = ?devices, "CUDA pack decision");
+            // Without a pack and on Auto there is nothing to decide: the engine
+            // starts as it did before the pack existed, and the log says nothing.
+            if pack.is_some() || mode != EngineGpuBackend::Auto {
+                tracing::info!(target: "engine", choice = ?c, devices = ?devices, "CUDA pack decision");
+            }
             cu::remember_choice(&key, &c);
             c
         }
