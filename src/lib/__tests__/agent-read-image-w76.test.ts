@@ -162,12 +162,15 @@ describe('a local vision server in the OpenAI slot is seen as one', () => {
 
 describe('pictures in a long run (Mac run, 28.11.2026)', () => {
   it('an aged-out picture names its file and the way back, not a generated image', async () => {
-    const { ageOutImages, IMAGE_KEEP_RECENT } = await import('../context-images')
+    const { ageOutImages, READ_PICTURES_KEPT } = await import('../context-images')
     const { MAX_READ_PICTURES_PER_ROUND } = await import('../agent-read-image')
     // A round never hands on more than the send copy keeps.
-    expect(MAX_READ_PICTURES_PER_ROUND).toBe(IMAGE_KEEP_RECENT)
+    expect(MAX_READ_PICTURES_PER_ROUND).toBe(READ_PICTURES_KEPT)
     const pic = (name: string) => ({ role: 'user', content: `This is the picture ${name}.`, images: [{ data: 'x', mimeType: 'image/png' }], visionFeedback: true, readPicture: name })
-    const aged = ageOutImages([{ role: 'user', content: 'look at the three' }, pic('photo-01.png'), pic('photo-02.png'), pic('photo-03.png')])
+    const five = ['photo-01.png', 'photo-02.png', 'photo-03.png', 'photo-04.png', 'photo-05.png'].map(pic)
+    const aged = ageOutImages([{ role: 'user', content: 'look at the five' }, ...five])
+    // The four newest the model opened stay pictures; the user's own turn keeps its slot.
+    expect(aged.messages.slice(2).every((m) => (m as { images?: unknown[] }).images?.length === 1)).toBe(true)
     const first = aged.messages[1] as { content: string; images?: unknown[] }
     expect(first.images).toBeUndefined()
     expect(first.content).toMatch(/photo-01\.png was shown to you earlier.*open it with image_read/)

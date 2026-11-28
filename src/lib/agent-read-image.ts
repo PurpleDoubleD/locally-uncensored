@@ -21,11 +21,11 @@ export const IMAGE_READ_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'
 
 /**
  * Pictures image_read may hand on in one round of tool calls. The model asked
- * for each of them, so they go, up to the number the send copy keeps
- * attached (context-images IMAGE_KEEP_RECENT): a third would be stripped
- * again before the model saw it.
+ * for each of them, so they go, up to the number the send copy keeps of them
+ * (context-images READ_PICTURES_KEPT): one more would be stripped again
+ * before the model saw it.
  */
-export const MAX_READ_PICTURES_PER_ROUND = 2
+export const MAX_READ_PICTURES_PER_ROUND = 4
 
 /** For a picture over that number: said instead of a picture that never comes. */
 export function pictureNotAttachedText(name: string): string {

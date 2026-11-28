@@ -33,6 +33,15 @@
 /** How many of the newest user turns keep their attachments. */
 export const IMAGE_KEEP_RECENT = 2
 
+/**
+ * W76: pictures the model opened itself with image_read, kept apart from the
+ * user's attachments. A run that looks at four pictures to pick one has to
+ * see all four when it answers; counted with the attachments, the two older
+ * ones were notes by then and a 2B model called them "unclear" (Mac run,
+ * 28.11.2026). Four is the most a round hands on (MAX_READ_PICTURES_PER_ROUND).
+ */
+export const READ_PICTURES_KEPT = 4
+
 /** Minimal shape this module needs. Fits ChatMessage and the group wire type. */
 export interface ImageMessage {
   role: string
@@ -91,6 +100,8 @@ export interface AgeImagesOptions {
   enabled?: boolean
   /** How many of the newest user turns keep their attachments. */
   keepRecent?: number
+  /** How many of the newest pictures image_read opened stay (READ_PICTURES_KEPT). */
+  keepReadPictures?: number
 }
 
 export interface AgedImages<T> {
@@ -121,12 +132,16 @@ export function ageOutImages<T extends { role: string; content?: unknown }>(
   const keepRecent = Math.max(0, opts.keepRecent ?? IMAGE_KEEP_RECENT)
 
   const userTurns: number[] = []
+  const readPictures: number[] = []
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i] as ImageMessage
     if (m.role !== 'user' || carriesToolResult(m)) continue
-    userTurns.push(i)
+    // A picture the model opened has its own count, not a user turn's slot.
+    if (m.readPicture) readPictures.push(i)
+    else userTurns.push(i)
   }
-  const keep = new Set(userTurns.slice(-keepRecent))
+  const keepRead = Math.max(0, opts.keepReadPictures ?? READ_PICTURES_KEPT)
+  const keep = new Set([...userTurns.slice(-keepRecent), ...(keepRead > 0 ? readPictures.slice(-keepRead) : [])])
 
   let strippedMessages = 0
   let strippedImages = 0
