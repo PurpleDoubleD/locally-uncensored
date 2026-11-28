@@ -146,7 +146,13 @@ pub(crate) fn held_by_others(reading: &VramReading) -> Option<u64> {
 /// compositor, a browser with a few tabs. The fixed reserve of the plan
 /// (`vram_plan::RESERVE_MEASURED`) was measured on such a machine and already
 /// covers it.
-pub(crate) const ORDINARY_DESKTOP: u64 = 1536 * MIB;
+///
+/// Measured on the owner's PC (RTX 5080, 28.11.2026, nothing of LU loaded,
+/// the desktop and the app's own windows): `nvidia-smi` says 1200 MiB used
+/// and 14778 of 16303 MiB free, so total minus free, which is what
+/// `held_by_others` reads, is 1525 MiB (the driver keeps about 300 MiB that
+/// count as neither). 2 GiB keeps such a desktop clear of the extra reserve.
+pub(crate) const ORDINARY_DESKTOP: u64 = 2048 * MIB;
 
 /// The most that is ever held back on top of the fixed reserve.
 pub(crate) const FOREIGN_MARGIN_MAX: u64 = GIB;
@@ -514,8 +520,10 @@ mod tests {
 
     #[test]
     fn a_busy_card_keeps_a_quarter_of_what_others_hold_beyond_a_desktop() {
-        // A browser video and a second screen: 3.5 GB held by others.
-        assert_eq!(foreign_margin(3584 * MIB), 512 * MIB);
+        // A browser video and a game launcher: 4 GB held by others.
+        assert_eq!(foreign_margin(4096 * MIB), 512 * MIB);
+        // The owner's idle desktop (1525 MiB) pays nothing.
+        assert_eq!(foreign_margin(1525 * MIB), 0);
         // A game holding 10 GB: capped.
         assert_eq!(foreign_margin(10 * GIB), FOREIGN_MARGIN_MAX);
     }

@@ -135,7 +135,7 @@ const LABEL: Record<string, string> = {
 }
 
 /** Up to this much held by other programs is an ordinary desktop (vram_room.rs). */
-const ORDINARY_DESKTOP_MIB = 1536
+const ORDINARY_DESKTOP_MIB = 2048
 
 /** Graphics memory for a person: MiB as the GB a card is sold with. */
 export function vramGb(mib: number): string {
