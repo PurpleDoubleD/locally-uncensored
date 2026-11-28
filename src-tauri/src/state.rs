@@ -30,6 +30,16 @@ pub struct DownloadProgress {
     /// shared folder, and this one waits for it. Its name, for the row.
     #[serde(default, rename = "waitingFor", skip_serializing_if = "Option::is_none")]
     pub waiting_for: Option<String>,
+    /// W69: the one it waits for is another LU on this computer (a second
+    /// window of the same install), so the row does not call this computer
+    /// "another computer".
+    #[serde(default, rename = "waitingHere", skip_serializing_if = "std::ops::Not::not")]
+    pub waiting_here: bool,
+    /// W69: the other computer has not refreshed its lock for a while. In this
+    /// many seconds the lock counts as stale and this computer continues the
+    /// part, unless the other one writes again. None while it writes.
+    #[serde(default, rename = "takeoverIn", skip_serializing_if = "Option::is_none")]
+    pub takeover_in: Option<u64>,
     /// The bytes an earlier, stopped transfer of this file left and this one
     /// continues from (an app restart, a pause, a cut line). The row says it:
     /// "Resuming at 11.8 GB". 0 when the file started empty.

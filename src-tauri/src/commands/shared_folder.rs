@@ -54,6 +54,18 @@ pub const STALE_LOCK: Duration = Duration::from_secs(120);
 /// How often a running transfer refreshes its lock.
 pub const LOCK_BEAT: Duration = Duration::from_secs(20);
 
+/// A lock not refreshed for this long has missed two beats: its writer is
+/// probably gone. The waiting row then says so and when it takes over,
+/// instead of claiming the other computer is still downloading.
+pub const QUIET_LOCK: Duration = Duration::from_secs(2 * 20 + 5);
+
+/// What the waiting row says about the lock `note` at `now`: `None` while its
+/// writer refreshes it, else the seconds until it counts as stale.
+pub fn takeover_in(note: &LockNote, now: u64) -> Option<u64> {
+    let quiet = now.saturating_sub(note.beat);
+    (note.beat != 0 && quiet >= QUIET_LOCK.as_secs()).then(|| STALE_LOCK.as_secs().saturating_sub(quiet))
+}
+
 /// The file name of this computer's id, beside `config.json`.
 const ID_FILE: &str = "computer-id";
 
@@ -96,7 +108,7 @@ pub struct ComputerNote {
     pub seen: u64,
 }
 
-fn now_secs() -> u64 {
+pub fn now_secs() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
@@ -155,7 +167,7 @@ pub fn folder_name_for(name: &str, id: &str) -> String {
 // ── the download lock ──────────────────────────────────────────────────────
 
 /// What a lock file says about the transfer that holds it.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LockNote {
     pub id: String,
@@ -165,6 +177,73 @@ pub struct LockNote {
     pub total: u64,
     /// Seconds since 1970, refreshed every [`LOCK_BEAT`].
     pub beat: u64,
+    /// When the holding process started (seconds since 1970) and its program
+    /// name. Together with `pid` they tell the process apart from a later one
+    /// that got the same number. 0 and "" in a lock written before they were
+    /// added; such a lock is judged by its beat alone.
+    #[serde(default)]
+    pub started: u64,
+    #[serde(default)]
+    pub prog: String,
+}
+
+impl LockNote {
+    /// A lock of nobody known: a broken file, or a take that lost twice.
+    fn unknown(now: u64) -> LockNote {
+        LockNote { name: "another computer".to_string(), beat: now, ..Default::default() }
+    }
+}
+
+// ── is the process behind a lock of this computer still there ──────────────
+//
+// 3.1.4, found in the Windows run of the integration (report 314, 6e): after
+// a crash in the middle of a download, the lock of the dead process stayed
+// beside the part. The restarted app took it for a living writer, waited the
+// whole STALE_LOCK (122 s measured) and said meanwhile "<this computer> is
+// downloading this into the shared model folder". The lock names this
+// computer and a process number; this computer can simply look whether that
+// process still runs. Another computer's processes it cannot see, so their
+// locks keep the beat rule.
+
+/// What the process table says about a process number: when the process
+/// that has it now started, and its program name. `None` when no process
+/// has the number.
+pub type Seen = Option<(u64, String)>;
+
+/// The process with number `pid` right now, from the system's table. Works
+/// the same on Windows, macOS, Linux and Android (sysinfo).
+pub fn look_up_process(pid: u32) -> Seen {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+    let wanted = Pid::from_u32(pid);
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[wanted]), true, ProcessRefreshKind::nothing());
+    sys.process(wanted).map(|p| (p.start_time(), p.name().to_string_lossy().to_string()))
+}
+
+/// This process as a lock records it: number, start, program name.
+fn this_process() -> &'static (u32, u64, String) {
+    static ME: std::sync::OnceLock<(u32, u64, String)> = std::sync::OnceLock::new();
+    ME.get_or_init(|| {
+        let pid = std::process::id();
+        let (started, prog) = look_up_process(pid).unwrap_or_default();
+        (pid, started, prog)
+    })
+}
+
+/// Whether the writer `note` names is still the process `seen` describes.
+/// No process with that number: gone. A process with another start time or
+/// another program: the number was given again after the writer died. Where
+/// either side does not know a start or a name (an old lock, a process whose
+/// details the system keeps to itself), that part is not held against it.
+pub fn writer_still_runs(note: &LockNote, seen: &Seen) -> bool {
+    let Some((started, prog)) = seen else { return false };
+    if note.started != 0 && *started != 0 && note.started.abs_diff(*started) > 1 {
+        return false;
+    }
+    if !note.prog.is_empty() && !prog.is_empty() && note.prog != *prog {
+        return false;
+    }
+    true
 }
 
 const LOCK_SUFFIX: &str = ".lu-lock";
@@ -187,6 +266,13 @@ pub enum Holder {
 
 /// Read the lock of `dest` as `me` sees it at `now`.
 pub fn holder_at(dest: &Path, me: &str, now: u64) -> Holder {
+    holder_with(dest, me, now, std::process::id(), look_up_process)
+}
+
+/// [`holder_at`] with this process's number and the process table handed in,
+/// so the tests can be the second LU, the restarted one and the computer
+/// whose old number went to another program, on every system.
+pub fn holder_with(dest: &Path, me: &str, now: u64, my_pid: u32, look: impl Fn(u32) -> Seen) -> Holder {
     let Ok(raw) = std::fs::read(lock_path(dest)) else { return Holder::Free };
     let Ok(note) = serde_json::from_slice::<LockNote>(&raw) else {
         // A lock being written this very moment reads as half a file. It
@@ -196,14 +282,16 @@ pub fn holder_at(dest: &Path, me: &str, now: u64) -> Holder {
             .ok()
             .and_then(|t| SystemTime::now().duration_since(t).ok())
             .unwrap_or_default();
-        return if age > STALE_LOCK {
-            Holder::Free
-        } else {
-            Holder::Other(LockNote { id: String::new(), name: "another computer".to_string(), pid: 0, total: 0, beat: now })
-        };
+        return if age > STALE_LOCK { Holder::Free } else { Holder::Other(LockNote::unknown(now)) };
     };
-    if note.id == me && note.pid == std::process::id() {
-        return Holder::Free;
+    if note.id == me {
+        // This computer's lock. Ours (or that of a dead run whose number this
+        // process got), or one whose process is gone or is now another
+        // program: free at once, the part is continued. A second LU on this
+        // computer that is still writing keeps it.
+        if note.pid == my_pid || !writer_still_runs(&note, &look(note.pid)) {
+            return Holder::Free;
+        }
     }
     if now.saturating_sub(note.beat) > STALE_LOCK.as_secs() {
         return Holder::Free;
@@ -253,7 +341,8 @@ impl DownloadLock {
     /// refuse it when the file is there.
     pub fn take(dest: &Path, me: &str, name: &str, total: u64) -> Result<DownloadLock, LockNote> {
         let path = lock_path(dest);
-        let note = LockNote { id: me.to_string(), name: name.to_string(), pid: std::process::id(), total, beat: now_secs() };
+        let (pid, started, prog) = this_process().clone();
+        let note = LockNote { id: me.to_string(), name: name.to_string(), pid, total, beat: now_secs(), started, prog };
         for _ in 0..2 {
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(mut f) => {
@@ -271,7 +360,7 @@ impl DownloadLock {
                 },
             }
         }
-        Err(LockNote { id: String::new(), name: "another computer".to_string(), pid: 0, total: 0, beat: now_secs() })
+        Err(LockNote::unknown(now_secs()))
     }
 
     /// Refresh the lock, at most every [`LOCK_BEAT`].
@@ -296,7 +385,7 @@ impl Drop for DownloadLock {
         let ours = std::fs::read(&self.path)
             .ok()
             .and_then(|raw| serde_json::from_slice::<LockNote>(&raw).ok())
-            .is_some_and(|n| n.id == self.note.id && n.pid == self.note.pid);
+            .is_some_and(|n| n.id == self.note.id && n.pid == self.note.pid && n.started == self.note.started);
         if ours {
             let _ = std::fs::remove_file(&self.path);
         }
@@ -374,10 +463,152 @@ mod tests {
     fn a_dead_transfer_does_not_block_the_file_for_ever() {
         let shared = tempfile::tempdir().unwrap();
         let dest = shared.path().join("model.gguf");
-        let old = LockNote { id: "id-aaaa-1".into(), name: "STUDIO".into(), pid: 1, total: 5, beat: now_secs() - STALE_LOCK.as_secs() - 5 };
+        let old = LockNote { id: "id-aaaa-1".into(), name: "STUDIO".into(), pid: 1, total: 5, beat: now_secs() - STALE_LOCK.as_secs() - 5, ..Default::default() };
         std::fs::write(lock_path(&dest), serde_json::to_vec(&old).unwrap()).unwrap();
         assert_eq!(holder_at(&dest, "id-bbbb-2", now_secs()), Holder::Free);
         assert!(DownloadLock::take(&dest, "id-bbbb-2", "LAPTOP", 5).is_ok());
+    }
+
+    // ── 3.1.4, report 314 6e: the lock of this computer's dead process ──
+
+    const ME: &str = "id-purple-1";
+    const PURPLE: &str = "PURPLE";
+
+    /// A real process of this system that can be ended on demand, on every
+    /// system the tests run on.
+    fn a_process() -> std::process::Child {
+        #[cfg(windows)]
+        let child = std::process::Command::new("cmd").args(["/C", "ping -n 60 127.0.0.1 >NUL"]).spawn();
+        #[cfg(not(windows))]
+        let child = std::process::Command::new("sleep").arg("60").spawn();
+        child.expect("a helper process")
+    }
+
+    /// The lock a process `pid` of computer `id` writes, as `DownloadLock::take` does.
+    fn lock_of(dest: &Path, id: &str, name: &str, pid: u32, beat: u64) -> LockNote {
+        let (started, prog) = look_up_process(pid).unwrap_or_default();
+        let note = LockNote { id: id.into(), name: name.into(), pid, total: 4096, beat, started, prog };
+        std::fs::write(lock_path(dest), serde_json::to_vec(&note).unwrap()).unwrap();
+        note
+    }
+
+    #[test]
+    fn a_lock_records_the_start_and_the_program_of_its_process() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        let lock = DownloadLock::take(&dest, ME, PURPLE, 10).unwrap();
+        let note: LockNote = serde_json::from_slice(&std::fs::read(lock_path(&dest)).unwrap()).unwrap();
+        assert_eq!(note.pid, std::process::id());
+        assert!(note.started > 0, "{note:?}");
+        assert!(!note.prog.is_empty(), "{note:?}");
+        assert_eq!(look_up_process(note.pid), Some((note.started, note.prog.clone())));
+        drop(lock);
+    }
+
+    #[test]
+    fn the_lock_of_this_computers_dead_process_is_taken_over_at_once_and_the_part_stays() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![7u8; 1500]).unwrap();
+        let mut crashed = a_process();
+        // Written a second ago: by the beat alone it would block for two minutes.
+        lock_of(&dest, ME, PURPLE, crashed.id(), now_secs());
+        crashed.kill().unwrap();
+        crashed.wait().unwrap();
+        let at = std::time::Instant::now();
+        assert_eq!(holder_at(&dest, ME, now_secs()), Holder::Free);
+        let lock = DownloadLock::take(&dest, ME, PURPLE, 4096).expect("taken over without waiting");
+        assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
+        assert_eq!(std::fs::metadata(dest.with_extension("download")).unwrap().len(), 1500, "the part is continued, not started again");
+        let note: LockNote = serde_json::from_slice(&std::fs::read(lock_path(&dest)).unwrap()).unwrap();
+        assert_eq!(note.pid, std::process::id(), "the lock is this process's now");
+        drop(lock);
+    }
+
+    #[test]
+    fn a_restart_that_got_the_old_process_number_takes_its_lock_too() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        let old = LockNote { id: ME.into(), name: PURPLE.into(), pid: 4242, total: 1, beat: now_secs(), started: 1, prog: "lu".into() };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&old).unwrap()).unwrap();
+        let table = |_: u32| -> Seen { Some((now_secs() - 3, "lu".into())) };
+        assert_eq!(holder_with(&dest, ME, now_secs(), 4242, table), Holder::Free);
+    }
+
+    #[test]
+    fn a_second_lu_on_this_computer_that_still_writes_keeps_its_lock() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        let mut second = a_process();
+        let note = lock_of(&dest, ME, PURPLE, second.id(), now_secs());
+        assert_eq!(holder_at(&dest, ME, now_secs()), Holder::Other(note.clone()));
+        let refused = DownloadLock::take(&dest, ME, PURPLE, 4096).err().expect("refused while it lives");
+        assert_eq!(refused.id, ME, "the row learns it is this computer, not another one");
+        second.kill().unwrap();
+        second.wait().unwrap();
+        assert_eq!(holder_at(&dest, ME, now_secs()), Holder::Free, "and free the moment it is gone");
+    }
+
+    #[test]
+    fn a_process_number_given_to_another_program_does_not_hold_the_lock() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        // The number of a process that runs, recorded with another start:
+        // the writer died and the system gave its number away.
+        let mut stranger = a_process();
+        let (started, prog) = look_up_process(stranger.id()).unwrap();
+        let reused = LockNote { id: ME.into(), name: PURPLE.into(), pid: stranger.id(), total: 1, beat: now_secs(), started: started - 600, prog: prog.clone() };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&reused).unwrap()).unwrap();
+        assert_eq!(holder_at(&dest, ME, now_secs()), Holder::Free, "another start time");
+        let renamed = LockNote { started, prog: "locally-uncensored".into(), ..reused };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&renamed).unwrap()).unwrap();
+        assert_eq!(holder_at(&dest, ME, now_secs()), Holder::Free, "another program");
+        stranger.kill().unwrap();
+        stranger.wait().unwrap();
+    }
+
+    #[test]
+    fn the_judgement_on_a_process_on_every_system() {
+        let note = LockNote { id: ME.into(), pid: 77, started: 1_000, prog: "Locally Uncensored.exe".into(), ..Default::default() };
+        assert!(!writer_still_runs(&note, &None), "gone");
+        assert!(writer_still_runs(&note, &Some((1_000, "Locally Uncensored.exe".into()))), "the same process");
+        assert!(writer_still_runs(&note, &Some((1_001, "Locally Uncensored.exe".into()))), "a second of rounding");
+        assert!(!writer_still_runs(&note, &Some((5_000, "Locally Uncensored.exe".into()))), "number reused, same program");
+        assert!(!writer_still_runs(&note, &Some((1_000, "svchost.exe".into()))), "number reused by another program");
+        // What nobody can tell is not held against the writer.
+        assert!(writer_still_runs(&note, &Some((0, String::new()))));
+        let old = LockNote { id: ME.into(), pid: 77, ..Default::default() };
+        assert!(writer_still_runs(&old, &Some((5_000, "x".into()))), "a lock without start and name");
+        assert!(!writer_still_runs(&old, &None));
+    }
+
+    #[test]
+    fn another_computers_lock_is_judged_by_its_beat_alone() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        // Its process number means nothing here: no such process on this
+        // computer, and still its fresh lock holds.
+        let nobody = |_: u32| -> Seen { None };
+        let fresh = LockNote { id: "id-studio-2".into(), name: "STUDIO".into(), pid: 4242, total: 9, beat: now_secs(), started: 1, prog: "lu".into() };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&fresh).unwrap()).unwrap();
+        assert_eq!(holder_with(&dest, ME, now_secs(), 1, nobody), Holder::Other(fresh.clone()));
+        assert_eq!(takeover_in(&fresh, now_secs()), None, "it writes: no countdown");
+        // Two beats missed: still held, and the row learns when it ends.
+        let quiet = LockNote { beat: now_secs() - 60, ..fresh.clone() };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&quiet).unwrap()).unwrap();
+        assert_eq!(holder_with(&dest, ME, now_secs(), 1, nobody), Holder::Other(quiet.clone()));
+        assert_eq!(takeover_in(&quiet, quiet.beat + 60), Some(STALE_LOCK.as_secs() - 60));
+        // Past the stale time: free, and the part is continued here.
+        let stale = LockNote { beat: now_secs() - STALE_LOCK.as_secs() - 1, ..fresh };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&stale).unwrap()).unwrap();
+        assert_eq!(holder_with(&dest, ME, now_secs(), 1, nobody), Holder::Free);
+    }
+
+    #[test]
+    fn a_lock_of_before_this_change_still_reads() {
+        let raw = br#"{"id":"id-a","name":"STUDIO","pid":12,"total":5,"beat":99}"#;
+        let note: LockNote = serde_json::from_slice(raw).unwrap();
+        assert_eq!((note.started, note.prog.as_str()), (0, ""));
     }
 
     #[test]

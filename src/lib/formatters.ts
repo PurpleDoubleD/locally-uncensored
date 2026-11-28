@@ -1,3 +1,5 @@
+import { waiterLead } from './download-waiting'
+
 /**
  * Eine Zahl mit Tausendertrennern fuer die Oberflaeche.
  *
@@ -97,13 +99,13 @@ export function etaText(done: number, total: number, speed: number): string {
 /** The line under a download bar: "1.2 GB / 4.0 GB · 25.0 MB/s · ~2 min
  *  left". While another computer writes the file into a shared folder
  *  (W69) its name leads: "STUDIO is downloading it · …". */
-export function transferLine(p: { progress: number; total: number; speed: number; status?: string; waitingFor?: string }): string {
+export function transferLine(p: { progress: number; total: number; speed: number; status?: string; waitingFor?: string; waitingHere?: boolean; takeoverIn?: number }): string {
   const parts = [`${formatBytes(p.progress)} / ${formatBytes(p.total)}`]
   if (p.speed > 0) parts.push(`${formatBytes(p.speed)}/s`)
   const eta = etaText(p.progress, p.total, p.speed)
   if (eta) parts.push(eta)
   const line = parts.join(' · ')
-  return p.status === 'waiting' ? `${p.waitingFor || 'Another computer'} is downloading it · ${line}` : line
+  return p.status === 'waiting' ? `${waiterLead(p)} · ${line}` : line
 }
 
 /**
