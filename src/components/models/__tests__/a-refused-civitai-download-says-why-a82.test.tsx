@@ -86,7 +86,7 @@ describe('A82: a CivitAI download that does not start says why', () => {
     io.downloads = { [OTHER.filename]: { progress: 1_073_741_824, total: 4_294_967_296, speed: 52_428_800, filename: OTHER.filename, status: 'downloading' } }
     render(createElement(CivitaiSearchPanel, { modelType: 'Checkpoint', title: 'Search CivitAI for models', placeholder: 'x' }))
     const [, second] = await search()
-    expect(within(second).getByTestId('civitai-progress').textContent).toBe('1.0 GB of 4.0 GB, 50.0 MB/s, ~1 min left')
+    expect(within(second).getByTestId('civitai-progress').textContent).toBe('1.0 GB / 4.0 GB · 50.0 MB/s · ~1 min left')
   })
 
   it('COUNTER-CHECK: any other hit starts its download and the panel follows it', async () => {

@@ -33,7 +33,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::custom_models::{self, RememberedRoot, COMFY_MODEL_FOLDERS};
-use crate::runtime_root::{self, Kind, Roots};
+use crate::runtime_root::{self, Kind};
 use crate::state::AppState;
 use crate::storage_move::{self, TreePlan, TreeReport};
 use crate::os_error;
@@ -45,6 +45,10 @@ pub const STORAGE_ROOT_KEY: &str = "storage_root";
 pub const COMFY_DOWNLOADS_KEY: &str = "comfy_downloads_in_model_folder";
 /// The gallery: ComfyUI's output folder. Empty or missing is ComfyUI's own.
 pub const GALLERY_KEY: &str = "comfy_output_dir";
+/// W69: true when other computers use the folder too. Then only the models
+/// live there; LU's Python, the voice engine and the gallery stay on this
+/// computer (`shared_folder.rs` says why).
+pub const SHARED_KEY: &str = "storage_shared";
 
 pub const MODELS_SUB: &str = "Models";
 pub const GALLERY_SUB: &str = "Gallery";
@@ -122,19 +126,11 @@ pub fn create_comfy_folders(root: &Path) -> std::io::Result<()> {
 }
 
 fn write_keys(config: &Path, values: &[(&str, serde_json::Value)]) -> Result<(), String> {
-    let mut json = read_json(config);
-    for (k, v) in values {
-        json[*k] = v.clone();
-    }
-    let write = || -> std::io::Result<()> {
-        if let Some(parent) = config.parent() {
-            std::fs::create_dir_all(parent)?;
+    crate::config_file::update(config, |json| {
+        for (k, v) in values {
+            json[*k] = v.clone();
         }
-        let tmp = config.with_extension("json.storage-tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&json).unwrap_or_default())?;
-        std::fs::rename(&tmp, config)
-    };
-    write().map_err(|e| format!("LU could not save the folder in {}: {}.", config.display(), os_error::io_english(&e)))
+    })
 }
 
 // ── drives ──────────────────────────────────────────────────────────────────
@@ -198,6 +194,10 @@ pub struct StorageStatus {
     pub comfy_downloads_in_model_folder: bool,
     pub places: Vec<Place>,
     pub moving: bool,
+    /// W69: the folder is marked as shared with other computers.
+    pub shared: bool,
+    /// The other computers that use the model folder, newest first.
+    pub shared_with: Vec<crate::commands::shared_folder::ComputerNote>,
     pub example: String,
 }
 
@@ -253,7 +253,11 @@ fn status_now(app: &AppHandle, state: &AppState) -> StorageStatus {
         let shown = voice.parent().map(Path::to_path_buf).unwrap_or(voice);
         places.push(place("runtime", &shown));
     }
+    let models_now = model_folder();
+    let _ = crate::commands::shared_folder::announce(&models_now);
     StorageStatus {
+        shared: json.get(SHARED_KEY).and_then(|v| v.as_bool()).unwrap_or(false),
+        shared_with: crate::commands::shared_folder::others(&models_now),
         root: path_key(&json, STORAGE_ROOT_KEY).map(|p| p.to_string_lossy().to_string()),
         comfy_here: crate::commands::process::comfy_supported_here(),
         comfy_path: comfy.map(|p| p.to_string_lossy().to_string()),
@@ -315,6 +319,10 @@ pub struct StoragePlan {
     pub blocker: Option<String>,
     /// Running engines LU stops for the move and starts again on demand.
     pub stops: Vec<String>,
+    /// W69: planned as a shared folder (asked for, or other computers found).
+    pub shared: bool,
+    /// The other computers that use `<root>/Models` already.
+    pub shared_with: Vec<crate::commands::shared_folder::ComputerNote>,
 }
 
 /// What a typed or picked folder has to clear. Created when missing, and
@@ -444,8 +452,43 @@ fn running(state: &AppState) -> (Vec<String>, Option<String>) {
     (stops, blocker)
 }
 
-fn plan_now(app: &AppHandle, state: &AppState, raw_root: &str) -> Result<StoragePlan, String> {
+/// W69: the gallery of this computer below a shared folder, in a folder of
+/// its own, so two ComfyUIs never number their pictures into one place.
+pub fn shared_gallery(root: &Path, machine_folder: &str) -> PathBuf {
+    root.join(GALLERY_SUB).join(machine_folder)
+}
+
+/// W69: a plan for a shared folder. LU's Python and the voice engine are
+/// built for this computer and stay on it, and the gallery moves into this
+/// computer's own folder below `Gallery`. Pure, for the tests.
+pub fn shared_items(items: Vec<ItemPlan>, gallery_to: &Path) -> Vec<ItemPlan> {
+    items
+        .into_iter()
+        .filter(|i| i.group != "runtime")
+        .map(|mut i| {
+            if i.id == "gallery" {
+                i.plan = storage_move::plan_tree(Path::new(&i.from), gallery_to);
+                i.to = gallery_to.to_string_lossy().to_string();
+            }
+            i
+        })
+        .collect()
+}
+
+fn this_machine_folder() -> String {
+    crate::commands::shared_folder::folder_name_for(
+        &crate::commands::shared_folder::machine_name(),
+        &crate::commands::shared_folder::machine_id(),
+    )
+}
+
+fn plan_now(app: &AppHandle, state: &AppState, raw_root: &str, shared: Option<bool>) -> Result<StoragePlan, String> {
     let root = check_root(raw_root)?;
+    let shared_with = crate::commands::shared_folder::others(&root.join(MODELS_SUB));
+    // Other computers found in the folder make it shared whatever the switch
+    // says: their notes are the proof, and taking their Python would be the
+    // very fault this exists for.
+    let shared = shared.unwrap_or(false) || !shared_with.is_empty();
     let comfy = local_comfy(state);
     let gallery_now = comfy.as_ref().map(|c| crate::commands::comfy_user_paths::UserComfyPaths::discover(c).output_dir_or(c));
     let defaults = crate::commands::runtime_folder::defaults(app);
@@ -464,6 +507,7 @@ fn plan_now(app: &AppHandle, state: &AppState, raw_root: &str) -> Result<Storage
         gallery_now.as_deref(),
         &runtime_found,
     )?;
+    let items = if shared { shared_items(items, &shared_gallery(&root, &this_machine_folder())) } else { items };
     let cross_bytes: u64 = items.iter().map(|i| i.plan.cross_bytes).sum();
     let drive = drive_of(&root);
     let enough_space = drive.as_ref().map(|d| d.free >= cross_bytes.saturating_add(SPARE_BYTES)).unwrap_or(true);
@@ -471,7 +515,9 @@ fn plan_now(app: &AppHandle, state: &AppState, raw_root: &str) -> Result<Storage
     Ok(StoragePlan {
         root: root.to_string_lossy().to_string(),
         models_dir: root.join(MODELS_SUB).to_string_lossy().to_string(),
-        gallery_dir: comfy.as_ref().map(|_| root.join(GALLERY_SUB).to_string_lossy().to_string()),
+        gallery_dir: comfy.as_ref().map(|_| {
+            if shared { shared_gallery(&root, &this_machine_folder()) } else { root.join(GALLERY_SUB) }.to_string_lossy().to_string()
+        }),
         runtime_dir: root.join(RUNTIME_SUB).to_string_lossy().to_string(),
         items,
         cross_bytes,
@@ -479,16 +525,18 @@ fn plan_now(app: &AppHandle, state: &AppState, raw_root: &str) -> Result<Storage
         enough_space,
         blocker,
         stops,
+        shared,
+        shared_with,
     })
 }
 
 /// What choosing `root` would mean: the folders, what would move, the space.
 /// Creates the folder (and only it); changes no setting and moves nothing.
 #[tauri::command]
-pub async fn storage_plan(app: AppHandle, root: String) -> Result<StoragePlan, String> {
+pub async fn storage_plan(app: AppHandle, root: String, shared: Option<bool>) -> Result<StoragePlan, String> {
     blocking(move || {
         let state = app.state::<AppState>();
-        plan_now(&app, &state, &root)
+        plan_now(&app, &state, &root, shared)
     })
     .await
 }
@@ -535,33 +583,76 @@ struct Progress<'a> {
 /// stored by the frontend too (`hfDownloadPathOverride`, which then hands it
 /// to ComfyUI); it is written here as well so a ComfyUI that starts before the
 /// frontend has pushed it down already reads the new folders.
-fn choose(root: &Path, comfy_here: bool) -> Result<(PathBuf, Option<PathBuf>, PathBuf), String> {
+fn choose(root: &Path, comfy_here: bool, shared: bool) -> Result<(PathBuf, Option<PathBuf>, PathBuf), String> {
+    let me = Computer {
+        id: crate::commands::shared_folder::machine_id(),
+        name: crate::commands::shared_folder::machine_name(),
+    };
+    choose_in(root, comfy_here, shared, &crate::os_paths::app_config_json(), &runtime_root::Defaults::here(None), &me)
+}
+
+/// Which computer chooses, for [`choose_in`].
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+}
+
+/// [`choose`] with everything handed in that belongs to one computer: its
+/// `config.json`, its default folders, its id and name. Two of these against
+/// one folder are two computers, which is how the tests check W69.
+pub fn choose_in(
+    root: &Path,
+    comfy_here: bool,
+    shared: bool,
+    config: &Path,
+    defaults: &runtime_root::Defaults,
+    me: &Computer,
+) -> Result<(PathBuf, Option<PathBuf>, PathBuf), String> {
     let models = root.join(MODELS_SUB);
     std::fs::create_dir_all(&models).map_err(|e| format!("LU cannot create {}: {}.", models.display(), os_error::io_english(&e)))?;
+    // The other computers see this one from now on.
+    let _ = crate::commands::shared_folder::announce_in(&models, &me.id, &me.name);
     let gallery = if comfy_here {
-        let g = root.join(GALLERY_SUB);
+        let g = if shared {
+            shared_gallery(root, &crate::commands::shared_folder::folder_name_for(&me.name, &me.id))
+        } else {
+            root.join(GALLERY_SUB)
+        };
         std::fs::create_dir_all(&g).map_err(|e| format!("LU cannot create {}: {}.", g.display(), os_error::io_english(&e)))?;
         create_comfy_folders(&models).map_err(|e| format!("LU cannot create the model folders in {}: {}.", models.display(), os_error::io_english(&e)))?;
         Some(g)
     } else {
         None
     };
-    let defaults = runtime_root::Defaults::here(None);
-    let runtime = runtime_root::check_candidate(&root.join(RUNTIME_SUB).to_string_lossy(), &defaults)?;
-    let config = crate::os_paths::app_config_json();
+    let mut roots_now = runtime_root::read_roots(config);
+    // Shared: the Python and the voice engine stay on this computer. They
+    // are built for it, and another computer that found them in the shared
+    // folder would run on them (W69). A computer set up that way under 3.1.3
+    // points into the shared folder already; that pointer goes, and LU sets
+    // up its own Python here the next time one is needed. Nothing is deleted.
+    if shared {
+        roots_now = runtime_root::forget_below(config, root)?;
+    }
+    let runtime = if shared {
+        runtime_root::current(Kind::Python, &roots_now, defaults)
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| defaults.data_dir.clone())
+    } else {
+        runtime_root::check_candidate(&root.join(RUNTIME_SUB).to_string_lossy(), defaults)?
+    };
     let s = |p: &Path| serde_json::json!(p.to_string_lossy().to_string());
     let mut values: Vec<(&str, serde_json::Value)> = vec![
         (STORAGE_ROOT_KEY, s(root)),
         (custom_models::REMEMBERED_ROOT_KEY, s(&models)),
+        (SHARED_KEY, serde_json::json!(shared)),
     ];
     if let Some(g) = &gallery {
         values.push((COMFY_DOWNLOADS_KEY, serde_json::json!(true)));
         values.push((GALLERY_KEY, s(g)));
     }
-    write_keys(&config, &values)?;
-    let current: Roots = runtime_root::roots();
-    if current.chosen.as_deref() != Some(runtime.as_path()) {
-        runtime_root::write_roots(&config, Some(&runtime))?;
+    write_keys(config, &values)?;
+    if !shared && roots_now.chosen.as_deref() != Some(runtime.as_path()) {
+        runtime_root::write_roots(config, Some(&runtime))?;
     }
     Ok((models, gallery, runtime))
 }
@@ -575,6 +666,7 @@ pub async fn storage_apply(
     root: String,
     move_files: bool,
     skip: Option<Vec<String>>,
+    shared: Option<bool>,
 ) -> Result<StorageApplied, String> {
     let skip = skip.unwrap_or_default();
     let state = app.state::<AppState>();
@@ -583,7 +675,7 @@ pub async fn storage_apply(
         let root = root.clone();
         blocking(move || {
             let state = app.state::<AppState>();
-            plan_now(&app, &state, &root)
+            plan_now(&app, &state, &root, shared)
         })
         .await?
     };
@@ -611,7 +703,8 @@ pub async fn storage_apply(
     let root_path = PathBuf::from(&plan.root);
     let chosen = {
         let root_path = root_path.clone();
-        blocking(move || choose(&root_path, comfy_here)).await
+        let shared = plan.shared;
+        blocking(move || choose(&root_path, comfy_here, shared)).await
     };
     let (models, gallery, runtime) = match chosen {
         Ok(c) => c,
@@ -981,5 +1074,116 @@ mod tests {
         let ok = check_root(&tmp.path().join("new").join("LU").to_string_lossy()).unwrap();
         assert!(ok.is_dir());
         assert_eq!(std::fs::read_dir(&ok).unwrap().count(), 0, "the probe is gone again");
+    }
+
+    // ── W69: two computers on one folder ──────────────────────────────────
+
+    struct Pc {
+        config: PathBuf,
+        defaults: runtime_root::Defaults,
+        me: Computer,
+    }
+
+    fn pc(base: &Path, name: &str, id: &str) -> Pc {
+        let data = base.join(name).join("data");
+        // Each computer has its own Python already, as a real one would.
+        put(&data.join("python").join(crate::private_python::COMPLETE_MARKER), b"sha");
+        Pc {
+            config: base.join(name).join("config").join("config.json"),
+            defaults: runtime_root::Defaults { data_dir: data, app_data_dir: None },
+            me: Computer { id: id.to_string(), name: name.to_string() },
+        }
+    }
+
+    fn python_of(pc: &Pc) -> Option<PathBuf> {
+        runtime_root::found(Kind::Python, &runtime_root::read_roots(&pc.config), &pc.defaults)
+    }
+
+    #[test]
+    fn w69_the_fault_as_it_was_the_second_computer_runs_on_the_first_ones_python() {
+        // The layout of 3.1.3 and before: no "shared" at all, so both
+        // computers chose the folder the same way.
+        let tmp = tempfile::tempdir().unwrap();
+        let share = tmp.path().join("share").join("LU");
+        let studio = pc(tmp.path(), "STUDIO", "id-studio-1");
+        let laptop = pc(tmp.path(), "LAPTOP", "id-laptop-2");
+
+        choose_in(&share, true, false, &studio.config, &studio.defaults, &studio.me).unwrap();
+        // STUDIO moved its Python into the folder, as "Move the files" does.
+        put(&share.join(RUNTIME_SUB).join("python").join(crate::private_python::COMPLETE_MARKER), b"sha");
+        assert_eq!(python_of(&studio), Some(share.join(RUNTIME_SUB).join("python")));
+
+        let (_, laptop_gallery, _) = choose_in(&share, true, false, &laptop.config, &laptop.defaults, &laptop.me).unwrap();
+        // The fault: LAPTOP now runs on STUDIO's Python. ComfyUI's
+        // environment is built from it, so it goes when STUDIO repairs,
+        // moves or removes that Python, with the models still on the disk.
+        assert_eq!(python_of(&laptop), Some(share.join(RUNTIME_SUB).join("python")));
+        // And both ComfyUIs number their pictures into one folder.
+        assert_eq!(laptop_gallery, Some(share.join(GALLERY_SUB)));
+    }
+
+    #[test]
+    fn w69_shared_the_second_computer_keeps_its_own_python_and_gallery() {
+        let tmp = tempfile::tempdir().unwrap();
+        let share = tmp.path().join("share").join("LU");
+        let studio = pc(tmp.path(), "STUDIO", "id-studio-1");
+        let laptop = pc(tmp.path(), "LAPTOP", "id-laptop-2");
+
+        choose_in(&share, true, false, &studio.config, &studio.defaults, &studio.me).unwrap();
+        put(&share.join(RUNTIME_SUB).join("python").join(crate::private_python::COMPLETE_MARKER), b"sha");
+
+        // STUDIO's note is in the folder, so LAPTOP's plan says shared.
+        let seen = crate::commands::shared_folder::others_in(&share.join(MODELS_SUB), &laptop.me.id, u64::MAX / 2);
+        assert!(seen.is_empty(), "far in the future the note is stale; checked with now below");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let seen = crate::commands::shared_folder::others_in(&share.join(MODELS_SUB), &laptop.me.id, now);
+        assert_eq!(seen.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["STUDIO"]);
+
+        let (models, gallery, runtime) = choose_in(&share, true, true, &laptop.config, &laptop.defaults, &laptop.me).unwrap();
+        assert_eq!(models, share.join(MODELS_SUB), "the models are shared");
+        assert_eq!(python_of(&laptop), Some(laptop.defaults.data_dir.join("python")), "LAPTOP keeps its own Python");
+        assert_eq!(runtime, laptop.defaults.data_dir, "and says where it stays");
+        let gallery = gallery.unwrap();
+        assert!(gallery.starts_with(share.join(GALLERY_SUB)) && gallery != share.join(GALLERY_SUB), "a gallery folder of its own: {}", gallery.display());
+        let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&laptop.config).unwrap()).unwrap();
+        assert_eq!(json[SHARED_KEY], serde_json::json!(true));
+        // STUDIO, which chose first, still runs on its own Python in the folder.
+        assert_eq!(python_of(&studio), Some(share.join(RUNTIME_SUB).join("python")));
+    }
+
+    #[test]
+    fn w69_a_shared_plan_moves_no_python_and_puts_the_gallery_in_its_own_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let from_gallery = tmp.path().join("ComfyUI").join("output");
+        put(&from_gallery.join("a.png"), b"png");
+        let tree = storage_move::plan_tree(&from_gallery, &tmp.path().join("x"));
+        let items = vec![
+            ItemPlan { id: "luEngine".into(), group: "models".into(), from: "a".into(), to: "b".into(), plan: tree.clone() },
+            ItemPlan { id: "gallery".into(), group: "gallery".into(), from: from_gallery.to_string_lossy().to_string(), to: "old".into(), plan: tree.clone() },
+            ItemPlan { id: "runtime:python".into(), group: "runtime".into(), from: "c".into(), to: "d".into(), plan: tree },
+        ];
+        let mine = tmp.path().join("share").join(GALLERY_SUB).join("LAPTOP-abc123");
+        let out = shared_items(items, &mine);
+        assert_eq!(out.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), vec!["luEngine", "gallery"]);
+        assert_eq!(out[1].to, mine.to_string_lossy());
+        assert_eq!(out[1].plan.files, 1);
+    }
+
+    #[test]
+    fn w69_a_computer_set_up_the_old_way_lets_go_of_the_shared_python() {
+        let tmp = tempfile::tempdir().unwrap();
+        let share = tmp.path().join("share").join("LU");
+        let studio = pc(tmp.path(), "STUDIO", "id-studio-1");
+        let laptop = pc(tmp.path(), "LAPTOP", "id-laptop-2");
+        choose_in(&share, true, false, &studio.config, &studio.defaults, &studio.me).unwrap();
+        put(&share.join(RUNTIME_SUB).join("python").join(crate::private_python::COMPLETE_MARKER), b"sha");
+        // LAPTOP as 3.1.3 left it: on STUDIO's Python.
+        choose_in(&share, true, false, &laptop.config, &laptop.defaults, &laptop.me).unwrap();
+        assert_eq!(python_of(&laptop), Some(share.join(RUNTIME_SUB).join("python")));
+        // The same folder chosen again as shared.
+        choose_in(&share, true, true, &laptop.config, &laptop.defaults, &laptop.me).unwrap();
+        assert_eq!(python_of(&laptop), Some(laptop.defaults.data_dir.join("python")));
+        assert!(runtime_root::read_roots(&laptop.config).history.iter().all(|p| !p.starts_with(&share)), "not in the earlier folders either");
+        assert!(share.join(RUNTIME_SUB).join("python").join(crate::private_python::COMPLETE_MARKER).is_file(), "STUDIO's Python is left alone");
     }
 }

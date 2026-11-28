@@ -3,6 +3,7 @@
 // these components only render state and forward events, so the existing
 // handlers (Ollama routing, sharded confirm, bundle retry/clear, …) keep
 // working unchanged behind a new surface.
+import { isMoving } from '../../types/downloads'
 import { useEffect, useRef, useState } from 'react'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { isBelowChatMinimum, SMALL_CHAT_MODEL_WARNING } from '../../lib/chat-model-minimum'
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { DiscoverModel, DownloadProgress, ModelBundle } from '../../api/discover'
-import { formatBytes, countLabel } from '../../lib/formatters'
+import { formatBytes, countLabel, transferLine } from '../../lib/formatters'
 import { partInputWord } from '../../lib/image-part'
 import { vramFit, vramFitLine, vramNeedTitle, type VramFit } from '../../lib/vram-fit'
 import { sharedFitWords, sharedMemoryWording } from '../../lib/shared-memory-wording'
@@ -368,7 +369,7 @@ export function pickDefaultVariant(
   if (installed) return installed
   const active = variants.find(v => {
     const s = dlState(v)?.status
-    return s === 'downloading' || s === 'connecting'
+    return isMoving(s)
   })
   if (active) return active
   if (vramGb) {
@@ -432,7 +433,7 @@ export function useModelTile({ variants, vramGb, isInstalled, dlState, onUse, ca
   const sel = variants.find(v => v.name === chosen) ?? def
   const groupTitle = sel.group ?? sel.name
   const dl = dlState(sel)
-  const downloading = dl?.status === 'downloading' || dl?.status === 'connecting'
+  const downloading = isMoving(dl?.status)
   const installed = isInstalled(sel) || dl?.status === 'complete'
   const externalOnly = sel.canPull === false
   // Size and fit count the image part whenever it comes along.
@@ -644,7 +645,7 @@ export function ModelTile(props: ModelTileProps) {
             </span>
           ) : action === 'downloading' ? (
             <span className={TILE_BUSY}>
-              <Loader2 size={ICON_SM} className="animate-spin" /> Downloading…
+              <Loader2 size={ICON_SM} className="animate-spin" /> {dl?.status === 'waiting' ? 'Waiting…' : 'Downloading…'}
             </span>
           ) : (
             <button
@@ -665,8 +666,8 @@ export function ModelTile(props: ModelTileProps) {
             <div className={TILE_BAR_FILL} style={{ width: `${Math.min(100, (dl.progress / dl.total) * 100)}%` }} />
           </div>
           <div className={`flex justify-between mt-1 ${TILE_META}`}>
-            <span>{formatBytes(dl.progress)} / {formatBytes(dl.total)}</span>
-            <span>{Math.round((dl.progress / dl.total) * 100)}%</span>
+            <span className="min-w-0 whitespace-normal break-words" data-testid="tile-transfer">{transferLine(dl)}</span>
+            <span className="shrink-0 ml-2">{Math.round((dl.progress / dl.total) * 100)}%</span>
           </div>
         </div>
       )}

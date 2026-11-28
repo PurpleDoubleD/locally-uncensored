@@ -24,8 +24,20 @@ export interface Place {
   drive: Drive | null
 }
 
+/** W69: a computer that uses the same model folder, from its note there. */
+export interface SharedComputer {
+  id: string
+  name: string
+  /** Seconds since 1970 the note was last written. */
+  seen: number
+}
+
 export interface StorageStatus {
   root: string | null
+  /** W69: the folder is marked as shared with other computers. */
+  shared: boolean
+  /** The other computers that use the model folder. */
+  sharedWith: SharedComputer[]
   /** This machine runs ComfyUI (not the Mac). */
   comfyHere: boolean
   comfyPath: string | null
@@ -69,6 +81,9 @@ export interface StoragePlan {
   blocker: string | null
   /** What LU stops for the move. */
   stops: string[]
+  /** W69: planned as shared (asked for, or other computers found there). */
+  shared: boolean
+  sharedWith: SharedComputer[]
 }
 
 export interface TreeReport {
@@ -112,13 +127,19 @@ export function storageStatus(): Promise<StorageStatus> {
   return backendCall<StorageStatus>('storage_status')
 }
 
-/** Creates the folder, changes nothing else. Rejects with a sentence. */
-export function storagePlan(root: string): Promise<StoragePlan> {
-  return backendCall<StoragePlan>('storage_plan', { root })
+/** W69: which other computers use `folder` (the model folder). Also writes
+ *  this computer's note there. Empty for a folder nobody else uses. */
+export async function sharedFolderStatus(folder: string): Promise<{ folder: string; me: string; others: SharedComputer[] }> {
+  return backendCall('shared_folder_status', { folder })
 }
 
-export function storageApply(root: string, moveFiles: boolean, skip: string[]): Promise<StorageApplied> {
-  return backendCall<StorageApplied>('storage_apply', { root, moveFiles, skip })
+/** Creates the folder, changes nothing else. Rejects with a sentence. */
+export function storagePlan(root: string, shared = false): Promise<StoragePlan> {
+  return backendCall<StoragePlan>('storage_plan', { root, shared })
+}
+
+export function storageApply(root: string, moveFiles: boolean, skip: string[], shared = false): Promise<StorageApplied> {
+  return backendCall<StorageApplied>('storage_apply', { root, moveFiles, skip, shared })
 }
 
 export function storageCancel(): Promise<boolean> {

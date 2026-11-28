@@ -124,6 +124,8 @@ export function asOneDownload(rows: readonly (Row | null | undefined)[]): Downlo
       ? 'downloading'
       : has('connecting')
         ? 'connecting'
+        : has('waiting')
+          ? 'waiting'
         : has('pausing')
           ? 'pausing'
           : has('paused')

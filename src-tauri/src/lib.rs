@@ -27,6 +27,7 @@ mod agent_sandbox;
 #[cfg(desktop)]
 mod html_preview;
 mod cancel_registry;
+mod config_file;
 mod commands;
 // Approval of the agent's commands, held in Rust (314, 27.11.2026).
 mod agent_approval;
@@ -1063,6 +1064,8 @@ pub fn run() {
             commands::download::check_model_sizes,
             commands::download::delete_comfy_model,
             commands::download::comfy_model_info,
+            // W69: which other computers use the model folder.
+            commands::shared_folder::shared_folder_status,
             #[cfg(desktop)]
             commands::download::comfy_model_reveal,
             // Check files and Repair (GH #113)

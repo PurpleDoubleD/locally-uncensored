@@ -10,6 +10,7 @@ import { useModels } from '../../hooks/useModels'
 import { useModelStore } from '../../stores/modelStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useHfLinkStore } from '../../stores/hfLinkStore'
+import { hfLinkFromText } from '../../lib/hf-link'
 import { useProviderStore } from '../../stores/providerStore'
 import { ModelCard } from './ModelCard'
 import { RemoveRefusalsDialog } from './RemoveRefusalsDialog'
@@ -477,7 +478,17 @@ export function ModelManager() {
           value: searchQuery,
           onChange: setSearchQuery,
           onKeyDown: (e) => {
-            if (e.key === 'Enter') { setTab('discover'); setSearchSubmitToken((t) => t + 1) }
+            if (e.key === 'Enter') {
+              // A pasted Hugging Face link opens the link dialog (which file,
+              // how big, where it goes) instead of a search for its text.
+              const link = hfLinkFromText(searchQuery)
+              if (link) {
+                useHfLinkStore.getState().offer(link, false)
+                setSearchQuery('')
+                return
+              }
+              setTab('discover'); setSearchSubmitToken((t) => t + 1)
+            }
             else if (e.key === 'Escape') setSearchQuery('')
           },
         }}

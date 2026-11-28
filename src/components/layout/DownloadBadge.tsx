@@ -10,7 +10,8 @@ import { useMlxInstallStore, mlxInstallLane } from '../../stores/mlxInstallStore
 import { useInstallJobsStore } from '../../stores/installJobsStore'
 import { isLiveJob, jobLine, jobSecondsLeft } from '../../lib/install-jobs'
 import { isMlxImageHost } from '../../api/mlx-image'
-import { formatBytes, formatEta } from '../../lib/formatters'
+import { etaText, formatBytes, formatEta } from '../../lib/formatters'
+import { isMoving } from '../../types/downloads'
 import { HINWEIS_TEXT, PUNKT_FARBE } from '../../lib/hinweis'
 import { trayAfterPulse, trayBundles, bundleVerdict, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
 import { ContextMenu } from '../ui/ContextMenu'
@@ -56,9 +57,9 @@ export function DownloadBadge() {
 
   // ComfyUI (image/video) entries — group by bundle
   const comfyEntries = Object.entries(comfyDownloads).filter(([, d]) =>
-    d.status === 'downloading' || d.status === 'connecting' || d.status === 'pausing' || d.status === 'paused' || d.status === 'complete' || d.status === 'error'
+    isMoving(d.status) || d.status === 'pausing' || d.status === 'paused' || d.status === 'complete' || d.status === 'error'
   )
-  const comfyActiveCount = comfyEntries.filter(([, d]) => d.status === 'downloading' || d.status === 'connecting').length
+  const comfyActiveCount = comfyEntries.filter(([, d]) => isMoving(d.status)).length
 
   // Grouped by bundle, each bundle with the files the user cancelled
   // (lib/download-tray). Ungrouped files show as individual rows.
@@ -214,7 +215,7 @@ export function DownloadBadge() {
                           <button onClick={() => pausePull(name)} className="p-0.5 rounded hover:bg-gray-500/15 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors" title="Pause"><Pause size={11} /></button>
                         )}
                         {state.paused && (
-                          <button onClick={() => pullModel(name)} className="p-0.5 rounded hover:bg-green-500/20 text-gray-400 hover:text-green-400 transition-colors" title="Resume"><Play size={11} /></button>
+                          <button onClick={() => { pullModel(name).catch(() => { /* refused while Ollama is off (3.1.4); the row stays paused */ }) }} className="p-0.5 rounded hover:bg-green-500/20 text-gray-400 hover:text-green-400 transition-colors" title="Resume"><Play size={11} /></button>
                         )}
                         <button onClick={() => dismissPull(name)} className="p-0.5 rounded hover:bg-white/10 text-gray-500 hover:text-gray-300 transition-colors" title="Dismiss"><X size={11} /></button>
                       </div>
@@ -232,6 +233,10 @@ export function DownloadBadge() {
                             <p className="text-[0.55rem] text-gray-500 mt-0.5 lu-hud-num">
                               {formatBytes(state.progress.completed || 0)} / {formatBytes(state.progress.total)}
                               {prog > 0 && <span className="ml-1.5 text-blue-400">{Math.round(prog)}%</span>}
+                              {(state.rate?.speed ?? 0) > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(state.rate!.speed)}/s</span>}
+                              {etaText(state.progress.completed || 0, state.progress.total, state.rate?.speed ?? 0) && (
+                                <span className="ml-1.5 text-gray-400">{etaText(state.progress.completed || 0, state.progress.total, state.rate?.speed ?? 0)}</span>
+                              )}
                             </p>
                           </>
                         )}
@@ -252,7 +257,9 @@ export function DownloadBadge() {
                 const totalBytes = files.reduce((s, f) => s + f.d.total, 0)
                 const doneBytes = files.reduce((s, f) => s + f.d.progress, 0)
                 const bundleProg = totalBytes > 0 ? (doneBytes / totalBytes) * 100 : 0
-                const bundleSpeed = files.reduce((s, f) => s + (f.d.status === 'downloading' ? (f.d.speed || 0) : 0), 0)
+                const bundleSpeed = files.reduce((s, f) => s + (f.d.status === 'downloading' || f.d.status === 'waiting' ? (f.d.speed || 0) : 0), 0)
+                // W69: the files another computer is writing into the shared folder.
+                const waitingFor = Array.from(new Set(files.filter(f => f.d.status === 'waiting').map(f => f.d.waitingFor || 'another computer')))
                 const isBundle = files.length + cancelled.length > 1
                 const failed = files.filter(f => f.d.status === 'error')
                 // Der Grund, aus dem ein Download stehen blieb, in Worten. Eine
@@ -275,7 +282,7 @@ export function DownloadBadge() {
                 // frueheren Lauf uebernommen hat. Ohne ein Resume an dieser
                 // Stelle kamen diese Dateien gar nicht mehr weiter.
                 const resumable = files.filter(f => f.d.status === 'paused')
-                const anyActive = files.some(f => f.d.status === 'downloading' || f.d.status === 'connecting' || f.d.status === 'pausing')
+                const anyActive = files.some(f => isMoving(f.d.status) || f.d.status === 'pausing')
 
                 // W33: finished files of this entry, for the right click.
                 const doneFiles = files.filter(f => f.d.status === 'complete' && f.d.filename).map(f => f.d.filename!)
@@ -343,6 +350,7 @@ export function DownloadBadge() {
                             {totalBytes > 0 ? `${formatBytes(doneBytes)} / ${formatBytes(totalBytes)}` : 'Starting...'}
                             {bundleProg > 0 && <span className="ml-1.5 text-blue-400">{Math.round(bundleProg)}%</span>}
                             {bundleSpeed > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(bundleSpeed)}/s</span>}
+                            {etaText(doneBytes, totalBytes, bundleSpeed) && <span className="ml-1.5 text-gray-400">{etaText(doneBytes, totalBytes, bundleSpeed)}</span>}
                           </p>
                           {/* Retry all failed files in bundle */}
                           {retryable.length > 0 && (
@@ -361,6 +369,11 @@ export function DownloadBadge() {
                             stattdessen zu tun ist. Eine Absage, die man wirklich
                             beheben kann, bekommt sie ebenso, sonst steht neben
                             dem Retry-Knopf wieder nur eine nackte Zahl. */}
+                        {waitingFor.length > 0 && (
+                          <p className={`mt-1 text-[0.55rem] leading-relaxed ${HINWEIS_TEXT.ruhig}`} data-testid="download-waiting">
+                            {waitingFor.join(' and ')} {waitingFor.length === 1 ? 'is' : 'are'} downloading this into the shared model folder. LU uses the file when it is there and downloads nothing twice.
+                          </p>
+                        )}
                         {reasons.map(reason => (
                           <p key={reason} className="mt-1 text-[0.55rem] text-red-400 leading-relaxed break-words whitespace-pre-line">
                             {reason}
@@ -397,7 +410,7 @@ export function DownloadBadge() {
                                         <span>Resume</span>
                                       </button>
                                     )
-                                    : d.total > 0 ? <>{Math.round((d.progress / d.total) * 100)}%{d.speed > 0 && <span className="ml-1 text-gray-400">{formatBytes(d.speed)}/s</span>}</>
+                                    : d.total > 0 ? <>{d.status === 'waiting' && <span className="mr-1">{d.waitingFor || 'Other computer'}:</span>}{Math.round((d.progress / d.total) * 100)}%{d.speed > 0 && <span className="ml-1 text-gray-400">{formatBytes(d.speed)}/s</span>}</>
                                     : d.status === 'connecting' ? 'Connecting' : '...'}
                                 </span>
                               </div>
@@ -454,7 +467,7 @@ export function DownloadBadge() {
                           {formatBytes(job.progress)} / {formatBytes(job.total)}
                           <span className="ml-1.5 text-blue-400">{Math.round(prog)}%</span>
                           {job.speed > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(job.speed)}/s</span>}
-                          {secondsLeft !== null && <span className="ml-1.5 text-gray-400">{formatEta(secondsLeft)} left</span>}
+                          {secondsLeft !== null && <span className="ml-1.5 text-gray-400">~{formatEta(secondsLeft)} left</span>}
                         </p>
                       </div>
                     )}
@@ -498,6 +511,7 @@ export function DownloadBadge() {
                           {formatBytes(e.progress)} / {formatBytes(e.total)}
                           {prog > 0 && <span className="ml-1.5 text-blue-400">{Math.round(prog)}%</span>}
                           {e.speed > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(e.speed)}/s</span>}
+                          {etaText(e.progress, e.total, e.speed) && <span className="ml-1.5 text-gray-400">{etaText(e.progress, e.total, e.speed)}</span>}
                         </p>
                       </>
                     ) : (

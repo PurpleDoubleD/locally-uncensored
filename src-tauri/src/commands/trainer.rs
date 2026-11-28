@@ -304,13 +304,7 @@ fn read_config_value(key: &str) -> Option<String> {
 
 fn write_config_value(key: &str, value: &str) {
     let Some(path) = config_json_path() else { return };
-    let _ = fs::create_dir_all(path.parent().unwrap_or(Path::new(".")));
-    let mut json: serde_json::Value = fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    json[key] = serde_json::json!(value);
-    let _ = fs::write(&path, serde_json::to_string_pretty(&json).unwrap_or_default());
+    crate::config_file::update_or_log(&path, |json| json[key] = serde_json::json!(value));
 }
 
 /// Whether a candidate path starts with `~`. `~` is a SHELL expansion, and

@@ -1,3 +1,4 @@
+import { isMoving } from '../types/downloads'
 import { isRetiredModelName } from '../lib/retired-models'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -346,7 +347,7 @@ export const useDownloadStore = create<DownloadStoreState>()(persist((set, get) 
       // Auto-stop polling when no active downloads
       // BUT wait at least 5 polls before stopping — gives Rust time to register new downloads
       const hasActive = Object.values(prog).some(d =>
-        d.status === 'downloading' || d.status === 'connecting' || d.status === 'pausing'
+        isMoving(d.status) || d.status === 'pausing'
       )
       if (!hasActive && count >= 5) {
         get().stopPolling()

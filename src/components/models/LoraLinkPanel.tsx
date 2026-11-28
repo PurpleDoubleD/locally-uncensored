@@ -5,12 +5,13 @@
  * other model file takes. Rules in lib/lora-link.ts, fetching in
  * api/lora-link.ts.
  */
+import { isMoving } from '../../types/downloads'
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle, Download, ExternalLink, Link2, Loader2, X } from 'lucide-react'
 import { resolveLoraLink, startLoraLinkDownload } from '../../api/lora-link'
 import { openExternal } from '../../api/backend'
 import { familyLabel, macFamilyWarning, type LoraLinkInfo } from '../../lib/lora-link'
-import { formatBytes } from '../../lib/formatters'
+import { formatBytes, transferLine } from '../../lib/formatters'
 import { useDownloadStore } from '../../stores/downloadStore'
 import { useWorkflowStore } from '../../stores/workflowStore'
 import { GlassCard } from '../ui/GlassCard'
@@ -70,7 +71,7 @@ export function LoraLinkPanel({ destDir, mac = false, installed }: Props) {
     }
   }
 
-  const busy = row?.status === 'connecting' || row?.status === 'downloading' || row?.status === 'pausing' || row?.status === 'paused'
+  const busy = isMoving(row?.status) || row?.status === 'pausing' || row?.status === 'paused'
   const done = row?.status === 'complete'
   const failed = row?.status === 'error'
   // Between the start and the first progress reading there is no row yet;
@@ -146,7 +147,7 @@ export function LoraLinkPanel({ destDir, mac = false, installed }: Props) {
               <div className="flex-1">
                 <ProgressBar progress={row.total > 0 ? (row.progress / row.total) * 100 : 0} />
                 <span className="t-micro text-gray-400 tabular-nums">
-                  {row.total > 0 ? `${formatBytes(row.progress)} / ${formatBytes(row.total)}` : 'Connecting...'}
+                  {row.total > 0 ? transferLine(row) : 'Connecting...'}
                 </span>
               </div>
               <button

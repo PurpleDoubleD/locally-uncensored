@@ -216,19 +216,10 @@ pub fn load_persisted_picks() -> (GpuSelection, GpuRoles) {
 /// frontend sends both on every boot). Other keys stay as they are.
 pub fn persist_pick_in<T: Serialize>(path: &std::path::Path, key: &str, value: &T) {
     let Ok(value) = serde_json::to_value(value) else { return };
-    let mut config = std::fs::read_to_string(path)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}));
-    if config.get(key) == Some(&value) {
+    if crate::config_file::read(path).is_ok_and(|config| config.get(key) == Some(&value)) {
         return;
     }
-    config[key] = value;
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(path, serde_json::to_string_pretty(&config).unwrap_or_default());
+    crate::config_file::update_or_log(path, |config| config[key] = value);
 }
 
 pub fn persist_pick<T: Serialize>(key: &str, value: &T) {

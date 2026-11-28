@@ -20,6 +20,30 @@ export interface HfModelLink {
   file: string | null
 }
 
+/**
+ * A Hugging Face address typed or pasted into the Models search (Discord,
+ * 25.11.2026: "how import hugging face model on LU"). The search sent it to
+ * the hub's model search as text and found nothing; read as a link it opens
+ * the same dialog a locallyuncensored:// link opens. Accepts the repo page,
+ * a file page (`/blob/<rev>/<path>`) and a download address
+ * (`/resolve/<rev>/<path>`), with or without `https://`, on huggingface.co
+ * and hf.co. Anything else is not a link and stays a search.
+ */
+export function hfLinkFromText(text: string): HfModelLink | null {
+  const t = text.trim()
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:huggingface\.co|hf\.co)\/([^/\s?#]+)\/([^/\s?#]+)(?:\/(?:blob|resolve|tree)\/[^/\s?#]+\/([^\s?#]+))?\/?(?:[?#]\S*)?$/i.exec(t)
+  if (!m) return null
+  const repo = `${m[1]}/${m[2]}`
+  if (!isValidRepoId(repo)) return null
+  let file: string | null = null
+  if (m[3]) {
+    let path = m[3]
+    try { path = decodeURIComponent(path) } catch { /* keep as typed */ }
+    file = isValidGgufPath(path) ? path : null
+  }
+  return { repo, file }
+}
+
 export type HfLinkInbound =
   | { kind: 'model'; link: HfModelLink }
   | { kind: 'rejected'; reason: string }

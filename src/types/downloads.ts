@@ -19,6 +19,16 @@ export interface DownloadProgress {
   total: number
   speed: number
   filename: string
-  status: 'connecting' | 'downloading' | 'pausing' | 'paused' | 'complete' | 'error'
+  /** `waiting` (W69): another computer is writing this file into a shared
+   *  model folder; this app shows its progress and uses the file after. */
+  status: 'connecting' | 'downloading' | 'waiting' | 'pausing' | 'paused' | 'complete' | 'error'
   error?: string
+  /** W69: the name of the computer that writes the file, while `waiting`. */
+  waitingFor?: string
+}
+
+/** The file is on its way: being fetched, connecting, or being fetched by
+ *  another computer into a shared folder. One question, asked in one place. */
+export function isMoving(status: string | undefined): boolean {
+  return status === 'downloading' || status === 'connecting' || status === 'waiting'
 }

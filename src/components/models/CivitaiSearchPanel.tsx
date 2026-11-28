@@ -7,6 +7,7 @@
  * mirror toggle, one key hint, one download path, and the folder a hit lands in
  * is decided once, in `searchCivitaiModels`, from that same type.
  */
+import { isMoving } from '../../types/downloads'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Loader2, ExternalLink, Download, CheckCircle, Info } from 'lucide-react'
 import { useModelSourceStore } from '../../stores/modelSourceStore'
@@ -20,7 +21,7 @@ import { useWorkflowStore } from '../../stores/workflowStore'
 import { CivitaiResultsSkeleton } from '../layout/ViewSkeletons'
 import { GlassCard } from '../ui/GlassCard'
 import { ProgressBar } from '../ui/ProgressBar'
-import { downloadSuffix } from '../../lib/formatters'
+import { transferLine } from '../../lib/formatters'
 import { proxyImageUrl } from '../../lib/privacy'
 
 interface Props {
@@ -223,7 +224,7 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
         <div className="space-y-2 max-h-[50vh] overflow-y-auto">
           {results.map((model) => {
             const dlState = model.filename ? downloads[model.filename] : null
-            const isDl = dlState?.status === 'downloading' || dlState?.status === 'connecting'
+            const isDl = isMoving(dlState?.status)
             const isDone = dlState?.status === 'complete'
             const isInstalled = installedIds.has(model.id)
             // A82: a start that was refused, or a download that stopped later
@@ -245,7 +246,7 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
                   {isDl && dlState && dlState.total > 0 && (
                     <div className="mt-1.5">
                       <ProgressBar progress={(dlState.progress / dlState.total) * 100} />
-                      <span className="t-micro text-gray-400" data-testid="civitai-progress">{downloadSuffix(dlState).replace(/^ \(|\)$/g, '')}</span>
+                      <span className="t-micro text-gray-400 tabular-nums" data-testid="civitai-progress">{transferLine(dlState)}</span>
                     </div>
                   )}
                   {failed && (

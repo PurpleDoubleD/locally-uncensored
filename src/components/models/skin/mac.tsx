@@ -165,7 +165,7 @@ function MacManagerFrame({ rail, entries, onBack, tab, onTab, installedBadge, se
                 value={search.value}
                 onChange={(e) => search.onChange(e.target.value)}
                 onKeyDown={search.onKeyDown}
-                placeholder={rail === 'lora' ? 'Search LoRAs…' : 'Search models…'}
+                placeholder={rail === 'lora' ? 'Search LoRAs…' : rail === 'text' ? 'Search, or paste a Hugging Face link…' : 'Search models…'}
                 aria-label={rail === 'lora' ? 'Search LoRAs' : 'Search models'}
                 className="w-full h-[var(--control-h-sm)] pl-7 pr-6 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 t-micro text-gray-900 dark:text-white placeholder-gray-500"
               />

@@ -147,6 +147,20 @@ export function progressLine(done: number, total: number, file: string): string 
 export function layoutLines(plan: StoragePlan): string[] {
   const lines = [`Models: ${plan.modelsDir}`]
   if (plan.galleryDir) lines.push(`Gallery: ${plan.galleryDir}`)
-  lines.push(`Voice engine and Python: ${plan.runtimeDir}`)
+  // W69: in a shared folder the Python and the voice engine stay on this
+  // computer, they are built for it.
+  lines.push(plan.shared ? 'Voice engine and Python: stay on this computer' : `Voice engine and Python: ${plan.runtimeDir}`)
   return lines
+}
+
+/** W69: "Also used by STUDIO (today) and LAPTOP (3 days ago)." */
+export function sharedWithLine(computers: readonly { name: string; seen: number }[], nowSecs: number = Date.now() / 1000): string | null {
+  if (computers.length === 0) return null
+  const when = (seen: number) => {
+    const days = Math.floor((nowSecs - seen) / 86400)
+    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+  }
+  const parts = computers.map((c) => `${c.name} (${when(c.seen)})`)
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  return `Also used by ${list}.`
 }

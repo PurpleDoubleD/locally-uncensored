@@ -23,6 +23,9 @@ interface Props {
   onCancel: () => void
   /** The user said yes. The entry goes through the same download as a card. */
   onConfirm: (model: DiscoverModel) => void
+  /** Where the file goes, as the line over the list names it ("LU Engine",
+   *  "Ollama", "LM Studio"). Said before the button, not after (3.1.4). */
+  target: string
 }
 
 /**
@@ -32,7 +35,7 @@ interface Props {
  * changes, so a link fired while the user was clicking elsewhere cannot catch
  * that click.
  */
-export function HfLinkDialog({ link, onCancel, onConfirm }: Props) {
+export function HfLinkDialog({ link, onCancel, onConfirm, target }: Props) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [picked, setPicked] = useState<string | null>(null)
   // D7: what a model may weigh here, for the preselection and the list.
@@ -116,6 +119,8 @@ export function HfLinkDialog({ link, onCancel, onConfirm }: Props) {
                 <dd className="t-mono break-all text-gray-800 dark:text-gray-100" data-testid="hf-link-file">{choice.path}</dd>
                 <dt className="text-gray-500">Quant</dt>
                 <dd className="text-gray-800 dark:text-gray-100" data-testid="hf-link-quant">{choice.quant ?? 'not in the name'}</dd>
+                <dt className="text-gray-500">To</dt>
+                <dd className="font-semibold text-gray-800 dark:text-gray-100" data-testid="hf-link-target">{target}</dd>
                 <dt className="text-gray-500">Size</dt>
                 <dd className="text-gray-800 dark:text-gray-100" data-testid="hf-link-size">
                   {sizeLabel(choice.bytes)}{choice.parts > 1 ? ` in ${choice.parts} parts` : ''}{choice.incomplete ? '' : overBudgetLabel(choice.bytes, budget)}
@@ -150,7 +155,7 @@ export function HfLinkDialog({ link, onCancel, onConfirm }: Props) {
             disabled={!model || !armed || !!choice?.incomplete}
             onClick={() => { if (model) onConfirm(model) }}
           >
-            {choice ? `Download (${sizeLabel(choice.bytes)})` : 'Download'}
+            {choice ? `Download to ${target} (${sizeLabel(choice.bytes)})` : `Download to ${target}`}
           </ModalButton>
         </ModalActions>
       </div>

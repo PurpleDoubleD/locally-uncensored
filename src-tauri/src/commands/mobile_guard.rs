@@ -261,6 +261,7 @@ pub const ALLOWED: &[&str] = &[
     "check_model_sizes",
     "delete_comfy_model",
     "comfy_model_info",
+    "shared_folder_status",
     "set_hf_token",
     "hf_token_present",
     "start_bundled_engine",

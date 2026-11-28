@@ -3,6 +3,7 @@
 // the dedicated venv and the whole train -> convert -> loras/ pipeline; this
 // module is only the IPC surface the Create page talks to.
 
+import { isMoving } from '../types/downloads'
 import { backendCall } from './backend'
 import { customModelDirs } from '../lib/custom-model-dirs'
 import type { TrainVramPreset } from '../lib/trainer-presets'
@@ -160,7 +161,7 @@ export function baseDownloadRunning(
 ): boolean {
   return TRAINER_BASE_FILES.some((f) => {
     const row = progress[f.filename]
-    return !!row && (row.status === 'downloading' || row.status === 'connecting')
+    return !!row && isMoving(row.status)
   })
 }
 

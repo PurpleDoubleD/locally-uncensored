@@ -1506,10 +1506,14 @@ pub async fn download_model(
                 if e == "paused" {
                     println!("[Download] Paused: {}", filename_clone);
                     // Status already set to "paused" in do_download
+                } else if e == WAIT_CANCELLED {
+                    // Waited for another computer: its part is not ours to remove.
+                    if let Ok(mut dl) = downloads_arc.lock() {
+                        dl.remove(&id_clone);
+                    }
                 } else if e == "cancelled" {
-                    // Clean up temp file
-                    let tmp = dest_file.with_extension("download");
-                    let _ = std::fs::remove_file(&tmp);
+                    // The part is gone already: do_download removes it while it
+                    // still holds the lock (W69).
                     if let Ok(mut dl) = downloads_arc.lock() {
                         dl.remove(&id_clone);
                     }
@@ -1585,6 +1589,7 @@ pub fn claim_download(
             status: "connecting".to_string(),
             error: None,
             dest: dest_str,
+            waiting_for: None,
         },
     );
     Claim::Ok
@@ -2135,6 +2140,95 @@ struct CatalogClaims {
     auth_token: Option<String>,
 }
 
+/// W69: what waiting for another computer's transfer came to.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Waited {
+    /// The file is there, complete: nothing to download.
+    Done,
+    /// The other transfer stopped without finishing: this one may write.
+    Free,
+}
+
+/// The error a cancel while waiting returns. Not `"cancelled"`: that one
+/// removes the `.download` part, and while waiting the part is the other
+/// computer's.
+pub(crate) const WAIT_CANCELLED: &str = "cancelled-while-waiting";
+
+/// Wait while another computer writes `dest` into a shared folder, and show
+/// its progress in this app's row: the size its lock names, the bytes of its
+/// part, the speed they grow at. Pause and Cancel answer within a second.
+async fn wait_for_other_computer(
+    dest: &Path,
+    downloads: &Arc<Mutex<HashMap<String, DownloadProgress>>>,
+    id: &str,
+    token: &CancellationToken,
+    first: &crate::commands::shared_folder::LockNote,
+) -> Result<Waited, String> {
+    use crate::commands::shared_folder::{holder, Holder};
+    println!("[Download] {} is being written by {} into the shared folder, waiting", id, first.name);
+    let part = dest.with_extension("download");
+    let mut last: Option<(Instant, u64)> = None;
+    let mut speed = 0.0f64;
+    let mut note = first.clone();
+    loop {
+        let now_bytes = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+        if let Some((at, bytes)) = last {
+            let secs = at.elapsed().as_secs_f64();
+            if secs > 0.0 && now_bytes >= bytes {
+                let sample = (now_bytes - bytes) as f64 / secs;
+                speed = if speed == 0.0 { sample } else { speed * 0.7 + sample * 0.3 };
+            }
+        }
+        last = Some((Instant::now(), now_bytes));
+        if let Ok(mut dl) = downloads.lock() {
+            if let Some(p) = dl.get_mut(id) {
+                p.status = "waiting".to_string();
+                p.waiting_for = Some(note.name.clone());
+                if note.total > 0 {
+                    p.total = note.total;
+                }
+                p.progress = now_bytes;
+                p.speed = speed;
+            }
+        }
+        tokio::select! {
+            _ = token.cancelled() => {
+                let pausing = downloads.lock().ok().and_then(|dl| dl.get(id).map(|p| p.status == "pausing")).unwrap_or(false);
+                if let Ok(mut dl) = downloads.lock() {
+                    if let Some(p) = dl.get_mut(id) {
+                        p.waiting_for = None;
+                        if pausing { p.status = "paused".to_string(); }
+                    }
+                }
+                return Err(if pausing { "paused".to_string() } else { WAIT_CANCELLED.to_string() });
+            }
+            _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+        }
+        match holder(dest) {
+            Holder::Other(n) => note = n,
+            Holder::Free => {
+                if let Ok(mut dl) = downloads.lock() {
+                    if let Some(p) = dl.get_mut(id) {
+                        p.waiting_for = None;
+                    }
+                }
+                if dest.is_file() {
+                    let size = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
+                    if let Ok(mut dl) = downloads.lock() {
+                        if let Some(p) = dl.get_mut(id) {
+                            p.progress = size;
+                            p.total = size;
+                        }
+                    }
+                    println!("[Download] {} was finished by {}, using it", id, note.name);
+                    return Ok(Waited::Done);
+                }
+                return Ok(Waited::Free);
+            }
+        }
+    }
+}
+
 async fn do_download(
     url: &str,
     dest: &PathBuf,
@@ -2145,6 +2239,28 @@ async fn do_download(
     claims: CatalogClaims,
 ) -> Result<(), String> {
     let CatalogClaims { expected_bytes, expected_sha256, auth_token } = claims;
+
+    // W69: one writer per file, across computers. In a folder several LUs
+    // share, the in-memory claim of `claim_download` sees only this app; the
+    // lock file beside the download is what the other computers see too.
+    // Taken before the first byte is asked for, held until this function
+    // returns, whichever way it returns.
+    let me = crate::commands::shared_folder::machine_id();
+    let me_name = crate::commands::shared_folder::machine_name();
+    let mut resume_offset = resume_offset;
+    let mut lock = loop {
+        match crate::commands::shared_folder::DownloadLock::take(dest, &me, &me_name, expected_bytes.unwrap_or(0)) {
+            Ok(lock) => break lock,
+            Err(other) => match wait_for_other_computer(dest, downloads, id, &token, &other).await? {
+                Waited::Done => return Ok(()),
+                // The other computer stopped without finishing. Its part
+                // stays and is resumed from where it ended.
+                Waited::Free => {
+                    resume_offset = std::fs::metadata(dest.with_extension("download")).map(|m| m.len()).unwrap_or(0);
+                }
+            },
+        }
+    };
     // SSRF guard: model downloads come from public catalogs (HuggingFace,
     // civitai, ollama). Block private/loopback/metadata hosts and re-validate
     // every redirect hop so a crafted catalog/model URL can't pull from an
@@ -2172,7 +2288,8 @@ async fn do_download(
     // ein Schluessel mitgegangen ist.
     let sent_token: Option<String> = outgoing_token(url, auth_token.as_deref(), hf_token.as_deref());
 
-    let mut resume_offset = resume_offset;
+    // `resume_offset` is mutable since the W69 lock above (a part another
+    // computer left is resumed from where it ended).
     let riding_key = RidingKey::new(url, sent_token.clone());
     let response = loop {
         if resume_offset > 0 {
@@ -2269,8 +2386,11 @@ async fn do_download(
         if let Some(p) = dl.get_mut(id) {
             p.total = total;
             p.status = "downloading".to_string();
+            p.waiting_for = None;
         }
     }
+    // A computer that waits for this file shows its size from here on.
+    lock.beat(total);
 
     let tmp_path = dest.with_extension("download");
 
@@ -2334,6 +2454,10 @@ async fn do_download(
                     }
                     return Err("paused".to_string());
                 } else {
+                    // W69: the part goes while this computer still holds the
+                    // lock. Removed after the return, it could be the part
+                    // another computer took over in that moment.
+                    let _ = std::fs::remove_file(dest.with_extension("download"));
                     return Err("cancelled".to_string());
                 }
             }
@@ -2373,6 +2497,7 @@ async fn do_download(
                                     p.speed = speed;
                                 }
                             }
+                            lock.beat(total);
                         }
                     }
                     Some(Err(e)) => {
@@ -2670,7 +2795,16 @@ fn remove_partial(dest: &str) -> bool {
     if dest.is_empty() {
         return false;
     }
-    std::fs::remove_file(PathBuf::from(dest).with_extension("download")).is_ok()
+    let dest = PathBuf::from(dest);
+    // W69: in a shared folder another computer may have taken this part over
+    // after the pause here. Only with the lock in hand is it this computer's.
+    let me = crate::commands::shared_folder::machine_id();
+    let name = crate::commands::shared_folder::machine_name();
+    let Ok(_lock) = crate::commands::shared_folder::DownloadLock::take(&dest, &me, &name, 0) else {
+        println!("[Download] {} is being written by another computer, its part stays", dest.display());
+        return false;
+    };
+    std::fs::remove_file(dest.with_extension("download")).is_ok()
 }
 
 /// Bytes that transfers already in flight still have to write.
@@ -2875,6 +3009,12 @@ pub(crate) fn scan_for_partials(roots: Vec<PathBuf>, live: Vec<String>) -> Vec<O
             if live.contains(&stem) {
                 continue;
             }
+            // W69: in a shared folder this may be another computer's transfer
+            // that is running right now. Not a leftover, and nothing to offer
+            // Discard for.
+            if crate::commands::shared_folder::part_writer(p).is_some() {
+                continue;
+            }
             out.push(OrphanDownload {
                 stem,
                 path: p.to_string_lossy().to_string(),
@@ -2907,6 +3047,9 @@ pub fn delete_orphan_download(
     let extra = extraDirs.unwrap_or_default();
     if !orphan_roots(&state, &extra).iter().any(|r| p.starts_with(r)) {
         return Err("That path is not inside a model folder this app downloads into".to_string());
+    }
+    if let Some(other) = crate::commands::shared_folder::part_writer(&p) {
+        return Err(format!("{} is downloading this file into the shared folder right now, so it stays.", other.name));
     }
     let bytes = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
     fs::remove_file(&p).map_err(|e| format!("Delete failed: {}", os_error::english(&e)))?;
@@ -3000,9 +3143,14 @@ pub async fn resume_download(
             Err(e) => {
                 if e == "paused" {
                     println!("[Download] Paused: {}", id_clone);
+                } else if e == WAIT_CANCELLED {
+                    // Waited for another computer: its part is not ours to remove.
+                    if let Ok(mut dl) = downloads_arc.lock() {
+                        dl.remove(&id_clone);
+                    }
                 } else if e == "cancelled" {
-                    let tmp = dest_file.with_extension("download");
-                    let _ = std::fs::remove_file(&tmp);
+                    // The part is gone already: do_download removes it while it
+                    // still holds the lock (W69).
                     if let Ok(mut dl) = downloads_arc.lock() {
                         dl.remove(&id_clone);
                     }
@@ -3334,9 +3482,14 @@ pub async fn download_model_to_path(
             Err(e) => {
                 if e == "paused" {
                     println!("[Download] Paused: {}", filename_clone);
+                } else if e == WAIT_CANCELLED {
+                    // Waited for another computer: its part is not ours to remove.
+                    if let Ok(mut dl) = downloads_arc.lock() {
+                        dl.remove(&id_clone);
+                    }
                 } else if e == "cancelled" {
-                    let tmp = dest_file.with_extension("download");
-                    let _ = std::fs::remove_file(&tmp);
+                    // The part is gone already: do_download removes it while it
+                    // still holds the lock (W69).
                     if let Ok(mut dl) = downloads_arc.lock() {
                         dl.remove(&id_clone);
                     }
@@ -3731,7 +3884,7 @@ mod tests {
             // The same ends.
             r#"p.status = "complete".to_string();"#,
             r#"if e == "paused" {"#,
-            r#"} else if e == "cancelled" { let tmp = dest_file.with_extension("download"); let _ = std::fs::remove_file(&tmp);"#,
+            r#"} else if e == "cancelled" {"#,
             r#"p.status = "error".to_string(); p.error = Some(e.clone());"#,
         ] {
             assert!(resume.contains(step), "resume_download lost: {step}");
@@ -4151,6 +4304,7 @@ mod tests {
                     status: status.into(),
                     error: None,
                     dest: format!("/models/{id}"),
+                    waiting_for: None,
                 },
             );
         };
@@ -4284,6 +4438,7 @@ mod claim_tests {
             status: "downloading".into(),
             error: None,
             dest: dest.into(),
+            waiting_for: None,
         }
     }
 
@@ -4355,5 +4510,209 @@ mod claim_tests {
         map.insert("model.safetensors".to_string(), running(""));
 
         assert_eq!(claim(&mut map, "/models/vae/model.safetensors"), Claim::AlreadyRunning);
+    }
+}
+
+/// W69: a second computer waits for the first one's transfer into a shared
+/// folder, shows its progress, and uses the file once it is there.
+#[cfg(test)]
+mod shared_folder_wait_tests {
+    use super::*;
+    use crate::commands::shared_folder::{lock_path, LockNote};
+
+    fn row(id: &str) -> Arc<Mutex<HashMap<String, DownloadProgress>>> {
+        let mut map = HashMap::new();
+        map.insert(id.to_string(), DownloadProgress {
+            progress: 0, total: 0, speed: 0.0, filename: id.to_string(), status: "connecting".to_string(),
+            error: None, dest: String::new(), waiting_for: None,
+        });
+        Arc::new(Mutex::new(map))
+    }
+
+    fn other(total: u64) -> LockNote {
+        let now = SystemTimeNow::secs();
+        LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total, beat: now }
+    }
+
+    struct SystemTimeNow;
+    impl SystemTimeNow {
+        fn secs() -> u64 {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+        }
+    }
+
+    #[tokio::test]
+    async fn the_second_computer_waits_shows_the_first_ones_progress_and_uses_its_file() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&other(4096)).unwrap()).unwrap();
+        std::fs::write(dest.with_extension("download"), vec![0u8; 1024]).unwrap();
+        let downloads = row("model.gguf");
+        let token = CancellationToken::new();
+        let d2 = dest.clone();
+        let finisher = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            std::fs::write(d2.with_extension("download"), vec![0u8; 3000]).unwrap();
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            // The first computer's end: the part gets its real name, the lock goes.
+            std::fs::write(d2.with_extension("download"), vec![0u8; 4096]).unwrap();
+            std::fs::rename(d2.with_extension("download"), &d2).unwrap();
+            std::fs::remove_file(lock_path(&d2)).unwrap();
+        });
+        let watch = Arc::clone(&downloads);
+        let seen = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(2200)).await;
+            watch.lock().unwrap().get("model.gguf").cloned().unwrap()
+        });
+        let waited = wait_for_other_computer(&dest, &downloads, "model.gguf", &token, &other(4096)).await.unwrap();
+        finisher.await.unwrap();
+        let mid = seen.await.unwrap();
+        assert_eq!(mid.status, "waiting");
+        assert_eq!(mid.waiting_for.as_deref(), Some("STUDIO"));
+        assert_eq!(mid.total, 4096, "the size the lock names");
+        assert!(mid.progress >= 1024, "the bytes of the other computer's part");
+        assert!(mid.speed > 0.0, "and the speed they grow at");
+        assert_eq!(waited, Waited::Done);
+        assert!(!dest.with_extension("download").exists());
+    }
+
+    #[tokio::test]
+    async fn a_cancel_while_waiting_leaves_the_other_computers_part_alone() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&other(10)).unwrap()).unwrap();
+        std::fs::write(dest.with_extension("download"), b"part").unwrap();
+        let downloads = row("model.gguf");
+        let token = CancellationToken::new();
+        token.cancel();
+        let out = wait_for_other_computer(&dest, &downloads, "model.gguf", &token, &other(10)).await;
+        assert_eq!(out, Err(WAIT_CANCELLED.to_string()));
+        assert!(dest.with_extension("download").exists());
+    }
+
+    #[tokio::test]
+    async fn when_the_other_computer_gives_up_this_one_takes_over() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&other(10)).unwrap()).unwrap();
+        let d2 = dest.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            std::fs::remove_file(lock_path(&d2)).unwrap();
+        });
+        let out = wait_for_other_computer(&dest, &row("model.gguf"), "model.gguf", &CancellationToken::new(), &other(10)).await;
+        assert_eq!(out, Ok(Waited::Free));
+    }
+}
+
+/// W69: a part in a shared folder is only removed by the computer that holds
+/// its lock. A pause here lets another computer take the part over; a cancel
+/// here afterwards must not take it away from under that computer.
+#[cfg(all(test, desktop))]
+mod shared_folder_cancel_tests {
+    use super::*;
+    use crate::commands::shared_folder::{lock_path, LockNote};
+
+    fn now() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    }
+
+    #[test]
+    fn a_cancel_here_keeps_the_part_another_computer_is_writing() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
+        let werkstatt = LockNote { id: "id-werkstatt-2".into(), name: "WERKSTATT".into(), pid: 1, total: 4096, beat: now() };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&werkstatt).unwrap()).unwrap();
+
+        assert!(!remove_partial(dest.to_str().unwrap()));
+        assert!(dest.with_extension("download").exists(), "the part WERKSTATT writes stays");
+        assert!(lock_path(&dest).exists(), "and so does its lock");
+    }
+
+    #[test]
+    fn a_cancel_here_removes_its_own_part_and_leaves_no_lock() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
+
+        assert!(remove_partial(dest.to_str().unwrap()));
+        assert!(!dest.with_extension("download").exists());
+        assert!(!lock_path(&dest).exists());
+    }
+
+    #[test]
+    fn a_stale_lock_of_a_computer_that_is_gone_does_not_keep_the_part() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("model.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 512]).unwrap();
+        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 4096, beat: now() - 3600 };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
+
+        assert!(remove_partial(dest.to_str().unwrap()));
+        assert!(!dest.with_extension("download").exists());
+    }
+
+    #[test]
+    fn a_running_transfer_removes_its_part_before_it_lets_go_of_the_lock() {
+        // The lock is dropped when do_download returns, so the part has to go
+        // inside it: removed by the caller afterwards, it could already be
+        // the part another computer took over in that moment.
+        let src = include_str!("download.rs");
+        let body = &src[src.find("\nasync fn do_download(").unwrap()..];
+        let cancel = body.find("return Err(\"cancelled\".to_string());").unwrap();
+        let removal = body[..cancel].rfind("std::fs::remove_file(dest.with_extension(\"download\"))").unwrap();
+        assert!(cancel - removal < 200, "the removal sits right before the cancel return");
+        // The three callers, not the quoted line in the source test above.
+        let callers: Vec<usize> = src
+            .match_indices("} else if e == \"cancelled\" {")
+            .map(|(i, _)| i)
+            .filter(|&i| !src[i.saturating_sub(4)..i].contains("r#\""))
+            .collect();
+        assert_eq!(callers.len(), 3);
+        for i in callers {
+            let next = &src[i..i + 400];
+            assert!(!next.contains("remove_file"), "no caller removes the part after the return");
+        }
+    }
+}
+
+/// W69: another computer's running transfer in a shared folder is no leftover.
+#[cfg(all(test, desktop))]
+mod shared_folder_orphan_tests {
+    use super::*;
+    use crate::commands::shared_folder::{lock_path, part_writer_at, LockNote};
+
+    fn now() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+    }
+
+    #[test]
+    fn a_part_another_computer_writes_is_not_offered_as_a_leftover() {
+        let shared = tempfile::tempdir().unwrap();
+        let running = shared.path().join("nomic.Q4_K_M.gguf");
+        let left = shared.path().join("old-model.gguf");
+        std::fs::write(running.with_extension("download"), vec![0u8; 64]).unwrap();
+        std::fs::write(left.with_extension("download"), vec![0u8; 32]).unwrap();
+        let studio = LockNote { id: "id-studio-1".into(), name: "STUDIO".into(), pid: 1, total: 128, beat: now() };
+        std::fs::write(lock_path(&running), serde_json::to_vec(&studio).unwrap()).unwrap();
+
+        assert_eq!(part_writer_at(&running.with_extension("download"), "id-werkstatt-2", now()).map(|n| n.name), Some("STUDIO".into()));
+        assert_eq!(part_writer_at(&left.with_extension("download"), "id-werkstatt-2", now()), None);
+
+        let found = scan_for_partials(vec![shared.path().to_path_buf()], vec![]);
+        let stems: Vec<_> = found.iter().map(|o| o.stem.as_str()).collect();
+        assert_eq!(stems, vec!["old-model"], "only the real leftover");
+    }
+
+    #[test]
+    fn once_its_computer_is_gone_the_part_is_a_leftover_again() {
+        let shared = tempfile::tempdir().unwrap();
+        let dest = shared.path().join("nomic.gguf");
+        std::fs::write(dest.with_extension("download"), vec![0u8; 64]).unwrap();
+        let gone = LockNote { id: "id-gone".into(), name: "OLD".into(), pid: 1, total: 128, beat: now() - 3600 };
+        std::fs::write(lock_path(&dest), serde_json::to_vec(&gone).unwrap()).unwrap();
+        assert_eq!(part_writer_at(&dest.with_extension("download"), "id-werkstatt-2", now()), None);
+        assert_eq!(scan_for_partials(vec![shared.path().to_path_buf()], vec![]).len(), 1);
     }
 }

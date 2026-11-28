@@ -30,6 +30,7 @@ import {
   progressLine,
   reportHasProblems,
   reportLines,
+  sharedWithLine,
   skippedIds,
   spaceLine,
   wantedCrossBytes,
@@ -62,12 +63,16 @@ export function StorageFolderSetting() {
   const [progress, setProgress] = useState<StorageProgress | null>(null)
   const [applied, setApplied] = useState<StorageApplied | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // W69: other computers use this folder too. Starts as the folder last
+  // chosen was set; other computers found in a checked folder turn it on.
+  const [shared, setShared] = useState(false)
   const typed = useRef(false)
 
   async function reload() {
     try {
       const s = await storageStatus()
       setStatus(s)
+      setShared(s.shared || s.sharedWith.length > 0)
       if (!typed.current) setDraft(s.root ?? '')
     } catch (e) {
       setError(errorText(e))
@@ -76,7 +81,7 @@ export function StorageFolderSetting() {
 
   useEffect(() => { void reload() }, [])
 
-  async function check(path: string) {
+  async function check(path: string, asShared: boolean = shared) {
     const root = path.trim()
     setError(null)
     setApplied(null)
@@ -85,8 +90,9 @@ export function StorageFolderSetting() {
     if (!root) return
     setBusy('checking')
     try {
-      const p = await storagePlan(root)
+      const p = await storagePlan(root, asShared)
       setPlan(p)
+      setShared(p.shared)
       setDraft(p.root)
       setOff(new Set())
     } catch (e) {
@@ -118,7 +124,7 @@ export function StorageFolderSetting() {
     setBusy(moveFiles ? 'moving' : 'applying')
     const stop = moveFiles ? await onStorageProgress(setProgress) : () => {}
     try {
-      const result = await storageApply(plan.root, moveFiles, skippedIds(plan, off))
+      const result = await storageApply(plan.root, moveFiles, skippedIds(plan, off), plan.shared)
       // The model folder lives in the settings store too: the LU Engine scans
       // it and downloads into it, and it is handed to ComfyUI from there.
       useSettingsStore.getState().updateSettings({ hfDownloadPathOverride: result.modelsDir })
@@ -152,6 +158,10 @@ export function StorageFolderSetting() {
         One folder for everything LU downloads and makes: the models of the LU Engine{status?.comfyHere ? ' and ComfyUI' : ''}, {status?.comfyHere ? 'the gallery, ' : ''}the voice engine and LU&apos;s own Python. Pick a folder on another drive to keep the system drive free. LU shows what it would move before anything happens.
       </div>
 
+      {status && sharedWithLine(status.sharedWith) && (
+        <p className={`t-micro leading-relaxed ${HINWEIS_TEXT.ruhig}`} data-testid="storage-shared-with">{sharedWithLine(status.sharedWith)}</p>
+      )}
+
       {status && (
         <ul className="space-y-1" data-testid="storage-places">
           {status.places.map((p) => (
@@ -183,6 +193,30 @@ export function StorageFolderSetting() {
           Check
         </button>
       </div>
+
+      {/* W69: one folder for several computers, on a network share or a
+          drive they all reach. */}
+      <label className="flex items-start gap-2 t-micro leading-relaxed text-gray-500" data-testid="storage-shared">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={shared}
+          disabled={working || !!plan?.sharedWith.length}
+          onChange={(e) => {
+            setShared(e.target.checked)
+            if (plan) void check(plan.root, e.target.checked)
+          }}
+        />
+        <span>
+          <span className="font-semibold text-gray-600 dark:text-gray-400">Other computers use this folder too</span>
+          <span className="block">
+            For a network share or a drive several computers reach. They share the models. LU&apos;s Python and the voice engine stay on each computer{status?.comfyHere ? ', and each computer gets its own gallery folder' : ''}. Two computers never download the same file at once: the second one waits and uses the first one&apos;s file.
+          </span>
+          {plan && plan.sharedWith.length > 0 && (
+            <span className={`block ${HINWEIS_TEXT.ruhig}`}>{sharedWithLine(plan.sharedWith)} So it is on.</span>
+          )}
+        </span>
+      </label>
 
       {busy === 'checking' && <p className="t-micro text-gray-500" role="status">Looking at what is there…</p>}
 

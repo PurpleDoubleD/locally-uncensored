@@ -266,20 +266,13 @@ pub(crate) fn remembered_ck_in(config: &Path, comfy_dir: &Path, version: ComfyVe
 /// Remember how a start with the ck flag ended. Every other key in the file
 /// stays.
 pub(crate) fn remember_ck_in(config: &Path, comfy_dir: &Path, version: ComfyVersion, works: bool) {
-    if let Some(parent) = config.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let mut json: serde_json::Value = fs::read_to_string(config)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}));
-    json[CK_MEMORY_KEY] = serde_json::json!({
-        "comfyui": comfy_dir.to_string_lossy(),
-        "version": version.to_string(),
-        "works": works,
+    crate::config_file::update_or_log(config, |json| {
+        json[CK_MEMORY_KEY] = serde_json::json!({
+            "comfyui": comfy_dir.to_string_lossy(),
+            "version": version.to_string(),
+            "works": works,
+        });
     });
-    let _ = fs::write(config, serde_json::to_string_pretty(&json).unwrap_or_default());
 }
 
 /// How a start with the ck flag that has not proven itself yet ended.

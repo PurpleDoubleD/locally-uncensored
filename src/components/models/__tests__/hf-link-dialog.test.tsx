@@ -53,13 +53,13 @@ afterEach(() => {
 describe('HfLinkDialog', () => {
   it('shows the file, its quant and size, and downloads only after the click', async () => {
     const onConfirm = vi.fn()
-    render(<HfLinkDialog link={{ repo: 'a/b', file: 'tiny-Q8_0.gguf' }} onCancel={vi.fn()} onConfirm={onConfirm} />)
+    render(<HfLinkDialog target="LU Engine" link={{ repo: 'a/b', file: 'tiny-Q8_0.gguf' }} onCancel={vi.fn()} onConfirm={onConfirm} />)
     await settle()
     expect(backend.fetchExternal).toHaveBeenCalledWith('https://huggingface.co/api/models/a/b/tree/main?recursive=true')
     expect(screen.getByTestId('hf-link-file').textContent).toBe('tiny-Q8_0.gguf')
     expect(screen.getByTestId('hf-link-quant').textContent).toBe('Q8_0')
     expect(screen.getByTestId('hf-link-size').textContent).toBe('700 MB')
-    const button = screen.getByRole('button', { name: 'Download (700 MB)' }) as HTMLButtonElement
+    const button = screen.getByRole('button', { name: 'Download to LU Engine (700 MB)' }) as HTMLButtonElement
     // Armed only after the question stood still for a second.
     expect(button.disabled).toBe(true)
     fireEvent.click(button)
@@ -75,7 +75,7 @@ describe('HfLinkDialog', () => {
   })
 
   it('offers the repository files when the link names none, Q4_K_M first', async () => {
-    render(<HfLinkDialog link={{ repo: 'a/b', file: null }} onCancel={vi.fn()} onConfirm={vi.fn()} />)
+    render(<HfLinkDialog target="LU Engine" link={{ repo: 'a/b', file: null }} onCancel={vi.fn()} onConfirm={vi.fn()} />)
     await settle()
     const select = screen.getByTestId('hf-link-file-select') as HTMLSelectElement
     expect(select.value).toBe('tiny-Q4_K_M.gguf')
@@ -86,11 +86,11 @@ describe('HfLinkDialog', () => {
   it('refuses a file the repository does not have, and Cancel starts nothing', async () => {
     const onConfirm = vi.fn()
     const onCancel = vi.fn()
-    render(<HfLinkDialog link={{ repo: 'a/b', file: 'tiny-Q5_K_M.gguf' }} onCancel={onCancel} onConfirm={onConfirm} />)
+    render(<HfLinkDialog target="LU Engine" link={{ repo: 'a/b', file: 'tiny-Q5_K_M.gguf' }} onCancel={onCancel} onConfirm={onConfirm} />)
     await settle()
     expect(screen.getByTestId('hf-link-failed').textContent).toMatch(/no model file under the name/)
     await act(async () => { vi.advanceTimersByTime(1100) })
-    expect((screen.getByRole('button', { name: 'Download' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Download to LU Engine' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(onCancel).toHaveBeenCalled()
     expect(onConfirm).not.toHaveBeenCalled()
@@ -98,7 +98,7 @@ describe('HfLinkDialog', () => {
 
   it('says so when Hugging Face answers with no repository', async () => {
     backend.fetchExternal.mockResolvedValue(JSON.stringify({ error: 'Repository not found' }))
-    render(<HfLinkDialog link={{ repo: 'a/b', file: null }} onCancel={vi.fn()} onConfirm={vi.fn()} />)
+    render(<HfLinkDialog target="LU Engine" link={{ repo: 'a/b', file: null }} onCancel={vi.fn()} onConfirm={vi.fn()} />)
     await settle()
     expect(screen.getByTestId('hf-link-failed').textContent).toMatch(/no public model repository/)
   })

@@ -167,15 +167,7 @@ pub(crate) const REMEMBERED_ROOT_KEY: &str = "custom_model_dir";
 /// (`process.rs`): `comfyui_port` and `comfyui_host` live in the same JSON and
 /// must survive this write.
 pub(crate) fn remember_root_in(config: &Path, dir: &str) {
-    if let Some(parent) = config.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let mut json: serde_json::Value = std::fs::read_to_string(config)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    json[REMEMBERED_ROOT_KEY] = serde_json::json!(dir);
-    let _ = std::fs::write(config, serde_json::to_string_pretty(&json).unwrap_or_default());
+    crate::config_file::update_or_log(config, |json| json[REMEMBERED_ROOT_KEY] = serde_json::json!(dir));
 }
 
 /// An empty value reads as `Cleared`, never as a folder named "": a folder the
@@ -316,6 +308,13 @@ pub(crate) fn sync_custom_model_paths_blocking(
     // Globales anfassen. Ohne diese Zeile kennt der ComfyUI-Start den Ordner
     // nicht, denn er lebt sonst nur im Frontend-Store.
     remember_root(dir.unwrap_or("").trim());
+    // W69: the other computers on this folder see this one from now on, not
+    // only once its Settings page is opened.
+    if let Some(d) = dir.map(str::trim).filter(|d| !d.is_empty()) {
+        if Path::new(d).is_dir() {
+            let _ = crate::commands::shared_folder::announce(Path::new(d));
+        }
+    }
     // Settings → Storage: with ComfyUI downloads going into this folder, every
     // ComfyUI folder is made now, so ComfyUI is handed all of them on its next
     // start and lists a download the moment it lands (commands/storage.rs).
