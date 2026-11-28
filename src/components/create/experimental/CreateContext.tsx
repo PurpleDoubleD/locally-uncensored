@@ -11,6 +11,8 @@ import { starterBundleFor } from '../../../lib/starter-bundle'
 import { CUSTOM_NODE_REGISTRY } from '../../../api/model-bundles'
 import { backendCall, isMacOS, isLinux } from '../../../api/backend'
 import { asComfyGpuMode, comfyCpuBannerText, type ComfyCpuBannerFacts } from '../../../lib/comfy-cpu-banner'
+import { combineCpuFacts, planCpuRun, readComfyStats } from '../../../api/comfy-cpu-plan'
+import { cpuFitLine, type CpuFit } from '../../../lib/comfy-cpu-memory'
 import { installMlxStack } from '../../../api/mlx-install'
 import { listMlxLoras, MLX_LORAS_CHANGED, type MlxLoraAlpha, type MlxLoraKeys } from '../../../api/mlx-loras'
 import { useDownloadStore } from '../../../stores/downloadStore'
@@ -109,6 +111,12 @@ interface CreateExpValue {
    *  found) and only mentions AMD on a machine that has an AMD card, see
    *  lib/comfy-cpu-banner.ts. */
   comfyCpuBanner: string
+  /** A85: before the run, on the processor, the line that says the picked
+   *  model does not fit into system memory and what does. '' when it fits,
+   *  on a card, or when the size could not be read. */
+  comfyCpuFitLine: string
+  /** The verdict behind that line: `too-big` is more than the machine has. */
+  comfyCpuFit: CpuFit | null
   /** Install a missing capability in place: ensure ComfyUI runs (installing it
    *  first if needed), download the custom node when one is required, restart,
    *  and re-probe until available. Reports progress via the optional callback
@@ -153,8 +161,13 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
   const [loraAlpha, setLoraAlpha] = useState<Readonly<Record<string, MlxLoraAlpha>>>({})
   const [vaeList, setVaeList] = useState<string[]>(['auto'])
   const [comfyCpu, setComfyCpu] = useState<ComfyCpuBannerFacts | null>(null)
-  const comfyOnCpu = comfyCpu?.startedCpu === true
+  // A85: also a ComfyUI LU did not start this session (an orphan of an
+  // earlier one, or the user's own) when it reports the processor itself.
+  const comfyOnCpu = comfyCpu?.startedCpu === true || comfyCpu?.reportedByComfy === true
   const comfyCpuBanner = comfyCpuBannerText(comfyCpu)
+  const [cpuFitState, setCpuFitState] = useState<{ line: string; fit: CpuFit | null }>({ line: '', fit: null })
+  const comfyCpuFitLine = cpuFitState.line
+  const comfyCpuFit = cpuFitState.fit
 
   // Never strand the session on a dead axis: losing the license/logging out
   // while 'cloud' is selected falls back to local rendering.
@@ -210,11 +223,15 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (connected !== true) { setComfyCpu(null); return }
     let cancelled = false
-    backendCall<{ startedCpu?: boolean | null; mode?: string | null; hasAmd?: boolean | null; amdRocmServed?: boolean | null; amdNoGpuBuild?: boolean | null }>('get_comfy_gpu_status')
-      .then((s) => {
+    Promise.all([
+      backendCall<{ startedCpu?: boolean | null; mode?: string | null; hasAmd?: boolean | null; amdRocmServed?: boolean | null; amdNoGpuBuild?: boolean | null }>('get_comfy_gpu_status'),
+      readComfyStats(),
+    ])
+      .then(([s, stats]) => {
         if (cancelled) return
         setComfyCpu({
           startedCpu: s?.startedCpu === true,
+          reportedByComfy: combineCpuFacts(s?.startedCpu === true, stats).reportedByComfy,
           mode: asComfyGpuMode(s?.mode),
           hasAmd: s?.hasAmd === true,
           isLinux: isLinux(),
@@ -225,6 +242,25 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
       .catch(() => { if (!cancelled) setComfyCpu(null) })
     return () => { cancelled = true }
   }, [connected])
+
+  // A85: on the processor, does the picked model fit into system memory? Read
+  // again whenever the pick changes and nothing renders (free memory moves).
+  const createMode = useCreateStore((s) => s.mode)
+  const pickedModel = useCreateStore((s) => (s.mode === 'video' ? s.videoModel : s.imageModel))
+  const laneModels = useCreateStore((s) => (s.mode === 'video' ? s.videoModelList : s.imageModelList))
+  const rendering = useCreateStore((s) => s.isGenerating)
+  useEffect(() => {
+    // While a run is on, the line stays as it was: free memory is the run's.
+    if (rendering) return
+    if (!comfyOnCpu || backend !== 'local' || !pickedModel) { setCpuFitState({ line: '', fit: null }); return }
+    let cancelled = false
+    const picked = laneModels.find((m) => m.name === pickedModel)
+    readComfyStats()
+      .then((stats) => planCpuRun(picked, laneModels, combineCpuFacts(true, stats)))
+      .then((plan) => { if (!cancelled) setCpuFitState({ line: cpuFitLine(plan), fit: plan?.fit ?? null }) })
+      .catch(() => { if (!cancelled) setCpuFitState({ line: '', fit: null }) })
+    return () => { cancelled = true }
+  }, [comfyOnCpu, backend, rendering, pickedModel, laneModels, createMode])
 
   // Once ComfyUI is reachable, fetch LoRA/VAE lists and probe installed
   // capabilities (RMBG for cutout, inpaint nodes) so the UI gates correctly.
@@ -648,7 +684,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     makeVoice: cloud.makeVoice,
     speakText,
     samplerList, schedulerList, loraList, loraKeys, loraAlpha, vaeList, refreshModelLists,
-    connected, modelsLoaded, modelLoadError, capsPending: connected === true && !capsAsked, mlxMissing, comfyOnCpu, comfyCpuBanner, installCapability, installModelBundle,
+    connected, modelsLoaded, modelLoadError, capsPending: connected === true && !capsAsked, mlxMissing, comfyOnCpu, comfyCpuBanner, comfyCpuFitLine, comfyCpuFit, installCapability, installModelBundle,
     cloudAvailable, quota, refreshQuota,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

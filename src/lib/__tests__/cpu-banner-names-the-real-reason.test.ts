@@ -139,3 +139,15 @@ describe('NEGATIVE CONTROL: what the banner did right stays untouched', () => {
     expect(read('src/lib/comfy-cpu-banner.ts')).not.toMatch(/[–—]/)
   })
 })
+
+// A85 (GitHub #276): a ComfyUI LU did not start this session (an orphan of an
+// earlier one, or the user's own) that reports the processor itself.
+describe('A85: the banner for a ComfyUI that reports the processor itself', () => {
+  it('says the processor and the memory, without inventing a reason', () => {
+    const text = comfyCpuBannerText({ startedCpu: false, reportedByComfy: true, mode: 'auto', hasAmd: false, isLinux: false })
+    expect(text).toBe('ComfyUI is running on the CPU (it reports no graphics card). Generation will be extremely slow and may time out. Each model also has to fit into system memory there.')
+  })
+  it('COUNTER-CHECK: neither LU nor ComfyUI says processor: no banner', () => {
+    expect(comfyCpuBannerText({ startedCpu: false, reportedByComfy: false, mode: 'auto', hasAmd: false, isLinux: false })).toBe('')
+  })
+})
