@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { soundWayShown } from '../../../lib/local-speech'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles, X, SlidersHorizontal, Square, Upload, Workflow } from 'lucide-react'
 import { isMlxImageHost, MAC_UPSCALE_FACTORS, type MacUpscaleFactor } from '../../../api/mlx-image'
@@ -191,7 +192,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // Add Sound (Sound tab on a Mac): the field says what should be heard and
   // may stay empty, the picture decides then.
   const soundWay = useCreateStore((s) => s.soundWay)
-  const addSound = intent === 'sound' && soundWay === 'video' && isMlxImageHost()
+  const addSound = intent === 'sound' && soundWayShown(soundWay, isMlxImageHost()) === 'video'
   const soundClip = useCreateStore((s) => s.soundClip)
   const soundAddReady = useCreateStore((s) => s.soundAddReady)
   const optionalPrompt = intentTakesOptionalPrompt(intent, backend) || addSound

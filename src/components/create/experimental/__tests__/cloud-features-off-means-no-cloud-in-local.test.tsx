@@ -42,14 +42,16 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('the rule', () => {
   it('on: every tool but Erase is in the local bar, the hosted-only ones as teasers', () => {
-    expect(visibleIntents('local', false, true)).toEqual(INTENTS.filter((m) => m.id !== 'eraser'))
+    // 3.1.4: no Sound tab off a Mac, where it has nothing to offer (Speech is out of the release).
+    expect(visibleIntents('local', false, true)).toEqual(INTENTS.filter((m) => m.id !== 'eraser' && m.id !== 'sound'))
   })
 
   it('off: the local bar holds exactly the tools that run locally', () => {
     const ids = visibleIntents('local', false, false).map((m) => m.id)
     expect(ids).toContain('upscale')
     expect(ids).not.toContain('eraser')
-    expect(ids).toEqual(INTENTS.filter((m) => !isIntentLocked(m, 'local', false)).map((m) => m.id))
+    expect(ids).not.toContain('sound')
+    expect(ids).toEqual(INTENTS.filter((m) => !isIntentLocked(m, 'local', false) && m.id !== 'sound').map((m) => m.id))
     expect(ids).toEqual(expect.arrayContaining(['image', 'edit', 'removebg', 'upscale', 'video', 'animate', 'character', 'lipsync', 'music', 'extend', 'motion']))
   })
 

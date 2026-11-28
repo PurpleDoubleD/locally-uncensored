@@ -56,8 +56,9 @@ describe('intent cloud gating', () => {
     const selectable = INTENTS.filter((m) => !m.cloudOnly || m.hasLocalLane).map((m) => m.id)
     // Scene to Video (3.1.3) runs Wan 2.1 VACE in ComfyUI, after Animate as on the web.
     expect(selectable).toEqual(['image', 'edit', 'removebg', 'upscale', 'video', 'animate', 'scene', 'character', 'lipsync', 'music', 'sound', 'extend', 'motion', '3d'])
-    // …and that IS what the pure filter reports for a ComfyUI local host.
-    expect(unlocked('local', false)).toEqual(selectable)
+    // …and that IS what the pure filter reports for a ComfyUI local host,
+    // but for Sound: with Speech out of 3.1.4 the tab has nothing off a Mac.
+    expect(unlocked('local', false)).toEqual(selectable.filter((id) => id !== 'sound'))
   })
 
   it('local edit gates on the inpaint capability + image models', () => {
@@ -140,7 +141,7 @@ describe('intent gating on a local MLX Mac (no ComfyUI)', () => {
     const cloud = INTENTS.map((m) => m.id).filter((id) => id !== 'sound')
     expect(shown('cloud', true)).toEqual(cloud)
     expect(shown('cloud', false)).toEqual(cloud)
-    expect(shown('local', false)).toEqual(INTENTS.map((m) => m.id).filter((id) => id !== 'eraser'))
+    expect(shown('local', false)).toEqual(INTENTS.map((m) => m.id).filter((id) => id !== 'eraser' && id !== 'sound'))
   })
 
   it('cloud unlocks every intent regardless of host', () => {

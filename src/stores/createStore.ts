@@ -1,4 +1,5 @@
 import { MAX_LOCAL_FRAMES } from '../lib/video-length'
+import { soundWays } from '../lib/local-speech'
 import { wanSamplingFor, type VideoSpeed } from '../lib/wan-speed'
 import { MAX_LONG_SECONDS, type LongVideoMode } from '../lib/long-video'
 import { create } from 'zustand'
@@ -1626,8 +1627,11 @@ export const useCreateStore = create<CreateState>()(
         // Local mode has no Erase (3.1.3). A way in from anywhere lands in
         // Edit, which keeps the source and the mask; on a Mac without a model
         // that edits there is no Edit either, and it lands on Image.
+        // A Sound tab with nothing in it does not exist (local-speech
+        // soundWays): a way in from anywhere lands on Image.
         const intent: CreateIntent = asked === 'eraser' && get().backend === 'local'
           ? (isMlxImageHost() && !mlxTakesEditImage(get().imageModelList) ? 'image' : 'edit')
+          : asked === 'sound' && soundWays(isMlxImageHost()).length === 0 ? 'image'
           : asked
         const changed = get().intent() !== intent
         // Any tab picked by name leaves Image with a photo character.
@@ -2568,6 +2572,13 @@ export const useCreateStore = create<CreateState>()(
           safe.utilityOp = null
           safe.mode = 'image'
           safe.imageSubMode = 'img2img'
+        }
+        // 3.1.4: no Sound tab where it has nothing to offer. A blob that
+        // was left on it opens on Image.
+        if (safe.cloudOp === 'sound' && soundWays(isMlxImageHost()).length === 0) {
+          safe.cloudOp = null
+          safe.mode = 'image'
+          safe.imageSubMode = 'text2img'
         }
         // Gallery folders came in 3.0.7. An older blob has no list (the
         // default stays), a damaged one is cleaned instead of trusted.

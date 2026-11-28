@@ -8,6 +8,27 @@ import { languageLabel, type PocketMiss } from './read-aloud'
  *  silent clip (Add Sound). */
 export type SoundWay = 'speech' | 'video'
 
+/**
+ * Speech in Create is not part of 3.1.4 (David, 28.11.2026: not fitting, not
+ * to go in). The code stays and this is its one switch: with it off the
+ * Sound tab offers no Speech, runs none and asks for no voice download.
+ * Reading aloud in the chat, Voice mode and dictation do not pass here.
+ */
+export const CREATE_SPEECH: boolean = false
+
+/** The ways the Sound tab has on this computer, in the order it shows them.
+ *  Add Sound runs on the Mac's own video engine. None means no Sound tab. */
+export function soundWays(mac: boolean, speech: boolean = CREATE_SPEECH): SoundWay[] {
+  return [...(speech ? ['speech' as const] : []), ...(mac ? ['video' as const] : [])]
+}
+
+/** The way that is showing: the stored one where this computer has it, else
+ *  the first it has, else none. */
+export function soundWayShown(stored: SoundWay, mac: boolean, speech: boolean = CREATE_SPEECH): SoundWay | null {
+  const ways = soundWays(mac, speech)
+  return ways.includes(stored) ? stored : (ways[0] ?? null)
+}
+
 /** The longest text "Speak text" turns into one voice track: about four
  *  minutes of speech. */
 export const SPEECH_MAX_CHARS = 4000

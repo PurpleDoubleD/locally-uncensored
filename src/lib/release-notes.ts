@@ -801,8 +801,9 @@ const NOTE_313: ReleaseNote = {
   ],
 }
 
-// 3.1.4 (Integration 314, 27.11.2026). Feature-Blatt: vorn die fuenf Dinge,
-// die ein Nutzer zuerst merkt (zwei Figuren, Szenen, Sound, VRAM, Galerie),
+// 3.1.4 (Integration 314, 27.11.2026). Feature-Blatt: vorn die vier Dinge,
+// die ein Nutzer zuerst merkt (zwei Figuren, Szenen, VRAM, Galerie; der
+// Sound-Reiter ist seit 28.11. nicht mehr Teil von 3.1.4),
 // darunter der Rest aus CHANGELOG [3.1.4]. Was nur auf einem System laeuft
 // oder standardmaessig aus ist, sagt die Zeile selbst.
 const NOTE_314: ReleaseNote = {
@@ -816,10 +817,6 @@ const NOTE_314: ReleaseNote = {
     {
       title: 'Long videos from scenes.',
       detail: 'Video and Animate have Scenes under Output: up to six, each with its own words and length. Every scene starts where the one before ends, and you get one clip in the gallery.',
-    },
-    {
-      title: 'A Sound tab in Create.',
-      detail: 'Type words and Pocket TTS speaks them on your computer in the voice of Voice.',
     },
     {
       title: 'LU frees the graphics card before a run.',

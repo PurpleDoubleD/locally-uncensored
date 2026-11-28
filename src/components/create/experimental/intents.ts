@@ -1,3 +1,4 @@
+import { soundWays } from '../../../lib/local-speech'
 import {
   Image as ImageIcon, Wand2, Scissors, Video, Film, Maximize2, Eraser,
   UserRound, Mic, Music, FastForward, PersonStanding, Box, Replace, Clapperboard, AudioLines,
@@ -365,7 +366,8 @@ export function visibleIntents(backend: CreateBackend, mlxHost: boolean, cloudFe
   // Sound runs on this computer only, and the cloud's speech lives in its
   // presets: the cloud bar has no Sound tab.
   if (backend === 'cloud') return INTENTS.filter((m) => m.id !== 'sound')
-  const local = INTENTS.filter((m) => m.id !== 'eraser')
+  // A Sound tab with nothing in it is no tab (lib/local-speech soundWays).
+  const local = INTENTS.filter((m) => m.id !== 'eraser' && (m.id !== 'sound' || soundWays(mlxHost).length > 0))
   const shown = mlxHost ? local.filter((m) => runsOnMlx(m.id, mlxAnimate, mlxEdit, mlxUpscale, mlxMusic, mlxMotion, mlxTalk) || m.cloudOnly === true) : local
   return cloudFeatures ? shown : shown.filter((m) => !isIntentLocked(m, backend, mlxHost, mlxAnimate, mlxEdit, mlxUpscale, mlxMusic, mlxMotion, mlxTalk))
 }

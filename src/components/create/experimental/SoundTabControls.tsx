@@ -8,7 +8,7 @@ import { Download, X } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { getVideoStatus, installVideoModel, mlxVideoModelIdFor } from '../../../api/mlx-video'
-import { SPEECH_LANGUAGES_LINE, type SoundWay } from '../../../lib/local-speech'
+import { SPEECH_LANGUAGES_LINE, soundWayShown, soundWays, type SoundWay } from '../../../lib/local-speech'
 import {
   ADD_SOUND_ID, ADD_SOUND_LINE, addSoundModel, addSoundNeed, addSoundNeedLine, type AddSoundNeed,
 } from '../../../lib/add-sound'
@@ -25,14 +25,17 @@ const WAYS: { value: SoundWay; label: string; title: string }[] = [
 export function SoundTabControls() {
   const way = useCreateStore((s) => s.soundWay)
   const setWay = useCreateStore((s) => s.setSoundWay)
-  // Add Sound runs on the Mac's own video engine.
+  // Add Sound runs on the Mac's own video engine. A way this computer or
+  // this release does not have is not offered, and one way needs no switch.
   const mac = isMlxImageHost()
-  const shown = mac ? way : 'speech'
+  const ways = soundWays(mac)
+  const shown = soundWayShown(way, mac)
+  if (!shown) return null
   return (
     <div className="space-y-2" data-sound-tab>
-      {mac && (
+      {ways.length > 1 && (
         <div className="flex justify-center">
-          <Segmented<SoundWay> size="sm" layoutId="sound-way" ariaLabel="What to make" value={shown} onChange={setWay} options={WAYS} />
+          <Segmented<SoundWay> size="sm" layoutId="sound-way" ariaLabel="What to make" value={shown} onChange={setWay} options={WAYS.filter((w) => ways.includes(w.value))} />
         </div>
       )}
       {shown === 'speech' ? (

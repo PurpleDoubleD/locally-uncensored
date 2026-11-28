@@ -5,7 +5,7 @@ All notable changes to Locally Uncensored are documented here.
 ## [3.1.4] - 2026-11-30
 
 Two or three of your trained characters in one picture, long videos from
-scenes, a Sound tab in Create, and LU makes room on the graphics card by itself.
+scenes, and LU makes room on the graphics card by itself.
 LU Cloud keeps its open models: seventeen video models and eight image models
 in the cloud catalogue.
 
@@ -23,9 +23,6 @@ in the cloud catalogue.
   with a bar per scene, one for the whole clip and the time left. Through
   ComfyUI on Windows and Linux with an image to video model, and on a Mac with
   a model that takes a start image. A stop keeps the part that was made.
-- **A Sound tab in Create** in Local mode. Speech: type the words, and Pocket
-  TTS speaks them on your computer in the voice chosen in Voice. The track lands
-  in the gallery and can be the voice of a Talking Character.
 - **A guide track for Music on a Mac.** With Guide, a track of the gallery or a
   file leads the new one. Follow keeps its structure and melody in the style of
   your prompt, Style makes a new song that sounds like it, and Redo seconds

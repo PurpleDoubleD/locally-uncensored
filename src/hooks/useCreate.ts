@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { soundWayShown } from '../lib/local-speech'
 import { blobFromUrl } from '../lib/render/data-url'
 import { SCENE_LOCAL_FPS, sceneLocalFrames, sceneLocalProblem, sceneLocalSize } from '../lib/render/scene'
 import { sceneFrameFor } from '../lib/create/scene-frame'
@@ -1073,8 +1074,11 @@ export function useCreate() {
     // ── Sound (3.1.4): the words become speech in the voice of Voice, on this
     // computer (speakText). No model of Create's is involved. ──
     if (intent === 'sound') {
-      if (state.soundWay === 'video' && isMlxImageHost()) await addSoundLocally(typedPrompt, runSeed, abortRef)
-      else await speakLocally(typedPrompt, abortRef)
+      // The way that is showing decides, not the stored one: with Speech
+      // out of the release a stored "speech" must not speak (local-speech).
+      const way = soundWayShown(state.soundWay, isMlxImageHost())
+      if (way === 'video') await addSoundLocally(typedPrompt, runSeed, abortRef)
+      else if (way === 'speech') await speakLocally(typedPrompt, abortRef)
       return
     }
     // The redesigned Create page drives its unified Stage input via `source`/`mask`
