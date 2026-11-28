@@ -22,6 +22,10 @@ import {
   type NodeMetadata,
 } from './comfyui-nodes'
 import type { ComfyApiGraph, ComfyInputValue, ComfyNodeInputs } from '../types/comfy-graph'
+import {
+  addCharacterRefine, addCharacterRegions, castProblem, CHARACTER_HOOK_NODES, CHARACTER_REFINE_NODES, CHARACTER_REGION_NODES, DEFAULT_CAST_MODE,
+  type CharacterRegion, type PlacedRegion,
+} from './character-regions'
 
 /**
  * The `/object_info` node table as the LANE builders use it: they only ever ask
@@ -1870,6 +1874,52 @@ export async function buildDynamicWorkflow(
     log.info(`[dynamic-workflow] Qwen-Image 2.1 Turbo: ${qwenTurboChain ? 'SamplerCustomAdvanced on the template sigmas' : 'KSampler fallback, 8 steps'}`)
   }
 
+  // ─── C55: two or three characters, each in its own area ───
+  // Every character's LoRA rides as a hook on its own masked conditioning
+  // (api/character-regions.ts), so the LoRAs never sit on the model together.
+  // Z Image text to image only: local characters are trained for it, and an
+  // Edit or a video would need its own way to keep the areas.
+  const regions = !isVideo ? gp.characterRegions : undefined
+  let castFiles: CharacterRegion[] = []
+  let castPlaced: PlacedRegion[] | null = null
+  if (regions && regions.length > 0) {
+    if (strategy !== 'unet_zimage' || gp.inputImage || gp.maskImage) {
+      throw new WorkflowUnavailableError('Several characters in one picture work on the Image tab with a Z Image model.', strategy)
+    }
+    const problem = castProblem(regions)
+    if (problem) throw new WorkflowUnavailableError(problem, strategy)
+    const castMode = gp.characterMode ?? DEFAULT_CAST_MODE
+    const hooked = castMode !== 'refine'
+    const needed = [
+      ...CHARACTER_REGION_NODES,
+      ...(hooked ? CHARACTER_HOOK_NODES : []),
+      ...(castMode === 'areas' ? [] : CHARACTER_REFINE_NODES),
+    ]
+    const missing = needed.filter((c) => !allNodes[c])
+    if (missing.length > 0) {
+      throw new WorkflowUnavailableError(
+        `Several characters in one picture need the ComfyUI nodes ${missing.join(', ')}. Update ComfyUI, then try again.`,
+        strategy, undefined, { needsComfyUpdate: true },
+      )
+    }
+    const installed = nodeComboOptions(allNodes, hooked ? 'CreateHookLoraModelOnly' : 'LoraLoaderModelOnly', 'lora_name')
+    const files = resolveLoraNames(regions.map((r) => r.lora), installed)
+    castFiles = regions.map((r, i) => ({ ...r, lora: files[i] }))
+    const placed = addCharacterRegions(workflow, {
+      regions: castFiles,
+      hooks: hooked,
+      scene: params.prompt,
+      width: params.width,
+      height: params.height,
+      clip: [clipSourceId, clipOutputSlot],
+      scenePositive: positiveRef,
+      n,
+    })
+    positiveRef = placed.positive
+    n = placed.n
+    if (castMode !== 'areas') castPlaced = placed.placed
+  }
+
   // ─── Phase 4: Sampling ───
 
   // Wan 2.2 A14B (GH #193): the high noise half lays out the clip, the low
@@ -2049,6 +2099,19 @@ export async function buildDynamicWorkflow(
     },
   }
 
+  // C55 'refine' / 'areas+refine': every character painted over in its own
+  // area with only its own LoRA (api/character-regions.ts).
+  let sampledRef: [string, number] = [samplerId, 0]
+  if (castPlaced) {
+    const refined = addCharacterRefine(workflow, {
+      regions: castFiles, placed: castPlaced, model: [samplerModelId, 0], negative: negativeRef,
+      latent: sampledRef, seed, steps: params.steps, cfg: params.cfgScale,
+      sampler: params.sampler, scheduler: params.scheduler, n,
+    })
+    sampledRef = refined.latent
+    n = refined.n
+  }
+
   // ─── Phase 5: Decode ───
 
   const decodeId = String(n++)
@@ -2058,7 +2121,7 @@ export async function buildDynamicWorkflow(
     : {
         class_type: 'VAEDecode',
         inputs: {
-          samples: [samplerId, 0],
+          samples: sampledRef,
           vae: [vaeSourceId, vaeOutputSlot],
         },
       }

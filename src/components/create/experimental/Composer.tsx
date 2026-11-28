@@ -47,6 +47,7 @@ import { ModelChip } from './ModelChip'
 import { MOTION_OWN_WORKFLOW_NOTE, useMotionOwnWorkflow } from './motionWorkflow'
 import { ImageCountChip } from './ImageCountChip'
 import { CharacterChip, CharacterNote, characterMakesStart } from './CharacterChip'
+import { CastPanel } from './CastPanel'
 import { PromptHistory } from './PromptHistory'
 import { PromptAssistant } from './PromptAssistant'
 import { SpecialControls } from './SpecialIntentControls'
@@ -538,6 +539,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
             style stand in the settings (SceneSettings). */}
         {!isUtility && !swap && !hub && !sceneTab && <LaneControls />}
         {!hub && <CharacterNote />}
+        {!hub && <CastPanel />}
         {/* The Character tab's row, where the other tabs have theirs. */}
         {hub && <HubActionRow />}
         {hubNote && (

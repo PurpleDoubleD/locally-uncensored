@@ -120,7 +120,10 @@ export function CharacterNote() {
   const motionModelList = useCreateStore((s) => s.motionModelList)
   const setImageModel = useCreateStore((s) => s.setImageModel)
   const macTalkReady = useCreateStore((s) => mlxTalking(s.videoModelList).ready)
+  const castOn = useCreateStore((s) => s.castExtras.length > 0)
   const { list, value } = useLocalPick()
+  // C55: with a second character the cast panel says what the run does.
+  if (castOn && intent === 'image') return null
   if (!characterChipShown(backend, intent, isMlxImageHost(), motionModelList.length > 0, macTalkReady) || !isLocalCharacter(selected) || !selected) return null
   const file = characterLoraFile(selected)!
   const imageLane = CHARACTER_IMAGE_LANES.has(intent)

@@ -14,6 +14,7 @@ import { videoDecodeNode, promptFilenamePrefix, tagOutputPrefixes, newRunTag, ad
 import type { ComfyApiGraph, ComfyApiNode, ComfyHistoryEntry } from '../types/comfy-graph'
 import type { ComfyModelSource } from '../types/models'
 import { isRecord, asString, asRecordArray } from '../types/json-guards'
+import type { CastMode, CharacterRegion } from './character-regions'
 // Audit W-T2: der Katalog kam bis eben per `await import('./discover')` in
 // getKnownFileSizes() herein, „to break the cycle at runtime". Die
 // Bundle-Daten gehören weder hierher noch nach discover.ts — sie liegen
@@ -102,6 +103,11 @@ export interface GenerateParams {
   // checkpoint default). Common values: 1 for SD1.5/SDXL,
   // 2 for some abliterated finetunes.
   clipSkip?: number
+  /** C55: two or three characters, each with its LoRA in its own area of
+   *  the picture (api/character-regions.ts). Z Image text to image only. */
+  characterRegions?: CharacterRegion[]
+  /** C55: how the cast is painted (CastMode). Unset: DEFAULT_CAST_MODE. */
+  characterMode?: CastMode
 }
 
 export interface VideoParams extends GenerateParams {

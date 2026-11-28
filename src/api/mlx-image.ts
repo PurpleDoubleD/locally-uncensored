@@ -115,6 +115,10 @@ export interface MlxGenerateArgs {
   /** The LoRA stack: files of the Mac's LoRA folder (api/mlx-loras) by name,
    *  in the order they were picked. Reaches the second engine alone. */
   loras?: { name: string; strength: number }[]
+  /** C55: two or three characters in one picture, each with its LoRA, the
+   *  prompt of its area and its share of the width (api/character-regions
+   *  castPasses). `prompt` is then the composition's (castScenePrompt). */
+  cast?: { name: string; strength: number; prompt: string; x0: number; x1: number }[]
   /** C71: how long an image of the sidecar may go without any progress, in
    *  seconds. `generateMlxImageDataUrl` sends Settings' Image timeout. */
   stallTimeoutSecs?: number
@@ -161,6 +165,7 @@ export async function mlxGenerate(args: MlxGenerateArgs): Promise<MlxGenerateRes
   if (args.strength != null && args.strength < 1) body.strength = args.strength
   if (args.run) body.run = args.run
   if (args.loras?.length) body.loras = args.loras.map((l) => ({ name: l.name, strength: l.strength }))
+  if (args.cast?.length) body.cast = args.cast.map((c) => ({ name: c.name, strength: c.strength, prompt: c.prompt, x0: c.x0, x1: c.x1 }))
   if (args.stallTimeoutSecs != null) body.stall_timeout_secs = args.stallTimeoutSecs
   // A single long-blocking request (model load + diffusion) — in-process
   // invoke has no per-call timeout to pass (unlike the old HTTP bridgeCmd).

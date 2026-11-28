@@ -78,6 +78,7 @@ import { cloudModelsFor } from './cloudCatalogStore'
 import { createRunModel, studioIntentOf } from '../lib/render/create-studio'
 import { DEFAULT_UPSCALE_FACTOR, normalizeUpscaleFactor, normalizeUpscaleLongSide, type UpscaleFactor } from '../lib/local-upscale'
 import { characterLoraFile, isLocalCharacter, type CharacterRef } from '../lib/character-ref'
+import { CAST_LEAD_DEFAULT, MAX_CAST, castable, nextFreeArea, type CastExtra, type CastSlot } from '../lib/character-cast'
 import { triggerWordNote, typedTriggerWord } from '../lib/train-trigger'
 import { loraLaneKey, moveLoraPick, sanitizeLoraLanes, switchLoraLane, type LoraPick } from '../lib/render/lora-lanes'
 // ModelType includes: flux, flux2, zimage, sdxl, sd15, wan, hunyuan, unknown
@@ -557,6 +558,13 @@ export interface CreateState {
   trainStyleTrigger: boolean
   /** The shelf character selected for use-mode generation. Runtime-only. */
   selectedCharacter: CharacterRef | null
+  /** C55: where the chip's character stands and its own prompt, read only
+   *  while castExtras holds another character. Runtime-only. */
+  castLead: CastSlot
+  /** C55: up to two more characters in the same picture, each with a place
+   *  and a prompt of its own (lib/character-cast). Empty: one character, as
+   *  before. Runtime-only. */
+  castExtras: CastExtra[]
   /** Lipsync speech / voice-clone reference audio. Runtime-only (blob). */
   audioInput: MediaRef | null
   /** Lipsync speech from a prior cloud voice/music render instead of an
@@ -879,6 +887,12 @@ export interface CreateState {
   setTrainKind: (k: TrainKind) => void
   setTrainStyleTrigger: (on: boolean) => void
   setSelectedCharacter: (c: CharacterRef | null) => void
+  setCastLead: (patch: Partial<CastSlot>) => void
+  addCastExtra: (c: CharacterRef) => void
+  updateCastExtra: (index: number, patch: Partial<CastExtra>) => void
+  /** Takes a character out. Removing the last extra ends the cast; the chip's
+   *  character stays. */
+  removeCastExtra: (index: number) => void
   setAudioInput: (m: MediaRef | null) => void
   setVoiceFromJob: (v: { jobId: string; label: string } | null) => void
   setVideoInput: (m: MediaRef | null) => void
@@ -1399,6 +1413,8 @@ export const useCreateStore = create<CreateState>()(
       trainKind: TRAIN_KIND_DEFAULT as TrainKind,
       trainStyleTrigger: true,
       selectedCharacter: null as CharacterRef | null,
+      castLead: CAST_LEAD_DEFAULT as CastSlot,
+      castExtras: [] as CastExtra[],
       audioInput: null as MediaRef | null,
       voiceFromJob: null as { jobId: string; label: string } | null,
       videoInput: null as MediaRef | null,
@@ -1733,6 +1749,8 @@ export const useCreateStore = create<CreateState>()(
       clearLoras: () => set((s) => ({
         selectedLoras: [],
         selectedCharacter: isLocalCharacter(s.selectedCharacter) ? null : s.selectedCharacter,
+        castExtras: [],
+        castLead: CAST_LEAD_DEFAULT,
       })),
       keepListedLoras: (listed) => set((s) => {
         const kept = s.selectedLoras.filter((l) => listed.includes(l.name))
@@ -1744,8 +1762,13 @@ export const useCreateStore = create<CreateState>()(
         const strengths = remembered.every((n) => listed.includes(n))
           ? {}
           : { loraStrengths: Object.fromEntries(remembered.filter((n) => listed.includes(n)).map((n) => [n, s.loraStrengths[n]])) }
-        if (kept.length === s.selectedLoras.length && !charGone) return strengths
-        return { selectedLoras: kept, ...strengths, ...(charGone ? { selectedCharacter: null } : {}) }
+        // C55: a deleted character leaves the cast too; without the chip's
+        // character the cast ends.
+        const extras = charGone ? [] : s.castExtras.filter((e) => listed.includes(characterLoraFile(e.character) ?? ''))
+        const castChanged = extras.length !== s.castExtras.length
+        const cast = castChanged ? { castExtras: extras, ...(extras.length === 0 ? { castLead: CAST_LEAD_DEFAULT } : {}) } : {}
+        if (kept.length === s.selectedLoras.length && !charGone) return { ...strengths, ...cast }
+        return { selectedLoras: kept, ...strengths, ...cast, ...(charGone ? { selectedCharacter: null } : {}) }
       }),
       setSelectedVae: (name) => set({ selectedVae: name || 'auto' }),
       setClipSkip: (n) => set({ clipSkip: Math.max(0, Math.min(12, Math.floor(n))) }),
@@ -1835,7 +1858,25 @@ export const useCreateStore = create<CreateState>()(
         return { trainKind, ...(fits ? {} : { trainSteps: trainStepsDefaultFor(trainKind) }) }
       }),
       setTrainStyleTrigger: (on) => set({ trainStyleTrigger: !!on }),
-      setSelectedCharacter: (selectedCharacter) => set((s) => withOwnStudioOptions(s, { selectedCharacter })),
+      // A chip without a ComfyUI character ends the cast: the extras stand
+      // next to the chip's character, never alone.
+      setSelectedCharacter: (selectedCharacter) => set((s) => withOwnStudioOptions(s, {
+        selectedCharacter,
+        ...(castable(selectedCharacter) ? {} : { castExtras: [], castLead: CAST_LEAD_DEFAULT }),
+      })),
+      setCastLead: (patch) => set((s) => ({ castLead: { ...s.castLead, ...patch } })),
+      addCastExtra: (character) => set((s) => {
+        if (s.castExtras.length >= MAX_CAST - 1) return {}
+        const taken = [s.castLead.area, ...s.castExtras.map((e) => e.area)]
+        return { castExtras: [...s.castExtras, { character, area: nextFreeArea(taken), prompt: '' }] }
+      }),
+      updateCastExtra: (index, patch) => set((s) => ({
+        castExtras: s.castExtras.map((e, i) => (i === index ? { ...e, ...patch } : e)),
+      })),
+      removeCastExtra: (index) => set((s) => {
+        const castExtras = s.castExtras.filter((_, i) => i !== index)
+        return castExtras.length > 0 ? { castExtras } : { castExtras, castLead: CAST_LEAD_DEFAULT }
+      }),
       // Upload and voice-pick are mutually exclusive speech sources.
       setAudioInput: (audioInput) => {
         releaseReplacedMediaRef(get().audioInput, audioInput)
@@ -2110,6 +2151,8 @@ export const useCreateStore = create<CreateState>()(
           // LoRA was left at stays in loraStrengths for the next time.
           selectedLoras: [],
           selectedCharacter: isLocalCharacter(s.selectedCharacter) ? null : s.selectedCharacter,
+          castExtras: [],
+          castLead: CAST_LEAD_DEFAULT,
         })
         // The Mac's Edit goes back to the canvas it starts on, not to 1024.
         set((now) => withMacEditCanvas(now, {}))
