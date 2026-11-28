@@ -88,6 +88,8 @@ export interface MlxInstallStatus {
   download_progress: number
   download_total: number
   download_speed: number
+  /** A84: bytes an earlier, stopped run left that this one continues. */
+  resumed_bytes?: number
 }
 
 export interface MlxGenerateArgs {

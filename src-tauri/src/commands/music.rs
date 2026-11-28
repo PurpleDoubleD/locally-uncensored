@@ -493,6 +493,8 @@ fn hub_snapshot(slot: &InstallSlot, python: &str, root: &Path, target: &Path, fi
     cmd.args(["-c", SCRIPT, REPO, REVISION]).arg(target.as_os_str()).args(files);
     cmd.env("HF_HOME", hf_home(root)).env("HF_XET_CACHE", hf_home(root).join("xet"));
     crate::commands::mlx::apply_hf_token(&mut cmd);
+    let wanted: Vec<String> = files.iter().map(|f| f.to_string()).collect();
+    crate::commands::hub_prefetch::prefetch_patterns(slot, REPO, Some(REVISION), Some(&wanted), crate::commands::hub_prefetch::Place::LocalDir(target), crate::commands::hub_prefetch::Meter::Watched)?;
     let freed = crate::commands::mlx::drop_stale_partials(target);
     if freed > 0 {
         slot.log(format!("removed {} that a stopped download left half written", crate::commands::mlx_snapshot::human_bytes(freed)));

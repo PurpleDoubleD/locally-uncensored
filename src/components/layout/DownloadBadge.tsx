@@ -11,6 +11,7 @@ import { useInstallJobsStore } from '../../stores/installJobsStore'
 import { isLiveJob, jobLine, jobSecondsLeft } from '../../lib/install-jobs'
 import { isMlxImageHost } from '../../api/mlx-image'
 import { etaText, formatBytes, formatEta } from '../../lib/formatters'
+import { installResumeLine, resumeLine } from '../../lib/download-resume'
 import { isMoving } from '../../types/downloads'
 import { HINWEIS_TEXT, PUNKT_FARBE } from '../../lib/hinweis'
 import { trayAfterPulse, trayBundles, bundleVerdict, TRAY_CLOSED, NO_PULSE } from '../../lib/download-tray'
@@ -364,6 +365,7 @@ export function DownloadBadge() {
                             </button>
                           )}
                         </div>
+                        {resumeLine(files.map(f => f.d)) && <p className={`t-micro ${HINWEIS_TEXT.ruhig} mt-0.5`} data-download-resume>{resumeLine(files.map(f => f.d))}</p>}
                         {/* Eine tote Adresse hat keinen Knopf, also muss sie die
                             Begruendung haben: was passiert ist und was
                             stattdessen zu tun ist. Eine Absage, die man wirklich
@@ -411,7 +413,7 @@ export function DownloadBadge() {
                                       </button>
                                     )
                                     : d.total > 0 ? <>{d.status === 'waiting' && <span className="mr-1">{d.waitingFor || 'Other computer'}:</span>}{Math.round((d.progress / d.total) * 100)}%{d.speed > 0 && <span className="ml-1 text-gray-400">{formatBytes(d.speed)}/s</span>}</>
-                                    : d.status === 'connecting' ? 'Connecting' : '...'}
+                                    : d.status === 'connecting' ? ((d.resumedFrom ?? 0) > 0 || d.reconnecting ? 'Resuming' : 'Connecting') : '...'}
                                 </span>
                               </div>
                             ))}
@@ -513,6 +515,7 @@ export function DownloadBadge() {
                           {e.speed > 0 && <span className="ml-1.5 text-gray-400">{formatBytes(e.speed)}/s</span>}
                           {etaText(e.progress, e.total, e.speed) && <span className="ml-1.5 text-gray-400">{etaText(e.progress, e.total, e.speed)}</span>}
                         </p>
+                        {installResumeLine(e.status, e.resumed) && <p className={`t-micro ${HINWEIS_TEXT.ruhig} mt-0.5`} data-mlx-resume={e.kind}>{installResumeLine(e.status, e.resumed)}</p>}
                       </>
                     ) : (
                       <p className="text-[0.6rem] text-gray-500 truncate">{e.lastLog || 'Preparing…'}</p>

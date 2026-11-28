@@ -680,6 +680,10 @@ pub(super) fn hub_snapshot(slot: &InstallSlot, python: &str, root: &Path, repo: 
     let mut cmd = crate::python::python_command(python);
     cmd.args(["-c", SCRIPT, repo, revision]).arg(target.as_os_str()).args(files);
     hub_env(&mut cmd, root);
+    // The weights through LU's own resumable fetcher; the hub client then
+    // finds them in place and fetches the small files (hub_prefetch).
+    let wanted: Vec<String> = files.iter().map(|f| f.to_string()).collect();
+    crate::commands::hub_prefetch::prefetch_patterns(slot, repo, Some(revision), Some(&wanted), crate::commands::hub_prefetch::Place::LocalDir(target), crate::commands::hub_prefetch::Meter::Watched)?;
     let freed = super::drop_stale_partials(target);
     if freed > 0 {
         slot.log(format!("removed {} that a stopped download left half written", crate::commands::mlx_snapshot::human_bytes(freed)));
@@ -698,6 +702,7 @@ fn hub_file(slot: &InstallSlot, python: &str, root: &Path, lora: &Lora) -> Resul
     let mut cmd = crate::python::python_command(python);
     cmd.args(["-c", SCRIPT, lora.repo, lora.file, lora.revision]).arg(target.as_os_str());
     hub_env(&mut cmd, root);
+    crate::commands::hub_prefetch::prefetch_patterns(slot, lora.repo, Some(lora.revision), Some(&[lora.file.to_string()]), crate::commands::hub_prefetch::Place::LocalDir(&target), crate::commands::hub_prefetch::Meter::Watched)?;
     run_hub_step(slot, &mut cmd, &[&target, &hf_home(root)])
 }
 

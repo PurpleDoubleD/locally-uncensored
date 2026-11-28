@@ -30,6 +30,18 @@ pub struct DownloadProgress {
     /// shared folder, and this one waits for it. Its name, for the row.
     #[serde(default, rename = "waitingFor", skip_serializing_if = "Option::is_none")]
     pub waiting_for: Option<String>,
+    /// The bytes an earlier, stopped transfer of this file left and this one
+    /// continues from (an app restart, a pause, a cut line). The row says it:
+    /// "Resuming at 11.8 GB". 0 when the file started empty.
+    #[serde(default, rename = "resumedFrom", skip_serializing_if = "is_zero")]
+    pub resumed_from: u64,
+    /// The line dropped and LU tries again on its own after a short wait.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reconnecting: bool,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// What a `BundledEngine` holds on to.

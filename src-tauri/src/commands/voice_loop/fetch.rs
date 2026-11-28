@@ -20,7 +20,16 @@ use crate::os_error;
 use super::layout::twin;
 use super::manifest::RemoteFile;
 
-const ATTEMPTS: u32 = 4;
+/// Tries in a row that move nothing before the fetch gives up. A try that
+/// adds bytes to the twin starts the count again: on a line that drops every
+/// few minutes a 20 GB file still arrives, try by try, and only a line that
+/// stays dead gives up, after about six minutes of waiting.
+const ATTEMPTS: u32 = 10;
+/// The wait after the first failed try; each further one waits three times
+/// as long, up to `LONGEST_WAIT`. The tests wait in milliseconds.
+const FIRST_WAIT: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(2) };
+/// The longest wait between two tries.
+const LONGEST_WAIT: Duration = if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(60) };
 
 #[derive(Debug, PartialEq)]
 pub enum FetchError {
@@ -128,13 +137,35 @@ pub async fn fetch_verified_as(
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(u64) + Send),
 ) -> Result<(), FetchError> {
+    fetch_verified_resuming(client, remote, dest, hub_token, cancel, on_progress, &mut |_| {}).await
+}
+
+/// `fetch_verified_as` that also says when a try continues a twin:
+/// `on_resume` receives the bytes that were on disk already, once per try
+/// that asks the server for the rest.
+pub async fn fetch_verified_resuming(
+    client: &reqwest::Client,
+    remote: &RemoteFile,
+    dest: &Path,
+    hub_token: Option<&str>,
+    cancel: &AtomicBool,
+    on_progress: &mut (dyn FnMut(u64) + Send),
+    on_resume: &mut (dyn FnMut(u64) + Send),
+) -> Result<(), FetchError> {
     let bearer = hub_token.filter(|_| crate::commands::download::is_huggingface_host(&remote.url));
-    let mut wait = Duration::from_secs(2);
+    let mut wait = FIRST_WAIT;
     let mut attempt = 1;
     loop {
-        match fetch_once(client, remote, dest, bearer, cancel, on_progress).await {
-            Err(e) if e.worth_a_retry() && attempt < ATTEMPTS => {
-                tracing::warn!(attempt, "voice loop download attempt failed, retrying: {e:?}");
+        let before = twin_len(dest);
+        match fetch_once(client, remote, dest, bearer, cancel, on_progress, on_resume).await {
+            Err(e) if e.worth_a_retry() && (attempt < ATTEMPTS || twin_len(dest) > before) => {
+                if twin_len(dest) > before {
+                    // This try moved the file on: the count and the wait
+                    // start again.
+                    attempt = 1;
+                    wait = FIRST_WAIT;
+                }
+                tracing::warn!(attempt, "download attempt failed, retrying: {e:?}");
                 let mut waited = Duration::ZERO;
                 while waited < wait {
                     if cancel.load(Ordering::SeqCst) {
@@ -143,12 +174,16 @@ pub async fn fetch_verified_as(
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     waited += Duration::from_millis(100);
                 }
-                wait *= 3;
+                wait = (wait * 3).min(LONGEST_WAIT);
                 attempt += 1;
             }
             other => return other,
         }
     }
+}
+
+fn twin_len(dest: &Path) -> u64 {
+    std::fs::metadata(twin(dest)).map(|m| m.len()).unwrap_or(0)
 }
 
 async fn fetch_once(
@@ -158,6 +193,7 @@ async fn fetch_once(
     bearer: Option<&str>,
     cancel: &AtomicBool,
     on_progress: &mut (dyn FnMut(u64) + Send),
+    on_resume: &mut (dyn FnMut(u64) + Send),
 ) -> Result<(), FetchError> {
     if cancel.load(Ordering::SeqCst) {
         return Err(FetchError::Cancelled);
@@ -187,6 +223,7 @@ async fn fetch_once(
         }
         if have > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+            on_resume(have);
         }
         let response = request.send().await.map_err(|e| FetchError::Network(network_text(&e)))?;
         let status = response.status();
@@ -249,6 +286,12 @@ async fn fetch_once(
             }
             file.write_all(&chunk).await.map_err(|e| disk(&e))?;
             on_progress(have);
+            // The limit from Settings holds for this file too. A cancel
+            // still answers on the next piece.
+            let pause = crate::commands::download::shared_throttle_wait(chunk.len() as u64);
+            if !pause.is_zero() {
+                tokio::time::sleep(pause).await;
+            }
         }
         file.flush().await.map_err(|e| disk(&e))?;
         file.sync_all().await.map_err(|e| disk(&e))?;
@@ -307,6 +350,9 @@ pub(crate) mod test_server {
         /// Send only this many bytes of the body for the first request, then
         /// close the connection.
         pub cut_first_response_at: Option<usize>,
+        /// Send at most this many bytes in every response, then close: a
+        /// line that drops again and again.
+        pub cut_every_response_at: Option<usize>,
         pub status: Option<u16>,
     }
 
@@ -358,7 +404,11 @@ pub(crate) mod test_server {
         if status == StatusCode::PARTIAL_CONTENT {
             builder = builder.header(header::CONTENT_RANGE, format!("bytes {from}-{}/{total}", total - 1));
         }
-        if let (Some(cut), 1) = (behaviour.cut_first_response_at, request_no) {
+        let cut = match (behaviour.cut_first_response_at, request_no) {
+            (Some(cut), 1) => Some(cut),
+            _ => behaviour.cut_every_response_at,
+        };
+        if let Some(cut) = cut.filter(|cut| *cut < body.len()) {
             // Content-Length promises the whole body, the stream ends early:
             // the client sees a broken transfer.
             body.truncate(cut);
@@ -415,7 +465,7 @@ mod tests {
     async fn run(remote: &RemoteFile, dest: &Path) -> (Result<(), FetchError>, Vec<u64>) {
         let cancel = AtomicBool::new(false);
         let mut seen = Vec::new();
-        let result = fetch_once(&http_client().unwrap(), remote, dest, None, &cancel, &mut |n| seen.push(n)).await;
+        let result = fetch_once(&http_client().unwrap(), remote, dest, None, &cancel, &mut |n| seen.push(n), &mut |_| {}).await;
         (result, seen)
     }
 
@@ -584,6 +634,53 @@ mod tests {
         let result = fetch_verified(&http_client().unwrap(), &spec, &dest, &cancel, &mut |_| {}).await;
         assert_eq!(result, Err(FetchError::Cancelled));
         assert_eq!(std::fs::metadata(twin(&dest)).unwrap().len(), 10_000);
+    }
+
+    #[tokio::test]
+    async fn a_line_that_drops_again_and_again_still_brings_the_whole_file() {
+        // Seven cuts: more than the four tries this fetcher used to give a
+        // file in all. Every try adds to the twin, so none of them counts
+        // against the limit.
+        let data = body(420_000);
+        let server = start(data.clone()).await;
+        server.behaviour.lock().unwrap().cut_every_response_at = Some(60_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("weights.safetensors");
+        let cancel = AtomicBool::new(false);
+        let mut resumed_at = Vec::new();
+        fetch_verified_resuming(&http_client().unwrap(), &remote(&server.url, &data), &dest, None, &cancel, &mut |_| {}, &mut |have| resumed_at.push(have))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+        assert!(!twin(&dest).exists());
+        let ranges = server.ranges.lock().unwrap().clone();
+        assert!(ranges.len() >= 7, "{ranges:?}");
+        // Every try after the first continued where the one before ended,
+        // and said so with what was on disk.
+        assert_eq!(resumed_at.len(), ranges.len() - 1, "{resumed_at:?}");
+        assert!(resumed_at.windows(2).all(|w| w[0] < w[1]), "{resumed_at:?}");
+    }
+
+    #[tokio::test]
+    async fn a_line_that_stays_dead_gives_up_and_keeps_the_twin() {
+        let data = body(300_000);
+        let server = start(data.clone()).await;
+        server.behaviour.lock().unwrap().cut_first_response_at = Some(100_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("weights.safetensors");
+        let cancel = AtomicBool::new(false);
+        let spec = remote(&server.url, &data);
+        // The first try brings a third, then the server is gone for good.
+        let first = fetch_once(&http_client().unwrap(), &spec, &dest, None, &cancel, &mut |_| {}, &mut |_| {}).await;
+        assert!(matches!(first, Err(FetchError::Network(_))), "{first:?}");
+        let kept = std::fs::metadata(twin(&dest)).unwrap().len();
+        assert!(kept > 0);
+        server.behaviour.lock().unwrap().status = Some(503);
+        let result = fetch_verified(&http_client().unwrap(), &spec, &dest, &cancel, &mut |_| {}).await;
+        assert_eq!(result, Err(FetchError::Http(503)));
+        assert_eq!(server.ranges.lock().unwrap().len(), 1 + ATTEMPTS as usize);
+        // What arrived stays for the next start.
+        assert_eq!(std::fs::metadata(twin(&dest)).unwrap().len(), kept);
     }
 
     #[test]
