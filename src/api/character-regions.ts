@@ -85,12 +85,13 @@ export function castScenePrompt(scene: string, regions: Pick<CharacterRegion, 'p
   // Without a trigger word the composition only knows clothes. Named that
   // way ("in a red coat") Turbo framed the coats and cut the heads off, and
   // a pass can only paint a face where the composition has one (C55 Mac run,
-  // park, seed 303).
+  // park, seed 303: "Every face fully in view" still cut at the forehead,
+  // this sentence framed both heads).
   return [scene.trim(), ...people, FACES_IN_VIEW].filter(Boolean).join('. ')
 }
 
 /** The last sentence of every composition prompt on a Mac. */
-export const FACES_IN_VIEW = 'Every face fully in view'
+export const FACES_IN_VIEW = 'Every head and face fully in the frame'
 
 /** One character's pass on a Mac: its LoRA, the prompt of its area and the
  *  share of the width it stands in (the same areas as the ComfyUI masks). */

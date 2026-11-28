@@ -34,12 +34,12 @@ beforeEach(() => { sent.length = 0 })
 describe('the composition prompt', () => {
   it('places every character by its own part, with no trigger word', () => {
     expect(castScenePrompt('two women at a cafe table', [anna, boris])).toBe(
-      'two women at a cafe table. On the left, white blouse, smiling. On the right, leather jacket. Every face fully in view',
+      'two women at a cafe table. On the left, white blouse, smiling. On the right, leather jacket. Every head and face fully in the frame',
     )
   })
 
   it('asks for every face, so a scene of clothes does not crop the heads', () => {
-    expect(castScenePrompt('two women in a park, upper body', [{ ...anna, prompt: 'in a red coat' }, boris])).toMatch(/\. Every face fully in view$/)
+    expect(castScenePrompt('two women in a park, upper body', [{ ...anna, prompt: 'in a red coat' }, boris])).toMatch(/\. Every head and face fully in the frame$/)
   })
 
   it('a character without a prompt of its own is still a person at its place', () => {

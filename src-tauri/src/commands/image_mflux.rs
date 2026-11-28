@@ -769,10 +769,12 @@ pub(super) struct CastPass {
 }
 
 /// C55: how strongly a character's pass holds on to the composition. The
-/// engine's image strength is the share of the picture kept, so this is
-/// 1 minus the denoise of the ComfyUI paint-over (`REFINE_DENOISE`, 0.55,
-/// src/api/character-regions.ts).
-pub(super) const CAST_KEEP: f32 = 0.45;
+/// engine's image strength is the share of the picture kept: at 9 steps 0.35
+/// starts at step 3 and paints 6. Measured on the Mac with two characters
+/// trained in LU (27.11.): 0.45 kept the composition's hair and face too
+/// much for the lighter character, 0.35 brought her back with no visible
+/// seam. ComfyUI's paint-over (`REFINE_DENOISE`) is measured apart.
+pub(super) const CAST_KEEP: f32 = 0.35;
 
 /// The most characters a cast takes (`MAX_CAST`).
 const CAST_MOST: usize = 3;
@@ -2959,7 +2961,7 @@ mod tests {
         req.init = Some((PathBuf::from("/s/cast-1/composition.png"), CAST_KEEP));
         req.loras = vec![(PathBuf::from("/d/loras/char_nrxelia_zimage.safetensors"), 1.0)];
         let args = strings(&command_args(e, pack, Path::new("/m"), None, &req, Some((1344, 768)), Path::new("/o.png"), true));
-        assert!(args.windows(3).any(|w| w == ["--image", "/s/cast-1/composition.png", "0.45"]), "{args:?}");
+        assert!(args.windows(3).any(|w| w == ["--image", "/s/cast-1/composition.png", "0.35"]), "{args:?}");
         assert!(args.windows(4).any(|w| w == ["--lora", "/d/loras/char_nrxelia_zimage.safetensors", "1", "--no-bake-lora"]), "{args:?}");
         // Not an edit: no edit flags, and no init image without a cast pass.
         assert!(!args.iter().any(|a| a == "--image-paths" || a == "--image-path" || a == "--image-strength"), "{args:?}");
