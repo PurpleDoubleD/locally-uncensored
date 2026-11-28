@@ -71,7 +71,9 @@ test('mac with Z-Image Turbo: Train new trains the character locally and it land
   // How-it-works film (15.10.2026): the board said "Training runs on your
   // GPU" and the model chip named the picked image model, "MLX SD Turbo".
   await expect(page.getByText(/runs on your GPU/)).toHaveCount(0)
-  await expect(page.getByTestId('mac-train-base')).toHaveText('Trains on Z-Image Turbo')
+  // 3.1.4: the chip is the base picker, on Z-Image unless another is picked.
+  // It stands under More options, so it is in the page without being shown.
+  await expect(page.getByTestId('train-base-picker')).toContainText('Z-Image')
   await expect(controls).toContainText('4 of 100 photos')
 
   await page.getByRole('button', { name: 'Start training' }).last().click()

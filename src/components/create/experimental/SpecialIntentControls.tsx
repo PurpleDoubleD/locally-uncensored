@@ -18,10 +18,11 @@ import { deleteLora, downloadLora, type CloudLora, type LoraDownloadProgress } f
 import { errorText } from '../../../types/json-guards'
 import {
   characterTrainerStatus, deleteLocalCharacter, installCharacterTrainer,
-  TRAINER_BASE_FILES, baseDownloadRunning, baseDownloadPercent, missingTrainerBases, missingBasesLine, aboutSize, baseBytes,
+  baseDownloadRunning, baseDownloadPercent, baseDownloadBytes, missingTrainerBases, missingBasesLine, aboutSize, baseBytes,
   baseStartFailedNote, basesStillMissingNote, type TrainerBaseFile, type TrainerStatus,
 } from '../../../api/trainer'
 import { startModelDownload, getDownloadProgress, catalogDigestFor } from '../../../api/discover'
+import { trainBase } from '../../../lib/train-bases'
 import { useDownloadStore } from '../../../stores/downloadStore'
 import { refreshComfyModels } from '../../../api/comfyui'
 import { isMlxImageHost } from '../../../api/mlx-image'
@@ -57,6 +58,8 @@ import { galleryLabelShort } from '../../../lib/render/gallery-label'
 import { TRAIN_VRAM_PRESETS, LOW_VRAM_NOTE, trainStepsNote, trainVramSuggestion, type TrainVramPreset } from '../../../lib/trainer-presets'
 import { STYLE_MODE_NOTE, STYLE_NAME_PLACEHOLDER, STYLE_TRIGGER_HINT_OFF, STYLE_TRIGGER_HINT_ON, STYLE_TRIGGER_LABEL, TRAIN_KINDS, trainPresetsFor, type TrainKind } from '../../../lib/train-kind'
 import { useGraphicsCardGb } from '../../../hooks/useGraphicsMemory'
+import { ProgressBar } from '../../ui/ProgressBar'
+import { trainDownloadLine } from '../../../lib/train-progress'
 import { BetaMark } from '../../ui/BetaMark'
 import { trainerPathPlaceholder } from '../../../lib/trainer-path-placeholder'
 import { trainerRootHint } from '../../../lib/trainer-root-hint'
@@ -367,13 +370,18 @@ function LocalTrainControls() {
   const trainNotice = useCreateStore((s) => s.trainNotice)
   const setTrainVramPreset = useCreateStore((s) => s.setTrainVramPreset)
   const isGenerating = useCreateStore((s) => s.isGenerating)
+  // 3.1.4: the base picked in the head line (ModelChip TrainBaseChip).
+  const trainBaseId = useCreateStore((s) => s.trainBase)
+  const base = trainBase(trainBaseId)
   // 3.0.8 D20: the card's memory, for the Low VRAM suggestion under the
   // switch. The same reading the Model Manager uses (one probe per app run).
   const cardGb = useGraphicsCardGb()
-  const vramHint = trainVramSuggestion(cardGb, trainVramPreset)
+  const vramHint = trainVramSuggestion(cardGb, trainVramPreset, { standard: base.vramGb.standard * 1024, 'low-vram': base.vramGb.lowVram * 1024 })
   const [status, setStatus] = useState<TrainerStatus | null>(null)
   const [busy, setBusy] = useState<'install' | 'bases' | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  // D23: the bar of the base download, 0-100, null while none runs.
+  const [basePct, setBasePct] = useState<number | null>(null)
   // K5 (DIE-301-LISTE, Discord "Storage"): the trainer's
   // venv, torch and its pip/HF/torch caches all follow `trainer_root`
   // (see apply_trainer_cache_env in commands/trainer.rs), but nothing ever
@@ -403,14 +411,16 @@ function LocalTrainControls() {
   const [reinstallOpen, setReinstallOpen] = useState(false)
 
   const refresh = useCallback(() => {
-    characterTrainerStatus().then(setStatus).catch(() => setStatus(null))
-  }, [])
+    characterTrainerStatus(trainBaseId).then(setStatus).catch(() => setStatus(null))
+  }, [trainBaseId])
   useEffect(() => { refresh() }, [refresh])
 
   // Only the files this machine lacks get downloaded, named and sized (box
   // run: z_image_bf16 alone was missing, the line said 19 GB). The poll below
   // reads them through the ref so its interval does not restart per status.
-  const missingBases = useMemo(() => (status ? missingTrainerBases(status) : []), [status])
+  const missingBases = useMemo(() => (status ? missingTrainerBases(status, trainBaseId) : []), [status, trainBaseId])
+  const baseRef = useRef(trainBaseId)
+  useEffect(() => { baseRef.current = trainBaseId }, [trainBaseId])
   const missingRef = useRef(missingBases)
   useEffect(() => { missingRef.current = missingBases }, [missingBases])
   // Files of this click that did not start, with the reason. The progress
@@ -440,7 +450,7 @@ function LocalTrainControls() {
   useEffect(() => {
     let live = true
     getDownloadProgress()
-      .then((prog) => { if (live && baseDownloadRunning(prog)) setBusy('bases') })
+      .then((prog) => { if (live && baseDownloadRunning(prog, baseRef.current)) setBusy('bases') })
       .catch(() => {})
     return () => { live = false }
   }, [])
@@ -450,7 +460,7 @@ function LocalTrainControls() {
     if (!busy) return
     const t = setInterval(async () => {
       if (busy === 'install') {
-        const s = await characterTrainerStatus().catch(() => null)
+        const s = await characterTrainerStatus(baseRef.current).catch(() => null)
         if (!s) return
         setStatus(s)
         const last = s.install.logs[s.install.logs.length - 1]
@@ -462,14 +472,21 @@ function LocalTrainControls() {
       } else {
         const prog = await getDownloadProgress().catch(() => ({} as Record<string, { progress: number; total: number; status: string; filename: string; error?: string }>))
         const fetching = missingRef.current
-        const pct = baseDownloadPercent(prog, fetching.length ? fetching.map((f) => f.filename) : undefined)
+        const files = trainBase(baseRef.current).files
+        const only = fetching.length ? fetching.map((f) => f.filename) : undefined
+        const pct = baseDownloadPercent(prog, only, baseRef.current)
+        const bytes = baseDownloadBytes(prog, only, baseRef.current)
         if (pct !== null) {
-          const size = aboutSize(baseBytes(fetching.length ? fetching : TRAINER_BASE_FILES))
-          setNote([`Downloading base files (${pct}% of ${size})...`, ...startProblems.current.map((p) => `Did not start: ${p}`)].join('\n'))
+          setBasePct(pct)
+          const line = bytes && bytes.total > 0
+            ? trainDownloadLine('Downloading base files', bytes.done, bytes.total, bytes.speed)
+            : `Downloading base files (${pct}% of ${aboutSize(baseBytes(fetching.length ? fetching : files))})...`
+          setNote([line, ...startProblems.current.map((p) => `Did not start: ${p}`)].join('\n'))
           return
         }
-        const failed = TRAINER_BASE_FILES.map((f) => prog[f.filename]).find((r) => r?.status === 'error')
-        const s = await characterTrainerStatus().catch(() => null)
+        setBasePct(null)
+        const failed = files.map((f) => prog[f.filename]).find((r) => r?.status === 'error')
+        const s = await characterTrainerStatus(baseRef.current).catch(() => null)
         if (s) setStatus(s)
         if (failed) {
           setNote(failed.error ?? 'Download failed. Check your connection and retry.')
@@ -479,7 +496,7 @@ function LocalTrainControls() {
           setBusy(null)
         } else if (s) {
           // Nothing is coming in any more and files are still missing.
-          setNote(basesStillMissingNote(missingTrainerBases(s)))
+          setNote(basesStillMissingNote(missingTrainerBases(s, baseRef.current)))
           setBusy(null)
         }
       }
@@ -519,20 +536,23 @@ function LocalTrainControls() {
     if (!status) return
     setBusy('bases')
     setNote('Starting the downloads...')
-    const missing = missingTrainerBases(status)
+    const missing = missingTrainerBases(status, trainBaseId)
     // Same tray registration the Create install cards do: without it the header
     // Downloads tray reads "No active downloads" through a multi GB transfer and
     // its cancel + retry buttons never appear.
     const dl = useDownloadStore.getState()
-    if (missing.length > 1) dl.setBundleGroup('Character Studio base models', missing.map((f) => f.filename))
+    if (missing.length > 1) dl.setBundleGroup(`Character Studio ${base.label} base models`, missing.map((f) => f.filename))
     startProblems.current = []
     const alreadyThere: TrainerBaseFile[] = []
     let started = 0
     for (const f of missing) {
       dl.setMeta(f.filename, f.url, f.subfolder)
       try {
+        // The catalogue's digest where it has one, else the base table's own
+        // (lib/train-bases.ts): every base file is checked against its size
+        // and sha256 from the hub listing.
         const d = catalogDigestFor(f.filename, f.url)
-        const r = await startModelDownload(f.url, f.subfolder, f.filename, d.expectedBytes, d.sha256)
+        const r = await startModelDownload(f.url, f.subfolder, f.filename, d.expectedBytes ?? f.bytes, d.sha256 ?? f.sha256)
         if (r?.status === 'started' || r?.status === 'already_running') started++
         else if (r?.status === 'exists') alreadyThere.push(f)
         else startProblems.current.push(`${f.label}: ${r?.error ?? 'the download did not start.'}`)
@@ -548,7 +568,7 @@ function LocalTrainControls() {
     // Nothing is coming in. A file the downloader found already in place
     // may be readable to the trainer now (it asks the same folders), so look
     // again before saying anything.
-    const s = await characterTrainerStatus().catch(() => null)
+    const s = await characterTrainerStatus(trainBaseId).catch(() => null)
     if (s) setStatus(s)
     setBusy(null)
     setNote(s?.basesReady ? null : baseStartFailedNote(alreadyThere, startProblems.current))
@@ -578,10 +598,21 @@ function LocalTrainControls() {
       </div>
     )
   }
+  // 3.1.4: a base this trainer refuses (Qwen-Image 2.1, Ideogram 4) says why
+  // instead of offering a download that leads nowhere.
+  const refusal = status.baseRefusal ?? base.cudaBlock
+  if (refusal) {
+    return (
+      <div className="hub-train">
+        <div role="status" className="hub-muted hub-fs-13 text-center max-w-[460px]" data-testid="train-base-refusal">{refusal}</div>
+        <ModelChip />
+      </div>
+    )
+  }
   if (!status.basesReady) {
     return (
       <div className="hub-train">
-        <TrainHead now="bases" title="Download the base model" line={missingBasesLine(missingBases)} />
+        <TrainHead now="bases" title={`Download the ${base.label} base model`} line={missingBasesLine(missingBases, trainBaseId)} />
         <Button size="lg" variant="primary" icon={Download} loading={busy === 'bases'} disabled={busy === 'bases'} onClick={startBases}>
           {busy === 'bases' ? 'Downloading…' : 'Download base files'}
         </Button>
@@ -591,7 +622,12 @@ function LocalTrainControls() {
             screen. Said here so the setup does not read as one place for
             everything the trainer downloads. */}
         <span className="hub-dim hub-fs-125">Goes to your configured model folder (Settings, ComfyUI).</span>
+        {base.license && <span className="hub-dim hub-fs-125 max-w-[460px] text-center" data-testid="train-base-license">{base.license.note}</span>}
+        {busy === 'bases' && basePct !== null && <div className="w-full max-w-[360px]" data-testid="train-base-bar"><ProgressBar progress={basePct} /></div>}
         {note && <div role="status" tabIndex={0} className="hub-dim hub-fs-125 max-w-[460px] max-h-40 overflow-y-auto select-text whitespace-pre-wrap text-center break-words">{note}</div>}
+        {/* 3.1.4: the base is picked under More options of the ready trainer;
+            here it is the only way back to a base whose files are there. */}
+        {busy !== 'bases' && <ModelChip />}
       </div>
     )
   }
@@ -661,7 +697,7 @@ function LocalTrainControls() {
           <ModelChip />
           {/* Die Klammer nennt die Stufe UND die Zahl (Kampagne 3.0.0, Fund 2). */}
           <div className="hub-dim hub-fs-125 max-w-[460px] text-center">Runs on your GPU and takes a while ({trainStepsNote(trainSteps, presets)}). The local chat model pauses for the run. The {word} lands in your local LoRAs.</div>
-          <div className="hub-dim hub-fs-125 max-w-[460px] text-center" data-testid="local-train-family-note">{localTrainingFamilyNote(trainKind)}</div>
+          <div className="hub-dim hub-fs-125 max-w-[460px] text-center" data-testid="local-train-family-note">{localTrainingFamilyNote(trainKind, trainBaseId)}</div>
           {/* The run repairs its own environment now (A2), so this is no
               longer the only way out of a broken install. It stays because
               the button used to render ONLY while the environment counted as
@@ -700,6 +736,8 @@ function MacTrainControls() {
   const trainKind = useCreateStore((s) => s.trainKind)
   const presets = trainPresetsFor(trainKind)
   const isGenerating = useCreateStore((s) => s.isGenerating)
+  const trainBaseId = useCreateStore((s) => s.trainBase)
+  const base = trainBase(trainBaseId)
   const setView = useUIStore((s) => s.setView)
   const setCategoryFilter = useModelStore((s) => s.setCategoryFilter)
   const [status, setStatus] = useState<MacTrainStatus | null>(null)
@@ -707,11 +745,11 @@ function MacTrainControls() {
 
   useEffect(() => {
     let live = true
-    getMacTrainStatus()
+    getMacTrainStatus(trainBaseId)
       .then((s) => { if (live) setStatus(s) })
       .catch(() => { if (live) setFailed(true) })
     return () => { live = false }
-  }, [isGenerating])
+  }, [isGenerating, trainBaseId])
 
   if (failed) {
     return <div className="t-label text-gray-600 text-center" data-testid="mac-train-note">The trainer could not be asked whether it is ready. Restart the app and try again.</div>
@@ -722,11 +760,22 @@ function MacTrainControls() {
   if (status.memoryRefusal) {
     return <div role="alert" className={cn('t-label text-center max-w-md mx-auto', HINWEIS_TEXT.fehler)} data-testid="mac-train-note">{status.memoryRefusal}</div>
   }
+  // 3.1.4: a base this Mac does not train says why (an older backend sends
+  // no refusal; the table's own reason stands in).
+  const refusal = status.trainBaseRefusal ?? base.macBlock
+  if (refusal) {
+    return (
+      <div className="hub-train">
+        <div role="status" className="hub-muted hub-fs-13 text-center max-w-[460px]" data-testid="train-base-refusal">{refusal}</div>
+        <ModelChip />
+      </div>
+    )
+  }
   // GH #194: without Z-Image Turbo this used to be the whole tab, one grey
   // line under a photo strip that still took photos, and no trigger field.
   // The inputs stay now; the missing install sits above them with its
   // button, like "Download base files" of the Windows trainer.
-  const missing = macTrainMissing(status)
+  const missing = macTrainMissing(status, trainBaseId)
   return (
     <div className="hub-train" data-testid="mac-train-controls">
       <TrainHead
@@ -765,7 +814,7 @@ function MacTrainControls() {
           <TrainKindPicker />
           <ModelChip />
           <div className="hub-dim hub-fs-125 text-center max-w-[460px]" data-testid="mac-train-hint">
-            {macTrainNote(trainStepsNote(trainSteps, presets), status, trainKind)}{' '}
+            {macTrainNote(trainStepsNote(trainSteps, presets), status, trainKind, trainBaseId)}{' '}
             <button
               onClick={() => { void openMlxLoraFolder().catch(() => undefined) }}
               className="underline underline-offset-2"
@@ -795,13 +844,13 @@ function LocalCharacterNotes() {
   const pickedFile = characterLoraFile(selectedCharacter)
   const base = pickedFile ? characterBaseModel(pickedFile, imageModels, runModel) : null
   const runType = imageModels.find((m) => m.name === runModel)?.type
-  const block = pickedFile && runType ? characterRunBlock(pickedFile, runType, !!base) : null
+  const block = pickedFile && runType ? characterRunBlock(pickedFile, runType, !!base, imageModels.find((m) => m.name === runModel)?.loraFamily) : null
 
   return (
     <div className="flex flex-col items-center gap-1.5 pt-3 text-center hub-fs-125">
       {!selectedCharacter && (isMlxImageHost() ? (
         <span className="hub-dim" data-testid="mac-no-characters">
-          A trained character is a file named {'char_<name>_zimage.safetensors'} in the LoRA folder.{' '}
+          A trained character is a file named {'char_<name>_<model>.safetensors'} in the LoRA folder.{' '}
           <button onClick={() => { void openMlxLoraFolder().catch(() => undefined) }} className="underline hub-muted">Open the LoRA folder</button>
         </span>
       ) : (

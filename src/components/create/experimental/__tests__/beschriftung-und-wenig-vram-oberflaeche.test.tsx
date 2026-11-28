@@ -106,7 +106,7 @@ describe('die Textzeile unter jedem Foto (D28)', () => {
   it('der Lauf gibt jedem Foto seine Zeile und dem Trainer das Rezept', () => {
     const src = readFileSync(resolve(__dirname, '../../../../hooks/useCreate.ts'), 'utf8')
     expect(src).toContain('buildTrainCaption(trigger, state.trainCaptions[img.name])')
-    expect(src).toContain('startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind)')
+    expect(src).toContain('startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind, state.trainBase)')
     expect(src).not.toContain('`${trigger}, a photo of ${trigger}`')
   })
 })

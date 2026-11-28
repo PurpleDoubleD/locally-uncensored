@@ -112,6 +112,7 @@ import { buildTrainCaption } from '../lib/train-captions'
 import { trainTriggerWord } from '../lib/train-trigger'
 import { characterThisWouldReplace, useTrainReplaceStore } from '../stores/trainReplaceStore'
 import { buildStyleCaption, missingNameLine, trainedLine, trainedLoraFile } from '../lib/train-kind'
+import { RunRate, trainDownloadLine, trainStepLine } from '../lib/train-progress'
 import { useCreateStore, EDIT_MAX_DENOISE, characterImageRun, deriveIntent, imageModelParams, type CreateState, type GalleryItem } from '../stores/createStore'
 import { useWorkflowStore } from '../stores/workflowStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -701,8 +702,12 @@ export function useCreate() {
     // GH #194: the Train tab of a Mac without Z-Image Turbo takes a trigger
     // word and photos now; say what is missing before staging any of them.
     if (mac) {
-      const st = await getMacTrainStatus().catch(() => null)
-      const missing = st && (st.memoryRefusal ?? macTrainMissing(st))
+      const st = await getMacTrainStatus(state.trainBase).catch(() => null)
+      if (st?.trainBaseRefusal) {
+        setError(st.trainBaseRefusal)
+        return
+      }
+      const missing = st && (st.memoryRefusal ?? macTrainMissing(st, state.trainBase))
       if (missing) {
         setError(st.memoryRefusal ?? `${missing} Install it in the Model Manager, then start the training again.`)
         return
@@ -712,7 +717,7 @@ export function useCreate() {
     // path an existing character of that name lives at. Ask before that
     // character is replaced, not after (stores/trainReplaceStore.ts). A list
     // that cannot be read (ComfyUI not up) does not block the run.
-    const existing = characterThisWouldReplace(trigger, await listLocalCharacters().catch(() => []))
+    const existing = characterThisWouldReplace(trigger, await listLocalCharacters().catch(() => []), state.trainBase)
     if (existing) {
       if (await useTrainReplaceStore.getState().ask(existing) !== 'replace') {
         setError(`A character named “${existing}” already exists. Pick another trigger word, or confirm that the new training replaces it.`)
@@ -769,8 +774,11 @@ export function useCreate() {
       if (trainingCancelRequested.current) return
       setProgress(8, 'Starting the training run...')
       useCreateStore.getState().setTrainNotice(null)
-      await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind)
+      await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind, state.trainBase)
       let cancelRounds = 0
+      // D23: the speed and the time left of the download and of the steps.
+      const byteRate = new RunRate()
+      const stepRate = new RunRate()
       for (;;) {
         await new Promise((r) => setTimeout(r, 3000))
         if (!useCreateStore.getState().isGenerating && !trainingCancelRequested.current) return
@@ -793,7 +801,13 @@ export function useCreate() {
             continue
           }
           if (s.totalSteps > 0) {
-            setProgress(Math.min(95, 10 + Math.round((s.step / s.totalSteps) * 85)), `Training ${s.step}/${s.totalSteps}...`)
+            const perSec = stepRate.sample(s.step, s.totalSteps)
+            setProgress(Math.min(95, 10 + Math.round((s.step / s.totalSteps) * 85)), trainStepLine(s.step, s.totalSteps, perSec))
+          } else if (s.bytesTotal && s.bytesTotal > 0) {
+            // The base a Mac run fetches on its first run: bytes of bytes,
+            // on a bar of its own (D23), before the bar of the steps.
+            const done = Math.min(s.bytesDone ?? 0, s.bytesTotal)
+            setProgress(Math.max(1, Math.round((done / s.bytesTotal) * 100)), trainDownloadLine(s.phase || 'Downloading the base model', done, s.bytesTotal, byteRate.sample(done, s.bytesTotal)))
           } else {
             // Before the step counter exists the run is checking, possibly
             // repairing, and then caching. Those phases last minutes, so show
@@ -813,7 +827,7 @@ export function useCreate() {
           if (kind === 'style') {
             // No shelf for a style: it is a LoRA of the Image tab, switched
             // on there, with its strength slider (P8).
-            const file = trainedLoraFile('style', trigger)
+            const file = trainedLoraFile('style', trigger, state.trainBase)
             store.setIntent('image')
             if (!useCreateStore.getState().selectedLoras.some((l) => l.name === file)) store.toggleLora(file)
           } else {
@@ -1009,7 +1023,7 @@ export function useCreate() {
     const file = state.cloudOp === 'character' && state.characterTab === 'use' ? characterLoraFile(state.selectedCharacter) : null
     if (file) {
       const runType = state.imageModelList.find((m) => m.name === effImageModel)?.type ?? classifyModel(effImageModel)
-      const stop = characterRunBlock(file, runType, !!characterBaseModel(file, imageLane, effImageModel))
+      const stop = characterRunBlock(file, runType, !!characterBaseModel(file, imageLane, effImageModel), state.imageModelList.find((m) => m.name === effImageModel)?.loraFamily)
       if (stop) {
         setError(stop)
         return
@@ -3158,6 +3172,7 @@ export function useCreate() {
       hasSource: !!s.source,
       hasMask: !!s.mask,
       imageModelType: s.imageModelList.find((m) => m.name === effImage)?.type ?? classifyModel(effImage),
+      imageLoraFamily: s.imageModelList.find((m) => m.name === effImage)?.loraFamily,
       baseInstalled: !!characterBaseModel(file, s.imageModelList, effImage),
       // The Mac knows from its catalogue which model takes a start image;
       // the name rule below is the one for ComfyUI's files.

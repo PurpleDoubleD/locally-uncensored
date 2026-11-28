@@ -25,6 +25,8 @@ import { useLocalModelFits } from '../../../hooks/useLocalModelFit'
 import { vramFitLabel } from '../../../lib/vram-fit'
 import { localModelLabel } from '../../../lib/local-model-name'
 import { isMlxImageHost, mlxPickerFamily } from '../../../api/mlx-image'
+import { TRAIN_BASES, isTrainBaseId, trainBaseBlock, trainBaseBlockShort } from '../../../lib/train-bases'
+import { useGraphicsCardGb } from '../../../hooks/useGraphicsMemory'
 import { ref2vRefusal, ref2vRowNote } from '../../../api/comfyui'
 
 // Portplan P7: lipsync/music/extend/motion reach the Studio track through the
@@ -275,34 +277,47 @@ function CloudModelChip() {
   )
 }
 
-/** The Train tab on a Mac: the run trains on Z-Image Turbo whatever image
- *  model is picked (api/mlx-train), so the chip names that and offers no
- *  list. The picked image model showed there before ("MLX SD Turbo"). */
-function MacTrainBaseChip() {
+/** The Train tab of the local lane: the base model the run trains for.
+ *  GH #210 (31.10.2026): the image model picker stood here with every image
+ *  model and a tester picked Qwen-Image 2.1 as the training model while the
+ *  trainer trained Z-Image alone. Since 3.1.4 this slot IS the training model,
+ *  like in the cloud lane: the bases of lib/train-bases.ts, and a base this
+ *  machine cannot train stays in the list, greyed, with the reason. */
+function TrainBaseChip() {
+  const trainBase = useCreateStore((s) => s.trainBase)
+  const setTrainBase = useCreateStore((s) => s.setTrainBase)
+  const isGenerating = useCreateStore((s) => s.isGenerating)
+  const cardGb = useGraphicsCardGb()
+  const mac = isMlxImageHost()
+  const options: SelectOption[] = TRAIN_BASES.map((b) => {
+    const block = trainBaseBlock(b, mac, cardGb)
+    // The card memory the recipe asks for, on a pickable row only: a greyed
+    // row says its reason instead.
+    const vram = mac || block ? undefined : `${b.vramGb.standard} GB${b.vramMeasured ? '' : ' est.'}`
+    const nonCommercial = b.id === 'qwenimage21' || b.id === 'ideogram4'
+    return {
+      value: b.id,
+      label: b.label,
+      sublabel: trainBaseBlockShort(b, mac, cardGb) ?? b.license?.name ?? (b.id === 'zimage' ? 'Default' : undefined),
+      title: block ?? b.license?.note ?? `${b.label}, Apache 2.0`,
+      disabled: !!block,
+      tags: [
+        ...(vram ? [{ label: vram, tone: 'quiet' as const }] : []),
+        ...(nonCommercial ? [{ label: 'Non-commercial', tone: 'quiet' as const }] : []),
+      ],
+    }
+  })
   return (
-    <span
-      className="lu-control t-control px-2 shrink-0"
-      data-testid="mac-train-base"
-      title="Characters train on Z-Image Turbo, the image model Use character runs them on."
-    >
-      Trains on Z-Image Turbo
-    </span>
-  )
-}
-
-/** The Train tab on Windows and Linux (GH #210, 31.10.2026): the local
- *  trainer trains on Z-Image Base alone (api/trainer TRAINER_BASE_FILES), and
- *  the training call carries no model. The picker stood here with every image
- *  model, and a tester picked Qwen-Image 2.1 as the training model. In the
- *  cloud lane this chip is the training model, so the look was a fair guess. */
-function LocalTrainBaseChip() {
-  return (
-    <span
-      className="lu-control t-control px-2 shrink-0"
-      data-testid="local-train-base"
-      title="The local trainer makes Z-Image characters and styles. Use character runs them on a Z-Image model. Training for other models is in LU Cloud."
-    >
-      Local training uses Z-Image
+    <span className="shrink-0" data-testid="train-base-picker">
+      <Select
+        size="sm"
+        align="right"
+        className="min-w-[150px] max-w-[230px]"
+        options={options}
+        value={trainBase}
+        onChange={(v) => { if (!isGenerating && isTrainBaseId(v)) setTrainBase(v) }}
+        ariaLabel="Base model to train for"
+      />
     </span>
   )
 }
@@ -310,7 +325,7 @@ function LocalTrainBaseChip() {
 function LocalModelChip() {
   const intent = useCreateStore((s) => s.intent())
   const characterTab = useCreateStore((s) => s.characterTab)
-  if (intent === 'character' && characterTab !== 'use') return isMlxImageHost() ? <MacTrainBaseChip /> : <LocalTrainBaseChip />
+  if (intent === 'character' && characterTab !== 'use') return <TrainBaseChip />
   return <LocalModelPicker />
 }
 

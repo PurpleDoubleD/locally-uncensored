@@ -38,14 +38,14 @@ import { useCreateStore } from '../../../../stores/createStore'
 
 beforeEach(() => {
   cleanup()
-  useCreateStore.setState({ backend: 'local', characterTab: 'train', trainKind: 'character', imageModel: 'qwen_image_2.1_fp8.safetensors' } as never)
+  useCreateStore.setState({ backend: 'local', characterTab: 'train', trainKind: 'character', trainBase: 'zimage', imageModel: 'qwen_image_2.1_fp8.safetensors' } as never)
 })
 
 describe('the local trainer says which model it trains', () => {
   it('with Qwen-Image 2.1 picked, the line says the character comes out for Z-Image', async () => {
     render(<SpecialControls intent="character" />)
     const line = await screen.findByTestId('local-train-family-note')
-    expect(line.textContent).toBe('The local trainer makes a Z-Image character, whatever image model is picked. Use it with a Z-Image model.')
+    expect(line.textContent).toBe('The local trainer makes a Z-Image character. Use it with a Z-Image model.')
   })
 
   it('in style mode it says style', async () => {
@@ -55,8 +55,31 @@ describe('the local trainer says which model it trains', () => {
     expect(screen.getByTestId('local-train-family-note').textContent).toContain('makes a Z-Image style')
   })
 
-  it('the training call carries no model: Z-Image is the trainer itself, not a lost choice', () => {
+  // 3.1.4: the call carries the base picked at the top (TrainBaseChip), never
+  // the image model; missing is Z-Image on the Rust side.
+  it('the training call carries the base, not the picked image model', () => {
     const api = readFileSync(resolve(__dirname, '../../../../api/trainer.ts'), 'utf8')
-    expect(api).toContain("backendCall('start_character_training', { setId, name, triggerWord, steps: steps ?? null, preset: preset ?? null, kind: kind ?? null })")
+    expect(api).toContain("backendCall('start_character_training', { setId, name, triggerWord, steps: steps ?? null, preset: preset ?? null, kind: kind ?? null, base: base ?? null })")
+  })
+
+  it('with FLUX.2 Klein picked as the base, the line names it', async () => {
+    useCreateStore.setState({ trainBase: 'flux2klein' } as never)
+    render(<SpecialControls intent="character" />)
+    const line = await screen.findByTestId('local-train-family-note')
+    expect(line.textContent).toBe('The local trainer makes a FLUX.2 Klein 4B character. Use it with a FLUX.2 Klein 4B model.')
+  })
+
+  it('Krea 2 shows its license where the base is picked', async () => {
+    useCreateStore.setState({ trainBase: 'krea2' } as never)
+    render(<SpecialControls intent="character" />)
+    const line = await screen.findByTestId('local-train-family-note')
+    expect(line.textContent).toContain('Krea 2 Community License: free up to $1M yearly revenue.')
+  })
+
+  it('a base the trainer refuses says why instead of a download', async () => {
+    useCreateStore.setState({ trainBase: 'qwenimage21' } as never)
+    render(<SpecialControls intent="character" />)
+    expect((await screen.findByTestId('train-base-refusal')).textContent).toContain('development branch')
+    expect(screen.queryByText('Download base files')).toBeNull()
   })
 })

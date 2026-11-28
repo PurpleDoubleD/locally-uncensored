@@ -11,6 +11,7 @@
  *       version 1, store `characters`, rows { id, name, createdAt, photos }.
  * Nothing is migrated, because nothing changed place or shape.
  */
+import { TRAIN_BASE_SUFFIX_PATTERN } from '../../train-bases'
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -35,8 +36,10 @@ describe('characters from 3.0.x after the update', () => {
     expect(refs.map((r) => r.triggerWord).sort()).toEqual(['MIA', 'Tom', 'anna', 'anna_b'])
     const onStage = refs.map(hubFromLocal)
     expect(onStage.every((c) => c.kind === 'local' && c.image === null && !!c.ref)).toBe(true)
-    // The same pattern as in 3.0.10 (git show v3.0.10:src/api/trainer.ts).
-    expect(src('api/trainer.ts')).toContain(String.raw`/(?:^|[\\/])char_(.+)_zimage\.safetensors$/i`)
+    // The pattern of 3.0.10 (git show v3.0.10:src/api/trainer.ts), with the
+    // base as an alternation since 3.1.4: zimage is still one of them.
+    expect(src('api/trainer.ts')).toContain('char_(.+)_(${TRAIN_BASE_SUFFIX_PATTERN})')
+    expect(TRAIN_BASE_SUFFIX_PATTERN.split('|')).toContain('zimage')
   })
 
   it('(b) a character trained in LU Cloud stands on the stage with its name, family and look', () => {

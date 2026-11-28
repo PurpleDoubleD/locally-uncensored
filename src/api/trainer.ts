@@ -8,6 +8,7 @@ import { backendCall } from './backend'
 import { customModelDirs } from '../lib/custom-model-dirs'
 import type { TrainVramPreset } from '../lib/trainer-presets'
 import type { TrainKind } from '../lib/train-kind'
+import { TRAIN_BASE_DEFAULT, TRAIN_BASE_SUFFIX_PATTERN, trainBase, type TrainBaseFile, type TrainBaseId } from '../lib/train-bases'
 
 export interface TrainerInstallState {
   status: string
@@ -35,6 +36,10 @@ export interface TrainerStatus {
    *  fills the field's value. */
   suggestedRoot: string | null
   install: TrainerInstallState
+  /** 3.1.4: the base these files are for, and why the trainer refuses it.
+   *  Older backends send neither and only know Z-Image. */
+  base?: TrainBaseId
+  baseRefusal?: string | null
 }
 
 export interface TrainingRunStatus {
@@ -49,36 +54,19 @@ export interface TrainingRunStatus {
   logs: string[]
   step: number
   totalSteps: number
+  /** 3.1.4 (Mac): the bytes of the base download while it runs. */
+  bytesDone?: number
+  bytesTotal?: number
 }
 
 /** The Z-Image training bases the trainer resolves by exact filename.
  *  Subfolders match the ComfyUI models tree so the regular download
- *  pipeline (download_model) drops them where both sides find them. */
-export const TRAINER_BASE_FILES = [
-  {
-    filename: 'z_image_bf16.safetensors',
-    subfolder: 'diffusion_models',
-    url: 'https://huggingface.co/Comfy-Org/z_image/resolve/main/split_files/diffusion_models/z_image_bf16.safetensors',
-    label: 'Z Image base model',
-    bytes: 12_309_866_400,
-  },
-  {
-    filename: 'qwen_3_4b.safetensors',
-    subfolder: 'text_encoders',
-    url: 'https://huggingface.co/Comfy-Org/z_image/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors',
-    label: 'Text encoder',
-    bytes: 8_044_982_048,
-  },
-  {
-    filename: 'ae.safetensors',
-    subfolder: 'vae',
-    url: 'https://huggingface.co/Comfy-Org/z_image/resolve/main/split_files/vae/ae.safetensors',
-    label: 'VAE',
-    bytes: 335_304_388,
-  },
-] as const
+ *  pipeline (download_model) drops them where both sides find them.
+ *  3.1.4: every base has its own three (lib/train-bases.ts); this stays the
+ *  Z-Image set, the default. */
+export const TRAINER_BASE_FILES: readonly TrainBaseFile[] = trainBase('zimage').files
 
-export type TrainerBaseFile = (typeof TRAINER_BASE_FILES)[number]
+export type TrainerBaseFile = TrainBaseFile
 
 /**
  * The base files this machine still lacks. The panel used to call it "about
@@ -88,12 +76,14 @@ export type TrainerBaseFile = (typeof TRAINER_BASE_FILES)[number]
  */
 export function missingTrainerBases(
   status: Pick<TrainerStatus, 'dit' | 'textEncoder' | 'vae' | 'missingBases'>,
+  base: TrainBaseId = TRAIN_BASE_DEFAULT,
 ): TrainerBaseFile[] {
+  const files = trainBase(base).files
   if (Array.isArray(status.missingBases)) {
     const names = new Set(status.missingBases.map((m) => m.filename))
-    return TRAINER_BASE_FILES.filter((f) => names.has(f.filename))
+    return files.filter((f) => names.has(f.filename))
   }
-  return TRAINER_BASE_FILES.filter((f) =>
+  return files.filter((f) =>
     (f.subfolder === 'diffusion_models' && !status.dit) ||
     (f.subfolder === 'text_encoders' && !status.textEncoder) ||
     (f.subfolder === 'vae' && !status.vae))
@@ -116,11 +106,14 @@ export function baseBytes(files: readonly { bytes: number }[]): number {
 }
 
 /** The line above "Download base files": what is missing and how big it is. */
-export function missingBasesLine(missing: readonly { label: string; bytes: number }[]): string {
-  const files = missing.length ? missing : TRAINER_BASE_FILES
+export function missingBasesLine(missing: readonly { label: string; bytes: number }[], base: TrainBaseId = TRAIN_BASE_DEFAULT): string {
+  const all = trainBase(base).files
+  const files = missing.length ? missing : all
   const size = aboutSize(baseBytes(files))
-  if (files.length === TRAINER_BASE_FILES.length) return `Z Image training base files are missing (${size}, one time).`
-  return `Missing for Z Image training: ${files.map((f) => f.label).join(', ')} (${size}, one time).`
+  // Z-Image keeps its words ("Z Image", no hyphen) as the panel said them.
+  const label = base === 'zimage' ? 'Z Image' : trainBase(base).label
+  if (files.length === all.length) return `${label} training base files are missing (${size}, one time).`
+  return `Missing for ${label} training: ${files.map((f) => f.label).join(', ')} (${size}, one time).`
 }
 
 /**
@@ -158,8 +151,9 @@ export function basesStillMissingNote(missing: readonly { label: string }[]): st
  */
 export function baseDownloadRunning(
   progress: Record<string, { status: string } | undefined>,
+  base: TrainBaseId = TRAIN_BASE_DEFAULT,
 ): boolean {
-  return TRAINER_BASE_FILES.some((f) => {
+  return trainBase(base).files.some((f) => {
     const row = progress[f.filename]
     return !!row && isMoving(row.status)
   })
@@ -176,14 +170,34 @@ export function baseDownloadPercent(
   /** Count only these files: the ones the panel is fetching. A finished row
    *  of a file that was already on disk would otherwise pad the percent. */
   only?: readonly string[],
+  base: TrainBaseId = TRAIN_BASE_DEFAULT,
 ): number | null {
-  if (!baseDownloadRunning(progress)) return null
-  const files = only ? TRAINER_BASE_FILES.filter((f) => only.includes(f.filename)) : TRAINER_BASE_FILES
+  if (!baseDownloadRunning(progress, base)) return null
+  const all = trainBase(base).files
+  const files = only ? all.filter((f) => only.includes(f.filename)) : all
   const rows = files.flatMap((f) => { const r = progress[f.filename]; return r ? [r] : [] })
   const total = rows.reduce((a, r) => a + Math.max(r.total, 0), 0)
   if (total <= 0) return 0
   const done = rows.reduce((a, r) => a + Math.min(Math.max(r.progress, 0), Math.max(r.total, 0)), 0)
   return Math.min(100, Math.round((done / total) * 100))
+}
+
+/** D23: the bytes of the base files being fetched, in all, and their speed,
+ *  for "MB of MB, MB/s, time left". null when none of them is moving. */
+export function baseDownloadBytes(
+  progress: Record<string, { progress: number; total: number; status: string; speed?: number } | undefined>,
+  only?: readonly string[],
+  base: TrainBaseId = TRAIN_BASE_DEFAULT,
+): { done: number; total: number; speed: number } | null {
+  if (!baseDownloadRunning(progress, base)) return null
+  const all = trainBase(base).files
+  const files = only ? all.filter((f) => only.includes(f.filename)) : all
+  const rows = files.flatMap((f) => { const r = progress[f.filename]; return r ? [{ r, bytes: f.bytes }] : [] })
+  // A file whose total is not known yet counts with the size of the table.
+  const total = rows.reduce((a, { r, bytes }) => a + (r.total > 0 ? r.total : bytes), 0)
+  const done = rows.reduce((a, { r }) => a + Math.min(Math.max(r.progress, 0), Math.max(r.total, 0)), 0)
+  const speed = rows.reduce((a, { r }) => a + (r.status === 'downloading' ? Math.max(r.speed ?? 0, 0) : 0), 0)
+  return { done, total, speed }
 }
 
 export async function installCharacterTrainer(installPath?: string): Promise<{ status: string }> {
@@ -214,8 +228,8 @@ export function trainerPlanLine(plan: TrainerSetupPlan): string | null {
   return `${lead} ${aboutSize(plan.downloadBytes)}: ${what}. Needs ${plan.diskGib} GB free.`
 }
 
-export async function characterTrainerStatus(): Promise<TrainerStatus> {
-  return backendCall('character_trainer_status')
+export async function characterTrainerStatus(base: TrainBaseId = TRAIN_BASE_DEFAULT): Promise<TrainerStatus> {
+  return backendCall('character_trainer_status', { base })
 }
 
 // A Mac trains with the trainer of its own image engine (api/mlx-train.ts).
@@ -254,11 +268,13 @@ export async function startCharacterTraining(
   /** 3.0.9 P8: 'style' writes `style_<name>_zimage`. Missing means a
    *  character on the Rust side (`TrainKind::from_arg`). */
   kind?: TrainKind,
+  /** 3.1.4: the base model. Missing means Z-Image on both trainers. */
+  base?: TrainBaseId,
 ): Promise<{ status: string }> {
   const mac = await onMac()
   // The Mac trainer has one recipe; Normal / Low VRAM is a CUDA matter (D20).
-  if (mac) return mac.startMacTraining(setId, name, steps, kind)
-  return backendCall('start_character_training', { setId, name, triggerWord, steps: steps ?? null, preset: preset ?? null, kind: kind ?? null })
+  if (mac) return mac.startMacTraining(setId, name, steps, kind, base)
+  return backendCall('start_character_training', { setId, name, triggerWord, steps: steps ?? null, preset: preset ?? null, kind: kind ?? null, base: base ?? null })
 }
 
 export async function characterTrainingStatus(): Promise<TrainingRunStatus> {
@@ -273,25 +289,28 @@ export async function cancelCharacterTraining(): Promise<void> {
   await backendCall('cancel_character_training')
 }
 
+const CHARACTER_FILE = new RegExp(`(?:^|[\\\\/])char_(.+)_(${TRAIN_BASE_SUFFIX_PATTERN})\\.safetensors$`, 'i')
+const STYLE_FILE = new RegExp(`(?:^|[\\\\/])style_(.+)_(${TRAIN_BASE_SUFFIX_PATTERN})\\.safetensors$`, 'i')
+
 /** Local character LoRAs are recognized by the trainer's own naming
- *  (`char_<name>_zimage.safetensors`); the trigger word IS the name part —
- *  start_character_training writes it that way on purpose so the Use shelf
- *  can recover it without a sidecar database. */
-export function parseLocalCharacterLora(file: string): { file: string; trigger: string } | null {
+ *  (`char_<name>_<base>.safetensors`, Z-Image before 3.1.4); the trigger word
+ *  IS the name part — start_character_training writes it that way on purpose
+ *  so the Use shelf can recover it without a sidecar database. */
+export function parseLocalCharacterLora(file: string): { file: string; trigger: string; base: TrainBaseId } | null {
   // ComfyUI lists loras with their subfolder prefix — keep the full enum
   // string as `file` (LoraLoader needs it verbatim), match on the basename.
-  const m = /(?:^|[\\/])char_(.+)_zimage\.safetensors$/i.exec(file.trim())
+  const m = CHARACTER_FILE.exec(file.trim())
   if (!m) return null
-  return { file: file.trim(), trigger: m[1] }
+  return { file: file.trim(), trigger: m[1], base: m[2].toLowerCase() as TrainBaseId }
 }
 
 /** 3.0.9 P8: a local style / concept LoRA, `style_<name>_zimage.safetensors`
  *  (start_character_training with kind 'style'). Not a character: the Use
  *  shelf leaves it out, the LoRA stack offers it as a Z-Image LoRA. */
-export function parseLocalStyleLora(file: string): { file: string; name: string } | null {
-  const m = /(?:^|[\\/])style_(.+)_zimage\.safetensors$/i.exec(file.trim())
+export function parseLocalStyleLora(file: string): { file: string; name: string; base: TrainBaseId } | null {
+  const m = STYLE_FILE.exec(file.trim())
   if (!m) return null
-  return { file: file.trim(), name: m[1] }
+  return { file: file.trim(), name: m[1], base: m[2].toLowerCase() as TrainBaseId }
 }
 
 /** Takes a local character off the disk: its LoRA file goes to the system's

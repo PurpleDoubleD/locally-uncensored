@@ -11,6 +11,7 @@
  * useCreate is the same on every system.
  */
 import { invokeMedia } from './mlx-invoke'
+import type { TrainBaseId } from '../lib/train-bases'
 
 export interface MacTrainStatus {
   engineReady: boolean
@@ -23,6 +24,13 @@ export interface MacTrainStatus {
   /** Why this Mac cannot train at all, or null. */
   memoryRefusal: string | null
   running: boolean
+  /** 3.1.4: the base asked about, why this Mac does not train it, and
+   *  whether FLUX.2 Klein's base (fetched by its first run) is on disk. */
+  trainBase?: TrainBaseId
+  trainBaseRefusal?: string | null
+  /** 3.1.4: the base the picked model fetches on its first run (FLUX.2
+   *  Klein, Krea 2), null for Z-Image, which trains on the Turbo pack. */
+  fetchedBase?: { label: string; ready: boolean; bytes: number } | null
 }
 
 export interface MacTrainProgress {
@@ -35,6 +43,10 @@ export interface MacTrainProgress {
   trigger: string | null
   error: string | null
   output: string | null
+  /** The bytes of the base download so far and in all, 0 outside it. */
+  bytesDone?: number
+  bytesTotal?: number
+  baseLabel?: string | null
   logs: string[]
   running: boolean
 }
@@ -42,8 +54,8 @@ export interface MacTrainProgress {
 /** The run the Mac trains under, so a Cancel reaches this run and no other. */
 const RUN = 'character-training'
 
-export async function getMacTrainStatus(): Promise<MacTrainStatus> {
-  return invokeMedia<MacTrainStatus>('mlx_train_status')
+export async function getMacTrainStatus(trainBase?: TrainBaseId): Promise<MacTrainStatus> {
+  return invokeMedia<MacTrainStatus>('mlx_train_status', trainBase ? { trainBase } : undefined)
 }
 
 export async function clearMacTrainSet(set: string): Promise<void> {
@@ -57,8 +69,8 @@ export async function stageMacTrainPhoto(set: string, bytes: number[] | Uint8Arr
 /** `trigger` is the name the file is made of (`char_<trigger>_zimage`, or
  *  `style_<trigger>_zimage` for kind 'style'); the captions carry the trigger
  *  word itself. */
-export async function startMacTraining(set: string, trigger: string, steps?: number, kind?: 'character' | 'style'): Promise<{ status: string }> {
-  await invokeMedia('mlx_train_start', { set, trigger, steps: steps ?? null, run: RUN, kind: kind ?? null })
+export async function startMacTraining(set: string, trigger: string, steps?: number, kind?: 'character' | 'style', trainBase?: TrainBaseId): Promise<{ status: string }> {
+  await invokeMedia('mlx_train_start', { set, trigger, steps: steps ?? null, run: RUN, kind: kind ?? null, trainBase: trainBase ?? null })
   return { status: 'started' }
 }
 
@@ -73,13 +85,14 @@ export async function cancelMacTraining(): Promise<void> {
 /** The progress of a Mac run in the shape the Windows trainer reports it
  *  (`TrainingRunStatus` of api/trainer.ts). A failed run carries its reason
  *  as the phase, which is where useCreate reads the message of a failure. */
-export function macTrainRunStatus(p: MacTrainProgress): { status: string; phase: string; logs: string[]; step: number; totalSteps: number } {
+export function macTrainRunStatus(p: MacTrainProgress): { status: string; phase: string; logs: string[]; step: number; totalSteps: number; bytesDone?: number; bytesTotal?: number } {
   return {
     status: p.status,
     phase: p.status === 'error' ? (p.error ?? p.phase) : p.phase,
     logs: Array.isArray(p.logs) ? p.logs : [],
     step: p.step,
     totalSteps: p.steps,
+    ...(p.bytesTotal ? { bytesDone: p.bytesDone ?? 0, bytesTotal: p.bytesTotal } : {}),
   }
 }
 
@@ -87,14 +100,25 @@ export function macTrainRunStatus(p: MacTrainProgress): { status: string; phase:
 /** What a Mac lacks before it can train, or null. The standard Mac setup
  *  brings the image engine with SD-Turbo; the engine a run trains with
  *  arrives with Z-Image Turbo, so one install answers both (GH #194). */
-export function macTrainMissing(s: Pick<MacTrainStatus, 'engineReady' | 'base'>): string | null {
+export function macTrainMissing(s: Pick<MacTrainStatus, 'engineReady' | 'base'>, trainBase: TrainBaseId = 'zimage'): string | null {
+  // 3.1.4: FLUX.2 Klein and Krea 2 train on their own base, which their
+  // first run fetches; they need the engine, not the Z-Image pack.
+  if (trainBase !== 'zimage' && s.engineReady) return null
   if (s.engineReady && s.base) return null
   // Said for a character and a style alike (3.0.9 P8): both train on it.
   return 'Training on this Mac needs Z-Image Turbo, about 6 GB. The standard setup does not install it.'
 }
 
-export function macTrainNote(stepsNote: string, s: Pick<MacTrainStatus, 'adapterReady' | 'adapterBytes'>, kind: 'character' | 'style' = 'character'): string {
-  const first = s.adapterReady ? '' : ` The first run also downloads a ${Math.round(s.adapterBytes / 1_000_000)} MB training adapter.`
+export function macTrainNote(
+  stepsNote: string,
+  s: Pick<MacTrainStatus, 'adapterReady' | 'adapterBytes' | 'fetchedBase'>,
+  kind: 'character' | 'style' = 'character',
+  trainBase: TrainBaseId = 'zimage',
+): string {
+  const fetched = trainBase === 'zimage' ? null : s.fetchedBase
+  const first = fetched
+    ? (fetched.ready || !fetched.bytes ? '' : ` The first run also downloads the ${fetched.label} base model, about ${Math.round(fetched.bytes / 1_073_741_824)} GB.`)
+    : (s.adapterReady ? '' : ` The first run also downloads a ${Math.round(s.adapterBytes / 1_000_000)} MB training adapter.`)
   return `Runs on this Mac and takes a while (${stepsNote}). The local chat model pauses for the run.${first} The ${kind === 'style' ? 'style' : 'character'} lands in your LoRA folder.`
 }
 

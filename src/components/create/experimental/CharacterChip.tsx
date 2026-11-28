@@ -132,6 +132,7 @@ export function CharacterNote() {
     hasSource: !!source,
     hasMask: !!mask,
     imageModelType: imageType,
+    imageLoraFamily: imageLane ? list.find((m) => m.name === value)?.loraFamily : undefined,
     baseInstalled: !!base,
     videoModel: intent === 'video' ? value : '',
     videoLaneEmpty: !isMlxImageHost() && characterVideoLaneEmpty(intent, { video: videoModelList, lipsync: lipsyncModelList, motion: motionModelList }),

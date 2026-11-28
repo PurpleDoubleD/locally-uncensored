@@ -65,9 +65,9 @@ export function buildStyleCaption(trigger: string, description?: string | null):
 /** Der Dateiname, den der Trainer schreibt, wie `sanitize_component` in
  *  trainer.rs: alles ausser ASCII-Buchstaben, Ziffern, `-` und `_` wird `_`,
  *  `_` an den Enden faellt weg, hoechstens 48 Zeichen. */
-export function trainedLoraFile(kind: TrainKind, name: string): string {
+export function trainedLoraFile(kind: TrainKind, name: string, base: string = 'zimage'): string {
   const clean = name.replace(/[^A-Za-z0-9_-]/g, '_').replace(/^_+|_+$/g, '').slice(0, 48)
-  return `${kind === 'style' ? 'style' : 'char'}_${clean}_zimage.safetensors`
+  return `${kind === 'style' ? 'style' : 'char'}_${clean}_${base}.safetensors`
 }
 
 // ── Texte (UI, also englisch) ───────────────────────────────────────────

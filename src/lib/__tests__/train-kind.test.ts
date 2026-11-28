@@ -35,14 +35,16 @@ describe('the style file', () => {
     expect(trainedLoraFile('style', 'ink wash!')).toBe('style_ink_wash_zimage.safetensors')
     expect(trainedLoraFile('style', '__x__')).toBe('style_x_zimage.safetensors')
     const rust = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src-tauri', 'src', 'commands', 'trainer.rs'), 'utf8')
-    expect(rust).toContain('TrainKind::Style => format!("style_{name}_zimage")')
+    expect(rust).toContain('TrainKind::Style => format!("style_{name}_{suffix}")')
+    expect(rust).toContain('TrainBase::ZImage => "zimage"')
+    expect(trainedLoraFile('style', 'inkwash', 'krea2')).toBe('style_inkwash_krea2.safetensors')
     expect(rust).toContain(".take(48)")
   })
 
   it('is no character, but a Z-Image LoRA the stack offers with its strength', () => {
     const f = 'style_inkwash_zimage.safetensors'
     expect(parseLocalCharacterLora(f)).toBeNull()
-    expect(parseLocalStyleLora(f)).toEqual({ file: f, name: 'inkwash' })
+    expect(parseLocalStyleLora(f)).toEqual({ file: f, name: 'inkwash', base: 'zimage' })
     expect(parseLocalStyleLora('sub/style_a_b_zimage.safetensors')?.name).toBe('a_b')
     expect(parseLocalStyleLora('char_anna_zimage.safetensors')).toBeNull()
     expect(knownLora(f)).toEqual({ family: 'zimage', familyLabel: 'Z-Image' })

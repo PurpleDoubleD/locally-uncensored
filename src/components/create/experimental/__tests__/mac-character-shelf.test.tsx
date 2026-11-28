@@ -92,7 +92,7 @@ describe('Character Studio on the Mac', () => {
     io.files = ['other-style.safetensors']
     arrange('use')
     render(<SpecialControls intent="character" />)
-    expect((await screen.findByTestId('mac-no-characters')).textContent).toContain('char_<name>_zimage.safetensors')
+    expect((await screen.findByTestId('mac-no-characters')).textContent).toContain('char_<name>_<model>.safetensors')
     fireEvent.click(screen.getByRole('button', { name: 'Open the LoRA folder' }))
     expect(io.open).toHaveBeenCalledTimes(1)
   })

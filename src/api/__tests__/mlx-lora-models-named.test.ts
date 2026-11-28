@@ -77,7 +77,7 @@ describe('the models that take a LoRA', () => {
   })
 
   it('the hint says it in the words a customer reads', () => {
-    expect(MAC_LORA_MODELS).toBe('an image model whose name ends in 4-bit or 8-bit (Qwen-Image 2.1, Qwen-Image 2512, Z-Image Turbo, FLUX.2 klein 4B)')
+    expect(MAC_LORA_MODELS).toBe('an image model whose name ends in 4-bit or 8-bit (Qwen-Image 2.1, Qwen-Image 2512, Z-Image Turbo, FLUX.2 klein 4B, Krea 2 Turbo)')
   })
 
   it('no surface says "quantized MLX image models" any more', () => {

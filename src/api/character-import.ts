@@ -7,6 +7,7 @@ import { isTauri } from './backend'
 import { CLOUD_BASE } from './cloud/config'
 import { getAccessToken } from './cloud/supabase'
 import { loraDownloadRefusal, type CloudLora, type LoraDownloadProgress } from './cloud/loras'
+import { trainBase, type TrainBaseId } from '../lib/train-bases'
 
 /** How the tensor names compare with what the local trainer writes. */
 export type KeyFormat = 'same' | 'known' | 'unknown'
@@ -38,11 +39,13 @@ export const CLOUD_ONLY_LABEL = 'Cloud only'
 export const CLOUD_TRAINING_FAMILY_NOTE =
   'Characters trained on Flux or Qwen run in LU Cloud only. Pick Z-Image to use the character on your machine too.'
 
-/** Under the local trainer (GH #210, 31.10.2026): it trains on Z-Image Base
- *  alone, whatever image model is picked at the top. A tester on Qwen-Image
- *  2.1 read the finished Z-Image character as the wrong model trained. */
-export function localTrainingFamilyNote(kind: 'character' | 'style'): string {
-  return `The local trainer makes a Z-Image ${kind}, whatever image model is picked. Use it with a Z-Image model.`
+/** Under the local trainer (GH #210, 31.10.2026): a tester on Qwen-Image
+ *  2.1 read the finished Z-Image character as the wrong model trained. Since
+ *  3.1.4 the base is picked at the top, and this names it. */
+export function localTrainingFamilyNote(kind: 'character' | 'style', base: TrainBaseId = 'zimage'): string {
+  const b = trainBase(base)
+  const license = b.license ? ` ${b.license.note}` : ''
+  return `The local trainer makes a ${b.label} ${kind}. Use it with a ${b.label} model.${license}`
 }
 
 /** The line under a saved import, or null when nothing needs saying. */

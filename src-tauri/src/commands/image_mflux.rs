@@ -85,6 +85,9 @@ pub(super) enum Family {
     Qwen21,
     ZImageTurbo,
     Flux2Klein4b,
+    /// 3.1.4: Krea 2 Turbo, eight steps. Its packs keep the transformer as
+    /// shards at the root (`krea2_weight_definition.py`: save subdir "").
+    Krea2,
     /// Qwen-Image 2512, the 20B model.
     QwenImage,
     /// SeedVR2, the upscaler: no prompt, one picture in, the same picture
@@ -101,6 +104,7 @@ impl Family {
             Family::Qwen21 => "mflux.models.qwen21.cli.qwen21_edit_generate",
             Family::ZImageTurbo => "mflux.models.z_image.cli.z_image_turbo_generate",
             Family::Flux2Klein4b => "mflux.models.flux2.cli.flux2_generate",
+            Family::Krea2 => "mflux.models.krea2.cli.krea2_generate",
             Family::QwenImage => "mflux.models.qwen.cli.qwen_image_generate",
             // The entry point `mflux-upscale-seedvr2` (the wheel's
             // entry_points.txt names this module and its `main`).
@@ -115,6 +119,7 @@ impl Family {
             Family::Qwen21 => "qwen-image-2.1",
             Family::ZImageTurbo => "z-image-turbo",
             Family::Flux2Klein4b => "flux2-klein-4b",
+            Family::Krea2 => "krea-2",
             Family::QwenImage => "qwen-image",
             // Never said: the upscale command lists `--base-model` among the
             // options it ignores (`IGNORED_OPTIONS` in `seedvr2_upscale.py`).
@@ -133,6 +138,17 @@ impl Family {
             // (`SeedVR2WeightDefinition3B.get_download_patterns`). The repository
             // also holds the 7B model and fp8 copies, 60 GB that stay there.
             Family::SeedVR2 => &[SEEDVR2_3B_TRANSFORMER, SEEDVR2_VAE],
+            // The four transformer shards and their index at the root.
+            Family::Krea2 => &[
+                "0.safetensors",
+                "1.safetensors",
+                "2.safetensors",
+                "3.safetensors",
+                "model.safetensors.index.json",
+                "tokenizer/",
+                "text_encoder/",
+                "vae/",
+            ],
             _ => &["tokenizer/", "text_encoder/", "transformer/", "vae/"],
         }
     }
@@ -280,6 +296,18 @@ pub(super) const FLUX2_KLEIN_4B_4BIT: Pack = Pack {
     dir: "flux2-klein-4b-4bit",
     revision: "794cd159538149ad9830848508c31f0ea7088e58",
     family: Family::Flux2Klein4b,
+    lora: None,
+};
+
+/// 3.1.4: Krea 2 Turbo at 4 bits, from the engine's own publisher
+/// (mflux-community, licence "Krea 2 Community License", the base
+/// `krea/Krea-2-Turbo`), read from the hub on 27.11.2026: 15.8 GB. A Krea 2
+/// character is trained on the Raw pack of the same publisher at the same
+/// 4 bits (`mlx_train::KREA2_BASE`).
+pub(super) const KREA2_TURBO_4BIT: Pack = Pack {
+    dir: "krea-2-turbo-4bit",
+    revision: "fa0ba74dc2e50c4288a81216e05487c343196bf7",
+    family: Family::Krea2,
     lora: None,
 };
 
@@ -531,7 +559,12 @@ fn plan(family: Family, listing: &[crate::commands::mlx_snapshot::RepoFile]) -> 
         }
         return Ok(Manifest { revision: String::new(), files });
     }
-    for component in ["transformer/", "text_encoder/", "vae/"] {
+    // Krea 2's transformer is the shards at the root (`parts`).
+    if family == Family::Krea2 && !files.iter().any(|f| !f.path.contains('/') && f.path.ends_with(".safetensors")) {
+        return Err("The repository has no transformer weights at its root and cannot be run. Try again later.".to_string());
+    }
+    let components: &[&str] = if family == Family::Krea2 { &["text_encoder/", "vae/"] } else { &["transformer/", "text_encoder/", "vae/"] };
+    for component in components {
         if !files.iter().any(|f| f.path.starts_with(component) && f.path.ends_with(".safetensors")) {
             return Err(format!(
                 "The repository has no weights under {component} and cannot be run. Try again later."
@@ -2055,6 +2088,7 @@ mod tests {
             ids,
             [
                 "flux2-klein-4b-4bit",
+                "krea-2-turbo-4bit",
                 "z-image-turbo-4bit",
                 "qwen-image-2.1-4bit",
                 "z-image-turbo-8bit",
@@ -2898,6 +2932,7 @@ mod tests {
             ("z-image-turbo-4bit", "mflux.models.z_image.cli.z_image_turbo_generate", "z-image-turbo"),
             ("z-image-turbo-8bit", "mflux.models.z_image.cli.z_image_turbo_generate", "z-image-turbo"),
             ("flux2-klein-4b-4bit", "mflux.models.flux2.cli.flux2_generate", "flux2-klein-4b"),
+            ("krea-2-turbo-4bit", "mflux.models.krea2.cli.krea2_generate", "krea-2"),
             ("qwen-image-2512-8bit", "mflux.models.qwen.cli.qwen_image_generate", "qwen-image"),
         ] {
             let e = entry(id);
@@ -2915,6 +2950,28 @@ mod tests {
         assert_eq!(steps_for(entry("qwen-image-2.1-8bit"), pack_of("qwen-image-2.1-8bit"), Some(1)), 2, "the engine refuses one step");
         assert_eq!(steps_for(entry("qwen-image-2.1-8bit"), pack_of("qwen-image-2.1-8bit"), None), 25, "where Windows starts");
         assert_eq!(steps_for(entry("flux2-klein-4b-4bit"), pack_of("flux2-klein-4b-4bit"), Some(1)), 1);
+    }
+
+    #[test]
+    fn a_krea2_pack_keeps_its_transformer_at_the_root_and_takes_a_character() {
+        // The pack's own layout (hub listing of 27.11.2026): four shards and
+        // their index at the root, beside the three folders.
+        let listing: Vec<_> = ["0.safetensors", "1.safetensors", "2.safetensors", "3.safetensors", "model.safetensors.index.json", "README.md", ".DS_Store", "text_encoder/0.safetensors", "tokenizer/tokenizer.json", "vae/0.safetensors"]
+            .iter()
+            .map(|p| RepoFile { path: p.to_string(), size: 1, sha256: None })
+            .collect();
+        let m = plan(Family::Krea2, &listing).unwrap();
+        let paths: Vec<&str> = m.files.iter().map(|f| f.path.as_str()).collect();
+        assert!(paths.contains(&"0.safetensors") && paths.contains(&"vae/0.safetensors"));
+        assert!(!paths.contains(&"README.md") && !paths.contains(&".DS_Store"));
+        assert!(plan(Family::Krea2, &listing[4..]).is_err(), "no transformer shards, no pack");
+        // A Krea 2 character rides on the pack as a LoRA of the stack.
+        let mut req = request("corgikrea, a photo of corgikrea");
+        req.loras = vec![(PathBuf::from("/l/char_corgikrea_krea2.safetensors"), 1.0)];
+        let args = strings(&command_args(entry("krea-2-turbo-4bit"), pack_of("krea-2-turbo-4bit"), Path::new("/m"), None, &req, Some((1024, 1024)), Path::new("/o.png"), false));
+        assert!(args.windows(3).any(|w| w == ["--lora", "/l/char_corgikrea_krea2.safetensors", "1"]));
+        assert!(args.contains(&"--no-bake-lora".to_string()));
+        assert!(args.windows(2).any(|w| w == ["--steps", "8"]));
     }
 
     #[cfg(unix)]

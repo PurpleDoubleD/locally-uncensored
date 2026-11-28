@@ -32,30 +32,29 @@ describe('the Train tab on a Mac', () => {
   it('names the model a character trains on, not the picked image model', () => {
     arrange('train')
     render(<ModelChip />)
-    expect(screen.getByTestId('mac-train-base').textContent).toBe('Trains on Z-Image Turbo')
+    // 3.1.4: the chip is the base picker, on Z-Image unless another is picked.
+    expect(screen.getByTestId('train-base-picker').textContent).toContain('Z-Image')
     expect(screen.queryByText('MLX SD Turbo')).toBeNull()
   })
 
   it('COUNTER-CHECK: Use character keeps the picker', () => {
     arrange('use')
     render(<ModelChip />)
-    expect(screen.queryByTestId('mac-train-base')).toBeNull()
-    expect(screen.queryByTestId('local-train-base')).toBeNull()
+    expect(screen.queryByTestId('train-base-picker')).toBeNull()
   })
 
   // GH #210: Windows and Linux showed the picker on Train, and a pick there
   // read as the training model. Their trainer is Z-Image Base alone.
-  it('Windows and Linux: Train names Z-Image instead of offering a model', () => {
+  it('Windows and Linux: Train offers the base model, not the image models', () => {
     host.mac = false
     arrange('train')
     render(<ModelChip />)
-    expect(screen.queryByTestId('mac-train-base')).toBeNull()
-    expect(screen.getByTestId('local-train-base').textContent).toBe('Local training uses Z-Image')
+    expect(screen.getByTestId('train-base-picker').textContent).toContain('Z-Image')
     expect(screen.queryByText('MLX SD Turbo')).toBeNull()
     cleanup()
     arrange('use')
     render(<ModelChip />)
-    expect(screen.queryByTestId('local-train-base')).toBeNull()
+    expect(screen.queryByTestId('train-base-picker')).toBeNull()
   })
 })
 

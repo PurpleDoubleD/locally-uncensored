@@ -998,7 +998,7 @@ test('power user: the LoRA rail names the models a LoRA works with, and its sear
   await expect(pane.getByText('Small add-ons that give an image model a style or a subject.')).toBeVisible()
   await expect(pane.getByPlaceholder('Search LoRAs…')).toBeVisible()
   const lane = page.getByTestId('mac-lora-lane')
-  await expect(lane).toContainText('Use them in Create with an image model whose name ends in 4-bit or 8-bit (Qwen-Image 2.1, Qwen-Image 2512, Z-Image Turbo, FLUX.2 klein 4B): Advanced settings, Expert, LoRA stack. The other image models take no LoRA.')
+  await expect(lane).toContainText('Use them in Create with an image model whose name ends in 4-bit or 8-bit (Qwen-Image 2.1, Qwen-Image 2512, Z-Image Turbo, FLUX.2 klein 4B, Krea 2 Turbo): Advanced settings, Expert, LoRA stack. The other image models take no LoRA.')
   await expect(lane).not.toContainText('quantized')
 
   await page.getByRole('button', { name: /^Installed/ }).click()

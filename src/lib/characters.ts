@@ -35,7 +35,8 @@ export {
 /** The family as a ModelType. Reads the old 'z-image' too. */
 export function characterModelType(ref: Pick<CharacterRef, 'family'>): ModelType | null {
   const f = ref.family.toLowerCase().replace(/[-_\s]/g, '')
-  return f === 'zimage' ? 'zimage' : null
+  // 3.1.4: the families a local character can be trained for.
+  return f === 'zimage' || f === 'flux2' || f === 'krea2' || f === 'qwenimage' ? f : null
 }
 
 /** The ref for a LoRA file, or null when it is not a character file. */
