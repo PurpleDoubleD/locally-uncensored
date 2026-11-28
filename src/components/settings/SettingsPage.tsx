@@ -1386,7 +1386,11 @@ export function ComfyUISettings() {
             }}
             className="px-2 py-1 rounded text-[0.6rem] bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors"
           >
-            {status?.complete === false ? 'Re-install ComfyUI' : 'Install ComfyUI'}
+            {/* "Re-install" only for a folder that is there and broken. With
+                no ComfyUI at all the status also says complete: false, and the
+                button read "Re-install ComfyUI" under "Not Installed"
+                (Windows run, 28.11.2026). */}
+            {status?.found && status?.complete === false ? 'Re-install ComfyUI' : 'Install ComfyUI'}
           </button>
         )}
         {status?.found && status?.complete !== false && installIdle && (
