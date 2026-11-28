@@ -1074,7 +1074,17 @@ mod cancel_tests {
         }
 
         shell_task_kill_impl(&json!({ "id": id })).await.expect("kill");
-        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+
+        // The kill call returns at once and the tree is felled behind it.
+        // 10 s, not a fixed 700 ms: on a 32-thread Windows machine with the
+        // whole suite running (28.11.2026) the ping was still listed after
+        // 700 ms and gone 250 ms later, and the test failed although the
+        // cancel did take it. Left alone the grandchild lives for 30 s and
+        // more, so going away inside 10 s is still the cancel's doing.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while grandchildren.iter().any(|pid| alive(*pid)) && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
 
         for pid in &grandchildren {
             assert!(
