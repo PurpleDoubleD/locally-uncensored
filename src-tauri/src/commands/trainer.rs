@@ -1963,7 +1963,27 @@ fn run_streamed(
     cancel: &Arc<std::sync::atomic::AtomicBool>,
     pid_slot: &Arc<Mutex<Option<u32>>>,
 ) -> Result<(), String> {
-    run_child(cmd, label, run, cancel, pid_slot, Echo::Log)
+    run_child(cmd, label, run, cancel, pid_slot, Echo::Log, None)
+}
+
+/// A pip step of the setup: as `run_streamed`, with the bytes, the total and
+/// the speed of its downloads in the install state while it runs. They are
+/// cleared when it ends, so the step after it does not inherit a full bar.
+fn run_pip_streamed(
+    cmd: Command,
+    label: &str,
+    run: &Arc<Mutex<crate::state::InstallState>>,
+    cancel: &Arc<std::sync::atomic::AtomicBool>,
+    pid_slot: &Arc<Mutex<Option<u32>>>,
+) -> Result<(), String> {
+    let meter = Arc::new(crate::commands::install::pip::PipMeter::new());
+    let out = run_child(cmd, label, run, cancel, pid_slot, Echo::Log, Some(meter));
+    if let Ok(mut s) = run.lock() {
+        s.download_progress = 0;
+        s.download_total = 0;
+        s.download_speed = 0.0;
+    }
+    out
 }
 
 fn run_quiet(
@@ -1973,7 +1993,7 @@ fn run_quiet(
     cancel: &Arc<std::sync::atomic::AtomicBool>,
     pid_slot: &Arc<Mutex<Option<u32>>>,
 ) -> Result<(), String> {
-    run_child(cmd, label, run, cancel, pid_slot, Echo::Quiet)
+    run_child(cmd, label, run, cancel, pid_slot, Echo::Quiet, None)
 }
 
 /// winget as LU runs it: silent, both agreements accepted so it never waits
@@ -2045,7 +2065,7 @@ fn pip_with_retry(
     const RETRIES: u32 = 2;
     let mut attempt = 0;
     loop {
-        match run_streamed(build(), label, run, cancel, pid_slot) {
+        match run_pip_streamed(build(), label, run, cancel, pid_slot) {
             Err(e) if e != "cancelled" && attempt < RETRIES && is_transient_network(&e) => {
                 attempt += 1;
                 push_log(run, &format!(
@@ -2097,6 +2117,7 @@ fn run_child(
     cancel: &Arc<std::sync::atomic::AtomicBool>,
     pid_slot: &Arc<Mutex<Option<u32>>>,
     echo: Echo,
+    meter: Option<Arc<crate::commands::install::pip::PipMeter>>,
 ) -> Result<(), String> {
     trainer_child_env(&mut cmd);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -2125,6 +2146,7 @@ fn run_child(
         let run = run.clone();
         let tail = tail.clone();
         let cancel = cancel.clone();
+        let meter = meter.clone();
         handles.push(std::thread::spawn(move || {
             // Split on carriage returns as well as newlines: tqdm rewrites its
             // progress line in place with \r and only ends it with \n at the
@@ -2157,6 +2179,9 @@ fn run_child(
                 if echo == Echo::Quiet {
                     return;
                 }
+                if let Some(m) = &meter {
+                    m.line(trimmed);
+                }
                 // Step counter for the UI meter: musubi/tqdm emit
                 // "steps: NN%|...| 123/1600 [...]" style lines.
                 if let Some((cur, total)) = parse_step_counter(trimmed) {
@@ -2170,6 +2195,7 @@ fn run_child(
         }));
     }
 
+    let mut ticks: u32 = 0;
     let exit = loop {
         if cancel.load(Ordering::SeqCst) {
             // The whole tree, not just this child: the train step keeps two
@@ -2186,7 +2212,20 @@ fn run_child(
         }
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(300)),
+            Ok(None) => {
+                // About once a second: what this pip run has fetched.
+                ticks += 1;
+                if ticks.is_multiple_of(3) {
+                    if let Some((progress, total, speed)) = meter.as_ref().and_then(|m| m.tick(child.id())) {
+                        if let Ok(mut s) = run.lock() {
+                            s.download_progress = progress;
+                            s.download_total = total;
+                            s.download_speed = speed;
+                        }
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(300))
+            }
             Err(e) => {
                 return Err(format!("{label} wait failed: {}", os_error::english(&e)))
             }

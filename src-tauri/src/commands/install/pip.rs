@@ -258,6 +258,67 @@ pub(crate) fn download_progress(read: u64, finished: u64, total: u64, shown: u64
     read.max(finished).min(total).max(shown)
 }
 
+/// The byte meter of one pip run, for callers that run pip with a loop of
+/// their own (the character trainer). The same two meters as the install
+/// loop below: the sizes pip announces line by line, and what the process
+/// tree has fetched since the run began.
+///
+/// The trainer setup fetched 2753.1 MB of PyTorch behind a spinner and the
+/// pip line alone (purple, 28.11.2026): no bar, no bytes, no speed, no time
+/// left. Its child loop feeds this meter and writes the numbers into the
+/// install state every install panel already reads.
+pub(crate) struct PipMeter {
+    announced: AtomicU64,
+    finished: AtomicU64,
+    baseline: Mutex<Option<(u64, Instant)>>,
+    shown: AtomicU64,
+}
+
+impl PipMeter {
+    pub(crate) fn new() -> Self {
+        Self { announced: AtomicU64::new(0), finished: AtomicU64::new(0), baseline: Mutex::new(None), shown: AtomicU64::new(0) }
+    }
+
+    /// One line of pip's output.
+    pub(crate) fn line(&self, trimmed: &str) {
+        if let Some(bytes) = parse_pip_download_size(trimmed) {
+            // pip fetches one wheel after the other: a new one starts when
+            // the ones before it are in.
+            self.finished.store(self.announced.load(Ordering::Relaxed), Ordering::Relaxed);
+            self.announced.fetch_add(bytes, Ordering::Relaxed);
+        } else if pip_downloads_finished(trimmed) {
+            self.finished.store(self.announced.load(Ordering::Relaxed), Ordering::Relaxed);
+        }
+    }
+
+    /// Progress, total and bytes per second with `read` bytes fetched by the
+    /// process tree so far (`None` where the platform cannot say). Nothing
+    /// before pip has announced a first wheel.
+    pub(crate) fn reading(&self, read: Option<u64>) -> Option<(u64, u64, f64)> {
+        let total = self.announced.load(Ordering::Relaxed);
+        if total == 0 {
+            return None;
+        }
+        let mut baseline = self.baseline.lock().unwrap_or_else(|e| e.into_inner());
+        let (base, since) = *baseline.get_or_insert((read.unwrap_or(0), Instant::now()));
+        let progress = download_progress(
+            read.unwrap_or(0).saturating_sub(base),
+            self.finished.load(Ordering::Relaxed),
+            total,
+            self.shown.load(Ordering::Relaxed),
+        );
+        self.shown.store(progress, Ordering::Relaxed);
+        let elapsed = since.elapsed().as_secs_f64();
+        let speed = if elapsed > 0.5 { progress as f64 / elapsed } else { 0.0 };
+        Some((progress, total, speed))
+    }
+
+    /// The reading for the process `pid` right now.
+    pub(crate) fn tick(&self, pid: u32) -> Option<(u64, u64, f64)> {
+        self.reading(if HAS_READ_PROBE { process_read_bytes(pid) } else { None })
+    }
+}
+
 /// Cumulative bytes the process has read from files and sockets. pip
 /// downloads in-process, so this is the live counter behind the progress
 /// display next to the rebuild spinner. None where the platform has no
@@ -1225,6 +1286,26 @@ mod tests {
         // The Windows counter sums the tree.
         let src = include_str!("pip.rs");
         assert!(src.contains("descendants_of(pid, &process_parents())"));
+    }
+
+    #[test]
+    fn the_meter_of_a_pip_run_counts_wheels_and_bytes() {
+        let m = PipMeter::new();
+        assert!(m.reading(Some(5)).is_none(), "nothing announced yet");
+        m.line("Downloading https://download-r2.pytorch.org/whl/cu128/torch-2.11.0%2Bcu128-cp311-cp311-win_amd64.whl (2753.1 MB)");
+        let (p, total, _) = m.reading(Some(1_000)).unwrap();
+        assert_eq!((p, total), (0, 2_753_100_000), "the first reading is the baseline");
+        let (p, _, _) = m.reading(Some(1_000 + 900_000_000)).unwrap();
+        assert_eq!(p, 900_000_000);
+        // The next wheel starts: the first one counts as in, whatever the probe says.
+        m.line("Downloading torchvision-0.26.0+cu128-cp311-cp311-win_amd64.whl (7.3 MB)");
+        let (p, total, _) = m.reading(Some(1_000 + 900_000_000)).unwrap();
+        assert_eq!((p, total), (2_753_100_000, 2_760_400_000));
+        // Never backwards, never past the total, and whole at the end.
+        assert_eq!(m.reading(Some(0)).unwrap().0, 2_753_100_000);
+        m.line("Installing collected packages: torch, torchvision");
+        assert_eq!(m.reading(None).unwrap().0, 2_760_400_000);
+        assert_eq!(m.reading(Some(u64::MAX)).unwrap().0, 2_760_400_000);
     }
 
     /// purple, 28.11.2026: the sockets were booked in neither "read" nor
