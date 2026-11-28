@@ -99,7 +99,8 @@ describe('no run path drops the mask', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('the text to image fallback refuses a masked edit', () => {
-    expect(run).toContain("if (maskFilename || !legacyBuilderFits(imageModelType, mode === 'video')) throw dynErr")
+    // C55 (3.1.4): a picture with regions has no place in that fallback either.
+    expect(run).toContain("if (maskFilename || !legacyBuilderFits(imageModelType, mode === 'video') || opts.regions?.length) throw dynErr")
   })
 
   it('an own workflow, which has no slot for it, gives way to LU\'s graph', () => {

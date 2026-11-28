@@ -1650,6 +1650,7 @@ async fn render(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Re
 ///      user's stack, with a seed of its own;
 ///   3. each pass laid over the composition in that character's share of
 ///      the width, the shared edges faded (`composite_cast`).
+///
 /// Two LoRAs never act on the same pass, so faces cannot blend. The passes
 /// are files in the engine's scratch and are gone when the picture is.
 async fn render_cast(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Request, size: Option<(u32, u32)>, out: &Path) -> Result<(), String> {
