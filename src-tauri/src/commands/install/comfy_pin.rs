@@ -59,6 +59,21 @@ const V0_42_4: ComfyPin = ComfyPin { tag: "v0.42.4", commit: "3f438ca69f3d0efc5f
 /// The ComfyUI release LU installs and updates its own install to.
 pub(crate) const COMFYUI_PIN: ComfyPin = V0_46_0;
 
+/// What `git clone` of the pinned release fetches, for the bar of the first
+/// install step. git says no size into a pipe, so this is the pack of a
+/// full clone of v0.46.0, measured on 28.11.2026 (107,988,058 bytes). The
+/// repository grows a little with every release: the bar is clamped to this
+/// number and the step ends when git does, so a slightly larger clone stands
+/// at the end of the bar for a moment instead of running past it.
+pub(crate) const COMFYUI_CLONE_BYTES: u64 = 108_000_000;
+
+/// Bytes and bytes per second of a running clone: what has arrived in the
+/// folder, never more than `total`, over the time it took.
+pub(crate) fn clone_reading(arrived: u64, total: u64, elapsed_secs: f64) -> (u64, f64) {
+    let done = arrived.min(total);
+    (done, if elapsed_secs > 0.5 { done as f64 / elapsed_secs } else { 0.0 })
+}
+
 /// The pinned tag, for clone arguments and messages.
 pub(crate) const COMFYUI_PINNED_TAG: &str = COMFYUI_PIN.tag;
 
@@ -253,6 +268,18 @@ pub(crate) fn checkout_pinned_tag(dir: &Path, pin: ComfyPin, fetch: bool) -> Res
 
 #[cfg(test)]
 mod tests {
+    /// David, 25.11.2026: every download shows a bar, MB of MB, a speed and
+    /// the time left. The clone was the one install step with a line only.
+    #[test]
+    fn a_running_clone_has_bytes_and_a_speed() {
+        assert_eq!(clone_reading(54_000_000, COMFYUI_CLONE_BYTES, 20.0), (54_000_000, 2_700_000.0));
+        // A clone that grew past the measured size stands at the end.
+        assert_eq!(clone_reading(130_000_000, COMFYUI_CLONE_BYTES, 40.0).0, COMFYUI_CLONE_BYTES);
+        assert_eq!(clone_reading(1_000, COMFYUI_CLONE_BYTES, 0.2), (1_000, 0.0));
+        let install = include_str!("comfy_install.rs");
+        assert!(install.contains("clone_reading(crate::install_state::dir_size(&target_dir), super::comfy_pin::COMFYUI_CLONE_BYTES"), "the clone step no longer measures");
+    }
+
     use super::*;
     use std::path::PathBuf;
 

@@ -364,6 +364,8 @@ pub fn install_comfyui(
         // fetch/index-pack helpers, which a plain kill leaves writing.
         let clone_pid = clone_child.id();
         let _tracked_clone = TrackedInstallerChild::register(clone_pid);
+        let clone_started = std::time::Instant::now();
+        let mut clone_ticks: u32 = 0;
         let clone_exit = loop {
             if cancelled() {
                 crate::commands::shell::kill_tree(clone_pid);
@@ -374,13 +376,32 @@ pub fn install_comfyui(
             }
             match clone_child.try_wait() {
                 Ok(Some(s)) => break s,
-                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(250)),
+                Ok(None) => {
+                    // git prints no progress into a pipe, so the folder is
+                    // the measure, read twice a second (as for node packs).
+                    clone_ticks += 1;
+                    if clone_ticks.is_multiple_of(2) {
+                        let (done, speed) = super::comfy_pin::clone_reading(crate::install_state::dir_size(&target_dir), super::comfy_pin::COMFYUI_CLONE_BYTES, clone_started.elapsed().as_secs_f64());
+                        if let Ok(mut s) = install_status.lock() {
+                            s.download_progress = done;
+                            s.download_total = super::comfy_pin::COMFYUI_CLONE_BYTES;
+                            s.download_speed = speed;
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(250))
+                }
                 Err(e) => {
                     update("error", &format!("git wait failed: {}", os_error::english(&e)));
                     return;
                 }
             }
         };
+        // The numbers belong to the clone. The steps after it count their own.
+        if let Ok(mut s) = install_status.lock() {
+            s.download_progress = 0;
+            s.download_total = 0;
+            s.download_speed = 0.0;
+        }
 
         if clone_exit.success() {
             println!("[Install] Git clone successful");
