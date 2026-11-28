@@ -4,7 +4,7 @@ import { useActiveContextWindow } from '../../hooks/useActiveContextWindow'
 import { useSendSizeStore } from '../../stores/sendSizeStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { shouldAutoCompact, autoCompactHint, resolveCompactThreshold } from '../../lib/compact-trigger'
-import { newestCompaction, isModelVisible } from '../../lib/run-compact-command'
+import { newestCompaction, isModelVisible, visibleAtCompaction } from '../../lib/run-compact-command'
 // Dieselbe Schreibweise wie die Klapplade darunter. Vorher stand hier
 // 8192/1000 und dort 8192/1024, also `8.2k` neben `8K` fuer eine einzige Zahl
 // (Gegenprobe G2, 04.09.2026).
@@ -167,7 +167,7 @@ export function TokenCounter() {
         windowIsTrue: window > 0,
         messageCount: sichtbareAnzahl,
         threshold: autoSchwelle,
-        lastCompactAtMessageCount: newestCompaction(conversation?.compactions)?.atMessageCount,
+        lastCompactAtMessageCount: visibleAtCompaction(messages, newestCompaction(conversation?.compactions)),
       })
     : null
   const autoHinweis = autoCompactHint(autoUrteil)
