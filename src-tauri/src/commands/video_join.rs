@@ -17,7 +17,8 @@ use super::{ltx2mlx, outputs_root, own_venv_dir, venv_python};
 use crate::commands::{bad_request, internal, CmdResult};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use crate::process_util::hidden_command;
+use std::process::Stdio;
 
 /// More than six scenes never come from Create (MAX_SCENES); a few to spare.
 const MAX_CLIPS: usize = 12;
@@ -32,7 +33,7 @@ fn find_ffmpeg() -> Option<PathBuf> {
         if !python.is_file() {
             continue;
         }
-        let out = Command::new(&python)
+        let out = hidden_command(&python)
             .args(["-I", "-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -80,7 +81,7 @@ pub(super) fn probe_text(stderr: &str) -> (bool, Option<f64>) {
 }
 
 fn probe(ffmpeg: &Path, clip: &Path) -> (bool, Option<f64>) {
-    let out = Command::new(ffmpeg)
+    let out = hidden_command(ffmpeg)
         .args(["-hide_banner", "-i"])
         .arg(clip)
         .stdin(Stdio::null())
@@ -99,7 +100,7 @@ pub(super) fn filter_graph(count: usize, audio_skip: Option<f64>) -> String {
     let mut joined = String::new();
     for i in 0..count {
         if i == 0 {
-            graph.push_str(&format!("[0:v]setpts=PTS-STARTPTS[v0];"));
+            graph.push_str("[0:v]setpts=PTS-STARTPTS[v0];");
         } else {
             graph.push_str(&format!("[{i}:v]trim=start_frame=1,setpts=PTS-STARTPTS[v{i}];"));
         }
@@ -135,7 +136,7 @@ pub(super) fn join_clips(args: &Value) -> CmdResult {
     let audio_skip = if looks.iter().all(|l| l.0) { Some(1.0 / fps) } else { None };
 
     let out = root.join(format!("scenes-{}.mp4", uuid::Uuid::new_v4()));
-    let mut cmd = Command::new(&ffmpeg);
+    let mut cmd = hidden_command(&ffmpeg);
     cmd.args(["-hide_banner", "-loglevel", "error", "-y"]);
     for c in &clips {
         cmd.arg("-i").arg(c);

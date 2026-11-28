@@ -584,6 +584,8 @@ export async function backendCall<T = unknown>(
     video_generate: { path: "/local-api/video-generate", method: "POST" },
     video_progress: { path: "/local-api/video-progress" },
     video_cancel: { path: "/local-api/video-cancel", method: "POST" },
+    // W46: the scenes of a long video joined into one clip (Mac).
+    video_join_clips: { path: "/local-api/video-join-clips", method: "POST" },
     // B18: the colour settle of a long clip runs in the desktop app only
     // (commands/video_settle.rs); the dev server answers 501.
     video_color_settle: { path: "/local-api/video-color-settle", method: "POST" },
