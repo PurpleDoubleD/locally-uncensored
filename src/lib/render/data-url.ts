@@ -36,6 +36,17 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 export async function blobFromUrl(url: string): Promise<Blob> {
   if (url.startsWith('data:')) return dataUrlToBlob(url)
   const res = await fetch(url)
-  if (!res.ok) throw new Error(`media request failed (${res.status})`)
+  if (!res.ok) throw new MediaRequestError(res.status)
   return res.blob()
+}
+
+/** A server answered, and not with the file. A dropped connection stays a
+ *  TypeError, so a caller can tell "refused" from "not reached". */
+export class MediaRequestError extends Error {
+  readonly status: number
+  constructor(status: number) {
+    super(`media request failed (${status})`)
+    this.name = 'MediaRequestError'
+    this.status = status
+  }
 }

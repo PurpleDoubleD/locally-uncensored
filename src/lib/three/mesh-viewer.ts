@@ -27,14 +27,33 @@ export interface MeshViewer {
 
 const BACKDROP: Record<MeshBackdrop, number> = { dark: 0x15161a, light: 0xeceef2 }
 
-/** Whether this device can draw WebGL at all. */
+let probed: boolean | null = null
+
+/** Whether this device can draw WebGL at all. Asked once per start: the probe
+ *  costs a context, and a browser keeps only a handful of them. */
 export function webglAvailable(): boolean {
+  if (probed !== null) return probed
   try {
     const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    probed = !!gl
   } catch {
-    return false
+    probed = false
   }
+  return probed
+}
+
+/** Room around the model, so no edge touches the frame. */
+const MARGIN = 1.08
+
+/** How far the camera stands so the whole model fits. A tall phone screen is
+ *  narrower than it is high: fitting the height alone put the sides of a
+ *  model out of the picture, so the narrower of the two angles decides. */
+export function fitDistance(radius: number, fovDeg: number, aspect: number): number {
+  const v = THREE.MathUtils.degToRad(fovDeg) / 2
+  const h = Math.atan(Math.tan(v) * Math.max(aspect, 1e-3))
+  return (Math.max(radius, 1e-3) / Math.sin(Math.min(v, h))) * MARGIN
 }
 
 export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?: () => void } = {}): MeshViewer {
@@ -47,7 +66,8 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
   scene.background = new THREE.Color(BACKDROP.dark)
   const pmrem = new THREE.PMREMGenerator(renderer)
   const room = new RoomEnvironment()
-  scene.environment = pmrem.fromScene(room, 0.04).texture
+  const light = pmrem.fromScene(room, 0.04)
+  scene.environment = light.texture
   room.dispose?.()
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000)
@@ -58,17 +78,25 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
   let current: LoadedMesh | null = null
   let originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
   let look: MeshLook = 'color'
-  let home = { pos: new THREE.Vector3(0, 0, 3), target: new THREE.Vector3() }
+  let radius = 0
+  // Until the model is turned by hand, a new shape of the view (a phone
+  // turned, the large view opened) frames it again.
+  let moved = false
   let disposed = false
   const clay = new THREE.MeshStandardMaterial({ color: 0xbfb8ad, roughness: 0.85, metalness: 0 })
   const wire = new THREE.MeshBasicMaterial({ color: 0x9aa4b5, wireframe: true })
 
   const stopTurn = () => {
+    moved = true
     if (controls.autoRotate) controls.autoRotate = false
     opts.onUserTouch?.()
   }
   controls.addEventListener('start', stopTurn)
-  const onDouble = () => reset()
+  const home = () => {
+    moved = false
+    reset()
+  }
+  const onDouble = () => home()
   canvas.addEventListener('dblclick', onDouble)
 
   const resize = () => {
@@ -77,6 +105,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      if (radius && !moved) reset()
     }
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
@@ -94,13 +123,21 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
     const size = box.getSize(new THREE.Vector3())
     const center = box.getCenter(new THREE.Vector3())
     root.position.sub(center)
-    const radius = Math.max(size.length() / 2, 1e-3)
-    const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))
-    camera.near = dist / 100
-    camera.far = dist * 100
-    camera.updateProjectionMatrix()
-    home = { pos: new THREE.Vector3(dist * 0.55, dist * 0.35, dist * 0.8), target: new THREE.Vector3() }
+    radius = Math.max(size.length() / 2, 1e-3)
+    moved = false
     reset()
+  }
+
+  /** Free the shown model. Clay and wireframe swap the model's own materials
+   *  out, so they are put back first: freed from the swapped tree, the 8K
+   *  texture of a Tripo model stayed on the card (about 500 MB a close). */
+  function freeCurrent() {
+    if (!current) return
+    for (const [mesh, orig] of originals) mesh.material = orig
+    scene.remove(current.root)
+    disposeTree(current.root)
+    current = null
+    originals = new Map()
   }
 
   function applyLook() {
@@ -115,8 +152,13 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
   }
 
   function reset() {
-    camera.position.copy(home.pos)
-    controls.target.copy(home.target)
+    const dist = fitDistance(radius || 1, camera.fov, camera.aspect)
+    camera.near = dist / 100
+    camera.far = dist * 100
+    camera.updateProjectionMatrix()
+    // Three-quarter view from a little above; this direction is 1.03 long.
+    camera.position.set(dist * 0.55, dist * 0.35, dist * 0.8).multiplyScalar(1 / 1.032)
+    controls.target.set(0, 0, 0)
     controls.update()
   }
 
@@ -127,10 +169,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
         disposeTree(next.root)
         return next
       }
-      if (current) {
-        scene.remove(current.root)
-        disposeTree(current.root)
-      }
+      freeCurrent()
       current = next
       originals = new Map()
       next.root.traverse((o) => {
@@ -153,7 +192,7 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
     setAutoTurn(on) {
       controls.autoRotate = on
     },
-    reset,
+    reset: home,
     poster(size = 384) {
       if (!current) return null
       renderer.render(scene, camera)
@@ -175,12 +214,15 @@ export function createMeshViewer(canvas: HTMLCanvasElement, opts: { onUserTouch?
       canvas.removeEventListener('dblclick', onDouble)
       controls.removeEventListener('start', stopTurn)
       controls.dispose()
-      if (current) disposeTree(current.root)
+      freeCurrent()
       clay.dispose()
       wire.dispose()
-      scene.environment?.dispose()
+      light.dispose()
       pmrem.dispose()
       renderer.dispose()
+      // Hand the context back now instead of when the canvas is collected: a
+      // browser keeps about 16, and every open of the view took a new one.
+      renderer.forceContextLoss()
     },
   }
 }
