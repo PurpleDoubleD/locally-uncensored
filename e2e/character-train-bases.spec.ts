@@ -218,8 +218,8 @@ test('a Mac greys Krea 2 with the reason and counts a fetched base in bytes with
   // Built, but greyed until a real run on a Mac has passed (the Zentrale, 27.11.2026).
   const krea = page.getByRole('option', { name: /Krea 2/ })
   await expect(krea).toBeDisabled()
-  await expect(krea).toContainText('Not yet on a Mac')
-  await expect(krea).toHaveAttribute('title', 'Not trainable on a Mac yet: Krea 2 has not passed a real training run on a Mac.')
+  await expect(krea).toContainText('Not on a Mac')
+  await expect(krea).toHaveAttribute('title', 'Not trainable on a Mac: Krea 2 has not passed a real training run there.')
   await expect(page.getByRole('option', { name: /FLUX\.2 Klein/ })).toBeEnabled()
   await expect(page.getByRole('option', { name: /Qwen-Image 2\.1/ })).toBeDisabled()
   await expect(page.getByRole('option', { name: /Qwen-Image 2\.1/ })).toContainText('No Mac trainer')

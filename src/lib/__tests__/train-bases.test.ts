@@ -69,8 +69,8 @@ describe('greyed with the reason, never dropped', () => {
     expect(trainBaseBlock(trainBase('flux2klein'), true, null)).toBeNull()
     // 3.1.4 (27.11.): the Krea 2 Mac run is built, but greyed with the reason
     // until a real run on a Mac has passed (the Zentrale).
-    expect(trainBaseBlock(trainBase('krea2'), true, null)).toBe('Not trainable on a Mac yet: Krea 2 has not passed a real training run on a Mac.')
-    expect(trainBaseBlockShort(trainBase('krea2'), true, null)).toBe('Not yet on a Mac')
+    expect(trainBaseBlock(trainBase('krea2'), true, null)).toBe('Not trainable on a Mac: Krea 2 has not passed a real training run there.')
+    expect(trainBaseBlockShort(trainBase('krea2'), true, null)).toBe('Not on a Mac')
     expect(trainBaseBlockShort(trainBase('krea2'), false, 16)).toBeNull()
     expect(trainBaseBlock(trainBase('qwenimage21'), true, null)).toContain('no Qwen-Image 2.1 trainer')
   })
