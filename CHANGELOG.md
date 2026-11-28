@@ -155,6 +155,11 @@ in the cloud catalogue.
   and when the card is too small, the chat says what LU already unloaded.
 - Wan 2.2 with a start and an end picture no longer stops in the KSampler,
   because a video run no longer takes the VAE picked for pictures.
+- A ComfyUI that renders on the processor says so before the run, and a run
+  that runs out of memory there says it in words instead of the raw allocator
+  line (GH #276): how much the model needs against what is free, and a smaller
+  installed model. Settings, Hardware says when there is no graphics card to
+  render on.
 - A large ComfyUI run is no longer called busy while it works.
 - A finished ComfyUI run ends on ComfyUI's own done event, so Create no longer
   shows "rendering" for a clip that is already in the gallery.

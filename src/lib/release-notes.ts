@@ -983,6 +983,10 @@ const NOTE_314: ReleaseNote = {
           detail: 'It opens the download dialog, which says where the file goes. With Ollama off, nothing goes to Ollama.',
         },
         {
+          title: 'ComfyUI on the processor says what it needs.',
+          detail: 'Before the run Create names the memory the model needs against what is free, and a run that runs out of memory says so in words. Settings, Hardware says when there is no graphics card to render on.',
+        },
+        {
           title: 'ComfyUI on Linux without a graphics card.',
           detail: 'It installs the processor build of PyTorch and starts.',
         },
