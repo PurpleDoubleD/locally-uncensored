@@ -66,6 +66,7 @@ const PINNED: [&str; 11] = [
 /// The module the engine imports as.
 const MODULE: &str = "mflux";
 
+
 /// What the venv takes on disk once pip is through (measured: 1.2 GB), with
 /// room for the wheels pip keeps while it unpacks them.
 const ENGINE_INSTALL_BYTES: u64 = 2_000_000_000;
@@ -443,6 +444,12 @@ fn ensure_engine_at(slot: &InstallSlot, preferred_base: Option<String>, venv: &P
     }
     let _ = std::fs::remove_file(stamp_file(venv));
     slot.log(format!("installing the MLX image engine, mflux {VERSION} (one-time, about 1.2 GB)"));
+    // pip prints no bar a pipe could read, and this step stood behind its
+    // last log line alone. Counted by what it writes and receives, against
+    // the size the engine takes on disk, as the music engine does (David's
+    // rule of 25.11.2026: every download step shows its bar, MB of MB, speed
+    // and time left). It is also the first step of a training on a Mac.
+    let _counted = crate::install_state::watch_step(slot.clone(), vec![venv.to_path_buf(), crate::commands::music::pip_cache()], ENGINE_INSTALL_BYTES);
     let mut pip = crate::python::python_command(&python);
     pip.args(["-m", "pip", "install", "--upgrade"]).args(PINNED);
     run_streamed(slot, &mut pip).map_err(|e| format!("Could not install the MLX image engine. {e}"))?;
@@ -2290,6 +2297,15 @@ mod tests {
         std::fs::remove_file(&pip_log).unwrap();
         ensure_engine_at(&slot, None, &venv).unwrap();
         assert!(!pip_log.exists(), "pip ran again for an engine that is there");
+    }
+
+    #[test]
+    fn the_engine_install_counts_its_bytes() {
+        let src = include_str!("image_mflux.rs");
+        let f = &src[src.find("fn ensure_engine_at(").unwrap()..];
+        let f = &f[..f.find("\nfn ").unwrap_or(f.len())];
+        let watch = f.find("watch_step(slot.clone(), vec![venv.to_path_buf(), crate::commands::music::pip_cache()], ENGINE_INSTALL_BYTES)").expect("the engine step has no meter");
+        assert!(watch < f.find("run_streamed(slot, &mut pip)").unwrap(), "the meter starts after pip");
     }
 
     #[test]

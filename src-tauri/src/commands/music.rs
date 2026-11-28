@@ -259,7 +259,7 @@ fn pip_engine_args() -> Vec<String> {
 
 /// Where pip keeps the wheels it fetched: its default on a Mac, as no
 /// `PIP_CACHE_DIR` is set for the engine.
-fn pip_cache() -> PathBuf {
+pub(crate) fn pip_cache() -> PathBuf {
     dirs::cache_dir().unwrap_or_else(|| PathBuf::from(".")).join("pip")
 }
 
