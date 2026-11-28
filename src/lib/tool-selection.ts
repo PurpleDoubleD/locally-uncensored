@@ -124,6 +124,14 @@ const SESSION_KEYWORDS: string[] = ['früheren chat', 'frueheren chat', 'anderen
 /** The C59 tools that ride along only on their own words (see GATE_KEYWORDS). */
 const ON_DEMAND_TOOLS = new Set(['memory', 'session_search', 'skill_view', 'skill_save'])
 
+/**
+ * W76: a turn about a picture on the disk. The router offers image_read on
+ * these words and the Code tab's gate opens on them, so every other step of
+ * a run pays nothing for the tool.
+ */
+export const PICTURE_KEYWORDS: readonly string[] = ['image', 'picture', 'photo', 'screenshot', 'png', 'jpg', 'jpeg', 'webp',
+  'bild', 'foto', 'grafik', 'what does it look', 'how does it look', 'wie sieht']
+
 const GATE_KEYWORDS: Record<string, readonly string[]> = {
   // C59 A6–A8: on demand only. Every step of a cloud coding run would pay
   // ~2.5k characters for four tools a refactor never calls. memory and
@@ -138,6 +146,7 @@ const GATE_KEYWORDS: Record<string, readonly string[]> = {
   video_generate: MEDIA_KEYWORDS,
   run_workflow: WORKFLOW_KEYWORDS,
   pr_resume: PR_KEYWORDS,
+  image_read: PICTURE_KEYWORDS,
   delegate_task: DELEGATE_KEYWORDS,
   // Dieselben Woerter wie delegate_task, und das ist keine Sparsamkeit,
   // sondern die Bedeutung: beide Werkzeuge sprechen UEBER eine Delegation.
@@ -211,6 +220,12 @@ const TOOL_GROUPS: ToolGroup[] = [
   {
     keywords: ['read', 'open', 'show', 'cat', 'content of', 'what does', 'look at', 'check file'],
     tools: ['file_read'],
+  },
+  {
+    // W76: a picture on the disk. Only on a turn about pictures, so the
+    // catalogue of every other turn stays as it was.
+    keywords: [...PICTURE_KEYWORDS],
+    tools: ['image_read', 'file_list'],
   },
   {
     keywords: ['write', 'create', 'save', 'make a file', 'put', 'generate file', 'output to',

@@ -65,6 +65,7 @@ export function toolTarget(name: string, rawArgs: unknown): string {
     case 'web_fetch':
       return hostOf(text(args, 'url'))
     case 'file_read':
+    case 'image_read':
     case 'file_write':
     case 'file_edit': {
       const path = text(args, 'path', 'file', 'filename')

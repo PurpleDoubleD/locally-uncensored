@@ -48,7 +48,8 @@ describe('Lesen im eigenen Ordner fragt nicht (Gegenprobe 01.10.2026)', () => {
     for (const name of WORKSPACE_READ_TOOLS) {
       expect(resolveApprovalLevel(name, chat({ categoryLevel: 'confirm' }))).toBe('auto')
     }
-    expect([...WORKSPACE_READ_TOOLS].sort()).toEqual(['file_list', 'file_read', 'file_search'])
+    // W76: image_read oeffnet ein Bild desselben Ordners und aendert nichts.
+    expect([...WORKSPACE_READ_TOOLS].sort()).toEqual(['file_list', 'file_read', 'file_search', 'image_read'])
   })
 
   it('Schreiben in derselben Kategorie fragt weiter', () => {

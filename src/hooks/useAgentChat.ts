@@ -74,7 +74,8 @@ import {
 } from '../lib/background-tools'
 import { detachToolCall, runMessageStarted, runMessageEnded } from '../stores/backgroundJobStore'
 import { summarizeTurn } from '../lib/turn-summary'
-import { buildVisionFeedback, dropOlderScreenFrames } from '../api/vision-feedback'
+import { buildVisionFeedback, dropOlderScreenFrames, modelCanSee } from '../api/vision-feedback'
+import { onceAsked } from '../lib/agent-read-image'
 import { COMPUTER_TASK_TOOL_NAME, COMPUTER_USE_TOOL_NAME, onlyTheTaskForTheScreen, withComputerUsePrompt } from '../lib/computer/prompt'
 import { browserStepsAside, isLuBrowserTool, isScreenControlTool, screenStepsAside, withScreenTools } from '../lib/computer/screen-or-browser'
 import { memoryPairForRun } from '../lib/computer/memory-policy'
@@ -1550,6 +1551,11 @@ export function useAgentChat() {
     // delegate_task threads this straight back into runInLane instead of
     // guessing it holds the lane.
     run.heldLocalLane = heldLocalLane
+    // W76: image_read asks before it opens a picture, with the answer the
+    // vision feedback below gives (api/vision-feedback modelCanSee).
+    run.canSeeImages = onceAsked(() => modelCanSee(modelToUse, providerId, declaredVision(
+      useModelStore.getState().models.find((m) => m.name === activeModel),
+    )))
     // Bind the generating flag to THIS conversation so the typing indicator
     // shows only in the chat whose turn is in flight (2026-06-12).
     // A Stop that landed before this point already released the slot, so the
@@ -1698,6 +1704,8 @@ export function useAgentChat() {
     // is above" closing line so the finished tool call + inline media stands on
     // its own with no hollow comment behind it (2026-06-16).
     let visionFeedbackGiven = false
+    /** A picture was attached since the last image part check (W76). */
+    let pictureAttached = false
     let mediaSteered = false
     // Create in chat: one order per reply, none after a refusal of the content
     // check, and no claim that something is being made without an order.
@@ -2226,10 +2234,12 @@ export function useAgentChat() {
           // A22: a picture goes along and the LU Engine may be running this
           // model without its image part. Load it again before the server
           // refuses the picture.
-          if (stepNo === 1 && (sendMessages as Array<{ images?: unknown[] }>).some((m) => m.images?.length)) {
+          // W76: also the step after image_read or image_generate handed it one.
+          if ((stepNo === 1 || pictureAttached) && (sendMessages as Array<{ images?: unknown[] }>).some((m) => m.images?.length)) {
             await ensureImagePartLoaded(activeModel, () =>
               useRunActivityStore.getState().setActivity(convId, { label: 'Loading the image part of the model', kind: 'reading' }),
             )
+            pictureAttached = false
           }
           if (stepNo === 1) {
             useRunActivityStore.getState().setActivity(convId, readingActivity(estPrompt))
@@ -3730,6 +3740,7 @@ export function useAgentChat() {
                 if (vf.screenFrame) dropOlderScreenFrames(agentMessages)
                 agentMessages.push(vf as unknown as ChatMessage)
                 visionFeedbackGiven = true
+                pictureAttached = true
                 log.info('agent.vision_feedback_attached', { tool: tc.function.name, provider: providerId })
                 break // one image per batch is enough context
               }

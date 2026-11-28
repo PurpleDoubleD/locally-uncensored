@@ -163,7 +163,11 @@ const CODING_TOKEN_CEILING = 1730
 // und ein Halbsatz), gemessen 28.548, Deckel plus Rand. Der codierende Zug
 // bleibt gleich: lu_service steht hinter dem Tor. Token-Decke im selben
 // Verhaeltnis (6190 / 28470).
-const FULL_CHAR_CEILING = 28580
+// 3.1.4 (W76): +409 Zeichen fuer image_read (ein Pfad, zwei Saetze),
+// gemessen 28.989, Deckel plus Rand. Der codierende Zug bleibt gleich:
+// image_read steht hinter dem Tor (PICTURE_KEYWORDS) und faehrt nur auf
+// einer Nachricht ueber ein Bild mit.
+const FULL_CHAR_CEILING = 29020
 const FULL_TOKEN_CEILING = 6215
 
 describe('the coding step carries a catalog the diet actually shrank', () => {

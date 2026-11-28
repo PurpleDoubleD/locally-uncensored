@@ -55,6 +55,8 @@ const SETTINGS = ['get_settings', 'set_setting', 'set_settings', 'lu_models', 'l
 const STAYS = [
   'todo_write', 'web_research', 'web_search', 'web_fetch', 'file_read', 'file_write', 'file_edit', 'file_list',
   'file_search', 'run_workflow', 'delegate_task', 'check_tasks', 'message_agent',
+  // W76: the phone's agent folder has pictures too, through the same jail.
+  'image_read',
   // C59 A6–A8: they work on LU's own stores, so a phone keeps them too.
   'memory', 'skill_view', 'skill_save', 'session_search',
 ]

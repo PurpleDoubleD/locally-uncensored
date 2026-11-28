@@ -65,7 +65,12 @@ describe('AGENT_TOOL_DEFS', () => {
     // Waechter: +4, watcher_create/_list/_update/_delete. Kein Werkzeug plant
     // einen Lauf fuer spaeter; sie stehen hinter ihrem eigenen Tor
     // (WATCHER_GATE_WORDS) und fragen mit der Karte wie set_setting.
-    expect(AGENT_TOOL_DEFS).toHaveLength(37 + (browserExistsHere() ? BROWSER_TOOL_NAMES.filter((n) => !isBrowserActTool(n) || browserActsHere()).length : 0))
+    // 3.1.4 (W76): +1, image_read. file_read gibt dem Modell Text zurueck; ein
+    // Bild muss als eigene Nachricht mit Bild hinterher, und nur zu einem
+    // Modell, das sehen kann. Ein Bildmodus in file_read haette dessen Vertrag
+    // fuer jeden Textzugriff geaendert. Es faehrt nur auf einer Nachricht ueber
+    // ein Bild mit (PICTURE_KEYWORDS, Router und Tor).
+    expect(AGENT_TOOL_DEFS).toHaveLength(38 + (browserExistsHere() ? BROWSER_TOOL_NAMES.filter((n) => !isBrowserActTool(n) || browserActsHere()).length : 0))
   })
 
   const expectedTools = [
@@ -147,7 +152,7 @@ describe('AGENT_TOOL_DEFS', () => {
     expect(confirmNames).toEqual([
       'delegate_task',
       'file_edit', 'file_list', 'file_read', 'file_search',
-      'file_write', 'image_generate', 'pr_resume',
+      'file_write', 'image_generate', 'image_read', 'pr_resume',
       'run_workflow', 'screenshot', 'shell_execute',
       'video_generate',
       // C53: acting in the LU browser is Desktop Control.

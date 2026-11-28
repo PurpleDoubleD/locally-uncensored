@@ -96,6 +96,13 @@ export interface AgentRunContext {
    * gilt "nicht fragen", was genau der Vorgabe von useCodex entspricht.
    */
   execApproval?: { confirmExec: boolean; cloudReason: boolean }
+  /**
+   * W76: whether the model answering this run can be handed a picture, the
+   * same answer the loop's vision feedback uses (modelCanSee), asked once and
+   * only when image_read runs. Set by the loop after beginAgentRun; absent,
+   * image_read leaves the decision to the feedback step.
+   */
+  canSeeImages?: () => Promise<boolean>
   artifacts: CapturedArtifact[]
   /**
    * Stop button of the run that owns this context (audit AGT-1).

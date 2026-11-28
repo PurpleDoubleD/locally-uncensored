@@ -25,6 +25,7 @@ const V = (past: string, now: string, ask: string): Verbs => ({ past, now, ask }
 
 const VERBS: Record<string, Verbs> = {
   file_read: V('Read', 'Reading', 'Wants to read'),
+  image_read: V('Looked at', 'Looking at', 'Wants to look at'),
   file_write: V('Wrote', 'Writing', 'Wants to write'),
   file_edit: V('Edited', 'Editing', 'Wants to edit'),
   file_list: V('Listed', 'Listing', 'Wants to list'),
@@ -79,7 +80,7 @@ function humanName(name: string): string {
 
 function targetOf(name: string, args: Record<string, unknown>): { target?: string; mono?: boolean } {
   switch (name) {
-    case 'file_read': case 'file_write': case 'file_edit': case 'file_list': {
+    case 'file_read': case 'image_read': case 'file_write': case 'file_edit': case 'file_list': {
       const p = str(args.path) || (name === 'file_list' ? '.' : '')
       return p ? { target: clip(p), mono: true } : {}
     }

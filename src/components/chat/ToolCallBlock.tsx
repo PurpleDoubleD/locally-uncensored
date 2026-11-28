@@ -1,4 +1,5 @@
 import { useState, useEffect, memo } from 'react'
+import { IMAGE_READ_TOOL, pictureIdInResult, thumbFor } from '../../lib/agent-read-image'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square } from 'lucide-react'
 import type { AgentToolCall } from '../../types/agent-mode'
@@ -205,6 +206,7 @@ const TOOL_ICONS: Record<string, typeof Search> = {
   computer_use: Monitor,
   computer_task: Monitor,
   image_generate: Image,
+  image_read: Image,
   video_generate: Film,
   run_workflow: GitBranch,
   delegate_task: Users,
@@ -334,6 +336,9 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   // abort (ComfyUI /interrupt + loop abort). Local "cancelling" state flips the
   // mini button to a "stopping…" indicator the moment it's clicked.
   const isGenTool = toolCall.toolName === 'image_generate' || toolCall.toolName === 'video_generate'
+  const readThumb = toolCall.toolName === IMAGE_READ_TOOL && toolCall.status === 'completed' && typeof toolCall.result === 'string'
+    ? thumbFor(pictureIdInResult(toolCall.result))
+    : null
   // 3.0.8 (A2): went on in the background, the turn is over. Its Stop ends
   // this one job, never the chat's other generations or a running turn.
   const inBackground = isRunning && toolCall.background?.state === 'running'
@@ -553,6 +558,19 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
           <span className="t-micro text-gray-500 dark:text-gray-500">
             This render is no longer on disk.
           </span>
+        </div>
+      )}
+      {/* W76: the picture the agent opened with image_read, small. Session
+          only (lib/agent-read-image keepThumb); after a restart the title
+          still names the file. */}
+      {readThumb && (
+        <div className="pl-5 pt-0.5">
+          <img
+            src={`data:${readThumb.mimeType};base64,${readThumb.data}`}
+            alt={readThumb.name}
+            data-testid="tool-read-image"
+            className="max-w-[240px] max-h-[160px] rounded border border-gray-200 dark:border-white/[0.06]"
+          />
         </div>
       )}
       {previewUrl && effectivePreviewUrl && (
