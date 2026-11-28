@@ -9,6 +9,10 @@ import { useSettingsStore } from '../../../stores/settingsStore'
 // "Restore from the output folder" (C27, 3.1.0): the gallery takes back the
 // pictures and videos ComfyUI's output folder still has (lib/gallery-restore.ts).
 
+// One array for "nothing is left out": a new one on every read would make the
+// store hook re-render without end where the setting is missing.
+const NO_SKIP: string[] = []
+
 /** What the dialog says after a run. */
 export function restoreLine(r: RestoreResult): string {
   if (!r.reachable) return 'LU cannot read the output folder of this ComfyUI. It is on another computer, or not set up yet.'
@@ -24,7 +28,7 @@ export function restoreLine(r: RestoreResult): string {
 
 /** The button in the gallery header and its dialog. */
 export function RestoreFromOutputButton() {
-  const skip = useSettingsStore((s) => s.settings.galleryRestoreSkip ?? [])
+  const skip = useSettingsStore((s) => s.settings.galleryRestoreSkip ?? NO_SKIP)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [line, setLine] = useState<string | null>(null)
