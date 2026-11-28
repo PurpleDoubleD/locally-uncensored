@@ -148,6 +148,8 @@ describe('Agent and Codex', () => {
       expect(s, file).toMatch(/pictureAttached\)? && \(sendMessages[^\n]*images\?\.length\)\) \{\s*\n\s*await ensureImagePartLoaded\(/)
     }
     expect(src('useCodex.ts')).toContain('tc.function.name !== IMAGE_READ_TOOL')
+    // The hidden chain Codex stores keeps no picture, only the note for it.
+    expect(src('useCodex.ts')).toMatch(/readPictureOf\(tm\)\s*\?\s*readPictureDropNote\(/)
   })
 })
 

@@ -82,6 +82,10 @@ import type { AgentToolCall } from '../types/agent-mode'
 import { isThinkingCompatible, isPlainTextPlanner, declaredVision } from '../lib/model-compatibility'
 import { buildVisionFeedback, modelCanSee } from '../api/vision-feedback'
 import { ensureImagePartLoaded } from '../api/image-part-heal'
+import { readPictureDropNote } from '../lib/context-images'
+
+/** The file of a picture message image_read put into the run (W76). */
+const readPictureOf = (m: unknown): string | undefined => (m as { readPicture?: string }).readPicture
 import { IMAGE_READ_TOOL, MAX_READ_PICTURES_PER_ROUND, onceAsked, pictureNotAttachedText } from '../lib/agent-read-image'
 import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import type { ChatMessage, ToolCall, ToolCallProgress, ToolDefinition } from '../api/providers/types'
@@ -3112,7 +3116,11 @@ export function useCodex() {
           store.insertMessagesBefore(convId, assistantMsg.id, toolHistory.map((tm) => ({
             id: uuid(),
             role: tm.role as 'assistant' | 'tool',
-            content: tm.content || '',
+            // W76: a picture image_read opened is not stored; the next turn
+            // reads that it was shown and how to open it again.
+            content: readPictureOf(tm)
+              ? readPictureDropNote(readPictureOf(tm)!)
+              : tm.content || '',
             timestamp: Date.now(),
             hidden: true,
             tool_calls: tm.tool_calls,

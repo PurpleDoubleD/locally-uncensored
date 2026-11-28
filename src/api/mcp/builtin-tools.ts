@@ -925,7 +925,8 @@ async function executeImageRead(args: ToolArgs, run?: AgentRunContext): Promise<
   const dims = size ? `, ${size.width}×${size.height} px` : ''
   const scaled = size && Math.max(size.width, size.height) > IMAGE_READ_MAX_EDGE ? `, shown at most ${IMAGE_READ_MAX_EDGE} px wide` : ''
   return `Opened the picture ${path} (${formatBytes(data.bytes ?? bytesOfBase64(data.base64))}${dims}${scaled}). `
-    + `It follows as the next message. ${pictureMarker(id)}`
+    // True in this step and in every later turn that replays this result.
+    + `You see it once, in the next message; to look at it again later, open it again. ${pictureMarker(id)}`
 }
 
 function bytesOf(b64: string): Uint8Array<ArrayBuffer> {
