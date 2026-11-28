@@ -1044,7 +1044,7 @@ impl Runs {
         if let Some(said) = line.strip_prefix("LU-TRAIN ").and_then(|j| serde_json::from_str::<Value>(j).ok()) {
             match said["phase"].as_str().unwrap_or("") {
                 "adapter" => {
-                    view.phase = "Downloading the training adapter (340 MB, one time)".to_string();
+                    view.phase = ADAPTER_PHASE.to_string();
                     view.percent = view.percent.max(1);
                 }
                 "base" => {
@@ -1405,8 +1405,24 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     }))
 }
 
+/// What the panel reads while the adapter is fetched.
+const ADAPTER_PHASE: &str = "Downloading the training adapter (340 MB, one time)";
+
+/// The bytes of the adapter that are here: its folder, the hub's unfinished
+/// file in it included. Until 28.11.2026 this download was a sentence and
+/// nothing else for its four minutes at 1.5 MB/s, while the base download a
+/// line below had bytes, a speed and the time left (the panel makes the last
+/// two of `bytesDone` and `bytesTotal`).
+fn adapter_bytes_here(view: &mut View, root: &Path) {
+    if view.status == "running" && view.phase == ADAPTER_PHASE {
+        view.bytes_done = crate::install_state::dir_size(&adapter_dir(root)).min(ADAPTER_BYTES);
+        view.bytes_total = ADAPTER_BYTES;
+    }
+}
+
 pub fn train_progress(_state: &AppState, _args: &Value) -> CmdResult {
-    let view = RUNS.view().clone();
+    let mut view = RUNS.view().clone();
+    adapter_bytes_here(&mut view, &mflux::models_root());
     let mut answer = serde_json::to_value(&view).unwrap_or(Value::Null);
     answer["running"] = json!(busy());
     Ok(answer)
@@ -1710,6 +1726,26 @@ mod tests {
         assert_eq!(memory_refusal(MIN_RAM_GB as u64 * GIB), None);
         assert_eq!(memory_refusal(48 * GIB), None);
         assert_eq!(memory_refusal(0), None);
+    }
+
+    #[test]
+    fn the_adapter_download_counts_its_bytes() {
+        let root = std::env::temp_dir().join(format!("lu-adapter-bytes-{}", std::process::id()));
+        let part = adapter_dir(&root).join(".cache").join("huggingface").join("download");
+        std::fs::create_dir_all(&part).unwrap();
+        std::fs::write(part.join("x.incomplete"), vec![0u8; 4096]).unwrap();
+        let runs = Runs::new();
+        let _claim = runs.claim(Some("r".into()), "job", "luxfox").unwrap();
+        runs.note("LU-TRAIN {\"phase\": \"adapter\"}");
+        let mut view = runs.view().clone();
+        adapter_bytes_here(&mut view, &root);
+        assert_eq!((view.bytes_done, view.bytes_total), (4096, ADAPTER_BYTES));
+        // Any other phase keeps its own numbers.
+        runs.note("LU-TRAIN {\"phase\": \"load\"}");
+        let mut view = runs.view().clone();
+        adapter_bytes_here(&mut view, &root);
+        assert_eq!(view.bytes_total, 0);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
