@@ -63,3 +63,27 @@ describe('the time left of an install row (David, 25.11.2026)', () => {
     expect(jobSecondsLeft({ progress: 100, total: 100, speed: 9 })).toBeNull()
   })
 })
+
+describe('jobTransfer', () => {
+  const job = { status: 'running' as const, progress: 1_200_000_000, total: 2_753_100_000, speed: 2_900_000 }
+
+  it('gives the percent and the line every download writes', async () => {
+    const { jobTransfer } = await import('../install-jobs')
+    const t = jobTransfer(job)!
+    expect(Math.round(t.percent)).toBe(44)
+    expect(t.line).toMatch(/^1\.1 GB \/ 2\.6 GB · 2\.8 MB\/s · ~\d+ min left$/)
+  })
+
+  it('is silent while the job has announced no bytes, and when it is over', async () => {
+    const { jobTransfer } = await import('../install-jobs')
+    expect(jobTransfer({ ...job, total: 0, progress: 0 })).toBeNull()
+    expect(jobTransfer({ ...job, status: 'complete' })).toBeNull()
+    expect(jobTransfer({ ...job, status: 'cancelling' })).toBeNull()
+  })
+
+  it('never runs past the end', async () => {
+    const { jobTransfer } = await import('../install-jobs')
+    expect(jobTransfer({ ...job, progress: 9e12 })!.percent).toBe(100)
+  })
+})
+

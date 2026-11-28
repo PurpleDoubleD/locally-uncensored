@@ -1,3 +1,5 @@
+import { transferLine } from './formatters'
+
 /**
  * Which installs the Downloads tray lists (commands/install_jobs.rs).
  *
@@ -66,3 +68,17 @@ export function jobLine(job: InstallJob): string {
   if (job.status === 'error') return job.phase || 'The install did not finish.'
   return job.phase || 'Working…'
 }
+
+/**
+ * What a running job has fetched, for the bar and the line under it: the
+ * percent, and "1.2 GB / 2.8 GB · 2.9 MB/s · ~9 min left" as every other
+ * download in LU writes it. Null while the job has announced no bytes (a
+ * venv being created, a package being unpacked): then there is nothing to
+ * count and the phase line stands alone.
+ */
+export function jobTransfer(job: Pick<InstallJob, 'status' | 'progress' | 'total' | 'speed'>): { percent: number; line: string } | null {
+  if (job.status !== 'running' || !(job.total > 0)) return null
+  const progress = Math.min(Math.max(0, job.progress), job.total)
+  return { percent: (progress / job.total) * 100, line: transferLine({ progress, total: job.total, speed: job.speed }) }
+}
+
