@@ -237,6 +237,13 @@ function parseCreditRates(raw: unknown): CreditRates | undefined {
   return ok(i) && ok(o) ? { inputPerMillion: i, outputPerMillion: o } : undefined
 }
 
+/** The input modalities of one listing row, at the top or under `architecture`. */
+export function modalitiesOf(m: Record<string, unknown>): string[] | undefined {
+  const arch = m.architecture && typeof m.architecture === 'object' ? (m.architecture as Record<string, unknown>) : null
+  const raw = Array.isArray(m.input_modalities) ? m.input_modalities : Array.isArray(arch?.input_modalities) ? arch.input_modalities : null
+  return raw ? raw.filter((x): x is string => typeof x === 'string') : undefined
+}
+
 /**
  * Build a catalogue entry out of one `/v1/models` element, checking every
  * field on the way. `think` is validated against the three values the rest of
@@ -275,9 +282,11 @@ function toModelEntry(m: Record<string, unknown>): OpenAIModelEntry {
      */
     context_length: ctx.window ?? undefined,
     trained_context_length: ctx.trained ?? undefined,
-    input_modalities: Array.isArray(m.input_modalities)
-      ? m.input_modalities.filter((x): x is string => typeof x === 'string')
-      : undefined,
+    // W76: llama.cpp's server (and OpenRouter) put them under
+    // `architecture`. Read only at the top, a local vision server in the
+    // OpenAI slot counted as blind, and image_read told a model that sees
+    // that it could not.
+    input_modalities: modalitiesOf(m),
     supports_tools: asBoolean(m.supports_tools),
     create_in_chat: asBoolean(m.create_in_chat),
     limited_capacity: asBoolean(m.limited_capacity),
