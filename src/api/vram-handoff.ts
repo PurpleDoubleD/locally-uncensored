@@ -47,6 +47,8 @@
 import { setChatBackendsRestore, holdChatBackends } from '../lib/chat-backends-gate'
 import { gpuRolesSeparate } from '../lib/gpu-roles'
 import { makeRoom, readCard, waitForFreedVram } from '../lib/vram-room'
+import { cpuMemoryFailureText, isCpuAllocatorError } from '../lib/comfy-cpu-memory'
+import { comfyCpuFacts } from './comfy-cpu-plan'
 import { backendCall, ollamaUrl, localFetch, isOllamaLocal, isWindows, fetchLocalhostBytes } from './backend'
 import { apiNodes, type ComfyApiGraph } from '../types/comfy-graph'
 import { injectParameters } from './workflows'
@@ -2027,6 +2029,11 @@ async function pollAndExtract(promptId: string, prompt: string, kindLabel: strin
         // of EVERY ComfyUI failure would have delayed an out-of-memory message
         // or a missing-node message by seconds for nothing.
         const raw = String(rawMsg)
+        // A85: the allocator line never goes out, in the chat as in Create.
+        if (isCpuAllocatorError(raw)) {
+          const onCpu = (await comfyCpuFacts().catch(() => null))?.onCpu === true
+          return `${kindLabel} generation failed: ${cpuMemoryFailureText({ nodeType: errEntry?.node_type, onCpu, isWindows: isWindows() })}`
+        }
         const arch = /hiperrorinvalidvalue/i.test(raw) ? await getAmdGpuArch().catch(() => null) : null
         const hint = comfyErrorHint(errEntry?.node_type, errEntry?.exception_type, raw, arch)
         return `${kindLabel} generation failed: ${rawMsg}${hint ? `\n\n${hint}` : ''}`
@@ -2715,7 +2722,13 @@ export function evictChatBackendsForRender(
 
 /** `comfyui: true` also drops ComfyUI's cached checkpoint: for a run that
  *  does not render with ComfyUI (the trainer), which it would only crowd. */
-export interface EvictOptions { comfyui?: boolean }
+export interface EvictOptions {
+  comfyui?: boolean
+  /** A85: ComfyUI renders on the processor and the model does not fit into
+   *  the free system memory (api/comfy-cpu-plan). A chat model held there is
+   *  then in the way after all, so the hand-off runs as it would for a card. */
+  cpuRamShort?: boolean
+}
 
 async function evictBody(options: EvictOptions = {}): Promise<RenderEviction> {
   // A restore that has not run yet is inherited wholesale: whatever it wanted
@@ -2733,7 +2746,7 @@ async function evictBody(options: EvictOptions = {}): Promise<RenderEviction> {
   // claiming the card, so the eager eviction above has nothing to make room
   // for. On the box this cost a full reload of the chat model after every
   // picture. An inherited haul still gets restored after this render.
-  if (await comfyRendersOnCpu()) {
+  if (!options.cpuRamShort && await comfyRendersOnCpu()) {
     log.info('render_juggle.skipped_cpu_comfy', {})
     return inherited ?? { ...EMPTY_EVICTION }
   }
