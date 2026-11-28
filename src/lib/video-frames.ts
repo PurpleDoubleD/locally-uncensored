@@ -121,6 +121,24 @@ function once(el: HTMLMediaElement, event: 'loadedmetadata' | 'seeked', failure:
   })
 }
 
+/** How often, and how far apart, an empty canvas is drawn again (5 s in all). */
+const FRAME_TRIES = 50
+const FRAME_WAIT_MS = 100
+
+/** True while nothing was drawn: a frame of a video is opaque everywhere, an
+ *  untouched canvas is transparent everywhere. */
+function nothingDrawn(ctx: CanvasRenderingContext2D, width: number, height: number): boolean {
+  if (typeof ctx.getImageData !== 'function') return false
+  let data: Uint8ClampedArray
+  try {
+    data = ctx.getImageData(0, 0, width, height).data
+  } catch {
+    return false
+  }
+  for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return false
+  return true
+}
+
 /**
  * The last frame of a video as a PNG, at the video's own size. Extend Video
  * continues a clip from it on Windows and on the Mac: it becomes the start
@@ -155,6 +173,14 @@ export async function lastFrame(videoUrl: string, makeVideo: () => HTMLVideoElem
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('could not capture the frame')
   ctx.drawImage(video, 0, 0)
+  // WebKit (the Mac's window) says "seeked" before the frame can be drawn: the
+  // canvas then stays empty and the next scene would start on a black picture.
+  // So an empty canvas is drawn again until the frame is there.
+  for (let tries = 0; nothingDrawn(ctx, canvas.width, canvas.height); tries++) {
+    if (tries >= FRAME_TRIES) throw new Error('could not capture the frame')
+    await new Promise((r) => setTimeout(r, FRAME_WAIT_MS))
+    ctx.drawImage(video, 0, 0)
+  }
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('could not capture the frame'))), 'image/png'))
 }

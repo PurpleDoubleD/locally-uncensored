@@ -173,6 +173,42 @@ describe('lastFrame (Extend Video)', () => {
     expect(seeks).toEqual([1e7, 2.95])
   })
 
+  // Seen in the 3.1.4 Mac run: WebKit drew nothing right after "seeked", so
+  // every later scene started on a black picture.
+  it('a canvas that is still empty after the seek is drawn again until the frame is there', async () => {
+    vi.useFakeTimers()
+    try {
+      let draws = 0
+      const pixels = () => ({ data: new Uint8ClampedArray(draws < 3 ? [0, 0, 0, 0, 0, 0, 0, 0] : [9, 9, 9, 255, 9, 9, 9, 255]) })
+      const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => { draws++ }, getImageData: pixels }), toBlob: (cb: (b: Blob) => void, type: string) => cb(new Blob(['png'], { type })) }
+      const real = document.createElement.bind(document)
+      vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => (tag === 'canvas' ? canvas : real(tag))) as typeof document.createElement)
+      const { video } = fakeClip(2)
+      const got = lastFrame('blob:clip', () => video)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect((await got).type).toBe('image/png')
+      expect(draws).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a canvas that stays empty is an error, not a black start picture', async () => {
+    vi.useFakeTimers()
+    try {
+      const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, getImageData: () => ({ data: new Uint8ClampedArray(8) }) }), toBlob: (cb: (b: Blob) => void, type: string) => cb(new Blob(['png'], { type })) }
+      const real = document.createElement.bind(document)
+      vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => (tag === 'canvas' ? canvas : real(tag))) as typeof document.createElement)
+      const { video } = fakeClip(2)
+      const got = lastFrame('blob:clip', () => video)
+      const failed = expect(got).rejects.toThrow('could not capture the frame')
+      await vi.advanceTimersByTimeAsync(6000)
+      await failed
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a frame the browser will not hand out is an error', async () => {
     fakeCanvas((cb) => cb(null))
     const { video } = fakeClip(2)
