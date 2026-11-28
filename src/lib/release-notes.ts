@@ -819,7 +819,7 @@ const NOTE_314: ReleaseNote = {
     },
     {
       title: 'A Sound tab in Create.',
-      detail: 'Type words and Pocket TTS speaks them on your computer in the voice of Voice. On a Mac, Add Sound gives a silent clip sound that fits what it shows, with LTX-2.3 and the Foley LoRA of Lightricks.',
+      detail: 'Type words and Pocket TTS speaks them on your computer in the voice of Voice.',
     },
     {
       title: 'LU frees the graphics card before a run.',

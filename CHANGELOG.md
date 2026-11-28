@@ -25,12 +25,7 @@ in the cloud catalogue.
   a model that takes a start image. A stop keeps the part that was made.
 - **A Sound tab in Create** in Local mode. Speech: type the words, and Pocket
   TTS speaks them on your computer in the voice chosen in Voice. The track lands
-  in the gallery and can be the voice of a Talking Character. On a Mac the tab
-  also has Add Sound: a silent clip gets sound made from what it shows, for its
-  first 10 seconds, and the picture stays as it is. Add Sound runs on
-  LTX-2.3 Distilled with its full transformer and the Foley LoRA of Lightricks
-  (227 MB), which needs a Hugging Face token and the accepted terms of its page.
-  The tab says what is missing, in that order.
+  in the gallery and can be the voice of a Talking Character.
 - **A guide track for Music on a Mac.** With Guide, a track of the gallery or a
   file leads the new one. Follow keeps its structure and melody in the style of
   your prompt, Style makes a new song that sounds like it, and Redo seconds
