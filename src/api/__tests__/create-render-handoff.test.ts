@@ -531,7 +531,9 @@ describe('wiring: useCreate uses the hand-off helpers', () => {
   it('evicts via the helper, restores in its finally, bare offload pair is gone', () => {
     const src = read('../../hooks/useCreate.ts')
     expect(src).toContain('evictChatBackendsForRender(undefined, { comfyui: true })')
-    expect(src).toContain('renderEviction = await evictChatBackendsForRender((phase) => handoff.setLabel(HANDOFF_LINE[phase]))')
+    // A85: a CPU run whose model does not fit into system memory hands the
+    // chat model's memory over too.
+    expect(src).toContain("renderEviction = await evictChatBackendsForRender((phase) => handoff.setLabel(HANDOFF_LINE[phase]), { cpuRamShort: !!cpuPlan && cpuPlan.fit !== 'fits' })")
     expect(src).toContain('restoreChatBackendsAfterRender(renderEviction)')
     // The exact uncaptured kill Z36 flagged must not come back.
     expect(src).not.toContain("backendCall('offload_local_models'")

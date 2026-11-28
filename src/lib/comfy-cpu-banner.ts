@@ -52,6 +52,13 @@ export interface ComfyCpuBannerFacts {
    * the same processor wheels there.
    */
   amdNoGpuBuild?: boolean
+  /**
+   * A85 (GitHub #276): ComfyUI itself reports the processor as its only
+   * device (`/system_stats`), while LU did not start it this session, so
+   * `startedCpu` is false: an orphan of an earlier session, or the user's own
+   * ComfyUI. The banner used to stay silent for exactly that one.
+   */
+  reportedByComfy?: boolean
 }
 
 /** Normalise whatever the backend handed us into the three known modes. */
@@ -106,7 +113,9 @@ export const FORCE_CPU_WAY_BACK =
  * yellow bar with no reason in it.
  */
 export function comfyCpuBannerText(facts: ComfyCpuBannerFacts | null | undefined): string {
-  if (!facts?.startedCpu) return ''
+  if (!facts?.startedCpu) {
+    return facts?.reportedByComfy ? `ComfyUI is running on the CPU (it reports no graphics card). ${SLOW} Each model also has to fit into system memory there.` : ''
+  }
 
   // 1. The user asked for this. Nothing was detected wrongly, nothing is
   //    broken, and the AMD route is beside the point: the way out is the

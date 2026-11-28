@@ -85,7 +85,7 @@ function CreateExperimentalInner() {
   const lipsyncModelList = useCreateStore((s) => s.lipsyncModelList)
   const motionModelList = useCreateStore((s) => s.motionModelList)
   const upscaleModelList = useCreateStore((s) => s.upscaleModelList)
-  const { modelLoadError, connected, modelsLoaded, mlxMissing, comfyOnCpu, comfyCpuBanner } = useCreateExp()
+  const { modelLoadError, connected, modelsLoaded, mlxMissing, comfyOnCpu, comfyCpuBanner, comfyCpuFitLine, comfyCpuFit } = useCreateExp()
 
   // P9: AdvancedDrawer needs the same studioModel Composer.tsx derives
   // (Portplan Abschnitt 3b), so the Expert drawer shows StudioParams instead
@@ -436,6 +436,13 @@ function CreateExperimentalInner() {
       {backend === 'local' && connected === true && comfyOnCpu && comfyCpuBanner && (
         <Hinweis icon={<Cpu size={12} className="shrink-0 mt-px" />} className="px-4 py-2 shrink-0">
           <span>{comfyCpuBanner}</span>
+        </Hinweis>
+      )}
+      {/* A85: the picked model against the memory the processor has, before
+          the run instead of minutes into it. */}
+      {backend === 'local' && connected === true && comfyOnCpu && comfyCpuFitLine && (
+        <Hinweis ton={comfyCpuFit === 'too-big' ? 'fehler' : 'ruhig'} className="px-4 py-2 shrink-0">
+          <span data-testid="cpu-fit-line">{comfyCpuFitLine}</span>
         </Hinweis>
       )}
 

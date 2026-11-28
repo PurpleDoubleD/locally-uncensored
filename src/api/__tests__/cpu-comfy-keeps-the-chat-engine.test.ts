@@ -219,6 +219,17 @@ describe('evictChatBackendsForRender on a CPU ComfyUI', () => {
     expect(callsTo('kv_slot_action')).toHaveLength(0)
   })
 
+  it('A85: a model that does not fit into system memory frees the chat model after all, through make_room', async () => {
+    gpuStatus = { startedCpu: true, mode: 'auto', hasAmd: false }
+
+    const haul = await evictChatBackendsForRender(undefined, { cpuRamShort: true })
+
+    expect(haul.ollamaModel).toBe('qwen:14b')
+    expect(haul.bundled?.modelPath).toBe('C:/models/qwen3-8b.gguf')
+    expect(callsTo('offload_local_models')).toHaveLength(1)
+    expect(callsTo('offload_local_models')[0][1]).toEqual({ includeComfyui: false, lmstudio: true })
+  })
+
   it('NEGATIVE: on the card the eviction pair fires exactly as before', async () => {
     gpuStatus = { startedCpu: false, mode: 'auto', hasAmd: false }
 

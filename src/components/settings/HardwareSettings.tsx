@@ -12,6 +12,7 @@ import { restartComfyForNewNodes } from '../../api/comfy-restart'
 import { Cpu, RefreshCw, AlertTriangle, RotateCcw } from 'lucide-react'
 import { Hinweis } from '../ui/Hinweis'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
+import { noRenderCardLine } from '../../lib/render-card'
 import { GpuRolesPicker } from './GpuRolesPicker'
 import { EngineCudaPack } from './EngineCudaPack'
 
@@ -50,7 +51,9 @@ const VENDOR_HELP: Record<GpuVendor, string> = {
 export function HardwareSettings() {
   const { settings, updateSettings } = useSettingsStore()
   const [gpus, setGpus] = useState<DetectedGpu[]>([])
-  const [loading, setLoading] = useState(false)
+  // A85: true until the first detection answers, so no "nothing found" line
+  // flashes before the list is in.
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showRestartHint, setShowRestartHint] = useState(false)
   // 3.0.7: its own flag. The hint above only showed when a vendor or a card
@@ -208,6 +211,13 @@ export function HardwareSettings() {
         {!error && gpus.length === 0 && !loading && (
           <Hinweis className="italic">
             No GPUs detected via nvidia-smi / rocm-smi / lspci / sysfs / wmic. The "Auto" vendor option still works, Ollama will use whatever the driver picks.
+          </Hinweis>
+        )}
+        {/* A85: what an empty list, or one holding only the processor's own
+            graphics, means for Create. */}
+        {!error && !loading && noRenderCardLine(gpus) && (
+          <Hinweis className="mb-1.5" icon={<Cpu size={11} className="shrink-0 mt-[3px]" />}>
+            <span data-testid="no-render-card">{noRenderCardLine(gpus)}</span>
           </Hinweis>
         )}
         {!error && gpus.length === 0 && !loading && probeHint && (

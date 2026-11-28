@@ -61,7 +61,7 @@ import {
   type RenderEvictionPhase,
 } from '../api/vram-handoff'
 import { cpuCauseSuffix } from '../lib/render-budget'
-import { backendCall } from '../api/backend'
+import { backendCall, isWindows } from '../api/backend'
 import {
   ensureComfyForRender, comfyGuardMessage, type ComfyGuardStatus,
 } from '../lib/comfy-restart-guard'
@@ -87,6 +87,8 @@ import { knownMacMemoryGb } from '../lib/mac-memory'
 import { MIN_TRAIN_IMAGES, maxTrainImages, tooFewTrainPhotosLine } from '../lib/train-image-cap'
 import { improveKindForIntent, IMPROVING_PROMPT, type ImproveOutcome } from '../lib/render/improve-prompt'
 import { elapsedLine } from '../lib/elapsed-line'
+import { comfyNodeOf, cpuMemoryFailureText, isCpuAllocatorError, nodeTypeInMessage, withComfyNode } from '../lib/comfy-cpu-memory'
+import { comfyCpuFacts, planCpuRun } from '../api/comfy-cpu-plan'
 import { ownWorkflowPictureSlots } from '../lib/own-workflow-pictures'
 import { CANCEL_ANSWER_LIMIT_MS, comfyBusyLabel, settleWithin } from '../lib/comfy-busy-line'
 import { cancelFreeAfterRender, freeAfterRenderMode, scheduleFreeAfterRender } from '../lib/free-after-render'
@@ -2125,13 +2127,22 @@ export function useCreate() {
     // render's restore to finish reading the chat model back in. The line
     // says which it is and counts like every other waiting line.
     let renderEviction: RenderEviction | null = null
+    // A85: on the processor the model has to fit into system memory. The plan
+    // is made before the hand-off, so a run that does not fit frees the chat
+    // model too (evictChatBackendsForRender, cpuRamShort), and a run that fails
+    // anyway can say how much it needed.
+    const cpuFacts = await comfyCpuFacts().catch(() => null)
+    const laneList = mode === 'video' ? state.videoModelList : state.imageModelList
+    const cpuPlan = cpuFacts?.onCpu
+      ? await planCpuRun(laneList.find((m) => m.name === activeModel) ?? { name: activeModel, type: 'unknown', source: mode === 'video' ? 'diffusion_model' : 'checkpoint' } as ClassifiedModel, laneList, cpuFacts).catch(() => null)
+      : null
     // B28: the live preview of a video run, taken down in the finally below.
     let offPreview: (() => void) | null = null
     // Set once the run is in ComfyUI: hands a finished history entry's files to the gallery.
     let toGallery: ((outputs: ComfyHistoryEntry['outputs']) => boolean) | null = null
     const handoff = elapsedLine((text) => setProgress(0, text), HANDOFF_LINE.freeing)
     try {
-      renderEviction = await evictChatBackendsForRender((phase) => handoff.setLabel(HANDOFF_LINE[phase]))
+      renderEviction = await evictChatBackendsForRender((phase) => handoff.setLabel(HANDOFF_LINE[phase]), { cpuRamShort: !!cpuPlan && cpuPlan.fit !== 'fits' })
     } catch { /* VRAM housekeeping is best-effort */ } finally {
       handoff.stop()
     }
@@ -2783,7 +2794,7 @@ export function useCreate() {
                   const errEntry = msgs.find(([t]) => t === 'execution_error')?.[1]
                   const raw = errEntry?.exception_message || 'ComfyUI execution error'
                   const hint = comfyErrorHint(errEntry?.node_type, errEntry?.exception_type, String(raw))
-                  reject(new Error(hint ? `${raw}\n\n${hint}` : raw))
+                  reject(withComfyNode(new Error(hint ? `${raw}\n\n${hint}` : raw), errEntry?.node_type))
                 }
               } catch { /* polling failure is non-fatal */ }
               if (completionHandled) return
@@ -2922,7 +2933,7 @@ export function useCreate() {
                 const msg = event.data.exception_message || 'Unknown ComfyUI error'
                 const nodeType = event.data.node_type ? ` (${event.data.node_type})` : ''
                 const hint = comfyErrorHint(event.data.node_type, event.data.exception_type, msg)
-                reject(new Error(msg.trim() + nodeType + (hint ? `\n\n${hint}` : '')))
+                reject(withComfyNode(new Error(msg.trim() + nodeType + (hint ? `\n\n${hint}` : '')), event.data.node_type))
                 break
               }
             }
@@ -3032,7 +3043,7 @@ export function useCreate() {
                   || 'Unknown ComfyUI error'
                 const nodeType = errorEntry?.[1]?.node_type ? ` (${errorEntry[1].node_type})` : ''
                 const hint = comfyErrorHint(errorEntry?.[1]?.node_type, errorEntry?.[1]?.exception_type, String(errMsg))
-                reject(new Error(errMsg.trim() + nodeType + (hint ? `\n\n${hint}` : '')))
+                reject(withComfyNode(new Error(errMsg.trim() + nodeType + (hint ? `\n\n${hint}` : '')), errorEntry?.[1]?.node_type))
               }
             } catch (err) {
               console.warn('[useCreate] Poll error:', err)
@@ -3074,7 +3085,12 @@ export function useCreate() {
         // never started, and the reason says what it would have needed.
         useCreateStore.getState().setError(`Not started. ${err.message}`)
       } else {
-        const msg = err instanceof Error ? err.message : String(err)
+        const raw = err instanceof Error ? err.message : String(err)
+        // A85: torch's allocator line never reaches the user. It says the
+        // processor ran out of memory, and the plan says by how much.
+        const msg = isCpuAllocatorError(raw)
+          ? cpuMemoryFailureText({ nodeType: comfyNodeOf(err) ?? nodeTypeInMessage(raw), onCpu: cpuFacts?.onCpu === true, plan: cpuPlan, isWindows: isWindows() })
+          : raw
         useCreateStore.getState().setError(`Generation failed: ${msg}`)
         console.error('[useCreate] Generation error:', err)
       }
