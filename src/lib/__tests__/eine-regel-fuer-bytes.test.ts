@@ -134,7 +134,9 @@ describe('keine zweite Rechnung', () => {
    * ("needs 12 GB") sind dieselbe Zaehlweise. Die Regel hier gilt fuer DATEI-
    * und Uebertragungsgroessen.
    */
-  const NICHT_DATEIGROESSEN = ['components/settings/HardwareSettings.tsx']
+  // 3.1.4: `lib/vram-room.ts` (`vramGb`) ist dieselbe Ausnahme, der freie und
+  // der belegte Speicher einer Grafikkarte.
+  const NICHT_DATEIGROESSEN = ['components/settings/HardwareSettings.tsx', 'lib/vram-room.ts']
 
   it('nur formatters.ts rechnet Bytes in Text um', () => {
     // Eine Division durch 1024 mit einer Einheit dahinter im selben Ausdruck:

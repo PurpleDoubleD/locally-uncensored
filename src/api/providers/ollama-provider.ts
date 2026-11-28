@@ -16,6 +16,7 @@ import type {
 import { ProviderError } from './types'
 import { localFetch, localFetchStream, ollamaUrl } from '../backend'
 import { ollamaWindowOption } from '../ollama'
+import { makeRoomForOllamaChat } from '../chat-room'
 import { parseOllamaShowContext } from './context-probe'
 import { oneEntryPerName } from '../../lib/one-entry-per-name'
 import { isLocalTransportFailure, localBackendUnreachableMessage } from '../../lib/local-backend-transport'
@@ -141,6 +142,8 @@ export class OllamaProvider implements ProviderClient {
     messages = await resolveMessageAttachments(messages)
     // A Create render may have moved the chat model out (vram-handoff).
     await chatBackendsBack()
+    // 3.1.4: a model Ollama has to load first gets room first (api/chat-room).
+    await makeRoomForOllamaChat(model)
     const ollamaMessages = applyTemplateContract(messages, {
       toolRole: 'text',
       alternate: true,
@@ -313,6 +316,8 @@ export class OllamaProvider implements ProviderClient {
     messages = await resolveMessageAttachments(messages)
     // A Create render may have moved the chat model out (vram-handoff).
     await chatBackendsBack()
+    // 3.1.4: a model Ollama has to load first gets room first (api/chat-room).
+    await makeRoomForOllamaChat(model)
     const ollamaMessages = applyTemplateContract(messages, {
       toolRole: tools.length > 0 ? 'native' : 'text',
       alternate: tools.length === 0,

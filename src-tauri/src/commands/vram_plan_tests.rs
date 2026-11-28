@@ -177,7 +177,7 @@ fn pc(ram_gib: u64) -> Host {
 }
 
 fn free(mib: u64) -> Card {
-    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0 })
+    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0, held_by_others: 0 })
 }
 
 /// The image part of the Discord report's gemma-4-31B, 1.2 GB BF16.
@@ -426,11 +426,11 @@ fn a_card_only_its_total_is_known_of_gets_no_layer_numbers_in_the_advice() {
     // AMD and Intel on Windows and Linux: llama.cpp's own fit picks the
     // layers there (GH #156), so the advice must not promise a count.
     let s = shape_of("gemma-4-31B-it-Q4_K_M");
-    let total = Card::Measured(Budget { bytes: 16_368 * MIB, free: false, learned_overhead: 0 });
+    let total = Card::Measured(Budget { bytes: 16_368 * MIB, free: false, learned_overhead: 0, held_by_others: 0 });
     let d = decide(&s, &req(65536, "f16", true), total, pc(64), ImagePart::default(), Calibration::default());
     assert!(d.advice.is_none(), "{:?}", d.advice);
     // And the default context is not raised against a total either.
-    let d = decide(&shape_of("qwen3-8B-Q4_K_M"), &req(8192, "f16", false), Card::Measured(Budget { bytes: 24_000 * MIB, free: false, learned_overhead: 0 }), pc(64), ImagePart::default(), Calibration::default());
+    let d = decide(&shape_of("qwen3-8B-Q4_K_M"), &req(8192, "f16", false), Card::Measured(Budget { bytes: 24_000 * MIB, free: false, learned_overhead: 0, held_by_others: 0 }), pc(64), ImagePart::default(), Calibration::default());
     assert_eq!(d.ctx, 8192);
 }
 

@@ -2,7 +2,8 @@
 //
 //   set_settings     several settings on one card (settings-tools.ts)
 //   lu_models        list, status, switch the chat model
-//   lu_service       ComfyUI, LU Engine, the local API, the phone remote
+//   lu_service       ComfyUI, LU Engine, the local API, the phone remote,
+//                    the graphics memory (3.1.4)
 //   lu_download      the LU model catalog; a link only when the user sent it
 //   lu_open_settings the place in Settings for what only the user changes
 //
@@ -27,6 +28,7 @@ import { useModelStore } from '../../stores/modelStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useUIStore } from '../../stores/uiStore'
 import { backendCall, isTauri } from '../backend'
+import { makeRoom, readCard, roomSentence, vramGb, type RoomHolder } from '../../lib/vram-room'
 import { getProviderIdFromModel } from '../providers/model-name'
 import { checkSelfControl, noteCard, turnTextOf } from '../../lib/self-control-policy'
 import { taintLabel } from '../../lib/run-taint'
@@ -164,11 +166,88 @@ async function luEngineActive(): Promise<boolean> {
   return !!active && getProviderIdFromModel(active) === 'openai' && (await deps()).isManagedBuiltinSlot()
 }
 
+// ── lu_service vram (3.1.4) ──────────────────────────────────────
+//
+// "The model should be able to free the graphics memory itself" (help chat,
+// 21. to 23.11.2026). status reads, free asks on a card and then goes the
+// app's one way to make room (lib/vram-room). The backend this run answers
+// through stays loaded, and no program is ended: Ollama and LM Studio are
+// asked to unload, ComfyUI to drop its cache.
+
+const VRAM_WORDS = ['vram', 'memory', 'speicher', 'unload', 'entlad', 'gpu', 'grafik', 'graphics']
+
+const gbOf = vramGb
+
+/** The holder the active chat model lives in, or null for a cloud model. */
+async function activeHolder(): Promise<RoomHolder | null> {
+  const active = useModelStore.getState().activeModel
+  if (!active) return null
+  const provider = getProviderIdFromModel(active)
+  if (provider === 'ollama') return 'ollama'
+  if (provider !== 'openai') return null
+  if ((await deps()).isManagedBuiltinSlot()) return 'engine'
+  return 'lmstudio'
+}
+
+/** What holds graphics memory right now, one line each. Best effort. */
+async function vramHolders(): Promise<string[]> {
+  const [{ readLoadedModels }, { readLoadedLmStudioModels }, { getComfyHeldVramBytes }] = await Promise.all([
+    import('../ollama'), import('../lmstudio'), import('../comfyui'),
+  ])
+  const lines: string[] = []
+  const engine = await backendCall<{ running?: boolean; model_path?: string | null }>('bundled_engine_status').catch(() => null)
+  if (engine?.running) lines.push(`LU Engine: ${String(engine.model_path ?? 'a model').split(/[\\/]/).pop()}`)
+  const ollama = await readLoadedModels().catch(() => [])
+  for (const m of ollama) lines.push(`Ollama: ${m.name}${m.sizeVram > 0 ? ` (${gbOf(m.sizeVram / (1024 * 1024))} on the card)` : ''}`)
+  const lms = await readLoadedLmStudioModels().catch(() => [])
+  for (const id of lms) lines.push(`LM Studio: ${id}`)
+  const comfy = await getComfyHeldVramBytes()
+  if (comfy != null && comfy >= 100 * 1024 * 1024) lines.push(`ComfyUI: ${gbOf(comfy / (1024 * 1024))}`)
+  return lines
+}
+
+async function executeVram(action: string, run?: AgentRunContext, signal?: AbortSignal): Promise<string> {
+  if (action !== 'status' && action !== 'free') return 'Error: for vram, action is status or free.'
+  if (!isTauri()) return 'Graphics memory can only be read and freed in the desktop app.'
+  const card = await readCard()
+  const what = card?.unified ? 'memory' : 'graphics memory'
+  const cardLine = card?.freeMib != null
+    ? `${gbOf(card.freeMib)} of ${what} free${card.totalMib != null ? ` of ${gbOf(card.totalMib)}` : ''}.`
+    : `This machine does not report how much ${what} is free.`
+  if (action === 'status') {
+    const holders = await vramHolders()
+    return `${cardLine} ${holders.length > 0 ? `Loaded: ${holders.join('; ')}.` : 'LU has nothing loaded.'}`
+  }
+
+  const keep = await activeHolder()
+  const title = 'Free graphics memory'
+  const refused = await confirmAction(run, signal, {
+    key: 'lu_service vram free', title, strong: false, what: 'the graphics memory',
+    details: [
+      'Unloads the models that are not in use: LU Engine, Ollama, LM Studio, and the model ComfyUI keeps ready.',
+      keep ? 'The chat model that is answering stays loaded.' : 'Nothing is closed; each loads again when it is next used.',
+    ],
+    names: (t) => has(t, VRAM_WORDS),
+  })
+  if (refused) return refused
+  const room = await makeRoom({ comfyui: true, lmstudio: true, keep: keep ? [keep, 'voice'] : ['voice'] })
+  if (!room) {
+    auditAction(run, 'lu_service vram free', title, 'failed')
+    return 'Error: freeing the graphics memory failed. Nothing is known to have changed.'
+  }
+  auditAction(run, 'lu_service vram free', title, 'applied')
+  const said = roomSentence(room, card?.unified === true)
+  const now = room.freeAfterMib != null ? ` ${gbOf(room.freeAfterMib)} are free now${room.totalMib != null ? ` of ${gbOf(room.totalMib)}` : ''}.` : ''
+  const not = room.notOurs.filter((n) => n.why && !/nothing answered/i.test(n.why)).map((n) => `${n.backend}: ${n.why}`)
+  return `${said ?? 'Nothing was loaded that LU could unload.'}${now}${not.length > 0 ? ` Not freed: ${not.join('; ')}.` : ''}\n${markOf({ kind: 'service', title })}`
+}
+
 export async function executeLuService(args: ToolArgs, run?: AgentRunContext, signal?: AbortSignal): Promise<string> {
   const { useLocalApiStore, useRemoteStore, activateBuiltinModel, stopBundledEngine } = await deps()
   const service = lower(args?.service)
   const action = lower(args?.action)
-  if (!['comfyui', 'engine', 'local_api', 'remote'].includes(service)) return 'Error: service is comfyui, engine, local_api or remote.'
+  if (!['comfyui', 'engine', 'local_api', 'remote', 'vram'].includes(service)) return 'Error: service is comfyui, engine, local_api, remote or vram.'
+  if (service === 'vram') return executeVram(action, run, signal)
   if (!['status', 'start', 'stop', 'restart'].includes(action)) return 'Error: action is status, start, stop or restart.'
 
   if (action === 'status') {

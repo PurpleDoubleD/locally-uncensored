@@ -27,7 +27,7 @@ describe('the training run frees the card and gives it back', () => {
   })
 
   it('evicts the chat backends before the run starts', () => {
-    const evict = training.indexOf('await evictChatBackendsForRender()')
+    const evict = training.indexOf('await evictChatBackendsForRender(undefined, { comfyui: true })')
     const begin = training.indexOf('await startCharacterTraining(')
     expect(evict).toBeGreaterThan(0)
     expect(begin).toBeGreaterThan(evict)
@@ -35,7 +35,7 @@ describe('the training run frees the card and gives it back', () => {
 
   it('stages the photos first, so a failed staging never evicts anything', () => {
     const stage = training.indexOf('await stageTrainingImage(')
-    const evict = training.indexOf('await evictChatBackendsForRender()')
+    const evict = training.indexOf('await evictChatBackendsForRender(undefined, { comfyui: true })')
     expect(stage).toBeGreaterThan(0)
     expect(evict).toBeGreaterThan(stage)
   })

@@ -219,6 +219,22 @@ export interface TauriMockOptions {
   imagePartFitsWhenFreed?: boolean
   /** W60: how long an engine start or swap takes, so its state can be seen. */
   engineSwapDelayMs?: number
+  /**
+   * 3.1.4: the memory advice of the engine that runs (engine.rs,
+   * `memory_note_for`), as a start that did not fit whole leaves it.
+   */
+  engineMemoryNote?: string
+  /** 3.1.4: what `vram_reading` answers (the card right now). */
+  vramReading?: { freeMib: number | null; totalMib: number | null; usedMib: number | null; unified?: boolean }
+  /** 3.1.4: what `offload_local_models` answers, or 'fail' for a call that throws. */
+  roomReply?: 'fail' | {
+    offloaded: string[]
+    notOurs?: Array<{ backend: string; target?: string; why: string }>
+    freeBeforeMib?: number | null
+    freeAfterMib?: number | null
+    totalMib?: number | null
+    heldByOthersMib?: number | null
+  }
   /** The drive has room for at most this many bytes of a new download. */
   freeDiskBytes?: number
   /**
@@ -1022,7 +1038,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
       case 'stop_bundled_engine':
         return Promise.resolve(null)
       case 'bundled_engine_status':
-        return Promise.resolve({ running: true, healthy: true, port: 8127, model_path: loaded.path, ctx: engineCtx, imageNote: loaded.note })
+        return Promise.resolve({ running: true, healthy: true, port: 8127, model_path: loaded.path, ctx: engineCtx, imageNote: loaded.note, ...(opts.engineMemoryNote ? { memoryNote: opts.engineMemoryNote, fitActions: [] } : {}) })
       case 'list_bundled_models':
         return Promise.resolve({
           dir: MODELS_DIR,
@@ -2112,8 +2128,15 @@ export function tauriMockInit(opts: TauriMockOptions) {
       // "Unload all models" frees the LU Engine and ComfyUI's memory too
       // (#235). Here neither runs: nothing to free, and ComfyUI did not answer,
       // which the app reads as "not running", as process.rs reports it.
-      case 'offload_local_models':
+      case 'offload_local_models': {
+        const w = window as unknown as { __E2E_ROOM_CALLS__?: unknown[] }
+        ;(w.__E2E_ROOM_CALLS__ ??= []).push(args ?? {})
+        if (opts.roomReply === 'fail') return Promise.reject('offload_local_models task: the app did not answer')
+        if (opts.roomReply) return Promise.resolve({ notOurs: [], freeBeforeMib: null, freeAfterMib: null, totalMib: null, heldByOthersMib: null, ...opts.roomReply })
         return Promise.resolve({ offloaded: [], notOurs: [{ backend: 'comfyui', why: 'nothing answered /free there (connection refused)' }] })
+      }
+      case 'vram_reading':
+        return Promise.resolve({ freeMib: null, totalMib: null, usedMib: null, unified: false, ...(opts.vramReading ?? {}) })
 
       default:
         // Tauri v2 unlisten calls the injected event registry before IPC.

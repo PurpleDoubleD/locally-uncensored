@@ -837,6 +837,46 @@ fn lmstudio_unload_model_blocking(model: String, deadline: Instant) -> Result<se
     }
 }
 
+/// Ask LM Studio to unload every model, for `vram_room::make_room`.
+///
+/// `Released` only when LM Studio said it had a model loaded and the unload
+/// went through. An LM Studio that runs with its server off cannot be asked
+/// what it holds: it is told to unload all the same, and counted as holding
+/// nothing, so nobody is told LU freed something it cannot know about.
+pub(crate) fn lmstudio_release_all() -> crate::commands::process::VramRelease {
+    use crate::commands::process::VramRelease;
+    if !should_run_lms_unload(lmstudio_daemon_answers(), lmstudio_process_running) {
+        return VramRelease::NothingLoaded;
+    }
+    let loaded = lmstudio_loaded_now();
+    if loaded.as_ref().is_some_and(|l| l.is_empty()) {
+        return VramRelease::NothingLoaded;
+    }
+    let deadline = Instant::now() + LMS_UNLOAD_LIMIT;
+    match lmstudio_unload_model_blocking("--all".to_string(), deadline) {
+        Ok(_) if loaded.is_some() => VramRelease::Released,
+        Ok(_) => VramRelease::NothingLoaded,
+        Err(why) => VramRelease::NotResponsible { target: "LM Studio".into(), why },
+    }
+}
+
+/// The ids LM Studio has loaded, or `None` when its server does not answer.
+fn lmstudio_loaded_now() -> Option<Vec<String>> {
+    if !lmstudio_port_open() {
+        return None;
+    }
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_millis(1500))
+        .connect_timeout(std::time::Duration::from_millis(400))
+        .no_proxy()
+        .build()
+        .ok()?;
+    let url = format!("http://127.0.0.1:{}/api/v0/models", LMSTUDIO_DEFAULT_PORT);
+    let resp = client.get(&url).send().ok().filter(|r| r.status().is_success())?;
+    let body: serde_json::Value = resp.json().ok()?;
+    Some(loaded_ids(&body))
+}
+
 // ── Is LM Studio running at all ────────────────────────────────
 //
 // `lms unload` does not fail on a closed LM Studio, it wakes it: the CLI asks

@@ -753,7 +753,9 @@ export function useCreate() {
       } else {
         setProgress(7, 'Freeing the card for training (the local chat model pauses until the run ends)...')
         try {
-          trainingEviction = await evictChatBackendsForRender()
+          // 3.1.4: the trainer is its own process, so ComfyUI's cached
+          // checkpoint only crowds it. It goes too.
+          trainingEviction = await evictChatBackendsForRender(undefined, { comfyui: true })
         } catch { /* VRAM housekeeping is best-effort */ }
       }
       // Stop pressed during the hand-off: there is no run to cancel yet, and

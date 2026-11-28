@@ -4955,81 +4955,50 @@ mod tests {
 // The State borrow cannot cross into the blocking pool, so the handle is
 // re-resolved there from the AppHandle (same pattern as engine.rs/whisper.rs).
 #[tauri::command]
-pub async fn offload_local_models(app: tauri::AppHandle, include_comfyui: Option<bool>) -> Result<serde_json::Value, String> {
+pub async fn offload_local_models(
+    app: tauri::AppHandle,
+    include_comfyui: Option<bool>,
+    lmstudio: Option<bool>,
+    keep: Option<Vec<String>>,
+) -> Result<serde_json::Value, String> {
     tokio::task::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        offload_local_models_blocking(&state, include_comfyui)
+        offload_local_models_blocking(&state, include_comfyui, lmstudio, keep.as_deref().unwrap_or(&[]))
     })
     .await
     .map_err(|e| format!("offload_local_models task: {e}"))?
 }
 
-pub(crate) fn offload_local_models_blocking(state: &AppState, include_comfyui: Option<bool>) -> Result<serde_json::Value, String> {
-    let free_comfy = include_comfyui.unwrap_or(true);
-    let mut freed: Vec<&str> = Vec::new();
+/// 3.1.4: this is `vram_room::make_room` with the switches the callers pass.
+/// Dictation, the LU Engine, its embedding helper and Ollama's models go;
+/// ComfyUI's cache unless a local render is the caller; LM Studio's models
+/// when `lmstudio` is set (a render and "Unload all" set it, the switch into
+/// the cloud unloads LM Studio itself). `keep` names holders the run needs
+/// and that therefore stay whatever the switches say (`ollama` for a chat
+/// with an Ollama model). The answer comes once the freed memory has landed
+/// and says how much is free (`freeBeforeMib`, `freeAfterMib`,
+/// `heldByOthersMib`).
+pub(crate) fn offload_local_models_blocking(
+    state: &AppState,
+    include_comfyui: Option<bool>,
+    lmstudio: Option<bool>,
+    keep: &[String],
+) -> Result<serde_json::Value, String> {
+    use crate::commands::vram_room::make_room;
+    Ok(make_room(state, &holders_to_leave(include_comfyui, lmstudio, keep)).to_json())
+}
 
-    // 1) Whisper STT — the python server holds the model resident; stopping it
-    //    frees ~360 MB. transcribe() lazily restarts it on the next local use.
-    if let Ok(mut w) = state.whisper.lock() {
-        if w.is_running() {
-            w.stop();
-            freed.push("whisper");
-        }
+/// Who is left alone by one call of `offload_local_models`.
+pub(crate) fn holders_to_leave(include_comfyui: Option<bool>, lmstudio: Option<bool>, keep: &[String]) -> Vec<crate::commands::vram_room::Holder> {
+    use crate::commands::vram_room::Holder;
+    let mut leave: Vec<Holder> = keep.iter().filter_map(|k| Holder::from_key(k)).collect();
+    if !include_comfyui.unwrap_or(true) {
+        leave.push(Holder::Comfyui);
     }
-
-    // 2) Bundled llama.cpp chat + embeddings sidecars (managed GGUF in RAM).
-    //    Both are graceful no-ops when not running, and lazy-start on next use.
-    // Call the lifecycle helpers directly — the #[command] wrappers are async
-    // now (they moved off the Tauri main thread) and this caller is sync.
-    if crate::commands::engine::stop_engine_on_request(state) {
-        freed.push("bundled-engine");
+    if !lmstudio.unwrap_or(false) {
+        leave.push(Holder::LmStudio);
     }
-    if crate::commands::engine::stop_embed_locked(state) {
-        freed.push("bundled-embed");
-    }
-
-    // T-65: `not_ours` carries the backends LU did NOT free and why. Before,
-    // both of these returned a bare `false` for "nothing was loaded" and for
-    // "that address is not mine", and the caller was told the same thing in
-    // both cases. The result now says which it was.
-    let mut not_ours: Vec<serde_json::Value> = Vec::new();
-    let mut note = |backend: &str, outcome: &VramRelease| {
-        if let Some((target, why)) = outcome.not_responsible() {
-            tracing::info!(target: "engine", backend, addr = %target, reason = %why, "not this app's to free");
-            not_ours.push(serde_json::json!({
-                "backend": backend,
-                "target": target,
-                "why": why,
-            }));
-        }
-    };
-
-    // 3) Ollama — keep `serve` up (cheap, idle) but evict every loaded model.
-    let ollama = offload_ollama_loaded_models(state);
-    if ollama.released() {
-        freed.push("ollama");
-    }
-    note("ollama", &ollama);
-
-    // 4) ComfyUI — free VRAM/RAM without killing the server, so the next local
-    //    render just reloads the checkpoint (no slow process restart). Skipped
-    //    when a local render is the caller (it keeps its own checkpoint cached).
-    if free_comfy {
-        let comfy = free_comfyui_memory(state);
-        if comfy.released() {
-            freed.push("comfyui");
-        }
-        note("comfyui", &comfy);
-    }
-
-    tracing::info!(
-        target: "engine",
-        comfyui = free_comfy,
-        freed = ?freed,
-        not_ours = not_ours.len(),
-        "released local model backends"
-    );
-    Ok(serde_json::json!({ "offloaded": freed, "notOurs": not_ours }))
+    leave
 }
 
 // ── T-65: the make-room-for-VRAM step, at the address the app actually uses ──
@@ -5571,6 +5540,21 @@ mod vram_release_tests {
             }
         });
         (format!("http://127.0.0.1:{port}"), rx)
+    }
+
+    #[test]
+    fn offload_leaves_the_holders_its_caller_needs() {
+        use crate::commands::vram_room::Holder;
+        // The switch into the cloud: everything of LU's goes, LM Studio is
+        // unloaded by the frontend.
+        assert_eq!(holders_to_leave(None, None, &[]), vec![Holder::LmStudio]);
+        // A render: ComfyUI keeps its checkpoint, LM Studio goes too.
+        assert_eq!(holders_to_leave(Some(false), Some(true), &[]), vec![Holder::Comfyui]);
+        // A chat with an Ollama model: Ollama stays, a name nobody knows is ignored.
+        assert_eq!(
+            holders_to_leave(Some(true), Some(true), &["ollama".into(), "netflix".into()]),
+            vec![Holder::Ollama]
+        );
     }
 
     #[test]

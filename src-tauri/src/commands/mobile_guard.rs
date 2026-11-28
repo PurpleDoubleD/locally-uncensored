@@ -163,6 +163,7 @@ pub const ALLOWED: &[&str] = &[
     "set_ollama_host",
     "get_ollama_host",
     "offload_local_models",
+    "vram_reading",
     "show_window",
     "whisper_status",
     "tts_status",

@@ -24,7 +24,7 @@ const cancel = src.slice(src.indexOf('const cancel = useCallback('), src.indexOf
 
 describe('a Stop during the training holds', () => {
   it('a cancel that came during the hand-off skips the start', () => {
-    const evict = training.indexOf('await evictChatBackendsForRender()')
+    const evict = training.indexOf('await evictChatBackendsForRender(undefined, { comfyui: true })')
     const check = training.indexOf('if (trainingCancelRequested.current) return')
     const begin = training.indexOf('await startCharacterTraining(')
     expect(evict).toBeGreaterThan(0)

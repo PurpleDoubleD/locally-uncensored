@@ -45,6 +45,7 @@ pub mod gguf;
 pub mod gpu;
 pub mod gpu_roles;
 pub mod vram_plan;
+pub mod vram_room;
 #[cfg(test)]
 mod vram_plan_live;
 pub mod health;

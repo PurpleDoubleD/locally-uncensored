@@ -226,7 +226,8 @@ describe('evictChatBackendsForRender on a CPU ComfyUI', () => {
 
     expect(haul.ollamaModel).toBe('qwen:14b')
     expect(haul.bundled?.modelPath).toBe('C:/models/qwen3-8b.gguf')
-    expect(callsTo('offload_local_models')[0][1]).toEqual({ includeComfyui: false })
-    expect(callsTo('lmstudio_unload_model')).toHaveLength(1)
+    // 3.1.4: one call makes room, LM Studio included (lib/vram-room).
+    expect(callsTo('offload_local_models')[0][1]).toEqual({ includeComfyui: false, lmstudio: true })
+    expect(callsTo('lmstudio_unload_model')).toHaveLength(0)
   })
 })
