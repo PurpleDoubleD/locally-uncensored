@@ -502,6 +502,9 @@ export const HIDDEN_KEYS: readonly string[] = [
   'braveKeyStored', 'tavilyKeyStored',
   // Settings of the phone app, which has no settings tools (lib/mobile-tools.ts).
   'mobileDownloadWifiOnly', 'mobileUnloadInBackground',
+  // W66: a list of folders, edited in Settings, ComfyUI; the catalog has no
+  // list values.
+  'galleryRestoreSkip',
 ]
 
 // ── Lookup ──────────────────────────────────────────────────────

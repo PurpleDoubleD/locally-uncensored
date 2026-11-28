@@ -36,6 +36,7 @@ import { isQwenImage21Turbo } from '../../../lib/render/qwen21-turbo'
 import { QWEN_ENCODER_HELP, pickQwenEncoder, qwenEncoderOptions, type QwenEncoderVariant } from '../../../lib/render/qwen-text-encoder'
 import { MAX_SHOTS, MAX_SHOT_CHARS, supportsMultishot } from '../../../lib/ltx-multishot'
 import { frameRangeFor, framesOnRange, lengthHint } from '../../../lib/video-length'
+import { comfyVideoGrid, comfyVideoGridLine } from '../../../lib/comfy-video-grid'
 import { LongVideoControls } from './LongVideoControls'
 import { useMacMemoryGb } from '../../../lib/mac-memory'
 import { useLoraNotesStore, applyLoraNotes } from '../../../stores/loraNotesStore'
@@ -110,11 +111,14 @@ export function ParamGroups() {
   // stack set nothing there; and VIDEO_LORA_FAMILIES was asked about the
   // Video tab's model, not the lane's.
   const laneWithoutLoras = meta.id === 'motion' || meta.id === 'lipsync'
+  // The family of the model the tab runs, from the list, which carries the
+  // header sniff. W58: the stack asked the file NAME, so a CivitAI repack of
+  // MiniMax H3 under its own name got no LoRAs although its graph takes them.
+  const laneType = (isVideo ? s.videoModelList : s.imageModelList).find((m) => m.name === laneModel)?.type ?? classifyModel(laneModel)
   const loraSupported = isMlxLocal
     ? macLoras
-    : !isCloud && !laneWithoutLoras && (!isVideo || VIDEO_LORA_FAMILIES.has(classifyModel(s.videoModel)))
+    : !isCloud && !laneWithoutLoras && (!isVideo || VIDEO_LORA_FAMILIES.has(laneType))
   // GH #146: the count is what a run sends, the same rule useCreate applies.
-  const laneType = (isVideo ? s.videoModelList : s.imageModelList).find((m) => m.name === laneModel)?.type ?? classifyModel(laneModel)
   const runLoras = lorasForRun(s.selectedLoras, loraList, laneType).use
   const activeLoras = runLoras.length
   // C41: the names the user gave the LoRAs in Models, and the ones hidden
@@ -218,7 +222,10 @@ export function ParamGroups() {
       : editHiresBase({ source: s.source, width: s.width, height: s.height, modelType: laneType, editShape: s.qwenEditShape })
   // The grid a typed width or height is rounded to: the local model's latent
   // cell. The cloud keeps the 64 its providers were checked against.
-  const sizeGrid = isCloud ? 64 : latentDownscale(laneType)
+  // W58: a local video model takes the grid of its ComfyUI nodes.
+  const videoGrid = !isCloud && isVideo && !macVideo ? comfyVideoGrid(laneType) : null
+  const sizeGrid = isCloud ? 64 : videoGrid ? videoGrid.side : latentDownscale(laneType)
+  const videoGridLine = videoGrid ? comfyVideoGridLine(s.width, s.height, s.frames, laneType, laneType === 'hunyuan' ? 'HunyuanVideo' : 'Wan') : null
   let hiresFinal: { width: number; height: number } | null = null
   let hiresSizeError: string | null = null
   if (showHiresFix && s.hiresFixEnabled && isEdit && s.mask) {
@@ -512,6 +519,9 @@ export function ParamGroups() {
             <Slider label="FPS" min={1} max={60} step={1} value={s.fps} onChange={s.setFps} />
             {framesHint && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-length-hint">{framesHint}</p>
+            )}
+            {videoGridLine && (
+              <p className="col-span-2 t-micro text-gray-500" data-testid="video-grid-line">{videoGridLine}</p>
             )}
             {!isCloud && (
               <div className="col-span-2">

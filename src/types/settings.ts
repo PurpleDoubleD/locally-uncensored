@@ -546,6 +546,12 @@ export interface Settings {
   preferredVideoT2VModel: string
   /** Preferred image-to-video model ('' = ask). */
   preferredVideoI2VModel: string
+  /**
+   * W66: folders below ComfyUI's output folder that "Restore from the output
+   * folder" leaves out, with "/" between the parts. A folder takes its
+   * subfolders with it. Unset is none.
+   */
+  galleryRestoreSkip?: string[]
 }
 
 export interface Persona {

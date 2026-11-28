@@ -38,7 +38,7 @@ import {
   listedLoras,
   canRunVideoIntent,
   classifyModel,
-  isI2VModel,
+  isI2VListed,
   isRunnableRef2V,
   ref2vRefusal,
   withReferenceModels,
@@ -87,6 +87,7 @@ import { knownMacMemoryGb } from '../lib/mac-memory'
 import { MIN_TRAIN_IMAGES, maxTrainImages, tooFewTrainPhotosLine } from '../lib/train-image-cap'
 import { improveKindForIntent, IMPROVING_PROMPT, type ImproveOutcome } from '../lib/render/improve-prompt'
 import { elapsedLine } from '../lib/elapsed-line'
+import { ownWorkflowPictureSlots } from '../lib/own-workflow-pictures'
 import { CANCEL_ANSWER_LIMIT_MS, comfyBusyLabel, settleWithin } from '../lib/comfy-busy-line'
 import { cancelFreeAfterRender, freeAfterRenderMode, scheduleFreeAfterRender } from '../lib/free-after-render'
 import { improvePrompt } from '../lib/render/improve-prompt-run'
@@ -1779,7 +1780,11 @@ export function useCreate() {
     // B38: Animate hands the builder an end image and further references only
     // for a model that reads them (lib/frame-refs). The Stage marks the ones
     // a model does not read as not sent, so nothing is dropped unseen.
-    const animateSlots = intent === 'animate' ? localAnimateReferenceSlots(activeModel) : 0
+    // W74: an own workflow for this model takes a picture per further LoadImage.
+    const ownAnimateWf = intent === 'animate' && !localOp ? useWorkflowStore.getState().getWorkflowForModel(activeModel, imageModelType) : null
+    const animateSlots = intent === 'animate'
+      ? Math.max(localAnimateReferenceSlots(activeModel), ownAnimateWf ? ownWorkflowPictureSlots(ownAnimateWf.workflow, ownAnimateWf.parameterMap?.inputImage?.nodeId) : 0)
+      : 0
     const animateExtras = intent === 'animate'
       ? {
         ...(state.endImage?.filename && localEndFrame(activeModel) ? { endImage: state.endImage.filename } : {}),
@@ -1905,7 +1910,7 @@ export function useCreate() {
         setError(refusal)
         return
       }
-      if (!isI2VModel(activeModel) && !(intent === 'animate' && isRunnableRef2V(activeModel))) {
+      if (!isI2VListed(state.videoModelList.find((m) => m.name === activeModel) ?? { name: activeModel }) && !(intent === 'animate' && isRunnableRef2V(activeModel))) {
         setError(`${activeModel} is text-to-video only. Pick an i2v-capable model (WAN i2v / WAN 2.2 ti2v / SVD / LTX) to ${intent === 'extend' ? 'extend a clip' : 'animate an image'}.`)
         return
       }
@@ -2058,8 +2063,10 @@ export function useCreate() {
         ...(runLoras.length
           ? { lora: runLoras.map((l) => l.name), loraStrength: runLoras.map((l) => l.strength) }
           : {}),
-        ...(selectedVae && selectedVae !== 'auto' ? { vae: selectedVae } : {}),
-        ...(clipSkip > 0 ? { clipSkip } : {}),
+        // A69: both fields show for pictures only, and a remembered pick
+        // never rides along on a video run.
+        ...(mode !== 'video' && selectedVae && selectedVae !== 'auto' ? { vae: selectedVae } : {}),
+        ...(mode !== 'video' && clipSkip > 0 ? { clipSkip } : {}),
         ...(listedModel?.parts ? { modelParts: listedModel.parts } : {}),
         // Qwen-Image 2.1: the text encoder picked in the advanced settings.
         // The builder reads it for that family only.
@@ -2623,7 +2630,9 @@ export function useCreate() {
               // busy to serve HTTP (a long VAE decode, I1 30.10.2026), which is
               // said on the line instead of waited out in silence.
               const asked = Date.now()
-              const alive = await checkComfyConnection(COMFY_PROBE_LIMIT_MS)
+              // A29: the queue, not /system_stats, which waits on the
+              // graphics card while a large run holds it.
+              const alive = await checkComfyConnection(COMFY_PROBE_LIMIT_MS, 'queue')
               if (completionHandled) return
               if (!alive && Date.now() - asked < COMFY_PROBE_LIMIT_MS * 0.8) { cleanup(); reject(new Error('ComfyUI stopped responding during generation')); return }
               if (!alive) {
@@ -2704,6 +2713,9 @@ export function useCreate() {
                 }
                 break
               }
+              // A65: ComfyUI says a prompt is done with execution_success;
+              // execution_complete is kept for a proxy that renames it.
+              case 'execution_success':
               case 'execution_complete': {
                 if (completionHandled) break
                 completionHandled = true
@@ -2797,7 +2809,7 @@ export function useCreate() {
 
             if (comfyCheckCounter >= 30) {
               comfyCheckCounter = 0
-              const alive = await checkComfyConnection()
+              const alive = await checkComfyConnection(undefined, 'queue')
               if (!alive) {
                 if (pollRef.current) clearInterval(pollRef.current)
                 reject(new Error('ComfyUI stopped responding during generation'))

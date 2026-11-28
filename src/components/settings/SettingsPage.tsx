@@ -58,6 +58,7 @@ import { DownloadLimitSetting } from './DownloadLimitSetting'
 import { RuntimeFolderSetting } from './RuntimeFolderSetting'
 import { StorageFolderSetting } from './StorageFolderSetting'
 import { ComfyFolderTargets } from './ComfyFolderTargets'
+import { GalleryRestoreSkipSetting } from './GalleryRestoreSkipSetting'
 import { ChatbotImporter } from '../import/ChatbotImporter'
 import { ProviderSettings } from './ProviderConfig'
 import { BuiltinEngineSettings } from './BuiltinEngineSettings'
@@ -2457,6 +2458,7 @@ export function SettingsPage() {
                 </p>
               )}
               <ComfyUISettings />
+              <GalleryRestoreSkipSetting />
             </Section>
             {/* GitHub wish #14: the packs in ComfyUI/custom_nodes. Same gate
                 as the section above, the Mac has no ComfyUI. */}

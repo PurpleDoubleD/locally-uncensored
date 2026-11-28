@@ -12,6 +12,8 @@ import { macEditReferenceRoom } from '../../../lib/mac-edit-memory'
 import { referenceModel, studioExtraPhotoSlots } from '../../../lib/render/create-studio'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { laneVideoModel, localAnimateReferenceSlots } from '../../../lib/frame-refs'
+import { ownWorkflowPictureSlots } from '../../../lib/own-workflow-pictures'
+import { useWorkflowStore } from '../../../stores/workflowStore'
 
 export function useReferenceSlots(): number {
   const backend = useCreateStore((s) => s.backend)
@@ -25,6 +27,13 @@ export function useReferenceSlots(): number {
   const cloudVideoModel = useCreateStore((s) => s.cloudVideoModel)
   const cloudOpModel = useCreateStore((s) => s.cloudOpModel)
   const localAnimateModel = useCreateStore((s) => laneVideoModel(s.videoModelList, s.videoModel, 'animate'))
+  const localAnimateType = useCreateStore((s) => s.videoModelList.find((m) => m.name === laneVideoModel(s.videoModelList, s.videoModel, 'animate'))?.type)
+  // W74: a workflow of the user's own takes a picture for each further LoadImage.
+  const ownPictures = useWorkflowStore((s) => {
+    if (intent !== 'animate' || backend === 'cloud' || !localAnimateModel) return 0
+    const wf = s.getWorkflowForModel(localAnimateModel, localAnimateType ?? classifyModel(localAnimateModel))
+    return wf ? ownWorkflowPictureSlots(wf.workflow, wf.parameterMap?.inputImage?.nodeId) : 0
+  })
   // The type from the fetched list carries the header sniff; the name is the
   // fallback, exactly as useCreate decides the pipeline.
   if (backend === 'cloud') {
@@ -34,7 +43,7 @@ export function useReferenceSlots(): number {
   return intent === 'edit' ? extraReferenceSlots(listedType ?? classifyModel(imageModel), imageModel)
     // B38: a local reference video model that reads several pictures (MiniMax
     // H3 ref2va). The Mac's own video engine reads one.
-    : intent === 'animate' && !isMlxImageHost() ? localAnimateReferenceSlots(localAnimateModel)
+    : intent === 'animate' && !isMlxImageHost() ? Math.max(localAnimateReferenceSlots(localAnimateModel), ownPictures)
     : 0
 }
 

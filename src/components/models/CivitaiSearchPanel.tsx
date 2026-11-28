@@ -20,7 +20,7 @@ import { useWorkflowStore } from '../../stores/workflowStore'
 import { CivitaiResultsSkeleton } from '../layout/ViewSkeletons'
 import { GlassCard } from '../ui/GlassCard'
 import { ProgressBar } from '../ui/ProgressBar'
-import { formatBytes } from '../../lib/formatters'
+import { downloadSuffix } from '../../lib/formatters'
 import { proxyImageUrl } from '../../lib/privacy'
 
 interface Props {
@@ -137,22 +137,40 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchSubmitToken])
 
+  // A82: why a hit did not start, by hit id. A refused download (a MiniMax
+  // H3 derivative, lib/retired-models) or a start that failed left the
+  // click without any answer.
+  const [refused, setRefused] = useState<Record<number, string>>({})
   const download = async (model: CivitAIModelResult) => {
     if (!model.downloadUrl || !model.filename || !model.subfolder) return
+    const id = model.id
+    setRefused((r) => { const { [id]: _, ...rest } = r; return rest })
     // D1: the CivitAI page of the hit, for Details in Models.
     useModelSourceStore.getState().record(model.filename, model.sourceUrl)
     if (destDir) {
       // The folder goes into the record with the file, so Retry and Resume
       // write to the same place and never look for a ComfyUI.
       dlStore.getState().setMeta(model.filename, model.downloadUrl, model.subfolder, destDir)
-      await startModelDownloadToPath(model.downloadUrl, destDir, model.filename)
-      dlStore.getState().startPolling()
+    } else if (folderIsAGuess(model.subfolder)) {
+      // A27: kept for a resume, so the header still decides the folder after a restart.
+      dlStore.getState().setMeta(model.filename, model.downloadUrl, model.subfolder, undefined, { sniffFolder: true })
+    } else {
+      dlStore.getState().setMeta(model.filename, model.downloadUrl, model.subfolder)
+    }
+    let why: string | null = null
+    try {
+      const answer = destDir
+        ? await startModelDownloadToPath(model.downloadUrl, destDir, model.filename)
+        : await startCivitaiDownload(model)
+      if (answer?.status === 'error') why = answer.error || 'The download did not start.'
+    } catch (err) {
+      why = err instanceof Error && err.message ? err.message : 'The download did not start.'
+    }
+    if (why) {
+      const reason = why
+      setRefused((r) => ({ ...r, [id]: reason }))
       return
     }
-    // A27: kept for a resume, so the header still decides the folder after a restart.
-    if (folderIsAGuess(model.subfolder)) dlStore.getState().setMeta(model.filename, model.downloadUrl, model.subfolder, undefined, { sniffFolder: true })
-    else dlStore.getState().setMeta(model.filename, model.downloadUrl, model.subfolder)
-    await startCivitaiDownload(model)
     dlStore.getState().startPolling()
   }
 
@@ -208,6 +226,9 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
             const isDl = dlState?.status === 'downloading' || dlState?.status === 'connecting'
             const isDone = dlState?.status === 'complete'
             const isInstalled = installedIds.has(model.id)
+            // A82: a start that was refused, or a download that stopped later
+            // (a key CivitAI asks for, a region it blocks), is said on the hit.
+            const failed = isDl || isDone ? null : refused[model.id] ?? (dlState?.status === 'error' ? dlState.error || 'The download stopped.' : null)
 
             return (
               <div key={model.id} data-testid="civitai-hit" className="flex gap-3 p-3 rounded-lg bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10">
@@ -224,8 +245,11 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
                   {isDl && dlState && dlState.total > 0 && (
                     <div className="mt-1.5">
                       <ProgressBar progress={(dlState.progress / dlState.total) * 100} />
-                      <span className="t-micro text-gray-400">{formatBytes(dlState.progress)} / {formatBytes(dlState.total)}</span>
+                      <span className="t-micro text-gray-400" data-testid="civitai-progress">{downloadSuffix(dlState).replace(/^ \(|\)$/g, '')}</span>
                     </div>
+                  )}
+                  {failed && (
+                    <p role="alert" className="mt-1 t-micro text-red-600 dark:text-red-400 [overflow-wrap:anywhere]" data-testid="civitai-refused">{failed}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

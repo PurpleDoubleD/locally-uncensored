@@ -256,7 +256,18 @@ pub fn read_png_info<R: std::io::Read>(mut reader: R) -> PngInfo {
 /// Every media file below `dir`, newest first, at most `max_files`. Links are
 /// not followed, hidden folders are skipped, names that the gallery could not
 /// name safely (output_file) are left out.
-pub fn scan_output_dir(dir: &Path, max_files: usize) -> (Vec<OutputFile>, bool) {
+/// W66: is this folder below the output folder one the user left out? `sub`
+/// is its path with "/" between the parts; a left-out folder takes its
+/// subfolders with it. Case does not count, and neither do the slashes.
+pub fn folder_left_out(sub: &str, skip: &[String]) -> bool {
+    let sub = sub.to_lowercase();
+    skip.iter().any(|s| {
+        let s = s.replace('\\', "/").trim().trim_matches('/').to_lowercase();
+        !s.is_empty() && (sub == s || sub.starts_with(&format!("{s}/")))
+    })
+}
+
+pub fn scan_output_dir(dir: &Path, max_files: usize, skip: &[String]) -> (Vec<OutputFile>, bool) {
     let mut files = Vec::new();
     let mut truncated = false;
     let mut stack: Vec<(PathBuf, String, usize)> = vec![(dir.to_path_buf(), String::new(), 0)];
@@ -273,7 +284,11 @@ pub fn scan_output_dir(dir: &Path, max_files: usize) -> (Vec<OutputFile>, bool) 
             if meta.is_dir() {
                 if depth < SCAN_MAX_DEPTH {
                     let next = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };
-                    stack.push((entry.path(), next, depth + 1));
+                    // A left-out folder is not walked at all, so it cannot use
+                    // up the files of one scan either.
+                    if !folder_left_out(&next, skip) {
+                        stack.push((entry.path(), next, depth + 1));
+                    }
                 }
                 continue;
             }
@@ -318,7 +333,8 @@ pub fn scan_output_dir(dir: &Path, max_files: usize) -> (Vec<OutputFile>, bool) 
 }
 
 #[tauri::command]
-pub async fn scan_comfy_output(state: State<'_, AppState>) -> Result<OutputScan, String> {
+pub async fn scan_comfy_output(state: State<'_, AppState>, skip: Option<Vec<String>>) -> Result<OutputScan, String> {
+    let skip = skip.unwrap_or_default();
     if !crate::commands::process::comfy_supported_here() || crate::commands::download::remote_comfy(&state).is_some() {
         return Ok(OutputScan::default());
     }
@@ -340,7 +356,7 @@ pub async fn scan_comfy_output(state: State<'_, AppState>) -> Result<OutputScan,
         if !output_dir.is_dir() {
             return OutputScan { reachable: false, folder: output_dir.to_string_lossy().to_string(), ..Default::default() };
         }
-        let (files, truncated) = scan_output_dir(&output_dir, SCAN_MAX_FILES);
+        let (files, truncated) = scan_output_dir(&output_dir, SCAN_MAX_FILES, &skip);
         OutputScan { reachable: true, folder: output_dir.to_string_lossy().to_string(), files, truncated }
     })
     .await
@@ -432,7 +448,7 @@ mod tests {
         std::fs::write(out.join("model.safetensors"), b"x").unwrap();
         std::fs::create_dir_all(out.join(".cache")).unwrap();
         std::fs::write(out.join(".cache/c.png"), b"x").unwrap();
-        let (files, truncated) = scan_output_dir(out, 100);
+        let (files, truncated) = scan_output_dir(out, 100, &[]);
         assert!(!truncated);
         let mut names: Vec<_> = files.iter().map(|f| format!("{}|{}|{}", f.subfolder, f.filename, f.kind)).collect();
         names.sort();
@@ -440,9 +456,38 @@ mod tests {
         let a = files.iter().find(|f| f.filename == "a.png").unwrap();
         assert_eq!(a.parameters.as_deref(), Some("a cat\nSteps: 20"));
         assert_eq!((a.width, a.height), (Some(832), Some(1216)));
-        let (few, cut) = scan_output_dir(out, 2);
+        let (few, cut) = scan_output_dir(out, 2, &[]);
         assert_eq!(few.len(), 2);
         assert!(cut);
+    }
+
+    #[test]
+    fn a_left_out_folder_is_not_scanned_w66() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path();
+        std::fs::write(out.join("mine.png"), b"x").unwrap();
+        std::fs::create_dir_all(out.join("Workflows/old")).unwrap();
+        std::fs::write(out.join("Workflows/a.png"), b"x").unwrap();
+        std::fs::write(out.join("Workflows/old/b.png"), b"x").unwrap();
+        std::fs::create_dir_all(out.join("video")).unwrap();
+        std::fs::write(out.join("video/clip.mp4"), b"x").unwrap();
+        let skip = vec!["workflows\\".to_string()];
+        let (files, _) = scan_output_dir(out, 100, &skip);
+        let mut names: Vec<_> = files.iter().map(|f| format!("{}|{}", f.subfolder, f.filename)).collect();
+        names.sort();
+        assert_eq!(names, vec!["video|clip.mp4", "|mine.png"]);
+        // COUNTER-CHECK: without the list the folder is scanned as before.
+        assert_eq!(scan_output_dir(out, 100, &[]).0.len(), 4);
+    }
+
+    #[test]
+    fn a_left_out_folder_takes_its_subfolders_and_nothing_else() {
+        let skip = vec!["/Work/".to_string(), "  ".to_string()];
+        assert!(folder_left_out("work", &skip));
+        assert!(folder_left_out("Work/old", &skip));
+        assert!(!folder_left_out("workflows", &skip));
+        assert!(!folder_left_out("video", &skip));
+        assert!(!folder_left_out("", &skip));
     }
 
     #[cfg(unix)]
@@ -453,7 +498,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
         std::os::unix::fs::symlink(outside.path().join("secret.png"), dir.path().join("s.png")).unwrap();
-        let (files, _) = scan_output_dir(dir.path(), 100);
+        let (files, _) = scan_output_dir(dir.path(), 100, &[]);
         assert!(files.is_empty());
     }
 

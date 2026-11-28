@@ -658,6 +658,13 @@ export function withReferenceModels(video: ClassifiedModel[], motion: Classified
  *  "No matches" yet never offered the starter bundle, and a fresh boot
  *  submitted a persisted SVD pick into the T2V lane, which builds SVD's
  *  LoadImage graph and dies on "Custom validation failed" (2026-08-01). */
+/** isI2VModel for a model of the list, whose type may come from its header
+ *  (W58: a MiniMax H3 repack under its own name). */
+export function isI2VListed(m: { name: string; type?: ModelType }): boolean {
+  if (m.type === 'minimaxh3') return !isFastH3(m.name)
+  return isI2VModel(m.name)
+}
+
 export function canRunVideoIntent(name: string, intent: string): boolean {
   return intent === 'animate' || intent === 'extend' ? isI2VModel(name) : isT2VCapable(name)
 }
@@ -667,6 +674,10 @@ export function canRunVideoIntent(name: string, intent: string): boolean {
  *  display name is not a file name: "MLX LTX-2.3 Dev" reads as image to video
  *  by name and fails on a start image in the engine. */
 export function canRunVideoLane(m: ClassifiedModel, intent: string): boolean {
+  // W58: a repack the header placed in MiniMax H3 runs where H3 runs, whatever
+  // its name says (H3 takes a start picture and runs from text; FastH3, text
+  // only, is told by its name).
+  if (m.type === 'minimaxh3' && !m.startImage) return intent === 'animate' || intent === 'extend' ? !isFastH3(m.name) : true
   if (!m.startImage) {
     // A reference model is offered on Animate only: it does not continue a
     // clip (Extend), and VACE without a reference has no graph on Video.
@@ -845,9 +856,16 @@ export { COMPONENT_REGISTRY } from './component-registry'
 export const COMFY_PROBE_LIMIT_MS = 15_000
 
 /** Does ComfyUI answer. `limitMs` bounds the wait (none: the proxy's default). */
-export async function checkComfyConnection(limitMs?: number): Promise<boolean> {
+/**
+ * Does ComfyUI answer? `'queue'` is the check for a run in progress (A29):
+ * /system_stats reads the CUDA allocator on ComfyUI's one event loop
+ * (comfy/model_management.py get_free_memory), and while a large run holds
+ * the allocator its answer waits past any limit, so a working ComfyUI read
+ * as busy. GET /prompt is the queue count, plain Python, no graphics card.
+ */
+export async function checkComfyConnection(limitMs?: number, what: 'stats' | 'queue' = 'stats'): Promise<boolean> {
   try {
-    const res = await localFetch(comfyuiUrl('/system_stats'), limitMs ? { timeoutMs: limitMs } : undefined)
+    const res = await localFetch(comfyuiUrl(what === 'queue' ? '/prompt' : '/system_stats'), limitMs ? { timeoutMs: limitMs } : undefined)
     return res.ok
   } catch {
     return false

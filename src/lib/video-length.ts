@@ -20,6 +20,10 @@ const OWN_RANGE: Partial<Record<ModelType, FrameRange>> = {
   minimaxh3: { min: 5, max: 362, step: 17 },
   // 8 frames a step from 9, as the official templates count.
   ltx25: { min: 9, max: 257, step: 8 },
+  // W58: 4 frames a step from 1, the length ComfyUI's Wan and Hunyuan video
+  // nodes take (lib/comfy-video-grid); 81 and 121 are on it.
+  wan: { min: 1, max: 121, step: 4 },
+  hunyuan: { min: 1, max: 121, step: 4 },
 }
 
 /** 121, not 120: Cosmos starts at 121, and Wan's grid of four from 1 ends
