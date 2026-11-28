@@ -33,6 +33,9 @@ pub const BLOCKED: &[&str] = &[
     "browser_snapshot",
     "browser_scroll",
     "browser_click_link",
+    "browser_plan",
+    "browser_act",
+    "browser_back",
     "browser_screenshot",
     "browser_control",
     // Desktop commands of 3.0.8, sorted when the phone line joined the

@@ -35,6 +35,11 @@ export const MUTATING_TOOLS = new Set([
   // C59 A6/A7: write LU's memory, file a skill proposal.
   'memory',
   'skill_save',
+  // C53: click, type, choose and submit in the LU browser.
+  'browser_click',
+  'browser_type',
+  'browser_select',
+  'browser_submit',
 ])
 
 /** May this tool stay in the catalog during a read-only turn? */

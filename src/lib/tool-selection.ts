@@ -206,7 +206,7 @@ const TOOL_GROUPS: ToolGroup[] = [
   {
     // P-L (3.1.0): the LU browser, only when the user asks for a browser.
     keywords: ['browser', 'im browser', 'in the browser', 'browse to', 'open the page', 'oeffne die seite', 'zeig mir die seite', 'show me the page'],
-    tools: ['browser_open', 'browser_scroll', 'browser_click_link'],
+    tools: ['browser_open', 'browser_scroll', 'browser_click_link', 'browser_click', 'browser_type', 'browser_submit'],
   },
   {
     keywords: ['read', 'open', 'show', 'cat', 'content of', 'what does', 'look at', 'check file'],

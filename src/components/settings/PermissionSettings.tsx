@@ -64,7 +64,7 @@ const CATEGORIES: {
   // decken ihn nicht ab. Darum steht sie per Vorgabe auf Ask First.
   { key: 'mcp', label: 'MCP / External Tools', description: 'Every tool of a connected MCP server, including ones that run commands or write files', icon: Plug, risk: 'high' },
   { key: 'terminal', label: 'Terminal / Shell', description: 'Execute commands, run code', icon: Terminal, risk: 'high' },
-  { key: 'desktop', label: 'Desktop Control', description: 'Screenshots. Blocked also switches computer control off', icon: Monitor, risk: 'high' },
+  { key: 'desktop', label: 'Desktop Control', description: 'Screenshots, and clicking and typing in the LU browser. Blocked also switches computer control off', icon: Monitor, risk: 'high' },
 ]
 
 // Eine Leiter, eine Achse: Risiko waechst, also waechst Rot. Die mittlere
