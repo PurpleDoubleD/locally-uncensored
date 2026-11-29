@@ -157,6 +157,12 @@ in the cloud catalogue.
   shows "rendering" for a clip that is already in the gallery.
 - The sections of a long clip no longer drift back to its first picture.
 - A refused CivitAI download says why at the result, instead of nothing.
+- A run in Create shows its progress and its Cancel only in the tab it started
+  in. The other tabs name that tab and start nothing while it runs.
+- A character training on a graphics card that other programs already fill
+  switches to Low VRAM before it starts, when Low VRAM fits, and says how much
+  those programs use. On Windows, a training that stops while the display
+  driver ended work on the card says so and what to do.
 - A model download goes on where it stopped after a lost connection, a stop or
   a restart of LU. That now holds for the models LU fetches as a whole
   Hugging Face repository as well: image, video, music and training models on
