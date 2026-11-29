@@ -16,6 +16,7 @@ import { useCharacterNames, cleanCharacterName, MAX_CHARACTER_LABEL } from '../.
 import { deleteSavedCharacter, renameSavedCharacter } from '../../../../lib/saved-characters'
 import { characterLoraFile } from '../../../../lib/characters'
 import { deleteLora } from '../../../../api/cloud/loras'
+import { isMlxImageHost } from '../../../../api/mlx-image'
 import { errorText } from '../../../../types/json-guards'
 import { usePopoverPlatz } from '../../../../hooks/usePopoverPlatz'
 import { cn } from '../../ui/cn'
@@ -438,7 +439,10 @@ export function HubPhotos({ c, photos, loading }: { c: HubCharacter | null; phot
   const none = c.kind === 'cloud'
     ? `${c.name} has no picture yet.`
     : c.kind === 'local'
-      ? `The photos ${c.name} was trained on are not on this computer.`
+      // The Mac keeps them in its own training folder, which this page does not read.
+      ? isMlxImageHost()
+        ? `The photos ${c.name} was trained on are not shown on the Mac.`
+        : `The photos ${c.name} was trained on are not on this computer.`
       : `${c.name} has no photos.`
   return (
     <div data-hub-step="what" data-hub-photos-of={c.key}>

@@ -24,6 +24,8 @@ vi.mock('../../../../lib/create/character-lora', async (orig) => ({
   openCharacterLoraFolder: vi.fn(async () => { io.opened++ }),
   importCharacterLora: vi.fn(async (_f: Blob, name: string) => { io.imported.push(name); return { status: 'saved', file: `char_${name}_zimage.safetensors`, path: '/x', keyFormat: 'same' } }),
 }))
+const host = vi.hoisted(() => ({ mac: false }))
+vi.mock('../../../../api/mlx-image', async (orig) => ({ ...(await orig<typeof import('../../../../api/mlx-image')>()), isMlxImageHost: () => host.mac }))
 vi.mock('../CharacterUseLocally', () => ({ refreshLocalShelves: vi.fn(async () => undefined), CharacterUseLocally: () => null }))
 vi.mock('../SpecialIntentControls', () => ({
   CharacterMore: () => <span data-testid="file-actions" />,
@@ -153,6 +155,17 @@ describe('the stage', () => {
     expect(container.querySelectorAll('img, image, .hub-portrait')).toHaveLength(0)
     expect(container.querySelector('[data-hub-character] span[aria-hidden]')!.textContent).toBe('O')
     expect(container.querySelector('[data-hub-no-photos]')!.textContent).toBe('The photos opa was trained on are not on this computer.')
+  })
+
+  it('on the Mac it does not claim the training photos are gone', () => {
+    host.mac = true
+    try {
+      const c: HubCharacter = { key: 'local:char_opa_zimage.safetensors', kind: 'local', name: 'opa', meta: 'Local LoRA', image: null, ref: { id: 'local:char_opa_zimage.safetensors', name: 'opa', triggerWord: 'opa', family: 'zimage' } }
+      const { container } = hub(<HubPhotos c={c} photos={[]} loading={false} />)
+      expect(container.querySelector('[data-hub-no-photos]')!.textContent).toBe('The photos opa was trained on are not shown on the Mac.')
+    } finally {
+      host.mac = false
+    }
   })
 
   it('shows the photos it is given, and only those', () => {
