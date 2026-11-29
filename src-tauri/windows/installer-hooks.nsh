@@ -187,8 +187,58 @@
   ${EndIf}
 !macroend
 
+; The engine is one exe and a set of libraries, and they only work together.
+;
+; A91 (GH #278, 29.11.2026): a 3.1.3 install whose engine folder held
+; ggml-base.dll of 3.1.3 next to llama.dll, llama-common.dll and
+; ggml-vulkan.dll of 3.1.2 stopped on every model with GPU layers. Between the
+; two llama.cpp pins ggml renumbered its operations, so the halves misread each
+; other. An update copies over the old install file by file (Tauri's template
+; skips the uninstall in update mode) and frees nothing but lu-llama-server.exe
+; first. Whatever still holds a library at that moment keeps the old copy in
+; place without a word.
+;
+; So after our own processes are gone, a library that still does not open for
+; writing is moved aside the same way LU_FREE_SIDECAR moves the exe: Windows
+; refuses to write a mapped image but lets it be renamed. The new copy then
+; lands under the real name, and the engine never mixes two releases. The
+; leftovers are swept here at the next install and by the uninstaller. Only the
+; names llama.cpp gives its libraries, never *.dll.
+!macro LU_SET_ASIDE_LOCKED PATTERN
+  Push $R3
+  Push $R5
+  Push $R6
+  Delete "$INSTDIR\${PATTERN}.old"
+  ClearErrors
+  FindFirst $R5 $R6 "$INSTDIR\${PATTERN}"
+  ${DoWhile} $R6 != ""
+    ClearErrors
+    FileOpen $R3 "$INSTDIR\$R6" a
+    ${If} ${Errors}
+      Rename "$INSTDIR\$R6" "$INSTDIR\$R6.old"
+    ${Else}
+      FileClose $R3
+    ${EndIf}
+    ClearErrors
+    FindNext $R5 $R6
+  ${Loop}
+  FindClose $R5
+  Pop $R6
+  Pop $R5
+  Pop $R3
+!macroend
+
+!macro LU_FREE_ENGINE_LIBRARIES
+  !insertmacro LU_SET_ASIDE_LOCKED "ggml*.dll"
+  !insertmacro LU_SET_ASIDE_LOCKED "llama*.dll"
+  !insertmacro LU_SET_ASIDE_LOCKED "mtmd*.dll"
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro LU_FREE_SIDECAR "lu-llama-server.exe"
+  ; Our second engine tool maps the same libraries.
+  !insertmacro LU_FREE_SIDECAR "lu-llama-cvector-generator.exe"
+  !insertmacro LU_FREE_ENGINE_LIBRARIES
   !insertmacro LU_SWEEP_OLD_SIDECAR
   !insertmacro LU_SWEEP_OLD_FRONTEND
 
@@ -340,6 +390,10 @@ Var LuOwnInstall
     Delete "$INSTDIR\lu-llama-cvector-generator.exe"
     Delete /REBOOTOK "$INSTDIR\lu-llama-server.exe.old"
     Delete /REBOOTOK "$INSTDIR\llama-server.exe.old"
+    Delete /REBOOTOK "$INSTDIR\lu-llama-cvector-generator.exe.old"
+    Delete /REBOOTOK "$INSTDIR\ggml*.dll.old"
+    Delete /REBOOTOK "$INSTDIR\llama*.dll.old"
+    Delete /REBOOTOK "$INSTDIR\mtmd*.dll.old"
     Delete /REBOOTOK "$INSTDIR\ggml*.dll"
     Delete /REBOOTOK "$INSTDIR\llama*.dll"
     Delete /REBOOTOK "$INSTDIR\mtmd*.dll"

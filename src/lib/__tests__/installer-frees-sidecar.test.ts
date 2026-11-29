@@ -122,6 +122,69 @@ describe('a lock we cannot clear must not end the update', () => {
 })
 
 /**
+ * A91 (GitHub #278, 29.11.2026): a 3.1.3 install ran ggml-base.dll of 3.1.3
+ * with llama.dll, llama-common.dll and ggml-vulkan.dll of 3.1.2 and stopped on
+ * every model with GPU layers. An update copies over the old files one by one
+ * and used to free only the exe, so a library something still held stayed old.
+ */
+describe('an update replaces the engine libraries together with the exe', () => {
+  const preinstall = hooks.slice(hooks.indexOf('!macro NSIS_HOOK_PREINSTALL'))
+  const aside = hooks.slice(
+    hooks.indexOf('!macro LU_SET_ASIDE_LOCKED'),
+    hooks.indexOf('!macro LU_FREE_ENGINE_LIBRARIES'),
+  )
+  const families = hooks.slice(
+    hooks.indexOf('!macro LU_FREE_ENGINE_LIBRARIES'),
+    hooks.indexOf('!macro NSIS_HOOK_PREINSTALL'),
+  )
+  const uninstall = hooks.slice(hooks.indexOf('!macro LU_SWEEP_ENGINE_LIBRARIES'))
+
+  it('frees the libraries after our processes are gone, in every build', () => {
+    const exe = preinstall.indexOf('!insertmacro LU_FREE_SIDECAR "lu-llama-server.exe"')
+    const tool = preinstall.indexOf('!insertmacro LU_FREE_SIDECAR "lu-llama-cvector-generator.exe"')
+    const libs = preinstall.indexOf('!insertmacro LU_FREE_ENGINE_LIBRARIES')
+    expect(exe).toBeGreaterThan(-1)
+    expect(tool).toBeGreaterThan(exe)
+    expect(libs).toBeGreaterThan(tool)
+    expect(libs).toBeLessThan(preinstall.indexOf('!if "${PRODUCTNAME}"'))
+  })
+
+  it('moves a locked library aside and leaves a free one alone', () => {
+    expect(aside).toContain('FileOpen $R3 "$INSTDIR\\$R6" a')
+    expect(aside).toContain('Rename "$INSTDIR\\$R6" "$INSTDIR\\$R6.old"')
+    // The rename sits behind the write probe.
+    expect(aside.indexOf('FileOpen')).toBeLessThan(aside.indexOf('Rename'))
+    // Last round's leftovers go first.
+    expect(aside.indexOf('Delete "$INSTDIR\\${PATTERN}.old"')).toBeLessThan(aside.indexOf('FindFirst'))
+    expect(aside).toContain('FindClose $R5')
+  })
+
+  it('only by the names llama.cpp gives its libraries, never every dll', () => {
+    for (const p of ['ggml*.dll', 'llama*.dll', 'mtmd*.dll']) {
+      expect(families).toContain(`!insertmacro LU_SET_ASIDE_LOCKED "${p}"`)
+    }
+    // Negative control: WebView2 and anything else in the folder stay untouched.
+    expect(families).not.toContain('"*.dll"')
+    expect(aside).not.toContain('$APPDATA')
+    expect(aside).not.toContain('$LOCALAPPDATA')
+  })
+
+  it('the uninstaller takes the moved copies too', () => {
+    for (const p of ['ggml*.dll.old', 'llama*.dll.old', 'mtmd*.dll.old', 'lu-llama-cvector-generator.exe.old']) {
+      expect(uninstall).toContain(`Delete /REBOOTOK "$INSTDIR\\${p}"`)
+    }
+  })
+
+  it('the second engine tool it frees is one the Windows bundle ships', () => {
+    const external = (conf.bundle?.externalBin ?? []).concat(
+      (JSON.parse(read('src-tauri/tauri.windows.conf.json')) as { bundle?: { externalBin?: string[] } }).bundle
+        ?.externalBin ?? [],
+    )
+    expect(external).toContain('bin/lu-llama-cvector-generator')
+  })
+})
+
+/**
  * GitHub #120 (Ubuntu 26.04, 2026-08-28): the sidecar was called
  * llama-server, Tauri's deb bundler copies external binaries straight into
  * /usr/bin, and Debian's own llama.cpp-tools package owns

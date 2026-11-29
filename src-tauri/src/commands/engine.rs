@@ -2755,6 +2755,65 @@ fn count_cpu_backend_modules(dir: &Path) -> usize {
         .count()
 }
 
+/// The llama.cpp commit the bundled engine is built from (`LLAMA_COMMIT` in
+/// scripts/build-llama.sh; a test holds the two together).
+pub(crate) const ENGINE_LLAMA_COMMIT: &str = "19bc41dbb41e858eebc269b49ccdec1f0d28880c";
+
+/// The three engine files that carry the build's commit as text: llama.cpp's
+/// build info in llama-common and llama-server-impl, ggml's own in ggml-base.
+/// Read from the official 3.1.2 and 3.1.3 installers (A91): each of them
+/// names its own commit (8642541 and 19bc41d) and never the other one.
+const ENGINE_FILES_WITH_COMMIT: [&str; 3] = ["ggml-base.dll", "llama-common.dll", "llama-server-impl.dll"];
+
+/// The engine files in `dir` that come from another build than the rest.
+///
+/// A91 (GH #278, 29.11.2026): an RX 9060 XT on 3.1.3 died on every model with
+/// GPU layers, "pre-allocated tensor (cache_k_l0 (view)) in a buffer (Vulkan0)
+/// that cannot run the operation (SET_ROWS)", and the usual advice (GPU Layers
+/// 0) sent the user to the card. The card was fine. The engine folder held
+/// ggml-base.dll of 3.1.3 (the abort line, ggml-backend.cpp:1358, exists from
+/// llama.cpp 1.0 on; b11960 has it at 1089) next to llama.dll, llama-common.dll
+/// and ggml-vulkan.dll of 3.1.2 (commit 8642541, and ggml-vulkan.dll of exactly
+/// the 3.1.2 size). Between the two pins ggml renumbered its operations (ADD1,
+/// DIAG_MASK_INF and DIAG_MASK_ZERO went, SLEEP came), so the new ggml-base
+/// writes SET_ROWS as 41 and the old Vulkan module reads 41 as GET_ROWS_BACK,
+/// which it cannot run. Any card would stop the same way. The pinned Vulkan
+/// module itself takes SET_ROWS for every KV type LU passes on every device.
+///
+/// Only a mix counts: at least one file names `commit` and at least one
+/// readable file does not. A folder where none of them names it (a developer
+/// build of another pin) or where a file is missing says nothing here; the
+/// other messages cover those. ggml-vulkan.dll and llama.dll carry no commit,
+/// so a mix of only those two stays unseen.
+pub(crate) fn engine_files_from_another_build(dir: &Path, commit: &str) -> Option<Vec<&'static str>> {
+    let needle = commit.as_bytes();
+    let mut current = false;
+    let mut other = Vec::new();
+    for name in ENGINE_FILES_WITH_COMMIT {
+        let Ok(bytes) = std::fs::read(dir.join(name)) else { continue };
+        if bytes.windows(needle.len()).any(|w| w == needle) {
+            current = true;
+        } else {
+            other.push(name);
+        }
+    }
+    (current && !other.is_empty()).then_some(other)
+}
+
+/// The sentence for an engine whose files come from two LU versions. No
+/// setting in the app repairs that, so it names the one way out.
+fn mixed_engine_files_message(other: &[&str], dir: &Path) -> String {
+    let version = crate::app_identity::APP_VERSION;
+    format!(
+        "The LU Engine stopped while loading because its own files do not belong together: {} in {} come from an older LU version. \
+         An update did not replace every file, and no setting in the app can fix this, GPU Layers included. \
+         Uninstall LU, delete what is left in that folder, then install LU {version} again. \
+         Chats, settings and models stay, as long as the box to delete app data stays unticked.",
+        other.join(", "),
+        dir.display(),
+    )
+}
+
 /// The MEASURED names of the instruction sets this CPU is missing, out of
 /// the six the bundled sidecar's build actually requires (AVX, AVX2, BMI2,
 /// FMA, F16C, SSE4.2): pure, so `start_failure_message` can name exactly
@@ -3321,7 +3380,18 @@ pub(crate) fn start_failure_message(
     second: SecondAttempt,
     backend_dir: Option<&Path>,
 ) -> String {
-    let head = if is_illegal_instruction_exit(failure.exit_code) || is_sigill(failure.signal) {
+    // A91: an engine built from two versions fails in ways that look like the
+    // card, the file or the CPU. It is asked first, since none of their
+    // remedies helps while the files disagree.
+    let mixed = if failure.died && !failure.port_taken {
+        // The files carry the short form llama.cpp's build info prints.
+        backend_dir.and_then(|dir| engine_files_from_another_build(dir, &ENGINE_LLAMA_COMMIT[..7]).map(|other| (dir, other)))
+    } else {
+        None
+    };
+    let head = if let Some((dir, other)) = mixed {
+        mixed_engine_files_message(&other, dir)
+    } else if is_illegal_instruction_exit(failure.exit_code) || is_sigill(failure.signal) {
         // K1 Runde 2, Punkt D: both the GPU and the CPU-only path run the
         // SAME binary, so a retry cannot change the outcome and is not
         // attempted (see start_after_stop). The cause and the next step both
@@ -11484,6 +11554,97 @@ srv    llama_server: exiting due to model loading error";
         let msg = start_failure_message(&f, 8127, Duration::from_secs(60), SecondAttempt::SameOffload, None);
         assert!(msg.contains("GPU Layers"), "{msg}");
         assert!(!msg.contains("could not read the model file"), "{msg}");
+    }
+
+    /// The abort of GH #278, as the engine printed it.
+    const GH278_STDERR: &str = "llama_kv_cache: Vulkan0 KV buffer size = 512.00 MiB\nD:\\lb\\llama.cpp\\ggml\\src\\ggml-backend.cpp:1358: pre-allocated tensor (cache_k_l0 (view)) in a buffer (Vulkan0) that cannot run the operation (SET_ROWS)";
+
+    /// An engine folder with the three commit-carrying files, each naming the
+    /// commit given for it (None leaves the file out).
+    fn engine_folder(commits: [Option<&str>; 3]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, commit) in ENGINE_FILES_WITH_COMMIT.iter().zip(commits) {
+            if let Some(c) = commit {
+                std::fs::write(dir.path().join(name), format!("MZ\0\0 build info {c}\0MSVC 19.44\0")).unwrap();
+            }
+        }
+        dir
+    }
+
+    #[test]
+    fn engine_files_of_two_versions_are_named() {
+        let new = &ENGINE_LLAMA_COMMIT[..7];
+        // GH #278: ggml-base of 3.1.3, the two llama files of 3.1.2.
+        let mixed = engine_folder([Some(new), Some("8642541"), Some("8642541")]);
+        assert_eq!(
+            engine_files_from_another_build(mixed.path(), new),
+            Some(vec!["llama-common.dll", "llama-server-impl.dll"])
+        );
+        // Negative controls: one build throughout, a developer build of
+        // another pin, and a missing file are no mix.
+        let same = engine_folder([Some(new), Some(new), Some(new)]);
+        assert_eq!(engine_files_from_another_build(same.path(), new), None);
+        let other_pin = engine_folder([Some("8642541"), Some("8642541"), Some("8642541")]);
+        assert_eq!(engine_files_from_another_build(other_pin.path(), new), None);
+        let short = engine_folder([Some(new), None, Some(new)]);
+        assert_eq!(engine_files_from_another_build(short.path(), new), None);
+    }
+
+    #[test]
+    fn a_mixed_engine_sends_the_user_to_a_fresh_install_not_to_the_card() {
+        let new = &ENGINE_LLAMA_COMMIT[..7];
+        let mixed = engine_folder([Some(new), Some("8642541"), Some("8642541")]);
+        let f = StartFailure { died: true, port_taken: false, stderr: GH278_STDERR.into(), exit_code: Some(1), signal: None };
+        let msg = start_failure_message(&f, 8127, Duration::from_secs(60), SecondAttempt::SameOffload, Some(mixed.path()));
+        assert!(msg.contains("do not belong together"), "{msg}");
+        assert!(msg.contains("llama-common.dll, llama-server-impl.dll"), "{msg}");
+        assert!(msg.contains(&format!("install LU {} again", crate::app_identity::APP_VERSION)), "{msg}");
+        assert!(!msg.contains("GPU Layers to 0"), "{msg}");
+        // The engine's own lines still follow for the log reader.
+        assert!(msg.contains("cannot run the operation (SET_ROWS)"), "{msg}");
+
+        // Negative control: the same abort from a folder of one build keeps
+        // today's sentence.
+        let same = engine_folder([Some(new), Some(new), Some(new)]);
+        let msg = start_failure_message(&f, 8127, Duration::from_secs(60), SecondAttempt::SameOffload, Some(same.path()));
+        assert!(msg.contains("It was tried twice"), "{msg}");
+        assert!(!msg.contains("do not belong together"), "{msg}");
+
+        // A stranger on the port is not about the files.
+        let port = StartFailure { died: true, port_taken: true, stderr: GH278_STDERR.into(), exit_code: Some(1), signal: None };
+        let msg = start_failure_message(&port, 8127, Duration::from_secs(60), SecondAttempt::SameOffload, Some(mixed.path()));
+        assert!(!msg.contains("do not belong together"), "{msg}");
+    }
+
+    #[test]
+    fn the_engine_commit_is_the_one_build_llama_builds() {
+        let script = include_str!("../../../scripts/build-llama.sh");
+        let pinned = script
+            .lines()
+            .find_map(|l| l.strip_prefix("LLAMA_COMMIT=\"${LLAMA_COMMIT:-"))
+            .and_then(|rest| rest.split('}').next())
+            .expect("build-llama.sh names LLAMA_COMMIT");
+        assert_eq!(ENGINE_LLAMA_COMMIT, pinned);
+    }
+
+    /// The check against the real installers (A91). Point
+    /// LU_A91_ENGINE_DIRS at folders like `ok=<3.1.3 files>;mixed=<3.1.3 with
+    /// llama-common.dll and llama-server-impl.dll of 3.1.2>` and run with
+    /// --ignored.
+    #[test]
+    #[ignore]
+    fn real_installer_folders() {
+        let dirs = std::env::var("LU_A91_ENGINE_DIRS").expect("LU_A91_ENGINE_DIRS");
+        let new = &ENGINE_LLAMA_COMMIT[..7];
+        for pair in dirs.split(';') {
+            let (kind, path) = pair.split_once('=').unwrap();
+            let got = engine_files_from_another_build(Path::new(path), new);
+            eprintln!("{kind}: {got:?}");
+            match kind {
+                "ok" => assert_eq!(got, None),
+                _ => assert!(got.is_some()),
+            }
+        }
     }
 
     #[test]
