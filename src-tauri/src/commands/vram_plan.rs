@@ -777,6 +777,28 @@ impl ImagePart {
 /// a tab while the model loads, and costs one or two layers of a big model.
 pub(crate) const RESERVE_MEASURED: u64 = 768 * MIB;
 
+/// What the engine takes on a Windows card beyond the buffers this file
+/// counts, at the least, before any start has taught LU more.
+///
+/// Measured on an RTX 5080 (Vulkan, 29.11.2026, Qwen3.8-27B as Q3_K_M, 8K):
+/// the plan expects 13,637 MiB on the card, the engine reported 13,424 MiB
+/// of buffers and held 15,029 MiB (dedicated plus what Windows moved to
+/// shared memory); with one slot and with KV q8 the gap was the same, about
+/// 1.6 GB beyond the buffers in all three. With the 768 MiB
+/// reserve and about 1.1 GB for the desktop the card was full, and Windows
+/// moved part of the model into RAM without a word: the same file wrote 46,
+/// 13.5 or 1.6 tokens per second. The check after a start does not catch it,
+/// because what Windows moved out is missing from the reading it learns
+/// from. 1792 MiB of overhead plus the 256 MiB margin of `Budget::reserve`
+/// keeps 2 GiB free. Linux and macOS do not move memory out like this.
+pub(crate) const WINDOWS_ENGINE_OVERHEAD: u64 = 1792 * MIB;
+
+/// The overhead a start plans with: what earlier starts taught, and on
+/// Windows never less than `WINDOWS_ENGINE_OVERHEAD`.
+pub(crate) fn planned_overhead(learned: u64, windows: bool) -> u64 {
+    if windows { learned.max(WINDOWS_ENGINE_OVERHEAD) } else { learned }
+}
+
 /// The reserve when only the card's TOTAL is known (`detect_gpus`, no free
 /// reading): the desktop, a browser and the last render may hold some of it.
 pub(crate) const RESERVE_UNMEASURED: u64 = 2048 * MIB;

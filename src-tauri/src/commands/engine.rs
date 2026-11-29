@@ -3974,7 +3974,9 @@ fn start_after_stop(
                 Some(r) => crate::commands::vram_plan::Card::Measured(crate::commands::vram_plan::Budget {
                     bytes: r.bytes,
                     free: r.free,
-                    learned_overhead: learned.machine.overhead,
+                    // Engine boost (29.11.2026): 2 GiB stay free on Windows,
+                    // where a full card spills into RAM without a word.
+                    learned_overhead: crate::commands::vram_plan::planned_overhead(learned.machine.overhead, cfg!(target_os = "windows")),
                     held_by_others: crate::commands::vram_room::held_by_others(r).unwrap_or(0),
                 }),
                 None => crate::commands::vram_plan::Card::None,

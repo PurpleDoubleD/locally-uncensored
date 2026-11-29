@@ -547,3 +547,35 @@ fn a_model_far_too_big_for_the_card_is_told_of_a_better_file() {
     assert!(a.text.contains("smaller quantization"), "{}", a.text);
     assert!(!a.text.trim_end().ends_with("for you."), "{}", a.text);
 }
+
+/// Engine boost (29.11.2026, RTX 5080, Vulkan): a model that only just fits
+/// left 768 MiB free, the plan came out about 1.3 GB low, and Windows moved
+/// part of it to RAM without a word (46 against 13.5 tokens per second). On
+/// Windows 2 GiB stay free, whatever the context or the layers then are.
+#[test]
+fn on_windows_a_card_keeps_two_gib_free_and_elsewhere_the_reserve_is_unchanged() {
+    assert_eq!(planned_overhead(0, true), WINDOWS_ENGINE_OVERHEAD);
+    assert_eq!(planned_overhead(3 * GIB, true), 3 * GIB, "a larger lesson still wins");
+    assert_eq!(planned_overhead(0, false), 0);
+    assert_eq!(planned_overhead(300 * MIB, false), 300 * MIB);
+
+    let s = shape_of("qwen3.5-27B-Q4_K_M");
+    let all = s.all_layers();
+    let whole_8k = s.split(Placement { ngl: all, cpu_moe: 0, cpu_ffn: 0 }, &CacheConfig::new(8192, "f16", "f16", "auto"), &ImagePart::default()).card.total();
+    // Free memory as on the owner's card with this model: whole at 8K fits
+    // beside the old reserve with 400 MiB to spare.
+    let free = whole_8k + RESERVE_MEASURED + 400 * MIB;
+    let card = |windows: bool| Card::Measured(Budget { bytes: free, free: true, learned_overhead: planned_overhead(0, windows), held_by_others: 0 });
+    let plan = |windows: bool| decide(&s, &req(8192, "f16", false), card(windows), pc(32), ImagePart::default(), Calibration::default());
+
+    // NEGATIVE CONTROL: as before on Linux, every layer and closer than
+    // 2 GiB to the edge.
+    let other = plan(false);
+    assert_eq!(other.ngl, None, "{}", other.why);
+    assert!(other.plan.as_ref().unwrap().card.total() + 2 * GIB > free);
+
+    let win = plan(true);
+    let need = win.plan.as_ref().unwrap().card.total();
+    assert!(need + 2 * GIB <= free, "need {} MiB of {} MiB free", need / MIB, free / MIB);
+    assert_eq!(win.ctx, 8192, "the default context is not raised into the reserve");
+}
