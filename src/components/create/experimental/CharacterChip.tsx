@@ -11,7 +11,7 @@ import { classifyModel } from '../../../api/comfyui'
 import { Select } from '../ui/Select'
 import { cn } from '../ui/cn'
 import { HINWEIS_TEXT } from '../../../lib/hinweis'
-import { characterBaseModel } from '../../../lib/character-base'
+import { characterBaseModel, characterFamily } from '../../../lib/character-base'
 import { characterLoraFile, isLocalCharacter, listLocalCharacters, type CharacterRef } from '../../../lib/characters'
 import { CHARACTER_IMAGE_LANES, CHARACTER_VIDEO_LANES, characterRunPlan, characterVideoLaneEmpty } from '../../../lib/character-run'
 import { useLocalPick } from './localPick'
@@ -100,11 +100,18 @@ export function CharacterChip() {
       value={picked?.id ?? NONE}
       options={[
         { value: NONE, label: 'No character' },
-        ...chars.map((c) => ({ value: c.id, label: c.name, sublabel: 'Z Image character', title: `Trigger word: ${c.triggerWord}` })),
+        ...chars.map((c) => ({ value: c.id, label: c.name, sublabel: characterSublabel(c), title: `Trigger word: ${c.triggerWord}` })),
       ]}
       onChange={pick}
     />
   )
+}
+
+/** "Krea 2 character": the family the character was trained for (3.1.4
+ *  trains on more bases than Z Image). Z Image when the file name does not say. */
+export function characterSublabel(c: Pick<CharacterRef, 'id'>): string {
+  const file = characterLoraFile(c)
+  return `${(file && characterFamily(file)?.label) || 'Z Image'} character`
 }
 
 /** The line above the prompt for the picked character. */
