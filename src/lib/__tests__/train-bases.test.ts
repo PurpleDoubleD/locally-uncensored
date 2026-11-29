@@ -50,10 +50,13 @@ describe('the base table', () => {
 
   it('refuses on each trainer exactly what the Rust side refuses', () => {
     expect(TRAIN_BASES.filter((b) => b.cudaBlock).map((b) => b.id)).toEqual(['qwenimage21', 'ideogram4'])
-    expect(TRAIN_BASES.filter((b) => b.macBlock).map((b) => b.id)).toEqual(['qwenimage21', 'krea2', 'ideogram4'])
+    expect(TRAIN_BASES.filter((b) => b.macBlock).map((b) => b.id)).toEqual(['qwenimage21', 'ideogram4'])
     expect(rust).toContain('TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained locally')
     expect(macRust).toContain('TrainBase::ZImage | TrainBase::Flux2Klein => None,')
-    expect(macRust).toContain('TrainBase::Krea2 => Some("Krea 2 cannot be trained on a Mac yet')
+    // Krea 2 on a Mac: the same 48 GB floor on both sides (29.11.2026).
+    expect(trainBase('krea2').macMinRamGb).toBe(48)
+    expect(macRust).toContain('pub(crate) const KREA2_MIN_RAM_GB: u32 = 48;')
+    expect(macRust).toContain('"Krea 2 trains on a Mac with {KREA2_MIN_RAM_GB} GB of memory or more. This Mac has {have} GB."')
   })
 })
 
@@ -67,10 +70,15 @@ describe('greyed with the reason, never dropped', () => {
 
   it('a Mac has no card number, only its trainer', () => {
     expect(trainBaseBlock(trainBase('flux2klein'), true, null)).toBeNull()
-    // 3.1.4 (27.11.): the Krea 2 Mac run is built, but greyed with the reason
-    // until a real run on a Mac has passed (the Zentrale).
-    expect(trainBaseBlock(trainBase('krea2'), true, null)).toBe('Not trainable on a Mac: Krea 2 has not passed a real training run there.')
-    expect(trainBaseBlockShort(trainBase('krea2'), true, null)).toBe('Not on a Mac')
+    // 3.1.4 (29.11.): Krea 2 passed a real run on a 48 GB Mac and trains
+    // there from 48 GB; below that the row is greyed with the number.
+    expect(trainBaseBlock(trainBase('krea2'), true, null, 48)).toBeNull()
+    expect(trainBaseBlock(trainBase('krea2'), true, null, 64)).toBeNull()
+    expect(trainBaseBlock(trainBase('krea2'), true, null, null)).toBeNull()
+    expect(trainBaseBlock(trainBase('krea2'), true, null, 32)).toBe('Krea 2 trains on a Mac with 48 GB of memory or more. This Mac has 32 GB.')
+    expect(trainBaseBlockShort(trainBase('krea2'), true, null, 32)).toBe('Needs a Mac with 48 GB')
+    expect(trainBaseBlock(trainBase('zimage'), true, null, 16)).toBeNull()
+    expect(trainBaseBlock(trainBase('flux2klein'), true, null, 16)).toBeNull()
     expect(trainBaseBlockShort(trainBase('krea2'), false, 16)).toBeNull()
     expect(trainBaseBlock(trainBase('qwenimage21'), true, null)).toContain('no Qwen-Image 2.1 trainer')
   })

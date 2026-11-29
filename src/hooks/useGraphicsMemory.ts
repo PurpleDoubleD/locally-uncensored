@@ -13,7 +13,7 @@
  * starts later is still asked.
  */
 import { useEffect, useState } from 'react'
-import { getMaxVramGb } from '../lib/hardware'
+import { getMaxVramGb, getSharedMemoryGb } from '../lib/hardware'
 import { getSystemVRAM } from '../api/comfyui'
 import { isMacOS } from '../api/backend'
 
@@ -22,6 +22,7 @@ let known: number | null = null
 /** Forget the kept reading. Tests only. */
 export function forgetGraphicsMemory(): void {
   known = null
+  macKnown = null
 }
 
 /** Graphics memory in whole GB, null until a probe has answered. */
@@ -51,3 +52,29 @@ export function useGraphicsCardGb(): number | null {
   const gb = useGraphicsMemoryGb()
   return isMacOS() ? null : gb
 }
+
+let macKnown: number | null = null
+
+/**
+ * The memory of this Mac in whole GB (the pool processor and graphics
+ * share), null elsewhere and until it is read. 3.1.4: Krea 2 trains on a Mac
+ * from 48 GB, and the Train tab greys it below that with the number.
+ */
+export function useMacMemoryGb(): number | null {
+  const [gb, setGb] = useState<number | null>(macKnown)
+  const mac = isMacOS()
+  useEffect(() => {
+    if (!mac || macKnown !== null) return
+    let alive = true
+    getSharedMemoryGb()
+      .then((v) => {
+        if (!v || v <= 0) return
+        macKnown = Math.round(v)
+        if (alive) setGb(macKnown)
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [mac])
+  return mac ? gb : null
+}
+

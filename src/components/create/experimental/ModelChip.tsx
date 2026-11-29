@@ -26,7 +26,7 @@ import { vramFitLabel } from '../../../lib/vram-fit'
 import { localModelLabel } from '../../../lib/local-model-name'
 import { isMlxImageHost, mlxPickerFamily } from '../../../api/mlx-image'
 import { TRAIN_BASES, isTrainBaseId, trainBaseBlock, trainBaseBlockShort } from '../../../lib/train-bases'
-import { useGraphicsCardGb } from '../../../hooks/useGraphicsMemory'
+import { useGraphicsCardGb, useMacMemoryGb } from '../../../hooks/useGraphicsMemory'
 import { ref2vRefusal, ref2vRowNote } from '../../../api/comfyui'
 
 // Portplan P7: lipsync/music/extend/motion reach the Studio track through the
@@ -288,9 +288,10 @@ function TrainBaseChip() {
   const setTrainBase = useCreateStore((s) => s.setTrainBase)
   const isGenerating = useCreateStore((s) => s.isGenerating)
   const cardGb = useGraphicsCardGb()
+  const macRamGb = useMacMemoryGb()
   const mac = isMlxImageHost()
   const options: SelectOption[] = TRAIN_BASES.map((b) => {
-    const block = trainBaseBlock(b, mac, cardGb)
+    const block = trainBaseBlock(b, mac, cardGb, macRamGb)
     // The card memory the recipe asks for, on a pickable row only: a greyed
     // row says its reason instead.
     const vram = mac || block ? undefined : `${b.vramGb.standard} GB${b.vramMeasured ? '' : ' est.'}`
@@ -298,7 +299,7 @@ function TrainBaseChip() {
     return {
       value: b.id,
       label: b.label,
-      sublabel: trainBaseBlockShort(b, mac, cardGb) ?? b.license?.name ?? (b.id === 'zimage' ? 'Default' : undefined),
+      sublabel: trainBaseBlockShort(b, mac, cardGb, macRamGb) ?? b.license?.name ?? (b.id === 'zimage' ? 'Default' : undefined),
       title: block ?? b.license?.note ?? `${b.label}, Apache 2.0`,
       disabled: !!block,
       tags: [

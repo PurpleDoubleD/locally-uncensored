@@ -874,7 +874,7 @@ const NOTE_314: ReleaseNote = {
       items: [
         {
           title: 'Pick the base model a character trains for.',
-          detail: 'Z-Image and FLUX.2 Klein 4B on every computer, and Krea 2 on Windows and Linux. A character runs on the family of its base.',
+          detail: 'Z-Image and FLUX.2 Klein 4B on every computer, and Krea 2 on Windows, Linux and on a Mac with 48 GB of memory or more. A character runs on the family of its base.',
         },
         {
           title: 'From one picture to a trained character.',

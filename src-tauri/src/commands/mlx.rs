@@ -3334,6 +3334,24 @@ const SERVER_PY: &str = include_str!("../../resources/mlx/server.py");
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_krea2_character_runs_where_krea2_turbo_runs_from_32_gb() {
+        // 3.1.4 (29.11.2026): a Krea 2 character runs on Krea 2 Turbo, the
+        // only Krea 2 pack a Mac makes pictures with, and needs no more than
+        // the pack: on a 48 GB M5 Pro a picture of the trained character at
+        // 0.8 (1024 px, 8 steps, `--no-bake-lora` as this file runs it)
+        // peaked at 16.8 GB, the pack alone at 16.5 GB. Training it is held
+        // to 48 GB on its own (`train::KREA2_MIN_RAM_GB`).
+        const GIB: u64 = 1 << 30;
+        let krea: Vec<_> = IMAGE_CATALOG.iter().filter(|e| e.mflux.is_some_and(|p| p.family == mflux::Family::Krea2)).collect();
+        assert_eq!(krea.iter().map(|e| e.id).collect::<Vec<_>>(), ["krea-2-turbo-4bit"]);
+        assert_eq!(krea[0].min_ram_gb, 32);
+        assert!(memory_verdict(krea[0].name, krea[0].min_ram_gb, 24 * GIB).is_some());
+        assert!(memory_verdict(krea[0].name, krea[0].min_ram_gb, 32 * GIB).is_none());
+        assert_eq!(train::KREA2_MIN_RAM_GB, 48);
+    }
+
+
     /// The token is a process-wide secret, so the tests that drive it take
     /// this lock instead of running side by side. The note above the round
     /// trip used to say the tests were one function for that reason, but a

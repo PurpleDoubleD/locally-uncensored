@@ -245,17 +245,27 @@ const KREA2_LAYERS: [&str; 8] = [
     "mlp.down",
 ];
 
+/// The smallest Mac Krea 2 trains on. Measured on a 48 GB M5 Pro
+/// (29.11.2026, six photos, Quick, 402 steps in 1 h 55 min, 17 s a step):
+/// free memory never went below 42 % of 48 GB. The Zentrale set 48 GB: the
+/// one Mac a training ran on. Using the character is held to the Krea 2
+/// Turbo pack's own 32 GB (a picture with it peaked at 16.8 GB, `mlx.rs`).
+pub(crate) const KREA2_MIN_RAM_GB: u32 = 48;
+
 /// The bases a Mac trains: Z-Image (the Turbo pack), FLUX.2 Klein and
-/// Krea 2 (the bases they fetch once). The others are refused with their
-/// reason.
-fn mac_refusal(base: TrainBase) -> Option<&'static str> {
+/// Krea 2 (the bases they fetch once; Krea 2 from 48 GB of memory). The
+/// others are refused with their reason. `total_bytes` is the Mac's memory,
+/// zero when it could not be read (then the size is not held against it).
+fn mac_refusal(base: TrainBase, total_bytes: u64) -> Option<String> {
     match base {
         TrainBase::ZImage | TrainBase::Flux2Klein => None,
-        // The Zentrale (27.11.2026): the Krea 2 run below is built, but nothing
-        // goes free untested; greyed until a real run on a Mac has passed.
-        TrainBase::Krea2 => Some("Krea 2 cannot be trained on a Mac yet: it has not passed a real training run on a Mac."),
-        TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it."),
-        TrainBase::Ideogram4 => Some("Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it."),
+        TrainBase::Krea2 => {
+            let have = (total_bytes as f64 / 1_073_741_824.0).round() as u32;
+            (total_bytes > 0 && have < KREA2_MIN_RAM_GB)
+                .then(|| format!("Krea 2 trains on a Mac with {KREA2_MIN_RAM_GB} GB of memory or more. This Mac has {have} GB."))
+        }
+        TrainBase::Qwen21 => Some("Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it.".into()),
+        TrainBase::Ideogram4 => Some("Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it.".into()),
     }
 }
 
@@ -365,7 +375,8 @@ pub fn train_status(_state: &AppState, args: &Value) -> CmdResult {
         "memoryRefusal": memory_refusal(crate::commands::system::total_memory_bytes()),
         "running": busy(),
         "trainBase": train_base.suffix(),
-        "trainBaseRefusal": mac_refusal(train_base),
+        "trainBaseRefusal": mac_refusal(train_base, crate::commands::system::total_memory_bytes()),
+        "krea2MinRamGB": KREA2_MIN_RAM_GB,
         // The base the picked model fetches on its first run: whether it is
         // here, how much it is and what it is called. None for Z-Image.
         "fetchedBase": fetched_base(train_base).map(|b| json!({
@@ -1277,7 +1288,7 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
         return Err(bad_request("Pick a trigger word first, e.g. davechar. It becomes the token that summons your character."));
     }
     let train_base = TrainBase::from_arg(a.train_base.as_deref());
-    if let Some(why) = mac_refusal(train_base) {
+    if let Some(why) = mac_refusal(train_base, crate::commands::system::total_memory_bytes()) {
         return Err(bad_request(why));
     }
     let fetched = fetched_base(train_base);
@@ -1542,20 +1553,27 @@ mod tests {
     }
 
     #[test]
-    fn a_mac_trains_z_image_and_flux2_klein_and_says_why_not_the_others() {
-        for b in [TrainBase::ZImage, TrainBase::Flux2Klein] {
-            assert!(mac_refusal(b).is_none(), "{b:?}");
+    fn a_mac_trains_z_image_flux2_klein_and_krea2_and_says_why_not_the_others() {
+        const GIB: u64 = 1 << 30;
+        for b in [TrainBase::ZImage, TrainBase::Flux2Klein, TrainBase::Krea2] {
+            assert!(mac_refusal(b, 48 * GIB).is_none(), "{b:?}");
+            assert!(mac_refusal(b, 0).is_none(), "{b:?}: an unread size is not held against the Mac");
         }
         assert!(fetched_base(TrainBase::ZImage).is_none(), "Z-Image trains on the Turbo pack");
-        // Krea 2 is built but greyed until a real run on a Mac has passed.
-        assert!(mac_refusal(TrainBase::Krea2).is_some_and(|w| w.contains("not passed a real training run")));
+        // 29.11.2026: Krea 2 passed a real run on a 48 GB Mac; below that it says why.
+        for small in [16, 24, 32, 36] {
+            let why = mac_refusal(TrainBase::Krea2, small * GIB).expect("refused below 48 GB");
+            assert_eq!(why, format!("Krea 2 trains on a Mac with 48 GB of memory or more. This Mac has {small} GB."));
+        }
+        assert!(mac_refusal(TrainBase::Krea2, 64 * GIB).is_none());
+        assert!(mac_refusal(TrainBase::ZImage, 16 * GIB).is_none(), "Z-Image stays for every Mac");
         assert!(fetched_base(TrainBase::Krea2).is_some());
-        for b in [TrainBase::Krea2, TrainBase::Qwen21, TrainBase::Ideogram4] {
-            assert!(mac_refusal(b).is_some_and(|w| w.contains("cannot be trained on a Mac")), "{b:?}");
+        for b in [TrainBase::Qwen21, TrainBase::Ideogram4] {
+            assert!(mac_refusal(b, 128 * GIB).is_some_and(|w| w.contains("cannot be trained on a Mac")), "{b:?}");
         }
         assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox", TrainBase::Flux2Klein), "char_luxfox_flux2klein.safetensors");
         let start = &production()[production().find("pub async fn train_start").unwrap()..];
-        assert!(start.contains("if let Some(why) = mac_refusal(train_base)"), "the run refuses before it loads anything");
+        assert!(start.contains("if let Some(why) = mac_refusal(train_base, crate::commands::system::total_memory_bytes())"), "the run refuses before it loads anything");
     }
 
     #[test]
@@ -1612,7 +1630,7 @@ mod tests {
     #[test]
     fn the_qwen21_adapter_is_ready_behind_the_refusal() {
         // Refused until the licence is cleared and a short trial has run.
-        assert!(mac_refusal(TrainBase::Qwen21).is_some());
+        assert!(mac_refusal(TrainBase::Qwen21, 128 << 30).is_some());
         let conf = qwen21_config_json(Path::new("/m/qwen-image-2.1-8bit"), Path::new("/d"), Path::new("/o"), 20);
         assert_eq!(conf["model"], "qwen-image-2.1");
         assert_eq!(conf["quantize"], Value::Null, "the pack Create runs, at its own bits (A66)");

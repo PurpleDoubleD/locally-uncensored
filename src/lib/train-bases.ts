@@ -46,6 +46,10 @@ export interface TrainBase {
   cudaBlock: string | null
   /** Why the Mac trainer does not train it, or null. */
   macBlock: string | null
+  /** The memory in GB a Mac needs to train it; below that the row is greyed
+   *  with the number. Same value as the Mac trainer's own check
+   *  (`KREA2_MIN_RAM_GB` in mlx_train.rs). */
+  macMinRamGb?: number
   /** The three files the CUDA trainer reads. */
   files: readonly TrainBaseFile[]
 }
@@ -176,9 +180,10 @@ export const TRAIN_BASES: readonly TrainBase[] = [
     vramGb: { standard: 15, lowVram: 11 },
     vramMeasured: false,
     cudaBlock: null,
-    // The Zentrale (27.11.2026): greyed until a real run on a Mac has passed;
-    // the trainer is built (mlx_train.rs), the run waits for the download.
-    macBlock: 'Not trainable on a Mac: Krea 2 has not passed a real training run there.',
+    // 29.11.2026: a real run on a 48 GB M5 Pro passed (402 steps, 1 h 55 min,
+    // the character hit 3 of 3 at 0.8). The Zentrale opened it from 48 GB.
+    macBlock: null,
+    macMinRamGb: 48,
     files: [
       {
         filename: 'krea2_raw_bf16.safetensors',
@@ -255,12 +260,16 @@ export const TRAIN_BASE_SUFFIX_PATTERN = TRAIN_BASES.map((b) => b.id).sort((a, b
 /**
  * Why `base` cannot be picked on this machine, or null. `mac` picks the Mac
  * trainer's verdict. `cardGb` is the graphics card's memory (null when
- * unknown); below the Low VRAM floor the base is greyed with the number,
+ * unknown), `macRamGb` the Mac's memory (null when unknown); below the Low
+ * VRAM floor or a Mac's memory floor the base is greyed with the number,
  * never dropped from the list.
  */
-export function trainBaseBlock(base: TrainBase, mac: boolean, cardGb: number | null): string | null {
+export function trainBaseBlock(base: TrainBase, mac: boolean, cardGb: number | null, macRamGb: number | null = null): string | null {
   const block = mac ? base.macBlock : base.cudaBlock
   if (block) return block
+  if (mac && base.macMinRamGb && macRamGb !== null && macRamGb > 0 && Math.round(macRamGb) < base.macMinRamGb) {
+    return `${base.label} trains on a Mac with ${base.macMinRamGb} GB of memory or more. This Mac has ${Math.round(macRamGb)} GB.`
+  }
   if (!mac && cardGb !== null && cardGb > 0 && cardGb + 0.25 < base.vramGb.lowVram) {
     return `Needs about ${base.vramGb.lowVram} GB of graphics memory${base.vramMeasured ? '' : ' (estimate)'}, this card has ${Math.round(cardGb)} GB.`
   }
@@ -269,13 +278,13 @@ export function trainBaseBlock(base: TrainBase, mac: boolean, cardGb: number | n
 
 /** The reason in a few words, for the picker row (the whole sentence of
  *  `trainBaseBlock` stays its tooltip). Null when the base can be picked. */
-export function trainBaseBlockShort(base: TrainBase, mac: boolean, cardGb: number | null): string | null {
-  const block = trainBaseBlock(base, mac, cardGb)
+export function trainBaseBlockShort(base: TrainBase, mac: boolean, cardGb: number | null, macRamGb: number | null = null): string | null {
+  const block = trainBaseBlock(base, mac, cardGb, macRamGb)
   if (!block) return null
+  if (block.includes('trains on a Mac with')) return `Needs a Mac with ${base.macMinRamGb} GB`
   if (block.startsWith('Needs about')) return `Needs ${base.vramGb.lowVram} GB${base.vramMeasured ? '' : ' (est.)'}, card has ${Math.round(cardGb ?? 0)} GB`
   if (base.id === 'qwenimage21') return mac ? 'No Mac trainer' : 'Not in a trainer release'
   if (base.id === 'ideogram4') return mac ? 'No Mac trainer' : 'No Ideogram 4 image path in LU'
-  if (base.id === 'krea2' && mac) return 'Not on a Mac'
   return 'Not trainable here'
 }
 

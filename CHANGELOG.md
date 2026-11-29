@@ -54,9 +54,9 @@ in the cloud catalogue.
   Windows the agent reads pages in the LU browser as before and does not act
   there.
 - **Character Studio picks the base model** a character trains for: Z-Image and
-  FLUX.2 Klein 4B on every computer, and Krea 2 on Windows and Linux. Krea 2
-  shows its license in the list. A trained character runs on the model family
-  of its base.
+  FLUX.2 Klein 4B on every computer, and Krea 2 on Windows, Linux and on a Mac
+  with 48 GB of memory or more. Krea 2 shows its license in the list. A trained
+  character runs on the model family of its base.
 - **The gallery edits and translates.** Edit in the large view and in the menu
   of a tile puts the picture into Create, Edit. Translate text picks one of 14
   languages or one you type, and opens Edit with the picture and a prompt that
