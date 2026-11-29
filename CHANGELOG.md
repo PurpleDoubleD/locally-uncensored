@@ -55,7 +55,7 @@ in the cloud catalogue.
   there.
 - **Character Studio picks the base model** a character trains for: Z-Image and
   FLUX.2 Klein 4B on every computer, and Krea 2 on Windows and Linux. Krea 2
-  shows its license when picked. A trained character runs on the model family
+  shows its license in the list. A trained character runs on the model family
   of its base.
 - **The gallery edits and translates.** Edit in the large view and in the menu
   of a tile puts the picture into Create, Edit. Translate text picks one of 14
@@ -83,7 +83,7 @@ in the cloud catalogue.
 - **Read aloud speaks in the voice of Voice** by default (Pocket TTS), sentence
   by sentence. The first click installs what is missing at the button, with
   the step, MB of MB and Cancel. German, Spanish, Portuguese and Italian are a
-  download of 209 MB each. For other languages, or after a cancel, Piper reads
+  download of about 220 MB each. For other languages, or after a cancel, Piper reads
   English and the system voice the rest, and the button says which and why.
   A choice of External HTTP or LU Engine stays as it was.
 - **Handbook links for beginners.** The empty chat and Settings, General,
@@ -98,8 +98,8 @@ in the cloud catalogue.
   inside it too, each in a folder of its own. On Linux it needs bubblewrap.
   Windows shows "Not available".
 - **An approval check for agent commands, off by default.** When it is on, a
-  terminal command or code from the agent runs only with an approval that LU's
-  core gave for exactly that command, once. Loosening it asks in a window of
+  terminal command or code the agent runs on this computer runs only with an
+  approval that LU's core gave for exactly that command, once. Loosening it asks in a window of
   the system, and nothing can be loosened from the phone.
 - **The agent looks at pictures in its folder** (GH #274). In Agent and Code
   mode the model opens a png, jpg, webp, gif or bmp from its own folder with
@@ -145,7 +145,7 @@ in the cloud catalogue.
 - An image model on the LU Engine reads a picture also when the graphics card
   is nearly full. LU frees the memory, waits for it and loads the image part,
   and when the card is too small, the chat says what LU already unloaded.
-- Wan 2.2 with a start and an end picture no longer stops in the KSampler,
+- Wan 2.2 with a start and an end picture no longer stops while it renders,
   because a video run no longer takes the VAE picked for pictures.
 - A ComfyUI that renders on the processor says so before the run, and a run
   that runs out of memory there says it in words instead of the raw allocator
