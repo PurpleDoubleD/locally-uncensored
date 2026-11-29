@@ -45,6 +45,8 @@ describe('a run of another tab', () => {
     const stage = src('components/create/experimental/Stage.tsx')
     expect(stage).toContain('(s.isGenerating && foreignRun(s) === null)')
     expect(stage).toContain('data-testid="other-tab-run"')
+    // The line stands in the middle of the stage, not at its top edge.
+    expect(stage).toMatch(/className="[^"]*\bmy-auto\b[^"]*" data-testid="other-tab-run"/)
     expect(src('hooks/useCreate.ts')).toContain('if (foreignRun(useCreateStore.getState())) return')
   })
 })

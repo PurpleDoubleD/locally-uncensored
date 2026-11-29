@@ -263,7 +263,8 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   if (isGenerating) {
     body = <GeneratingView />
   } else if (otherTabRun) {
-    body = <p className="hub-muted hub-fs-125 text-center px-6" data-testid="other-tab-run">{foreignRunLine(otherTabRun)}</p>
+    // my-auto: the line stands in the middle of the stage, like the run in its own tab.
+    body = <p className="hub-muted hub-fs-125 text-center px-6 my-auto" data-testid="other-tab-run">{foreignRunLine(otherTabRun)}</p>
   } else if (waiting) {
     // In the Character area an empty stage takes no room at all.
     body = hub ? null : <StageWaiting />
