@@ -179,6 +179,13 @@ in the cloud catalogue.
 - The Computer Control question scrolls, so its answers stay in reach at large
   text sizes.
 - A LU Engine that stops answering is started again once before the error.
+- A LU Engine folder that holds files from two releases is named as such when
+  the engine fails to start, with the step that fixes it (uninstall, then
+  install again), instead of the general engine error (GH #278). The Windows
+  installer now frees every engine file before it copies the new ones.
+- On Windows, the LU Engine leaves 2 GiB free on the graphics card.
+- In Code mode, the clock and the memories come after the newest instruction,
+  so a long session keeps its prompt cache.
 - A file dropped on the chat on Linux that does not arrive is named, with the
   paper clip as the way in.
 - With Ollama switched off, no download goes to Ollama.
