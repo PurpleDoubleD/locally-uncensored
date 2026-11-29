@@ -53,6 +53,19 @@ describe('A5.1: the clock is its own line and it goes last', () => {
     expect(clockAt).toBeGreaterThan(memoryAt)
   })
 
+  it('the coding loop keeps clock and memories out of the desktop system prompt', () => {
+    // Engine boost (29.11.2026): the end of the system prompt still stands in
+    // front of the whole chat, so each new instruction re-read every earlier
+    // message (6 turns, 27B: 63 s cached against 169 s, Mac M5 Pro).
+    const codex = src('hooks', 'useCodex.ts')
+    expect(codex).toContain('if (memoryContext && !phoneSystemNote) codexMemoryNote = memoryContext')
+    expect(codex).toMatch(/messages = withTurnContext\(messages, turnNote\)/)
+    // The note is not the run's own, so it is never stored with the chat.
+    expect(codex).toContain('if (noteMsg) notRunOwn.add(noteMsg)')
+    const noteAt = codex.indexOf('messages = withTurnContext(messages, turnNote)')
+    expect(noteAt).toBeGreaterThan(codex.indexOf('const notRunOwn = new Set<ChatMessage>(messages)'))
+  })
+
   it('the agent loop keeps the clock out of the system prompt (A7)', () => {
     // A5 put the clock at the END of the system prompt. That is still in
     // front of the whole conversation, so every new minute cost the cache the

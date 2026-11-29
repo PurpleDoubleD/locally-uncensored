@@ -72,6 +72,9 @@ describe('A39: every path follows the switch', () => {
   it('Codex: appends the line only when there is one', () => {
     const src = read('hooks', 'useCodex.ts')
     expect(src).toContain('const clockLine = agentClockLine()')
+    // Desktop: in the turn note, which buildTurnContext leaves out when empty.
+    expect(src).toContain('buildTurnContext({ memory: codexMemoryNote, clock: clockLine })')
+    // Phone: at the end of the system prompt, as before.
     expect(src).toContain('if (clockLine) systemPrompt += `\\n\\n${clockLine}`')
     expect(src).not.toMatch(/hostClockLine\(/)
   })
