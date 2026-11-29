@@ -2857,9 +2857,9 @@ const DESKTOP_SLACK_MIB: u64 = 1024;
 
 /// 29.11.2026 on purple: Krea 2, Normal, on a 16 GB RTX 5080 of which other
 /// programs held 3 GB. The card's size passed the 15 GB floor, the run filled
-/// the card to 15.8 GB, and after 13 steps the display driver reset
-/// (nvlddmkm 153) and took the training and ComfyUI with it. The size of the
-/// card is not what the run gets; what is free is. When that is below the
+/// the card to 15.8 GB, single steps stalled for over two minutes, and nothing
+/// before the start said that only 13.3 GB were free. The size of the card is
+/// not what the run gets; what is free is. When that is below the
 /// Normal floor and the Low VRAM floor takes it, the run switches before it
 /// starts and says why.
 pub(crate) fn low_vram_for_others(base: TrainBase, vram_mib: Option<u64>, free_mib: Option<u64>, precision: &TrainPrecision, preset: TrainPreset) -> Option<String> {
@@ -2909,8 +2909,8 @@ fn end_failed_run(run: &Arc<Mutex<crate::state::InstallState>>, err: &str, vram_
     }
 }
 
-/// Whether the child's last words name an error of its own. A run the
-/// display driver ended prints nothing but its progress bar (29.11.2026:
+/// Whether the child's last words name an error of its own. A run ended from
+/// outside the Python process prints nothing but its progress bar (29.11.2026:
 /// "training failed (exit Some(1))" and twelve lines of "steps: 1% ...").
 pub(crate) fn names_its_error(err: &str) -> bool {
     err.lines().any(|l| {
@@ -2919,17 +2919,19 @@ pub(crate) fn names_its_error(err: &str) -> bool {
     })
 }
 
-/// The run ended because Windows reset the display driver, which ends every
-/// program on the card. The cause sits in the System log, not in the run's
-/// output, so it is named here.
+/// The run stopped without an error of its own while Windows logged that the
+/// graphics driver ended work on the card. That entry (nvlddmkm 153) is
+/// written when the card runs into trouble, and also when a program on it is
+/// ended from outside (seen on 29.11.2026: one at a cancel), so the sentence
+/// names both and does not claim more.
 pub(crate) fn driver_reset_message(err: &str) -> String {
     format!(
-        "The graphics driver reset during training (Windows logged a display driver timeout), and that ends every program on the card. It happens when the card is full: close other programs that use it (a game, a 3D or video program, ComfyUI with a model loaded) or switch the trainer to Low VRAM, then press Create again. Last steps: {}",
+        "Training stopped without an error of its own, and at that moment Windows logged that the graphics driver ended work on the card. That happens when the card is full, or when the training was ended by another program. If nothing ended it on purpose: close other programs that use the card (a game, a 3D or video program, ComfyUI with a model loaded) or switch the trainer to Low VRAM, then press Create again. Last steps: {}",
         useful_tail(err)
     )
 }
 
-/// An NVIDIA driver timeout (nvlddmkm) in the System log within the last
+/// An NVIDIA driver entry (nvlddmkm) in the System log within the last
 /// fifteen minutes. Off Windows there is no such log.
 fn display_driver_reset_lately() -> bool {
     #[cfg(target_os = "windows")]
@@ -6783,7 +6785,8 @@ mod captions_and_low_vram_tests {
         assert!(names_its_error("training failed (exit Some(1)).\ntorch.OutOfMemoryError: CUDA out of memory."));
         assert!(names_its_error("Traceback (most recent call last):\n  File x"));
         let msg = driver_reset_message(tail);
-        assert!(msg.starts_with("The graphics driver reset during training"), "{msg}");
+        assert!(msg.starts_with("Training stopped without an error of its own"), "{msg}");
+        assert!(msg.contains("ended by another program"), "{msg}");
         assert!(msg.contains("Low VRAM") && msg.contains("13/1200"), "{msg}");
     }
 
