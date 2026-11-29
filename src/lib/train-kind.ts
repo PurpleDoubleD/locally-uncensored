@@ -15,10 +15,10 @@
  *  - Datei `style_<name>_zimage.safetensors`. Die Bild-Lane erkennt sie als
  *    Z-Image-LoRA (lib/lora-stack.ts), die Figuren-Ablage zeigt sie nicht.
  *  - Mehr Schritte: ein Stil muss ueber viele Motive hinweg gelernt werden.
- *    Lernrate und Rang bleiben die des Figuren-Rezepts (1e-4, siehe
- *    trainer.rs / mlx_train.rs); die Schritte sind der Hebel.
+ *    Lernrate 1e-4 und der Rang der Figur (trainer.rs, mlx_train.rs; eine
+ *    Figur am Mac lernt seit 29.11.2026 mit 4e-4); die Schritte sind der Hebel.
  */
-import { TRAIN_PRESETS, TRAIN_STEPS_DEFAULT, type TrainPreset } from './trainer-presets'
+import { TRAIN_PRESETS, TRAIN_STEPS_DEFAULT, TRAIN_STEPS_DEFAULT_MAC, type TrainPreset } from './trainer-presets'
 import { cleanTrainDescription } from './train-captions'
 
 export type TrainKind = 'character' | 'style'
@@ -47,8 +47,10 @@ export function trainPresetsFor(kind: TrainKind): TrainPreset[] {
   return kind === 'style' ? STYLE_TRAIN_PRESETS : TRAIN_PRESETS
 }
 
-export function trainStepsDefaultFor(kind: TrainKind): number {
-  return kind === 'style' ? STYLE_TRAIN_STEPS_DEFAULT : TRAIN_STEPS_DEFAULT
+/** `mac`: a character on a Mac starts at Quick (TRAIN_STEPS_DEFAULT_MAC). */
+export function trainStepsDefaultFor(kind: TrainKind, mac = false): number {
+  if (kind === 'style') return STYLE_TRAIN_STEPS_DEFAULT
+  return mac ? TRAIN_STEPS_DEFAULT_MAC : TRAIN_STEPS_DEFAULT
 }
 
 /** Die Zeile fuer ein Bild im Stil-Modus. `trigger` leer heisst: kein

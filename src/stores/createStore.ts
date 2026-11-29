@@ -1363,6 +1363,17 @@ function restartSampling(s: CreateState): Partial<CreateState> {
   return {}
 }
 
+/** The steps a new install starts with: Quick for a character on a Mac.
+ *  Asked once while the store is made; where the platform cannot be asked
+ *  yet (a test that mocks the backend without it), Standard as before. */
+function startTrainSteps(): number {
+  try {
+    return trainStepsDefaultFor(TRAIN_KIND_DEFAULT, isMlxImageHost())
+  } catch {
+    return TRAIN_STEPS_DEFAULT
+  }
+}
+
 export const useCreateStore = create<CreateState>()(
   persist(
     // Explicit param/return types: LU compiles with `strict: true` (the web
@@ -1430,8 +1441,9 @@ export const useCreateStore = create<CreateState>()(
       triggerWord: '',
       triggerWordNote: null,
       // Dieselbe Zahl, die der Trainer ohne Angabe nimmt
-      // (`steps.unwrap_or(1200)`, trainer.rs), und die Stufe `Standard`.
-      trainSteps: TRAIN_STEPS_DEFAULT,
+      // (`steps.unwrap_or(1200)`, trainer.rs), und die Stufe `Standard`;
+      // am Mac Quick (TRAIN_STEPS_DEFAULT_MAC, lib/trainer-presets).
+      trainSteps: startTrainSteps(),
       trainCaptions: {} as Record<string, string>,
       trainVramPreset: TRAIN_VRAM_PRESET_DEFAULT as TrainVramPreset,
       trainBase: TRAIN_BASE_DEFAULT as TrainBaseId,
@@ -1895,7 +1907,7 @@ export const useCreateStore = create<CreateState>()(
         const trainKind = isTrainKind(k) ? k : TRAIN_KIND_DEFAULT
         if (trainKind === s.trainKind) return {}
         const fits = trainPresetsFor(trainKind).some((p) => p.steps === s.trainSteps)
-        return { trainKind, ...(fits ? {} : { trainSteps: trainStepsDefaultFor(trainKind) }) }
+        return { trainKind, ...(fits ? {} : { trainSteps: trainStepsDefaultFor(trainKind, isMlxImageHost()) }) }
       }),
       setTrainStyleTrigger: (on) => set({ trainStyleTrigger: !!on }),
       // A chip without a ComfyUI character ends the cast: the extras stand

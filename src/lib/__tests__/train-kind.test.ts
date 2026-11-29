@@ -2,17 +2,21 @@
  * 3.0.9 P8: the Style / concept mode of the local trainer (lib/train-kind.ts).
  * Run: npx vitest run src/lib/__tests__/train-kind.test.ts
  */
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
   buildStyleCaption, trainedLoraFile, trainPresetsFor, trainStepsDefaultFor, STYLE_TRAIN_PRESETS,
   STYLE_TRAIN_STEPS_DEFAULT, DESCRIBE_STYLE_SYSTEM, isTrainKind,
 } from '../train-kind'
-import { TRAIN_PRESETS, TRAIN_STEPS_DEFAULT, trainStepsNote } from '../trainer-presets'
+import { TRAIN_PRESETS, TRAIN_STEPS_DEFAULT, TRAIN_STEPS_DEFAULT_MAC, trainStepsNote } from '../trainer-presets'
 import { knownLora, loraRows } from '../lora-stack'
 import { parseLocalCharacterLora, parseLocalStyleLora } from '../../api/trainer'
 import { useCreateStore } from '../../stores/createStore'
+
+// The store asks whether this is a Mac; the answer must not be the test machine's.
+const host = vi.hoisted(() => ({ mac: false }))
+vi.mock('../../api/mlx-image', async (orig) => ({ ...(await orig<typeof import('../../api/mlx-image')>()), isMlxImageHost: () => host.mac }))
 
 describe('style captions', () => {
   it('lead with the trigger word and never say "a photo of"', () => {
@@ -65,6 +69,15 @@ describe('the style presets', () => {
     for (const p of STYLE_TRAIN_PRESETS) expect(p.steps).toBeLessThanOrEqual(4000)
   })
 
+  it('a character on a Mac starts at Quick, a style and Windows keep Standard', () => {
+    // 29.11.2026: at the Mac's rate 4e-4, 400 steps held face and clothes at 0.8.
+    expect(TRAIN_STEPS_DEFAULT_MAC).toBe(400)
+    expect(TRAIN_PRESETS.find((p) => p.label === 'Quick')?.steps).toBe(TRAIN_STEPS_DEFAULT_MAC)
+    expect(trainStepsDefaultFor('character', true)).toBe(400)
+    expect(trainStepsDefaultFor('character', false)).toBe(TRAIN_STEPS_DEFAULT)
+    expect(trainStepsDefaultFor('style', true)).toBe(STYLE_TRAIN_STEPS_DEFAULT)
+  })
+
   it('name their level in the note', () => {
     expect(trainStepsNote(1600, STYLE_TRAIN_PRESETS)).toBe('Standard, 1600 steps')
     expect(trainStepsNote(1600)).toBe('1600 steps')
@@ -83,6 +96,18 @@ describe('the mode in the store', () => {
     useCreateStore.setState({ trainSteps: 400 } as never)
     s.setTrainKind('style')
     expect(useCreateStore.getState().trainSteps).toBe(1600)
+  })
+
+  it('on a Mac takes a character back to Quick', () => {
+    host.mac = true
+    try {
+      const s = useCreateStore.getState()
+      s.setTrainKind('style')
+      s.setTrainKind('character')
+      expect(useCreateStore.getState().trainSteps).toBe(TRAIN_STEPS_DEFAULT_MAC)
+    } finally {
+      host.mac = false
+    }
   })
 
   it('turns an unknown mode into a character', () => {

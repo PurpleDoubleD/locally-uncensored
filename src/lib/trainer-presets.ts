@@ -35,6 +35,15 @@ export const TRAIN_PRESETS: TrainPreset[] = [
  */
 export const TRAIN_STEPS_DEFAULT = 1200
 
+/**
+ * Die Voreinstellung fuer eine Figur auf einem Mac: Quick. Gemessen am
+ * 29.11.2026 (M5 Pro, Z-Image Turbo 4-bit, sechs Fotos, Lernrate 4e-4 in
+ * mlx_train.rs): Gesicht und Kleidung trafen bei Staerke 0.8 ab 400 Schritten
+ * in zwei Szenen, eine dritte folgte dem Prompt, und bis 1200 verbrannte
+ * nichts. 400 statt 1200 sind dort rund 1,5 statt 4,5 Stunden.
+ */
+export const TRAIN_STEPS_DEFAULT_MAC = 400
+
 /** Die Stufe zu einer Schrittzahl, oder null fuer eine Zahl, die keine ist. */
 export function trainPresetLabel(steps: number, presets: TrainPreset[] = TRAIN_PRESETS): string | null {
   return presets.find((p) => p.steps === steps)?.label ?? null

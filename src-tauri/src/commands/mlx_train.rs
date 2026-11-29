@@ -74,11 +74,24 @@ const RESOLUTION: u32 = 768;
 const CACHE_LIMIT_GB: f64 = 2.0;
 /// The rank of every layer of the LoRA, and its learning rate.
 const RANK: u32 = 16;
-/// 4e-4, measured on 29.11.2026 (M5 Pro, Z-Image Turbo 4-bit, six photos of
-/// one person): at 1e-4 a finished character came out only at strength 1.4
-/// and more, so the app's 0.8 made a stranger; at 4e-4 it held face and
-/// clothes at 0.8 from 200 steps on, in three different scenes.
+/// 4e-4 for a character, measured on 29.11.2026 (M5 Pro, Z-Image Turbo
+/// 4-bit, six photos of one woman): at 1e-4 the finished character came out
+/// only at strength 1.4 and more, so the app's 0.8 drew a stranger. At 4e-4
+/// and 0.8 face and clothes held on a park bench and in a library from 200
+/// steps on, and nothing burnt up to 1200; a beach at night in a red dress
+/// followed the prompt at every step count.
 const LEARNING_RATE: f64 = 4e-4;
+/// A style keeps the rate it had: it learns over many subjects and is not
+/// measured at the character's rate.
+const STYLE_LEARNING_RATE: f64 = 1e-4;
+
+/// The config of `kind`: a style trains at its own rate.
+fn for_kind(mut conf: Value, kind: crate::commands::trainer::TrainKind) -> Value {
+    if kind == crate::commands::trainer::TrainKind::Style {
+        conf["optimizer"]["learning_rate"] = Value::from(STYLE_LEARNING_RATE);
+    }
+    conf
+}
 /// The layers of every one of the 30 blocks that learn: attention and the
 /// feed forward part, as in the engine's example.
 const LAYERS: [&str; 7] = [
@@ -1324,11 +1337,11 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
         .and_then(|_| std::fs::create_dir_all(&loras))
         .and_then(|_| {
             let checkpoints = work.join("checkpoints");
-            let conf = match train_base {
+            let conf = for_kind(match train_base {
                 TrainBase::Flux2Klein => flux2_config_json(&base_dir, &data, &checkpoints, epochs),
                 TrainBase::Krea2 => krea2_config_json(&base_dir, &data, &checkpoints, epochs),
                 _ => config_json(&base_dir, &data, &checkpoints, epochs),
-            };
+            }, kind);
             std::fs::write(&config, conf.to_string())
         })
         .and_then(|_| {
@@ -1683,12 +1696,16 @@ mod tests {
     }
 
     #[test]
-    fn every_base_trains_at_the_learning_rate_that_hits_at_the_apps_strength() {
+    fn a_character_trains_at_the_rate_that_hits_at_the_apps_strength_and_a_style_keeps_its_own() {
         // At 1e-4 the character only showed at strength 1.4 and more (29.11.2026).
         assert_eq!(LEARNING_RATE, 4e-4);
         let (m, d, o) = (Path::new("/m"), Path::new("/s"), Path::new("/o"));
         for c in [config_json(m, d, o, 1), flux2_config_json(m, d, o, 1), krea2_config_json(m, d, o, 1), qwen21_config_json(m, d, o, 1)] {
             assert_eq!(c["optimizer"]["learning_rate"], 4e-4);
+            let character = for_kind(c.clone(), crate::commands::trainer::TrainKind::Character);
+            assert_eq!(character["optimizer"]["learning_rate"], 4e-4);
+            let style = for_kind(c, crate::commands::trainer::TrainKind::Style);
+            assert_eq!(style["optimizer"]["learning_rate"], 1e-4, "a style is not measured at the character's rate");
         }
     }
 
