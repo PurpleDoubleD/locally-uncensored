@@ -1572,7 +1572,7 @@ fn musubi_installed(root: &Path) -> bool {
 /// preflight_verdict below. The trainer package is probed with find_spec
 /// rather than a real import: importing it pulls the whole training stack and
 /// would turn a cheap check into seconds of work and a second CUDA context.
-const TORCH_PREFLIGHT_PY: &str = "import importlib.util\nimport torch\nprint('TORCH_OK', torch.__version__)\ncuda = torch.cuda.is_available()\nprint('CUDA', '1' if cuda else '0')\nif cuda:\n    cap = torch.cuda.get_device_capability(0)\n    print('CAP', cap[0], cap[1])\n    print('NAME', torch.cuda.get_device_name(0))\n    print('ARCHS', ' '.join(torch.cuda.get_arch_list()))\n    print('VRAM_MIB', torch.cuda.get_device_properties(0).total_memory // (1024 * 1024))\nif importlib.util.find_spec('musubi_tuner') is not None:\n    print('MUSUBI_OK')\n";
+const TORCH_PREFLIGHT_PY: &str = "import importlib.util\nimport torch\nprint('TORCH_OK', torch.__version__)\ncuda = torch.cuda.is_available()\nprint('CUDA', '1' if cuda else '0')\nif cuda:\n    cap = torch.cuda.get_device_capability(0)\n    print('CAP', cap[0], cap[1])\n    print('NAME', torch.cuda.get_device_name(0))\n    print('ARCHS', ' '.join(torch.cuda.get_arch_list()))\n    print('VRAM_MIB', torch.cuda.get_device_properties(0).total_memory // (1024 * 1024))\n    print('FREE_MIB', torch.cuda.mem_get_info(0)[0] // (1024 * 1024))\nif importlib.util.find_spec('musubi_tuner') is not None:\n    print('MUSUBI_OK')\n";
 
 /// What the preflight found. Five failure classes that all used to surface as
 /// a raw error deep inside the run: torch not importable (half install), a
@@ -2841,6 +2841,44 @@ pub(crate) fn parse_vram_mib(stdout: &str) -> Option<u64> {
         .and_then(|v| v.trim().parse().ok())
 }
 
+/// The memory of the card that is free when the run starts (`FREE_MIB`),
+/// after ComfyUI gave its models back.
+pub(crate) fn parse_free_mib(stdout: &str) -> Option<u64> {
+    stdout
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("FREE_MIB "))
+        .and_then(|v| v.trim().parse().ok())
+}
+
+/// What the desktop and a browser hold on any card that also drives a
+/// screen. A free figure within this of the floor still counts as enough:
+/// Normal Z-Image training was proven on a 12 GB card that drove a screen.
+const DESKTOP_SLACK_MIB: u64 = 1024;
+
+/// 29.11.2026 on purple: Krea 2, Normal, on a 16 GB RTX 5080 of which other
+/// programs held 3 GB. The card's size passed the 15 GB floor, the run filled
+/// the card to 15.8 GB, and after 13 steps the display driver reset
+/// (nvlddmkm 153) and took the training and ComfyUI with it. The size of the
+/// card is not what the run gets; what is free is. When that is below the
+/// Normal floor and the Low VRAM floor takes it, the run switches before it
+/// starts and says why.
+pub(crate) fn low_vram_for_others(base: TrainBase, vram_mib: Option<u64>, free_mib: Option<u64>, precision: &TrainPrecision, preset: TrainPreset) -> Option<String> {
+    let (card, free) = (vram_mib?, free_mib?);
+    if preset != TrainPreset::Standard || free >= card {
+        return None;
+    }
+    let need = vram_floor_mib_for(base, precision, TrainPreset::Standard);
+    let low = vram_floor_mib_for(base, precision, TrainPreset::LowVram);
+    if free + DESKTOP_SLACK_MIB >= need || free + DESKTOP_SLACK_MIB < low {
+        return None;
+    }
+    let gb = |m: u64| m as f64 / 1024.0;
+    Some(format!(
+        "Other programs use {:.1} GB of this card's {:.0} GB, and Normal training of {} needs {:.0} GB, so this run uses Low VRAM: 512 px, slower steps, slightly softer detail. Close those programs and pick Normal for the next run.",
+        gb(card - free), gb(card), base.label(), gb(need),
+    ))
+}
+
 /// `(major, minor)` from the preflight's own `CAP 8 6` line -- the same
 /// number `preflight_verdict` reads, kept as a pair here because the
 /// training recipe (`train_precision_for_capability`) needs the minor digit
@@ -2864,8 +2902,52 @@ pub(crate) fn parse_capability(stdout: &str) -> Option<(u32, u32)> {
 fn end_failed_run(run: &Arc<Mutex<crate::state::InstallState>>, err: &str, vram_mib: Option<u64>) {
     if err == "cancelled" {
         set_status(run, "cancelled", err);
+    } else if !names_its_error(err) && display_driver_reset_lately() {
+        set_status(run, "error", &driver_reset_message(err));
     } else {
         set_status(run, "error", &training_failure_message(err, vram_mib));
+    }
+}
+
+/// Whether the child's last words name an error of its own. A run the
+/// display driver ended prints nothing but its progress bar (29.11.2026:
+/// "training failed (exit Some(1))" and twelve lines of "steps: 1% ...").
+pub(crate) fn names_its_error(err: &str) -> bool {
+    err.lines().any(|l| {
+        let l = l.trim();
+        l.starts_with("Traceback") || l.contains("Error:") || l.contains("Error(") || l.contains("Exception")
+    })
+}
+
+/// The run ended because Windows reset the display driver, which ends every
+/// program on the card. The cause sits in the System log, not in the run's
+/// output, so it is named here.
+pub(crate) fn driver_reset_message(err: &str) -> String {
+    format!(
+        "The graphics driver reset during training (Windows logged a display driver timeout), and that ends every program on the card. It happens when the card is full: close other programs that use it (a game, a 3D or video program, ComfyUI with a model loaded) or switch the trainer to Low VRAM, then press Create again. Last steps: {}",
+        useful_tail(err)
+    )
+}
+
+/// An NVIDIA driver timeout (nvlddmkm) in the System log within the last
+/// fifteen minutes. Off Windows there is no such log.
+fn display_driver_reset_lately() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let mut q = foreign_system_command("wevtutil");
+        q.args([
+            "qe",
+            "System",
+            "/q:*[System[Provider[@Name='nvlddmkm'] and TimeCreated[timediff(@SystemTime) <= 900000]]]",
+            "/c:1",
+            "/f:text",
+        ]);
+        q.creation_flags(CREATE_NO_WINDOW);
+        q.output().is_ok_and(|o| o.status.success() && !o.stdout.is_empty())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
     }
 }
 
@@ -2886,6 +2968,7 @@ pub(crate) fn training_failure_message(err: &str, vram_mib: Option<u64>) -> Stri
 struct ProbeOutcome {
     verdict: Preflight,
     vram_mib: Option<u64>,
+    free_mib: Option<u64>,
     /// `(major, minor)`, read once here so `start_character_training` builds
     /// its recipe from the exact same probe the VRAM check already used --
     /// not a second call that could in principle answer a different card.
@@ -2918,6 +3001,7 @@ fn probe_trainer_env(root: &Path, vpy: &Path, gpu: Option<&str>, device: Option<
                     gpu,
                 ),
                 vram_mib: parse_vram_mib(&stdout),
+                free_mib: parse_free_mib(&stdout),
                 cap: parse_capability(&stdout),
             }
         }
@@ -2927,6 +3011,7 @@ fn probe_trainer_env(root: &Path, vpy: &Path, gpu: Option<&str>, device: Option<
                 os_error::english(&e)
             )),
             vram_mib: None,
+            free_mib: None,
             cap: None,
         },
     }
@@ -3730,6 +3815,7 @@ pub fn start_character_training(
         let first = probe_trainer_env(&root, &vpy, gpu_label, device.as_ref(), "first check");
         let verdict = first.verdict;
         let mut vram_mib = first.vram_mib;
+        let mut free_mib = first.free_mib;
         let mut cap = first.cap;
         if !verdict.is_ok() {
             push_log(&run, &verdict.message());
@@ -3757,6 +3843,7 @@ pub fn start_character_training(
             let repaired = probe_trainer_env(&root, &vpy, gpu_label, device.as_ref(), "after repair");
             let after = repaired.verdict;
             vram_mib = repaired.vram_mib;
+            free_mib = repaired.free_mib;
             cap = repaired.cap;
             if !after.is_ok() {
                 let tail = run.lock().ok()
@@ -3803,7 +3890,9 @@ pub fn start_character_training(
         // The card's memory, before ten minutes of caching: below the
         // recipe's own floor the run dies in the first training step.
         let mut preset = preset;
-        if let Some(note) = low_vram_fallback_for(base, vram_mib, &precision, preset) {
+        if let Some(note) = low_vram_fallback_for(base, vram_mib, &precision, preset)
+            .or_else(|| low_vram_for_others(base, vram_mib, free_mib, &precision, preset))
+        {
             preset = TrainPreset::LowVram;
             if let Err(e) = fs::write(&toml_path, dataset_toml(&img_dir, &cache_dir, repeats, preset)) {
                 set_status(&run, "error", &format!("could not write dataset config: {}", os_error::english(&e)));
@@ -6274,6 +6363,9 @@ mod journey_tests {
         assert!(TORCH_PREFLIGHT_PY.contains("VRAM_MIB"), "the probe script has to print it");
         assert_eq!(parse_vram_mib("TORCH_OK 2.5.1\nCUDA 1\nCAP 8 6\nARCHS sm_86\nVRAM_MIB 12288\n"), Some(12288));
         assert_eq!(parse_vram_mib("TORCH_OK 2.5.1\nCUDA 0\n"), None);
+        assert!(TORCH_PREFLIGHT_PY.contains("FREE_MIB"), "the probe says what is free");
+        assert_eq!(parse_free_mib("VRAM_MIB 16303\nFREE_MIB 13364\n"), Some(13364));
+        assert_eq!(parse_free_mib("VRAM_MIB 16303\n"), None);
         let fp8_on = train_precision_for_capability(Some((8, 6)));
         assert!(vram_verdict(Some(12288), &fp8_on, TrainPreset::Standard).is_none(), "the box's 12 GB card trains");
         assert!(vram_verdict(Some(16 * 1024), &fp8_on, TrainPreset::Standard).is_none());
@@ -6663,6 +6755,36 @@ mod captions_and_low_vram_tests {
         assert_eq!(TrainPreset::from_arg(None), TrainPreset::Standard, "an older frontend sends nothing");
         assert_eq!(TrainPreset::LowVram.text_encoder_batch(), "1");
         assert_eq!(TrainPreset::Standard.text_encoder_batch(), "8");
+    }
+
+    #[test]
+    fn a_card_others_fill_trains_krea_2_with_low_vram_and_says_why() {
+        let fp8 = train_precision_for_capability(Some((12, 0)));
+        // purple, 29.11.2026: 16303 MiB, 13364 MiB free after ComfyUI let go.
+        let note = low_vram_for_others(TrainBase::Krea2, Some(16303), Some(13364), &fp8, TrainPreset::Standard).expect("switch");
+        assert!(note.contains("Other programs use 2.9 GB of this card's 16 GB"), "{note}");
+        assert!(note.contains("Krea 2") && note.contains("Low VRAM"), "{note}");
+        // The same card with the room the recipe needs keeps Normal.
+        assert!(low_vram_for_others(TrainBase::Krea2, Some(16303), Some(15800), &fp8, TrainPreset::Standard).is_none());
+        // A picked Low VRAM, an unknown free figure: nothing to say.
+        assert!(low_vram_for_others(TrainBase::Krea2, Some(16303), Some(13364), &fp8, TrainPreset::LowVram).is_none());
+        assert!(low_vram_for_others(TrainBase::Krea2, Some(16303), None, &fp8, TrainPreset::Standard).is_none());
+        // A 12 GB card that drives a screen keeps Normal Z-Image, as proven.
+        assert!(low_vram_for_others(TrainBase::ZImage, Some(12282), Some(11300), &fp8, TrainPreset::Standard).is_none());
+        // The run asks it right after the card-size fallback.
+        let src = include_str!("trainer.rs");
+        assert!(src.contains(".or_else(|| low_vram_for_others(base, vram_mib, free_mib, &precision, preset))"));
+    }
+
+    #[test]
+    fn a_run_the_display_driver_ended_is_named() {
+        let tail = "training failed (exit Some(1)).\nsteps:   1%|          | 13/1200 [03:33<5:24:20, 16.39s/it, avr_loss=0.0792]";
+        assert!(!names_its_error(tail));
+        assert!(names_its_error("training failed (exit Some(1)).\ntorch.OutOfMemoryError: CUDA out of memory."));
+        assert!(names_its_error("Traceback (most recent call last):\n  File x"));
+        let msg = driver_reset_message(tail);
+        assert!(msg.starts_with("The graphics driver reset during training"), "{msg}");
+        assert!(msg.contains("Low VRAM") && msg.contains("13/1200"), "{msg}");
     }
 
     #[test]
