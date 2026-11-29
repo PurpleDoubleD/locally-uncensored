@@ -116,6 +116,7 @@ import { trainTriggerWord } from '../lib/train-trigger'
 import { characterThisWouldReplace, useTrainReplaceStore } from '../stores/trainReplaceStore'
 import { buildStyleCaption, missingNameLine, trainedLine, trainedLoraFile } from '../lib/train-kind'
 import { RunRate, trainDownloadLine, trainStepLine } from '../lib/train-progress'
+import { foreignRun } from '../lib/foreign-run'
 import { useCreateStore, EDIT_MAX_DENOISE, characterImageRun, deriveIntent, imageModelParams, type CreateState, type GalleryItem } from '../stores/createStore'
 import { useWorkflowStore } from '../stores/workflowStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -3442,6 +3443,9 @@ export function useCreate() {
 
 
   const generate = useCallback(async () => {
+    // A run of another tab is going (a training, a render): this tab starts
+    // nothing until it is over (foreign-run.ts).
+    if (foreignRun(useCreateStore.getState())) return
     if (generateInFlight.current) {
       // Not a double click: the run was cancelled, the surface is free, and
       // the engine is still at the image. Said, and not swallowed.

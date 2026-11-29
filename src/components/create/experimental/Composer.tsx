@@ -62,6 +62,7 @@ import { Segmented } from '../ui/Segmented'
 import { Slider } from '../ui/Slider'
 import { Tooltip } from '../ui/Tooltip'
 import { cn } from '../ui/cn'
+import { foreignRun, foreignRunLine } from '../../../lib/foreign-run'
 
 interface Props {
   onOpenAdvanced: () => void
@@ -104,7 +105,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   const mask = useCreateStore((s) => s.mask)
   // A batch over several source images counts as one run in flight, also in
   // the short gap between two of its images: the button stays Cancel.
-  const isGenerating = useCreateStore((s) => s.isGenerating || s.batchRun !== null || s.sceneRun !== null)
+  // A run of another tab: no Cancel here, Create waits (foreign-run.ts).
+  const otherTabRun = useCreateStore(foreignRun)
+  const isGenerating = useCreateStore((s) => (s.isGenerating && foreignRun(s) === null) || s.batchRun !== null || s.sceneRun !== null)
   const backend = useCreateStore((s) => s.backend)
   const trainKind = useCreateStore((s) => s.trainKind)
   const targetResolution = useCreateStore((s) => s.targetResolution)
@@ -521,7 +524,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   useEffect(() => { if (!hubTraining) setTrainStart(null) }, [hubTraining, setTrainStart])
   const submit = () => {
     if (hubRun) { if (hubRun.ready && !hubRun.running) hubRun.run(); return }
-    if (canGenerate && !isGenerating) guardedGenerate()
+    if (canGenerate && !isGenerating && !otherTabRun) guardedGenerate()
   }
 
 
@@ -783,6 +786,10 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
               <Button variant="danger" size="md" icon={X} onClick={hubRun.cancel} disabled={hubRun.cancelDisabled}>Cancel</Button>
             ) : isGenerating ? (
               <Button variant="danger" size="md" icon={X} onClick={guardedCancel}>Cancel</Button>
+            ) : otherTabRun ? (
+              <span className="inline-flex" title={foreignRunLine(otherTabRun)} data-testid="create-waits-for-other-tab">
+                <Button variant="primary" size="lg" icon={Sparkles} disabled>Create</Button>
+              </span>
             ) : hubRun ? (
               <span className="inline-flex" title={hubRun.ready ? undefined : hubRun.hint}>
                 <Button variant="primary" size="lg" icon={Sparkles} disabled={!hubRun.ready} onClick={hubRun.run}>

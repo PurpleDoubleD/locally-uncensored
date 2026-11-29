@@ -769,6 +769,10 @@ export interface CreateState {
   caps: Record<CreateCapability, boolean>
 
   isGenerating: boolean
+  /** The tab a run was started in, while it runs (29.11.2026). Every other
+   *  tab shows only a plain line about it, without its progress and without
+   *  a Cancel that would end it (src/lib/foreign-run.ts). Not persisted. */
+  runIntent: CreateIntent | null
   /** Runtime-only: the user-managed ComfyUI (0.19+) blocked the WebView's
    *  cross-origin media/WS with a Sec-Fetch 403. Set when the proxy blob
    *  fallback rescues a /view that the direct <video>/<img> couldn't load, so
@@ -1509,6 +1513,7 @@ export const useCreateStore = create<CreateState>()(
       caps: { rmbg: false, 'inpaint-nodes': false, dwpose: false, depth: false } as Record<CreateCapability, boolean>,
 
       isGenerating: false,
+      runIntent: null as CreateIntent | null,
       comfyCorsBlocked: false,
       progress: 0,
       progressText: '',
@@ -2198,7 +2203,13 @@ export const useCreateStore = create<CreateState>()(
         set((now) => withMacEditCanvas(now, {}))
       },
 
-      setIsGenerating: (generating) => set({ isGenerating: generating, ...(generating ? {} : { progressPhase: 'idle' as ProgressPhase }) }),
+      setIsGenerating: (generating) => set((s) => ({
+        isGenerating: generating,
+        // A run keeps the tab it started in; a second call while it runs
+        // (a chain's next step) does not move it.
+        runIntent: generating ? (s.isGenerating && s.runIntent ? s.runIntent : s.intent()) : null,
+        ...(generating ? {} : { progressPhase: 'idle' as ProgressPhase }),
+      })),
       setComfyCorsBlocked: (blocked) => set({ comfyCorsBlocked: blocked }),
       setProgress: (progress, text) => set({ progress, progressText: text ?? '' }),
       setProgressPhase: (phase) => set({ progressPhase: phase }),

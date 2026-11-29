@@ -19,6 +19,7 @@ import { useLocalEditMask } from './useLocalEditMask'
 import { maskReadyLine } from '../../../lib/local-edit-mask'
 import { useSettingsStore } from '../../../stores/settingsStore'
 import { GeneratingView, ResultView } from './OutputView'
+import { foreignRun, foreignRunLine } from '../../../lib/foreign-run'
 import { EmptyState } from '../ui/EmptyState'
 import { MONOGRAM, MONOGRAM_INVERT } from '../../layout/brand'
 import { ICON_STROKE_MARK } from '../../ui/icon-size'
@@ -107,7 +108,9 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   }, [])
   // A batch over several source images is one stretch of work: between two of
   // its images nothing is rendering, and the Stage must not flash back.
-  const isGenerating = useCreateStore((s) => s.isGenerating || s.batchRun !== null || s.sceneRun !== null)
+  // A run of another tab stands here as one plain line (foreign-run.ts).
+  const otherTabRun = useCreateStore(foreignRun)
+  const isGenerating = useCreateStore((s) => (s.isGenerating && foreignRun(s) === null) || s.batchRun !== null || s.sceneRun !== null)
   const source = useCreateStore((s) => s.source)
   const sourceSetAt = useCreateStore((s) => s.sourceSetAt)
   const sceneVideoSetAt = useCreateStore((s) => s.scene.videoSetAt)
@@ -259,6 +262,8 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   const howtoTopic = stageHowtoTopic(intent, backend, isMlxImageHost())
   if (isGenerating) {
     body = <GeneratingView />
+  } else if (otherTabRun) {
+    body = <p className="hub-muted hub-fs-125 text-center px-6" data-testid="other-tab-run">{foreignRunLine(otherTabRun)}</p>
   } else if (waiting) {
     // In the Character area an empty stage takes no room at all.
     body = hub ? null : <StageWaiting />
