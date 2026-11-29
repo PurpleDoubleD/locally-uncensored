@@ -74,7 +74,11 @@ const RESOLUTION: u32 = 768;
 const CACHE_LIMIT_GB: f64 = 2.0;
 /// The rank of every layer of the LoRA, and its learning rate.
 const RANK: u32 = 16;
-const LEARNING_RATE: f64 = 1e-4;
+/// 4e-4, measured on 29.11.2026 (M5 Pro, Z-Image Turbo 4-bit, six photos of
+/// one person): at 1e-4 a finished character came out only at strength 1.4
+/// and more, so the app's 0.8 made a stranger; at 4e-4 it held face and
+/// clothes at 0.8 from 200 steps on, in three different scenes.
+const LEARNING_RATE: f64 = 4e-4;
 /// The layers of every one of the 30 blocks that learn: attention and the
 /// feed forward part, as in the engine's example.
 const LAYERS: [&str; 7] = [
@@ -1676,6 +1680,16 @@ mod tests {
         assert_eq!(targets.len(), LAYERS.len());
         assert_eq!(targets[0]["module_path"], "layers.{block}.attention.to_q");
         assert!(targets.iter().all(|t| t["blocks"]["end"] == BLOCKS && t["rank"] == RANK));
+    }
+
+    #[test]
+    fn every_base_trains_at_the_learning_rate_that_hits_at_the_apps_strength() {
+        // At 1e-4 the character only showed at strength 1.4 and more (29.11.2026).
+        assert_eq!(LEARNING_RATE, 4e-4);
+        let (m, d, o) = (Path::new("/m"), Path::new("/s"), Path::new("/o"));
+        for c in [config_json(m, d, o, 1), flux2_config_json(m, d, o, 1), krea2_config_json(m, d, o, 1), qwen21_config_json(m, d, o, 1)] {
+            assert_eq!(c["optimizer"]["learning_rate"], 4e-4);
+        }
     }
 
     #[test]
