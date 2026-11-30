@@ -790,7 +790,13 @@ pub(crate) const RESERVE_MEASURED: u64 = 768 * MIB;
 /// 13.5 or 1.6 tokens per second. The check after a start does not catch it,
 /// because what Windows moved out is missing from the reading it learns
 /// from. 1792 MiB of overhead plus the 256 MiB margin of `Budget::reserve`
-/// keeps 2 GiB free. Linux and macOS do not move memory out like this.
+/// plans with 2 GiB of room. Linux and macOS do not move memory out like this.
+///
+/// Planned room is not free room, the driver takes part of it. Checked on
+/// the same card and file on 30.11.2026 (other programs held 2.2 GB, the plan
+/// gave -ngl 55 with a reserve of 2170 MiB): 2408 MiB stayed free when idle
+/// and 1066 MiB at the least while it computed, at a steady 17.3 to 18.0
+/// tokens per second in five runs.
 pub(crate) const WINDOWS_ENGINE_OVERHEAD: u64 = 1792 * MIB;
 
 /// The overhead a start plans with: what earlier starts taught, and on

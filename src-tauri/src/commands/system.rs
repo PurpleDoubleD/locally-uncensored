@@ -77,6 +77,15 @@ pub fn total_memory_bytes() -> u64 {
     sys.total_memory()
 }
 
+/// Memory the system can hand out right now, in bytes, or None when it does
+/// not say. On Apple Silicon this is the same pool `total_memory_bytes` names.
+pub fn available_memory_bytes() -> Option<u64> {
+    let mut sys = System::new();
+    sys.refresh_memory();
+    let free = sys.available_memory();
+    (free > 0).then_some(free)
+}
+
 #[tauri::command]
 pub fn system_info() -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({

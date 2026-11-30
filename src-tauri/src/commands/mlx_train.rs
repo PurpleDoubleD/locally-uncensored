@@ -347,6 +347,27 @@ fn memory_refusal(total_bytes: u64) -> Option<String> {
     })
 }
 
+/// PROVISIONAL: the free memory a Mac run starts with, in GB, per base.
+/// - Krea 2, measured 29.11.2026 (M5 Pro, 48 GB): free memory went from
+///   86 % before the run to 42 % at the lowest, 21.1 GB. The 2-minute
+///   readings may have missed the peak, so 24.
+/// - Z-Image, measured 15.10.2026 (see `MIN_RAM_GB`): about 7 GB, so 9.
+/// - FLUX.2 Klein, NOT measured: transformer, encoder and the rest of its
+///   base at 8 bits come to about half of the 16 GB of files, so 8.
+fn free_memory_need_gb(base: TrainBase) -> u64 {
+    match base {
+        TrainBase::Krea2 => 24,
+        TrainBase::Flux2Klein => 8,
+        // The others are refused before this is asked.
+        TrainBase::ZImage | TrainBase::Qwen21 | TrainBase::Ideogram4 => 9,
+    }
+}
+
+/// Why a run does not start for lack of free memory, or None.
+fn free_memory_refusal(base: TrainBase, free: Option<u64>, total: u64) -> Option<String> {
+    crate::commands::trainer::ram_shortfall(&format!("Training {}", base.label()), "Mac", free_memory_need_gb(base) * 1024, free, total)
+}
+
 /// Why something that loads a model cannot start now, or None. Images,
 /// tracks and videos ask this before they load theirs.
 pub(crate) fn refusal() -> Option<&'static str> {
@@ -1335,6 +1356,21 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
         .ok_or_else(|| bad_request("A training is already running on this Mac. Wait for it to finish."))?;
     // What the sidecar holds goes first, as before an image of the engine.
     let _ = super::mlx_unload(state, &Value::Null).await;
+    // Only now, so what LU itself held is not counted against the run. macOS
+    // gives the memory of an ended process back within a few seconds.
+    let total = crate::commands::system::total_memory_bytes();
+    let mut short = free_memory_refusal(train_base, crate::commands::system::available_memory_bytes(), total);
+    for _ in 0..5 {
+        if short.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        short = free_memory_refusal(train_base, crate::commands::system::available_memory_bytes(), total);
+    }
+    if let Some(why) = short {
+        RUNS.conclude(&Err(why.clone()));
+        return Err(bad_request(why));
+    }
 
     let steps = a.steps.unwrap_or(DEFAULT_STEPS).clamp(MIN_STEPS, MAX_STEPS);
     let epochs = epochs_for(steps, photos);
@@ -1574,6 +1610,31 @@ mod tests {
         assert_eq!(trained_file(crate::commands::trainer::TrainKind::Character, "luxfox", TrainBase::Flux2Klein), "char_luxfox_flux2klein.safetensors");
         let start = &production()[production().find("pub async fn train_start").unwrap()..];
         assert!(start.contains("if let Some(why) = mac_refusal(train_base, crate::commands::system::total_memory_bytes())"), "the run refuses before it loads anything");
+    }
+
+    #[test]
+    fn a_mac_with_too_little_free_memory_says_how_much_is_missing_for_every_base() {
+        const GIB: u64 = 1 << 30;
+        for (base, need) in [(TrainBase::ZImage, 9), (TrainBase::Flux2Klein, 8), (TrainBase::Krea2, 24)] {
+            assert!(free_memory_refusal(base, Some(need * GIB), 48 * GIB).is_none(), "{base:?}: exactly enough starts");
+            assert!(free_memory_refusal(base, None, 48 * GIB).is_none(), "{base:?}: an unread number is not held against the Mac");
+            let why = free_memory_refusal(base, Some((need - 2) * GIB), 48 * GIB).expect("refused");
+            assert_eq!(
+                why,
+                format!("Training {} needs about {need} GB of free memory (RAM). This Mac has {}.0 GB free, 2.0 GB too little. The training was not started. Close other programs and try again.", base.label(), need - 2)
+            );
+        }
+        // The run that was measured started with 86 % of 48 GB free and still starts.
+        assert!(free_memory_refusal(TrainBase::Krea2, Some(41 * GIB), 48 * GIB).is_none());
+        let now = crate::commands::system::available_memory_bytes().expect("readable here");
+        assert!(now <= crate::commands::system::total_memory_bytes());
+
+        let start = &production()[production().find("pub async fn train_start").unwrap()..];
+        let unload = start.find("super::mlx_unload(").expect("unload");
+        let check = start.find("free_memory_refusal(").expect("check");
+        assert!(unload < check, "LU lets go of its own model before it measures");
+        assert!(check < start.find("create_dir_all(&work)").expect("work"), "a refused run leaves no folder behind");
+        assert!(check < start.find("fetch_base(").expect("fetch"), "nothing is downloaded for a run that cannot start");
     }
 
     #[test]

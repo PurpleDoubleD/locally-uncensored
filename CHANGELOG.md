@@ -183,7 +183,8 @@ in the cloud catalogue.
   the engine fails to start, with the step that fixes it (uninstall, then
   install again), instead of the general engine error (GH #278). The Windows
   installer now frees every engine file before it copies the new ones.
-- On Windows, the LU Engine leaves 2 GiB free on the graphics card.
+- A local training checks the free memory (RAM) before it starts. When there is too little, it does not start and says how much is missing.
+- On Windows, the LU Engine plans at least 2 GiB of room on the graphics card when it picks the layers by itself, instead of filling the card almost to the edge. The graphics driver uses part of that room.
 - In Code mode, the clock and the memories come after the newest instruction,
   so a long session keeps its prompt cache.
 - A file dropped on the chat on Linux that does not arrive is named, with the

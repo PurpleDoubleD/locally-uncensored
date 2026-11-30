@@ -2834,6 +2834,75 @@ pub(crate) fn low_vram_fallback_for(base: TrainBase, vram_mib: Option<u64>, prec
     ))
 }
 
+/// PROVISIONAL, until a whole run has shown its real peak: the free memory
+/// (RAM) Krea 2 with Low VRAM starts with on a PC.
+///
+/// 30.11.2026 on a 32 GB PC with an RTX 5080: 19.9 GB were free when the
+/// training step started, 80 seconds later 1.4 GB, and the run was stopped
+/// at step 3 of 1200. It had taken 18.5 GB by then and may take more, so
+/// 20 GB free was not enough. Low VRAM spares the card by keeping 26 of the
+/// 28 blocks in RAM.
+const KREA2_LOW_VRAM_RAM_MIB: u64 = 24 * 1024;
+
+/// Room for the trainer's own Python and torch on top of the model. An
+/// estimate, not measured.
+const TRAINER_PROCESS_RAM_MIB: u64 = 2 * 1024;
+
+/// The free memory (RAM) a run of the PC trainer needs before it starts.
+///
+/// Only Krea 2 with Low VRAM is measured. The rest is a lower bound from the
+/// file size, not a measurement: every recipe swaps blocks, and with blocks
+/// to swap musubi loads the whole model into RAM first (`trainer_base.py`,
+/// `loading_device = "cpu" if blocks_to_swap > 0`), in fp8 at about half of
+/// its bf16 size. Kept that low on purpose, so no run that works today is
+/// refused.
+fn ram_floor_mib_for(base: TrainBase, precision: &TrainPrecision, preset: TrainPreset) -> u64 {
+    let file = base.downloads()[0].2 / (1024 * 1024);
+    let halved = precision.fp8 && base.quantizes_dit();
+    let model = if halved { file / 2 } else { file };
+    let derived = model + TRAINER_PROCESS_RAM_MIB;
+    match (base, preset) {
+        (TrainBase::Krea2, TrainPreset::LowVram) => derived.max(KREA2_LOW_VRAM_RAM_MIB),
+        _ => derived,
+    }
+}
+
+/// Why a training does not start for lack of free memory, or None when there
+/// is enough. An unread number (None, or a total of zero) is not held
+/// against the machine. `what` names the run, `machine` is "computer" or
+/// "Mac". Shared with the Mac's trainer (`mlx_train`).
+pub(crate) fn ram_shortfall(what: &str, machine: &str, need_mib: u64, free_bytes: Option<u64>, total_bytes: u64) -> Option<String> {
+    const MIB: u64 = 1024 * 1024;
+    let free = free_bytes? / MIB;
+    if free >= need_mib {
+        return None;
+    }
+    let total = total_bytes / MIB;
+    let gb = |mib: u64| mib as f64 / 1024.0;
+    let need = format!("{what} needs about {:.0} GB of free memory (RAM)", gb(need_mib));
+    // Closing programs cannot free more than the machine has.
+    if total > 0 && total < need_mib {
+        return Some(format!("{need}, and this {machine} has {:.0} GB in all. The training was not started.", gb(total)));
+    }
+    // In tenths, rounded apart (free down, missing up), so neither line
+    // promises more than there is and a gap never reads as 0.0.
+    let free_tenths = free * 10 / 1024;
+    let missing_tenths = ((need_mib - free) * 10).div_ceil(1024);
+    Some(format!(
+        "{need}. This {machine} has {:.1} GB free, {:.1} GB too little. The training was not started. Close other programs and try again.",
+        free_tenths as f64 / 10.0,
+        missing_tenths as f64 / 10.0,
+    ))
+}
+
+/// The run as the person set it up, for `ram_shortfall`.
+fn ram_label(base: TrainBase, preset: TrainPreset) -> String {
+    match preset {
+        TrainPreset::Standard => format!("Training {}", base.label()),
+        TrainPreset::LowVram => format!("Training {} with Low VRAM", base.label()),
+    }
+}
+
 pub(crate) fn parse_vram_mib(stdout: &str) -> Option<u64> {
     stdout
         .lines()
@@ -3906,6 +3975,41 @@ pub fn start_character_training(
             set_status(&run, "running", &note);
         }
         if let Some(msg) = vram_verdict_for(base, vram_mib, &precision, preset) {
+            set_status(&run, "error", &msg);
+            return;
+        }
+
+        // The computer's own memory, before anything is cached: Low VRAM
+        // moves the model from the card into RAM, and a run that fills it
+        // slows the whole machine down. Asked after the preset is settled,
+        // because the need depends on it.
+        let ram_short = || {
+            ram_shortfall(
+                &ram_label(base, preset),
+                "computer",
+                ram_floor_mib_for(base, &precision, preset),
+                crate::commands::system::available_memory_bytes(),
+                crate::commands::system::total_memory_bytes(),
+            )
+        };
+        let mut short = ram_short();
+        // ComfyUI keeps its models in RAM as well. LU asks it to let go
+        // before it refuses, and gives it a few seconds.
+        if let (true, Ok(target)) = (short.is_some(), &comfy_vram_target) {
+            if crate::commands::process::free_comfyui_memory_at(target).released() {
+                push_log(&run, "Asked ComfyUI to release its models, because the computer is short of free memory.");
+                for _ in 0..5 {
+                    if wait_or_cancel(&cancel, 1) {
+                        break;
+                    }
+                    short = ram_short();
+                    if short.is_none() {
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(msg) = short.filter(|_| !cancel_requested(&cancel)) {
             set_status(&run, "error", &msg);
             return;
         }
@@ -6411,6 +6515,62 @@ mod journey_tests {
         let floor_at = body.find("capability_floor_refusal(").expect("the run checks the floor at all");
         let precision_at = body.find("train_precision_for_capability(cap)").expect("the run picks a precision");
         assert!(floor_at < precision_at, "the floor must be checked before a precision is chosen, not after");
+    }
+
+    /// 30.11.2026, 32 GB PC with an RTX 5080: Krea 2 with Low VRAM started
+    /// with 19.9 GB free and had 1.4 GB left 80 seconds later.
+    #[test]
+    fn krea_2_with_low_vram_does_not_start_with_the_memory_that_was_too_little() {
+        const GIB: u64 = 1 << 30;
+        let bf16 = super::train_precision_for_capability(Some((12, 0)));
+        let need = super::ram_floor_mib_for(super::TrainBase::Krea2, &bf16, super::TrainPreset::LowVram);
+        assert_eq!(need, 24 * 1024);
+        let what = super::ram_label(super::TrainBase::Krea2, super::TrainPreset::LowVram);
+        let free = 199 * GIB / 10 + (1 << 20);
+        let msg = super::ram_shortfall(&what, "computer", need, Some(free), 32 * GIB).expect("refused");
+        assert_eq!(
+            msg,
+            "Training Krea 2 with Low VRAM needs about 24 GB of free memory (RAM). This computer has 19.9 GB free, 4.1 GB too little. The training was not started. Close other programs and try again."
+        );
+        assert!(super::ram_shortfall(&what, "computer", need, Some(24 * GIB), 32 * GIB).is_none(), "exactly enough starts");
+        assert!(super::ram_shortfall(&what, "computer", need, None, 32 * GIB).is_none(), "an unread number is not held against the machine");
+        let hair = super::ram_shortfall(&what, "computer", need, Some(24 * GIB - (1 << 20)), 32 * GIB).expect("one MiB short");
+        assert!(hair.contains("23.9 GB free, 0.1 GB too little"), "{hair}");
+        // A machine that does not have that much is not told to close programs.
+        let small = super::ram_shortfall(&what, "computer", need, Some(12 * GIB), 16 * GIB).expect("refused");
+        assert!(small.contains("has 16 GB in all") && !small.contains("Close other programs"), "{small}");
+    }
+
+    #[test]
+    fn every_base_has_its_own_memory_need_and_the_unmeasured_ones_stay_low() {
+        use super::{TrainBase as B, TrainPreset as P};
+        let bf16 = super::train_precision_for_capability(Some((12, 0)));
+        let no_fp8 = super::train_precision_for_capability(None);
+        for preset in [P::Standard, P::LowVram] {
+            // Half of the bf16 file plus the process: what musubi holds in RAM at least.
+            for (base, file) in [(B::ZImage, 12_309_866_400u64), (B::Flux2Klein, 7_751_105_712)] {
+                let need = super::ram_floor_mib_for(base, &bf16, preset);
+                assert_eq!(need, file / (1 << 20) / 2 + 2048, "{base:?}");
+                assert!(need < 8 * 1024, "{base:?}: {need} MiB would refuse runs that work today");
+                assert!(super::ram_floor_mib_for(base, &no_fp8, preset) > need, "{base:?}: without fp8 the whole file is in RAM");
+            }
+        }
+        let krea = super::ram_floor_mib_for(B::Krea2, &bf16, P::Standard);
+        assert!(krea > 8 * 1024 && krea < 24 * 1024, "Normal is derived, not the Low VRAM measurement: {krea}");
+    }
+
+    #[test]
+    fn a_run_checks_the_memory_after_the_preset_is_settled_and_before_the_first_step() {
+        let src = include_str!("trainer.rs");
+        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
+        let at = |needle: &str| run.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
+        let check = at("let mut short = ram_short();");
+        assert!(at("preset = TrainPreset::LowVram;") < check, "the need depends on the preset that really runs");
+        let asks_comfy = check + run[check..].find("free_comfyui_memory_at(").expect("ComfyUI is asked before the refusal");
+        let refuses = check + run[check..].find("short.filter(").expect("the refusal");
+        assert!(asks_comfy < refuses, "ComfyUI lets go before LU refuses");
+        assert!(refuses < at("Step 1/4: Caching image latents"), "nothing is cached before the check");
     }
 
     #[test]
