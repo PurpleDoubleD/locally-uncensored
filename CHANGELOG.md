@@ -137,6 +137,10 @@ in the cloud catalogue.
 - The six video node packs LU installs are pinned to fixed commits.
 - Remote over the internet downloads cloudflared at one pinned version and
   checks its SHA-256. Apple Silicon and Linux on ARM64 get their own build.
+- The LU Cloud lists shown without a connection no longer name models that
+  leave the cloud: Lunaris 8B, Euryale 70B, the two Gemma 4 Uncensored models
+  and Nucleus. The model counts in the app follow: 41 chat models, 12 of them
+  marked No Filter.
 
 ### Fixed
 - ComfyUI installs and starts on Linux without a graphics card LU can use

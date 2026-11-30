@@ -43,7 +43,11 @@ models and served another model under each old id (web
 NousResearch/Hermes-3-Llama-3.1-70B, NousResearch/Hermes-3-Llama-3.1-405B,
 meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8, moonshotai/Kimi-K2.7-Code)
 and two `partial` (zai-org/GLM-5, MiniMaxAI/MiniMax-M2.7). No remaining row
-changed. Since then 36 rows: 13 `full`, 20 `partial`.
+changed. From then on 36 rows: 13 `full`, 20 `partial`.
+
+Two more rows left for 2026-12-01, 21:00 UTC, when the cloud takes both models
+out of its list: Lunaris 8B (`full`) and Euryale 70B (`partial`). No remaining
+row changed. Since then 34 rows: 12 `full`, 19 `partial`.
 
 | model id | strict 200 | strict 600 | mark |
 |---|---|---|---|
@@ -53,8 +57,6 @@ changed. Since then 36 rows: 13 `full`, 20 `partial`.
 | google/gemma-4-26B-A4B-it | full | full | full |
 | Qwen/Qwen3.6-35B-A3B | partial | partial | partial |
 | zai-org/GLM-5.3-Flash | full | partial | partial |
-| Sao10K/L3-8B-Lunaris-v1-Turbo | full | full | full |
-| Sao10K/L3.1-70B-Euryale-v2.2 | partial | partial | partial |
 | openai/gpt-oss-120b | none | partial | none |
 | deepseek-ai/DeepSeek-V3.2 | full | full | full |
 | Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo | full | full | partial |

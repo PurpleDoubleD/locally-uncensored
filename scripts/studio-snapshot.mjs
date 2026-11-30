@@ -223,16 +223,30 @@ export const hashText = (text) => createHash('sha256').update(text, 'utf8').dige
  *  app reads it (header x-lu-client: desktop), with the app's own names and
  *  only the fields the app keeps, and its source and hash are recorded next
  *  to the catalogue's. Run it against the live server of the release.
- *  `--gate <url or saved answer>` */
+ *  `--gate <url or saved answer>`. `--gate kept` reads no server: it writes
+ *  the seed on disk again, without the ids of GATE_GONE. */
 export const GATE_SEED_FILE = 'src/lib/cloud-gate-seed.json'
 export const GATE_URL = 'https://lu-labs.ai/api/public/cloud-catalog'
 
-/** The seed text from one answer of the public catalogue.
+/** Ids the cloud has retired, or retires at the time given (UTC). The seed is
+ *  in the app for longer than the answer it was read from, so it leaves them
+ *  out even while the server still lists them. Only what goes stands here:
+ *  which model answers an old id is the server's decision. Take a line out
+ *  when its id no longer comes from the server. */
+export const GATE_GONE = Object.freeze({
+  'nucleus-image': '2026-11-19',
+  'direct/gemma-4': '2026-12-01T00:00:00Z',
+  'direct/gemma-4-26b-a4b': '2026-12-01T00:00:00Z',
+  'Sao10K/L3-8B-Lunaris-v1-Turbo': '2026-12-01T21:00:00Z',
+  'Sao10K/L3.1-70B-Euryale-v2.2': '2026-12-01T21:00:00Z',
+})
+
+/** The seed text from one answer of the public catalogue, without GATE_GONE.
  *  @param {any} answer @returns {string} */
 export function gateSeedText(answer) {
   if (!answer || answer.version !== 1 || !answer.categories) throw new Error('studio-snapshot: not a public catalogue answer (version 1)')
   const pick = (list, create) => (Array.isArray(list) ? list : []).flatMap((m) => {
-    if (!m || typeof m.id !== 'string') return []
+    if (!m || typeof m.id !== 'string' || Object.hasOwn(GATE_GONE, m.id)) return []
     const label = [m.native_label, m.label].find((v) => typeof v === 'string' && v.trim() !== '')?.trim() ?? m.id
     const out = { id: m.id, label }
     if (create) out.kind = m.kind
@@ -291,14 +305,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const gateAt = args.indexOf('--gate')
   const sourcePath = resolve(DESKTOP_ROOT, DESKTOP_DIR, SOURCE_FILE)
   let gate = existsSync(sourcePath) ? JSON.parse(readFileSync(sourcePath, 'utf8')).gate : undefined
-  if (gateAt >= 0) {
+  if (gateAt >= 0 && args[gateAt + 1] === 'kept') {
+    if (!gate) throw new Error('studio-snapshot: no recorded gate seed to keep')
+    const categories = JSON.parse(readFileSync(resolve(DESKTOP_ROOT, GATE_SEED_FILE), 'utf8'))
+    texts[GATE_SEED_FILE] = gateSeedText({ version: 1, categories })
+    gate = { from: gate.from, without: Object.keys(GATE_GONE), file: GATE_SEED_FILE, sha256: hashText(texts[GATE_SEED_FILE]) }
+  } else if (gateAt >= 0) {
     const from = args[gateAt + 1] === 'live' ? GATE_URL : args[gateAt + 1]
     if (!from) {
-      process.stderr.write('studio-snapshot: --gate needs a URL, a saved answer or `live`.\n')
+      process.stderr.write('studio-snapshot: --gate needs a URL, a saved answer, `live` or `kept`.\n')
       process.exit(2)
     }
     texts[GATE_SEED_FILE] = gateSeedText(await readGateAnswer(from))
-    gate = { from: /^https:/.test(from) ? from : 'file', file: GATE_SEED_FILE, sha256: hashText(texts[GATE_SEED_FILE]) }
+    gate = { from: /^https:/.test(from) ? from : 'file', without: Object.keys(GATE_GONE), file: GATE_SEED_FILE, sha256: hashText(texts[GATE_SEED_FILE]) }
   }
   texts[SOURCE_FILE] = sourceText(texts, origin, ref, gate)
   let differ = 0

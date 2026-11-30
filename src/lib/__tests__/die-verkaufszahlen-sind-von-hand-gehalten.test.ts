@@ -42,8 +42,8 @@ import {
  * sonst faellt es durch.
  */
 const ERWARTET = {
-  chatModels: 43,
-  measuredChatModels: 36,
+  chatModels: 41,
+  measuredChatModels: 34,
   flashModels: 12,
   flashDailyTokens: 500_000,
   imageModels: 17,

@@ -34,8 +34,8 @@
  * lu-cloud text models ranked cheapest-first, restricted to plain instruct
  * models (no reasoner burns hidden output tokens, no vision surcharge).
  *
- * Derived from the server catalogue. The first two are on EVERY plan; the
- * rest are the Pro-catalogue fallbacks for the (impossible today, possible
+ * Derived from the server catalogue. The first is on EVERY plan; the rest
+ * are the Pro-catalogue fallbacks for the (impossible today, possible
  * tomorrow) case that the hosted shortlist changes under us.
  *
  * NOT a pin: this list is a PREFERENCE, intersected with the models the
@@ -46,7 +46,6 @@
  */
 export const CHEAP_CLOUD_TEXT_MODELS: readonly string[] = [
   'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo', // hosted
-  'Sao10K/L3-8B-Lunaris-v1-Turbo',               // hosted
   'mistralai/Mistral-Small-3.2-24B-Instruct-2506', // pro
   'meta-llama/Llama-4-Scout-17B-16E-Instruct',   // pro
   'meta-llama/Llama-3.3-70B-Instruct-Turbo',     // pro

@@ -560,7 +560,7 @@ describe('the notes table', () => {
     // Konstanten. Vorher stand der Nenner des Katalogs darin, der Waechter
     // haette den falschen Nenner also mitgetragen statt ihn zu melden.
     const phrase = `${CLOUD_PITCH.unfilteredChatModels} of the ${CLOUD_PITCH.measuredChatModels}`
-    expect(phrase).toBe('13 of the 36')
+    expect(phrase).toBe('12 of the 34')
     // Entscheid vom 12.09.2026: EIN Satz traegt die Aussage, und er sagt
     // "in full". Vorher standen zwei Saetze mit zwei Formulierungen derselben
     // Messung auf demselben Blatt, einer im Kurztext, einer im Ausklapper.
@@ -569,7 +569,12 @@ describe('the notes table', () => {
     expect(prose.split(satz).length - 1, 'the mark sentence stands exactly once').toBe(1)
     expect(prose, 'the loose wording of the mark claim is back')
       .not.toContain(`${phrase.toLowerCase()} answer in full.`)
-    expect(prose, 'the catalogue denominator is back on the mark sentence')
+    // Seit dem 01.12.2026 tragen zwoelf Modelle die Marke, und zwoelf sind
+    // Flash. Der Flash-Satz (oben festgehalten) nennt deshalb dieselben zwei
+    // Zahlen mit Recht: genau er faellt heraus, einmal, sonst nichts.
+    const flashSatz = `${CLOUD_PITCH.flashModels} of the ${CLOUD_PITCH.chatModels} models in the catalogue cost no credits at all`
+    expect(prose.split(flashSatz).length - 1, 'the flash sentence stands exactly once').toBe(1)
+    expect(prose.replace(flashSatz, ''), 'the catalogue denominator is back on the mark sentence')
       .not.toContain(`${CLOUD_PITCH.unfilteredChatModels} of the ${CLOUD_PITCH.chatModels}`)
 
     const src = readFileSync(

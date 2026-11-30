@@ -17,7 +17,14 @@
   },
   "gate": {
     "from": "https://lu-labs.ai/api/public/cloud-catalog",
+    "without": [
+      "nucleus-image",
+      "direct/gemma-4",
+      "direct/gemma-4-26b-a4b",
+      "Sao10K/L3-8B-Lunaris-v1-Turbo",
+      "Sao10K/L3.1-70B-Euryale-v2.2"
+    ],
     "file": "src/lib/cloud-gate-seed.json",
-    "sha256": "3b1813a87ca3508d87e44ff2c1785bcd5bf84ef78feffc1a95715762f3ebe07d"
+    "sha256": "072688106133cc300f54ea77b11c42cba0c6bff4a4d2a1365fd75c56dbd70837"
   }
 }

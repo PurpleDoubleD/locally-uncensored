@@ -56,7 +56,7 @@ describe('pickSilentCallModel', () => {
   it('follows the preference order, not the catalogue order', () => {
     const reordered = [
       cloudModel('meta-llama/Llama-3.3-70B-Instruct-Turbo'),
-      cloudModel('Sao10K/L3-8B-Lunaris-v1-Turbo'),
+      cloudModel('mistralai/Mistral-Small-3.2-24B-Instruct-2506'),
       cloudModel('meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'),
     ]
     expect(pickSilentCallModel('lu-cloud::whatever', 'lu-cloud', reordered)).toBe(
@@ -66,11 +66,11 @@ describe('pickSilentCallModel', () => {
 
   it('takes the second choice when the first is not served to this account', () => {
     const hostedOnly = [
-      cloudModel('Sao10K/L3-8B-Lunaris-v1-Turbo'),
+      cloudModel('mistralai/Mistral-Small-3.2-24B-Instruct-2506'),
       cloudModel('Qwen/Qwen3-Coder-480B-A35B-Instruct'),
     ]
     expect(pickSilentCallModel('lu-cloud::whatever', 'lu-cloud', hostedOnly)).toBe(
-      'lu-cloud::Sao10K/L3-8B-Lunaris-v1-Turbo',
+      'lu-cloud::mistralai/Mistral-Small-3.2-24B-Instruct-2506',
     )
   })
 

@@ -49,14 +49,6 @@
    "label": "Qwen 3.6 35B A3B"
   },
   {
-   "id": "Sao10K/L3-8B-Lunaris-v1-Turbo",
-   "label": "Lunaris 8B"
-  },
-  {
-   "id": "Sao10K/L3.1-70B-Euryale-v2.2",
-   "label": "Euryale 70B"
-  },
-  {
    "id": "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo",
    "label": "Qwen3 Coder 480B"
   },
@@ -167,14 +159,6 @@
   {
    "id": "direct/role-play",
    "label": "Venice Role Play Uncensored"
-  },
-  {
-   "id": "direct/gemma-4",
-   "label": "Gemma 4 Uncensored"
-  },
-  {
-   "id": "direct/gemma-4-26b-a4b",
-   "label": "Gemma 4 26B A4B Uncensored"
   },
   {
    "id": "direct/glm-4.7-flash-heretic",
@@ -259,14 +243,6 @@
    "label": "Qwen 3.6 35B A3B"
   },
   {
-   "id": "Sao10K/L3-8B-Lunaris-v1-Turbo",
-   "label": "Lunaris 8B"
-  },
-  {
-   "id": "Sao10K/L3.1-70B-Euryale-v2.2",
-   "label": "Euryale 70B"
-  },
-  {
    "id": "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo",
    "label": "Qwen3 Coder 480B"
   },
@@ -377,14 +353,6 @@
   {
    "id": "direct/role-play",
    "label": "Venice Role Play Uncensored"
-  },
-  {
-   "id": "direct/gemma-4",
-   "label": "Gemma 4 Uncensored"
-  },
-  {
-   "id": "direct/gemma-4-26b-a4b",
-   "label": "Gemma 4 26B A4B Uncensored"
   },
   {
    "id": "direct/glm-4.7-flash-heretic",
@@ -737,12 +705,6 @@
   {
    "id": "z-image",
    "label": "Z-Image Base",
-   "kind": "image",
-   "adult": true
-  },
-  {
-   "id": "nucleus-image",
-   "label": "Nucleus",
    "kind": "image",
    "adult": true
   },

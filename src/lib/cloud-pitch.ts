@@ -209,10 +209,10 @@ export interface CloudPitchNumbers {
 }
 
 export const CLOUD_PITCH: CloudPitchNumbers = {
-  chatModels: 43,
-  measuredChatModels: 36,
-  unfilteredChatModels: 13,
-  heldBackChatModels: 20,
+  chatModels: 41,
+  measuredChatModels: 34,
+  unfilteredChatModels: 12,
+  heldBackChatModels: 19,
   refusedAnswers: 9,
   scoredAnswers: 188,
   flashModels: 12,
