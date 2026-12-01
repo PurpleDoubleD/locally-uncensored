@@ -201,7 +201,9 @@ test('a cancelled load LM Studio finishes anyway is unloaded, and the row says C
   // Nothing else is held up by it.
   await expect(toggle(page, FIRST)).toBeEnabled()
   await expect(toggle(page, THIRD)).toBeEnabled()
-  expect(await unloads(page)).toEqual(EARLY)
+  // The unload goes out a moment after the row says Cancelling. The limit is
+  // well below the 6 s after which the late unload would be counted here.
+  await expect.poll(() => unloads(page), { timeout: 2_000 }).toEqual(EARLY)
   await shot(page, '2-cancelling-while-lm-studio-still-loads')
 
   // LM Studio reports the model loaded after 6 s. The app unloads it.

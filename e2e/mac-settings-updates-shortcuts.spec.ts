@@ -133,6 +133,8 @@ test.describe('a Mac', () => {
     }).toPass()
     await expect(help.locator('kbd')).toHaveText(['⌘K', '⌘N', '⌘L', '⌘E', '⇧⌘D', '⌘/', 'Escape'])
     await expect(help).not.toContainText('Ctrl')
+    // The dialog listens for Escape once it has taken the focus.
+    await expect(help.getByRole('button', { name: 'Close' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(help).toHaveCount(0)
 
