@@ -2810,8 +2810,19 @@ fn mixed_engine_files_message(other: &[&str], dir: &Path) -> String {
          Uninstall LU, delete what is left in that folder, then install LU {version} again. \
          Chats, settings and models stay, as long as the box to delete app data stays unticked.",
         other.join(", "),
-        dir.display(),
+        plain_path_text(dir),
     )
+}
+
+/// `dir` as the Explorer takes it. Tauri hands out the resource folder in
+/// Windows' long form, and a user told to open that folder (seen in the window
+/// on 01.12.2026) cannot paste `\\?\C:\...` there.
+fn plain_path_text(dir: &Path) -> String {
+    let text = dir.display().to_string();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    text.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(text)
 }
 
 /// The MEASURED names of the instruction sets this CPU is missing, out of
@@ -11616,6 +11627,16 @@ srv    llama_server: exiting due to model loading error";
         let port = StartFailure { died: true, port_taken: true, stderr: GH278_STDERR.into(), exit_code: Some(1), signal: None };
         let msg = start_failure_message(&port, 8127, Duration::from_secs(60), SecondAttempt::SameOffload, Some(mixed.path()));
         assert!(!msg.contains("do not belong together"), "{msg}");
+    }
+
+    /// 01.12.2026, the message in the window on Windows said `\\?\C:\...`.
+    #[test]
+    fn the_mixed_engine_message_names_a_folder_the_explorer_opens() {
+        let msg = mixed_engine_files_message(&["llama-common.dll"], Path::new(r"\\?\C:\Users\x\LU"));
+        assert!(msg.contains(r"llama-common.dll in C:\Users\x\LU come from"), "{msg}");
+        assert_eq!(plain_path_text(Path::new(r"\\?\UNC\server\share\LU")), r"\\server\share\LU");
+        assert_eq!(plain_path_text(Path::new(r"C:\LU")), r"C:\LU");
+        assert_eq!(plain_path_text(Path::new("/opt/lu")), "/opt/lu");
     }
 
     #[test]
