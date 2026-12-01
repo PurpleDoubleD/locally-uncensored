@@ -416,6 +416,7 @@ export async function compactRunMidway<T extends DecayMessage>(
       activeModel: input.activeModel,
       signal: input.signal,
       previous,
+      skipOversizedMerge: true,
       window,
     })
     mergeOverflowed = Boolean(previous) && !result.ok

@@ -139,6 +139,14 @@ export interface CompactRunInput {
    * of summarising the turns alone.
    */
   previous?: CompactSummary
+  /**
+   * Do not ask for a merge whose old record leaves no room under
+   * MERGE_MAX_TOKENS (A103). Only a running agent sets it: there the same
+   * overflow came back every few steps. Between turns the record is the whole
+   * chain, and a merge is the only thing that shortens it. A model that
+   * condenses can still bring it under the cap, so it has to be asked.
+   */
+  skipOversizedMerge?: boolean
   /** The turn's abort signal, so Stop reaches this call too. */
   signal?: AbortSignal
   /**
@@ -247,11 +255,11 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
   // Twice the old record plus room for the new part, never past a hard cap: a
   // cut off merge loses its tail, and the check below only saves the old part.
   const previousTokens = previous ? estimateTokens(renderCompactSummary(previous)) : 0
-  // A103: an old record this large cannot be merged inside the cap. Asking
-  // anyway was a paid request that could only end cut off, every time. The
-  // callers fall back to a summary of the new turns alone and keep the old
-  // record beside it.
-  if (previous && previousTokens + MERGE_NEW_ROOM_TOKENS > MERGE_MAX_TOKENS) {
+  // A103: copied as it is, an old record this large does not fit inside the
+  // cap. In a run that was a paid request cut off again every few steps, so
+  // the run skips it and falls back to a summary of the new steps alone.
+  // Between turns the merge is still asked for (see skipOversizedMerge).
+  if (input.skipOversizedMerge && previous && previousTokens + MERGE_NEW_ROOM_TOKENS > MERGE_MAX_TOKENS) {
     return { ok: false, summary: { ...EMPTY_SUMMARY }, reason: 'unusable', detail: STATE_TOO_LARGE_DETAIL }
   }
   const maxTokens = previous

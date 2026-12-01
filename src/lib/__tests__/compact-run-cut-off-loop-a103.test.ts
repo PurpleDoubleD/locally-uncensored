@@ -207,7 +207,7 @@ describe('A103: a merge that cannot fit is not asked for', () => {
     }
     calls = []
     const turns = Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `Turn ${i}: ` + 'words '.repeat(60) }))
-    const r = await runCompactSummary({ turns, activeModel: 'lu-cloud::sim', previous })
+    const r = await runCompactSummary({ turns, activeModel: 'lu-cloud::sim', previous, skipOversizedMerge: true })
     expect(r.ok).toBe(false)
     expect(r.detail).toBe(STATE_TOO_LARGE_DETAIL)
     expect(calls).toHaveLength(0)
