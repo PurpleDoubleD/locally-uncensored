@@ -45,11 +45,18 @@ import {
   estimateMessageTokens,
   KEEP_RECENT,
 } from './context-compaction'
-import { runCompactSummary, transcriptCharsFor, type CompactRunResult } from './compact-run'
+import {
+  runCompactSummary,
+  transcriptCharsFor,
+  CUT_OFF_DETAIL,
+  STATE_TOO_LARGE_DETAIL,
+  type CompactRunResult,
+} from './compact-run'
 import {
   compactSummaryBody,
   hasCompactSummary,
   isEmptySummary,
+  keepVerbatimFromPrevious,
   parseCompactSummary,
   renderCompactSummary,
   renderTranscript,
@@ -400,6 +407,9 @@ export async function compactRunMidway<T extends DecayMessage>(
   const before = convId ? activity.activity[convId] ?? null : null
   if (convId) activity.setActivity(convId, COMPACTING_ACTIVITY)
   let result: CompactRunResult
+  // A103: the old record did not fit into a merge (cut off, or too large to
+  // ask). This stays true for the whole attempt, also when the fallback works.
+  let mergeOverflowed = false
   try {
     result = await runCompactSummary({
       turns,
@@ -408,6 +418,8 @@ export async function compactRunMidway<T extends DecayMessage>(
       previous,
       window,
     })
+    mergeOverflowed = Boolean(previous) && !result.ok
+      && (result.detail === CUT_OFF_DETAIL || result.detail === STATE_TOO_LARGE_DETAIL)
     // Same fallback as the per-turn path: when the merge fails, a summary of
     // the new steps alone still beats a drop.
     if (!result.ok && previous && result.reason !== 'aborted' && result.reason !== 'no-model') {
@@ -417,6 +429,13 @@ export async function compactRunMidway<T extends DecayMessage>(
         signal: input.signal,
         window,
       })
+      // A103: after an overflowed merge the summary of the new steps would
+      // replace the old record, and every later merge overflowed again. The
+      // entries that may not go (the person's requests, open items, values)
+      // are put back from the old record, as after a merge.
+      if (result.ok && mergeOverflowed && previous) {
+        result = { ...result, summary: keepVerbatimFromPrevious(previous, result.summary, renderTranscript(turns)).summary }
+      }
     }
   } finally {
     if (convId) useRunActivityStore.getState().setActivity(convId, before)
@@ -451,7 +470,12 @@ export async function compactRunMidway<T extends DecayMessage>(
   const tokensAfter = decayedSizes(out, input.decay).reduce((n, s) => n + s, 0)
   input.state.lastLength = out.length
   input.state.count++
-  input.state.failures = 0
+  // A103: a compaction whose merge overflowed counts as a failure although it
+  // went through. Reset to 0, the next merge overflowed again and the run paid
+  // two requests per compaction until it ended. Counted, the run stops trying
+  // after MAX_RUN_FAILURES and the mechanical trim carries on.
+  if (mergeOverflowed) input.state.failures++
+  else input.state.failures = 0
   if (input.onCompacted) {
     input.onCompacted(compactionBlock(dropped.length, plan.tokens, tokensAfter))
   } else if (convId) {

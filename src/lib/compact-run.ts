@@ -113,6 +113,19 @@ export const COMPACT_MAX_TOKENS = 1200
 /** Hard output ceiling for a merged state, however long the old one is. */
 export const MERGE_MAX_TOKENS = 4000
 
+/** Room a merge needs beside the old record for what the new turns add. */
+export const MERGE_NEW_ROOM_TOKENS = 600
+
+/** `detail` of an answer stopped by its token limit (A83). */
+export const CUT_OFF_DETAIL = 'cut-off'
+
+/**
+ * `detail` of a merge that was not asked for, because the old record alone
+ * leaves no room under MERGE_MAX_TOKENS (A103). The model would have to copy
+ * more than it may write, so the answer could only end cut off.
+ */
+export const STATE_TOO_LARGE_DETAIL = 'state-too-large'
+
 export interface CompactRunInput {
   /** The turns about to be dropped — what the summary must stand in for. */
   turns: TranscriptTurn[]
@@ -234,8 +247,15 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
   // Twice the old record plus room for the new part, never past a hard cap: a
   // cut off merge loses its tail, and the check below only saves the old part.
   const previousTokens = previous ? estimateTokens(renderCompactSummary(previous)) : 0
+  // A103: an old record this large cannot be merged inside the cap. Asking
+  // anyway was a paid request that could only end cut off, every time. The
+  // callers fall back to a summary of the new turns alone and keep the old
+  // record beside it.
+  if (previous && previousTokens + MERGE_NEW_ROOM_TOKENS > MERGE_MAX_TOKENS) {
+    return { ok: false, summary: { ...EMPTY_SUMMARY }, reason: 'unusable', detail: STATE_TOO_LARGE_DETAIL }
+  }
   const maxTokens = previous
-    ? Math.min(MERGE_MAX_TOKENS, Math.max(COMPACT_MAX_TOKENS, previousTokens * 2 + 600))
+    ? Math.min(MERGE_MAX_TOKENS, Math.max(COMPACT_MAX_TOKENS, previousTokens * 2 + MERGE_NEW_ROOM_TOKENS))
     : COMPACT_MAX_TOKENS
   const maxTranscriptChars = transcriptCharsFor(input.window, previousTokens, maxTokens)
   const prompt = previous
@@ -292,7 +312,7 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
     // A83 (GH #275): stopped by its token limit, the summary misses its tail
     // and would still stand in for every turn it replaces. A merge that fails
     // here is retried by the caller as a summary of the new part only.
-    if (finishReason === 'length') return fail('unusable', 'cut-off')
+    if (finishReason === 'length') return fail('unusable', CUT_OFF_DETAIL)
 
     // The forgiving read first; a model that ignored the headings still said
     // something, and keeping it is the whole point of the loose fallback.
