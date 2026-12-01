@@ -115,9 +115,21 @@ test('in the settings a voice is picked, fetched alone, and heard', async ({ pag
   await expect(line).toContainText('A new voice speaks from the next session on.')
   await shot(page, '12-settings-voice')
 
-  // A voice that is not on this computer: fetched now, the rest stays as it is.
+  // A voice that is not on this computer is asked for first, with its size. A no keeps the old one.
+  const ask = dialog.getByTestId('voice-download-ask')
   await picker.selectOption('marius')
-  await expect(line).toHaveText('Getting Marius ready.')
+  await expect(ask).toContainText(/Marius is not on this computer yet\. Download it now\? \d/)
+  expect(await chosen(page)).toEqual([])
+  await dialog.getByRole('button', { name: 'Keep Alba' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(picker).toHaveValue('alba')
+  expect(await chosen(page)).toEqual([])
+
+  // A yes fetches it, the rest stays as it is.
+  await picker.selectOption('marius')
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(dialog.getByRole('progressbar', { name: 'Downloading Marius' })).toBeVisible()
+  expect(await chosen(page)).toEqual(['marius'])
   await expect(picker).toBeDisabled()
   await expect(dialog.getByRole('button', { name: 'Listen' })).toBeDisabled()
   await expect(picker).toBeEnabled({ timeout: 10_000 })
@@ -169,7 +181,10 @@ test('a session asks the engine for the chosen voice', async ({ page }) => {
   await view.getByRole('button', { name: 'Voice settings' }).click()
   const dialog = page.getByRole('dialog', { name: 'Voice settings' })
   await dialog.getByRole('combobox', { name: 'Voice', exact: true }).selectOption('anna')
+  await dialog.getByTestId('voice-download-ask').getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(dialog.getByTestId('voice-voice-line')).toBeVisible()
   await expect(dialog.getByRole('combobox', { name: 'Voice', exact: true })).toHaveValue('anna')
+  expect(await chosen(page)).toEqual(['anna'])
   await page.keyboard.press('Escape')
 
   await view.getByRole('button', { name: 'Start voice' }).click()

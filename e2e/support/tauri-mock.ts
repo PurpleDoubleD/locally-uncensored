@@ -740,6 +740,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
     /** The chosen voice, and which voices are on disk. */
     chosen: 'alba',
     voicesOnDisk: new Set<string>(opts.voiceLoop?.installed ? ['alba'] : []),
+    /** The picked voice that is being fetched. Its download is a job of its own. */
+    fetching: null as string | null,
   }
   /** The model list of this installation: speech models and the chosen voice. */
   function voiceModels() {
@@ -1438,11 +1440,21 @@ export function tauriMockInit(opts: TauriMockOptions) {
         if (voice.polls !== null) return Promise.reject('The voice setup is still running. Wait until it has finished, then pick the voice.')
         if (!VOICE_CHOICES.some((choice) => choice.name === wanted)) return Promise.reject(`LU has no voice named ${wanted}. Pick one from the list.`)
         // On an installed engine the voice is fetched first, which takes a moment.
+        if (voice.installed && !voice.voicesOnDisk.has(wanted)) voice.fetching = wanted
         return new Promise((resolve) => setTimeout(() => {
+          voice.fetching = null
           voice.chosen = wanted
           if (voice.installed) voice.voicesOnDisk.add(wanted)
           resolve(null)
         }, voice.installed && !voice.voicesOnDisk.has(wanted) ? opts.voiceLoop?.voiceDownloadMs ?? 0 : 0))
+      }
+      case 'voice_loop_voice_status': {
+        const fetched = VOICE_CHOICES.find((choice) => choice.name === voice.fetching)
+        return Promise.resolve({
+          status: fetched ? 'running' : 'idle', phase: fetched ? 'models' : 'idle', message: '',
+          currentFile: fetched?.name ?? null, bytesDone: Math.round((fetched?.bytes ?? 0) / 2), bytesTotal: fetched?.bytes ?? 0,
+          bytesPerSecond: fetched ? 4_000_000 : 0, logs: [], detail: [], error: null,
+        })
       }
       case 'voice_loop_stop':
         record('__E2E_VOICE_LOOP_CALLS__', { cmd })

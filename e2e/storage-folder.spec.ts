@@ -33,6 +33,7 @@ async function bootStorage(page: Page) {
       if (cmd === 'storage_status') {
         return {
           root: null, comfyHere: true, comfyPath: 'C:\\Users\\Sam\\ComfyUI', comfyDownloadsInModelFolder: false, moving: false, example: 'D:\\LU',
+          shared: false, sharedWith: [],
           places: [
             { id: 'models', path: 'C:\\Users\\Sam\\AppData\\Roaming\\Locally Uncensored\\models', drive: C },
             { id: 'comfyModels', path: 'C:\\Users\\Sam\\ComfyUI\\models', drive: C },
@@ -44,7 +45,7 @@ async function bootStorage(page: Page) {
       if (cmd === 'storage_plan') {
         return {
           root: 'D:\\LU', modelsDir: 'D:\\LU\\Models', galleryDir: 'D:\\LU\\Gallery', runtimeDir: 'D:\\LU\\Runtime',
-          drive: D, enoughSpace: true, blocker: null, stops: ['ComfyUI', 'the LU Engine'], crossBytes: 118 * GB,
+          drive: D, enoughSpace: true, blocker: null, shared: false, sharedWith: [], stops: ['ComfyUI', 'the LU Engine'], crossBytes: 118 * GB,
           items: [
             { id: 'luEngine', group: 'models', from: 'C:\\Users\\Sam\\AppData\\Roaming\\Locally Uncensored\\models', to: 'D:\\LU\\Models', plan: tree(4, 31 * GB) },
             { id: 'comfy:checkpoints', group: 'comfyModels', from: 'C:\\Users\\Sam\\ComfyUI\\models\\checkpoints', to: 'D:\\LU\\Models\\checkpoints', plan: tree(6, 52 * GB) },
@@ -116,7 +117,7 @@ test('Storage folder: where things are, the plan, the confirmation, the report',
   await expect(report).toContainText('ComfyUI models: 27 files moved (61.0 GB). 2 files were already there and stay in both places.')
   await expect(report).toContainText('Voice engine: moved to D:\\LU\\Runtime\\voice.')
   const applied = await page.evaluate(() => (window as unknown as { __storageCalls: Array<{ cmd: string; args: unknown }> }).__storageCalls.find((c) => c.cmd === 'storage_apply')?.args)
-  expect(applied).toEqual({ root: 'D:\\LU', moveFiles: true, skip: [] })
+  expect(applied).toEqual({ root: 'D:\\LU', moveFiles: true, skip: [], shared: false })
   // The LU Engine row below reads the new model folder.
   await expect(page.getByLabel('LU Engine folder')).toHaveValue('D:\\LU\\Models')
   await report.scrollIntoViewIfNeeded()
