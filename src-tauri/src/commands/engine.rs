@@ -6045,6 +6045,27 @@ pub(crate) fn sidecar_gone_payload(sidecar: &str, port: u16, exit: &SidecarExit)
     })
 }
 
+/// One look of the watch at the chat engine. `start` is the gate a start
+/// holds for its whole load: while it is held, a child that dies belongs to
+/// that start, which reads its exit code and says why it failed.
+///
+/// Seen in the window on 01.12.2026 (A91): the start said that the engine's
+/// files do not belong together and what to do. Seconds later the watch had
+/// reaped the same child and its "The LU Engine stopped unexpectedly (exit
+/// code -1073741511)" took that sentence's place. Never waits for the gate.
+/// A child that dies after its start is found at the next look.
+fn watched_engine_exit(
+    start: &std::sync::Mutex<()>,
+    slot: &std::sync::Mutex<Option<BundledEngine>>,
+) -> Option<(u16, SidecarExit)> {
+    let _no_start_runs = match start.try_lock() {
+        Ok(gate) => gate,
+        Err(std::sync::TryLockError::Poisoned(gate)) => gate.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    reaped_sidecar_port(&mut *slot.lock().ok()?)
+}
+
 /// Start the watch. One thread for both sidecars, for the life of the app.
 ///
 /// The two slots are locked one after the other and never together: everything
@@ -6056,10 +6077,8 @@ pub fn spawn_sidecar_watch(app: AppHandle) {
             std::thread::sleep(SIDECAR_WATCH_INTERVAL);
             let state = app.state::<AppState>();
             let mut gone: Vec<(&'static str, u16, SidecarExit)> = Vec::new();
-            if let Ok(mut guard) = state.bundled_engine.lock() {
-                if let Some((port, exit)) = reaped_sidecar_port(&mut guard) {
-                    gone.push((SIDECAR_ENGINE, port, exit));
-                }
+            if let Some((port, exit)) = watched_engine_exit(&crate::commands::process::ENGINE_START, &state.bundled_engine) {
+                gone.push((SIDECAR_ENGINE, port, exit));
             }
             if let Ok(mut guard) = state.bundled_embed.lock() {
                 if let Some((port, exit)) = reaped_sidecar_port(&mut guard) {
@@ -10154,6 +10173,38 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         assert!(slot.is_none(), "the handle survived its process");
         // And a second look is quiet: nothing left to reap, nothing to log.
         assert!(!reap_dead_engine(&mut slot));
+    }
+
+    /// 01.12.2026 (A91): the watch must not speak over a start that is still
+    /// working out why its engine died.
+    #[test]
+    fn the_watch_leaves_an_engine_to_the_start_that_is_running() {
+        let mut child = std::process::Command::new(crate::test_support::posix_shell())
+            .args(["-c", "exit 3"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn a child that exits immediately");
+        let _ = child.wait();
+        let slot = std::sync::Mutex::new(engine_around(child, DEFAULT_ENGINE_PORT));
+        let start = std::sync::Mutex::new(());
+
+        let running = start.lock().unwrap();
+        assert!(watched_engine_exit(&start, &slot).is_none(), "the watch spoke during a start");
+        assert!(slot.lock().unwrap().is_some(), "the watch took the child and its exit code from the start");
+        drop(running);
+
+        // Negative control: with no start running the death is still told.
+        let (port, exit) = watched_engine_exit(&start, &slot).expect("the death is told after the start");
+        assert_eq!((port, exit.code), (DEFAULT_ENGINE_PORT, Some(3)));
+        assert!(slot.lock().unwrap().is_none());
+
+        let src = include_str!("engine.rs");
+        let watch = &src[src.find("pub fn spawn_sidecar_watch(").expect("the watch")..];
+        let watch = &watch[..watch.find("\n}\n").expect("its end")];
+        assert!(watch.contains("watched_engine_exit(&crate::commands::process::ENGINE_START, &state.bundled_engine)"));
+        assert!(!watch.contains("state.bundled_engine.lock()"), "the watch reaps the engine past the gate");
     }
 
     #[test]
