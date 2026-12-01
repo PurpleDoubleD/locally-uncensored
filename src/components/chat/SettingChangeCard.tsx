@@ -6,11 +6,14 @@ import { findEntry } from '../../lib/settings-catalog'
 import { redoSettingChange, settingChangeState, undoSettingChange, useAnyEntryStore } from '../../lib/settings-stores'
 import { useModelStore } from '../../stores/modelStore'
 
-// One slim block, as wide as the chat column (David, 01.12.2026: "Kleiner,
-// slimmer", no icons). The strong card (local API, phone remote, a download by
-// link) says so in colour and in its risk line, not with a symbol.
-const box = 'mt-1 mb-1.5 rounded-md border border-gray-200 dark:border-white/[0.1] bg-gray-50 dark:bg-white/[0.03]'
-const boxStrong = 'mt-1 mb-1.5 rounded-md border border-red-500/40 dark:border-red-400/40 bg-red-500/[0.04] dark:bg-red-400/[0.05]'
+// No bubble (David, 01.12.2026: "viel weniger Blase", no icons): the question
+// sits in the chat like a paragraph, at the width of the chat text, the
+// buttons below it. Only the strong card (local API, phone remote, a download
+// by link) keeps a thin red frame close around its text, with a red Accept and
+// its red risk line.
+const box = 'my-1.5 max-w-xl'
+const boxStrong = 'my-1.5 max-w-xl w-fit rounded-md border border-red-500/40 dark:border-red-400/40 px-2 py-1.5'
+const doneRow = 'my-1 max-w-xl flex flex-wrap items-center gap-x-2 gap-y-1'
 const btn = 'px-2 py-0.5 rounded t-micro font-medium border transition-colors disabled:opacity-50'
 const btnYes = `${btn} text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 border-emerald-500/20 dark:border-emerald-500/25`
 const btnYesStrong = `${btn} text-red-700 dark:text-red-300 bg-red-500/10 hover:bg-red-500/15 border-red-500/30`
@@ -46,25 +49,12 @@ export function SettingChangeAsk({ req }: { req: SettingChangeRequest }) {
     : items ? (items.length === 1 ? 'Change this setting?' : `Change these ${items.length} settings?`) : 'Change this setting?'
   return (
     <div role="group" aria-label={req.action ? 'Confirm an action of LU' : 'Change an app setting'} data-testid="setting-change-ask"
-      data-risk={strong ? 'strong' : 'card'} className={`${strong ? boxStrong : box} px-2.5 py-1.5`}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <p data-testid="setting-change-title" className="flex-1 min-w-0 t-body font-medium text-gray-900 dark:text-gray-100">{req.action ? `${title}?` : title}</p>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <button type="button" data-testid="setting-change-accept" className={strong ? btnYesStrong : btnYes}
-            disabled={!!items && ticked.length === 0}
-            onClick={(e) => { e.stopPropagation(); answer(req.id, true, items ? ticked : undefined) }}>
-            {items ? `Accept (${ticked.length})` : 'Accept'}
-          </button>
-          <button type="button" data-testid="setting-change-decline" className={btnNo}
-            onClick={(e) => { e.stopPropagation(); answer(req.id, false) }}>
-            Decline
-          </button>
-        </div>
-      </div>
+      data-risk={strong ? 'strong' : 'card'} className={strong ? boxStrong : box}>
+      <p data-testid="setting-change-title" className="t-body font-medium text-gray-900 dark:text-gray-100">{req.action ? `${title}?` : title}</p>
       {req.action && req.action.details.length > 0 && (
-        <p className="mt-0.5 t-micro text-gray-500 dark:text-gray-400" data-testid="setting-change-details">
-          {req.action.details.join(' ')}
-        </p>
+        <ul className="mt-0.5" data-testid="setting-change-details">
+          {req.action.details.map((d) => <li key={d} className="t-micro text-gray-500 dark:text-gray-400">{d}</li>)}
+        </ul>
       )}
       {!req.action && !items && (
         <>
@@ -88,8 +78,19 @@ export function SettingChangeAsk({ req }: { req: SettingChangeRequest }) {
           ))}
         </ul>
       )}
-      {strong && req.riskNote && <p className="mt-0.5 t-micro font-medium text-red-700 dark:text-red-300">{req.riskNote}</p>}
+      {strong && req.riskNote && <p data-testid="setting-change-risk" className="mt-0.5 t-micro font-medium text-red-700 dark:text-red-300">{req.riskNote}</p>}
       {req.taintedBy && <TaintNote by={req.taintedBy} />}
+      <div className="mt-1.5 flex items-center gap-1">
+        <button type="button" data-testid="setting-change-accept" className={strong ? btnYesStrong : btnYes}
+          disabled={!!items && ticked.length === 0}
+          onClick={(e) => { e.stopPropagation(); answer(req.id, true, items ? ticked : undefined) }}>
+          {items ? `Accept (${ticked.length})` : 'Accept'}
+        </button>
+        <button type="button" data-testid="setting-change-decline" className={btnNo}
+          onClick={(e) => { e.stopPropagation(); answer(req.id, false) }}>
+          Decline
+        </button>
+      </div>
     </div>
   )
 }
@@ -107,7 +108,7 @@ export function SettingChangeDone({ change }: { change: SettingChange }) {
   const from = entry.show(change.from)
   const to = entry.show(change.to)
   return (
-    <div data-testid="setting-change-done" data-state={state} className={`${box} px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1`}>
+    <div data-testid="setting-change-done" data-state={state} className={doneRow}>
       <FromTo label={entry.label} from={from} to={to} />
       {state === 'applied' && (
         <button type="button" data-testid="setting-change-undo" className={btnNo}
@@ -149,7 +150,7 @@ export function SelfControlDone({ action }: { action: SelfControlAction }) {
   const active = useModelStore((s) => s.activeModel)
   const undoable = action.kind === 'model' && !!action.from && active === action.to
   return (
-    <div data-testid="self-control-done" className={`${box} px-2.5 py-1 flex flex-wrap items-center gap-x-2 gap-y-1`}>
+    <div data-testid="self-control-done" className={doneRow}>
       <span className="t-body text-gray-900 dark:text-gray-100">{action.title}</span>
       {undoable && (
         <button type="button" data-testid="self-control-undo" className={btnNo}

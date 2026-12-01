@@ -4,16 +4,17 @@ import { seedOnboardingDone } from './support/cloud-mock'
 import { openNewChat } from './support/ui'
 
 /**
- * The agent's approval card is one slim block (David, 01.12.2026: "Kleiner,
- * slimmer", no icons in the tools): no icon, the question in body size, the
- * buttons on the question's line when the width allows, the details muted
- * below. A strong card says so in colour and words, not with a symbol.
+ * The agent's approval question has no bubble (David, 01.12.2026: "viel
+ * weniger Blase", no icons in the tools): no icon, no background, no frame,
+ * the question, the details below it and the small buttons below those, at
+ * the width of the chat text. A strong card keeps a thin red frame close
+ * around its text, a red Accept and its red risk line.
  *
  * Pictures: LU_CARD_SHOTS=<dir> LU_CARD_PHASE=nachher LU_E2E_PORT=5671 npx playwright test e2e/freigabekarte.spec.ts
  */
 
 const SHOTS = process.env.LU_CARD_SHOTS
-const PHASE = process.env.LU_CARD_PHASE ?? 'nachher'
+const PHASE = process.env.LU_CARD_PHASE ?? 'v2'
 type Theme = 'dark' | 'light'
 
 const VRAM = { freeMib: 3072, totalMib: 16384, usedMib: 13312 }
@@ -61,13 +62,20 @@ async function shot(page: Page, name: string) {
 
 const card = (page: Page) => page.getByTestId('setting-change-ask')
 
-/** The question and the buttons share one line: their boxes overlap vertically. */
-async function buttonsOnTitleLine(page: Page): Promise<boolean> {
+/** The buttons sit below the question and the details, at their left edge. */
+async function buttonsBelow(page: Page): Promise<boolean> {
   const title = await card(page).getByTestId('setting-change-title').boundingBox()
+  const details = await card(page).getByTestId('setting-change-details').boundingBox()
   const accept = await page.getByTestId('setting-change-accept').boundingBox()
-  if (!title || !accept) return false
-  return accept.y < title.y + title.height && accept.y + accept.height > title.y
+  if (!title || !details || !accept) return false
+  return accept.y >= details.y + details.height && Math.abs(accept.x - title.x) <= 1
 }
+
+/** Background, frame and width of the question block as drawn. */
+const look = (page: Page) => card(page).evaluate((el) => {
+  const cs = getComputedStyle(el)
+  return { bg: cs.backgroundColor, border: parseFloat(cs.borderLeftWidth), width: (el as HTMLElement).offsetWidth, maxWidth: parseFloat(cs.maxWidth) }
+})
 
 const CASES: Array<{ name: string; ask: string; call: typeof FREE; width: number; strong: boolean }> = [
   { name: 'normal', ask: 'My VRAM is full. Can you free it?', call: FREE, width: 1440, strong: false },
@@ -91,7 +99,18 @@ for (const theme of ['light', 'dark'] as const) {
       // Same controls as before, reachable by name.
       await expect(card(page).getByRole('button', { name: 'Accept' })).toBeVisible()
       await expect(card(page).getByRole('button', { name: 'Decline' })).toBeVisible()
-      if (c.width >= 1440) expect(await buttonsOnTitleLine(page)).toBe(true)
+      expect(await buttonsBelow(page)).toBe(true)
+      const l = await look(page)
+      // Never wider than the chat text (max-w-xl), never a filled bubble. Layout
+      // pixels (offsetWidth): the app may scale the page with CSS zoom.
+      expect(l.maxWidth).toBeGreaterThan(0)
+      expect(l.width).toBeLessThanOrEqual(l.maxWidth + 0.5)
+      expect(l.bg).toBe('rgba(0, 0, 0, 0)')
+      if (c.strong) {
+        expect(l.border).toBeGreaterThan(0)
+      } else {
+        expect(l.border).toBe(0)
+      }
 
       await page.getByTestId('setting-change-decline').click()
       await expect(page.getByText('Understood, nothing changed.')).toBeVisible({ timeout: 20_000 })
