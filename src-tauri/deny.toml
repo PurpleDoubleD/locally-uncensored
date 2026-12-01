@@ -58,8 +58,20 @@ ignore = [
     # 1.100.0. Our code uses only MontgomeryPoint (remote_seal.rs): x-only
     # multiplication with the point of the other side, which the advisory
     # names as not affected, and multiplication of the fixed base point, not
-    # one an attacker picks. Out with the move to 5.1 in 3.1.5.
-    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend of curve25519-dalek 4.1.3 needs a nightly compiler, LU builds with stable. Out with the move to 5.1 in 3.1.5" },
+    # one an attacker picks. Out with the move to 5.1 in 3.1.6.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend of curve25519-dalek 4.1.3 needs a nightly compiler, LU builds with stable. Out with the move to 5.1 in 3.1.6" },
+    # snow 0.10.0, RUSTSEC-2026-0626 (01.12.2026, medium 4.8)
+    # (https://rustsec.org/advisories/RUSTSEC-2026-0626): after a handshake
+    # error the cipher key is not fully rolled back, which matters when the
+    # same handshake state is used again. LU uses snow only in
+    # remote_seal.rs and never does that: start_inner and read_init_inner
+    # keep the state in a local that an error drops, finish and respond take
+    # it by value, and neither handshake type is Clone. The callers in
+    # remote_sealed.rs and remote_sealed_phone.rs return on an error. This
+    # comes from reading the code, the bug was not reproduced. The fixed
+    # 0.10.2 and 0.10.3 came out the same day with a large change to the
+    # crypto crates. Out with the reviewed snow update in 3.1.6.
+    { id = "RUSTSEC-2026-0626", reason = "LU drops a Noise handshake state on any error and never uses it again. Out with the reviewed snow update in 3.1.6" },
     { id = "RUSTSEC-2026-0543", reason = "chrono is only unmaintained, no known flaw. uiautomation 0.25.1 (newest) still needs it, so it stays even without our own calls" },
 ]
 

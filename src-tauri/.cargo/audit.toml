@@ -9,6 +9,7 @@ ignore = [
     "RUSTSEC-2026-0545", # 17.11.2026 zip 4.x in updater, no aes-crypto, only ZipArchive; lift with zip >= 9.0.5 + libc/sysinfo raise in 3.1.2
     "RUSTSEC-2026-0548", # 17.11.2026 no ZipStreamReader (us: zip 9.0.0, updater: zip 4.x); lift with zip >= 9.0.5 + libc/sysinfo raise in 3.1.2
     "RUSTSEC-2026-0594", # 23.11.2026 cookie comes through tauri, no target builds its `private` feature (see deny.toml)
-    "RUSTSEC-2026-0620", # 01.12.2026 curve25519-dalek 4.1.3, AVX-512 backend needs a nightly compiler, LU builds with stable (see deny.toml, https://rustsec.org/advisories/RUSTSEC-2026-0620); out with the move to 5.1 in 3.1.5
+    "RUSTSEC-2026-0620", # 01.12.2026 curve25519-dalek 4.1.3, AVX-512 backend needs a nightly compiler, LU builds with stable (see deny.toml, https://rustsec.org/advisories/RUSTSEC-2026-0620); out with the move to 5.1 in 3.1.6
+    "RUSTSEC-2026-0626", # 01.12.2026 snow 0.10.0, a failed Noise handshake state is dropped and never used again (see deny.toml, https://rustsec.org/advisories/RUSTSEC-2026-0626); out with the reviewed snow update in 3.1.6
     "RUSTSEC-2026-0543", # 17.11.2026 chrono only unmaintained; lift with the move to jiff or time in 3.1.2
 ]
