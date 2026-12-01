@@ -2834,15 +2834,16 @@ pub(crate) fn low_vram_fallback_for(base: TrainBase, vram_mib: Option<u64>, prec
     ))
 }
 
-/// PROVISIONAL, until a whole run has shown its real peak: the free memory
-/// (RAM) Krea 2 with Low VRAM starts with on a PC.
+/// The free memory (RAM) Krea 2 with Low VRAM starts with on a PC.
 ///
-/// 30.11.2026 on a 32 GB PC with an RTX 5080: 19.9 GB were free when the
-/// training step started, 80 seconds later 1.4 GB, and the run was stopped
-/// at step 3 of 1200. It had taken 18.5 GB by then and may take more, so
-/// 20 GB free was not enough. Low VRAM spares the card by keeping 26 of the
-/// 28 blocks in RAM.
-const KREA2_LOW_VRAM_RAM_MIB: u64 = 24 * 1024;
+/// Measured on 01.12.2026 on a 32 GB PC with an RTX 5080, one whole run of
+/// 1200 steps read every second: 22.6 GB were free when the training step
+/// started and 3.5 GB at the least, so the PC had 19.1 GB less. It takes
+/// that within about a minute and keeps it to the end, and the saves do not
+/// add to it. 22 GB leaves about 3 GB. A start with 19.9 GB free (30.11.2026)
+/// was down to 1.4 GB after 80 seconds. Low VRAM spares the card by keeping
+/// 26 of the 28 blocks in RAM.
+const KREA2_LOW_VRAM_RAM_MIB: u64 = 22 * 1024;
 
 /// Room for the trainer's own Python and torch on top of the model. An
 /// estimate, not measured.
@@ -6524,18 +6525,19 @@ mod journey_tests {
         const GIB: u64 = 1 << 30;
         let bf16 = super::train_precision_for_capability(Some((12, 0)));
         let need = super::ram_floor_mib_for(super::TrainBase::Krea2, &bf16, super::TrainPreset::LowVram);
-        assert_eq!(need, 24 * 1024);
+        assert_eq!(need, 22 * 1024);
+        assert!(need < 22_580 * 1024 / 1000, "the whole run of 01.12.2026 started with 22.58 GB free and must not be refused");
         let what = super::ram_label(super::TrainBase::Krea2, super::TrainPreset::LowVram);
         let free = 199 * GIB / 10 + (1 << 20);
         let msg = super::ram_shortfall(&what, "computer", need, Some(free), 32 * GIB).expect("refused");
         assert_eq!(
             msg,
-            "Training Krea 2 with Low VRAM needs about 24 GB of free memory (RAM). This computer has 19.9 GB free, 4.1 GB too little. The training was not started. Close other programs and try again."
+            "Training Krea 2 with Low VRAM needs about 22 GB of free memory (RAM). This computer has 19.9 GB free, 2.1 GB too little. The training was not started. Close other programs and try again."
         );
-        assert!(super::ram_shortfall(&what, "computer", need, Some(24 * GIB), 32 * GIB).is_none(), "exactly enough starts");
+        assert!(super::ram_shortfall(&what, "computer", need, Some(22 * GIB), 32 * GIB).is_none(), "exactly enough starts");
         assert!(super::ram_shortfall(&what, "computer", need, None, 32 * GIB).is_none(), "an unread number is not held against the machine");
-        let hair = super::ram_shortfall(&what, "computer", need, Some(24 * GIB - (1 << 20)), 32 * GIB).expect("one MiB short");
-        assert!(hair.contains("23.9 GB free, 0.1 GB too little"), "{hair}");
+        let hair = super::ram_shortfall(&what, "computer", need, Some(22 * GIB - (1 << 20)), 32 * GIB).expect("one MiB short");
+        assert!(hair.contains("21.9 GB free, 0.1 GB too little"), "{hair}");
         // A machine that does not have that much is not told to close programs.
         let small = super::ram_shortfall(&what, "computer", need, Some(12 * GIB), 16 * GIB).expect("refused");
         assert!(small.contains("has 16 GB in all") && !small.contains("Close other programs"), "{small}");
@@ -6556,7 +6558,7 @@ mod journey_tests {
             }
         }
         let krea = super::ram_floor_mib_for(B::Krea2, &bf16, P::Standard);
-        assert!(krea > 8 * 1024 && krea < 24 * 1024, "Normal is derived, not the Low VRAM measurement: {krea}");
+        assert!(krea > 8 * 1024 && krea < 22 * 1024, "Normal is derived, not the Low VRAM measurement: {krea}");
     }
 
     #[test]
