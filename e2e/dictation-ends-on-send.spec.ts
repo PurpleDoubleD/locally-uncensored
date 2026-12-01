@@ -71,14 +71,14 @@ async function expectTheTakeEnded(page: Page) {
   // The take is over and the device is let go.
   await expect.poll(() => recording(page)).toBe(false)
   await expect.poll(() => liveTracks(page)).toBe(0)
-  // The answer still runs, and the microphone can be pressed again right
-  // now, not only once the answer is through (a waiting check would pass
-  // after the answer ended, so both are read in one go).
-  const during = await page.evaluate(() => ({
+  // The answer runs, and the microphone can be pressed again right now, not
+  // only once the answer is through. Both are read in one go, so a pass means
+  // both held at the same moment. Read until they do: the take can end before
+  // the answer has started (two separate waiting checks would pass after it).
+  await expect.poll(() => page.evaluate(() => ({
     answering: !!document.querySelector('button[aria-label="Stop generation"]'),
     micFree: !(document.querySelector('[data-voice-button]') as HTMLButtonElement | null)?.disabled,
-  }))
-  expect(during).toEqual({ answering: true, micFree: true })
+  })), { timeout: 4_000 }).toEqual({ answering: true, micFree: true })
   // Nothing of the take fills the emptied field afterwards.
   await page.waitForTimeout(2_000)
   await expect(page.locator('textarea').first()).toHaveValue('')

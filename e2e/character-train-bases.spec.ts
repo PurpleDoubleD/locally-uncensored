@@ -152,22 +152,22 @@ test('with characters of three bases on the shelf, each is a character and the p
   await shoot(page, 'mit-charakteren-offen')
 })
 
-// ── The Mac (the Zentrale, 27.11.2026): Krea 2 greyed until its real run,
-//    a fetched base (FLUX.2 Klein) counted in bytes, speed and time left ──
+// ── The Mac: Krea 2 from 48 GB of memory (its real run passed on 29.11.2026),
+//    greyed with the reason below that, and a fetched base (FLUX.2 Klein) counted in bytes, speed and time left ──
 
 const ONE_PIXEL_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 )
 
-async function bootMac(page: Page) {
+async function bootMac(page: Page, memoryGb: number) {
   await page.setViewportSize({ width: 1296, height: 900 })
   await page.addInitScript(tauriMockInit, {
     assistantReply: DEFAULT_ASSISTANT_REPLY, modelName: DEFAULT_MODEL_NAME, platform: 'mac' as const,
     mlx: { engineInstalled: true, mfluxEngineInstalled: true, installedImages: ['z-image-turbo-4bit'] },
   })
   await seedOnboardingDone(page)
-  await page.addInitScript(() => {
+  await page.addInitScript((memoryGb) => {
     const w = window as unknown as {
       __MAC_STARTS__: unknown[]
       __TAURI_INTERNALS__: { invoke: (c: string, a: Record<string, unknown>) => Promise<unknown> }
@@ -178,14 +178,16 @@ async function bootMac(page: Page) {
     const bridge = w.__TAURI_INTERNALS__
     const invoke = bridge.invoke
     bridge.invoke = (command, args) => {
+      if (command === 'detect_gpus') {
+        return Promise.resolve([{ index: 0, name: 'Apple M5 Pro', vendor: 'apple', vram_mib: 0, shared_memory_mib: memoryGb * 1024 }])
+      }
       // The media commands carry their arguments one level down (api/mlx-invoke.ts).
       const inner = (args?.args ?? {}) as Record<string, unknown>
       if (command === 'mlx_train_status') {
         const base = String(inner.trainBase ?? 'zimage')
         const refusal = base === 'qwenimage21'
           ? "Qwen-Image 2.1 cannot be trained on a Mac: the Mac's image engine (mflux 0.22) has no trainer for it."
-          : base === 'ideogram4' ? "Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it."
-          : base === 'krea2' ? 'Krea 2 cannot be trained on a Mac yet: it has not passed a real training run on a Mac.' : null
+          : base === 'ideogram4' ? "Ideogram 4 cannot be trained on a Mac: the Mac's image engine has no trainer for it." : null
         return Promise.resolve({
           engineReady: true, base: 'z-image-turbo-4bit', adapterReady: true, adapterBytes: 340_194_488, minRamGB: 24, memoryRefusal: null, running: false,
           trainBase: base, trainBaseRefusal: refusal,
@@ -203,23 +205,32 @@ async function bootMac(page: Page) {
       }
       return invoke(command, args)
     }
-  })
+  }, memoryGb)
   await page.goto('/')
   await page.getByRole('button', { name: /^Create$/ }).click()
 }
 
-test('a Mac greys Krea 2 with the reason and counts a fetched base in bytes with speed and time left, then the steps', async ({ page }) => {
+test('a Mac with 32 GB greys Krea 2 and says from how much memory it trains', async ({ page }) => {
+  await bootMac(page, 32)
+  await openCharacterTraining(page)
+  await openTrainMore(page)
+  await picker(page).click()
+  const krea = page.getByRole('option', { name: /Krea 2/ })
+  await expect(krea).toBeDisabled()
+  await expect(krea).toContainText('Needs a Mac with 48 GB')
+  await expect(krea).toHaveAttribute('title', 'Krea 2 trains on a Mac with 48 GB of memory or more. This Mac has 32 GB.')
+})
+
+test('a Mac with 48 GB offers Krea 2 with its license and counts a fetched base in bytes with speed and time left, then the steps', async ({ page }) => {
   test.setTimeout(90_000)
-  await bootMac(page)
+  await bootMac(page, 48)
   await openCharacterTraining(page)
   // 3.1.3 layout: the picker stands under More options of a ready trainer.
   await openTrainMore(page)
   await picker(page).click()
-  // Built, but greyed until a real run on a Mac has passed (the Zentrale, 27.11.2026).
   const krea = page.getByRole('option', { name: /Krea 2/ })
-  await expect(krea).toBeDisabled()
-  await expect(krea).toContainText('Not on a Mac')
-  await expect(krea).toHaveAttribute('title', 'Not trainable on a Mac: Krea 2 has not passed a real training run there.')
+  await expect(krea).toBeEnabled()
+  await expect(krea).toContainText('Krea 2 Community License')
   await expect(page.getByRole('option', { name: /FLUX\.2 Klein/ })).toBeEnabled()
   await expect(page.getByRole('option', { name: /Qwen-Image 2\.1/ })).toBeDisabled()
   await expect(page.getByRole('option', { name: /Qwen-Image 2\.1/ })).toContainText('No Mac trainer')

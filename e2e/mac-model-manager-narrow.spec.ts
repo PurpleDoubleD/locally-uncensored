@@ -84,7 +84,8 @@ for (const width of [1024, 900, 760]) {
           await expect(page.getByTestId(`mac-media-${name.toLowerCase()}`)).toHaveAttribute('data-view', view === 'Get new' ? 'discover' : 'installed')
           await expect(page.locator('[data-mac-media-tile]').first()).toBeVisible()
         }
-        await expect(page.getByPlaceholder('Search models…')).toBeVisible()
+        // The chat rail also takes a pasted Hugging Face link (W69).
+        await expect(page.getByPlaceholder(name === 'Chat' ? 'Search, or paste a Hugging Face link…' : 'Search models…')).toBeVisible()
         // The tiles fade in; measure and shoot the settled page.
         await page.waitForTimeout(700)
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-${name.toLowerCase()}-${view === 'Get new' ? 'get-new' : 'installed'}.png` })

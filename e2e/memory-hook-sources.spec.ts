@@ -73,15 +73,14 @@ for (const mode of ['Chat', 'Agent', 'Code'] as const) {
     const system = payload.messages.filter(isRecord).filter(message => message.role === 'system').map(message => message.content).join('\n')
     // Since 3.0.8 (A7, lib/turn-context.ts) Chat and Agent send the memories
     // behind the user's newest message, so the system prompt stays the same
-    // for the whole chat; Code keeps them in the system prompt.
+    // for the whole chat. Since 3.1.4 Code does too (1b5d5dbb7).
     const afterTheWords = payload.messages.filter(isRecord).filter(message => message.role === 'user')
       .map(message => typeof message.content === 'string' ? message.content : JSON.stringify(message.content))
       .join('\n').split('sourceproof preferences please').slice(1).join('')
-    const carrier = mode === 'Code' ? system : afterTheWords
-    if (mode !== 'Code') expect(system).not.toContain('<remembered_context>')
-    expect(carrier).toContain('<remembered_context>')
-    expect(carrier).toContain('SOURCEPROOF_global')
-    expect(carrier).toContain('SOURCEPROOF_project')
+    expect(system).not.toContain('<remembered_context>')
+    expect(afterTheWords).toContain('<remembered_context>')
+    expect(afterTheWords).toContain('SOURCEPROOF_global')
+    expect(afterTheWords).toContain('SOURCEPROOF_project')
     for (const excluded of ['private', 'foreign', 'stale']) expect(body).not.toContain(`SOURCEPROOF_${excluded}`)
     // Regression guard: the "Memory sources" chip under an answer was removed
     // (2026-09-19: the purple brain icon already shows memory is active,

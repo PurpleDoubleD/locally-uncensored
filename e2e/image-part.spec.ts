@@ -65,7 +65,7 @@ const release = (page: Page) => page.evaluate(() => { (window as unknown as { __
 async function openTile(page: Page) {
   await page.getByRole('button', { name: 'Models', exact: true }).click()
   await page.getByRole('button', { name: 'Unfiltered', exact: true }).click()
-  await page.getByPlaceholder(/^Search models/).fill('Qwen 3.5 9B Abliterated')
+  await page.getByPlaceholder(/^Search, or paste a Hugging Face link/).fill('Qwen 3.5 9B Abliterated')
   const tile = page.getByTitle(TILE_TITLE).first()
   await expect(tile).toBeVisible({ timeout: 15_000 })
   return tile

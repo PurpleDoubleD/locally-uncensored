@@ -65,7 +65,7 @@ test('mac with Z-Image Turbo: Train new trains the character locally and it land
   await expect(page.getByTestId('mac-train-note')).toHaveCount(0)
   // The first run fetches the training adapter, and the line says so.
   await expect(page.getByTestId('mac-train-hint')).toContainText('downloads a 340 MB training adapter')
-  await expect(page.getByTestId('mac-train-hint')).toContainText('Standard, 1200 steps')
+  await expect(page.getByTestId('mac-train-hint')).toContainText('Quick, 400 steps')
   await controls.getByPlaceholder('Trigger word, e.g. davechar').fill('luxfox')
   await addPhotos(page, 4)
   // How-it-works film (15.10.2026): the board said "Training runs on your
@@ -91,7 +91,7 @@ test('mac with Z-Image Turbo: Train new trains the character locally and it land
     expect(s.raw.bytes).toBe(ONE_PIXEL_PNG.length)
   }
   const [start] = await calls(page, 'mlx_train_start')
-  expect(start.raw).toMatchObject({ set: 'luxfox', trigger: 'luxfox', steps: 1200 })
+  expect(start.raw).toMatchObject({ set: 'luxfox', trigger: 'luxfox', steps: 400 })
   expect(typeof start.raw.run).toBe('string')
 
   // Through: the tab turns to Use, and the new character is on the shelf.
