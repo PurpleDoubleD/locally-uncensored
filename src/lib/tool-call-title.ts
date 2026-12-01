@@ -10,6 +10,7 @@
  * Pure: (name, args, status) → title parts. The row decides how to draw them.
  */
 import type { ToolCallStatus } from '../types/agent-mode'
+import { LU_TOOL_DISPLAY_NAMES, upperLu } from './tool-display-name'
 
 export interface ToolCallTitle {
   /** "Ran", "Running", "Wants to run". */
@@ -74,8 +75,10 @@ function urlTarget(u: string): string {
 
 /** `git_status` → "Git status"; `mcp-server: tool_name` keeps its server. */
 function humanName(name: string): string {
+  const fixed = LU_TOOL_DISPLAY_NAMES[name]
+  if (fixed) return fixed
   const s = name.replace(/_/g, ' ').trim()
-  return s ? s[0].toUpperCase() + s.slice(1) : name
+  return s ? upperLu(s[0].toUpperCase() + s.slice(1)) : name
 }
 
 function targetOf(name: string, args: Record<string, unknown>): { target?: string; mono?: boolean } {

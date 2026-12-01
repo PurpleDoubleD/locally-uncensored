@@ -6,6 +6,7 @@
 import type { AgentToolCall, ToolCallStatus } from '../../../../types/agent-mode'
 import { AGENT_STRINGS as T } from '../../../strings/agent'
 import { PERMISSION_GROUPS, type PermissionGroupId } from './permission-groups'
+import { LU_TOOL_DISPLAY_NAMES, upperLu } from '../../../../lib/tool-display-name'
 
 type Args = Record<string, unknown>
 
@@ -52,7 +53,7 @@ const TOOL_NAMES: Record<string, string> = T.tools.names
 
 /** What the tool does, in words ("Write a file"). An unknown tool keeps its own name. */
 export function toolTitle(name: string): string {
-  return TOOL_NAMES[name] ?? name.replace(/_/g, ' ')
+  return TOOL_NAMES[name] ?? LU_TOOL_DISPLAY_NAMES[name] ?? upperLu(name.replace(/_/g, ' '))
 }
 
 /** What it acts on ("notes.md in this chat", "example.com"). Empty when the call names nothing. */
