@@ -44,8 +44,9 @@ function mount() {
   const ref = createRef<VoiceButtonHandle>()
   const onTranscript = vi.fn()
   const onRecordingChange = vi.fn()
-  render(<VoiceButton ref={ref} onTranscript={onTranscript} onRecordingChange={onRecordingChange} />)
-  return { ref, onTranscript, onRecordingChange }
+  const ui = () => <VoiceButton ref={ref} onTranscript={onTranscript} onRecordingChange={onRecordingChange} />
+  const view = render(ui())
+  return { ref, onTranscript, onRecordingChange, rerender: () => view.rerender(ui()) }
 }
 
 describe('the handle of the microphone', () => {
@@ -89,7 +90,7 @@ describe('the start of a take (3.1.4)', () => {
     await act(async () => { fireEvent.pointerDown(button, { button: 0 }) })
     expect(voice.startRecording).toHaveBeenCalledTimes(1)
     expect(onRecordingChange).toHaveBeenCalledWith(true)
-    await act(async () => { fireEvent.click(button) })
+    await act(async () => { fireEvent.click(button, { detail: 1 }) })
     expect(voice.startRecording).toHaveBeenCalledTimes(1)
     // Pressed, no sound yet: a spinner, no pulse.
     const starting = screen.getByRole('button', { name: 'Starting microphone' })
@@ -111,6 +112,34 @@ describe('the start of a take (3.1.4)', () => {
     await act(async () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'Start voice input' }), { button: 0 }) })
     expect(onRecordingChange).toHaveBeenLastCalledWith(false)
     expect(screen.queryByRole('button', { name: 'Starting microphone' })).toBeNull()
+  })
+
+  // 01.12.2026: the press swaps the icon under the pointer, so the browser
+  // sends no click for it. The next click, on Stop within 1.5 s, was taken for
+  // the missing one and the take went on. Seen 6 of 6 times in Chromium.
+  it('a stop right after the start ends the take, also when the first press sent no click', async () => {
+    voice.recording = false
+    const { rerender } = mount()
+    await act(async () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'Start voice input' }), { button: 0 }) })
+    expect(voice.startRecording).toHaveBeenCalledTimes(1)
+    voice.recording = true
+    useVoiceStore.getState().setMicLive(Date.now())
+    rerender()
+    const stop = screen.getByRole('button', { name: 'Stop recording' })
+    await act(async () => { fireEvent.pointerDown(stop, { button: 0 }) })
+    await act(async () => { fireEvent.click(stop, { detail: 1 }) })
+    expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+  })
+
+  it('a stop with the keyboard right after a press that sent no click ends the take', async () => {
+    voice.recording = false
+    const { rerender } = mount()
+    await act(async () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'Start voice input' }), { button: 0 }) })
+    voice.recording = true
+    useVoiceStore.getState().setMicLive(Date.now())
+    rerender()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop recording' }), { detail: 0 }) })
+    expect(voice.stopRecording).toHaveBeenCalledTimes(1)
   })
 
   it('a keyboard press still starts through the click', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react"
 import { Mic, MicOff, Loader2 } from "lucide-react"
 import { useVoice } from "../../hooks/useVoice"
 import { warmAudio } from "../../api/voice"
@@ -70,8 +70,11 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
   // How long the last start took, press to first sound, for checks.
   const [startMs, setStartMs] = useState<number | null>(null)
   // A take started on pointer down: the click that follows the same press is
-  // not a second press.
-  const pressedAtRef = useRef(0)
+  // not a second press. Set anew by every press, never by a time window: that
+  // click can be missing, because the press swaps the icon under the pointer
+  // and the browser then sends none. A window of 1.5 s was left open by it
+  // and swallowed the click on Stop, so the take went on (01.12.2026).
+  const pressStartedTakeRef = useRef(false)
 
   useEffect(() => {
     // The startup probe (App.tsx) can run before the persistent Whisper server
@@ -215,13 +218,17 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
   // shared AudioContext wakes in the same moment (api/voice.ts, warmAudio).
   // A keyboard press still comes as a click.
   const onPointerDown = (e: ReactPointerEvent) => {
+    pressStartedTakeRef.current = false
     if (e.button !== 0 || disabled || isTranscribing || isRecording) return
     warmAudio()
-    pressedAtRef.current = Date.now()
+    pressStartedTakeRef.current = true
     void handleClick()
   }
-  const onClick = () => {
-    if (Date.now() - pressedAtRef.current < 1500) { pressedAtRef.current = 0; return }
+  const onClick = (e: ReactMouseEvent) => {
+    const samePress = pressStartedTakeRef.current
+    pressStartedTakeRef.current = false
+    // A click from the keyboard has no press before it (detail 0).
+    if (samePress && e.detail !== 0) return
     void handleClick()
   }
   const starting = startingAt !== null && micLiveAt === null
