@@ -16,9 +16,10 @@ import { WORKFLOW_TOOL_NAMES } from '../../lib/workflow-tool-names'
 import { SETTINGS_TOOL_NAMES, SELF_CONTROL_ACTION_NAMES } from '../../lib/settings-tool-names'
 import { v4 as uuid } from 'uuid'
 import { backendCall, isTauri } from '../backend'
-import { isTauri as inTauri } from '../in-tauri'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, isChatArtifactMode, captureChatArtifact, isReadOnlyShellTurn } from '../agent-context'
 import type { AgentRunContext } from '../agent-context'
+import { withApproval } from '../agents/command-approval'
+import type { CommandCaller } from '../agents/command-approval'
 import {
   BLIND_MODEL_TEXT, IMAGE_READ_MAX_BYTES, IMAGE_READ_MAX_EDGE, IMAGE_READ_TOOL, NO_WEB_TEXT,
   THUMB_EDGE, extensionOf, isReadableImagePath, isWebAddress, keepThumb, notAnImageText, parkPicture, pictureMarker, tooLargeText,
@@ -101,43 +102,13 @@ function chatCtx(run?: AgentRunContext): { chatId?: string; workingDirectory?: s
   return { chatId: id }
 }
 
+// Passed on for everyone who takes them from here. They live on their own so
+// that bg-tasks.ts does not have to import the tools back (an import cycle).
+export { withApproval }
+export type { CommandCaller }
+
 /** A command the user stopped while its approval was still open. */
 const STOPPED_BEFORE_START: ShellExecResult = { stdout: '', stderr: '', exitCode: -1, timedOut: false, cancelled: true }
-
-/** Who sends a command, for LU's approval guard (lib/agent-core/agent-approval.ts). */
-export interface CommandCaller {
-  /** The agent tool that sends it. */
-  tool: string
-  run?: AgentRunContext
-  /** The tool's own arguments object, as the executor got it. */
-  args?: object
-}
-
-/**
- * The payload with the approval Rust issued for it (314). With the guard off
- * the payload goes out exactly as it came in: same object, no extra field.
- * Throws the sentence for the model when the command must not run.
- */
-export async function withApproval(
-  kind: 'shell' | 'code' | 'task',
-  payload: Record<string, unknown>,
-  who: CommandCaller,
-): Promise<Record<string, unknown>> {
-  // `inTauri`, not the backend's re-export: a test that mocks the backend
-  // without it must still see the old call, untouched (314).
-  if (!inTauri()) return payload
-  const { obtainApproval } = await import('../../lib/agent-core/agent-approval')
-  const { ruleScope } = await import('../../stores/commandRulesStore')
-  const conversationId = getActiveConversationId(who.run)
-  const approvalId = await obtainApproval(kind, payload, {
-    tool: who.tool,
-    run: who.run,
-    args: who.args,
-    conversationId,
-    scope: ruleScope(getActiveWorkspace(who.run), conversationId),
-  })
-  return approvalId ? { ...payload, approvalId } : payload
-}
 
 /** The file tools whose `path` the workspace guard decides on. */
 const WORKSPACE_PATH_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'file_list', 'file_search', IMAGE_READ_TOOL])

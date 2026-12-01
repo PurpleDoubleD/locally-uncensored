@@ -1,6 +1,6 @@
 import { backendCall } from '../backend'
 import { isTauri } from '../in-tauri'
-import type { CommandCaller } from '../mcp/builtin-tools'
+import type { CommandCaller } from './command-approval'
 
 export interface BgTaskStatus {
   id: string
@@ -48,7 +48,7 @@ export async function bgStart(input: {
   // 314: with the approval guard on, the start carries an approval Rust issued
   // for exactly this command, folder and chat. Off: the call stays as it was.
   if (input.approval && isTauri()) {
-    const { withApproval } = await import('../mcp/builtin-tools')
+    const { withApproval } = await import('./command-approval')
     const approved = await withApproval('task', {
       command: input.command,
       cwd: input.cwd ?? null,
