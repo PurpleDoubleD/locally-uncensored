@@ -26,6 +26,7 @@ import { VoiceSessionPanel } from '../VoiceSessionPanel'
 import { useVoiceSessionStore } from '../../../stores/voiceSessionStore'
 import { useVoiceStore } from '../../../stores/voiceStore'
 import { useModelStore } from '../../../stores/modelStore'
+import { useComputerStore } from '../../../stores/computerStore'
 
 function requirements(patch: Partial<VoiceLoopRequirements> = {}): VoiceLoopRequirements {
   return {
@@ -480,6 +481,11 @@ describe('VoiceSessionPanel', () => {
     act(() => { useVoiceStore.setState({ loopThinking: false, loopAgent: false }) })
     expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
     act(() => { useVoiceStore.setState({ loopAgent: true }) })
+    expect(view.getByTestId('voice-thinking-tip')).toBeTruthy()
+    // Not while a screen question needs the room: the Start button stays in a small window.
+    act(() => { useComputerStore.setState({ prompt: { id: 'q1' } } as never) })
+    expect(view.queryByTestId('voice-thinking-tip')).toBeNull()
+    act(() => { useComputerStore.setState({ prompt: null }) })
     expect(view.getByTestId('voice-thinking-tip')).toBeTruthy()
     // A model that always thinks, or never can, needs no tip.
     act(() => { useModelStore.setState({ models: [{ name: 'ollama::qwen3.5:9b', supportsTools: true, thinkMode: 'always' }] } as never) })

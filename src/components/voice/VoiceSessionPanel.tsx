@@ -134,7 +134,9 @@ export function VoiceSessionPanel() {
     const tools = canUseTools({ name: s.activeModel, supportsTools: meta && 'supportsTools' in meta ? meta.supportsTools : undefined })
     return switchable && tools && voiceThinkingLock({ thinkMode, reasons }) !== 'always'
   })
-  const thinkingTip = agentWithoutThinking && thinkingSwitchable
+  // Not while a screen question is open: in a small window the line would push
+  // the Start button out at the bottom (900 x 600).
+  const thinkingTip = agentWithoutThinking && thinkingSwitchable && !screenAsking
 
   const starting = phase === 'starting'
   const live = phase === 'live'
