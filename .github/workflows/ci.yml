@@ -570,6 +570,9 @@ jobs:
       # the same five into its cache first, each against the sha256 in
       # scripts/appimage-tools.sha256; the bundler fetches nothing that is
       # there. A file that changed at its address stops the build here.
+      # It does the same for the AppImage runtime, which appimagetool would
+      # fetch unchecked while it packs, and sets LDAI_RUNTIME_FILE for every
+      # later step so the build takes the pinned one.
       - name: Pin tauri's AppImage tools (sha256)
         if: matrix.platform == 'ubuntu-22.04'
         shell: bash
@@ -596,6 +599,15 @@ jobs:
             export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/src-tauri/resources/llama/$triple${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           fi
           bash scripts/ci-tauri-build.sh
+
+      - name: The built AppImage starts with the pinned runtime
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage="$(find src-tauri/target -type f -iname '*.AppImage' -print -quit)"
+          [ -n "$appimage" ] || { echo "FAIL: no .AppImage found under src-tauri/target after the build" >&2; exit 1; }
+          node scripts/check-appimage-runtime.mjs "$appimage" "${LDAI_RUNTIME_FILE:?not set by scripts/pin-appimage-tools.sh}"
 
   # ── macOS (Apple Silicon), behind a switch ─────────────────────────────────
   #

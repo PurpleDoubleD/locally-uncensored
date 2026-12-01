@@ -1,14 +1,32 @@
 # The five files tauri's AppImage bundler (tauri-cli 2.11.5) would fetch by
 # itself into ~/.cache/tauri, from addresses that move (the tags apprun-old,
-# linuxdeploy and continuous, the branch master). scripts/pin-appimage-tools.sh
-# fetches them first and stops the build when one is not the file named here.
+# linuxdeploy and continuous, the branch master), and the runtime with its
+# signature, which appimagetool would fetch by itself from the tag continuous.
+# scripts/pin-appimage-tools.sh fetches them first and stops the build when
+# one is not the file named here.
 #
-# Format: sha256, name in the cache, address. Measured twice, on two machines
-# (Linux 27.11.2026, macOS 28.11.2026). The two plugin scripts are fetched by
+# Format: sha256, name in the cache, address. AppRun, linuxdeploy and the two
+# plugin scripts were measured twice, on two machines (Linux 27.11.2026, macOS
+# 28.11.2026); the appimage plugin, the runtime and its signature once, on
+# macOS 01.12.2026. The two plugin scripts are fetched by
 # commit. linuxdeploy-x86_64.AppImage is checked as it comes from the address;
 # the bundler then clears the three AppImage magic bytes at offset 8 in its
 # cache, and the script does the same (sha256 afterwards:
 # 20eebde3c18ae2e44279bd624fc72482503aece216d5d77f10932235342f71c1).
+#
+# linuxdeploy-plugin-appimage: its tag continuous is rebuilt every month from
+# rolling parts and changed on 01.12.2026. This is the newest dated tag
+# (13.02.2025). GitHub knows no digest for it and the release can be changed,
+# so the sha256 holds these bytes; where they come from is not proven.
+#
+# runtime-x86_64 (type2-runtime, tag 20251108) is the first code that runs when
+# an AppImage starts. Its signature is checked as well, against the key in
+# scripts/appimage-runtime-key.asc and its fingerprint in the script. What
+# speaks for that key: it lies in the project's repository since 2024 (commit
+# 177b3204), the rolling runtime is signed with it too, and an unrelated
+# project (electron-builder-binaries) pins the same fingerprint and the same
+# sha256. What is missing: a second place of the project's own. The key is not
+# on keys.openpgp.org.
 #
 # To move a pin: fetch the new file into an empty folder, read what changed,
 # write its sha256 here.
@@ -16,4 +34,6 @@ f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  AppRun-x86_64 
 e762bea85c8eb0d4b3508d46e5c1f037f717d0f9303ae3b4aafc8b04991fa1ef  linuxdeploy-x86_64.AppImage  https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage
 7804c9eef13e59bf2783aad9882ef9db8f3f3f9e8d631874b1d348d550a3693f  linuxdeploy-plugin-gtk.sh  https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/dda522bce37387f1b853d9095713bfaa924c8423/linuxdeploy-plugin-gtk.sh
 c107b49d84edbffc6ab226ed1007e0626a4f7aa2c3a36b7782bef62351d49e94  linuxdeploy-plugin-gstreamer.sh  https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/2a2e67491c32995a3f279ad0ecbe77abd512b42a/linuxdeploy-plugin-gstreamer.sh
-49d6a17160675a6bd1781699aae6bdf7692d98552e02a3671d2183d10547842e  linuxdeploy-plugin-appimage.AppImage  https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3  linuxdeploy-plugin-appimage.AppImage  https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage
+2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64  https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+de8262d60b5f82bcff11b77598aedef86d2c375fc246d6a675f6cac68b6dfda7  runtime-x86_64.sig  https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64.sig
