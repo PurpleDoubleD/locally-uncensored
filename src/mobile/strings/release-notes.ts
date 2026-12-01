@@ -66,12 +66,15 @@ const ITEMS_310: readonly NoteItem[] = [
   'Settings, Account says that your account keeps credits and memories, not chats.',
 ]
 
-// 3.1.3 (#255): the memory line, shown again on the 3.1.4 page for whoever skipped 3.1.3.
+// 3.1.3 (#255): the memory line, shown again on the 3.1.5 page for whoever skipped 3.1.3.
 const MEMORY_313 = 'A memory is no longer cut at 500 characters without a word. A long one ends at a sentence and says how much was left out, and Japanese, Chinese and Korean words are found by the search.'
 
 export const MOBILE_RELEASE_NOTES: readonly MobileReleaseNote[] = [
+  // 3.1.5: the two lines that reach the phone come first. 3.1.4 was a prerelease only, so its page follows here for whoever skipped it.
   // 3.1.4 (desktop feature release): on the phone Create on your computer (A75, A76, A77, A80), the engine that wakes (W72), the pairing sentences (W73), the 3D view and the microphone; the 3.1.3 memory line follows for whoever skipped it.
-  note('3.1.4', 'Pick the LoRAs of your computer in Create.', [
+  note('3.1.5', 'Pick the LoRAs of your computer in Create.', [
+    'In a long agent run, shortening the history no longer repeats until the run ends. Your requests, open items and values stay. After two attempts in a row that did not fit, older steps are only shortened, so a very long run can still lose detail.',
+    'The tools of LU read "LU Service", "LU Models", "LU Download" and "LU Open Settings".',
     {
       text: 'Create on your computer lists the LoRAs there that fit the model, each with a switch and a strength. Both galleries show which ones a picture used.',
       needs: 'remoteCreate',

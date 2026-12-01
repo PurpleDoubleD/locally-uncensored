@@ -2,6 +2,28 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [3.1.5] - 2026-12-02
+
+Three changes on top of 3.1.4, which came out as a prerelease only. Everything
+listed under 3.1.4 is part of this version.
+LU Cloud keeps its open models: seventeen video models and eight image models
+in the cloud catalogue.
+
+### Changed
+- The card that asks before LU changes something is smaller and plainer.
+
+### Fixed
+- **Compaction in a long agent run no longer repeats until the run ends.** When
+  the earlier summary and the new steps no longer fit into one answer, LU asked
+  the model twice for every compaction, and the earlier summary was lost. Now
+  your requests, open items and values from it stay. After two such attempts
+  in a row, LU stops asking the model for summaries in that run and only
+  shortens older steps itself, so a very long run can still lose detail. A
+  merge that cannot fit is no longer asked for in a run. Compaction between
+  your messages works as before.
+- LU's own tools read "LU Service", "LU Models", "LU Download" and "LU Open
+  Settings" instead of "Lu service" and so on, also on the phone.
+
 ## [3.1.4] - 2026-11-30
 
 Two or three of your trained characters in one picture, long videos from

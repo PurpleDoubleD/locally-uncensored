@@ -1001,6 +1001,25 @@ const NOTE_314: ReleaseNote = {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  // 3.1.5 (02.12.2026). 3.1.4 kam nur als Prerelease heraus. Wer von 3.1.3
+  // kommt, hat dessen Blatt nie gesehen (releaseNotesStore zeigt nur die
+  // laufende Version), darum steht hier das Blatt von 3.1.4 mit den drei
+  // Aenderungen von 3.1.5 vorn.
+  {
+    ...NOTE_314,
+    version: '3.1.5',
+    lines: [
+      {
+        title: 'Compaction in a long agent run no longer repeats until it ends.',
+        detail: 'When the summary of a run no longer fitted, LU asked the model twice for every compaction and lost the earlier summary. Your requests, open items and values from it stay now. After two such attempts in a row LU only shortens older steps itself, so a very long run can still lose detail.',
+      },
+      {
+        title: 'LU\'s own tools read LU, and the question card is smaller.',
+        detail: 'The tools read "LU Service", "LU Models", "LU Download" and "LU Open Settings" instead of "Lu service" and so on. The card that asks before LU changes something is smaller and plainer.',
+      },
+      ...NOTE_314.lines,
+    ],
+  },
   NOTE_314,
   NOTE_313,
   // 3.1.2 (19.11.2026, Hotfix A40, GH #259). Wer von 3.1.1 oder 3.0.10 kommt,
