@@ -89,3 +89,25 @@ describe('stripModelNoise', () => {
     expect(stripModelNoise('<a></b>')).toBe('<a></b>')
   })
 })
+
+// Review 02.12.2026: the open call of the Mac fix cut every word after a
+// <tool_call> that prose only named. Only a call is cut, never the prose.
+describe('an open <tool_call>', () => {
+  it('a call in Qwen form that never closed goes, the words before it stay', () => {
+    expect(stripModelNoise('Let me look.\n<tool_call>\n<function=web_search>\n<parameter=queries>\n["a"]').trim()).toBe('Let me look.')
+  })
+  it('a call in JSON form that never closed goes', () => {
+    expect(stripModelNoise('<tool_call>\n{"name": "web_research", "arguments": {"q').trim()).toBe('')
+  })
+  it.each(['<tool_call>', '<tool_call>\n<fun', '<tool_call>\n<function', '<tool_call>{"na', '<tool_call> {"name"'])(
+    'the first letters of a call while it streams show nothing: %j', (tail) => {
+      expect(stripModelNoise(`Searching.\n${tail}`).trim()).toBe('Searching.')
+    })
+  it('Gegenprobe: prose that names the tag keeps every word after it', () => {
+    const prose = 'Qwen marks a call with <tool_call> and closes it later. Here is the rest of my answer about templates.'
+    expect(stripModelNoise(prose)).toBe('Qwen marks a call with  and closes it later. Here is the rest of my answer about templates.')
+  })
+  it('Gegenprobe: a word that only starts like a call keeps the text after it', () => {
+    expect(stripModelNoise('Use <tool_call> for functions, then go on.')).toContain('for functions, then go on.')
+  })
+})

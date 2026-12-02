@@ -25,6 +25,14 @@ export interface StripOptions {
   aggressive?: boolean
 }
 
+/** An open `<tool_call>` followed by a call in Hermes or Qwen form, up to the end. */
+const OPEN_CALL_TO_END = /<tool_call>\s*(?:<function=|\{\s*"name"\s*:)[\s\S]*$/i
+/**
+ * An open `<tool_call>` at the very end with only the first letters of a call
+ * behind it, as a stream shows it for a moment: `<tool_call>\n<fun`, `{"na`.
+ */
+const OPEN_CALL_STARTING = /<tool_call>\s*(?:<(?:f(?:u(?:n(?:c(?:t(?:i(?:o(?:n)?)?)?)?)?)?)?)?|\{\s*(?:"(?:n(?:a(?:m(?:e(?:"\s*)?)?)?)?)?)?)\s*$/i
+
 export function stripModelNoise(text: string, opts: StripOptions = {}): string {
   // Reasoning first, through the same routine that settles a turn: a thought
   // is never part of the answer, whichever surface shows or speaks it.
@@ -39,10 +47,16 @@ export function stripModelNoise(text: string, opts: StripOptions = {}): string {
   // <tool_response> Error: … </tool_response> blocks INTO its prose. Native
   // tool results are role:'tool' messages and never reach assistant content,
   // so anything matching these tags is noise meant only for the model.
-  // A call still open (streaming, or cut off) goes from its tag to the end:
-  // Mac 3.1.4 showed `<function=web_search><parameter=...` for the seconds
-  // until the closing tag arrived (02.12.2026).
-  t = t.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '').replace(/<tool_call>[\s\S]*$/i, '').replace(/<\/?tool_call>/gi, '')
+  // A call still open (streaming, or cut off) goes from its tag to the end,
+  // but only when what follows the tag IS a call: `<function=...` or
+  // `{"name": ...`, or the first letters of one while it streams. Mac 3.1.4
+  // showed `<function=web_search><parameter=...` for the seconds until the
+  // closing tag arrived (02.12.2026). Prose that only names the tag ("Qwen
+  // marks a call with <tool_call> and ...") keeps every word after it.
+  t = t.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '')
+    .replace(OPEN_CALL_TO_END, '')
+    .replace(OPEN_CALL_STARTING, '')
+    .replace(/<\/?tool_call>/gi, '')
   t = t.replace(/<tool_response>[\s\S]*?<\/tool_response>/gi, '').replace(/<\/?tool_response>/gi, '')
   t = t.replace(/<tool_result>[\s\S]*?<\/tool_result>/gi, '').replace(/<\/?tool_result>/gi, '')
   // The same tag with its opening bracket already eaten. Captured off the wire
