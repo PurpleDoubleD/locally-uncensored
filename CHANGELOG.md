@@ -4,13 +4,18 @@ All notable changes to Locally Uncensored are documented here.
 
 ## [3.1.5] - 2026-12-02
 
-Three changes on top of 3.1.4, which came out as a prerelease only. Everything
+Changes on top of 3.1.4, which came out as a prerelease only. Everything
 listed under 3.1.4 is part of this version.
 LU Cloud keeps its open models: seventeen video models and eight image models
 in the cloud catalogue.
 
 ### Changed
 - The card that asks before LU changes something is smaller and plainer.
+- **In Agent mode, a browser, a page or a website means LU's own browser**, also
+  with Computer Control on. The agent works on your screen when you name it:
+  "my browser", Chrome, Safari, Firefox, "my PC" or the desktop.
+- A message you write while a run is going sits on the right and reads like
+  your other messages.
 
 ### Fixed
 - **Compaction in a long agent run no longer repeats until the run ends.** When
@@ -23,6 +28,15 @@ in the cloud catalogue.
   your messages works as before.
 - LU's own tools read "LU Service", "LU Models", "LU Download" and "LU Open
   Settings" instead of "Lu service" and so on, also on the phone.
+- **A request for research in a chat reaches the web tools.** "Do a deep
+  research on ...", "research this" or "the research tool" now search the web.
+  Before, such a request went out without tools after an earlier search in the
+  same chat. The model then wrote the search as text and the answer looked
+  empty, and every later try did the same. A search the chat ran stays in the
+  history with its call, and an answer that is only a tool call written as
+  text shows a line that says nothing ran and how to start it.
+- A chat message about tools that starts none tells a model that can use
+  tools that the chat has them, so it no longer says LU has none.
 
 ## [3.1.4] - 2026-11-30
 
@@ -44,7 +58,10 @@ in the cloud catalogue.
   starts where the one before ends, and the result is one clip in the gallery,
   with a bar per scene, one for the whole clip and the time left. Through
   ComfyUI on Windows and Linux with an image to video model, and on a Mac with
-  a model that takes a start image. A stop keeps the part that was made.
+  a model that takes a start image. Scenes ran end to end on a Mac. On Windows
+  a plain Wan 2.1 1.3B video ran; the large Wan 2.2 A14B needs a lot of system
+  memory and did not finish on a PC with 32 GB. A stop keeps the part that was
+  made.
 - **A guide track for Music on a Mac.** With Guide, a track of the gallery or a
   file leads the new one. Follow keeps its structure and melody in the style of
   your prompt, Style makes a new song that sounds like it, and Redo seconds
