@@ -350,7 +350,9 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
 
   return (
     <motion.div
-      className={'flex gap-2 px-3 py-1 group ' + (isUser ? 'flex-row-reverse lu-msg-row lu-msg-row-user' : 'lu-msg-row lu-msg-row-model')}
+      className={'flex gap-2 px-3 py-1 group ' + (isUser ? 'flex-row-reverse lu-msg-row lu-msg-row-user' : 'lu-msg-row lu-msg-row-model')
+        // A note the user wrote during the run sits like a user message (index.css).
+        + (!isUser && message.agentBlocks?.some((b) => b.steer) ? ' lu-steer-host' : '')}
       onContextMenu={(e) => {
         if (!actionsAvailable) return
         e.preventDefault()

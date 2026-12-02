@@ -3092,6 +3092,16 @@ input[type="range"].neuron-range:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .lu-look-model-color .lu-msg-model-text .markdown-content { color: var(--lu-look-model-text); }
 .lu-look-user-color .lu-msg-user-text { color: var(--lu-look-user-text); }
+/* "You, during the run" (components/chat/SteerNote.tsx) sits where a user
+   message sits (David, 02.12.2026). The note is inside the answer's column,
+   which starts after the model mark on the left; a user message ends before
+   the avatar on the right. The row is the container: the note spans the row
+   less the slot and gap on each side (w-6 + gap-2, twice), and its bubble is
+   at most 80 percent of the row, like the user column. */
+.lu-steer-host { container-type: inline-size; }
+.lu-steer-host .lu-steer-note { width: calc(100cqw - 4rem); }
+.lu-steer-host .lu-steer-note > .lu-msg-user-bubble { max-width: 80cqw; }
+
 .lu-look-user-bubble .lu-msg-user-bubble {
   background-color: var(--lu-look-user-bubble);
   border-color: color-mix(in srgb, var(--lu-look-user-bubble), currentColor 14%);
