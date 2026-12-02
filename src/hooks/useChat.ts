@@ -1341,13 +1341,13 @@ export function useChat() {
     // does a note point at the switch, for this one turn. Empty outside Cloud
     // mode and for an account that is not released.
     systemPrompt = withCreateText(systemPrompt, createSystemText(settings, activeModel, createLive, content))
-    // A message about tools that the router did not send to them: the model
-    // learns for this turn that the chat has tools and how they start, instead
-    // of telling the user LU has none (lib/chat-tool-intent.ts).
-    {
-      const toolNote = chatToolsReach(activeModel, useModelStore.getState().models) ? noToolRanNote(content) : null
-      if (toolNote) systemPrompt = `${systemPrompt}\n\n${toolNote}`
-    }
+    // A message that asks about tools the router did not send to them: the
+    // model learns for this turn that the chat has tools and how they start,
+    // instead of telling the user LU has none (lib/chat-tool-intent.ts). It
+    // rides behind the newest user message with the other notes of a turn
+    // (turnContext below), so the system prompt stays byte for byte what it
+    // was and a local model keeps its prompt cache (review 02.12.2026).
+    const toolNote = chatToolsReach(activeModel, useModelStore.getState().models) ? noToolRanNote(content) ?? '' : ''
     let ragSuffix = ''
 
     // Phone only (the rest of N2): the question is on the disk before a
@@ -1519,7 +1519,7 @@ export function useChat() {
     // behind the question has only been measured on the desktop. The
     // window of a phone is 4096 tokens at most, so a re-read costs less.
     const phoneSystemNote = isMobile()
-    const contextNote = buildTurnContext({ memory: memoryContext, rag: ragSuffix })
+    const contextNote = [buildTurnContext({ memory: memoryContext, rag: ragSuffix }), toolNote].filter(Boolean).join('\n\n')
     if (phoneSystemNote && contextNote) systemPrompt = `${systemPrompt || ''}\n\n${contextNote}`
     const turnContext = phoneSystemNote ? '' : contextNote
 

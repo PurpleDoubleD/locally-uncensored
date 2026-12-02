@@ -294,10 +294,16 @@ describe('die Erkennung darf nicht an der Sprache haengen', () => {
 })
 
 describe('noToolRanNote (Mac 3.1.4: "LU has no tools")', () => {
-  it.each(['which tools do you have?', 'hast du ein Werkzeug fuer sowas', 'can you browse', 'go online and check'])('"%s" gets the note', (t) => {
+  it.each(['which tools do you have?', 'hast du ein Werkzeug fuer sowas', 'can you browse', 'go online and check',
+    'do you have a browser?', 'can you use your tools for this', 'kannst du ins Internet', 'what tools can you use'])('"%s" gets the note', (t) => {
     expect(noToolRanNote(t)).toBe(NO_TOOL_RAN_NOTE)
   })
-  it.each(['tell me a joke', 'explain recursion', 'wie geht es dir'])('Gegenprobe: "%s" gets none', (t) => {
+  it.each([
+    'tell me a joke', 'explain recursion', 'wie geht es dir',
+    // review 02.12.2026: everyday words, not a question about the model's tools
+    'write me a small web app in React', 'is my wifi online?', 'which tools do I need to fix a bike',
+    'my research paper is about bees', 'explain how a web browser renders a page', 'welche Werkzeuge brauche ich fuer ein Regal',
+  ])('Gegenprobe: "%s" gets none', (t) => {
     expect(noToolRanNote(t)).toBeNull()
   })
 })

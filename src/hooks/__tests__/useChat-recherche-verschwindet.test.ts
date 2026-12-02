@@ -205,19 +205,41 @@ describe('a plain turn about tools', () => {
     })
   }
 
-  it('a question about tools that does not route tells the model that tools exist', async () => {
+  // Review 02.12.2026: the note rides behind the question with the other
+  // notes of a turn. The system prompt stays byte for byte what an ordinary
+  // message gets, so a local model keeps its prompt cache.
+  const systemOf = (r: Req) => r.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n')
+  const afterSystem = (r: Req) => r.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n')
+
+  it('a question about tools that does not route tells the model that tools exist, behind the question', async () => {
     useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
     plainReply = PROSE
+    await send('tell me a joke about cats')
+    const ordinary = requests[0]
+    requests = []
+    useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
     await send('which tools do you have?')
-    expect(requests[0].tools).toBeUndefined()
-    expect(requests[0].messages[0].content).toContain(NO_TOOL_RAN_NOTE)
+    const asked = requests[0]
+    expect(asked.tools).toBeUndefined()
+    expect(systemOf(asked)).toBe(systemOf(ordinary))
+    expect(systemOf(asked)).not.toContain(NO_TOOL_RAN_NOTE)
+    const rest = afterSystem(asked)
+    expect(rest).toContain(NO_TOOL_RAN_NOTE)
+    expect(rest.indexOf(NO_TOOL_RAN_NOTE)).toBeGreaterThan(rest.indexOf('which tools do you have?'))
   })
 
   it('Gegenprobe: an ordinary message gets no note', async () => {
     useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
     plainReply = PROSE
     await send('tell me a joke about cats')
-    expect(requests[0].messages[0].content).not.toContain(NO_TOOL_RAN_NOTE)
+    expect(requests[0].messages.map((m) => m.content).join('\n')).not.toContain(NO_TOOL_RAN_NOTE)
+  })
+
+  it('Gegenprobe: an everyday "web app" message gets no note and the same system prompt', async () => {
+    useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
+    plainReply = PROSE
+    await send('write me a small web app in React')
+    expect(requests[0].messages.map((m) => m.content).join('\n')).not.toContain(NO_TOOL_RAN_NOTE)
   })
 
   it('Gegenprobe: a model that cannot call tools gets no note', async () => {
@@ -227,6 +249,6 @@ describe('a plain turn about tools', () => {
     useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(CLOUD_MODEL, ''))
     plainReply = PROSE
     await send('which tools do you have?')
-    expect(requests[0].messages[0].content).not.toContain(NO_TOOL_RAN_NOTE)
+    expect(requests[0].messages.map((m) => m.content).join('\n')).not.toContain(NO_TOOL_RAN_NOTE)
   })
 })
