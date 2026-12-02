@@ -31,6 +31,14 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useRunActivityStore } from '../../stores/runActivityStore'
 import { DEFAULT_SETTINGS } from '../constants'
 
+// A run of 150 steps is the case these tests are about, and it is real work:
+// every step trims the whole history and compacts it again. On this Mac the
+// 150 step cases take 0.9 to 1.5 s; on a GitHub runner they went past
+// vitest's 5 s (release run 46771664771, CI 46771660456, 02.12.2026), which
+// stopped the release gate. The two it.each blocks (60 and 150 steps) get
+// their own limit; the checks stay the same.
+const LONG_RUN_MS = 30_000
+
 type Mode = 'limit' | 'clean'
 interface Call { kind: 'merge' | 'fresh'; maxTokens: number; outTokens: number; finish: string }
 
@@ -162,7 +170,7 @@ describe('A103: a model that always writes to the limit', () => {
     expect(r.outTokens).toBe(2400)
     expect(r.compactions).toBe(0)
     expect(r.state.failures).toBe(MAX_RUN_FAILURES)
-  })
+  }, LONG_RUN_MS)
 })
 
 describe('A103: the summary of the new steps ends cleanly, every merge is cut off', () => {
@@ -175,7 +183,7 @@ describe('A103: the summary of the new steps ends cleanly, every merge is cut of
     expect(r.cutOff).toBeLessThanOrEqual(MAX_RUN_FAILURES)
     expect(r.outTokens).toBeLessThanOrEqual(1200 + MAX_RUN_FAILURES * (MERGE_MAX_TOKENS + 1200))
     expect(r.state.failures).toBe(MAX_RUN_FAILURES)
-  })
+  }, LONG_RUN_MS)
 
   it('keeps the old record instead of only the newest steps', async () => {
     model = { fresh: 'clean', merge: 'limit' }
