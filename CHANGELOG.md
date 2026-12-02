@@ -11,9 +11,6 @@ in the cloud catalogue.
 
 ### Changed
 - The card that asks before LU changes something is smaller and plainer.
-- **In Agent mode, a browser, a page or a website means LU's own browser**, also
-  with Computer Control on. The agent works on your screen when you name it:
-  "my browser", Chrome, Safari, Firefox, "my PC" or the desktop.
 - A message you write while a run is going sits on the right and reads like
   your other messages.
 
@@ -37,6 +34,9 @@ in the cloud catalogue.
   text shows a line that says nothing ran and how to start it.
 - A chat message about tools that starts none tells a model that can use
   tools that the chat has them, so it no longer says LU has none.
+- In Agent mode with Computer Control on, "the browser tool" or "LU's own
+  browser" reaches LU's browser. Before, the agent found only Computer Control.
+  "Open the browser", Chrome, Safari and "my browser" still mean your screen.
 
 ## [3.1.4] - 2026-11-30
 

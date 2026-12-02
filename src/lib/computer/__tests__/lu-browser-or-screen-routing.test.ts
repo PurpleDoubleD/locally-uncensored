@@ -76,19 +76,33 @@ describe('LU browser or the screen', () => {
     expect(names.filter(isLuBrowserTool)).toEqual([])
   })
 
-  // Mac 3.1.4 (David, 02.12.2026): "Can you use the browser tool ..." found
-  // only computer_task. A browser, a page or a website is LU's own browser
-  // first; the screen only when the user names it.
+  // Mac 3.1.4 (02.12.2026): "Can you use the browser tool ..." found only
+  // computer_task. A message that means the browser TOOL keeps the LU
+  // browser; the rule of 21.11. for the user's own browser stays
+  // (screen-or-browser.test.ts, unchanged).
   it.each([
     'Can you use the browser tool and open the Wikipedia page about food',
-    'browse to example.com and read the menu',
-    'open the website of the city of Munich',
-    'Öffne den Browser und such nach Katzen',
-    'nutze den eigenen Browser fuer die Recherche',
+    'use the browser tool to read example.com',
+    'is there a browsing tool you can use',
+    "open it in LU's own browser",
+    'nimm LUs eigenen Browser',
+    'nutze das Browser-Werkzeug',
   ])('"%s" gets the LU browser and no screen tool', (message) => {
     const names = route(message)
     expect(names).toContain('browser_open')
     expect(names.filter(isScreenControlTool)).toEqual([])
+  })
+
+  it.each([
+    'open the browser and search for cats',
+    'öffne den browser und such nach katzen',
+    'open Chrome and go to youtube',
+    'open Safari',
+    'use my browser to check the news',
+  ])('Gegenprobe, the rule of 21.11.: "%s" goes to Computer Control', (message) => {
+    const names = route(message)
+    expect(names).toContain('computer_task')
+    expect(names.filter(isLuBrowserTool)).toEqual([])
   })
 
   it('tool_search finds the LU browser for the searches the Mac run made', async () => {
@@ -96,7 +110,10 @@ describe('LU browser or the screen', () => {
     const { COMPUTER_TASK_TOOL } = await import('../../../api/computer-task')
     const real = [...BROWSER_TOOL_DEFS, COMPUTER_TASK_TOOL]
     for (const query of ['browser automation tool', "LU built-in browser tool, browse a page in LU's own browser"]) {
-      expect(runToolSearch('conv-b', { query }, real, new Set(['computer_task'])), query).toContain('browser_open')
+      const found = runToolSearch('conv-b', { query }, real, new Set(['computer_task']))
+      expect(found, query).toContain('browser_open')
+      // found before Computer Control
+      if (found.includes('computer_task')) expect(found.indexOf('browser_open'), query).toBeLessThan(found.indexOf('computer_task'))
     }
   })
 

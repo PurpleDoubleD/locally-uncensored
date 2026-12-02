@@ -8,9 +8,10 @@
  * (Discord report, 21.11.2026). The switch is the user's signal: the screen
  * tools ride along.
  *
- * Since 02.12.2026 (David) a browser, a page or a website without an owner
- * is LU's own browser, and the screen tools step aside for it. The screen
- * takes over when the user names it: "my browser", Chrome, Safari, "my PC".
+ * The rule of 21.11. stands: "open the browser", Chrome, Safari, "my browser"
+ * mean the user's screen. Since 02.12.2026 a message that means LU's browser
+ * TOOL ("the browser tool", "LU's own browser") keeps it: Mac 3.1.4, "Can you
+ * use the browser tool ..." found only computer_task.
  */
 import type { PermissionMap } from '../../api/mcp/types'
 import { BROWSER_TOOL_NAMES, browserExistsHere } from '../browser-tools'
@@ -23,23 +24,26 @@ export const isScreenControlTool = (name: string): boolean =>
 
 export const isLuBrowserTool = (name: string): boolean => BROWSER_TOOLS.has(name)
 
-/** "LU browser", "lu-browser", "LU-Browser" or a browser tool by its name. */
+/** The browser as a tool of LU, not the user's program. */
+const BROWSER_TOOL_WORDS = /\b(?:browser|browsing)[\s-]*(?:tools?|werkzeug\w*)\b|\blu(?:'s|s)?\s+(?:own\s+|eigene\w*\s+)?browser\b/i
+
+/**
+ * "LU browser", "lu-browser", "LU-Browser", a browser tool by its name, or the
+ * tool by what it is: "the browser tool", "a browsing tool", "LU's own
+ * browser", "LUs eigener Browser" (Mac 3.1.4, 02.12.2026).
+ */
 export function namesTheLuBrowser(userText: string): boolean {
-  return /\blu[\s-]?browser\b/i.test(userText) || BROWSER_TOOL_NAMES.some((name) => userText.toLowerCase().includes(name))
+  return /\blu[\s-]?browser\b/i.test(userText)
+    || BROWSER_TOOL_NAMES.some((name) => userText.toLowerCase().includes(name))
+    || BROWSER_TOOL_WORDS.test(userText)
 }
 
 /**
  * True when this turn keeps LU's browser window out of the model's reach.
- *
- * Mac 3.1.4 (David, 02.12.2026): "Can you use the browser tool" with Computer
- * Control on. The browser tools had stepped aside because the message did not
- * say "LU browser", so tool_search found only computer_task, even for "LU's
- * own browser". The rule now: a browser, a page or a website means LU's own
- * browser first. Computer Control takes over only when the user names their
- * own screen ("my browser", Chrome, Safari, "my PC", the desktop).
+ * Mac 3.1.4: a message that means the browser tool keeps it (namesTheLuBrowser).
  */
 export function browserStepsAside(userText: string, screenToolAvailable: boolean): boolean {
-  return screenToolAvailable && namesTheScreen(userText) && !namesTheLuBrowser(userText)
+  return screenToolAvailable && !namesTheLuBrowser(userText)
 }
 
 /**
@@ -63,15 +67,7 @@ export function namesTheScreen(userText: string): boolean {
  * (C53 Mac real run, 27.11.2026).
  */
 export function screenStepsAside(userText: string): boolean {
-  return browserExistsHere() && (namesTheLuBrowser(userText) || asksForABrowser(userText)) && !namesTheScreen(userText)
-}
-
-/** A browser, browsing, a page or a website, without saying whose. */
-const BROWSER_WORDS = /\b(?:browser|browse|browsing|web\s*pages?|websites?|web\s*sites?|webseiten?|internetseiten?)\b/i
-
-/** "use the browser tool", "browse to", "open the website": LU's own browser (David, 02.12.2026). */
-export function asksForABrowser(userText: string): boolean {
-  return BROWSER_WORDS.test(userText)
+  return browserExistsHere() && namesTheLuBrowser(userText) && !namesTheScreen(userText)
 }
 
 /** A screen task whose app, or whose goal without an app, is the LU browser. */
