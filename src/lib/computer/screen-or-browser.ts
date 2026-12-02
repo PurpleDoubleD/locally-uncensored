@@ -6,7 +6,11 @@
  * from nearly every turn while the word "browser" brought browser_open. The
  * model then opened LU's own browser window instead of controlling the PC
  * (Discord report, 21.11.2026). The switch is the user's signal: the screen
- * tools ride along, and LU's browser stays out unless the user names it.
+ * tools ride along.
+ *
+ * Since 02.12.2026 (David) a browser, a page or a website without an owner
+ * is LU's own browser, and the screen tools step aside for it. The screen
+ * takes over when the user names it: "my browser", Chrome, Safari, "my PC".
  */
 import type { PermissionMap } from '../../api/mcp/types'
 import { BROWSER_TOOL_NAMES, browserExistsHere } from '../browser-tools'
@@ -24,9 +28,18 @@ export function namesTheLuBrowser(userText: string): boolean {
   return /\blu[\s-]?browser\b/i.test(userText) || BROWSER_TOOL_NAMES.some((name) => userText.toLowerCase().includes(name))
 }
 
-/** True when this turn keeps LU's browser window out of the model's reach. */
+/**
+ * True when this turn keeps LU's browser window out of the model's reach.
+ *
+ * Mac 3.1.4 (David, 02.12.2026): "Can you use the browser tool" with Computer
+ * Control on. The browser tools had stepped aside because the message did not
+ * say "LU browser", so tool_search found only computer_task, even for "LU's
+ * own browser". The rule now: a browser, a page or a website means LU's own
+ * browser first. Computer Control takes over only when the user names their
+ * own screen ("my browser", Chrome, Safari, "my PC", the desktop).
+ */
 export function browserStepsAside(userText: string, screenToolAvailable: boolean): boolean {
-  return screenToolAvailable && !namesTheLuBrowser(userText)
+  return screenToolAvailable && namesTheScreen(userText) && !namesTheLuBrowser(userText)
 }
 
 /**
@@ -50,7 +63,15 @@ export function namesTheScreen(userText: string): boolean {
  * (C53 Mac real run, 27.11.2026).
  */
 export function screenStepsAside(userText: string): boolean {
-  return browserExistsHere() && namesTheLuBrowser(userText) && !namesTheScreen(userText)
+  return browserExistsHere() && (namesTheLuBrowser(userText) || asksForABrowser(userText)) && !namesTheScreen(userText)
+}
+
+/** A browser, browsing, a page or a website, without saying whose. */
+const BROWSER_WORDS = /\b(?:browser|browse|browsing|web\s*pages?|websites?|web\s*sites?|webseiten?|internetseiten?)\b/i
+
+/** "use the browser tool", "browse to", "open the website": LU's own browser (David, 02.12.2026). */
+export function asksForABrowser(userText: string): boolean {
+  return BROWSER_WORDS.test(userText)
 }
 
 /** A screen task whose app, or whose goal without an app, is the LU browser. */

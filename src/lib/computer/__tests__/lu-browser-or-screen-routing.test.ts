@@ -76,6 +76,35 @@ describe('LU browser or the screen', () => {
     expect(names.filter(isLuBrowserTool)).toEqual([])
   })
 
+  // Mac 3.1.4 (David, 02.12.2026): "Can you use the browser tool ..." found
+  // only computer_task. A browser, a page or a website is LU's own browser
+  // first; the screen only when the user names it.
+  it.each([
+    'Can you use the browser tool and open the Wikipedia page about food',
+    'browse to example.com and read the menu',
+    'open the website of the city of Munich',
+    'Öffne den Browser und such nach Katzen',
+    'nutze den eigenen Browser fuer die Recherche',
+  ])('"%s" gets the LU browser and no screen tool', (message) => {
+    const names = route(message)
+    expect(names).toContain('browser_open')
+    expect(names.filter(isScreenControlTool)).toEqual([])
+  })
+
+  it('tool_search finds the LU browser for the searches the Mac run made', async () => {
+    const { runToolSearch } = await import('../../tool-search')
+    const { COMPUTER_TASK_TOOL } = await import('../../../api/computer-task')
+    const real = [...BROWSER_TOOL_DEFS, COMPUTER_TASK_TOOL]
+    for (const query of ['browser automation tool', "LU built-in browser tool, browse a page in LU's own browser"]) {
+      expect(runToolSearch('conv-b', { query }, real, new Set(['computer_task'])), query).toContain('browser_open')
+    }
+  })
+
+  it('Gegenprobe: a message with no browser word keeps the screen tools as before', () => {
+    expect(route('rename the files on the desktop')).toContain('computer_task')
+    expect(screenStepsAside('what is the capital of France')).toBe(false)
+  })
+
   it('a message that names both keeps both', () => {
     const names = route('Find the recipe in the LU browser, then paste it into Notes on my Mac')
     expect(names).toContain('browser_open')

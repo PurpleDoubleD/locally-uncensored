@@ -30,7 +30,6 @@ describe('Computer Control and the LU browser', () => {
   it.each([
     'open my browser and go to youtube',
     'control my pc and open the browser',
-    'öffne den browser und such nach katzen',
     'click the save button in notepad',
     'steuere meinen pc',
   ])('"%s" gets the screen tool and no LU browser', (message) => {
