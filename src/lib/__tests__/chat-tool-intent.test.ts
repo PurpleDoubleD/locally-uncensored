@@ -74,6 +74,13 @@ describe('detectChatToolCapability', () => {
       'use the web search tool',
       'can you use the browser tool',
       'nimm das Recherche-Werkzeug',
+      'nimm das Such-Werkzeug',
+      // David's own words (review 02.12.2026) keep routing.
+      'use the web search tool and search for the topic of food',
+      'Suche im Internet nach Waermepumpen',
+      'such mir die Oeffnungszeiten vom Rathaus',
+      'such nach neuen Treibern',
+      'do a deep search on that topic',
       'summarize this page https://example.com/post',
       'open https://news.ycombinator.com and tell me the top story',
     ]) {
@@ -124,6 +131,12 @@ describe('detectChatToolCapability', () => {
       'meine Recherche hat ergeben, dass es stimmt',
       'my tools are in the garage',
       'which browser is the fastest',
+      // Review 02.12.2026: in doubt no tools.
+      'are such tools safe to use?',
+      'name animals such as dogs and cats',
+      'let us do a deep dive into this function',
+      'Research on this is thin, what do you think?',
+      'Research into bees has a long history',
     ]) {
       it(`plain: "${p}"`, () => expect(detectChatToolCapability(p)).toBeNull())
     }

@@ -81,7 +81,10 @@ const URL_VERB_RE = new RegExp(`\\b(${WEB_ZUGRIFF_VERBEN})\\b`, 'i')
 
 // Search intent: explicit search verbs, or a freshness/lookup signal that a
 // model cannot answer reliably from training memory.
-const SEARCH_VERB_RE = /\b(search|google|look\s*up|web\s*search|search\s+the\s+web|such(e|en)?|google(n|st)?|recherchier\w*|nachschlagen|find\s+(online|on\s+the\s+web))\b/i
+// The German "such" only with a German word behind it: the English "such"
+// ("such tools", "such as") routed every such sentence to the web tools
+// (review 02.12.2026). "suche" and "suchen" are German only.
+const SEARCH_VERB_RE = /\b(search|google|look\s*up|web\s*search|search\s+the\s+web|such(?=\s+(im|ins|in|nach|mir|uns|bitte|mal|online|das|die|der|den|dem|ein\w*|fuer|ueber|auf|bei|zu|noch|doch|schnell|kurz)\b)|suche|suchen|google(n|st)?|recherchier\w*|nachschlagen|find\s+(online|on\s+the\s+web))\b/i
 // Freshness only triggers a search when it modifies a lookup-ish noun — bare
 // "today"/"now" in conversational phrasing ("how are you today") must not.
 const FRESHNESS_RE = /\b(latest|newest|current(ly)?|today'?s?|tonight|right\s+now|recent(ly)?|breaking|in\s+20\d\d|as\s+of\s+(today|now)|aktuell\w*|neueste\w*|heutige\w*)\b/i
@@ -108,9 +111,14 @@ const NETZ_VERB_RE = /\b(nach-?schau\w*|nach-?seh\w*|nach-?guck\w*|nach-?les\w*|
 // ...", "research shows that ...") stays a plain chat.
 // "research" followed by these is the noun in a sentence, not an order.
 const NOT_THE_NOUN = '(?!\\s+(is|was|are|were|shows?|showed|suggests?|paper|papers|project|projects|proposal|question|questions|group|team|field|area|interests?|assistant|position|grant)\\b)'
+// At the start of a sentence the noun also leads into its subject or its
+// verb: "Research on this is thin", "Research into bees has ...". Only there,
+// so "do some research on cats" still routes (review 02.12.2026).
+const NOT_THE_NOUN_AT_START = '(?!\\s+(on|in|into|of|from|by|at|and|or|has|have|had|says|said|finds|found|indicates|tells|means)\\b)'
 const RESEARCH_ASK_RE = new RegExp([
-  // "deep research", "deep dive", "tiefe Recherche"
-  '\\bdeep[\\s-]*(research|dive|search)\\b',
+  // "deep research", "deep search", "tiefe Recherche". Not "deep dive": that
+  // is as often a function or a file as a topic on the web (review 02.12.2026).
+  '\\bdeep[\\s-]*(research|search)\\b',
   '\\btief\\w*\\s+recherche\\b',
   // "do a (deep|normal|quick) research", "do some research", "run more research"
   '\\b(do|run|make|start|conduct|perform)\\s+(a|an|some|more|the|another|one)\\b[^.?!]{0,30}\\bresearch\\b' + NOT_THE_NOUN,
@@ -118,10 +126,13 @@ const RESEARCH_ASK_RE = new RegExp([
   '\\bresearch\\s+(this|that|it|these|those)\\b',
   // an order at the start or after a request phrase: "Research the best ...",
   // "please research ...", "can you research ..."
-  '(^|[.!?:]\\s*|\\b(please|pls|can\\s+you|could\\s+you|would\\s+you|go\\s+and|go)\\s+)research\\b' + NOT_THE_NOUN,
+  '(^|[.!?:]\\s*|\\b(please|pls|can\\s+you|could\\s+you|would\\s+you|go\\s+and|go)\\s+)research\\b' + NOT_THE_NOUN + NOT_THE_NOUN_AT_START,
   // the tool by name (Mac 3.1.4, new chat: "Research Tool"): "research tool",
   // "the web search tool", "use the browser tool", "das Recherche-Werkzeug"
-  '\\b(research|search|web|browser|browsing|internet|recherche|such)[\\s-]*(tools?|werkzeug\\w*)\\b',
+  // "such" only before the German word: the English "such tools" is no tool
+  // (review 02.12.2026).
+  '\\b(research|search|web|browser|browsing|internet|recherche)[\\s-]*(tools?|werkzeug\\w*)\\b',
+  '\\bsuch[\\s-]*werkzeug\\w*\\b',
   // German noun with an order verb: "mach eine Recherche", "starte eine Recherche"
   '\\b(mach|mache|machst|starte|start|fuehr\\w*)\\b[^.?!]{0,30}\\brecherche\\b',
 ].join('|'), 'i')
