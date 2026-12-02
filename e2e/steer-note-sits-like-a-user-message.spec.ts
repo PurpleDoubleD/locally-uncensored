@@ -78,6 +78,39 @@ async function boxes(page: Page) {
   return { user: user!, steer: steer! }
 }
 
+/** Both bubbles with their left edge, width, height and text lines. */
+async function measure(page: Page) {
+  const one = async (sel: string) => page.locator(sel).first().evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const p = el.querySelector('p')!
+    const lh = parseFloat(getComputedStyle(p).lineHeight)
+    return { x: Math.round(r.x * 10) / 10, right: Math.round(r.right * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height), lines: Math.round(p.getBoundingClientRect().height / lh) }
+  })
+  return { normal: await one('.lu-msg-row-user .lu-msg-user-bubble'), during: await one('[data-testid="steer-note"] .lu-msg-user-bubble') }
+}
+
+// David, 02.12.2026 (second look): the same text as a normal message and as
+// a message during the run, right under each other, must look the same.
+for (const theme of ['light', 'dark'] as const) {
+  for (const [label, text] of [['short', SHORT], ['pasted', PASTED]] as const) {
+    for (const width of [1280, 520]) {
+      test(`${theme} ${label} ${width}: normal and during the run, same text, same bubble`, async ({ page }) => {
+        await boot(page, text, width, theme, text)
+        const m = await measure(page)
+        if (process.env.LU_STEER_MEASURE) console.log(`MEASURE ${theme} ${label} ${width} ${JSON.stringify(m)}`)
+        if (OUT) {
+          const main = page.getByRole('main')
+          await page.locator('.lu-msg-row-user').first().scrollIntoViewIfNeeded()
+          await main.screenshot({ path: `${OUT}/vergleich-${theme}-${label}-${width}.png` })
+        }
+        expect(Math.abs(m.during.x - m.normal.x)).toBeLessThanOrEqual(1.5)
+        expect(Math.abs(m.during.width - m.normal.width)).toBeLessThanOrEqual(1.5)
+        expect(m.during.lines).toBe(m.normal.lines)
+      })
+    }
+  }
+}
+
 for (const theme of ['light', 'dark'] as const) {
   for (const [label, text] of [['short', SHORT], ['pasted', PASTED]] as const) {
     for (const width of [1280, 520]) {
