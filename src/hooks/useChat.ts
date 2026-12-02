@@ -25,6 +25,7 @@ import { continuesInPlace, markContinuation, wireForContinue, withLead } from ".
 import { isMobile } from "../lib/device-kind"
 import { hasOpenAsk, parkForWorkspaceAsk, workspaceAskNeeded } from "../lib/agent-workspace-ask"
 import { withoutUnansweredTurns } from "../lib/unanswered-turns"
+import { plainHistoryTurns } from "../lib/plain-history"
 import { fitChatForPhone, meterOfFit, phoneFitApplies } from "../lib/phone-context-fit"
 import { usePhoneMeterStore } from "../stores/phoneMeterStore"
 import { explicitSearchQuery } from "../lib/explicit-search"
@@ -1557,7 +1558,7 @@ export function useChat() {
         [
           ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
           ...applyStoredCompaction(
-            convBefore.messages.filter((m) => m.role !== 'system' && m.content.trim() !== ''),
+            plainHistoryTurns(convBefore.messages),
             convBefore.compactions,
           ).messages.map((m) => ({ role: m.role, content: m.content, ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) })),
         ],
@@ -1643,7 +1644,7 @@ export function useChat() {
         // history goes out, which is the honest answer to a stale record.
         ...applyStoredCompaction(
           // Phone: a round that was stopped before any answer is not sent along as an open question (lib/unanswered-turns.ts).
-          (isMobile() ? withoutUnansweredTurns(convNow.messages) : convNow.messages).filter((m) => m.role !== 'system' && m.content.trim() !== ''),
+          plainHistoryTurns(isMobile() ? withoutUnansweredTurns(convNow.messages) : convNow.messages),
           convNow.compactions,
         ).messages
           .map((m) => ({ m, tag: soloTagOf(m) }))

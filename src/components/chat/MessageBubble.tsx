@@ -40,6 +40,7 @@ import { MONOGRAM, MONOGRAM_INVERT } from '../layout/brand'
 import { AVATAR_SLOT, MODEL_MARK, MODEL_MARK_SLOT } from './avatar-slot'
 import { MOTION_S } from '../ui/motion'
 import { Hinweis } from '../ui/Hinweis'
+import { isTextToolCallOnly } from '../../lib/plain-history'
 import { RefusalNotice } from './RefusalNotice'
 import { RequestUsageLine } from './RequestUsageLine'
 import { fitTextarea } from '../../lib/fit-textarea'
@@ -179,6 +180,8 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
   )
   const cleanBlocks = shown.blocks
   const cleanContent = shown.content
+  const textToolCallOnly = !isUser && !isStreaming && !toolLoopDriven && !suggestAgent
+    && isTextToolCallOnly(message.content || '')
   const thoughtOnlyToolIntent = useMemo(
     () => thoughtOnly && !isAgentActive && !chatToolsHere && looksLikeToolIntent(message.thinking || ''),
     [thoughtOnly, isAgentActive, chatToolsHere, message.thinking],
@@ -659,6 +662,18 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
                       >
                         Enable Agent
                       </button>
+                    </Hinweis>
+                  )}
+                  {/* Mac 3.1.4 (02.12.2026): a plain answer that was only a
+                      tool call written as text. The strip above leaves nothing,
+                      and an empty turn read as "the answer vanished". One quiet
+                      line says what happened and how a tool run starts. */}
+                  {textToolCallOnly && (
+                    <Hinweis
+                      className="mt-1"
+                      icon={<Wrench size={11} className="mt-0.5 shrink-0" />}
+                    >
+                      The model wrote a tool call as text instead of running it, so nothing ran. Ask for it plainly, for example "search the web for ...", or turn Agent on for this chat.
                     </Hinweis>
                   )}
                   {suggestAgent && (

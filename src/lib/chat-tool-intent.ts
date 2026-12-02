@@ -100,6 +100,28 @@ const NETZ_ZIEL_RE = /\b(im|ins|aus\s+dem|beim|uebers|ueber\s+das)\s+(netz|inter
 // Nachschlagende Verben. Zusammengeschriebene Formen brauchen einen eigenen
 // Eintrag, weil die Wortgrenze "schau" in "nachschauen" nicht findet.
 const NETZ_VERB_RE = /\b(nach-?schau\w*|nach-?seh\w*|nach-?guck\w*|nach-?les\w*|schau(e|st)?|guck(e|st)?|sieh|such(e|en|st)?|hol(e|st|t)?|find(e|en|est)?|recherchier\w*|pruef(e|en|st)?|check(e|en)?|look|search|find)\b/i
+// "research" as a request (Mac 3.1.4, 02.12.2026). `search` above needs its
+// own word boundary, so "research" never matched, and "do a deep research to
+// that topic" went out as a plain chat without tools: the model wrote the
+// call as text and the answer came out empty. Only the forms that ASK for a
+// lookup count. The noun in a normal sentence ("my research paper is about
+// ...", "research shows that ...") stays a plain chat.
+// "research" followed by these is the noun in a sentence, not an order.
+const NOT_THE_NOUN = '(?!\\s+(is|was|are|were|shows?|showed|suggests?|paper|papers|project|projects|proposal|question|questions|group|team|field|area|interests?|assistant|position|grant)\\b)'
+const RESEARCH_ASK_RE = new RegExp([
+  // "deep research", "deep dive", "tiefe Recherche"
+  '\\bdeep[\\s-]*(research|dive|search)\\b',
+  '\\btief\\w*\\s+recherche\\b',
+  // "do a (deep|normal|quick) research", "do some research", "run more research"
+  '\\b(do|run|make|start|conduct|perform)\\s+(a|an|some|more|the|another|one)\\b[^.?!]{0,30}\\bresearch\\b' + NOT_THE_NOUN,
+  // "research this", "research that topic", "research it for me"
+  '\\bresearch\\s+(this|that|it|these|those)\\b',
+  // an order at the start or after a request phrase: "Research the best ...",
+  // "please research ...", "can you research ..."
+  '(^|[.!?:]\\s*|\\b(please|pls|can\\s+you|could\\s+you|would\\s+you|go\\s+and|go)\\s+)research\\b' + NOT_THE_NOUN,
+  // German noun with an order verb: "mach eine Recherche", "starte eine Recherche"
+  '\\b(mach|mache|machst|starte|start|fuehr\\w*)\\b[^.?!]{0,30}\\brecherche\\b',
+].join('|'), 'i')
 const LOOKUP_TOPIC_RE = /\b(weather|temperature|forecast|price\s+of|stock\s+price|exchange\s+rate|who\s+won|who\s+is\s+winning|standings|release\s+date|wetter|preis\s+von|kurs\s+von|wer\s+hat\s+gewonnen|wechselkurs)\b/i
 
 // Verbs that inherently mean "make an image" even without a media noun
@@ -172,6 +194,7 @@ export function detectChatToolCapability(text: string, hasImages = false): ChatT
 
   // WEB SEARCH
   if (SEARCH_VERB_RE.test(t)) return 'web'
+  if (RESEARCH_ASK_RE.test(t)) return 'web'
   if (LOOKUP_TOPIC_RE.test(t)) return 'web'
   // Ein Netz-Wort plus ein nachschlagendes Verb ist eine Recherche, auch ohne
   // Suchverb und ohne Adresse.

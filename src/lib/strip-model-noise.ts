@@ -39,7 +39,10 @@ export function stripModelNoise(text: string, opts: StripOptions = {}): string {
   // <tool_response> Error: … </tool_response> blocks INTO its prose. Native
   // tool results are role:'tool' messages and never reach assistant content,
   // so anything matching these tags is noise meant only for the model.
-  t = t.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '').replace(/<\/?tool_call>/gi, '')
+  // A call still open (streaming, or cut off) goes from its tag to the end:
+  // Mac 3.1.4 showed `<function=web_search><parameter=...` for the seconds
+  // until the closing tag arrived (02.12.2026).
+  t = t.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '').replace(/<tool_call>[\s\S]*$/i, '').replace(/<\/?tool_call>/gi, '')
   t = t.replace(/<tool_response>[\s\S]*?<\/tool_response>/gi, '').replace(/<\/?tool_response>/gi, '')
   t = t.replace(/<tool_result>[\s\S]*?<\/tool_result>/gi, '').replace(/<\/?tool_result>/gi, '')
   // The same tag with its opening bracket already eaten. Captured off the wire

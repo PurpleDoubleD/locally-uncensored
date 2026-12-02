@@ -57,6 +57,16 @@ describe('detectChatToolCapability', () => {
       'what is the weather in Berlin right now',
       'such im web nach den neuesten nvidia treibern',
       'recherchiere die aktuellen news zu KI',
+      // Mac 3.1.4, 02.12.2026: "research" as an order, English and German.
+      'do a deep research to that topic',
+      'do a normal research',
+      'do some research on heat pumps',
+      'can you research the best e-bikes',
+      'Research the cheapest flights to Rome',
+      'research this for me',
+      'mach eine tiefe Recherche zu Waermepumpen',
+      'starte eine Recherche zu dem Thema',
+      'recherchier das bitte',
       'summarize this page https://example.com/post',
       'open https://news.ycombinator.com and tell me the top story',
     ]) {
@@ -98,6 +108,13 @@ describe('detectChatToolCapability', () => {
       'Write two short sentences. Put the file name `notes.md` in backticks and the word **important** in bold.',
       'Put notes.md in backticks.',
       'Schreib zwei Saetze und setz den Dateinamen notes.md fett.',
+      // "research" as a noun in a sentence stays a plain chat (Mac 3.1.4).
+      'my research paper is about bees',
+      'research shows that coffee is fine',
+      'I work in a research group',
+      'Research is hard work',
+      'help me make a research proposal outline',
+      'meine Recherche hat ergeben, dass es stimmt',
     ]) {
       it(`plain: "${p}"`, () => expect(detectChatToolCapability(p)).toBeNull())
     }
