@@ -39,7 +39,7 @@ import { DEFAULT_SETTINGS } from '../../lib/constants'
 import { __resetRunStopsForTests } from '../../lib/run-stop'
 import { __resetRunLanesForTests } from '../../lib/run-lanes'
 import { toolRegistry, registerBuiltinTools } from '../../api/mcp'
-import { detectChatToolCapability } from '../../lib/chat-tool-intent'
+import { detectChatToolCapability, NO_TOOL_RAN_NOTE } from '../../lib/chat-tool-intent'
 import { shownAnswer } from '../../lib/shown-answer'
 
 const OLLAMA_MODEL = 'hf.co/test/Qwen3.8-27B-Test-GGUF:Q4_K_P.gguf'
@@ -191,5 +191,42 @@ describe('what the chat shows', () => {
   })
   it('Gegenprobe: prose before a call stays', () => {
     expect(shownAnswer({ content: `${PROSE}\n${TEXT_CALL.slice(0, 40)}` } as never, false).content.trim()).toBe(PROSE)
+  })
+})
+
+// Mac 3.1.4, a new chat: "Research Tool", and three times the model said LU
+// has no research tool, no browser, nothing at all.
+describe('a plain turn about tools', () => {
+  for (const ask of ['Research Tool', 'use the web search tool', 'can you use the browser tool', 'search for the topic of food']) {
+    it(`"${ask}" carries the tools`, async () => {
+      useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
+      await send(ask)
+      expect(requests[0].tools?.map((t) => t.function.name)).toContain('web_research')
+    })
+  }
+
+  it('a question about tools that does not route tells the model that tools exist', async () => {
+    useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
+    plainReply = PROSE
+    await send('which tools do you have?')
+    expect(requests[0].tools).toBeUndefined()
+    expect(requests[0].messages[0].content).toContain(NO_TOOL_RAN_NOTE)
+  })
+
+  it('Gegenprobe: an ordinary message gets no note', async () => {
+    useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(OLLAMA_MODEL, ''))
+    plainReply = PROSE
+    await send('tell me a joke about cats')
+    expect(requests[0].messages[0].content).not.toContain(NO_TOOL_RAN_NOTE)
+  })
+
+  it('Gegenprobe: a model that cannot call tools gets no note', async () => {
+    // Only a hosted model can be one: a local one always has the prompt path.
+    useModel(CLOUD_MODEL, 'cloud')
+    useModelStore.setState({ models: [{ name: CLOUD_MODEL, type: 'text', supportsTools: false } as never], activeModel: CLOUD_MODEL })
+    useChatStore.getState().setActiveConversation(useChatStore.getState().createConversation(CLOUD_MODEL, ''))
+    plainReply = PROSE
+    await send('which tools do you have?')
+    expect(requests[0].messages[0].content).not.toContain(NO_TOOL_RAN_NOTE)
   })
 })

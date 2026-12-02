@@ -5,6 +5,8 @@ import {
   isMediaContinuation,
   resolveChatToolRoute,
   CHAT_TOOLS,
+  noToolRanNote,
+  NO_TOOL_RAN_NOTE,
   type ChatToolRouteMsg,
 } from '../chat-tool-intent'
 
@@ -67,6 +69,11 @@ describe('detectChatToolCapability', () => {
       'mach eine tiefe Recherche zu Waermepumpen',
       'starte eine Recherche zu dem Thema',
       'recherchier das bitte',
+      // A new chat on the Mac: the tool by its name.
+      'Research Tool',
+      'use the web search tool',
+      'can you use the browser tool',
+      'nimm das Recherche-Werkzeug',
       'summarize this page https://example.com/post',
       'open https://news.ycombinator.com and tell me the top story',
     ]) {
@@ -115,6 +122,8 @@ describe('detectChatToolCapability', () => {
       'Research is hard work',
       'help me make a research proposal outline',
       'meine Recherche hat ergeben, dass es stimmt',
+      'my tools are in the garage',
+      'which browser is the fastest',
     ]) {
       it(`plain: "${p}"`, () => expect(detectChatToolCapability(p)).toBeNull())
     }
@@ -281,5 +290,14 @@ describe('die Erkennung darf nicht an der Sprache haengen', () => {
     ]) {
       expect(detectChatToolCapability(satz), satz).toBeNull()
     }
+  })
+})
+
+describe('noToolRanNote (Mac 3.1.4: "LU has no tools")', () => {
+  it.each(['which tools do you have?', 'hast du ein Werkzeug fuer sowas', 'can you browse', 'go online and check'])('"%s" gets the note', (t) => {
+    expect(noToolRanNote(t)).toBe(NO_TOOL_RAN_NOTE)
+  })
+  it.each(['tell me a joke', 'explain recursion', 'wie geht es dir'])('Gegenprobe: "%s" gets none', (t) => {
+    expect(noToolRanNote(t)).toBeNull()
   })
 })

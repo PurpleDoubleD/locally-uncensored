@@ -119,6 +119,9 @@ const RESEARCH_ASK_RE = new RegExp([
   // an order at the start or after a request phrase: "Research the best ...",
   // "please research ...", "can you research ..."
   '(^|[.!?:]\\s*|\\b(please|pls|can\\s+you|could\\s+you|would\\s+you|go\\s+and|go)\\s+)research\\b' + NOT_THE_NOUN,
+  // the tool by name (Mac 3.1.4, new chat: "Research Tool"): "research tool",
+  // "the web search tool", "use the browser tool", "das Recherche-Werkzeug"
+  '\\b(research|search|web|browser|browsing|internet|recherche|such)[\\s-]*(tools?|werkzeug\\w*)\\b',
   // German noun with an order verb: "mach eine Recherche", "starte eine Recherche"
   '\\b(mach|mache|machst|starte|start|fuehr\\w*)\\b[^.?!]{0,30}\\brecherche\\b',
 ].join('|'), 'i')
@@ -204,6 +207,22 @@ export function detectChatToolCapability(text: string, hasImages = false): ChatT
   if (FRESHNESS_RE.test(t) && FRESH_TOPIC_RE.test(t)) return 'web'
 
   return null
+}
+
+// A message that talks about tools but did not route (Mac 3.1.4, 02.12.2026:
+// "Research Tool" three times in a new chat, and three times the model said
+// LU has no research tool, no browser, "nothing at all"). The plain chat
+// sends no tool list, and nothing told the model that tools exist. For this
+// one turn a short note says so, and how the user starts one. Only on a
+// message that mentions them, so an ordinary chat stays as it was.
+const TOOL_TALK_RE = /\b(tools?|werkzeug\w*|browser|browse|browsing|research|recherch\w*|internet|web|online)\b/i
+
+export const NO_TOOL_RAN_NOTE =
+  'This chat has tools: web search and reading web pages run when a message plainly asks for them, for example "search the web for ...", and with Agent switched on many more run, LU\'s own browser among them. None ran for this message. Do not say you have no tools; if the user wants one, tell them how to start it.'
+
+/** The note for a plain chat turn that talks about tools, or null. */
+export function noToolRanNote(text: string): string | null {
+  return TOOL_TALK_RE.test(lower(text)) ? NO_TOOL_RAN_NOTE : null
 }
 
 /** Convenience boolean wrapper for the router in useChat. */

@@ -55,7 +55,7 @@ import { runInLane } from "../lib/run-slot"
 import { laneOf, currentLaneFacts } from "../lib/run-lane-of-model"
 import { yieldSilentRunsTo } from "../lib/silent-runs-yield"
 import { yieldSilentLocalRuns } from "../lib/silent-runs"
-import { resolveChatToolRoute, CHAT_TOOLS, type ChatToolRouteMsg } from "../lib/chat-tool-intent"
+import { resolveChatToolRoute, CHAT_TOOLS, noToolRanNote, type ChatToolRouteMsg } from "../lib/chat-tool-intent"
 import { localMediaToolsExist } from "../lib/mobile-tools"
 import { asksForLocalFiles, LOCAL_FILES_NOTICE } from "../lib/local-file-intent"
 import { useChatNoticeStore } from "../stores/chatNoticeStore"
@@ -1341,6 +1341,13 @@ export function useChat() {
     // does a note point at the switch, for this one turn. Empty outside Cloud
     // mode and for an account that is not released.
     systemPrompt = withCreateText(systemPrompt, createSystemText(settings, activeModel, createLive, content))
+    // A message about tools that the router did not send to them: the model
+    // learns for this turn that the chat has tools and how they start, instead
+    // of telling the user LU has none (lib/chat-tool-intent.ts).
+    {
+      const toolNote = chatToolsReach(activeModel, useModelStore.getState().models) ? noToolRanNote(content) : null
+      if (toolNote) systemPrompt = `${systemPrompt}\n\n${toolNote}`
+    }
     let ragSuffix = ''
 
     // Phone only (the rest of N2): the question is on the disk before a
