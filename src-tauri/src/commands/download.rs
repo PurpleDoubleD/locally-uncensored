@@ -5028,8 +5028,13 @@ mod retry_tests {
         let rows = row("model.gguf", &dest, 50_000);
         let token = CancellationToken::new();
         let (pauser, pause_rows) = (token.clone(), rows.clone());
+        // Pause once it really waits to try again, not after a fixed time:
+        // on a slow runner 60 ms could land in the first try.
         tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(60)).await;
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while !pause_rows.lock().unwrap()["model.gguf"].reconnecting && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
             pause_rows.lock().unwrap().get_mut("model.gguf").unwrap().status = "pausing".to_string();
             pauser.cancel();
         });

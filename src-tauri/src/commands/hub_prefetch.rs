@@ -616,8 +616,14 @@ mod tests {
         let slot = InstallSlot::default();
         slot.start();
         let stopper = slot.clone();
+        // Stop once the first part is on disk, not after a fixed time: on a
+        // slow runner 60 ms could come before the first byte.
+        let watched = twin(&tmp.path().join("a.safetensors"));
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(60));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while std::fs::metadata(&watched).map(|m| m.len()).unwrap_or(0) < 50_000 && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
             stopper.cancel();
         });
         let url = server.url.clone();
