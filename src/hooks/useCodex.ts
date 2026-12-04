@@ -2679,7 +2679,7 @@ export function useCodex() {
                 // the card. Every part of a chain must be covered, and the hard
                 // block list still applies when it runs.
                 const scope = ruleScope(getActiveWorkspace(req.run), convId)
-                if (req.toolName === 'shell_execute' && commandAllowedHere(scope, a.command)) return true
+                if (req.toolName === 'shell_execute' && commandAllowedHere(scope, a)) return true
                 // In-app popup, not window.confirm. The native dialog carried OS
                 // chrome and the app origin in its title bar, could not be
                 // styled, and had no way to say "stop asking" (2026-07-24).

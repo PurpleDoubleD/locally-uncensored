@@ -80,10 +80,10 @@ describe('the rules store', () => {
 
   it('keeps rules per folder and never across', () => {
     useCommandRulesStore.getState().allow('/work/a', 'npm test')
-    expect(commandAllowedHere('/work/a', 'npm test -- x')).toBe(true)
-    expect(commandAllowedHere('/work/b', 'npm test -- x')).toBe(false)
+    expect(commandAllowedHere('/work/a', { command: 'npm test -- x' })).toBe(true)
+    expect(commandAllowedHere('/work/b', { command: 'npm test -- x' })).toBe(false)
     useCommandRulesStore.getState().remove('/work/a', 'npm test')
-    expect(commandAllowedHere('/work/a', 'npm test')).toBe(false)
+    expect(commandAllowedHere('/work/a', { command: 'npm test' })).toBe(false)
   })
 
   it('scopes a sandboxed chat to itself', () => {
@@ -96,7 +96,7 @@ describe('the rules store', () => {
 describe('both approval gates read the rules', () => {
   const src = (p: string) => readFileSync(resolve(__dirname, '../../..', p), 'utf8')
   it('Code tab and Agent tab skip the card only for a covered shell command', () => {
-    expect(src('hooks/useCodex.ts')).toMatch(/req\.toolName === 'shell_execute' && commandAllowedHere\(scope, a\.command\)/)
+    expect(src('hooks/useCodex.ts')).toMatch(/req\.toolName === 'shell_execute' && commandAllowedHere\(scope, a\)/)
     expect(src('hooks/useAgentChat.ts')).toMatch(/permLevel !== 'blocked' && tc\.function\.name === 'shell_execute'\s*&& commandAllowedHere/)
   })
   it('the hard block list still sits at execution, outside the rules', () => {

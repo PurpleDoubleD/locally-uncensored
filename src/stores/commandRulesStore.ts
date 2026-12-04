@@ -9,7 +9,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { safeJSONStorage } from '../lib/storage-quota'
-import { commandAllowedByRules } from '../lib/agent-core/command-rules'
+import { commandAllowedByRules, isPlainShellCall } from '../lib/agent-core/command-rules'
 
 /** More than this per folder is a list nobody reads any more. */
 export const MAX_RULES_PER_SCOPE = 50
@@ -65,8 +65,14 @@ export function ruleScope(workspace: { kind?: string; path?: string } | null | u
   return conversationId ? `chat:${conversationId}` : null
 }
 
-/** Is this shell command covered by a rule of this scope? */
-export function commandAllowedHere(scope: string | null, command: unknown): boolean {
+/**
+ * Is this shell call covered by a rule of this scope? Only a plain call is
+ * (isPlainShellCall): the rule names a command, not another shell, appended
+ * arguments or a script on stdin.
+ */
+export function commandAllowedHere(scope: string | null, args: Record<string, unknown> | undefined): boolean {
+  const command = args?.command
   if (!scope || typeof command !== 'string' || !command.trim()) return false
+  if (!isPlainShellCall(args)) return false
   return commandAllowedByRules(command, useCommandRulesStore.getState().rules[scope] ?? [])
 }

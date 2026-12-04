@@ -133,6 +133,31 @@ function partMatches(part: string, rule: string): boolean {
   return true
 }
 
+/** Windows decides the default shell (PowerShell, else bash), the same
+ *  check as api/backend `isWindows`, kept here so this file stays pure. */
+function hostIsWindows(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Win/.test(navigator.platform || '') || /Windows NT/.test(navigator.userAgent || '')
+}
+
+/**
+ * The command is the whole call (3.1.6): no shell other than the default one,
+ * no extra arguments, nothing on stdin. A rule matches the command text only,
+ * so a call that also names another shell, appends arguments or feeds a
+ * script on stdin runs something the rule never saw, and asks again. Mirrors
+ * `plain_call` in agent_approval.rs.
+ */
+export function isPlainShellCall(args: Record<string, unknown> | undefined, windows = hostIsWindows()): boolean {
+  const a = args ?? {}
+  const def = windows ? 'powershell' : 'bash'
+  const shell = typeof a.shell === 'string' ? a.shell.trim().toLowerCase() : ''
+  const shellPlain = !shell || shell === def || shell === `${def}.exe`
+  const extra = a.args
+  const argsPlain = extra === undefined || extra === null || (Array.isArray(extra) && extra.length === 0)
+  const stdinPlain = a.stdin === undefined || a.stdin === null || a.stdin === ''
+  return shellPlain && argsPlain && stdinPlain
+}
+
 /** True when every part of the command is covered by one of the rules. */
 export function commandAllowedByRules(command: string, rules: readonly string[]): boolean {
   if (!rules.length) return false
