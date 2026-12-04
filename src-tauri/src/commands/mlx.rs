@@ -561,6 +561,51 @@ fn install_mlx_steps(slot: &crate::install_state::InstallSlot, root: &Path) -> R
     Ok(())
 }
 
+/// The line of the requirements that pins `name`, e.g. `huggingface_hub==1.21.0`.
+fn pinned_spec(name: &str) -> &'static str {
+    let wanted = crate::commands::venv_strays::normalize(name);
+    REQUIREMENTS_TXT
+        .lines()
+        .map(str::trim)
+        .find(|l| l.split("==").next().map(crate::commands::venv_strays::normalize).as_deref() == Some(wanted.as_str()))
+        .and_then(|l| l.split_whitespace().next())
+        .expect("the requirements pin every package this engine installs by name")
+}
+
+/// The projects this engine's requirements name, normalized (PEP 503).
+fn requirement_names(requirements: &str) -> std::collections::HashSet<String> {
+    requirements
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('-'))
+        .filter_map(|l| l.split(['=', '[', '<', '>', '!', '~', ';', ' ']).next())
+        .filter(|n| !n.is_empty())
+        .map(crate::commands::venv_strays::normalize)
+        .collect()
+}
+
+/// Find package folders in the engine's venv that hold files no installed
+/// version claims, and remove those this engine installs (F44). True when
+/// something was removed: the packages have to be installed again.
+fn repair_stray_packages(slot: &crate::install_state::InstallSlot, venv: &Path) -> bool {
+    use crate::commands::venv_strays as strays;
+    let ours = requirement_names(REQUIREMENTS_TXT);
+    let mut removed_any = false;
+    for site in strays::site_packages(venv) {
+        let found = strays::find_strays(&site);
+        if found.is_empty() {
+            continue;
+        }
+        let removed = strays::remove_strays(&site, &found, &ours);
+        for stray in &found {
+            let what = if removed.contains(&stray.top) { "removed, it is installed again" } else { "left as it is, another engine installed it" };
+            slot.log(format!("{} holds files no installed version claims ({}): {what}", stray.top, stray.unclaimed.join(", ")));
+        }
+        removed_any |= !removed.is_empty();
+    }
+    removed_any
+}
+
 /// Whether the packages in the venv were installed from the requirements this
 /// build ships. The engine setup writes that file next to the venv, so the
 /// copy on disk is the record of what the venv was built from.
@@ -581,6 +626,13 @@ fn bring_engine_up_to_date(slot: &crate::install_state::InstallSlot) -> Result<(
     static ONE_UPDATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE_UPDATE.lock().unwrap_or_else(|e| e.into_inner());
     let root = mlx_root();
+    // F44: a record that is current does not mean the packages are whole. A
+    // folder with files of another version (filelock 3.29.4 recorded, 4.3's
+    // subpackages left in it) stops every import, and pip calls it satisfied.
+    // Such a folder goes with its record, and the install below brings it back.
+    if repair_stray_packages(slot, &root.join("venv")) {
+        mark_engine_broken(&root);
+    }
     let on_disk = std::fs::read_to_string(root.join("requirements.txt")).ok();
     if engine_requirements_current(on_disk.as_deref()) {
         return Ok(());
@@ -2066,7 +2118,9 @@ fn install_image_model(
 ) -> Result<String, String> {
     let python = venv_python().to_string_lossy().to_string();
     bring_engine_up_to_date(slot)?;
-    crate::commands::video::ensure_python_module(slot, &python, "huggingface_hub", &["huggingface_hub"])?;
+    // The version the requirements pin, never whatever PyPI has today: an
+    // unpinned `--upgrade huggingface_hub` moves its dependencies too (F44).
+    crate::commands::video::ensure_python_module(slot, &python, "huggingface_hub", &[pinned_spec("huggingface_hub")])?;
     // Ask the repo what it has before pulling anything. The hand-written
     // allow patterns stay as the offline fallback and nothing more: a
     // pattern that matches no file in this particular repo is how a
@@ -4413,7 +4467,11 @@ mod tests {
         let fresh = crate::install_state::InstallSlot::default();
         assert!(fresh.try_start());
         full.args(["-c", "echo 'OSError: No space left on device' >&2; exit 1"]);
-        assert_eq!(run_hub_step(&fresh, &mut full, &[]).unwrap_err(), "The installer stopped with exit code 1.");
+        // Not a refusal: the exit sentence, and since F44 what Python said.
+        assert_eq!(
+            run_hub_step(&fresh, &mut full, &[]).unwrap_err(),
+            "The installer stopped with exit code 1. Python said: OSError: No space left on device"
+        );
     }
 
     /// Real run, 09.10.2026: a download stood at 0.0 MB/s for forty minutes
@@ -4727,12 +4785,13 @@ mod tests {
         // 0.36 floor of the first Mac build did not have. Checked against the
         // 0.38.0 that the owner's Mac runs (08.10.2026).
         assert!(
-            REQUIREMENTS_TXT.lines().any(|l| l.trim() == "diffusers==0.38.0"),
+            REQUIREMENTS_TXT.lines().any(|l| l.split_whitespace().next() == Some("diffusers==0.38.0")),
             "the diffusers pin moved; check the catalogue's pipeline classes against it"
         );
         // Every package is an exact version: an open bound installs whatever
         // was released this morning on a customer's Mac, untested.
-        for line in REQUIREMENTS_TXT.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        // Since F44 each pin carries its hashes on the lines after it.
+        for line in REQUIREMENTS_TXT.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("--hash=")) {
             assert!(line.contains("==") && !line.contains(">="), "{line} is not pinned");
         }
     }
@@ -4805,7 +4864,7 @@ mod tests {
     /// as out of date, so the next start pulls it in.
     #[test]
     fn the_engine_pins_protobuf_for_sentencepiece_only_tokenizers() {
-        assert!(REQUIREMENTS_TXT.lines().any(|l| l.trim() == "protobuf==7.35.1"));
+        assert!(REQUIREMENTS_TXT.lines().any(|l| l.split_whitespace().next() == Some("protobuf==7.35.1")));
         let as_of_3_0_10: String = REQUIREMENTS_TXT
             .lines()
             .filter(|l| !l.trim_start().starts_with("protobuf=="))
@@ -4945,4 +5004,107 @@ mod tests {
         let _ = own.wait();
         assert!(!listening(port), "our own sidecar is still listening");
     }
+
+    /// F44: the requirements are a full lock. Every package the venv gets,
+    /// the ones pip pulls in on its own included, at one version and with the
+    /// sha256 of its files. Before, 17 names were pinned and filelock came at
+    /// whatever version PyPI had that morning.
+    #[test]
+    fn the_engine_requirements_are_a_full_lock_with_hashes() {
+        let mut names = Vec::new();
+        let mut current: Option<String> = None;
+        let mut hashes = 0usize;
+        for raw in REQUIREMENTS_TXT.lines() {
+            let line = raw.trim().trim_end_matches('\\').trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some(hash) = line.strip_prefix("--hash=sha256:") {
+                assert_eq!(hash.len(), 64, "{raw}");
+                assert!(current.is_some(), "a hash without a package: {raw}");
+                hashes += 1;
+                continue;
+            }
+            if let Some(name) = current.take() {
+                assert!(hashes > 0, "{name} has no hash");
+            }
+            hashes = 0;
+            assert!(line.contains("=="), "not an exact pin: {raw}");
+            assert!(!line.contains(">=") && !line.contains("<") && !line.contains("~="), "a range: {raw}");
+            let name = line.split("==").next().unwrap().split('[').next().unwrap();
+            current = Some(crate::commands::venv_strays::normalize(name));
+            names.push(crate::commands::venv_strays::normalize(name));
+        }
+        if let Some(name) = current {
+            assert!(hashes > 0, "{name} has no hash");
+        }
+        // What huggingface_hub, torch and transformers pull in on their own.
+        for dep in ["filelock", "fsspec", "hf-xet", "tqdm", "packaging", "pyyaml", "typing-extensions", "httpx", "jinja2", "regex"] {
+            assert!(names.iter().any(|n| n == dep), "{dep} is not pinned");
+        }
+        let unique: std::collections::HashSet<&String> = names.iter().collect();
+        assert_eq!(unique.len(), names.len(), "a package is pinned twice");
+    }
+
+    /// The video engine installs into this very venv (`video::shared_venv_dir`).
+    /// Two lists that pin the same package at two versions make every install
+    /// of one undo the other, and an install that is cut off halfway leaves a
+    /// folder of two versions (F44).
+    #[test]
+    fn the_image_and_video_engines_pin_shared_packages_alike() {
+        let image: std::collections::HashMap<String, String> = REQUIREMENTS_TXT
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.contains("==") && !l.starts_with('#'))
+            .filter_map(|l| {
+                let spec = l.split_whitespace().next()?;
+                let (name, version) = spec.split_once("==")?;
+                Some((crate::commands::venv_strays::normalize(name.split('[').next()?), version.to_string()))
+            })
+            .collect();
+        let mut both = 0;
+        for spec in crate::commands::video::MLX_VIDEO_PINNED {
+            let (name, version) = spec.split_once("==").unwrap();
+            if let Some(ours) = image.get(&crate::commands::venv_strays::normalize(name)) {
+                both += 1;
+                assert_eq!(ours, version, "{name}: image engine {ours}, video engine {version}");
+            }
+        }
+        assert!(both >= 20, "only {both} shared pins compared");
+    }
+
+    /// F44 end to end on files: a venv whose filelock folder holds 4.3's
+    /// subpackages under a 3.29.4 record is repaired before the next install.
+    #[test]
+    fn a_venv_with_a_folder_of_two_versions_is_repaired() {
+        let tmp = tempfile::tempdir().unwrap();
+        let venv = tmp.path().join("venv");
+        let site = venv.join("lib/python3.12/site-packages");
+        std::fs::create_dir_all(site.join("filelock/_soft")).unwrap();
+        std::fs::create_dir_all(site.join("filelock-3.29.4.dist-info")).unwrap();
+        for f in ["__init__.py", "_soft.py", "asyncio.py"] {
+            std::fs::write(site.join("filelock").join(f), "").unwrap();
+        }
+        std::fs::write(site.join("filelock/_soft/__init__.py"), "").unwrap();
+        std::fs::write(
+            site.join("filelock-3.29.4.dist-info/RECORD"),
+            "filelock/__init__.py,,\nfilelock/_soft.py,,\nfilelock/asyncio.py,,\n",
+        )
+        .unwrap();
+        let slot = crate::install_state::InstallSlot::default();
+        assert!(repair_stray_packages(&slot, &venv), "the mixed folder was not repaired");
+        assert!(!site.join("filelock").exists());
+        assert!(!site.join("filelock-3.29.4.dist-info").exists());
+        assert!(slot.snapshot().logs.iter().any(|l| l.contains("filelock/_soft/__init__.py")));
+        // Whole now: nothing to do the second time.
+        assert!(!repair_stray_packages(&slot, &venv));
+    }
+
+    #[test]
+    fn the_hub_client_is_installed_at_its_pinned_version() {
+        assert_eq!(pinned_spec("huggingface_hub"), "huggingface_hub==1.21.0");
+        assert!(requirement_names(REQUIREMENTS_TXT).contains("huggingface-hub"));
+        assert!(requirement_names(REQUIREMENTS_TXT).contains("uvicorn"));
+    }
 }
+
