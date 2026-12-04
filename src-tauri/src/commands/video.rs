@@ -68,7 +68,7 @@ fn ensure_apple_silicon() -> Result<(), String> {
 /// After those three comes everything the engine pulls in, at the versions of
 /// the venv it runs in on that Mac (read from it on 09.10.2026). Left open,
 /// each of them arrived at whatever was newest on the day of the install.
-const MLX_VIDEO_PINNED: [&str; 81] = [
+pub(crate) const MLX_VIDEO_PINNED: [&str; 81] = [
     "mlx==0.31.2", "mlx-lm==0.31.3", "mlx-vlm==0.6.3", "annotated-doc==0.0.4",
     "annotated-types==0.7.0", "anyio==4.14.1", "audioread==3.1.0", "certifi==2026.6.17",
     "cffi==2.0.0", "charset-normalizer==3.4.7", "click==8.4.2", "datasets==5.0.0",
@@ -3122,14 +3122,25 @@ pub(crate) fn run_streamed(slot: &crate::install_state::InstallSlot, cmd: &mut C
     let stderr = child.stderr.take();
     let so = slot.clone();
     let se = slot.clone();
+    // The last line that names a Python exception, from either stream. It
+    // goes into the message: "exit code 1" alone told a customer nothing,
+    // the reason was in the log only (F44).
+    let last_error: std::sync::Arc<std::sync::Mutex<Option<String>>> = Default::default();
+    let (eo, ee) = (last_error.clone(), last_error.clone());
     let t1 = std::thread::spawn(move || {
         if let Some(s) = stdout {
-            pump_lines(s, BAR_EVERY, |line| so.log(os_error::english_child_text(line).into_owned()));
+            pump_lines(s, BAR_EVERY, |line| {
+                note_python_error(&eo, line);
+                so.log(os_error::english_child_text(line).into_owned())
+            });
         }
     });
     let t2 = std::thread::spawn(move || {
         if let Some(s) = stderr {
-            pump_lines(s, BAR_EVERY, |line| se.log(os_error::english_child_text(line).into_owned()));
+            pump_lines(s, BAR_EVERY, |line| {
+                note_python_error(&ee, line);
+                se.log(os_error::english_child_text(line).into_owned())
+            });
         }
     });
     let status = child.wait();
@@ -3138,9 +3149,41 @@ pub(crate) fn run_streamed(slot: &crate::install_state::InstallSlot, cmd: &mut C
     let _ = t1.join();
     let _ = t2.join();
     if !status.success() {
-        return Err(exit_reason(&status));
+        let said = last_error.lock().unwrap_or_else(|e| e.into_inner()).take();
+        return Err(with_python_error(exit_reason(&status), said.as_deref()));
     }
     Ok(())
+}
+
+/// The line a Python traceback ends on: `TypeError: ...`,
+/// `huggingface_hub.errors.HfHubHTTPError: ...`, `OSError: [Errno 28] ...`.
+/// One dotted name that ends in Error or Exception, then a colon.
+fn python_error_line(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let (name, rest) = line.split_once(':')?;
+    let ok_name = !name.is_empty()
+        && name.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        && (name.ends_with("Error") || name.ends_with("Exception") || name.ends_with("Exit"));
+    (ok_name && !rest.trim().is_empty()).then_some(line)
+}
+
+fn note_python_error(slot: &std::sync::Mutex<Option<String>>, line: &str) {
+    if let Some(error) = python_error_line(line) {
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(error.to_string());
+    }
+}
+
+/// The exit sentence, and after it what Python said, cut to one readable line.
+fn with_python_error(reason: String, said: Option<&str>) -> String {
+    match said {
+        Some(error) => {
+            let error = os_error::english_child_text(error);
+            let short: String = error.chars().take(240).collect();
+            let cut = if short.len() < error.len() { "…" } else { "" };
+            format!("{reason} Python said: {short}{cut}")
+        }
+        None => reason,
+    }
 }
 
 /// Why a child did not run to the end, in a sentence a user can act on.
@@ -3929,8 +3972,52 @@ mod tests {
         // diesem Test selbst wieder und der Waechter bewiese nichts.
         let body = &src[src.find("pub(crate) fn run_streamed").expect("run_streamed")
             ..src.find("/// Why a child did not run to the end").expect("exit_reason")];
-        assert!(body.contains("Err(exit_reason(&status))"), "run_streamed meldet wieder selbst");
+        assert!(body.contains("Err(with_python_error(exit_reason(&status)"), "run_streamed meldet wieder selbst");
         assert!(!body.contains("command exited"), "die alte Zeile steht wieder im Quelltext");
+    }
+
+    /// F44: the customer read "The installer stopped with exit code 1" and
+    /// nothing else; the reason was a TypeError three lines up in the log.
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_installer_names_the_python_error() {
+        let slot = crate::install_state::InstallSlot::default();
+        assert!(slot.try_start());
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args([
+            "-c",
+            "echo 'Traceback (most recent call last):' >&2; \
+             echo '  File \".../filelock/asyncio.py\", line 389, in <module>' >&2; \
+             echo 'TypeError: metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass' >&2; \
+             echo 'Error importing huggingface_hub._snapshot_download' >&2; exit 1",
+        ]);
+        let msg = run_streamed(&slot, &mut cmd).unwrap_err();
+        assert!(msg.starts_with("The installer stopped with exit code 1."), "{msg}");
+        assert!(msg.contains("Python said: TypeError: metaclass conflict"), "{msg}");
+        // The log keeps every line as before.
+        assert!(slot.snapshot().logs.iter().any(|l| l.contains("asyncio.py")));
+
+        // Gegenprobe: without an error line the sentence stays as it was.
+        let quiet = crate::install_state::InstallSlot::default();
+        assert!(quiet.try_start());
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "echo 'Fetching 12 files' >&2; exit 1"]);
+        assert_eq!(run_streamed(&quiet, &mut cmd).unwrap_err(), "The installer stopped with exit code 1.");
+    }
+
+    #[test]
+    fn python_error_lines_are_told_from_other_lines() {
+        assert!(python_error_line("TypeError: metaclass conflict").is_some());
+        assert!(python_error_line("huggingface_hub.errors.HfHubHTTPError: 500 Server Error").is_some());
+        assert!(python_error_line("  OSError: [Errno 28] No space left on device").is_some());
+        assert!(python_error_line("SystemExit: 2").is_some());
+        assert!(python_error_line("Error importing huggingface_hub._snapshot_download").is_none());
+        assert!(python_error_line("INFO: Started server process").is_none());
+        assert!(python_error_line("Fetching 12 files: 100%|██████████| 12/12").is_none());
+        assert!(python_error_line("Error: ").is_none());
+        let long = format!("ValueError: {}", "x".repeat(400));
+        let msg = with_python_error("The installer stopped with exit code 1.".into(), python_error_line(&long));
+        assert!(msg.ends_with('…') && msg.chars().count() < 320, "{msg}");
     }
 
     #[test]
