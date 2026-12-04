@@ -4936,6 +4936,26 @@ mod retry_tests {
         assert!(!dest.with_extension("download").exists());
     }
 
+    /// 3.1.6: a catalog file that changed on Hugging Face since the catalog was
+    /// written is refused. Nothing of it stays on disk, neither the model nor
+    /// the part, and the error says why.
+    #[tokio::test]
+    async fn a_file_that_is_not_the_one_the_catalog_lists_is_refused_and_removed() {
+        let listed = body(50_000);
+        let mut changed = listed.clone();
+        changed[100] ^= 0xff;
+        let server = served(changed).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("model.gguf");
+        let rows = row("model.gguf", &dest, 0);
+        let err = do_download(&server.url, &dest, &rows, "model.gguf", CancellationToken::new(), 0, claims(&listed))
+            .await
+            .unwrap_err();
+        assert!(err.contains("does not match the checksum the catalog lists"), "{err}");
+        assert!(!dest.exists(), "the changed file must not be installed");
+        assert!(!dest.with_extension("download").exists(), "and its part is gone too");
+    }
+
     /// 3.1.4, report 314 6e: LU was ended hard in the middle of a download.
     /// Its lock stayed beside the part, naming this computer and the dead
     /// process. The next start continues the part at once: no two minutes of

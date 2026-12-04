@@ -12,7 +12,7 @@ import {
   getUncensoredTextModels, getMainstreamTextModels,
   detectProviderModelPath, luEngineDownloadDir, luEngineDownloadFolder, providerModelFolder,
   startModelDownload,
-  installBundleComplete, remoteBundleNotice, checkBundlesOnDisk, resolveHfGgufFiles, ggufRequestFor, quantBudgetBytes, planModelDownload,
+  installBundleComplete, remoteBundleNotice, checkBundlesOnDisk, resolveHfGgufFiles, ggufRequestFor, quantBudgetBytes, planModelDownload, catalogDigestConflict,
   imagePartFor, imagePartOf, checkDownloadSpace,
   fetchGgufChoices, discoverModelForChoice, type GgufChoice,
   type DiscoverModel, type DownloadProgress, type ModelBundle, type HfGgufFile, type ImagePartSource, type PlannedDownload,
@@ -1013,6 +1013,14 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
     // loads without image input. It is part of the same download: one entry
     // in the download list, one progress, one total, and pause, resume, retry
     // and cancel act on both.
+    // The catalog vouches for one file. When Hugging Face now reports another
+    // digest for it, the file changed upstream and is not downloaded at all.
+    const conflict = catalogDigestConflict(model, realUrl, single?.sha256)
+    if (conflict) {
+      log.warn('Catalog digest conflict, download refused', { model: model.name, url: realUrl })
+      setInstallError(conflict)
+      return
+    }
     const part = imagePartFor(model, resolution)
     let withPart = !!part && wantsImagePart(model)
     try {
