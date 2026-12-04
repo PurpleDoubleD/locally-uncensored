@@ -76,38 +76,22 @@ use super::CREATE_NO_WINDOW;
 /// free space — under 5 GB, since ComfyUI plus the PyTorch wheels need about
 /// that much. That is the whole check; a drive with room comes back `None`.
 ///
-/// Best-effort in the other direction too: `None` when `sysinfo` lists no
-/// mount point that is a prefix of `target_dir`, so a probing flake never
-/// blocks a well-meaning install.
+/// Best-effort in the other direction too: `None` when the file system of
+/// `target_dir` cannot be measured (crate::disk::space_for), so a probing
+/// flake never blocks a well-meaning install.
 pub(crate) fn check_install_disk_pressure(target_dir: &Path) -> Option<String> {
-    use sysinfo::Disks;
-    let disks = Disks::new_with_refreshed_list();
-    // Find the disk that contains the target dir. sysinfo's Disk::mount_point
-    // is a PathBuf — pick the longest mount that is a prefix of target_dir.
-    let normalized = target_dir.to_path_buf();
-    let mut best: Option<&sysinfo::Disk> = None;
-    let mut best_len: usize = 0;
-    for d in &disks {
-        let mp = d.mount_point();
-        if normalized.starts_with(mp) {
-            let len = mp.as_os_str().len();
-            if len > best_len {
-                best_len = len;
-                best = Some(d);
-            }
-        }
-    }
-    let disk = best?;
-
-    let free_bytes = disk.available_space();
-    let total_bytes = disk.total_space();
+    // A109 (3.1.6): the file system that really holds the folder, symlinks
+    // followed (crate::disk), not the longest mount point its text starts with.
+    let space = crate::disk::space_for(target_dir)?;
+    let free_bytes = space.free;
+    let total_bytes = space.total;
     let needed_bytes: u64 = 5 * 1024 * 1024 * 1024; // 5 GB
     if free_bytes < needed_bytes {
         return Some(format!(
             "⚠ Low disk space on {}: {:.1} GB free of {:.1} GB total. \
              ComfyUI + PyTorch need about 5 GB. Consider freeing space or \
              choosing a drive with more room before continuing.",
-            disk.mount_point().to_string_lossy(),
+            space.at.to_string_lossy(),
             free_bytes as f64 / 1_073_741_824.0,
             total_bytes as f64 / 1_073_741_824.0,
         ));
@@ -1116,7 +1100,7 @@ mod disk_pressure_doc_matches_body {
 
         // Der Teil, der wahr ist und wahr bleiben soll.
         assert!(
-            body.contains("available_space()"),
+            body.contains("space.free"),
             "der Rumpf prüft den freien Platz nicht mehr — dann stimmt auch \
              der erste Satz des Kommentars nicht mehr"
         );
