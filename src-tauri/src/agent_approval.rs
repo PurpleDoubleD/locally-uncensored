@@ -370,6 +370,10 @@ pub fn split_command_chain(command: &str) -> Option<Vec<String>> {
         if (ch == '$' || ch == '<') && at(i + 1) == Some('(') {
             return None;
         }
+        // An unquoted bracket is code (a subshell, a PowerShell subexpression).
+        if ch == '(' || ch == ')' {
+            return None;
+        }
         if ch == '>' || ch == '<' {
             return None;
         }
@@ -427,8 +431,32 @@ fn has_env_prefix(part: &str) -> bool {
     false
 }
 
+/// `program` in command-rules.ts (3.1.6): the last path segment, either slash,
+/// without a Windows ending, and a version stripped back to a listed name
+/// (`powershell.exe` → powershell, `python3.12` → python3, `bash5` → bash).
 fn program(w: &str) -> String {
-    w.rsplit('/').next().unwrap_or(w).to_lowercase()
+    let last = w.rsplit(['/', '\\']).next().unwrap_or(w).to_lowercase();
+    let mut name = last.as_str();
+    for ext in [".exe", ".com", ".cmd", ".bat"] {
+        if let Some(stem) = name.strip_suffix(ext) {
+            name = stem;
+            break;
+        }
+    }
+    let listed = |n: &str| EXACT_ONLY_PROGRAMS.contains(&n) || INTERPRETERS.contains(&n);
+    if listed(name) {
+        return name.to_string();
+    }
+    // `.[0-9.]*$` first (python3.12 → python3), then `[0-9.]+$` (bash5 → bash).
+    let version = |t: &str| t.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let dotted = name.match_indices('.').map(|(i, _)| i).find(|&i| version(&name[i + 1..])).map_or(name, |i| &name[..i]);
+    let bare = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    for base in [dotted, bare] {
+        if !base.is_empty() && listed(base) {
+            return base.to_string();
+        }
+    }
+    name.to_string()
 }
 
 fn part_matches(part: &str, rule: &str) -> bool {

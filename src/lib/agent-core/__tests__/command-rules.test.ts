@@ -32,6 +32,23 @@ describe('the rule offered for a command', () => {
   })
 })
 
+describe('a Windows ending, a version or a bracket never widens the offer (3.1.6)', () => {
+  it('offers only the exact command for a shell or interpreter with .exe or a version', () => {
+    expect(suggestRuleFor('powershell.exe -c calc')).toBe('powershell.exe -c calc')
+    expect(suggestRuleFor('C:\\Windows\\System32\\cmd.exe /c dir')).toBe('C:\\Windows\\System32\\cmd.exe /c dir')
+    expect(suggestRuleFor('python3.12 -c "import os"')).toBeNull()
+    expect(suggestRuleFor('python3.12 app.py')).toBe('python3.12 app.py')
+    expect(suggestRuleFor('bzip2 -d x.bz2')).toBe('bzip2')
+  })
+
+  it('offers nothing for a command with a bracket or a quoted program', () => {
+    expect(suggestRuleFor('git log (Start-Process calc)')).toBeNull()
+    expect(suggestRuleFor('"C:\\Program Files\\tool.exe" run')).toBeNull()
+    expect(commandAllowedByRules('git log (Start-Process calc)', ['git log'])).toBe(false)
+    expect(commandAllowedByRules('powershell.exe -c calc', ['powershell.exe'])).toBe(false)
+  })
+})
+
 describe('splitting a command', () => {
   it('splits on && || ; | and newlines outside quotes', () => {
     expect(splitCommandChain('npm test && git status; ls | wc -l')).toEqual(['npm test', 'git status', 'ls', 'wc -l'])

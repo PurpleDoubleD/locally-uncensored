@@ -10,7 +10,7 @@
  * The safety properties:
  * - A chained command is allowed only when EVERY part is (`npm test && rm -rf x`
  *   needs `rm` too). Pipes count as parts.
- * - Substitution (`$(…)`, backticks, `<(…)`) and output redirection are never
+ * - Substitution (`$(…)`, backticks, `<(…)`), unquoted brackets and output redirection are never
  *   allowed by a rule: the part that runs or writes is not the prefix the user
  *   approved.
  * - For programs that can do anything with their arguments (rm, sudo, curl,
@@ -35,6 +35,7 @@ const EXACT_ONLY_PROGRAMS = new Set([
 /** Interpreters: a script file is a fine prefix, inline code is not. */
 const INTERPRETERS = new Set(['python', 'python3', 'node', 'ruby', 'perl', 'php', 'deno', 'bun'])
 const INLINE_CODE_FLAGS = new Set(['-c', '-e', '--eval', '-p', '--print', '-'])
+const LISTED = new Set([...EXACT_ONLY_PROGRAMS, ...INTERPRETERS])
 
 /** Split on && || ; | and newlines, outside quotes. Null when the command has
  *  substitution or redirection a rule must not cover. */
@@ -58,6 +59,9 @@ export function splitCommandChain(command: string): string[] | null {
     if (ch === '\\' && i + 1 < s.length) { cur += ch + s[++i]; continue }
     if (ch === '`') return null
     if ((ch === '$' || ch === '<') && s[i + 1] === '(') return null
+    // An unquoted bracket is code: a subshell in sh, a subexpression that
+    // PowerShell runs in `git log (Start-Process calc)` (3.1.6).
+    if (ch === '(' || ch === ')') return null
     if (ch === '>' || ch === '<') return null
     if (ch === '&' && s[i + 1] === '&') { parts.push(cur); cur = ''; i++; continue }
     if (ch === '|' && s[i + 1] === '|') { parts.push(cur); cur = ''; i++; continue }
@@ -80,9 +84,21 @@ function hasEnvPrefix(part: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*=/.test(part.trim())
 }
 
+/**
+ * The program a word names, the way the lists above spell it (3.1.6):
+ * `./node_modules/.bin/vitest` → vitest, `C:\Windows\…\powershell.exe` →
+ * powershell, `python3.12` → python3, `bash5` → bash. A Windows ending or a
+ * version must not turn an interpreter into an unknown program that a plain
+ * prefix rule covers whole. Versions are only stripped back to a listed name,
+ * so `bzip2` stays `bzip2`. Mirrors `program` in agent_approval.rs.
+ */
 function program(w: string): string {
-  // `./node_modules/.bin/vitest` → vitest; `/usr/bin/git` → git.
-  return w.split('/').pop()!.toLowerCase()
+  const name = w.split(/[\\/]/).pop()!.toLowerCase().replace(/\.(exe|com|cmd|bat)$/, '')
+  if (LISTED.has(name)) return name
+  for (const base of [name.replace(/\.[0-9.]*$/, ''), name.replace(/[0-9.]+$/, '')]) {
+    if (base && LISTED.has(base)) return base
+  }
+  return name
 }
 
 /**
@@ -97,6 +113,8 @@ export function suggestRuleFor(command: string): string | null {
   if (hasEnvPrefix(part)) return null
   const w = words(part)
   if (w.length === 0) return null
+  // `"C:\Program Files\x.exe" run`: the first word is not the program.
+  if (/^["']/.test(w[0])) return null
   const prog = program(w[0])
   if (EXACT_ONLY_PROGRAMS.has(prog)) return part
   if (INTERPRETERS.has(prog)) {
