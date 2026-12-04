@@ -642,6 +642,7 @@ pub fn evaluate(mode: Mode, policy: &Policy, r: &ApprovalRequest) -> Verdict {
                 && r.scope.as_deref().is_some_and(|scope| {
                     !(global_only && scope.starts_with("chat:"))
                         && scope_fits(scope, r)
+                        && plain_call(r)
                         && r.command.as_deref().is_some_and(|c| {
                             command_allowed_by_rules(c, policy.rules.get(scope).map(Vec::as_slice).unwrap_or(&[]))
                         })
@@ -653,6 +654,21 @@ pub fn evaluate(mode: Mode, policy: &Policy, r: &ApprovalRequest) -> Verdict {
             }
         }
     }
+}
+
+/// A rule covers a command only when the command is the whole call (3.1.6):
+/// no other shell than the default one, no extra arguments, no input on
+/// stdin. Each of those changes what runs while the rule matched only the
+/// command text, so such a call asks again.
+pub fn plain_call(r: &ApprovalRequest) -> bool {
+    let default = crate::commands::shell::default_shell(cfg!(target_os = "windows"));
+    let shell_plain = r
+        .shell
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none_or(|s| s.eq_ignore_ascii_case(default) || s.eq_ignore_ascii_case(&format!("{default}.exe")));
+    shell_plain && r.args.as_ref().is_none_or(|a| a.is_empty()) && r.stdin.as_deref().is_none_or(str::is_empty)
 }
 
 // ─── Approvals issued ───
@@ -850,6 +866,9 @@ pub fn dialog_text(r: &ApprovalRequest) -> (String, String) {
     }
     if let Some(stdin) = r.stdin.as_ref().filter(|s| !s.is_empty()) {
         body.push_str(&format!("\n\nInput: {}", shorten(stdin, 300)));
+    }
+    if let Some(shell) = r.shell.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        body.push_str(&format!("\n\nShell: {}", short(shell, 60)));
     }
     let folder = r
         .cwd
@@ -1251,6 +1270,40 @@ mod tests {
         let mut other = req(Kind::Shell, "ls");
         other.conversation_id = Some("c2".into());
         assert_eq!(evaluate(Mode::On, &p, &other), Verdict::Ask);
+    }
+
+    /// 3.1.6: a rule matched the command text alone, so another shell,
+    /// appended arguments or a script on stdin ran under a rule for `npm test`.
+    #[test]
+    fn a_rule_covers_only_the_whole_call() {
+        let mut p = policy(Level::Confirm);
+        p.rules.insert("chat:c1".into(), vec!["npm test".into()]);
+        let mut r = req(Kind::Shell, "npm test");
+        r.scope = Some("chat:c1".into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+        let default = crate::commands::shell::default_shell(cfg!(target_os = "windows"));
+        r.shell = Some(default.into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule, "the default shell named is still the plain call");
+        r.shell = Some("python3".into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.shell = Some(if default == "bash" { "zsh" } else { "cmd" }.into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.shell = None;
+        r.args = Some(vec!["; Start-Process calc".into()]);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.args = Some(vec![]);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+        r.stdin = Some("import os".into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.stdin = Some(String::new());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+    }
+
+    #[test]
+    fn the_system_dialog_names_the_shell() {
+        let mut r = req(Kind::Shell, "echo hi");
+        r.shell = Some("zsh".into());
+        assert!(dialog_text(&r).1.contains("Shell: zsh"));
     }
 
     #[test]
