@@ -1701,25 +1701,10 @@ fn check_repair_disk_pressure(comfy_dir: &Path, venv_dir: &Path) -> Option<Strin
     if !venv_dir.exists() {
         return None;
     }
-    use sysinfo::Disks;
-    let disks = Disks::new_with_refreshed_list();
-    let normalized = comfy_dir.to_path_buf();
-    let mut best: Option<&sysinfo::Disk> = None;
-    let mut best_len: usize = 0;
-    for d in &disks {
-        let mp = d.mount_point();
-        if normalized.starts_with(mp) {
-            let len = mp.as_os_str().len();
-            if len > best_len {
-                best_len = len;
-                best = Some(d);
-            }
-        }
-    }
-    let disk = best?;
-    let free_bytes = disk.available_space();
+    // A109 (3.1.6): measured where the folder really lives (crate::disk).
+    let space = crate::disk::space_for(comfy_dir)?;
     let existing_bytes = dir_size(venv_dir);
-    check_repair_disk_pressure_core(free_bytes, existing_bytes, &disk.mount_point().to_string_lossy())
+    check_repair_disk_pressure_core(space.free, existing_bytes, &space.at.to_string_lossy())
 }
 
 #[cfg(test)]
@@ -2459,7 +2444,7 @@ mod tests {
     }
 
     /// Documents today's behaviour when the disk itself cannot be
-    /// identified (no mount point in `sysinfo::Disks` is a prefix of
+    /// identified (crate::disk::space_for names no file system for
     /// `comfy_dir`, the same fallback the doc comment on
     /// `check_repair_disk_pressure` already names): it returns `None` and
     /// lets the repair proceed, exactly like "no existing venv yet". This
@@ -2470,8 +2455,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let venv = tmp.path().join("venv");
         std::fs::create_dir(&venv).unwrap();
-        // A relative path matches no mount point's prefix (every mount
-        // point sysinfo reports is absolute), so `best` stays `None`.
+        // A relative path names no file system (crate::disk::space_for).
         let unidentifiable_comfy_dir = Path::new("this-path-is-relative-on-purpose");
         assert!(
             check_repair_disk_pressure(unidentifiable_comfy_dir, &venv).is_none(),
@@ -2484,7 +2468,7 @@ mod tests {
     /// deletes the early exit and calls `check_repair_disk_pressure` on a
     /// missing venv would still return `None` and never go red, proving
     /// nothing. The early exit for "no venv to measure yet" is instead
-    /// pinned by position: it must run before `sysinfo::Disks` is ever
+    /// pinned by position: it must run before `crate::disk::space_for` is ever
     /// touched, inside `check_repair_disk_pressure`'s own body (cut at the
     /// following `#[cfg(test)]`, so nothing past the function can match).
     #[test]
@@ -2506,8 +2490,8 @@ mod tests {
             .map(|i| i + at_guard)
             .expect("the early return no longer says None");
         let at_disks = body
-            .find("sysinfo::Disks")
-            .expect("the disk enumeration is gone from check_repair_disk_pressure");
+            .find("crate::disk::space_for")
+            .expect("the disk probe is gone from check_repair_disk_pressure");
 
         assert!(
             at_return < at_disks,
