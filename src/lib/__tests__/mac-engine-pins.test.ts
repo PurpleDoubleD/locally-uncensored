@@ -53,11 +53,16 @@ describe('the working tree', () => {
   })
 
   it('reads the image sidecar list as pip reads the file', () => {
-    // Every line of the file that is not a comment or empty, none left out.
-    const lines = read(SOURCES.image)
+    // Every requirement of the file, none left out: one per line that starts
+    // a requirement, its `--hash` continuation lines folded into it (F44).
+    const text = read(SOURCES.image)
+    const lines = text
       .split(/\r?\n/)
-      .filter((l) => l.trim() !== '' && !l.trim().startsWith('#'))
-    expect(byId('image').specs).toEqual(lines.map((l) => l.trim()))
+      .filter((l) => /^[A-Za-z0-9]/.test(l))
+      .map((l) => l.replace(/\\$/, '').trim())
+    expect(byId('image').specs).toEqual(lines)
+    // pip runs this file in hash-checking mode: every requirement carries one.
+    expect(text.split(/\r?\n(?=[A-Za-z0-9])/).filter((b) => /^[A-Za-z0-9]/.test(b)).every((b) => b.includes('--hash=sha256:'))).toBe(true)
     expect(byId('image').specs).toContain('uvicorn[standard]==' + lines.find((l) => l.startsWith('uvicorn'))!.split('==')[1])
   })
 
