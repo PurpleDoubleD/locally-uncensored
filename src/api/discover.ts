@@ -1048,6 +1048,28 @@ export function imagePartOf(model: Pick<DiscoverModel, 'mmprojUrl' | 'mmprojByte
  * this model need a second file, and what is it called" decision is unit
  * testable without rendering the Models tab.
  */
+/**
+ * The catalog's digest for the file at `url`, or undefined when the catalog
+ * names another file (the HF tree corrected the URL) or lists no digest.
+ */
+export function listedDigestFor(model: DiscoverModel, url: string): string | undefined {
+  return url === model.downloadUrl && model.sha256 ? model.sha256.trim().toLowerCase() : undefined
+}
+
+/**
+ * Why a catalog model must not be downloaded: Hugging Face reports, for the
+ * very file the catalog lists, another digest than the catalog does. The file
+ * on `main` changed since the catalog was written, and LU only downloads what
+ * the catalog vouches for. Null when there is no conflict, including every
+ * entry without a catalog digest.
+ */
+export function catalogDigestConflict(model: DiscoverModel, url: string, reported?: string): string | null {
+  const listed = listedDigestFor(model, url)
+  if (!listed || !reported) return null
+  if (reported.trim().toLowerCase() === listed) return null
+  return `${model.name} was not downloaded: the file on Hugging Face is no longer the one LU's model list was checked against (its checksum changed). Pick another variant, or wait for an LU update that lists the new file.`
+}
+
 export function planModelDownload(
   model: DiscoverModel,
   url: string,
@@ -1056,10 +1078,13 @@ export function planModelDownload(
   sha256?: string,
   opts: { part?: ImagePartSource | null; withImagePart?: boolean } = {},
 ): PlannedDownload[] {
-  // The resolved digest wins over the catalog's: `url` may have been corrected
-  // by the HF tree, and a digest that belongs to a different file is worse than
-  // none at all.
-  const plan: PlannedDownload[] = [{ url, filename, expectedBytes: bytes, sha256: sha256 ?? (url === model.downloadUrl ? model.sha256 : undefined) }]
+  // The catalog's digest wins for the file the catalog lists: Hugging Face
+  // reports the digest of whatever sits on `main` today, and that is exactly
+  // what the catalog digest is there to check. A file that changed since is
+  // refused and discarded by the download. When the HF tree corrected `url`,
+  // the catalog digest belongs to another file and the resolved one is used,
+  // since a digest of a different file is worse than none at all.
+  const plan: PlannedDownload[] = [{ url, filename, expectedBytes: bytes, sha256: listedDigestFor(model, url) ?? sha256 }]
   const part = opts.part === undefined ? imagePartOf(model) : opts.part
   if (part && opts.withImagePart !== false) {
     plan.push({ url: part.url, filename: imagePartFileName(filename), expectedBytes: part.sizeBytes, sha256: part.sha256 })

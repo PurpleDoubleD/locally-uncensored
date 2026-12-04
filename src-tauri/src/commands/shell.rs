@@ -939,6 +939,37 @@ pub(crate) fn settle(a: &Arc<AtomicBool>, b: &Arc<AtomicBool>, max: std::time::D
 ///
 /// `command` stays ONE argument. It is never folded into the flag string, so
 /// nothing inside it can close the argument and open a second command.
+/// The shells a caller may name (3.1.6). Bare names only, found on PATH the
+/// way the default shell is; `.exe` is allowed for the Windows spelling.
+pub(crate) const ALLOWED_SHELLS: &[&str] = &["bash", "sh", "zsh", "powershell", "pwsh", "cmd"];
+
+/// The gate every shell call passes in Rust, whoever sends it (the window,
+/// the background twin, the paired phone): the program that starts is one of
+/// [`ALLOWED_SHELLS`], and nothing rides after the command. Before 3.1.6 the
+/// model could name ANY program as `shell` and append `args`, and the
+/// approval card showed only the command, so what the user approved was not
+/// what ran. A shell already takes everything in its one command string.
+pub(crate) fn check_shell_call(shell: Option<&str>, args: Option<&[String]>) -> Result<(), String> {
+    if let Some(name) = shell.map(str::trim).filter(|s| !s.is_empty()) {
+        let lower = name.to_ascii_lowercase();
+        let bare = lower.strip_suffix(".exe").unwrap_or(&lower);
+        if !ALLOWED_SHELLS.contains(&bare) {
+            return Err(format!(
+                "The shell \"{name}\" is not allowed. LU runs commands only in bash, sh, zsh, PowerShell (powershell, pwsh) or cmd, named without a path."
+            ));
+        }
+    }
+    if args.is_some_and(|a| !a.is_empty()) {
+        return Err("Extra arguments after a shell command are not accepted. Put the whole command into `command`.".to_string());
+    }
+    Ok(())
+}
+
+/// A `shell` the caller left empty means the default shell.
+pub(crate) fn named_shell(shell: Option<&str>) -> Option<&str> {
+    shell.map(str::trim).filter(|s| !s.is_empty())
+}
+
 pub(crate) fn shell_argv(
     windows: bool,
     shell: Option<&str>,
@@ -1075,6 +1106,8 @@ pub(crate) fn shell_execute_sync(
 ) -> Result<serde_json::Value, String> {
     // VOR dem Bauen des Befehls angemeldet, damit ein Abbruch, der den Start
     // ueberholt, einen Platz hat, an dem er stehen bleiben kann.
+    check_shell_call(shell.as_deref(), args.as_deref())?;
+    let shell = named_shell(shell.as_deref()).map(str::to_string);
     let slot = ShellSlot::new(call_id.as_deref());
     let timeout_ms = timeout.unwrap_or(120_000);
     // Shell name in, program + argument form out — the same function the
@@ -2040,5 +2073,64 @@ mod captured_tail_tests {
         // Die angeschnittene x-Zeile ist kein ganzer Satz und faellt weg.
         assert_eq!(captured_tail(&big, 5), "last");
         assert_eq!(captured_tail(&Arc::new(Mutex::new(Captured::default())), 5), "");
+    }
+}
+
+/// 3.1.6: the program that starts is a shell from a fixed list, and nothing
+/// rides after the command. Before, `shell` could name any program and `args`
+/// were appended, while the approval card showed only the command.
+#[cfg(test)]
+mod shell_gate_tests {
+    use super::{check_shell_call, named_shell, shell_execute_sync};
+
+    #[test]
+    fn only_the_listed_shells_pass() {
+        for ok in ["bash", "sh", "zsh", "powershell", "pwsh", "cmd", "PowerShell.exe", "cmd.exe", " bash "] {
+            assert_eq!(check_shell_call(Some(ok), None), Ok(()), "{ok}");
+        }
+        assert_eq!(check_shell_call(None, None), Ok(()));
+        assert_eq!(check_shell_call(Some(""), None), Ok(()));
+        for bad in ["python3", "/bin/bash", "C:\\Windows\\System32\\cmd.exe", "./sh", "node", "evil.exe", "bash -x", "rundll32"] {
+            let err = check_shell_call(Some(bad), None).unwrap_err();
+            assert!(err.contains("is not allowed"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn extra_arguments_are_refused() {
+        assert_eq!(check_shell_call(None, Some(&[])), Ok(()));
+        let err = check_shell_call(None, Some(&["; Start-Process calc".to_string()])).unwrap_err();
+        assert!(err.contains("Extra arguments"), "{err}");
+    }
+
+    #[test]
+    fn an_empty_shell_is_the_default_one() {
+        assert_eq!(named_shell(Some("  ")), None);
+        assert_eq!(named_shell(Some("zsh")), Some("zsh"));
+    }
+
+    /// Through the real entry: the program never starts.
+    #[test]
+    fn the_shell_path_refuses_before_anything_runs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let marker = dir.path().join("ran");
+        let cwd = Some(dir.path().to_string_lossy().to_string());
+        let run = |shell: Option<&str>, args: Option<Vec<String>>| {
+            shell_execute_sync(
+                format!("touch '{}'", marker.display()),
+                args,
+                cwd.clone(),
+                Some(20_000),
+                shell.map(str::to_string),
+                None,
+                None,
+                None,
+                None,
+                false,
+            )
+        };
+        assert!(run(Some("python3"), None).is_err());
+        assert!(run(None, Some(vec!["x".into()])).is_err());
+        assert!(!marker.exists(), "a refused call must not run");
     }
 }

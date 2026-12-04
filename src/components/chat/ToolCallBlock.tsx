@@ -28,6 +28,8 @@ import { parseWorkflowMark } from '../../api/mcp/workflow-mark'
 import { isSelfControlToolName } from '../../lib/settings-tool-names'
 import { useChatStore } from '../../stores/chatStore'
 import { useCommandRulesStore } from '../../stores/commandRulesStore'
+import { isPlainShellCall } from '../../lib/agent-core/command-rules'
+import { shellCallFields, stdinPreview } from '../../lib/shell-call-fields'
 import { useCodexConfirmStore } from '../../stores/codexConfirmStore'
 import { SYSTEM_DIALOG_WAIT_LINE, useApprovalWaitStore } from '../../lib/agent-core/agent-approval'
 import { suggestRuleFor } from '../../lib/agent-core/command-rules'
@@ -278,6 +280,42 @@ export const ToolCallBlock = memo(function ToolCallBlockGate(props: Props) {
   return <ToolCallBlockImpl {...props} />
 })
 
+/**
+ * What else the shell call runs, inside its terminal block (3.1.6): the shell
+ * it names, appended arguments and stdin. A long stdin folds after its head
+ * and says how much the fold holds.
+ */
+function ShellCallExtras({ args }: { args: Record<string, unknown> | undefined }) {
+  const [all, setAll] = useState(false)
+  const f = shellCallFields(args)
+  if (!f.shell && !f.args && f.stdin === undefined) return null
+  const preview = f.stdin !== undefined ? stdinPreview(f.stdin) : null
+  return (
+    <span data-testid="shell-call-extras">
+      {f.shell && <>{'\n'}<span className="select-none text-gray-500">shell: </span>{f.shell}</>}
+      {f.args && <>{'\n'}<span className="select-none text-gray-500">args: </span>{f.args.join(' ')}</>}
+      {preview && (
+        <>
+          {'\n'}<span className="select-none text-gray-500">stdin:</span>{'\n'}
+          {all || preview.hiddenChars === 0 ? f.stdin : preview.head}
+          {preview.hiddenChars > 0 && (
+            <>
+              {'\n'}
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setAll(!all) }}
+                className="select-none t-micro text-gray-400 hover:text-gray-200 underline"
+              >
+                {all ? 'Show less' : `Show all (${preview.hiddenChars} more characters)`}
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </span>
+  )
+}
+
 function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   // Default: collapsed (closed)
   const [open, setOpen] = useState(toolCall.status === 'pending_approval')
@@ -309,7 +347,10 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   // every call that waits for a yes: what it would write is part of the question.
   const knownTool = hasToolTitle(toolCall.toolName) && !(isPending && !isShell)
   // CA K4: "Always allow `npm test` here", for a waiting shell call that knows its folder.
+  // 3.1.6: only for the plain call. A rule names a command, not another
+  // shell, appended arguments or a script on stdin.
   const alwaysRule = isPending && toolCall.toolName === 'shell_execute' && toolCall.ruleScope && typeof toolCall.args?.command === 'string'
+    && isPlainShellCall(toolCall.args)
     ? suggestRuleFor(toolCall.args.command)
     : null
   // The first use of computer control in a chat waits here for the user's yes.
@@ -682,6 +723,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
               {isShell && (
                 <pre data-testid="tool-terminal" className="lu-on-dark t-mono leading-relaxed rounded-md bg-gray-950 dark:bg-black/50 text-gray-100 px-3 py-2 overflow-auto scrollbar-thin max-h-[300px] whitespace-pre-wrap break-words">
                   <span className="select-none text-gray-500">$ </span>{typeof toolCall.args?.command === 'string' ? toolCall.args.command : ''}
+                  <ShellCallExtras args={toolCall.args} />
                   {toolCall.result ? `\n${stripAnsi(toolCall.result)}` : ''}
                 </pre>
               )}

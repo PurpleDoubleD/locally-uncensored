@@ -20,7 +20,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   isPermanentDownloadError, lfsSha256, orphanFilename,
-  planModelDownload, selectGgufFromTree, getVideoBundles, getImageBundles,
+  planModelDownload, catalogDigestConflict, selectGgufFromTree, getVideoBundles, getImageBundles,
   type ModelBundle, type DiscoverModel,
 } from '../discover'
 import { bundleBytesToFetch } from '../../lib/bundle-state'
@@ -157,6 +157,33 @@ describe('the digest HuggingFace already publishes', () => {
     // Der aufgeloeste Hash gewinnt, wenn es einen gibt.
     const resolved = planModelDownload(model, 'https://other/real.gguf', 'real.gguf', 100, 'a'.repeat(64))
     expect(resolved[0].sha256).toBe('a'.repeat(64))
+  })
+
+  it('keeps the catalog digest for the catalog file even when Hugging Face reports another', () => {
+    // Hugging Face meldet den Hash dessen, was heute auf main liegt. Genau das
+    // soll der Katalog-Hash pruefen, also darf der gemeldete ihn nie ersetzen.
+    const listed = 'c'.repeat(64)
+    const model: DiscoverModel = {
+      name: 'M', description: '', pulls: '', tags: [], updated: '',
+      downloadUrl: 'https://huggingface.co/x/y/resolve/main/m.gguf', filename: 'm.gguf', sha256: listed,
+    }
+    const plan = planModelDownload(model, model.downloadUrl!, 'm.gguf', 100, 'd'.repeat(64))
+    expect(plan[0].sha256).toBe(listed)
+  })
+
+  it('refuses a catalog file whose digest on Hugging Face changed, and only then', () => {
+    const model: DiscoverModel = {
+      name: 'Some Model', description: '', pulls: '', tags: [], updated: '',
+      downloadUrl: 'https://huggingface.co/x/y/resolve/main/m.gguf', filename: 'm.gguf', sha256: 'C'.repeat(64),
+    }
+    const msg = catalogDigestConflict(model, model.downloadUrl!, 'd'.repeat(64))
+    expect(msg).toMatch(/^Some Model was not downloaded: .*checksum changed/)
+    // Gleicher Hash, nur anders geschrieben: kein Konflikt.
+    expect(catalogDigestConflict(model, model.downloadUrl!, ' ' + 'c'.repeat(64))).toBeNull()
+    // Nichts gemeldet, andere Datei, oder kein Katalog-Hash: wie bisher.
+    expect(catalogDigestConflict(model, model.downloadUrl!, undefined)).toBeNull()
+    expect(catalogDigestConflict(model, 'https://huggingface.co/x/y/resolve/main/other.gguf', 'd'.repeat(64))).toBeNull()
+    expect(catalogDigestConflict({ ...model, sha256: undefined }, model.downloadUrl!, 'd'.repeat(64))).toBeNull()
   })
 
   it('never hands the model digest to its vision projector', () => {

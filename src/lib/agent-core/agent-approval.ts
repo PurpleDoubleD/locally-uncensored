@@ -35,7 +35,7 @@ import { backendCall } from '../../api/backend'
 import { isTauri } from '../../api/in-tauri'
 import type { PermissionLevel } from '../../api/mcp/types'
 import type { ApprovalGate, ExecutionRequest } from '../../api/agents/tool-executor'
-import { commandAllowedByRules } from './command-rules'
+import { commandAllowedByRules, isPlainShellCall } from './command-rules'
 import { turnCaps } from '../remote-turn-caps'
 
 export type ApprovalGuardMode = 'off' | 'on' | 'system'
@@ -237,7 +237,7 @@ export function approvalPrediction(
   if (level === 'auto') return 'none'
   const command = typeof args?.command === 'string' ? args.command.trim() : ''
   const scopeCounts = !!ctx.scope && !(globalOnly && ctx.scope.startsWith('chat:'))
-  if (toolName === 'shell_execute' && command && scopeCounts && commandAllowedByRules(command, s.policy.rules[ctx.scope!] ?? [])) {
+  if (toolName === 'shell_execute' && command && scopeCounts && isPlainShellCall(args) && commandAllowedByRules(command, s.policy.rules[ctx.scope!] ?? [])) {
     return 'none'
   }
   if (s.mode === 'on' && windowGrant(conv)) return 'none'
