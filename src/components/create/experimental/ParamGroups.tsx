@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { useI18n } from '../../../i18n'
 import { Gauge, Boxes, FlaskConical, RotateCcw, HelpCircle, RectangleHorizontal, RectangleVertical, X, FolderOpen, Search, Copy, Check } from 'lucide-react'
 import { VIDEO_RES_PRESETS, ASPECT_RATIOS, applyAspect, presetForOrientation, matchesPreset } from '../../../lib/create-resolution'
 import { useCreateStore } from '../../../stores/createStore'
@@ -54,6 +55,7 @@ const VIDEO_LORA_FAMILIES = new Set(['wan', 'wan22', 'hunyuan', 'ltx', 'mochi', 
 // Sampler/scheduler/LoRA/VAE lists come live from ComfyUI via CreateContext,
 // falling back to the standard node names until they load.
 export function ParamGroups() {
+  const { t: tr } = useI18n()
   const s = useCreateStore()
   const { samplerList, schedulerList, loraList, loraKeys, loraAlpha, vaeList, refreshModelLists } = useCreateExp()
   const meta = INTENT_MAP[s.intent()]
@@ -315,8 +317,8 @@ export function ParamGroups() {
         <p className="px-1 pb-2 t-body text-gray-500" data-testid="motion-own-workflow-note">{MOTION_OWN_WORKFLOW_NOTE}</p>
       )}
       {(!macVideo || macSize || macSteps) && !macMusic && !motionWorkflow && (
-      <Section title="Quality" icon={Gauge} defaultOpen
-        right={<Button variant="ghost" size="sm" icon={RotateCcw} iconOnly title="Reset to model defaults" onClick={s.resetParamsToModelDefaults} />}
+      <Section title={tr('params.quality')} icon={Gauge} defaultOpen
+        right={<Button variant="ghost" size="sm" icon={RotateCcw} iconOnly title={tr('params.resetDefaults')} onClick={s.resetParamsToModelDefaults} />}
       >
         {showSteps && <Slider label="Steps" min={1} max={macVideo ? (macClip?.maxSteps ?? 60) : 60} step={1} value={s.steps} onChange={s.setSteps} />}
         {showCfg && <Slider label={isVideo ? 'Guidance' : 'CFG scale'} min={0} max={30} step={0.5} value={s.cfgScale} onChange={s.setCfgScale} format={(v) => v.toFixed(1)} />}
@@ -334,7 +336,7 @@ export function ParamGroups() {
           // the whole picture as the reference (3.1.3, nothing is cropped).
           <div className="space-y-1" data-testid="qwen-edit-shape">
             <span className="t-control text-gray-400">Output shape</span>
-            <div role="radiogroup" aria-label="Output shape" className="grid grid-cols-2 gap-1">
+            <div role="radiogroup" aria-label={tr('params.outputShape')} className="grid grid-cols-2 gap-1">
               {([['source', 'Like the picture'], ['canvas', 'Custom size']] as const).map(([value, text]) => (
                 <button
                   key={value}
@@ -404,8 +406,8 @@ export function ParamGroups() {
             >{p.label}</button>
           ))}
           <button
-            aria-label="Swap orientation"
-            title="Swap portrait and landscape"
+            aria-label={tr('params.swapOrientation')}
+            title={tr('params.swapTitle')}
             onClick={() => s.setSize(s.height, s.width)}
             className="px-1.5 py-0.5 rounded border border-white/[0.08] t-control text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1"
           >
@@ -482,7 +484,7 @@ export function ParamGroups() {
       )}
 
       {/* OUTPUT */}
-      <Section title="Output" icon={Boxes} defaultOpen>
+      <Section title={tr('params.output')} icon={Boxes} defaultOpen>
         <NumberField label="Seed (−1 = random)" value={s.seed} step={1} mono onRandomize={() => s.setSeed(-1)} onChange={s.setSeed} />
         {showTransparent && (
           <button
@@ -633,7 +635,7 @@ export function ParamGroups() {
 
       {/* Only render a section with controls the selected backend can use. */}
       {showExpert && !motionWorkflow && (
-      <Section title="Expert" icon={FlaskConical} open={s.expertOpen} onOpenChange={s.setExpertOpen}>
+      <Section title={tr('params.expert')} icon={FlaskConical} open={s.expertOpen} onOpenChange={s.setExpertOpen}>
         {/* Sampler/Scheduler are ComfyUI-only knobs — the hosted
             endpoints don't accept them, so hide them on the cloud backend
             rather than let the user tune a control that's silently dropped. */}
@@ -668,10 +670,10 @@ export function ParamGroups() {
                 and "Open folder" each broke in two. There the actions take
                 the next line when they have to, and no label breaks. */}
             <div className={cn('flex items-center justify-between', isMlxLocal && 'flex-wrap gap-x-3 gap-y-1 [&_button]:whitespace-nowrap')}>
-              <div className={cn('t-control text-gray-400', isMlxLocal && 'whitespace-nowrap')}>LoRA stack {activeLoras > 0 && <span className="t-mono text-gray-600">· {activeLoras} active</span>}</div>
+              <div className={cn('t-control text-gray-400', isMlxLocal && 'whitespace-nowrap')}>{tr('params.loraStack')} {activeLoras > 0 && <span className="t-mono text-gray-600">· {activeLoras} {tr('params.active')}</span>}</div>
               <div className="flex items-center gap-3">
               {s.selectedLoras.length > 0 && (
-                <button onClick={s.clearLoras} title="Turn every LoRA off" className="t-control text-gray-500 hover:text-gray-300 inline-flex items-center gap-1">
+                <button onClick={s.clearLoras} title={tr('params.turnOffAll')} className="t-control text-gray-500 hover:text-gray-300 inline-flex items-center gap-1">
                   <X className="w-3 h-3" /> Clear
                 </button>
               )}
@@ -682,11 +684,11 @@ export function ParamGroups() {
               {/* The Mac's LoRAs are files in a folder of the app. The way
                   to put one there is the folder itself. */}
               {isMlxLocal && (
-                <button onClick={() => { void openMlxLoraFolder().catch(() => null) }} title="Show the LoRA folder in Finder" className="t-control text-gray-500 hover:text-gray-300 inline-flex items-center gap-1">
+                <button onClick={() => { void openMlxLoraFolder().catch(() => null) }} title={tr('params.showLoraFolder')} className="t-control text-gray-500 hover:text-gray-300 inline-flex items-center gap-1">
                   <FolderOpen className="w-3 h-3" /> Open folder
                 </button>
               )}
-              <button onClick={() => { void refreshModelLists() }} title={isMlxLocal ? 'Read the LoRA folder again' : "Re-scan ComfyUI's models/loras folder"} className="t-control text-gray-500 hover:text-gray-300 inline-flex items-center gap-1">
+              <button onClick={() => { void refreshModelLists() }} title={isMlxLocal ? 'Read the LoRA folder again' : tr('params.rescanLoras')} className="t-control text-gray-500 hover:text-gray-300 inline-flex items-center gap-1">
                 <RotateCcw className="w-3 h-3" /> Rescan
               </button>
               </div>
@@ -715,7 +717,7 @@ export function ParamGroups() {
                   if (loraListRef.current) loraListRef.current.scrollTop = 0
                 }}
                 placeholder="Search LoRAs"
-                aria-label="Search LoRAs"
+                aria-label={tr('params.searchLoras')}
                 autoComplete="off"
                 spellCheck={false}
                 className="w-full h-7 pl-7 pr-2 rounded-[var(--radius-control)] bg-white/[0.04] border border-white/[0.08] focus:border-white/20 outline-none t-control text-gray-200 placeholder:text-gray-600"
