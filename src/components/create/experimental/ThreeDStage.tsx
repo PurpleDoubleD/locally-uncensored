@@ -8,6 +8,7 @@
 // lib/local-3d-comfy.ts). A model with a licence to accept (Stable Fast 3D)
 // says it on the card before anything is downloaded.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useI18n } from '../../../i18n'
 import { Box, Film } from 'lucide-react'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { openExternal } from '../../../api/backend'
@@ -223,6 +224,7 @@ function usePromptAxis(ref: RefObject<HTMLElement | null>): number {
 }
 
 export function ThreeDSetupCard({ setup }: { setup: ThreeDSetup }) {
+  const { t: tr } = useI18n()
   const mac = isMlxImageHost()
   const openSettingsAt = useUIStore((s) => s.openSettingsAt)
   // The picked model decides the card, also before (or without) an answer
@@ -254,7 +256,7 @@ export function ThreeDSetupCard({ setup }: { setup: ThreeDSetup }) {
       <h3 className="t-title text-gray-100">{title}</h3>
       <p className="t-body text-gray-400">{body}</p>
       {setup.choices.length > 0 && (
-        <div role="radiogroup" aria-label="3D model" className="w-full flex flex-col" data-testid="three-d-choices">
+        <div role="radiogroup" aria-label={tr('stage.3dModel')} className="w-full flex flex-col" data-testid="three-d-choices">
           {setup.choices.map((c) => (
             <button
               key={c.id}

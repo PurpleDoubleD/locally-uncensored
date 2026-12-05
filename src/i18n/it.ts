@@ -297,6 +297,19 @@ export const it: Record<string, string> = {
   'preset.promptIdeas': 'Idee per il prompt',
   'preset.promptIdea': '+ Idea prompt',
 
+  'create.downloadCharacter': 'Scarica personaggio',
+  'create.downloadSafetensors': 'Scarica il file .safetensors',
+  'create.cancelDownload': 'Annulla il download',
+  'create.deleteCharacter': 'Elimina personaggio',
+  'create.deleteFailed': 'Eliminazione non riuscita',
+  'create.voiceSays': 'Cosa dice la voce',
+  'create.voiceSaysPlaceholder': 'Cosa dice la voce? Facoltativo, con il testo le labbra seguono meglio le parole',
+  'create.removeVoice': 'Rimuovi la voce',
+  'create.removeCharacterImage': "Rimuovi l'immagine del personaggio",
+  'scene.remove': 'Rimuovi',
+  'scene.backFirstFrame': 'Torna al primo fotogramma della scena',
+  'stage.3dModel': 'Modello 3D',
+
   'language.en': 'English',
   'language.it': 'Italiano',
 

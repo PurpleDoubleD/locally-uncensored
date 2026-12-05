@@ -7,6 +7,7 @@
 // genuinely differ (extend's source pick, the cloud voice maker).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useI18n } from '../../../i18n'
 import { usePopoverPlatz } from '../../../hooks/usePopoverPlatz'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -120,6 +121,7 @@ export function SpecialControls({ intent }: { intent: CreateIntent }) {
  *  picked and the file comes in, a second button cancels it: the backend drops
  *  the connection and removes the unfinished file, and the row says so. */
 export function CharacterDownload({ lora }: { lora: CloudLora }) {
+  const { t: tr } = useI18n()
   const [progress, setProgress] = useState<LoraDownloadProgress | null>(null)
   // Set while the backend is downloading, which is when there is something to cancel.
   const [running, setRunning] = useState<AbortController | null>(null)
@@ -143,8 +145,8 @@ export function CharacterDownload({ lora }: { lora: CloudLora }) {
         onClick={start}
         disabled={busy}
         className={cn('flex items-center gap-1 p-1', busy ? 'text-gray-400' : 'text-gray-600 hover:text-gray-200')}
-        title={busy ? `Saving the .safetensors file${percent === null ? '…' : `, ${percent}%`}` : 'Download the .safetensors file'}
-        aria-label="Download character"
+        title={busy ? `Saving the .safetensors file${percent === null ? '…' : `, ${percent}%`}` : tr('create.downloadSafetensors')}
+        aria-label={tr('create.downloadCharacter')}
         data-testid="character-download"
       >
         {busy ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
@@ -155,8 +157,8 @@ export function CharacterDownload({ lora }: { lora: CloudLora }) {
           onClick={() => { setCancelling(true); running.abort() }}
           disabled={cancelling}
           className={cn('p-1', cancelling ? 'text-gray-500' : 'text-gray-600 hover:text-red-400')}
-          title={cancelling ? 'Cancelling the download…' : 'Cancel the download'}
-          aria-label="Cancel download"
+          title={cancelling ? 'Cancelling the download…' : tr('create.cancelDownload')}
+          aria-label={tr('create.cancelDownload')}
           data-testid="character-download-cancel"
         >
           <X size={11} />
@@ -890,6 +892,7 @@ function LocalCharacterNotes() {
 /** Deletes a local character file (More options of Image). The file moves to
  *  the Trash or the Recycle Bin, after a question. */
 export function LocalCharacterDelete({ file, trigger }: { file: string; trigger: string }) {
+  const { t: tr } = useI18n()
   const [asking, setAsking] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -922,13 +925,13 @@ export function LocalCharacterDelete({ file, trigger }: { file: string; trigger:
       <button
         onClick={() => setAsking(true)}
         className="flex items-center gap-1 p-1 text-gray-600 hover:text-red-400"
-        title="Delete character"
-        aria-label={`Delete character ${trigger}`}
+        title={tr('create.deleteCharacter')}
+        aria-label={`${tr('create.deleteCharacter')} ${trigger}`}
         data-testid="local-character-delete"
       >
         <Trash2 size={11} /> Delete
       </button>
-      <Modal open={asking} onClose={() => { if (!deleting) setAsking(false) }} title="Delete character">
+      <Modal open={asking} onClose={() => { if (!deleting) setAsking(false) }} title={tr('create.deleteCharacter')}>
         <p className="text-[0.7rem] text-gray-600 dark:text-gray-300 mb-3">
           Delete the character <span className="text-gray-900 dark:text-white font-mono">{trigger}</span>?
           Its file moves to the {isMacOS() ? 'Trash' : 'Recycle Bin'}, so you can put it back from there.
@@ -947,7 +950,7 @@ export function LocalCharacterDelete({ file, trigger }: { file: string; trigger:
           </ModalButton>
         </ModalActions>
       </Modal>
-      <Modal open={!!deleteError} onClose={() => setDeleteError(null)} title="Delete failed">
+      <Modal open={!!deleteError} onClose={() => setDeleteError(null)} title={tr('create.deleteFailed')}>
         <p className="text-[0.7rem] text-red-500 dark:text-red-400 mb-3">{deleteError}</p>
         <ModalActions>
           <ModalButton onClick={() => setDeleteError(null)}>
@@ -1008,6 +1011,7 @@ function LipsyncControls() {
  *  follow the words (lib/mac-talking macTalkingPrompt); left empty the run
  *  goes on the voice alone. */
 function MacTalkingWords() {
+  const { t: tr } = useI18n()
   const words = useCreateStore((s) => s.talkingWords)
   const setWords = useCreateStore((s) => s.setTalkingWords)
   return (
@@ -1015,8 +1019,8 @@ function MacTalkingWords() {
       value={words}
       onChange={(e) => setWords(e.target.value)}
       maxLength={600}
-      aria-label="What the voice says"
-      placeholder="What does the voice say? Optional, the lips follow the words better with it"
+      aria-label={tr('create.voiceSays')}
+      placeholder={tr('create.voiceSaysPlaceholder')}
       className="t-control w-full max-w-[520px] px-2.5 h-[var(--control-h-sm)] rounded-md bg-white/[0.03] border border-white/[0.06] text-gray-200 placeholder-gray-600 focus:outline-none focus:border-white/15"
     />
   )

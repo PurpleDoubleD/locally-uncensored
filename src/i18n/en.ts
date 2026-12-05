@@ -300,6 +300,19 @@ export const en: Record<string, string> = {
   'preset.promptIdeas': 'Prompt ideas',
   'preset.promptIdea': '+ Prompt idea',
 
+  'create.downloadCharacter': 'Download character',
+  'create.downloadSafetensors': 'Download the .safetensors file',
+  'create.cancelDownload': 'Cancel the download',
+  'create.deleteCharacter': 'Delete character',
+  'create.deleteFailed': 'Delete failed',
+  'create.voiceSays': 'What the voice says',
+  'create.voiceSaysPlaceholder': 'What does the voice say? Optional, the lips follow the words better with it',
+  'create.removeVoice': 'Remove the voice',
+  'create.removeCharacterImage': 'Remove the character image',
+  'scene.remove': 'Remove',
+  'scene.backFirstFrame': 'Back to the first frame of the scene',
+  'stage.3dModel': '3D model',
+
   'language.en': 'English',
   'language.it': 'Italiano',
 
