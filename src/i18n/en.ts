@@ -370,6 +370,12 @@ export const en: Record<string, string> = {
   'voice.stop': 'Stop',
   'voice.answeredIn': 'Answered in',
 
+  'flash.unpaidHeading': 'Flash models need a paid plan',
+  'flash.exhaustedHeading': "Today's free allowance is used",
+  'flash.freeHeading': 'Flash models use no credits',
+  'flash.usageTitle': 'Flash usage for this chat',
+  'flash.close': 'Close Flash usage details',
+
   'music.leadTitle': 'Lead the track with one you have: follow it, take its style, or make seconds of it again',
   'music.lyrics': 'Lyrics',
   'music.style': 'Style',

@@ -367,6 +367,12 @@ export const it: Record<string, string> = {
   'voice.stop': 'Ferma',
   'voice.answeredIn': 'Risposta in',
 
+  'flash.unpaidHeading': 'I modelli Flash richiedono un piano a pagamento',
+  'flash.exhaustedHeading': 'La quota gratuita di oggi è esaurita',
+  'flash.freeHeading': 'I modelli Flash non consumano crediti',
+  'flash.usageTitle': 'Uso di Flash per questa chat',
+  'flash.close': 'Chiudi dettagli uso Flash',
+
   'music.leadTitle': 'Guida la traccia con una che hai: seguila, prendine lo stile o rifai qualche secondo',
   'music.lyrics': 'Testo',
   'music.style': 'Stile',
