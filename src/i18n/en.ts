@@ -369,6 +369,11 @@ export const en: Record<string, string> = {
   'voice.stopVoice': 'Stop voice',
   'voice.stop': 'Stop',
   'voice.answeredIn': 'Answered in',
+
+  'music.leadTitle': 'Lead the track with one you have: follow it, take its style, or make seconds of it again',
+  'music.lyrics': 'Lyrics',
+  'music.style': 'Style',
+  'swap.removePerson': 'Remove person',
   'changes.rejectAll': 'Reject all',
   'changes.rejectFile': 'Reject file',
   'changes.acceptFile': 'Accept file',

@@ -1297,6 +1297,7 @@ function VoiceChip({
 // ── Music ───────────────────────────────────────────────────────────────────
 
 function MusicControls() {
+  const { t: tr } = useI18n()
   const musicDuration = useCreateStore((s) => s.musicDuration)
   const setMusicDuration = useCreateStore((s) => s.setMusicDuration)
   const musicLyrics = useCreateStore((s) => s.musicLyrics)
@@ -1393,7 +1394,7 @@ function MusicControls() {
           <button
             onClick={() => setGuideOpen((o) => !o)}
             aria-expanded={guideOpen}
-            title="Lead the track with one you have: follow it, take its style, or make seconds of it again"
+            title={tr('music.leadTitle')}
             className={cn(
               't-control flex items-center gap-1.5 px-2.5 h-[var(--control-h-sm)] rounded-md border transition-colors',
               guideOpen || musicGuide
@@ -1467,7 +1468,7 @@ function MusicControls() {
             <textarea
               value={secondValue}
               onChange={(e) => setSecondValue(e.target.value)}
-              aria-label={second.is === 'lyrics' ? 'Lyrics' : 'Style'}
+              aria-label={second.is === 'lyrics' ? tr('music.lyrics') : tr('music.style')}
               placeholder={second.is === 'lyrics'
                 ? 'Your lyrics. [Verse] and [Chorus] markers make them sing best…'
                 : 'Genre, mood, tempo, voice…'}
@@ -1932,6 +1933,7 @@ export function SwapControls({ oneClick, local }: {
    *  pose), no first-frame step, no sound step, no cloud check. */
   local?: boolean
 } = {}) {
+  const { t: tr } = useI18n()
   const videoInput = useCreateStore((s) => s.videoInput)
   const setVideoInput = useCreateStore((s) => s.setVideoInput)
   const figures = useCreateStore((s) => s.swapFigures)
@@ -2049,7 +2051,7 @@ export function SwapControls({ oneClick, local }: {
               {figures.length > 1 && (
                 <button
                   type="button"
-                  aria-label={`Remove person ${i + 1}`}
+                  aria-label={`${tr('swap.removePerson')} ${i + 1}`}
                   disabled={isGenerating}
                   onClick={() => setFigures(figures.filter((_, j) => j !== i))}
                   className="hub-dim rounded p-1"
