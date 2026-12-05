@@ -10,7 +10,7 @@
 //! `cuda_pack_pin.rs` and moved into place in one rename.
 //!
 //! How the engine finds it, read in the pinned llama.cpp source
-//! (19bc41dbb41e, ggml/src/ggml-backend-reg.cpp, `ggml_backend_load_all_from_
+//! (1579b0254527, ggml/src/ggml-backend-reg.cpp, `ggml_backend_load_all_from_
 //! path`): after scanning its own folder and the current folder for
 //! `ggml-<name>-*.dll`, llama.cpp loads the one file named in the environment
 //! variable `GGML_BACKEND_PATH` (`ggml_backend_load(backend_path)`, loaded

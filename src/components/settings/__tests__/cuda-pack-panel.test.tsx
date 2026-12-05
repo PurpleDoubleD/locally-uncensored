@@ -35,7 +35,7 @@ function base(): CudaPackStatus {
     mode: 'auto',
     cudaVersion: '13.5.0',
     cudaPublished: '2026-11-04',
-    llamaCommit: '19bc41dbb41e858eebc269b49ccdec1f0d28880c',
+    llamaCommit: '1579b02545274244eb159d204218d8dfab37baf0',
     downloadBytes: 429_146_769,
     nvidiaSource: 'https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.5.0.json',
     moduleSource: null,
