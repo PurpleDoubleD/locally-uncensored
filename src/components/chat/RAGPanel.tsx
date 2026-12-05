@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { useI18n } from '../../i18n'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   FileText,
@@ -56,6 +57,7 @@ function ScoreBadge({ score }: { score: number }) {
 }
 
 export function RAGPanel({ conversationId, onClose }: Props) {
+  const { t: tr } = useI18n()
   // Show placeholder when no conversation is active
   if (!conversationId) {
     return (
@@ -72,8 +74,8 @@ export function RAGPanel({ conversationId, onClose }: Props) {
             <button
               onClick={onClose}
               className="p-0.5 rounded hover:bg-gray-100 dark:hover:bg-white/10 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
-              title="Collapse panel"
-              aria-label="Collapse panel"
+              title={tr('rag.collapse')}
+              aria-label={tr('rag.collapse')}
             >
               <ChevronsRight size={14} />
             </button>
@@ -82,7 +84,7 @@ export function RAGPanel({ conversationId, onClose }: Props) {
         <div className="flex-1 flex flex-col items-center justify-center">
           <MessageSquarePlus size={28} className="text-gray-300 dark:text-gray-600 mb-3" />
           <p className="text-sm text-gray-400 dark:text-gray-500 text-center px-6">
-            Start a conversation first
+            {tr('rag.startFirst')}
           </p>
           <p className="t-micro text-gray-300 dark:text-gray-600 text-center px-6 mt-1">
             Document chat will be available once a conversation is active.
@@ -96,6 +98,7 @@ export function RAGPanel({ conversationId, onClose }: Props) {
 }
 
 function RAGPanelInner({ conversationId, onClose }: { conversationId: string; onClose?: () => void }) {
+  const { t: tr } = useI18n()
   const cloudMode = useSettingsStore((s) => s.settings.appMode) === 'cloud'
   // Same one measurement the composer's Docs button reads (hooks/useEmbedLane),
   // so the button's tooltip and this paragraph can never say different things.
@@ -247,8 +250,8 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
         <button
           onClick={toggleRAG}
           className="flex items-center text-xs"
-          title={isEnabled ? 'Disable RAG (keeps files)' : 'Enable RAG'}
-          aria-label={isEnabled ? 'Disable RAG' : 'Enable RAG'}
+          title={isEnabled ? tr('rag.disable') : tr('rag.enable')}
+          aria-label={isEnabled ? tr('rag.disableShort') : tr('rag.enable')}
         >
           {isEnabled ? (
             <ToggleRight size={20} className="text-green-500" />
@@ -264,8 +267,8 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
               }
             }}
             className="p-1 rounded hover:bg-red-500/15 text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors"
-            title="Clear all documents from this chat"
-            aria-label="Clear all documents"
+            title={tr('rag.clearAll')}
+            aria-label={tr('rag.clearAllShort')}
           >
             <Eraser size={13} />
           </button>
@@ -567,7 +570,7 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
                 onClick={() => removeDocument(doc.id)}
                 className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-500/15 text-gray-400 hover:text-red-500 transition"
                 aria-label={`Remove ${doc.name}`}
-                title="Remove this document from the chat context"
+                title={tr('rag.removeDoc')}
               >
                 <Trash2 size={12} />
               </button>
@@ -588,7 +591,7 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
           <button
             onClick={() => setChunksExpanded(!chunksExpanded)}
             className="w-full px-3 py-2 flex items-center gap-1.5 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
-            aria-label="Toggle retrieved chunks"
+            aria-label={tr('rag.toggleChunks')}
           >
             {chunksExpanded ? (
               <ChevronDown size={12} className="text-gray-400" />

@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type MouseEvent as Re
 import { Mic, MicOff, Loader2 } from "lucide-react"
 import { useVoice } from "../../hooks/useVoice"
 import { warmAudio } from "../../api/voice"
+import { useI18n } from "../../i18n"
 import { platformText } from "../../lib/platform-text"
 import { useVoiceStore } from "../../stores/voiceStore"
 import { useSettingsStore } from "../../stores/settingsStore"
@@ -53,6 +54,7 @@ interface Props {
 }
 
 export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, disabled }: Props) {
+  const { t: tr } = useI18n()
   const { isRecording, isTranscribing, sttSupported, sttError, clearSttError, startRecording, stopRecording, cancelRecording, recheckStt, maxRecordingMs } = useVoice()
   // Only for the greyed-out hint: cloud mode and local mode fail for different
   // reasons and have different ways out.
@@ -183,7 +185,7 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
         <button
           disabled
           className="lu-control lu-control--icon"
-          aria-label="Microphone unavailable"
+          aria-label={tr('voice.micUnavailable')}
           title={hint}
         >
           <MicOff size={14} />
@@ -206,7 +208,7 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
         disabled
         aria-busy="true"
         className="lu-control lu-control--icon"
-        aria-label="Transcribing audio"
+        aria-label={tr('voice.transcribing')}
       >
         <Loader2 size={14} className="animate-spin" />
       </button>
@@ -254,7 +256,7 @@ export function VoiceButton({ ref, onTranscript, onInterim, onRecordingChange, d
         aria-busy={starting || undefined}
         data-voice-button
         data-start-ms={startMs ?? undefined}
-        aria-label={starting ? "Starting microphone" : isRecording ? "Stop recording" : "Start voice input"}
+        aria-label={starting ? tr('voice.starting') : isRecording ? tr('voice.stopRecording') : tr('voice.start')}
       >
         {isRecording && !starting && <span className="lu-control__pulse" aria-hidden="true" />}
         {starting ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />}

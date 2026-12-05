@@ -1,4 +1,5 @@
 import { useState, useEffect, memo } from 'react'
+import { useI18n } from '../../i18n'
 import { IMAGE_READ_TOOL, pictureIdInResult, thumbFor } from '../../lib/agent-read-image'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square } from 'lucide-react'
@@ -279,6 +280,7 @@ export const ToolCallBlock = memo(function ToolCallBlockGate(props: Props) {
 })
 
 function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
+  const { t: tr } = useI18n()
   // Default: collapsed (closed)
   const [open, setOpen] = useState(toolCall.status === 'pending_approval')
 
@@ -496,7 +498,7 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
                   Object.keys(generating).forEach((id) => aborters[id]?.())
                 }
               }}
-              title="Stop generation"
+              title={tr('tool.stop')}
               className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.55rem] font-medium text-red-700 dark:text-red-300 bg-red-500/10 hover:bg-red-500/15 border border-red-500/20 dark:border-red-500/25 transition-colors shrink-0"
             >
               <X size={10} /> Stop
@@ -582,7 +584,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
           {rescueWaiting ? (
             <div className="flex items-center gap-1.5 t-micro text-gray-500 dark:text-gray-500" data-testid="tool-media-waiting">
               <Loader2 size={10} className="animate-spin" />
-              {isVideoResult ? 'Loading the video' : 'Loading the picture'}, waiting for ComfyUI…
+              {isVideoResult ? tr('tool.loadingVideo') : tr('tool.loadingPicture')}, waiting for ComfyUI…
             </div>
           ) : isVideoResult ? (
             <video
@@ -591,7 +593,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
               loop
               playsInline
               preload="metadata"
-              aria-label="Generated video"
+              aria-label={tr('tool.generatedVideo')}
               data-testid="tool-media-video"
               onError={() => { if (!imgFailed) setImgFailed(true) }}
               className="block max-w-full max-h-[320px] rounded border border-gray-200 dark:border-white/[0.06]"
@@ -627,7 +629,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
               return (
                 <button
                   onClick={() => { void downloadComfyFile(p.filename, p.subfolder, p.type) }}
-                  title="Download"
+                  title={tr('tool.download')}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded t-micro font-medium bg-blue-500/15 text-blue-500 hover:bg-blue-500/25 border border-blue-500/30 transition-colors"
                 >
                   <Download size={11} /> Download
