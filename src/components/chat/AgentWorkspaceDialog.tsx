@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useI18n } from '../../i18n'
 import { Folder, Shield, Check, Plus, X } from 'lucide-react'
 import { HowItWorks } from '../ui/HowItWorks'
 import { HOWTO } from '../../lib/howto'
@@ -55,6 +56,7 @@ export function AgentWorkspaceDialog({
   initialWorkspace,
   initialError,
 }: Props) {
+  const { t: tr } = useI18n()
   const lastFolder = useAgentModeStore((s) => s.lastFolder)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(initialError ?? null)
@@ -221,7 +223,7 @@ export function AgentWorkspaceDialog({
   const phase: 'pick' | 'extras' = draft ? 'extras' : 'pick'
 
   return (
-    <Modal open={open} onClose={onClose} title={phase === 'pick' ? 'Where should the agent work?' : 'Workspace folders'} ariaLabel="Agent workspace">
+    <Modal open={open} onClose={onClose} title={phase === 'pick' ? tr('agent.workspaceTitle') : tr('agent.workspaceFolders')} ariaLabel={tr('agent.workspaceAria')}>
       <div className="space-y-4">
         <div className="space-y-1">
           <p className="text-[0.7rem] text-gray-500">
@@ -246,7 +248,7 @@ export function AgentWorkspaceDialog({
           <div className="space-y-2" data-testid="agent-workspace-options">
             <WorkspaceOption
               icon={<Shield size={16} className="text-emerald-500" />}
-              title="Sandbox"
+              title={tr('agent.sandbox')}
               body="Separate folder under ~/agent-workspace/, protected by the file tool path jail."
               onClick={handleSandbox}
               disabled={picking}
@@ -255,7 +257,7 @@ export function AgentWorkspaceDialog({
             {lastFolder && (
               <WorkspaceOption
                 icon={<Check size={16} className="text-blue-500" />}
-                title="Use last folder"
+                title={tr('agent.useLastFolder')}
                 body={lastFolder}
                 monoBody
                 onClick={handleUseLast}
@@ -265,7 +267,7 @@ export function AgentWorkspaceDialog({
 
             <WorkspaceOption
               icon={<Folder size={16} className="text-purple-500" />}
-              title={picking ? 'Opening picker…' : 'Pick a folder…'}
+              title={picking ? tr('agent.openingPicker') : tr('agent.pickFolder')}
               body="Choose a real directory. The agent edits files in there directly, like the Coding Agent."
               onClick={handlePick}
               disabled={picking}
@@ -301,8 +303,8 @@ export function AgentWorkspaceDialog({
                 type="button"
                 onClick={handleRemovePrimary}
                 disabled={picking}
-                title="Remove"
-                aria-label="Remove primary folder"
+                title={tr('agent.remove')}
+                aria-label={tr('agent.removePrimary')}
                 className="p-1 rounded hover:bg-red-500/10 text-red-500 disabled:opacity-50"
                 data-testid="agent-workspace-remove-primary"
               >
@@ -328,7 +330,7 @@ export function AgentWorkspaceDialog({
                 </button>
                 <button
                   onClick={() => handleRemoveExtra(p)}
-                  title="Remove"
+                  title={tr('agent.remove')}
                   className="p-1 rounded hover:bg-red-500/10 text-red-500"
                 >
                   <X size={11} />

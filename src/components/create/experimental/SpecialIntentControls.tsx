@@ -174,6 +174,7 @@ export function CharacterDownload({ lora }: { lora: CloudLora }) {
 }
 
 function CharacterPanel() {
+  const { t: tr } = useI18n()
   const backend = useCreateStore((s) => s.backend)
   const characterTab = useCreateStore((s) => s.characterTab)
   const triggerWord = useCreateStore((s) => s.triggerWord)
@@ -197,14 +198,14 @@ function CharacterPanel() {
         <div className="hub-train">
           <TrainHead
             now="train"
-            title={trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
+            title={trainImages.length < MIN_TRAIN_IMAGES ? `${MIN_TRAIN_IMAGES - trainImages.length} ${tr('train.missingPhotos')}` : !triggerWord.trim() ? tr('train.typeTrigger') : tr('train.ready')}
             line={<>{trainImages.length}/{maxTrainImages(backend)} photos added{trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}</>}
           />
           <TrainWord
             value={triggerWord}
             onChange={setTriggerWord}
             label="Trigger word"
-            placeholder="Trigger word, e.g. davechar"
+            placeholder={tr('train.triggerPlaceholder')}
             help="You type this word in a prompt to get this face."
             after={<TriggerWordNote />}
           />
@@ -299,8 +300,9 @@ function TrainerReinstallModal({
   status: TrainerStatus
   onConfirm: () => void
 }) {
+  const { t: tr } = useI18n()
   return (
-    <Modal open={open} onClose={onClose} title="Reinstall the trainer?">
+    <Modal open={open} onClose={onClose} title={tr('train.reinstallTitle')}>
       <div className="space-y-4 text-sm text-gray-200">
         <p className="t-body leading-relaxed text-gray-300">
           This sets up the trainer's Python environment again: PyTorch and musubi-tuner get reinstalled. Your training photos and downloaded base models are not touched. Setup needs about 3 GB of downloads, same as the first install.
@@ -366,6 +368,7 @@ function TrainKindPicker() {
 }
 
 function LocalTrainControls() {
+  const { t: tr } = useI18n()
   const triggerWord = useCreateStore((s) => s.triggerWord)
   const setTriggerWord = useCreateStore((s) => s.setTriggerWord)
   const trainImages = useCreateStore((s) => s.trainImages)
@@ -587,7 +590,7 @@ function LocalTrainControls() {
   if (!status.envReady || (busy === 'install' && status.install.status === 'installing')) {
     return (
       <div className="hub-train">
-        <TrainHead now="trainer" title="Set up the trainer" line="A one-time setup. Training then runs on your graphics card." />
+        <TrainHead now="trainer" title={tr('train.setupTitle')} line="A one-time setup. Training then runs on your graphics card." />
         <TrainerDownloadLine />
         <Button size="lg" variant="primary" icon={Download} loading={busy === 'install'} disabled={busy === 'install'} onClick={startInstall}>
           {busy === 'install' ? 'Setting up…' : 'Set up trainer'}
@@ -619,7 +622,7 @@ function LocalTrainControls() {
   if (!status.basesReady) {
     return (
       <div className="hub-train">
-        <TrainHead now="bases" title={`Download the ${base.label} base model`} line={missingBasesLine(missingBases, trainBaseId)} />
+        <TrainHead now="bases" title={`${tr('train.downloadBase')} ${base.label}`} line={missingBasesLine(missingBases, trainBaseId)} />
         <Button size="lg" variant="primary" icon={Download} loading={busy === 'bases'} disabled={busy === 'bases'} onClick={startBases}>
           {busy === 'bases' ? 'Downloading…' : 'Download base files'}
         </Button>
@@ -654,7 +657,7 @@ function LocalTrainControls() {
         value={triggerWord}
         onChange={setTriggerWord}
         label={trainKind === 'style' ? 'Style name' : 'Trigger word'}
-        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : 'Trigger word, e.g. davechar'}
+        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : tr('train.triggerPlaceholder')}
         help={trainKind === 'style' ? 'The name this style has in your LoRA list.' : 'You type this word in a prompt to get this face.'}
         after={<TriggerWordNote />}
       />
@@ -735,6 +738,7 @@ function LocalTrainControls() {
 // the ones of the Windows trainer; the gates are the Mac's: the Z-Image pack
 // and enough memory. The run itself is the Create button, like on Windows.
 function MacTrainControls() {
+  const { t: tr } = useI18n()
   const triggerWord = useCreateStore((s) => s.triggerWord)
   const setTriggerWord = useCreateStore((s) => s.setTriggerWord)
   const trainImages = useCreateStore((s) => s.trainImages)
@@ -787,7 +791,7 @@ function MacTrainControls() {
     <div className="hub-train" data-testid="mac-train-controls">
       <TrainHead
         now={missing ? 'bases' : 'train'}
-        title={missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
+        title={missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `${MIN_TRAIN_IMAGES - trainImages.length} ${tr('train.missingPhotos')}` : !triggerWord.trim() ? tr('train.typeTrigger') : tr('train.ready')}
         line={`${trainImages.length} of ${maxTrainImages('local')} ${trainKind === 'style' ? 'pictures' : 'photos'}${trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}.`}
       />
       {missing && (
@@ -802,7 +806,7 @@ function MacTrainControls() {
         value={triggerWord}
         onChange={setTriggerWord}
         label={trainKind === 'style' ? 'Style name' : 'Trigger word'}
-        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : 'Trigger word, e.g. davechar'}
+        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : tr('train.triggerPlaceholder')}
         help={trainKind === 'style' ? 'The name this style has in your LoRA list.' : 'You type this word in a prompt to get this face.'}
         after={<TriggerWordNote />}
       />
