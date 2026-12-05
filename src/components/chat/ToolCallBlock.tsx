@@ -714,7 +714,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                     onClick={(e) => { e.stopPropagation(); onApprove() }}
                     className="flex items-center gap-1 px-2.5 py-1 rounded t-micro font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 dark:bg-emerald-500/10 hover:bg-emerald-500/15 dark:hover:bg-emerald-500/15 border border-emerald-500/20 dark:border-emerald-500/25 transition-colors"
                   >
-                    <Check size={10} /> Approve
+                    <Check size={10} /> {tr('tool.approve')}
                   </button>
                   {alwaysRule && (
                     <button
@@ -734,7 +734,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                     onClick={(e) => { e.stopPropagation(); onReject() }}
                     className="flex items-center gap-1 px-2.5 py-1 rounded t-micro font-medium text-red-700 dark:text-red-300 bg-red-500/10 dark:bg-red-500/10 hover:bg-red-500/15 dark:hover:bg-red-500/15 border border-red-500/20 dark:border-red-500/25 transition-colors"
                   >
-                    <X size={10} /> Reject
+                    <X size={10} /> {tr('tool.reject')}
                   </button>
                   <span className="ml-1 t-micro text-gray-400 dark:text-gray-600 font-mono">⏎ / Esc</span>
                 </div>
