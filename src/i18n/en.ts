@@ -378,6 +378,11 @@ export const en: Record<string, string> = {
   'error.somethingWentWrong': 'Something went wrong',
   'error.retry': 'Retry',
 
+  'notice.dropNoFiles': 'The dropped file did not reach LU. Attach it with the paperclip next to the message field.',
+  'notice.branched': 'New chat opened:',
+  'notice.branchOriginal': 'The original stays as it was.',
+  'notice.branchFailed': 'This message could not be branched.',
+
   'flash.unpaidHeading': 'Flash models need a paid plan',
   'flash.exhaustedHeading': "Today's free allowance is used",
   'flash.freeHeading': 'Flash models use no credits',

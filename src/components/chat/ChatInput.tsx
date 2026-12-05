@@ -12,7 +12,7 @@ import { dismissComputerStop } from '../../api/computer-use'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { composerHint, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
-import { useI18n } from '../../i18n'
+import { useI18n, translate } from '../../i18n'
 import { isMacOS } from '../../lib/device-kind'
 import { useUIStore } from '../../stores/uiStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -937,7 +937,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     if (e.dataTransfer?.files?.length) {
       addFiles(e.dataTransfer.files)
     } else if (dropMissedItsFiles(e.dataTransfer)) {
-      useChatNoticeStore.getState().show('file-attach', DROP_WITHOUT_FILES, 'ruhig', CHAT_NOTICE_MS)
+      useChatNoticeStore.getState().show('file-attach', translate('notice.dropNoFiles', DROP_WITHOUT_FILES), 'ruhig', CHAT_NOTICE_MS)
     }
   }, [addFiles])
 

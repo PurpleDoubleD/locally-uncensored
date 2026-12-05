@@ -375,6 +375,11 @@ export const it: Record<string, string> = {
   'error.somethingWentWrong': 'Qualcosa è andato storto',
   'error.retry': 'Riprova',
 
+  'notice.dropNoFiles': 'Il file trascinato non è arrivato a LU. Allegalo con la graffetta accanto al campo messaggio.',
+  'notice.branched': 'Nuova chat aperta:',
+  'notice.branchOriginal': "L'originale resta com'era.",
+  'notice.branchFailed': 'Non è stato possibile diramare questo messaggio.',
+
   'flash.unpaidHeading': 'I modelli Flash richiedono un piano a pagamento',
   'flash.exhaustedHeading': 'La quota gratuita di oggi è esaurita',
   'flash.freeHeading': 'I modelli Flash non consumano crediti',
