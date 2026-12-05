@@ -40,6 +40,7 @@ import { downloadSuffix } from '../../lib/formatters'
 import { comfyStartupError, comfyCrashAdvice, comfyStartThrowText, comfyDeviceLine, COMFY_START_FAILED } from '../create/experimental/comfyError'
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
+import { useI18n } from '../../i18n'
 
 // AS-09: PIPER_VOICES und CLOUD_TTS_VOICES sind mit dem Abschnitt, der sie
 // benutzt, nach ./SpeechSettings.tsx gezogen.
@@ -1791,6 +1792,7 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
 }
 
 export function SettingsPage() {
+  const { t: tr } = useI18n()
   const { settings, updateSettings } = useSettingsStore()
   // ENG-2, the expert panel only exists when the openai slot IS the
   // app-managed built-in engine (same gate as the send-path self-heal).
@@ -1902,17 +1904,17 @@ export function SettingsPage() {
           verteilen koennte, und die Zeile bricht nicht nach links aus. */}
       <div className="flex justify-center gap-6 px-4 py-4 lg:px-8">
         <nav
-          aria-label="Settings sections"
+          aria-label={tr('settings.sections')}
           className="hidden lg:flex w-[200px] shrink-0 flex-col gap-4 sticky top-4 self-start max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin"
         >
           <div className="flex items-center gap-2">
-            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label="Back to chat">
+            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
               <ArrowLeft size={16} />
             </button>
             {/* D-S28: die Spitze der Leiter. 1.15rem = 21,2px bei 18,4px
                 Wurzelmass, eine Stufe der 12/13/15/17/21/28-Skala des
                 Audits, und endlich groesser als ein Sektionskopf. */}
-            <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">Settings</h1>
+            <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
           </div>
 
           <div className="flex flex-col gap-0.5">
@@ -1934,7 +1936,7 @@ export function SettingsPage() {
                   }`}
                 >
                   {t.icon}
-                  {t.label}
+                  {tr('settings.tab.' + t.id, t.label)}
                 </button>
                 {tab === t.id && (
                   <ul className="mt-1 mb-1 ml-[0.6rem] border-l border-gray-200 dark:border-white/[0.08]">
@@ -1962,7 +1964,7 @@ export function SettingsPage() {
           <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
             <ArrowLeft size={16} />
           </button>
-          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">Settings</h1>
+          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
         </div>
 
         {/* P5: top-level tabs. Sticky so the user can switch tabs from
@@ -1984,7 +1986,7 @@ export function SettingsPage() {
                 }`}
               >
                 {t.icon}
-                {t.label}
+                {tr('settings.tab.' + t.id, t.label)}
               </button>
             ))}
           </div>
@@ -2042,7 +2044,7 @@ export function SettingsPage() {
               <KeyRound size={11} /> Generate API key on lu-labs.ai
             </button>
           </Section>
-          <Section title="Appearance">
+          <Section title="Aspetto">
             {/* D-S30, zweite Haelfte des Befundes: „Dark" (ein ZUSTAND) und
                 „Upload" in AvatarSetting (eine AKTION) trugen beide
                 `bg-gray-200 dark:bg-white/10`. Zustand spricht ab hier
@@ -2050,7 +2052,7 @@ export function SettingsPage() {
                 mit Akzentkante, und die neutrale graue Flaeche bleibt den
                 Aktionen. */}
             <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Theme</span>
+              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">{tr('settings.theme')}</span>
               <div className="flex gap-1">
                 <button
                   onClick={() => updateSettings({ theme: 'light' })}
@@ -2058,7 +2060,7 @@ export function SettingsPage() {
                     settings.theme === 'light' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 >
-                  <Sun size={11} /> Light
+                  <Sun size={11} /> {tr('settings.light')}
                 </button>
                 <button
                   onClick={() => updateSettings({ theme: 'dark' })}
@@ -2066,21 +2068,21 @@ export function SettingsPage() {
                     settings.theme === 'dark' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 >
-                  <Moon size={11} /> Dark
+                  <Moon size={11} /> {tr('settings.dark')}
                 </button>
               </div>
             </div>
             <AvatarSetting />
             <InlineToggle
-              label="Turn :) into 🙂 while typing"
+              label={tr('settings.emoji')}
               enabled={settings.emojiAutoReplace}
               onChange={() => updateSettings({ emojiAutoReplace: !settings.emojiAutoReplace })}
             />
             {/* GH #202: what Enter does in the chat box and in an edit. */}
             <div className="flex items-center justify-between gap-2" data-testid="enter-key-setting">
-              <span className="t-control text-gray-700 dark:text-gray-400" title="In the chat box and when you edit an earlier message.">Enter key</span>
-              <div className="flex gap-1" role="radiogroup" aria-label="Enter key">
-                {([['send', 'Sends'], ['newline', 'New line']] as const).map(([mode, text]) => (
+              <span className="t-control text-gray-700 dark:text-gray-400" title={tr('settings.enterKeyHelp')}>{tr('settings.enterKey')}</span>
+              <div className="flex gap-1" role="radiogroup" aria-label={tr('settings.enterKey')}>
+                {(['send', 'newline'] as const).map((mode) => (
                   <button
                     key={mode}
                     role="radio"
@@ -2090,7 +2092,7 @@ export function SettingsPage() {
                       enterKeyMode(settings.enterKey) === mode ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                     }`}
                   >
-                    {text}
+                    {mode === 'send' ? tr('settings.sends') : tr('settings.newLine')}
                   </button>
                 ))}
               </div>

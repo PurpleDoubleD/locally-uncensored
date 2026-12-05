@@ -29,6 +29,17 @@ export interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null)
 
+/**
+ * Used when a component renders outside an `I18nProvider` (tests, isolated
+ * previews). English is the source language, so this keeps the previous
+ * behaviour instead of throwing.
+ */
+const FALLBACK: I18nValue = {
+  language: 'en',
+  setLanguage: () => {},
+  t: (key: string, fallback?: string) => en[key] ?? fallback ?? key,
+}
+
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(detectLanguage)
 
@@ -56,7 +67,5 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 
 export function useI18n(): I18nValue {
-  const value = useContext(I18nContext)
-  if (!value) throw new Error('useI18n must be used inside I18nProvider')
-  return value
+  return useContext(I18nContext) ?? FALLBACK
 }

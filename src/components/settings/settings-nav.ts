@@ -82,7 +82,7 @@ export function sectionsFor(tab: SettingsTab, flags: SettingsSectionFlags): stri
         'LU Cloud Account',
         'Content policy',
         'Cloud API Keys',
-        'Appearance',
+        'Aspetto',
         'Generation',
         flags.gpuPicker ? 'Hardware (GPU picker)' : 'Hardware',
         'Import from other chatbots',

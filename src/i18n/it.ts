@@ -16,6 +16,23 @@ export const it: Record<string, string> = {
   'settings.language': 'Lingua',
   'settings.languageHelp': "Lingua dell'interfaccia. Le risposte dei modelli restano nella lingua in cui le chiedi.",
 
+  'settings.title': 'Impostazioni',
+  'settings.sections': 'Sezioni impostazioni',
+  'settings.backToChat': 'Torna alla chat',
+  'settings.tab.general': 'Generale',
+  'settings.tab.backends': 'Backend AI',
+  'settings.tab.agent': 'Agente',
+  'settings.tab.voice-remote': 'Voce e Remoto',
+  'settings.appearance': 'Aspetto',
+  'settings.theme': 'Tema',
+  'settings.light': 'Chiaro',
+  'settings.dark': 'Scuro',
+  'settings.emoji': 'Trasforma :) in 🙂 mentre scrivi',
+  'settings.enterKey': 'Tasto Invio',
+  'settings.enterKeyHelp': 'Nella chat e quando modifichi un messaggio precedente.',
+  'settings.sends': 'Invia',
+  'settings.newLine': 'Nuova riga',
+
   'language.en': 'English',
   'language.it': 'Italiano',
 

@@ -19,6 +19,23 @@ export const en: Record<string, string> = {
   'settings.language': 'Language',
   'settings.languageHelp': 'Language of the interface. Model answers keep the language you ask them in.',
 
+  'settings.title': 'Settings',
+  'settings.sections': 'Settings sections',
+  'settings.backToChat': 'Back to chat',
+  'settings.tab.general': 'General',
+  'settings.tab.backends': 'AI Backends',
+  'settings.tab.agent': 'Agent',
+  'settings.tab.voice-remote': 'Voice & Remote',
+  'settings.appearance': 'Appearance',
+  'settings.theme': 'Theme',
+  'settings.light': 'Light',
+  'settings.dark': 'Dark',
+  'settings.emoji': 'Turn :) into 🙂 while typing',
+  'settings.enterKey': 'Enter key',
+  'settings.enterKeyHelp': 'In the chat box and when you edit an earlier message.',
+  'settings.sends': 'Sends',
+  'settings.newLine': 'New line',
+
   'language.en': 'English',
   'language.it': 'Italiano',
 
