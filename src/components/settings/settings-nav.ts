@@ -83,7 +83,7 @@ export function sectionsFor(tab: SettingsTab, flags: SettingsSectionFlags): stri
         'Content policy',
         'Cloud API Keys',
         'Aspetto',
-        'Generation',
+        'Generazione',
         flags.gpuPicker ? 'Hardware (GPU picker)' : 'Hardware',
         'Import from other chatbots',
         'Chat Backup',
@@ -98,7 +98,7 @@ export function sectionsFor(tab: SettingsTab, flags: SettingsSectionFlags): stri
       ]
     case 'backends':
       return [
-        'Providers',
+        'Provider',
         'Unused models',
         'Storage',
         'CivitAI API key',
