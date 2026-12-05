@@ -367,6 +367,14 @@ export const it: Record<string, string> = {
   'voice.stop': 'Ferma',
   'voice.answeredIn': 'Risposta in',
 
+  'error.hitProblem': 'LU ha riscontrato un problema',
+  'error.unknown': 'Errore sconosciuto',
+  'error.reload': 'Ricarica',
+  'error.resetReload': 'Ripristina impostazioni e ricarica',
+  'error.resetNote': 'Il ripristino cancella le impostazioni (provider, preferenze) ma conserva chat e conoscenza.',
+  'error.somethingWentWrong': 'Qualcosa è andato storto',
+  'error.retry': 'Riprova',
+
   'flash.unpaidHeading': 'I modelli Flash richiedono un piano a pagamento',
   'flash.exhaustedHeading': 'La quota gratuita di oggi è esaurita',
   'flash.freeHeading': 'I modelli Flash non consumano crediti',

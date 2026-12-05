@@ -370,6 +370,14 @@ export const en: Record<string, string> = {
   'voice.stop': 'Stop',
   'voice.answeredIn': 'Answered in',
 
+  'error.hitProblem': 'LU hit a problem',
+  'error.unknown': 'Unknown error',
+  'error.reload': 'Reload',
+  'error.resetReload': 'Reset settings & reload',
+  'error.resetNote': 'Reset clears app settings (providers, preferences) but keeps your chats & knowledge.',
+  'error.somethingWentWrong': 'Something went wrong',
+  'error.retry': 'Retry',
+
   'flash.unpaidHeading': 'Flash models need a paid plan',
   'flash.exhaustedHeading': "Today's free allowance is used",
   'flash.freeHeading': 'Flash models use no credits',

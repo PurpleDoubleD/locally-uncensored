@@ -29,6 +29,17 @@ export interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null)
 
+let activeLanguage: Language = detectLanguage()
+
+/**
+ * Translation for code that cannot use hooks (class components such as
+ * ErrorBoundary, stores, non-React helpers). It follows the language the
+ * provider last applied.
+ */
+export function translate(key: string, fallback?: string): string {
+  return DICTS[activeLanguage][key] ?? en[key] ?? fallback ?? key
+}
+
 /**
  * Used when a component renders outside an `I18nProvider` (tests, isolated
  * previews). English is the source language, so this keeps the previous
@@ -53,6 +64,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    activeLanguage = language
     document.documentElement.lang = language
   }, [language])
 
