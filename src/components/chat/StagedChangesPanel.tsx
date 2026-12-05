@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { Check, X, ChevronDown, ChevronRight, FileText, Undo2 } from 'lucide-react'
 import { useStagedChangesStore, type StagedChange } from '../../stores/stagedChangesStore'
 import { applyStagedChange, rejectStagedChange, rejectAllStagedChanges } from '../../lib/staged-apply'
@@ -56,6 +57,7 @@ const HOVER_ONLY =
   '[@media(hover:hover)_and_(min-width:640px)]:group-focus-within/hunk:opacity-100'
 
 export function StagedChangesPanel({ chatId }: Props) {
+  const { t: tr } = useI18n()
   const changes = useStagedChangesStore((s) =>
     chatId ? s.byChat[chatId] ?? EMPTY_CHANGES : EMPTY_CHANGES,
   ) as StagedChange[]
@@ -177,15 +179,15 @@ export function StagedChangesPanel({ chatId }: Props) {
         </button>
         <button
           onClick={rejectAll}
-          title="Reject all"
-          aria-label="Reject all"
+          title={tr('changes.rejectAll')}
+          aria-label={tr('changes.rejectAll')}
           // Closed on a phone the bar is "N changes waiting, Review, Apply all";
           // Reject all joins once the list is open.
           className={`shrink-0 items-center gap-1 px-1.5 py-1 rounded t-micro font-medium text-gray-600 ${expanded ? 'flex' : 'hidden sm:flex'} hover:text-red-700 hover:bg-red-50 dark:text-gray-300 dark:hover:text-red-300 dark:hover:bg-red-500/10 transition-colors`}
           data-testid="reject-all"
         >
           <X size={12} />
-          <span className="hidden sm:inline">Reject all</span>
+          <span className="hidden sm:inline">{tr('changes.rejectAll')}</span>
         </button>
         <button
           onClick={applyAll}
@@ -227,6 +229,7 @@ function StagedFile({ change, busy, error, onAccept, onReject, onDecide }: {
   onReject: () => void
   onDecide: (hunk: number, decision: 'accepted' | 'rejected' | null) => void
 }) {
+  const { t: tr } = useI18n()
   const hunks = useMemo(() => buildHunks(change.oldContent ?? '', change.newContent).hunks, [change.oldContent, change.newContent])
   const [showAll, setShowAll] = useState(false)
   const decisions = change.hunkDecisions ?? {}
@@ -263,8 +266,8 @@ function StagedFile({ change, busy, error, onAccept, onReject, onDecide }: {
         <button
           onClick={onReject}
           disabled={busy}
-          title="Reject file"
-          aria-label={`Reject ${displayPath(change.path)}`}
+          title={tr('changes.rejectFile')}
+          aria-label={`${tr('changes.rejectFile')} ${displayPath(change.path)}`}
           className="shrink-0 p-1 rounded text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15 disabled:opacity-50"
           data-testid="staged-change-reject"
         >
@@ -273,8 +276,8 @@ function StagedFile({ change, busy, error, onAccept, onReject, onDecide }: {
         <button
           onClick={onAccept}
           disabled={busy}
-          title={rejected > 0 ? 'Apply the rest' : 'Accept file'}
-          aria-label={`Accept ${displayPath(change.path)}`}
+          title={rejected > 0 ? tr('changes.applyRest') : tr('changes.acceptFile')}
+          aria-label={`${tr('changes.acceptFile')} ${displayPath(change.path)}`}
           className="shrink-0 p-1 rounded text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/15 disabled:opacity-50"
           data-testid="staged-change-accept"
         >
@@ -324,6 +327,7 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
   busy: boolean
   onDecide: (decision: 'accepted' | 'rejected' | null) => void
 }) {
+  const { t: tr } = useI18n()
   return (
     <div
       className="group/hunk border-t first:border-t-0 border-gray-100 dark:border-white/[0.06]"
@@ -351,7 +355,7 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
             <button
               onClick={() => onDecide('rejected')}
               disabled={busy}
-              aria-label={single ? 'Reject this change' : `Reject ${hunkLabel(hunk).toLowerCase()}`}
+              aria-label={single ? tr('changes.rejectChange') : `${tr('changes.rejectChange')} ${hunkLabel(hunk).toLowerCase()}`}
               className="px-1.5 py-0.5 rounded t-micro font-medium text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-500/15 disabled:opacity-50"
               data-testid="hunk-reject"
             >
@@ -360,7 +364,7 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
             <button
               onClick={() => onDecide('accepted')}
               disabled={busy}
-              aria-label={single ? 'Accept this change' : `Accept ${hunkLabel(hunk).toLowerCase()}`}
+              aria-label={single ? tr('changes.acceptChange') : `${tr('changes.acceptChange')} ${hunkLabel(hunk).toLowerCase()}`}
               className="px-1.5 py-0.5 rounded t-micro font-medium text-emerald-800 bg-emerald-100 hover:bg-emerald-200 dark:text-emerald-200 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 disabled:opacity-50"
               data-testid="hunk-accept"
             >

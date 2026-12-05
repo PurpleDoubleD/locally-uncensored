@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { Bot, Brain, Check, Folder, FolderOpen, Lock, Monitor, Plus, Settings2, Shield } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { BetaMark } from '../ui/BetaMark'
@@ -43,6 +44,7 @@ interface Props {
  * the session follows at once.
  */
 export function VoiceControls({ onOpenSettings }: Props) {
+  const { t: tr } = useI18n()
   const agent = useVoiceStore((s) => s.loopAgent)
   const scope = useVoiceStore((s) => s.loopScope)
   const picked = useVoiceStore((s) => s.loopWorkspace)
@@ -146,8 +148,8 @@ export function VoiceControls({ onOpenSettings }: Props) {
   const ScopeIcon = scope === 'computer' ? Monitor : Folder
 
   return (
-    <div className="flex items-center gap-1" role="toolbar" aria-label="Voice controls" data-testid="voice-controls">
-      <button type="button" className="lu-control lu-control--icon" onClick={onOpenSettings} aria-label="Voice settings" title="Voice settings">
+    <div className="flex items-center gap-1" role="toolbar" aria-label={tr('voice.controls')} data-testid="voice-controls">
+      <button type="button" className="lu-control lu-control--icon" onClick={onOpenSettings} aria-label={tr('voice.settings')} title={tr('voice.settings')}>
         <Settings2 size={12} />
       </button>
 
@@ -157,7 +159,7 @@ export function VoiceControls({ onOpenSettings }: Props) {
         onClick={() => update({ loopAgent: !agent })}
         disabled={!toolsPossible}
         aria-pressed={agentOn}
-        aria-label="Agent"
+        aria-label={tr('voice.agent')}
         data-testid="voice-agent"
         title={!toolsPossible
           ? 'Agent is not available: this model cannot use tools.'
@@ -188,7 +190,7 @@ export function VoiceControls({ onOpenSettings }: Props) {
           <div
             ref={menuRef}
             role="menu"
-            aria-label="Where it may work"
+            aria-label={tr('voice.whereWork')}
             onKeyDown={onMenuKey}
             className="absolute left-0 top-full mt-1 z-50 w-72 rounded-lg lu-elevated p-1.5"
           >
@@ -248,7 +250,7 @@ export function VoiceControls({ onOpenSettings }: Props) {
         onClick={() => { if (!thinkingLocked) update({ loopThinking: !thinking }) }}
         disabled={thinkingLocked}
         aria-pressed={thinkingShown}
-        aria-label="Thinking"
+        aria-label={tr('voice.thinking')}
         data-testid="voice-thinking"
         title={thinkingTitle}
       >
@@ -260,7 +262,7 @@ export function VoiceControls({ onOpenSettings }: Props) {
         className="lu-control lu-control--icon"
         onClick={newVoiceChat}
         disabled={fresh}
-        aria-label="New chat"
+        aria-label={tr('voice.newChat')}
         data-testid="voice-new-chat"
         title={running
           ? 'New chat. This session ends and a fresh one starts. What was said stays in Chat.'
@@ -269,7 +271,7 @@ export function VoiceControls({ onOpenSettings }: Props) {
         <Plus size={12} />
       </button>
 
-      <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Let Voice work on the whole computer?" maxWidth="max-w-md" ariaLabel="Whole computer">
+      <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title={tr('voice.wholeComputerTitle')} maxWidth="max-w-md" ariaLabel={tr('voice.wholeComputer')}>
         <div className="space-y-2 t-body leading-relaxed text-gray-700 dark:text-gray-300">
           <p>With this, what you ask for by voice is no longer held in one folder:</p>
           <ul className="list-disc pl-5 space-y-1">
