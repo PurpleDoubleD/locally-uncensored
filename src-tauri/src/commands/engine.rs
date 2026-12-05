@@ -2757,7 +2757,7 @@ fn count_cpu_backend_modules(dir: &Path) -> usize {
 
 /// The llama.cpp commit the bundled engine is built from (`LLAMA_COMMIT` in
 /// scripts/build-llama.sh; a test holds the two together).
-pub(crate) const ENGINE_LLAMA_COMMIT: &str = "19bc41dbb41e858eebc269b49ccdec1f0d28880c";
+pub(crate) const ENGINE_LLAMA_COMMIT: &str = "1579b02545274244eb159d204218d8dfab37baf0";
 
 /// The three engine files that carry the build's commit as text: llama.cpp's
 /// build info in llama-common and llama-server-impl, ggml's own in ggml-base.

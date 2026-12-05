@@ -49,11 +49,13 @@ set -euo pipefail
 # To bump, resolve the tag yourself and paste BOTH — llama.cpp tags are build
 # numbers and upstream SKIPS numbers whose CI failed, so the tag must exist:
 #   git ls-remote --tags https://github.com/ggml-org/llama.cpp.git 'refs/tags/<tag>'
+# Upstream also tags releases as versions (v1.1.1 is the same commit as
+# b12977). Keep the build number here: the catalog tests compare it as a number.
 # CI reuses a cached checkout keyed on hashFiles('scripts/build-llama.sh')
 # (release.yml, sidecar-windows.yml), so both values below are inside the cache
 # key by construction — bumping one cannot silently reuse the old source tree.
-LLAMA_TAG="${LLAMA_TAG:-b12622}"
-LLAMA_COMMIT="${LLAMA_COMMIT:-19bc41dbb41e858eebc269b49ccdec1f0d28880c}"
+LLAMA_TAG="${LLAMA_TAG:-b12977}"
+LLAMA_COMMIT="${LLAMA_COMMIT:-1579b02545274244eb159d204218d8dfab37baf0}"
 LLAMA_REPO="${LLAMA_REPO:-https://github.com/ggml-org/llama.cpp.git}"
 
 # --- Paths -----------------------------------------------------------------
