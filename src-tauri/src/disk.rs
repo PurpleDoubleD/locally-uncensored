@@ -243,7 +243,10 @@ mod tests {
         let here = Path::new(env!("CARGO_MANIFEST_DIR"));
         let s = space_for(here).expect("a mounted file system");
         assert!(s.total >= s.free && s.total > 0, "{s:?}");
-        assert!(here.canonicalize().unwrap().starts_with(&s.at) || s.at.starts_with("/"), "{s:?}");
+        // Windows keeps the path as given (see `resolved`): `canonicalize`
+        // there answers `\\?\C:\…`, which starts with no drive in the list.
+        let real = if cfg!(windows) { here.to_path_buf() } else { here.canonicalize().unwrap() };
+        assert!(real.starts_with(&s.at) || s.at.starts_with("/"), "{s:?}");
     }
 
 }
