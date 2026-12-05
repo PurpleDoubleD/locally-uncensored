@@ -17,6 +17,7 @@ import { CHAT_BASE_SYSTEM_PROMPT } from '../../lib/system-prompt'
 import { backendCall, isTauri } from '../../api/backend'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
 import { openNewCodeSession } from '../../lib/code-session'
+import { useI18n } from '../../i18n'
 import {
   conversationMatches, sameSidebarRows, toSidebarRow, type SidebarRow,
 } from './sidebar-rows'
@@ -39,6 +40,7 @@ function SidebarFrame({ overlay, children }: { overlay: boolean; children: React
 }
 
 export function Sidebar() {
+  const { t } = useI18n()
   // Gezielte Selektoren, durchgehend. Ein Abo auf den ganzen Store hat die
   // Seitenleiste einmal pro Bild neu gezeichnet, solange eine Antwort lief,
   // und zwar auch dann, wenn eine andere Ansicht auf dem Schirm stand, weil
@@ -146,7 +148,7 @@ export function Sidebar() {
    *  Handlung des Nutzers und braucht keine Rueckmeldung. */
   const loescheChatMitAnsage = (id: string, titel: string) => {
     deleteConversation(id)
-    setZuletztGeloescht(titel.trim() || 'Untitled chat')
+    setZuletztGeloescht(titel.trim() || t('sidebar.untitledChat'))
   }
 
   const isCodingMode = chatMode === 'codex'
@@ -525,8 +527,8 @@ export function Sidebar() {
         >
           <button
             onClick={() => setSidebarOpen(true)}
-            title="Expand sidebar"
-            aria-label="Expand sidebar"
+            title={t('sidebar.expand')}
+            aria-label={t('sidebar.expand')}
             data-testid="sidebar-toggle"
             className="flex items-center justify-center w-9 h-9 rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
           >
@@ -535,24 +537,24 @@ export function Sidebar() {
           <div className="w-6 h-px bg-gray-200 dark:bg-white/10 my-1" />
           <button
             onClick={() => { setChatMode('lu'); setActiveConversation(latestConversationOfMode(useChatStore.getState().conversations, 'lu')); setView('chat'); setDispatchPicker(false) }}
-            title="Chat"
-            aria-label="Chat"
+            title={t('sidebar.chat')}
+            aria-label={t('sidebar.chat')}
             className={railBtn(!isCodingMode && !isRemoteMode)}
           >
             <MessageSquare size={15} />
           </button>
           <button
             onClick={() => { setChatMode('codex'); setActiveConversation(latestConversationOfMode(useChatStore.getState().conversations, 'codex')); setView('chat'); setDispatchPicker(false) }}
-            title="Code"
-            aria-label="Code"
+            title={t('sidebar.code')}
+            aria-label={t('sidebar.code')}
             className={railBtn(isCodingMode)}
           >
             <Code size={15} />
           </button>
           <button
             onClick={() => { setChatMode('remote'); setActiveConversation(dispatchedConversationId); setView('chat') }}
-            title="Remote"
-            aria-label="Remote"
+            title={t('sidebar.remote')}
+            aria-label={t('sidebar.remote')}
             className={railBtn(isRemoteMode)}
           >
             <Radio size={15} />
@@ -560,8 +562,8 @@ export function Sidebar() {
           <div className="flex-1" />
           <button
             onClick={handleNewChat}
-            title={activeModel ? 'New Chat' : 'Pick or install a model first'}
-            aria-label="New Chat"
+            title={activeModel ? t('sidebar.newChat') : t('sidebar.pickModelFirst')}
+            aria-label={t('sidebar.newChat')}
             className="flex items-center justify-center w-9 h-9 rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
           >
             {/* 16 statt 17: die 17 war die einzige im ganzen Baum und haette
@@ -615,7 +617,7 @@ export function Sidebar() {
               window.addEventListener('pointermove', onMove)
               window.addEventListener('pointerup', onUp)
             }}
-            title="Drag to resize"
+            title={t('sidebar.dragToResize')}
             data-testid="sidebar-resize-handle"
             className="absolute right-0 top-0 h-full w-1 -mr-0.5 z-10 cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 transition-colors"
           />
@@ -681,8 +683,8 @@ export function Sidebar() {
             {/* Collapse back to the slim rail */}
             <button
               onClick={() => setSidebarOpen(false)}
-              title="Collapse sidebar"
-              aria-label="Collapse sidebar"
+              title={t('sidebar.collapse')}
+              aria-label={t('sidebar.collapse')}
               data-testid="sidebar-toggle"
               className="flex items-center justify-center w-[var(--control-h-md)] aspect-square rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors shrink-0"
             >
@@ -691,8 +693,8 @@ export function Sidebar() {
             {/* Chat tab */}
             <button
               onClick={() => { setChatMode('lu'); setActiveConversation(latestConversationOfMode(useChatStore.getState().conversations, 'lu')); setView('chat'); setDispatchPicker(false) }}
-              title="Chat"
-              aria-label="Chat"
+              title={t('sidebar.chat')}
+              aria-label={t('sidebar.chat')}
               className={`flex items-center gap-1.25 justify-center px-2.5 h-[var(--control-h-md)] rounded-[5px] font-medium transition-all flex-1 min-w-0 ${
                 !isCodingMode && !isRemoteMode
                   ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white border border-gray-300 dark:border-white/15'
@@ -700,15 +702,15 @@ export function Sidebar() {
               }`}
             >
               <MessageSquare size={11} />
-              <span>Chat</span>
+              <span>{t('sidebar.chat')}</span>
             </button>
 
             {/* Code tab — direct switch to the coding agent (no dropdown).
                 Internal mode value 'codex' is kept for storage back-compat. */}
             <button
               onClick={() => { setChatMode('codex'); setActiveConversation(latestConversationOfMode(useChatStore.getState().conversations, 'codex')); setView('chat'); setDispatchPicker(false) }}
-              title="Code"
-              aria-label="Code"
+              title={t('sidebar.code')}
+              aria-label={t('sidebar.code')}
               className={`flex items-center gap-1.25 justify-center px-2.5 h-[var(--control-h-md)] rounded-[5px] font-medium transition-all flex-1 min-w-0 ${
                 isCodingMode
                   ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white border border-gray-300 dark:border-white/15'
@@ -716,7 +718,7 @@ export function Sidebar() {
               }`}
             >
               <Code size={11} />
-              <span>Code</span>
+              <span>{t('sidebar.code')}</span>
             </button>
 
             {/* Remote tab — D-S04: der dritte Reiter trug sein Wort nur in
@@ -773,8 +775,8 @@ export function Sidebar() {
                 eine Abkuerzung ohne Anlass. */}
             <button
               onClick={() => { setChatMode('remote'); setActiveConversation(dispatchedConversationId); setView('chat') }}
-              title="Remote"
-              aria-label="Remote"
+              title={t('sidebar.remote')}
+              aria-label={t('sidebar.remote')}
               className={`flex items-center gap-1.25 justify-center px-2.5 h-[var(--control-h-md)] rounded-[5px] font-medium transition-all flex-1 min-w-0 ${
                 isRemoteMode
                   ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white border border-gray-300 dark:border-white/15'
@@ -782,7 +784,7 @@ export function Sidebar() {
               }`}
             >
               <Radio size={11} />
-              <span>Remote</span>
+              <span>{t('sidebar.remote')}</span>
             </button>
           </div>
 
@@ -799,7 +801,7 @@ export function Sidebar() {
                 <div className="flex items-center gap-1.25">
                   <button
                     onClick={hideQr}
-                    title="Hide QR panel (reopen via the QR icon on the chat row)"
+                    title={t('sidebar.hideQrPanel')}
                     className="flex items-center justify-center w-6.25 h-6.25 rounded-[5px] text-gray-400 hover:bg-white/10 transition-all"
                   >
                     <X size={10} />
@@ -813,18 +815,18 @@ export function Sidebar() {
                       restart(conv?.model, CHAT_BASE_SYSTEM_PROMPT)
                     }}
                     disabled={remoteLoading}
-                    title="Restart server (keeps this chat, issues a new passcode)"
+                    title={t('sidebar.restartServer')}
                     className="flex items-center gap-1.25 px-[7.5px] py-[2.5px] rounded-[5px] text-[10px] text-blue-400 hover:bg-blue-500/15 border border-blue-500/20 transition-all disabled:opacity-50"
                   >
                     <RefreshCw size={9} className={remoteLoading ? 'animate-spin' : ''} />
-                    Restart
+                    {t('sidebar.restart')}
                   </button>
                   <button
                     onClick={undispatch}
                     className="flex items-center gap-1.25 px-[7.5px] py-[2.5px] rounded-[5px] text-[10px] text-red-400 hover:bg-red-500/15 border border-red-500/20 transition-all"
                   >
                     <Square size={9} />
-                    Stop
+                    {t('sidebar.stop')}
                   </button>
                 </div>
               </div>
@@ -845,7 +847,7 @@ export function Sidebar() {
               ) : qrPngBase64 ? (
                 <>
                 {appQrPngBase64 && !tunnelActive && (
-                  <div className="flex justify-center gap-1.25" role="group" aria-label="QR code for">
+                  <div className="flex justify-center gap-1.25" role="group" aria-label={t('sidebar.qrCodeFor')}>
                     {(['app', 'browser'] as const).map((kind) => (
                       <button
                         key={kind}
@@ -853,14 +855,14 @@ export function Sidebar() {
                         aria-pressed={qrKind === kind}
                         className={`t-micro px-[7.5px] py-[2.5px] rounded border transition-colors ${qrKind === kind ? 'border-green-500/40 text-green-400' : 'border-transparent text-gray-500 hover:text-gray-300'}`}
                       >
-                        {kind === 'app' ? 'LU app' : 'Browser'}
+                        {kind === 'app' ? t('sidebar.luApp') : t('sidebar.browser')}
                       </button>
                     ))}
                   </div>
                 )}
                 <button
                   onClick={() => setQrModalOpen(true)}
-                  title="Show large QR code"
+                  title={t('sidebar.showLargeQr')}
                   className="w-full flex justify-center group"
                 >
                   <div className="bg-white rounded-[5px] p-1.25 transition-all group-hover:ring-2 group-hover:ring-green-400/50 group-hover:scale-[1.04]">
@@ -869,7 +871,7 @@ export function Sidebar() {
                 </button>
                 {showAppQr && (
                   <p className="t-micro text-gray-500 text-center leading-snug">
-                    Scan with the LU app. You confirm the phone here.
+                    {t('sidebar.scanWithApp')}
                   </p>
                 )}
                 </>
@@ -891,8 +893,8 @@ export function Sidebar() {
                   <button
                     onClick={() => copyToClipboard(passcode, 'panel-passcode')}
                     className="p-[2.5px] hover:bg-white/10 rounded-[5px]"
-                    aria-label={copied === 'panel-passcode' ? 'Passcode copied' : 'Copy passcode'}
-                    title={copied === 'panel-passcode' ? 'Copied' : 'Copy passcode'}
+                    aria-label={copied === 'panel-passcode' ? t('sidebar.passcodeCopied') : t('sidebar.copyPasscode')}
+                    title={copied === 'panel-passcode' ? t('sidebar.copied') : t('sidebar.copyPasscode')}
                   >
                     {copied === 'panel-passcode'
                       ? <Check size={11} className="text-gray-500" />
@@ -921,8 +923,8 @@ export function Sidebar() {
                     <button
                       onClick={() => copyToClipboard(shownAddress, 'panel-url')}
                       className="p-[2.5px] hover:bg-white/10 rounded-[5px] shrink-0"
-                      aria-label={copied === 'panel-url' ? 'Address copied' : 'Copy address'}
-                      title={copied === 'panel-url' ? 'Copied' : 'Copy address'}
+                      aria-label={copied === 'panel-url' ? t('sidebar.addressCopied') : t('sidebar.copyAddress')}
+                      title={copied === 'panel-url' ? t('sidebar.copied') : t('sidebar.copyAddress')}
                     >
                       {copied === 'panel-url'
                         ? <Check size={11} className="text-gray-500" />
@@ -958,7 +960,7 @@ export function Sidebar() {
               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-600" />
               <input
                 type="text"
-                placeholder="Search..."
+                placeholder={t('sidebar.search')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 /* D-S17: 31 px gemessen -> --control-h-md (32). */
@@ -969,7 +971,7 @@ export function Sidebar() {
 
           {/* Nur fuer Vorlesehilfen: sagt an, dass und was geloescht wurde. */}
           <div role="status" aria-live="polite" className="sr-only">
-            {zuletztGeloescht ? `Deleted chat: ${zuletztGeloescht}` : ''}
+            {zuletztGeloescht ? `${t('sidebar.deletedChat')}: ${zuletztGeloescht}` : ''}
           </div>
 
           {/* Conversations */}
@@ -1012,7 +1014,7 @@ export function Sidebar() {
               * der Browser zerlegt es. Dadurch steht die Reihenfolge in der
               * Zeile von selbst richtig — Zeile, Umbenennen, Loeschen.
               */}
-            <div role="listbox" aria-label="Conversations" className="space-y-px">
+            <div role="listbox" aria-label={t('sidebar.conversations')} className="space-y-px">
             {filtered.map((conv) => {
               // Der Marker der abgesetzten Remote-Zeile — dieselbe Bedingung
               // stand dreimal in dieser Zeile (Punkt, QR-Knopf, und ab jetzt
@@ -1103,7 +1105,7 @@ export function Sidebar() {
                           Ganze zeigen. */}
                       <p className="text-[13px] truncate flex-1 min-w-0" title={conv.title}>{conv.title}</p>
                       {conv.shared && (
-                        <span title="Shared with your phone" aria-label="Shared with your phone" className="shrink-0 text-gray-500 dark:text-gray-400">
+                        <span title={t('sidebar.sharedWithPhone')} aria-label={t('sidebar.sharedWithPhone')} className="shrink-0 text-gray-500 dark:text-gray-400">
                           <Smartphone size={12} />
                         </span>
                       )}
@@ -1130,7 +1132,7 @@ export function Sidebar() {
                     {qrMarker && (
                       <button
                         onClick={(e) => { e.stopPropagation(); setQrModalOpen(true) }}
-                        title="Show QR & passcode"
+                        title={t('sidebar.showQr')}
                         className="p-1.25 rounded-[5px] hover:bg-green-500/15 text-green-400 transition-colors"
                       >
                         <QrCode size={16} />
@@ -1217,8 +1219,8 @@ export function Sidebar() {
                     <div className={`${qrMarker ? '' : 'absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none group-hover:pointer-events-auto focus-within:pointer-events-auto group-focus-within:pointer-events-auto'} flex items-center gap-[2.5px] opacity-0 group-hover:opacity-100 focus-within:opacity-100 group-focus-within:opacity-100 transition-opacity`}>
                       <button
                         onClick={(e) => { e.stopPropagation(); setEditingId(conv.id); setEditTitle(conv.title) }}
-                        title="Rename chat"
-                        aria-label="Rename chat"
+                        title={t('sidebar.renameChat')}
+                        aria-label={t('sidebar.renameChat')}
                         className="p-1.25 rounded-[5px] hover:bg-white/10 text-gray-500 hover:text-gray-300"
                       >
                         <Edit3 size={16} />
@@ -1226,8 +1228,8 @@ export function Sidebar() {
                       {!isRemoteMode && (
                         <button
                           onClick={(e) => { e.stopPropagation(); dupliziereChat(conv.id) }}
-                          title="Duplicate chat"
-                          aria-label="Duplicate chat"
+                          title={t('sidebar.duplicateChat')}
+                          aria-label={t('sidebar.duplicateChat')}
                           className="p-1.25 rounded-md hover:bg-white/10 text-gray-500 hover:text-gray-300"
                         >
                           <Copy size={16} />
@@ -1235,8 +1237,8 @@ export function Sidebar() {
                       )}
                       <button
                         onClick={(e) => { e.stopPropagation(); loescheChatMitAnsage(conv.id, conv.title) }}
-                        title="Delete chat"
-                        aria-label="Delete chat"
+                        title={t('sidebar.deleteChat')}
+                        aria-label={t('sidebar.deleteChat')}
                         className="p-1.25 rounded-[5px] hover:bg-red-500/20 text-gray-500 hover:text-red-400"
                       >
                         <Trash2 size={16} />
@@ -1251,7 +1253,7 @@ export function Sidebar() {
 
             {filtered.length === 0 && (
               <p className="text-center text-gray-600 text-[12px] py-7.5">
-                {search ? 'No results' : isRemoteMode ? 'No dispatched chats' : 'No conversations'}
+                {search ? t('sidebar.noResults') : isRemoteMode ? t('sidebar.noDispatchedChats') : t('sidebar.noConversations')}
               </p>
             )}
           </div>
@@ -1270,7 +1272,7 @@ export function Sidebar() {
                 <span className="break-words flex-1 leading-snug">{remoteError}</span>
                 <button
                   onClick={() => useRemoteStore.getState().clearError()}
-                  title="Dismiss"
+                  title={t('sidebar.dismiss')}
                   className="shrink-0 p-[2.5px] rounded-[5px] text-red-400/70 hover:text-red-300 hover:bg-red-500/15 transition-all"
                 >
                   <X size={11} />
@@ -1294,7 +1296,7 @@ export function Sidebar() {
                     className="w-full flex items-center justify-center gap-[7.5px] px-[12.5px] h-[var(--control-h-lg)] rounded-[8px] text-[13px] text-gray-500 hover:text-white hover:bg-white/[0.04] border border-zinc-300/40 dark:border-zinc-500/40 hover:border-zinc-300/60 dark:hover:border-zinc-400/60 transition-all disabled:opacity-40"
                   >
                     <Radio size={15} />
-                    <span>{remoteLoading ? '...' : 'Dispatch'}</span>
+                    <span>{remoteLoading ? '...' : t('sidebar.dispatch')}</span>
                   </motion.button>
                 ) : (
                   <>
@@ -1349,11 +1351,11 @@ export function Sidebar() {
                   Mass der Composer-Werkzeugleiste. */
               <button
                 onClick={handleNewChat}
-                title={activeModel ? 'Start a new chat' : 'Pick or install a model first'}
+                title={activeModel ? t('sidebar.startNewChat') : t('sidebar.pickModelFirst')}
                 className="lu-primary w-full flex items-center justify-center gap-[7.5px] px-[12.5px] h-[var(--control-h-lg)] rounded-[8px] text-[13px] transition-all"
               >
                 <Plus size={15} />
-                <span>New Chat</span>
+                <span>{t('sidebar.newChat')}</span>
               </button>
             )}
           </div>
@@ -1374,7 +1376,7 @@ export function Sidebar() {
         >
           <div
             role="menu"
-            aria-label="Chat actions"
+            aria-label={t('sidebar.chatActions')}
             className="absolute min-w-[180px] py-1.25 rounded-[8px] lu-elevated text-[14px]"
             style={{ left: Math.min(rowMenu.x, window.innerWidth - 160), top: Math.min(rowMenu.y, window.innerHeight - 120) }}
             onClick={(e) => e.stopPropagation()}
@@ -1390,7 +1392,7 @@ export function Sidebar() {
               className="w-full flex items-center gap-2.5 px-3.75 py-[7.5px] text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]"
             >
               <Edit3 size={15} />
-              <span>Rename</span>
+              <span>{t('sidebar.rename')}</span>
             </button>
             {!isRemoteMode && (() => {
               const shared = rows.find((r) => r.id === rowMenu.id)?.shared ?? false
@@ -1404,7 +1406,7 @@ export function Sidebar() {
                   className="w-full flex items-center gap-2.5 px-3.75 py-[7.5px] text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]"
                 >
                   <Smartphone size={15} />
-                  <span>{shared ? 'Stop sharing with phone' : 'Continue on phone'}</span>
+                  <span>{shared ? t('sidebar.stopSharing') : t('sidebar.continueOnPhone')}</span>
                 </button>
               )
             })()}
@@ -1418,7 +1420,7 @@ export function Sidebar() {
                 className="w-full flex items-center gap-2.5 px-3.75 py-[7.5px] text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]"
               >
                 <Copy size={15} />
-                <span>Duplicate chat</span>
+                <span>{t('sidebar.duplicateChat')}</span>
               </button>
             )}
             <button
@@ -1430,7 +1432,7 @@ export function Sidebar() {
               className="w-full flex items-center gap-2.5 px-3.75 py-[7.5px] text-red-500 hover:bg-red-500/10"
             >
               <Trash2 size={15} />
-              <span>Delete chat</span>
+              <span>{t('sidebar.deleteChat')}</span>
             </button>
           </div>
         </div>
@@ -1478,7 +1480,7 @@ export function Sidebar() {
               <button
                 onClick={() => setQrModalOpen(false)}
                 className="p-[7.5px] rounded-[5px] hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-                aria-label="Close"
+                aria-label={t('sidebar.close')}
               >
                 <X size={18} />
               </button>
@@ -1510,15 +1512,15 @@ export function Sidebar() {
               <button
                 onClick={() => copyToClipboard(passcode, 'modal-passcode')}
                 className="p-[7.5px] rounded-[5px] hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
-                aria-label={copied === 'modal-passcode' ? 'Passcode copied' : 'Copy passcode'}
-                title={copied === 'modal-passcode' ? 'Copied' : 'Copy passcode'}
+                aria-label={copied === 'modal-passcode' ? t('sidebar.passcodeCopied') : t('sidebar.copyPasscode')}
+                title={copied === 'modal-passcode' ? t('sidebar.copied') : t('sidebar.copyPasscode')}
               >
                 {copied === 'modal-passcode' ? <Check size={18} /> : <Copy size={18} />}
               </button>
             </div>
             {countdown && (
               <div className={`text-[13px] font-mono ${countdown === 'Expired' ? 'text-red-700 dark:text-red-400' : 'text-gray-500'}`}>
-                {countdown === 'Expired' ? 'Expired, regenerating…' : `Expires in ${countdown}`}
+                {countdown === 'Expired' ? t('sidebar.expiredRegenerating') : `${t('sidebar.expiresIn')} ${countdown}`}
               </div>
             )}
 
@@ -1529,8 +1531,8 @@ export function Sidebar() {
               <button
                 onClick={() => copyToClipboard(shownAddress, 'modal-url')}
                 className="p-1.25 rounded-[5px] hover:bg-white/10 text-gray-400 hover:text-white transition-colors shrink-0"
-                aria-label={copied === 'modal-url' ? 'Address copied' : 'Copy address'}
-                title={copied === 'modal-url' ? 'Copied' : 'Copy address'}
+                aria-label={copied === 'modal-url' ? t('sidebar.addressCopied') : t('sidebar.copyAddress')}
+                title={copied === 'modal-url' ? t('sidebar.copied') : t('sidebar.copyAddress')}
               >
                 {copied === 'modal-url' ? <Check size={15} /> : <Copy size={15} />}
               </button>
@@ -1539,8 +1541,8 @@ export function Sidebar() {
             <p className="text-[12px] text-gray-500 text-center">
               {appOnlyHint && <span className="block mb-1.25">{appOnlyHint}</span>}
               {showAppQr
-                ? 'Scan the QR with the LU app, then allow the phone here. At home the app can also pair with the 6-digit code.'
-                : 'Scan the QR or enter the 6-digit code on your phone.'}
+                ? t('sidebar.scanAppPair')
+                : t('sidebar.scanQrCode')}
             </p>
           </motion.div>
         </motion.div>
