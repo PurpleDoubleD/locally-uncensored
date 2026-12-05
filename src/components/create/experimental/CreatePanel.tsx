@@ -1,4 +1,5 @@
 import { itemHasAlpha } from '../../../lib/transparent-image'
+import { useI18n } from '../../../i18n'
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Images, Play, PanelRightClose, Trash2, Download, MonitorOff, AudioLines, FolderInput, Check, X, Eye, EyeOff, Tag } from 'lucide-react'
@@ -50,6 +51,7 @@ interface Props {
  * local-availability affordances (recover/mark, the "unavailable" overlay).
  */
 export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: Props) {
+  const { t: tr } = useI18n()
   const all = useCreateStore((s) => s.gallery)
   // What Delete does to each tile: a local file to the bin, a cloud result
   // only out of this gallery (lib/gallery-trash.ts).
@@ -190,7 +192,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
         >
           <button
             onClick={() => onOpenChange(true)}
-            title="Open the gallery" aria-label="Open the gallery"
+            title={tr('create.openGallery')} aria-label={tr('create.openGallery')}
             aria-expanded={false}
             className="relative flex flex-col items-center justify-center gap-1 w-full px-1 py-1.5 rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
           >
@@ -202,7 +204,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
                 </span>
               )}
             </span>
-            <span className="t-label">Gallery</span>
+            <span className="t-label">{tr('create.gallery')}</span>
           </button>
         </motion.aside>
       ) : (
@@ -220,13 +222,13 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
           <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-white/[0.05] shrink-0">
             <button
               onClick={() => onOpenChange(false)}
-              title="Collapse gallery" aria-label="Collapse gallery"
+              title={tr('create.collapseGallery')} aria-label={tr('create.collapseGallery')}
               className="flex items-center justify-center w-6 h-6 rounded text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
             >
               <PanelRightClose size={14} />
             </button>
             <Images size={13} className="text-gray-500" />
-            <span className="t-label text-gray-400">Gallery</span>
+            <span className="t-label text-gray-400">{tr('create.gallery')}</span>
             {count > 0 && <span className="t-mono text-gray-600">{count}</span>}
             {canRestore && <RestoreFromOutputButton />}
           </div>
@@ -242,7 +244,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
           <OnBody><MoveToFolderModal ids={moving} onClose={() => setMoving([])} /></OnBody>
           <OnBody><TagsModal ids={tagging} onClose={() => setTagging([])} /></OnBody>
           <OnBody>
-            <Modal open={confirming.length > 0} onClose={() => setConfirming([])} title="Delete from the gallery" maxWidth="max-w-md">
+            <Modal open={confirming.length > 0} onClose={() => setConfirming([])} title={tr('create.deleteGallery')} maxWidth="max-w-md">
               <div data-testid="gallery-delete-confirm">
                 <p className="t-body text-gray-700 dark:text-gray-200">{deleteConfirmLine(deleteFates(confirming, all), isMlxImageHost())}</p>
                 <ModalActions>
@@ -277,18 +279,18 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
           {selecting && (
             <div
               role="toolbar"
-              aria-label="Selected items"
+              aria-label={tr('create.selectedItems')}
               className="flex items-center gap-1 px-3 py-1.5 border-b border-gray-200 dark:border-white/[0.05] shrink-0"
             >
               <span className="t-label text-gray-500 dark:text-gray-400 mr-auto" aria-live="polite">{sel.ids.length} selected</span>
-              <BarBtn title="Move to folder" onClick={actionsFor(sel.ids).move}><FolderInput size={13} /></BarBtn>
-              <BarBtn title="Tags" onClick={actionsFor(sel.ids).tags}><Tag size={13} /></BarBtn>
-              <BarBtn title={showHidden ? 'Show again' : 'Hide from gallery'} onClick={actionsFor(sel.ids).hide}>
+              <BarBtn title={tr('create.moveFolder')} onClick={actionsFor(sel.ids).move}><FolderInput size={13} /></BarBtn>
+              <BarBtn title={tr('create.tags')} onClick={actionsFor(sel.ids).tags}><Tag size={13} /></BarBtn>
+              <BarBtn title={showHidden ? tr('create.showAgain') : tr('create.hideGallery')} onClick={actionsFor(sel.ids).hide}>
                 {showHidden ? <Eye size={13} /> : <EyeOff size={13} />}
               </BarBtn>
-              <BarBtn title="Download" onClick={actionsFor(sel.ids).download}><Download size={13} /></BarBtn>
-              <BarBtn title="Delete" danger onClick={actionsFor(sel.ids).remove}><Trash2 size={13} /></BarBtn>
-              <BarBtn title="Clear selection" onClick={() => setSel(EMPTY_SELECTION)}><X size={13} /></BarBtn>
+              <BarBtn title={tr('create.download')} onClick={actionsFor(sel.ids).download}><Download size={13} /></BarBtn>
+              <BarBtn title={tr('create.delete')} danger onClick={actionsFor(sel.ids).remove}><Trash2 size={13} /></BarBtn>
+              <BarBtn title={tr('create.clearSelection')} onClick={() => setSel(EMPTY_SELECTION)}><X size={13} /></BarBtn>
             </div>
           )}
 
@@ -296,7 +298,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
             {count === 0 ? (
               <p className="t-body text-gray-500 py-2">{emptyLine(all.length, { folder: folderOpen !== null, unsorted: folderOpen === UNSORTED_VIEW, tag: tagOpen !== null, hidden: showHidden })}</p>
             ) : (
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Gallery items" onKeyDown={onGridKey}>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label={tr('create.galleryItems')} onKeyDown={onGridKey}>
                 {shown.map((g) => (
                   <div key={g.id} className="relative group">
                     <button
@@ -344,8 +346,8 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
                       <button
                         onClick={() => setHidden([g.id], !showHidden)}
                         className="lu-on-dark absolute top-1 left-1 w-6 h-6 rounded-md bg-black/55 hover:bg-black/70 text-gray-100 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center shadow-sm"
-                        title={showHidden ? 'Show again' : 'Hide from gallery. The file stays.'}
-                        aria-label={showHidden ? 'Show again' : 'Hide from gallery'}
+                        title={showHidden ? tr('create.showAgain') : tr('create.hideGallery')}
+                        aria-label={showHidden ? tr('create.showAgain') : tr('create.hideGallery')}
                       >
                         {showHidden ? <Eye size={12} /> : <EyeOff size={12} />}
                       </button>
@@ -353,14 +355,14 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
                     <button
                       onClick={() => setMoving([g.id])}
                       className="lu-on-dark absolute bottom-1 left-1 w-6 h-6 rounded-md bg-black/55 hover:bg-black/70 text-gray-100 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center shadow-sm"
-                      title="Move to folder" aria-label="Move to folder"
+                      title={tr('create.moveFolder')} aria-label={tr('create.moveFolder')}
                     >
                       <FolderInput size={12} />
                     </button>
                     <button
                       onClick={() => { void downloadGalleryItem(g) }}
                       className="lu-on-dark absolute bottom-1 right-1 w-6 h-6 rounded-md bg-black/55 hover:bg-black/70 text-gray-100 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center shadow-sm"
-                      title="Download"
+                      title={tr('create.download')}
                     >
                       <Download size={12} />
                     </button>
