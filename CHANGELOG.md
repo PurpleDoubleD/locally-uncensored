@@ -4,7 +4,8 @@ All notable changes to Locally Uncensored are documented here.
 
 ## [3.1.6] - 2026-12-05
 
-A fix release on top of 3.1.5.
+A fix release on top of 3.1.5. LU Cloud keeps its open models: seventeen
+video models and eight image models in the cloud catalogue.
 
 ### Fixed
 - **Installing an image model on a Mac no longer stops with "exit code 1".**
