@@ -380,6 +380,9 @@ export const it: Record<string, string> = {
   'notice.branchOriginal': "L'originale resta com'era.",
   'notice.branchFailed': 'Non è stato possibile diramare questo messaggio.',
 
+  'notice.copyFailed': 'non è stato possibile copiarlo nella cartella di lavoro. Il modello ne riceve solo un riassunto.',
+  'notice.downloadFailed': 'Download non riuscito',
+
   'flash.unpaidHeading': 'I modelli Flash richiedono un piano a pagamento',
   'flash.exhaustedHeading': 'La quota gratuita di oggi è esaurita',
   'flash.freeHeading': 'I modelli Flash non consumano crediti',

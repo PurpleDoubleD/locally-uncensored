@@ -383,6 +383,9 @@ export const en: Record<string, string> = {
   'notice.branchOriginal': 'The original stays as it was.',
   'notice.branchFailed': 'This message could not be branched.',
 
+  'notice.copyFailed': 'could not be copied into the working folder. The model only gets a summary of it.',
+  'notice.downloadFailed': 'Download failed',
+
   'flash.unpaidHeading': 'Flash models need a paid plan',
   'flash.exhaustedHeading': "Today's free allowance is used",
   'flash.freeHeading': 'Flash models use no credits',

@@ -557,7 +557,9 @@ export async function placeChatFiles(
   return { files, failed }
 }
 
+import { translate } from '../i18n'
+
 export function copyFailedMessage(names: readonly string[]): string {
   const list = names.map((name) => `"${name}"`).join(', ')
-  return `${list} could not be copied into the working folder. The model only gets a summary of it.`
+  return `${list} ${translate('notice.copyFailed', 'could not be copied into the working folder. The model only gets a summary of it.')}`
 }
