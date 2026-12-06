@@ -54,8 +54,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 3.1.5
-        CFBundleVersion: "30105001"
+        CFBundleShortVersionString: 3.1.6
+        CFBundleVersion: "30106001"
     entitlements:
       path: locally-uncensored_iOS/locally-uncensored_iOS.entitlements
     scheme:

@@ -2,6 +2,26 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [3.1.6] - 2026-12-05
+
+A fix release on top of 3.1.5.
+
+### Fixed
+- **Installing an image model on a Mac no longer stops with "exit code 1".**
+  When the image engine's Python packages were left in a mixed state, the
+  install failed. LU now installs the engine's packages at fixed versions with
+  checksums, repairs a mixed package before the next install, and an install
+  that still fails names the Python error.
+- Free space is measured where the model folder really is, also behind a link,
+  so Fedora Atomic desktops such as Bazzite no longer report 0 GB free (#290).
+
+### Security
+- The card that asks before an agent runs a command shows everything the
+  command runs with: the shell, its arguments and its input. "Always allow"
+  covers only plain commands.
+- A model from LU's model list downloads only the file LU's list was checked
+  against.
+
 ## [3.1.5] - 2026-12-02
 
 Changes on top of 3.1.4, which came out as a prerelease only. Everything

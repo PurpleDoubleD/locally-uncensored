@@ -1000,26 +1000,52 @@ const NOTE_314: ReleaseNote = {
   ],
 }
 
+// 3.1.5 (02.12.2026). 3.1.4 kam nur als Prerelease heraus. Wer von 3.1.3
+// kommt, hat dessen Blatt nie gesehen (releaseNotesStore zeigt nur die
+// laufende Version), darum steht hier das Blatt von 3.1.4 mit den drei
+// Aenderungen von 3.1.5 vorn.
+const NOTE_315: ReleaseNote = {
+  ...NOTE_314,
+  version: '3.1.5',
+  lines: [
+    {
+      title: 'Compaction in a long agent run no longer repeats until it ends.',
+      detail: 'When the summary of a run no longer fitted, LU asked the model twice for every compaction and lost the earlier summary. Your requests, open items and values from it stay now. After two such attempts in a row LU only shortens older steps itself, so a very long run can still lose detail.',
+    },
+    {
+      title: 'LU\'s own tools read LU, and the question card is smaller.',
+      detail: 'The tools read "LU Service", "LU Models", "LU Download" and "LU Open Settings" instead of "Lu service" and so on. The card that asks before LU changes something is smaller and plainer.',
+    },
+    ...NOTE_314.lines,
+  ],
+}
+
+// 3.1.6 (Fix-Release). Wer von 3.1.5 kommt, sieht vorn die vier Fixes von
+// 3.1.6, darunter das Blatt von 3.1.5 fuer alle, die es uebersprungen haben.
+const NOTE_316: ReleaseNote = {
+  ...NOTE_315,
+  version: '3.1.6',
+  headline: 'Image models install on a Mac again, and free space is measured where your models are.',
+  lines: [
+    {
+      title: 'Installing an image model on a Mac no longer stops with "exit code 1".',
+      detail: 'When the image engine\'s Python packages were left in a mixed state, the install failed. LU now installs them at fixed versions with checksums, repairs a mixed package before the next install, and an install that still fails names the Python error.',
+    },
+    {
+      title: 'Free space is measured where your model folder really is.',
+      detail: 'Also behind a link, so Fedora Atomic desktops such as Bazzite no longer report 0 GB free.',
+    },
+    {
+      title: 'The card before an agent command shows everything it runs with.',
+      detail: 'The shell, its arguments and its input are on the card, and "Always allow" covers only plain commands. A model from LU\'s model list downloads only the file the list was checked against.',
+    },
+    ...NOTE_315.lines,
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
-  // 3.1.5 (02.12.2026). 3.1.4 kam nur als Prerelease heraus. Wer von 3.1.3
-  // kommt, hat dessen Blatt nie gesehen (releaseNotesStore zeigt nur die
-  // laufende Version), darum steht hier das Blatt von 3.1.4 mit den drei
-  // Aenderungen von 3.1.5 vorn.
-  {
-    ...NOTE_314,
-    version: '3.1.5',
-    lines: [
-      {
-        title: 'Compaction in a long agent run no longer repeats until it ends.',
-        detail: 'When the summary of a run no longer fitted, LU asked the model twice for every compaction and lost the earlier summary. Your requests, open items and values from it stay now. After two such attempts in a row LU only shortens older steps itself, so a very long run can still lose detail.',
-      },
-      {
-        title: 'LU\'s own tools read LU, and the question card is smaller.',
-        detail: 'The tools read "LU Service", "LU Models", "LU Download" and "LU Open Settings" instead of "Lu service" and so on. The card that asks before LU changes something is smaller and plainer.',
-      },
-      ...NOTE_314.lines,
-    ],
-  },
+  NOTE_316,
+  NOTE_315,
   NOTE_314,
   NOTE_313,
   // 3.1.2 (19.11.2026, Hotfix A40, GH #259). Wer von 3.1.1 oder 3.0.10 kommt,
