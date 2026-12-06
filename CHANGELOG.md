@@ -20,8 +20,7 @@ video models and eight image models in the cloud catalogue.
   so Fedora Atomic desktops such as Bazzite no longer report 0 GB free (#290).
 
 ### Changed
-- LU Engine is updated to llama.cpp b12977 (v1.1.1). On Windows with an NVIDIA
-  card, LU downloads its CUDA pack once more to match the new engine.
+- LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4.
 
 ### Security
 - The card that asks before an agent runs a command shows everything the

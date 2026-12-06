@@ -1029,7 +1029,7 @@ const NOTE_316: ReleaseNote = {
   lines: [
     {
       title: 'Qwen 4 models load.',
-      detail: 'LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4. With an NVIDIA card on Windows, LU downloads its CUDA pack once more to match. The Neuron tweaker is not available for Qwen 4 yet and says so.',
+      detail: 'LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4. The Neuron tweaker does not work with Qwen 4 models and says so instead of stopping.',
     },
     {
       title: 'Installing an image model on a Mac no longer stops with "exit code 1".',
