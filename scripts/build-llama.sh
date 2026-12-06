@@ -570,12 +570,49 @@ require_arm_variant_compiler() {
   [ "$major" -ge 14 ] || die "aarch64-unknown-linux-gnu needs GCC 14 or newer for the armv9.2 CPU variants; $cc is GCC $major. Install gcc-14/g++-14 and run again with CC=gcc-14 CXX=g++-14."
 }
 
+# A110 follow-up (06.12.2026): the CMake build directory has to follow the pin.
+# ensure_src moves the SOURCE tree to LLAMA_COMMIT, but $CACHE_DIR/build-<triple>
+# was named after the triple alone and reused as it was. An incremental build
+# after a pin change can keep objects and generated files from the old source:
+# a contributor's fork kept an old embedded Metal shader library across the
+# move to v1.1.1 and the engine crashed (SIGSEGV) on Qwen 3 until a full
+# rebuild (GitHub PR #291). So every build directory carries a stamp of what it
+# was configured for: the pinned commit, LU's patches and the cmake flags. A
+# directory with another stamp, or with none (made before this check), is
+# thrown away and configured from scratch.
+build_stamp() {
+  local p patches=""
+  for p in $(lu_patches); do patches="$patches $(basename "$p"):$(sha256_of "$p")"; done
+  printf 'llama.cpp %s\npatches%s\nflags %s' "$LLAMA_COMMIT" "$patches" "$1"
+}
+
+fresh_build_dir() {
+  local dir="$1" want="$2"
+  case "$dir" in
+    "$CACHE_DIR"/build-* | "$CACHE_DIR"/metal-check-*) ;;
+    *) die "refusing to manage $dir: build directories live under $CACHE_DIR/build-* and $CACHE_DIR/metal-check-*" ;;
+  esac
+  local stamp="$dir/lu-build-stamp.txt" have=""
+  [ -f "$stamp" ] && have="$(cat "$stamp")"
+  if [ -d "$dir" ] && [ "$have" != "$want" ]; then
+    if [ -z "$have" ]; then
+      log "discarding $dir: it has no build stamp, so its pin is unknown"
+    else
+      log "discarding $dir: it was configured for ${have%%$'\n'*}, this build is llama.cpp $LLAMA_COMMIT (or LU's patches or the cmake flags changed)"
+    fi
+    rm -rf "${dir:?}"
+  fi
+  mkdir -p "$dir"
+  printf '%s\n' "$want" >"$stamp"
+}
+
 build_triple() {
   require_cmake
   local triple="$1"
   local build_dir="$CACHE_DIR/build-$triple"
   [ "$triple" != "aarch64-unknown-linux-gnu" ] || require_arm_variant_compiler
   local flags; flags="$(cmake_flags_for "$triple")"
+  fresh_build_dir "$build_dir" "$(build_stamp "$flags")"
   log "configuring $triple  ($flags)"
   # shellcheck disable=SC2086
   cmake -S "$SRC_DIR" -B "$build_dir" $flags
