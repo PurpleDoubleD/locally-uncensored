@@ -8,6 +8,9 @@ A fix release on top of 3.1.5. LU Cloud keeps its open models: seventeen
 video models and eight image models in the cloud catalogue.
 
 ### Fixed
+- **Qwen 4 models load.** A Qwen 4 GGUF stopped with "unknown pre-tokenizer
+  type: 'qwen4'". The Neuron tweaker says it is not available for Qwen 4 yet,
+  instead of stopping on it.
 - **Installing an image model on a Mac no longer stops with "exit code 1".**
   When the image engine's Python packages were left in a mixed state, the
   install failed. LU now installs the engine's packages at fixed versions with
@@ -15,6 +18,10 @@ video models and eight image models in the cloud catalogue.
   that still fails names the Python error.
 - Free space is measured where the model folder really is, also behind a link,
   so Fedora Atomic desktops such as Bazzite no longer report 0 GB free (#290).
+
+### Changed
+- LU Engine is updated to llama.cpp b12977 (v1.1.1). On Windows with an NVIDIA
+  card, LU downloads its CUDA pack once more to match the new engine.
 
 ### Security
 - The card that asks before an agent runs a command shows everything the

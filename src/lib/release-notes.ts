@@ -1020,13 +1020,17 @@ const NOTE_315: ReleaseNote = {
   ],
 }
 
-// 3.1.6 (Fix-Release). Wer von 3.1.5 kommt, sieht vorn die vier Fixes von
+// 3.1.6 (Fix-Release mit A110). Wer von 3.1.5 kommt, sieht vorn die Fixes von
 // 3.1.6, darunter das Blatt von 3.1.5 fuer alle, die es uebersprungen haben.
 const NOTE_316: ReleaseNote = {
   ...NOTE_315,
   version: '3.1.6',
-  headline: 'Image models install on a Mac again, and free space is measured where your models are.',
+  headline: 'Qwen 4 models load, and image models install on a Mac again.',
   lines: [
+    {
+      title: 'Qwen 4 models load.',
+      detail: 'LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4. With an NVIDIA card on Windows, LU downloads its CUDA pack once more to match. The Neuron tweaker is not available for Qwen 4 yet and says so.',
+    },
     {
       title: 'Installing an image model on a Mac no longer stops with "exit code 1".',
       detail: 'When the image engine\'s Python packages were left in a mixed state, the install failed. LU now installs them at fixed versions with checksums, repairs a mixed package before the next install, and an install that still fails names the Python error.',
