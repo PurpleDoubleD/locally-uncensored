@@ -140,6 +140,8 @@ Locally Uncensored is a free, open-source (AGPL-3.0) local AI studio for the des
   - Handbook chapter, Settings and troubleshooting: https://locallyuncensored.com/guide/settings-and-troubleshooting/
   - Handbook chapter, FAQ and glossary: https://locallyuncensored.com/guide/faq-and-glossary/
 - Blog (guides, comparisons, release notes): https://locallyuncensored.com/blog/
+- Qwen 4 35B A3B Dealigned in LU Cloud: Uncensored Qwen 4, 1024K Context, Images and Tools: https://locallyuncensored.com/blog/qwen-4-35b-a3b-dealigned.html
+- Qwen 4 uncensored (Qwen 4 35B A3B Dealigned online now in LU Cloud; local builds with the next desktop update): https://locallyuncensored.com/qwen-4-uncensored/
 - Seedream 5.5 in LU Cloud: Text to Image and Editing With Few Filters (the provider can still decline; MiniMax H3 is the uncensored video choice): https://locallyuncensored.com/blog/seedream-5-5-uncensored.html
 - MiniMax H3 Uncensored Video in LU Cloud: Chili, Enhanced, Hyper and Max Compared: https://locallyuncensored.com/blog/minimax-h3-uncensored-video.html
 - GLM 5.3 Flash Uncensored Online: GLM 5.3 Flash Dealigned in LU Cloud: https://locallyuncensored.com/blog/glm-5-3-flash-uncensored.html
