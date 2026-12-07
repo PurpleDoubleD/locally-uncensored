@@ -99,12 +99,16 @@ const UNCENSORED_ROWS: DiscoverModel[] = [
   { name: 'Qwen 4 35B-A3B Uncensored Q6_K', group: 'Qwen 4 35B-A3B Uncensored', description: "OpenUncensored Qwen 4 35B-A3B · Qwen 4 with its refusals removed by directional ablation, quantized by bartowski. Vision, tools and thinking. Apache-2.0. Wants about 53 GB of graphics or unified memory.", pulls: '317K+', tags: ['35B MoE', 'Vision', 'Q6_K', '50 GB'], updated: 'New', agent: true, released: '2026-12', downloadUrl: HU('OpenUncensored_Qwen4-35B-A3B-Uncensored-Q6_K.gguf'), filename: 'OpenUncensored_Qwen4-35B-A3B-Uncensored-Q6_K.gguf', sizeGB: 49.68, sizeBytes: 53339214720, sha256: '8ccf57b23e8c880f01955217d67ebd0b6bad411a6b4009e600637e89ae7feb8c', ...IMAGE_U },
 ]
 
+// Held back from "Start here" (lib/start-here-picks): the newest release wins a
+// tie there, so Qwen 4 would take the first place on a 48 GB machine before
+// anyone chose it. Only IQ1_M has been loaded so far, on a Mac. The rows stay
+// in the list.
 export function qwen4PlainUngated(): DiscoverModel[] {
-  return PLAIN.map((m) => ({ ...m, tags: [...m.tags] }))
+  return PLAIN.map((m) => ({ ...m, tags: [...m.tags], notFirstPick: true }))
 }
 
 export function qwen4UncensoredUngated(): DiscoverModel[] {
-  return UNCENSORED_ROWS.map((m) => ({ ...m, tags: [...m.tags] }))
+  return UNCENSORED_ROWS.map((m) => ({ ...m, tags: [...m.tags], notFirstPick: true }))
 }
 
 export function qwen4CatalogEntries(engineLoaded: boolean = QWEN4_ENGINE_LOADED): DiscoverModel[] {

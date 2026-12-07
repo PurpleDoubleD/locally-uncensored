@@ -42,8 +42,17 @@ describe('a first pick', () => {
     }
   })
 
+  it('is never Qwen 4, plain or uncensored, and the list below keeps it', () => {
+    const qwen4 = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => /^Qwen 4 35B-A3B/.test(m.name))
+    expect(qwen4).toHaveLength(44)
+    for (const m of qwen4) {
+      expect(mayBeStartHerePick(m, { ollamaEnabled: true }), m.name).toBe(false)
+      expect(mayBeStartHerePick(m, { ollamaEnabled: false }), m.name).toBe(false)
+    }
+  })
+
   it('COUNTER-CHECK: no other catalogue entry is held back', () => {
-    const others = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => !/^Inkling 2 Mini/.test(m.name))
+    const others = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => !/^(Inkling 2 Mini|Qwen 4 35B-A3B)/.test(m.name))
     expect(others.length).toBeGreaterThan(0)
     for (const m of others) expect(m.notFirstPick, m.name).toBeUndefined()
   })

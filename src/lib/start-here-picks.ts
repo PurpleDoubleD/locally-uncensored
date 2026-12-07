@@ -18,7 +18,8 @@
 // An entry can also be held back by the catalogue. Picks tie often and the
 // newest release wins a tie, so a brand-new model would take the first place
 // without anyone having chosen it. Inkling 2 Mini is held back this way while
-// its runs on Windows and the standing of its usage policy are open.
+// its runs on Windows and the standing of its usage policy are open. Qwen 4
+// 35B-A3B is held back the same way until more than IQ1_M on a Mac has loaded.
 
 /** An entry that is pulled by its Ollama tag and has no file of its own. */
 export function needsOllama(model: { ollamaModel?: string }): boolean {
