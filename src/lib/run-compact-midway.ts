@@ -86,6 +86,16 @@ export const RUN_MESSAGES_SINCE_COMPACT = 6
 export const MAX_RUN_FAILURES = 2
 
 /**
+ * Summary calls the request limit of LU Cloud may refuse in one run before
+ * such a refusal counts as a failure. A refused call costs nothing, and the
+ * next step of the run gives the limit time to pass. Measured on 07.12.2026
+ * (A103): an Agent run on Abliterated Large V2 had used its share of the
+ * minute, both summary calls were refused, and the run gave up on compaction
+ * although the model was able to write the record.
+ */
+export const MAX_RUN_THROTTLED = 4
+
+/**
  * Characters of one tool result the summariser is shown, at least. The real
  * share is the transcript the summary call can carry on this window, split
  * over the results (resultCharsFor). A fixed 2000 was measured to fail on
@@ -118,10 +128,12 @@ export interface RunCompactState {
   count: number
   /** Whether this run already said that a compaction failed. */
   warned: boolean
+  /** Summary calls refused for the request limit, see MAX_RUN_THROTTLED. */
+  throttled?: number
 }
 
 export function newRunCompactState(): RunCompactState {
-  return { lastLength: null, failures: 0, count: 0, warned: false }
+  return { lastLength: null, failures: 0, count: 0, warned: false, throttled: 0 }
 }
 
 export type RunCompactReason =
@@ -423,7 +435,7 @@ export async function compactRunMidway<T extends DecayMessage>(
       && (result.detail === CUT_OFF_DETAIL || result.detail === STATE_TOO_LARGE_DETAIL)
     // Same fallback as the per-turn path: when the merge fails, a summary of
     // the new steps alone still beats a drop.
-    if (!result.ok && previous && result.reason !== 'aborted' && result.reason !== 'no-model') {
+    if (!result.ok && previous && !result.throttled && result.reason !== 'aborted' && result.reason !== 'no-model') {
       result = await runCompactSummary({
         turns,
         activeModel: input.activeModel,
@@ -443,6 +455,11 @@ export async function compactRunMidway<T extends DecayMessage>(
   }
 
   input.state.lastLength = messages.length
+  if (!result.ok && result.throttled && (input.state.throttled ?? 0) < MAX_RUN_THROTTLED) {
+    // Not a failure yet: tried again after the next step, without a notice.
+    input.state.throttled = (input.state.throttled ?? 0) + 1
+    return unchanged('failed')
+  }
   if (!result.ok) {
     input.state.failures++
     if (convId && !input.state.warned && result.reason !== 'aborted') {

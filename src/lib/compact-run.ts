@@ -78,6 +78,7 @@ import { getProviderForModel } from '../api/providers'
 import { settleThinking } from './thinking-stripper'
 import { estimateTokens } from './context-compaction'
 import { useModelStore } from '../stores/modelStore'
+import { httpStatusOf } from './http-status'
 import {
   compactCallShape,
   targetCharsFor,
@@ -209,6 +210,12 @@ export interface CompactRunResult {
    * was kept without its unfinished last line (A103).
    */
   cutOff?: boolean
+  /**
+   * The server refused the call for its request limit, not for the call
+   * itself: nothing was billed, and a later try may well go through. An empty
+   * wallet (also 429) is not this.
+   */
+  throttled?: boolean
 }
 
 /** Tokens of instructions around the transcript, the merge prompt included. */
@@ -225,6 +232,11 @@ export function transcriptCharsFor(window: number | undefined, previousTokens = 
   if (!(typeof window === 'number' && Number.isFinite(window) && window > 0)) return DEFAULT_TRANSCRIPT_CHARS
   const room = (window - outputTokens - PROMPT_OVERHEAD_TOKENS - previousTokens) * 3
   return Math.max(4000, Math.min(DEFAULT_TRANSCRIPT_CHARS, Math.floor(room)))
+}
+
+/** A 429 for the request limit; the empty wallet carries its own code. */
+function isThrottle(err: unknown): boolean {
+  return httpStatusOf(err) === 429 && (err as { code?: unknown })?.code !== 'credits_exhausted'
 }
 
 const fail = (reason: CompactRunReason, detail?: string): CompactRunResult => ({
@@ -420,7 +432,8 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
   } catch (err) {
     if (input.signal?.aborted) return fail('aborted')
     const msg = err instanceof Error ? err.message : String(err)
-    return fail('call-failed', deadline.signal.aborted ? `timed out (${msg})` : msg)
+    const failed = fail('call-failed', deadline.signal.aborted ? `timed out (${msg})` : msg)
+    return isThrottle(err) ? { ...failed, throttled: true } : failed
   } finally {
     clearTimeout(timer)
     input.signal?.removeEventListener('abort', onOuterAbort)
