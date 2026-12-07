@@ -1231,6 +1231,7 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
       <skin.ModelTile
         variants={group}
         vramGb={chatFitGb}
+        ramGb={ramGb}
         sharedMemory={sharedMemory}
         isInstalled={isModelFullyInstalled}
         dlState={getModelDownloadState}
@@ -1541,6 +1542,7 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
                 <skin.ModelTile
                   variants={[model]}
                   vramGb={chatFitGb}
+                  ramGb={ramGb}
                   sharedMemory={sharedMemory}
                   isInstalled={isModelFullyInstalled}
                   dlState={getModelDownloadState}

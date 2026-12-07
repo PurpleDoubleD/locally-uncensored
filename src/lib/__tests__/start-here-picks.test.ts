@@ -64,9 +64,15 @@ describe('a first pick', () => {
       // A Mac with 48 GB (33.6 GB for a model) and with 32 GB (22.4 GB): yes.
       expect(at(33.6, true, 48)).toBe(true)
       expect(at(22.4, true, 32)).toBe(true)
-      // A PC with a 12 GB or an 8 GB card and 32 GB RAM: yes, partly on CPU.
+      // A PC with a 24, 16 or 12 GB card and 32 GB RAM: yes, whole or with
+      // half or more on the card (B1, purple: 16 GB card, 31 GB RAM).
+      expect(at(24, false, 32)).toBe(true)
+      expect(at(16, false, 31)).toBe(true)
       expect(at(12, false, 32)).toBe(true)
-      expect(at(8, false, 32)).toBe(true)
+      // COUNTER-CHECK (B1): an 8 GB card holds less than half of it. Its tile
+      // would say "Runs on CPU, slower" and offer LU Cloud, so it is no pick.
+      expect(at(8, false, 32)).toBe(false)
+      expect(at(8, false, 64)).toBe(false)
       // COUNTER-CHECK: a 24 GB or 16 GB Mac, an 8 GB card with 16 GB RAM, an
       // unknown machine and an installed copy: no.
       expect(at(16.8, true, 24)).toBe(false)

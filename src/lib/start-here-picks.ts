@@ -52,6 +52,35 @@ export function isExtraStartHerePick(
 ): boolean {
   if (!model.startHereExtra || host.installed || !footprintGb || !host.budgetGb) return false
   if (footprintGb <= host.budgetGb * 1.15) return true
-  if (host.shared || !host.ramGb) return false
-  return footprintGb <= (host.budgetGb + host.ramGb) * EXTRA_PICK_RAM_SHARE
+  // B1 (07.12.2026): beyond the card only where the tile can say "Partly on
+  // the GPU". A pick whose tile says "Runs on CPU, slower" and offers LU
+  // Cloud under it recommended and discouraged in the same field.
+  return runsPartlyOnCard(footprintGb, host.budgetGb, host.ramGb, host.shared)
+}
+
+/**
+ * At most this many times the card: at least half of the model sits on it.
+ * Past that the CPU carries most of every token, and "Runs on CPU, slower"
+ * is the honest verdict.
+ */
+export const PARTLY_CARD_MAX = 2
+
+/**
+ * A chat model on a PC that is bigger than the card (verdict "big") and still
+ * runs well: at least half of it on the card, the rest in RAM, inside the
+ * same RAM share the extra pick counts with (B1, 07.12.2026, measured on
+ * purple: Qwen 4 35B-A3B IQ1_M at 21.1 GB on a 16 GB card with 31 GB RAM
+ * answered in 15 s with the model load). Its tile says "Partly on the GPU"
+ * and names no cloud. Never on a Mac: one memory pool has no card to split
+ * across.
+ */
+export function runsPartlyOnCard(
+  footprintGb: number | undefined,
+  cardGb: number | null,
+  ramGb: number | null,
+  shared: boolean,
+): boolean {
+  if (shared || !footprintGb || !cardGb || !ramGb) return false
+  if (footprintGb <= cardGb * 1.15) return false
+  return footprintGb <= cardGb * PARTLY_CARD_MAX && footprintGb <= (cardGb + ramGb) * EXTRA_PICK_RAM_SHARE
 }

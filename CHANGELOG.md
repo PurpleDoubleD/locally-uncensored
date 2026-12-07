@@ -13,7 +13,8 @@ video models and eight image models in the cloud catalogue.
   with its image part. The uncensored build is OpenUncensored's. Every file is
   checked against its checksum. Both stand under "Start here", after the
   other picks, on a machine that runs them: a Mac with 32 GB or more, or a PC
-  whose graphics card and RAM come to about 36 GB.
+  whose graphics card holds at least half of it (about 11 GB) and whose card
+  and RAM come to about 36 GB.
 
 ### Fixed
 - **Auto compact in LU Cloud goes through.** With a cloud model the summary of
@@ -27,6 +28,12 @@ video models and eight image models in the cloud catalogue.
   of counting as a failure. Measured in LU Cloud on GLM 5.3, DeepSeek V4.1
   Flash and Abliterated Large V2. On local models only the length in the
   request is new.
+- **A chat model that runs partly on the graphics card says so.** A model
+  bigger than the card read "Runs on CPU, slower", with an offer of LU Cloud
+  under it, even when half or more of it sat on the card and it ran well. It
+  now reads "Partly on the GPU" and offers no cloud. A model the card holds
+  less than half of keeps the old words and the offer. Nothing changes on a
+  Mac.
 - **Qwen 4 models load.** A Qwen 4 GGUF stopped with "unknown pre-tokenizer
   type: 'qwen4'". The Neuron tweaker says it is not available for Qwen 4 yet,
   instead of stopping on it.
