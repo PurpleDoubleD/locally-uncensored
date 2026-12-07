@@ -16,6 +16,36 @@ import { OpenAIProvider } from './openai-provider'
 import { getAccessToken } from '../cloud/supabase'
 import { CLOUD_BASE } from '../cloud/config'
 import { outageAfterFailure } from '../../lib/cloud-outage-watch'
+import { APP_VERSION } from '../../lib/app-version'
+
+/**
+ * The header that tells LU Cloud which desktop version sent a request (A103),
+ * the name the phone channel already passes on (remote_seal.rs,
+ * INNER_HEADER_ALLOWLIST).
+ */
+export const APP_VERSION_HEADER = 'x-lu-app-version'
+
+/**
+ * Whether the header goes out. OFF until the server allows it.
+ *
+ * The app reaches lu-labs.ai with a WebView fetch, and every such request
+ * runs a CORS preflight. The proxy answers it with
+ * `access-control-allow-headers: authorization, content-type, x-lu-origin`
+ * (lib/cors.ts of the web repo, read live on 07.12.2026). A header that is not
+ * in that list makes the browser drop the request before it leaves: with this
+ * switch on today, EVERY cloud chat would fail with "Failed to fetch".
+ *
+ * Order of the change: first the server lists `x-lu-app-version` in its
+ * allowed headers (and logs it), deployed; then this switch goes on in the
+ * next desktop release. A desktop that sends it to a server that allows it
+ * changes nothing else.
+ */
+export const SEND_APP_VERSION_HEADER = false
+
+/** The headers this client adds to every LU Cloud request. */
+export function cloudClientHeaders(send = SEND_APP_VERSION_HEADER): Record<string, string> | undefined {
+  return send ? { [APP_VERSION_HEADER]: APP_VERSION } : undefined
+}
 
 /** `err` as it reaches the chat: while LU Cloud has an outage the server
  *  announced, a failure that may be part of it carries the server's sentence
@@ -64,6 +94,7 @@ export class LuCloudProvider implements ProviderClient {
       // Its reasoners continue from their own reasoning between tool calls
       // (lib/agent-core/reasoning-replay.ts).
       replayReasoning: true,
+      clientHeaders: cloudClientHeaders(),
     })
   }
 

@@ -35,6 +35,9 @@ export interface ProviderConfig {
   // `reasoning_content` (lib/agent-core/reasoning-replay.ts). Set by LU Cloud,
   // whose reasoners need it between tool calls. Undefined = not sent.
   replayReasoning?: boolean
+  // Headers this client adds to every request of the slot, set in memory by
+  // LU Cloud only (lu-cloud-provider.ts), never stored. Undefined = none.
+  clientHeaders?: Record<string, string>
   // Built-in engine (2.5.7): the app manages this OpenAI-compatible backend's
   // lifecycle itself (bundled llama-server on 127.0.0.1:8127). When true the UI
   // hides the URL/key inputs and the model list comes from `list_bundled_models`

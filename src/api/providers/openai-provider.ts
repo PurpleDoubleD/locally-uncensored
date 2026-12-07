@@ -1100,6 +1100,9 @@ export class OpenAIProvider implements ProviderClient {
     if (this.config.apiKey) {
       h['Authorization'] = `Bearer ${this.config.apiKey}`
     }
+    // Only ever set by LuCloudProvider. A header here goes through the CORS
+    // preflight of the endpoint, so it may only name what that server allows.
+    if (this.config.clientHeaders) Object.assign(h, this.config.clientHeaders)
     // OpenRouter requires these headers
     if (this.config.baseUrl.includes('openrouter.ai')) {
       h['HTTP-Referer'] = 'https://lu-labs.ai'
