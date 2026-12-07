@@ -156,11 +156,10 @@ for await (const chunk of stream) {
     <table>
       <thead><tr><th>Model id</th><th>What it is</th><th>Credits per output token</th><th>No Filter</th></tr></thead>
       <tbody>
-        <tr><td><code>Sao10K/L3-8B-Lunaris-v1-Turbo</code></td><td>small roleplay fine tune, lowest rate in the list</td><td>0.005</td><td>yes</td></tr>
         <tr><td><code>openai/gpt-oss-120b</code></td><td>open weight reasoner, cheap per token</td><td>0.017</td><td>not marked</td></tr>
+        <tr><td><code>mistralai/Mistral-Small-3.2-24B-Instruct-2506</code></td><td>small and fast, reads images</td><td>0.02</td><td>yes</td></tr>
         <tr><td><code>google/gemma-4-26B-A4B-it</code></td><td>small generalist, reads images</td><td>0.034</td><td>yes</td></tr>
         <tr><td><code>deepseek-ai/DeepSeek-V3.2</code></td><td>the everyday default in the picker</td><td>0.038</td><td>yes</td></tr>
-        <tr><td><code>Sao10K/L3.1-70B-Euryale-v2.2</code></td><td>the 70B people pick for long scenes</td><td>0.085</td><td>no</td></tr>
         <tr><td><code>Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo</code></td><td>coding focused, large context</td><td>0.1</td><td>no</td></tr>
         <tr><td><code>MiniMaxAI/MiniMax-M3</code></td><td>generalist with a thinking toggle</td><td>0.11</td><td>yes</td></tr>
         <tr><td><code>moonshotai/Kimi-K2.6</code></td><td>the mid-size Kimi, reads images</td><td>0.35</td><td>yes</td></tr>
@@ -170,11 +169,13 @@ for await (const chunk of stream) {
       </tbody>
     </table>
 
+    <p>Three older ids still answer, though they are no longer in the list: <code>Sao10K/L3-8B-Lunaris-v1-Turbo</code> and <code>Gryphe/MythoMax-L2-13b</code> are answered by Mistral Small 3.2 24B, and <code>Sao10K/L3.1-70B-Euryale-v2.2</code> by DeepSeek V3.2, each at the price of the model that answers. Switch to the current id when you next touch your config.</p>
+
     <p>"Not marked" means the model was not part of the measured set or could not be scored, not that it refuses. Call <code>GET /models</code> for the authoritative current list, and see the <a href="https://lu-labs.ai/pricing?src=luc-api" target="_blank" rel="noopener">model table and calculator</a> for context windows, image input and reasoning controls per model.</p>
 
     <h2>Tool calls and agents</h2>
 
-    <p>Tool definitions work on every chat model in the catalogue. Most of them take the <code>tools</code> parameter natively. For the roleplay fine tunes such as Lunaris and Euryale, the upstream API refuses a tools payload, so the proxy translates your tool definitions into the prompt convention those models were trained on and parses the calls back out. Your client sends the same OpenAI shaped request either way. That is why agent and coding workflows are not limited to the well behaved models, which was the usual trade before.</p>
+    <p>Tool definitions work on every chat model in the catalogue. Most of them take the <code>tools</code> parameter natively. Where an upstream refuses a tools payload for a model, or a request carries more tool definitions than it accepts, the proxy translates your tool definitions into the prompt and parses the calls back out. Your client sends the same OpenAI shaped request either way. That is why agent and coding workflows are not limited to the well behaved models, which was the usual trade before.</p>
 
     <p>The transport is an API layer detail, not a capability difference you configure. A model's tool transport is listed in the <a href="https://lu-labs.ai/pricing?src=luc-api" target="_blank" rel="noopener">current model table</a> alongside its context and reasoning controls.</p>
 
