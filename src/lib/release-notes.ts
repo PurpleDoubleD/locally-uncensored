@@ -1032,6 +1032,10 @@ const NOTE_316: ReleaseNote = {
       detail: 'Qwen 4 35B-A3B with image input, tools and thinking, in 22 sizes each from about 20 to 50 GB. The uncensored build is OpenUncensored\'s. Every file is checked against its checksum. Both stand under "Start here", after the other picks, on a Mac with 32 GB or more, or a PC whose graphics card and RAM come to about 36 GB.',
     },
     {
+      title: 'Auto compact in LU Cloud goes through.',
+      detail: 'With a cloud model the summary of a long chat or agent run was cut off every time and still billed: models that always think spent the whole budget on thinking, the others wrote past it. The summary call now gives such models room to think at their lowest level, asks for a length the answer fits into, and keeps a summary that only lost the end of its last section. For a model that thinks without a limit (Abliterated Large V2), DeepSeek V4.1 Flash, uncensored like it, writes the summary. A summary refused by the request limit is tried again later instead of counting as a failure. On local models only the length in the request is new.',
+    },
+    {
       title: 'Qwen 4 models load.',
       detail: 'LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4. The Neuron tweaker does not work with Qwen 4 models and says so instead of stopping.',
     },

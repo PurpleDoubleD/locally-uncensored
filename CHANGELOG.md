@@ -16,6 +16,17 @@ video models and eight image models in the cloud catalogue.
   whose graphics card and RAM come to about 36 GB.
 
 ### Fixed
+- **Auto compact in LU Cloud goes through.** With a cloud model the summary of
+  a long chat or agent run was cut off every time and still billed: models
+  that always think spent the whole budget on thinking, the others wrote past
+  it. The summary call now gives such models room to think at their lowest
+  level, asks for a length the answer fits into, and keeps a summary that only
+  lost the end of its last section. For a model that thinks without a limit
+  (Abliterated Large V2), DeepSeek V4.1 Flash, uncensored like it, writes the
+  summary. A summary refused by the request limit is tried again later instead
+  of counting as a failure. Measured in LU Cloud on GLM 5.3, DeepSeek V4.1
+  Flash and Abliterated Large V2. On local models only the length in the
+  request is new.
 - **Qwen 4 models load.** A Qwen 4 GGUF stopped with "unknown pre-tokenizer
   type: 'qwen4'". The Neuron tweaker says it is not available for Qwen 4 yet,
   instead of stopping on it.
