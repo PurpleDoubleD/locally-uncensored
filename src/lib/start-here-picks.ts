@@ -18,8 +18,15 @@
 // An entry can also be held back by the catalogue. Picks tie often and the
 // newest release wins a tie, so a brand-new model would take the first place
 // without anyone having chosen it. Inkling 2 Mini is held back this way while
-// its runs on Windows and the standing of its usage policy are open. Qwen 4
-// 35B-A3B is held back the same way until more than IQ1_M on a Mac has loaded.
+// its runs on Windows and the standing of its usage policy are open.
+//
+// Qwen 4 35B-A3B is held back from that race too, but David wants it under
+// "Start here" (07.12.2026), plain and uncensored. It comes as one extra entry
+// after the scored picks, so it pushes none of them out (the Ollama entry
+// among them, e2e mac-persona-walk). It is shown only where its default size
+// runs: within the memory a model may take on a Mac, or on a PC in the
+// graphics card plus a share of the RAM, since only 3B of it is active per
+// token. Not when the machine is unknown, and not once it is installed.
 
 /** An entry that is pulled by its Ollama tag and has no file of its own. */
 export function needsOllama(model: { ollamaModel?: string }): boolean {
@@ -30,4 +37,21 @@ export function needsOllama(model: { ollamaModel?: string }): boolean {
 export function mayBeStartHerePick(model: { ollamaModel?: string; notFirstPick?: boolean }, host: { ollamaEnabled: boolean }): boolean {
   if (model.notFirstPick) return false
   return !(needsOllama(model) && !host.ollamaEnabled)
+}
+
+/** Part of RAM a PC lends to a mixture-of-experts model beside its card. */
+export const EXTRA_PICK_RAM_SHARE = 0.6
+
+/** Whether an entry the catalogue features stands under "Start here" as an
+ *  extra entry after the scored picks. `footprintGb` is the default size with
+ *  its image part, `budgetGb` the memory a model may take (the card on a PC). */
+export function isExtraStartHerePick(
+  model: { startHereExtra?: boolean },
+  footprintGb: number | undefined,
+  host: { shared: boolean; budgetGb: number | null; ramGb: number | null; installed: boolean },
+): boolean {
+  if (!model.startHereExtra || host.installed || !footprintGb || !host.budgetGb) return false
+  if (footprintGb <= host.budgetGb * 1.15) return true
+  if (host.shared || !host.ramGb) return false
+  return footprintGb <= (host.budgetGb + host.ramGb) * EXTRA_PICK_RAM_SHARE
 }

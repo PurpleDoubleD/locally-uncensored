@@ -1029,7 +1029,7 @@ const NOTE_316: ReleaseNote = {
   lines: [
     {
       title: 'Qwen 4 is in the model list, plain and uncensored.',
-      detail: 'Qwen 4 35B-A3B with image input, tools and thinking, in 22 sizes each from about 20 to 50 GB. The uncensored build is OpenUncensored\'s. Every file is checked against its checksum.',
+      detail: 'Qwen 4 35B-A3B with image input, tools and thinking, in 22 sizes each from about 20 to 50 GB. The uncensored build is OpenUncensored\'s. Every file is checked against its checksum. Both stand under "Start here", after the other picks, on a Mac with 32 GB or more, or a PC whose graphics card and RAM come to about 36 GB.',
     },
     {
       title: 'Qwen 4 models load.',

@@ -803,6 +803,28 @@ test('COUNTER-CHECK: with Ollama on this Windows machine the same entry may be r
   await expect(picks.getByText(/\(Ollama\)/).first()).toBeVisible()
 })
 
+test('"Start here" shows Qwen 4 after the picks, plain and uncensored, and the Ollama entry keeps its place', async ({ page }) => {
+  // David, 07.12.2026: Qwen 4 under "Start here", with an uncensored build.
+  const picks = await startHere(page, { ollama: true })
+  const pane = page.getByTestId('models-pane')
+  for (const tab of ['Unfiltered', 'Mainstream'] as const) {
+    await pane.getByRole('group', { name: 'Catalogue' }).getByRole('button', { name: tab, exact: true }).click()
+    const qwen4 = picks.locator(tab === 'Unfiltered' ? '[data-model-tile="Qwen 4 35B-A3B Uncensored"]' : '[data-model-tile="Qwen 4 35B-A3B"]')
+    await expect(qwen4).toBeVisible()
+    // It comes last, after the scored picks, and replaces none of them.
+    await expect(picks.locator('[data-model-tile]').last()).toHaveAttribute('data-model-tile', tab === 'Unfiltered' ? 'Qwen 4 35B-A3B Uncensored' : 'Qwen 4 35B-A3B')
+    expect(await picks.locator('[data-model-tile]').count()).toBeGreaterThanOrEqual(3)
+  }
+  await expect(picks.getByText(/\(Ollama\)/).first()).toBeVisible()
+})
+
+test('COUNTER-CHECK: on a 16 GB Mac Qwen 4 is not under "Start here", and the list below keeps it', async ({ page }) => {
+  const picks = await startHere(page, { ollama: true, memoryGb: 16 })
+  await expect(picks.locator('[data-model-tile]').first()).toBeVisible()
+  await expect(picks.locator('[data-model-tile^="Qwen 4 35B-A3B"]')).toHaveCount(0)
+  await expect(page.getByTestId('models-pane').locator('[data-model-tile^="Qwen 4 35B-A3B"]').first()).toBeAttached()
+})
+
 test('the details dialog of a chat model names it once', async ({ page }) => {
   // Fund 22: "Qwen 3.8 35B MoE Distill: Qwen 3.8 35B MoE Distill".
   await startHere(page, { ollama: true })

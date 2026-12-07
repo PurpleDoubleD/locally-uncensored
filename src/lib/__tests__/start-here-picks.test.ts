@@ -8,7 +8,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { mayBeStartHerePick, needsOllama } from '../start-here-picks'
+import { isExtraStartHerePick, mayBeStartHerePick, needsOllama } from '../start-here-picks'
+import { modelFootprintGb, pickDefaultVariant } from '../../components/models/ModelTiles'
 import { ollamaOnlyDownloadBlock } from '../text-download-target'
 import { getMainstreamTextModels, getUncensoredTextModels } from '../../api/discover'
 
@@ -51,6 +52,37 @@ describe('a first pick', () => {
     }
   })
 
+  it('Qwen 4 stands there as an extra entry, plain and uncensored, where its default size runs', () => {
+    const groups = [getMainstreamTextModels(), getUncensoredTextModels()].map((list) => list.filter((m) => /^Qwen 4 35B-A3B/.test(m.name)))
+    for (const g of groups) {
+      expect(g).toHaveLength(22)
+      for (const m of g) expect(m.startHereExtra, m.name).toBe(true)
+      const at = (budgetGb: number | null, shared: boolean, ramGb: number | null, installed = false) => {
+        const rep = pickDefaultVariant(g, budgetGb, () => false, () => null)
+        return isExtraStartHerePick(rep, modelFootprintGb(rep), { shared, budgetGb, ramGb, installed })
+      }
+      // A Mac with 48 GB (33.6 GB for a model) and with 32 GB (22.4 GB): yes.
+      expect(at(33.6, true, 48)).toBe(true)
+      expect(at(22.4, true, 32)).toBe(true)
+      // A PC with a 12 GB or an 8 GB card and 32 GB RAM: yes, partly on CPU.
+      expect(at(12, false, 32)).toBe(true)
+      expect(at(8, false, 32)).toBe(true)
+      // COUNTER-CHECK: a 24 GB or 16 GB Mac, an 8 GB card with 16 GB RAM, an
+      // unknown machine and an installed copy: no.
+      expect(at(16.8, true, 24)).toBe(false)
+      expect(at(11.2, true, 16)).toBe(false)
+      expect(at(8, false, 16)).toBe(false)
+      expect(at(null, false, null)).toBe(false)
+      expect(at(33.6, true, 48, true)).toBe(false)
+    }
+  })
+
+  it('COUNTER-CHECK: no other catalogue entry is an extra pick', () => {
+    const others = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => !/^Qwen 4 35B-A3B/.test(m.name))
+    for (const m of others) expect(m.startHereExtra, m.name).toBeUndefined()
+    expect(isExtraStartHerePick({}, 5, { shared: true, budgetGb: 33.6, ramGb: 48, installed: false })).toBe(false)
+  })
+
   it('COUNTER-CHECK: no other catalogue entry is held back', () => {
     const others = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => !/^(Inkling 2 Mini|Qwen 4 35B-A3B)/.test(m.name))
     expect(others.length).toBeGreaterThan(0)
@@ -76,5 +108,7 @@ describe('the catalogue', () => {
     expect(page).toContain('ollamaOnlyDownloadBlock(model.name, !!providers.ollama?.enabled)')
     // A pick needs a score above 1.
     expect(page).toContain('scoredGroups.slice(0, 3).filter(s => s.score > 1)')
+    // The extra entry comes after the three, so it pushes none out.
+    expect(page).toContain('[...scoredGroups.slice(0, 3).filter(s => s.score > 1).map(s => s.g), ...extraPicks]')
   })
 })

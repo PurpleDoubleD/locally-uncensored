@@ -11,7 +11,9 @@ video models and eight image models in the cloud catalogue.
 - **Qwen 4 in the model list, plain and uncensored.** Qwen 4 35B-A3B with
   image input, tools and thinking, in 22 sizes each from about 20 to 50 GB,
   with its image part. The uncensored build is OpenUncensored's. Every file is
-  checked against its checksum.
+  checked against its checksum. Both stand under "Start here", after the
+  other picks, on a machine that runs them: a Mac with 32 GB or more, or a PC
+  whose graphics card and RAM come to about 36 GB.
 
 ### Fixed
 - **Qwen 4 models load.** A Qwen 4 GGUF stopped with "unknown pre-tokenizer

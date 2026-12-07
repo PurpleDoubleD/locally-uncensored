@@ -48,7 +48,7 @@ import { ensureLuEngineIsChatProvider, announceLuEngineSwitch } from '../../api/
 import { LuEngineSwitchBar } from '../chat/LuEngineSwitchBar'
 import { chosenTextDownloadTarget, ollamaOnlyDownloadBlock, resolveTextDownloadTarget, textDownloadTargetLabel } from '../../lib/text-download-target'
 import { useUIStore } from '../../stores/uiStore'
-import { mayBeStartHerePick } from '../../lib/start-here-picks'
+import { isExtraStartHerePick, mayBeStartHerePick } from '../../lib/start-here-picks'
 import { modelInfoTitle } from '../../lib/model-info-title'
 import { partInputWord } from '../../lib/image-part'
 import { hfUrlToOllamaRef, hfUrlToLmStudioSubdir, parseHfUrl, isShardedOrIncompatibleGguf } from '../../lib/hf-to-provider'
@@ -1142,7 +1142,15 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
         })
         .sort((a, b) => b.score - a.score)
     : []
-  const topPicks = showPicks ? scoredGroups.slice(0, 3).filter(s => s.score > 1).map(s => s.g) : []
+  // Qwen 4 joins as one entry after the scored picks, where it runs, and
+  // never in place of one of them (lib/start-here-picks).
+  const extraPicks = showPicks
+    ? chatRecommendationGroups(textGroups).filter((g) => {
+        const rep = pickDefaultVariant(g, chatFitGb, isModelFullyInstalled, getModelDownloadState)
+        return isExtraStartHerePick(rep, modelFootprintGb(rep), { shared: sharedMemory, budgetGb: chatFitGb, ramGb, installed: g.some(isModelFullyInstalled) })
+      })
+    : []
+  const topPicks = showPicks ? [...scoredGroups.slice(0, 3).filter(s => s.score > 1).map(s => s.g), ...extraPicks] : []
   const pickKeys = new Set(topPicks.map(g => g[0].group ?? g[0].name))
 
   const infoRepoUrl = (m: DiscoverModel): string | null => {
