@@ -58,18 +58,25 @@ export interface CompactCallShape {
 
 /**
  * Tokens of reasoning a model that always reasons may spend before the
- * record, on top of the answer budget.
+ * record, on top of the answer budget. Only what the model really writes is
+ * billed; the reserve itself costs nothing.
  *
- * Sized from the measurement of 07.12.2026 (A103 report): at the lowest rung
- * GLM 5.3 spent well under this, Abliterated Large V2 (no rungs) the most.
- * Only what the model really writes is billed; the reserve itself costs
- * nothing.
+ * Measured on 07.12.2026 through the chat proxy with a coding run of 36
+ * files (A103 report):
+ *  - GLM 5.3 at its lowest rung: 0 to 191 reasoning tokens per summary.
+ *  - Abliterated Large V2, no rungs: about 8,000 tokens (30,212 characters)
+ *    of reasoning for one summary, and with a reserve of 8,000 the answer
+ *    was still cut off.
  */
-export const REASONING_RESERVE_TOKENS = 8000
+export const REASONING_RESERVE_TOKENS = 4000
+
+/** The reserve of a model that always reasons and cannot be told to do less. */
+export const UNBOUNDED_REASONING_RESERVE_TOKENS = 20000
 
 /**
- * More time for that reasoning. A slow reasoner at 40 tokens a second needs
- * 200 s for the whole reserve; the normal deadline is 120 s for the answer.
+ * More time for that reasoning. Abliterated Large V2 wrote about 180 tokens
+ * a second in the measurement, so 20,000 tokens take about two minutes; the
+ * normal deadline is 120 s for the answer alone.
  */
 export const REASONING_EXTRA_TIMEOUT_MS = 180_000
 
@@ -88,7 +95,7 @@ export function compactCallShape(meta: CompactModelMeta | undefined): CompactCal
       extraTimeoutMs: REASONING_EXTRA_TIMEOUT_MS,
     }
   }
-  return { thinking: undefined, reasoningReserve: REASONING_RESERVE_TOKENS, extraTimeoutMs: REASONING_EXTRA_TIMEOUT_MS }
+  return { thinking: undefined, reasoningReserve: UNBOUNDED_REASONING_RESERVE_TOKENS, extraTimeoutMs: REASONING_EXTRA_TIMEOUT_MS }
 }
 
 // ── Length ─────────────────────────────────────────────────────────────────

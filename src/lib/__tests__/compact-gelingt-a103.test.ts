@@ -31,6 +31,7 @@ import {
   compactCallShape,
   targetCharsFor,
   REASONING_RESERVE_TOKENS,
+  UNBOUNDED_REASONING_RESERVE_TOKENS,
   type CompactModelMeta,
 } from '../compact-call'
 import {
@@ -62,7 +63,7 @@ type Reasoner = (o: Seen) => number
 const glmReasoning: Reasoner = (o) => (o.thinking === true && o.reasoningEffort === 'low' ? 1100 : 5200)
 /** No rungs, no off switch: reasons as long as it likes, whatever is sent. */
 const abliteratedReasoning: Reasoner = () => 3600
-/** Switches off on 'none' (Venice disable_thinking). */
+/** Switches off on 'none' (the upstream's off switch for reasoning). */
 const flashReasoning: Reasoner = (o) => (o.thinking === false ? 0 : 2000)
 
 const CHARS_PER_TOKEN = 3.2
@@ -157,7 +158,7 @@ describe('A103: how the summary call asks a model to think', () => {
     const s = compactCallShape(ABLITERATED)
     expect(s.thinking).toBeUndefined()
     expect(s.reasoningEffort).toBeUndefined()
-    expect(s.reasoningReserve).toBe(REASONING_RESERVE_TOKENS)
+    expect(s.reasoningReserve).toBe(UNBOUNDED_REASONING_RESERVE_TOKENS)
   })
 })
 

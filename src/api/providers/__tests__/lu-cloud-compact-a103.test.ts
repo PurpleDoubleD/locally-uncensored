@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ChatStreamChunk } from '../types'
 import type { FetchArgs } from '../../__tests__/provider-test-support'
-import { compactCallShape, REASONING_RESERVE_TOKENS, type CompactModelMeta } from '../../../lib/compact-call'
+import { compactCallShape, REASONING_RESERVE_TOKENS, UNBOUNDED_REASONING_RESERVE_TOKENS, type CompactModelMeta } from '../../../lib/compact-call'
 
 interface Sent { body: Record<string, unknown>; headers: Record<string, string> }
 let sent: Sent[] = []
@@ -91,7 +91,7 @@ describe('A103: the summary call on the wire to LU Cloud', () => {
     await drain(cloud.chatStream('direct/abliterated-large-v2', [{ role: 'user', content: 'summarise' }],
       compactOptions({ thinkMode: 'always' })))
     expect(sent[0].body.reasoning_effort).toBeUndefined()
-    expect(sent[0].body.max_tokens).toBe(1500 + REASONING_RESERVE_TOKENS)
+    expect(sent[0].body.max_tokens).toBe(1500 + UNBOUNDED_REASONING_RESERVE_TOKENS)
   })
 
   it('DeepSeek V4.1 Flash (switch): reasoning off, no reserve', async () => {
