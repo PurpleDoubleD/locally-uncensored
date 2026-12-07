@@ -19,6 +19,9 @@ import { openNewChat } from '../e2e/support/ui'
  * Needs a stack whose chat proxy reaches a real upstream; with the stand-in
  * the model is a local one and proves nothing about A103.
  *
+ * LU_A103_FILES and LU_A103_THRESHOLD keep a run short: fewer files and a
+ * low threshold bring the compactions early.
+ *
  * Run: LU_A103_MODEL='GLM 5\.3$' LU_A103_PROOF=<dir> \
  *      node scripts/create-chat-stack-probe.mjs <web repo> e2e-stack/compact-a103.spec.ts
  */
@@ -27,6 +30,8 @@ const PROOF = process.env.LU_A103_PROOF ?? ''
 const MODEL = new RegExp(process.env.LU_A103_MODEL ?? '^GLM 5\\.3$')
 const LABEL = process.env.LU_A103_LABEL ?? 'run'
 const FILES = Number(process.env.LU_A103_FILES ?? 36)
+/** A fixed compaction threshold (0.3 to 0.95), so a short run compacts early. Unset: the app's own. */
+const THRESHOLD = process.env.LU_A103_THRESHOLD ? Number(process.env.LU_A103_THRESHOLD) : undefined
 test.use({ actionTimeout: 60_000 })
 
 type Account = { email: string; password: string }
@@ -136,6 +141,14 @@ test(`A103: a long Agent run on LU Cloud compacts and goes on (${LABEL})`, async
 
   await page.addInitScript(tauriMockInit, { assistantReply: DEFAULT_ASSISTANT_REPLY, modelName: DEFAULT_MODEL_NAME, files: folder() })
   await seedOnboardingDone(page)
+  if (THRESHOLD !== undefined) {
+    await page.addInitScript((t: number) => {
+      const raw = window.localStorage.getItem('chat-settings')
+      const env = raw ? JSON.parse(raw) : { state: { settings: {} }, version: 10 }
+      env.state.settings = { ...env.state.settings, autoCompactThreshold: t }
+      window.localStorage.setItem('chat-settings', JSON.stringify(env))
+    }, THRESHOLD)
+  }
   await page.goto('/')
   await cloudSwitch(page).click()
   await page.getByRole('button', { name: /Already (subscribed|bought)\? Sign in/i }).click()
@@ -156,7 +169,7 @@ test(`A103: a long Agent run on LU Cloud compacts and goes on (${LABEL})`, async
   if (await sandbox.isVisible({ timeout: 5_000 }).catch(() => false)) await sandbox.click()
 
   const list = Array.from({ length: FILES }, (_, i) => `src/mod${i}.ts`).join(', ')
-  await ask(page, `Audit this project folder. Read every one of these files with file_read, one file per step, in this order: ${list}. After each file say in one short line what its LIMIT is. Do not skip a file and do not stop before the last one. At the end give the sum of all LIMIT values.`)
+  await ask(page, `Audit this project folder. Read every one of these files with file_read, one file per step, in this order (they exist; do not list the folder, call file_read on each path directly): ${list}. After each file say in one short line what its LIMIT is. Do not skip a file and do not stop before the last one. At the end give the sum of all LIMIT values.`)
   // The agent asks where to work before its first step.
   const where = page.getByRole('main').getByRole('button', { name: /^Sandbox$/ }).last()
   if (await where.isVisible({ timeout: 30_000 }).catch(() => false)) await where.click()
