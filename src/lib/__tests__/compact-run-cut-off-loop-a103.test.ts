@@ -22,7 +22,7 @@ vi.mock('../../api/providers', async (orig) => ({
 }))
 
 import { getProviderForModel } from '../../api/providers'
-import { runCompactSummary, MERGE_MAX_TOKENS, STATE_TOO_LARGE_DETAIL } from '../compact-run'
+import { runCompactSummary, COMPACT_MAX_TOKENS, MERGE_MAX_TOKENS, STATE_TOO_LARGE_DETAIL } from '../compact-run'
 import { compactRunMidway, newRunCompactState, MAX_RUN_FAILURES } from '../run-compact-midway'
 import { trimWorkingHistory, type DecayMessage } from '../context-decay'
 import { estimateTokens } from '../context-compaction'
@@ -167,7 +167,7 @@ describe('A103: a model that always writes to the limit', () => {
     model = { fresh: 'limit', merge: 'limit' }
     const r = await simulate(steps)
     expect(r.calls).toBe(2)
-    expect(r.outTokens).toBe(2400)
+    expect(r.outTokens).toBe(2 * COMPACT_MAX_TOKENS)
     expect(r.compactions).toBe(0)
     expect(r.state.failures).toBe(MAX_RUN_FAILURES)
   }, LONG_RUN_MS)
@@ -181,7 +181,7 @@ describe('A103: the summary of the new steps ends cleanly, every merge is cut of
     // with the counter back at 0 after every one.
     expect(r.calls).toBeLessThanOrEqual(1 + 2 * MAX_RUN_FAILURES)
     expect(r.cutOff).toBeLessThanOrEqual(MAX_RUN_FAILURES)
-    expect(r.outTokens).toBeLessThanOrEqual(1200 + MAX_RUN_FAILURES * (MERGE_MAX_TOKENS + 1200))
+    expect(r.outTokens).toBeLessThanOrEqual(COMPACT_MAX_TOKENS + MAX_RUN_FAILURES * (MERGE_MAX_TOKENS + COMPACT_MAX_TOKENS))
     expect(r.state.failures).toBe(MAX_RUN_FAILURES)
   }, LONG_RUN_MS)
 
