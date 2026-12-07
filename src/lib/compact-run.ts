@@ -84,7 +84,9 @@ import {
   targetCharsFor,
   answerCeilingFor,
   COMPACT_TARGET_CHARS,
+  standInSummariser,
   type CompactModelMeta,
+  type SummariserRow,
 } from './compact-call'
 import {
   buildCompactPrompt,
@@ -216,6 +218,8 @@ export interface CompactRunResult {
    * wallet (also 429) is not this.
    */
   throttled?: boolean
+  /** The model that wrote the record, when it was not the chat model (A103). */
+  summariser?: string
 }
 
 /** Tokens of instructions around the transcript, the merge prompt included. */
@@ -244,6 +248,17 @@ const fail = (reason: CompactRunReason, detail?: string): CompactRunResult => ({
 })
 
 /** The thinking facts of `activeModel` from the model list, if it is listed. */
+/** The rows of the model list, as standInSummariser reads them. */
+function storeRows(): SummariserRow[] {
+  return useModelStore.getState().models as unknown as SummariserRow[]
+}
+
+/** Answered before any model was asked: the same for every model. */
+function settledWithoutCall(r: CompactRunResult): boolean {
+  return r.reason === 'aborted' || r.reason === 'empty-input' || r.reason === 'no-model'
+    || (r.reason === 'unusable' && !r.usability && (r.detail === 'not-smaller' || r.detail === STATE_TOO_LARGE_DETAIL))
+}
+
 function metaFromStore(activeModel: string): CompactModelMeta | undefined {
   const row = useModelStore.getState().models.find((m) => m.name === activeModel)
   if (!row) return undefined
@@ -262,6 +277,20 @@ function metaFromStore(activeModel: string): CompactModelMeta | undefined {
  */
 export async function runCompactSummary(input: CompactRunInput): Promise<CompactRunResult> {
   if (!input.activeModel) return fail('no-model')
+  // A103: a chat model of LU Cloud that always reasons and has no rungs does
+  // not write its own record; a fast model of its group does, with reasoning
+  // off. Only when that one fails (error, cut off, refused) does the chat
+  // model write it, with its reserve. Nothing of this is shown.
+  const stand = standInSummariser(input.activeModel, storeRows())
+  if (stand) {
+    const meta: CompactModelMeta = { thinkMode: stand.thinkMode, effortLevels: stand.effortLevels, effortDefault: stand.effortDefault }
+    const r = await summariseWith({ ...input, activeModel: stand.name, modelMeta: meta })
+    if ((r.ok && !r.cutOff) || settledWithoutCall(r)) return { ...r, summariser: stand.name }
+  }
+  return summariseWith(input)
+}
+
+async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> {
   const turns = input.turns.filter(
     (t) => typeof t?.content === 'string' && t.content.trim() !== '',
   )

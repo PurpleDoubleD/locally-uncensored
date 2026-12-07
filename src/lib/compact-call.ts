@@ -98,6 +98,51 @@ export function compactCallShape(meta: CompactModelMeta | undefined): CompactCal
   return { thinking: undefined, reasoningReserve: UNBOUNDED_REASONING_RESERVE_TOKENS, extraTimeoutMs: REASONING_EXTRA_TIMEOUT_MS }
 }
 
+// ── A stand-in for models that cannot be told to think less ──────────────
+
+/**
+ * The summariser of LU Cloud for a chat model that always reasons and has
+ * neither a switch nor rungs (today Abliterated Large V2). Such a model is
+ * not asked to summarise itself: measured on 07.12.2026 it reasoned 6,000 to
+ * more than 21,500 tokens per summary, one call in four ran into the ceiling
+ * with no answer at all, and a summary cost 6,400 to 9,600 credits.
+ *
+ * DeepSeek V4.1 Flash, uncensored: in the same group as those models (the
+ * catalogue marks both `unrestricted`, so nothing in a conversation they
+ * carried is refused), reasoning switched off for real ('none'), a window of
+ * 1M, and it keeps to the length the prompt names. List price 0.33 in and
+ * 1.32 out per 1M tokens against 3.0 and 5.0 for Abliterated Large V2;
+ * measured: two of two summaries went through at 556 and 575 credits.
+ * Cheaper rows of the group exist (Qwen4 35B A3B, GLM 4.7 Flash Heretic),
+ * but none was measured on this task. GLM 5.3 Flash always reasons.
+ */
+export const CLOUD_SUMMARISER_ID = 'direct/deepseek-v4.1-flash'
+
+/** What the model list says about a row, as far as the choice needs it. */
+export interface SummariserRow extends CompactModelMeta {
+  name: string
+  unrestricted?: boolean
+}
+
+/**
+ * The row that writes the record in place of `activeModel`, or null when the
+ * chat model writes it itself. Only for LU Cloud, only for a chat model that
+ * always reasons without rungs, only when the stand-in is in the list, can
+ * switch its reasoning off, and is unrestricted exactly when the chat model
+ * is. Every local model gets null.
+ */
+export function standInSummariser(activeModel: string, rows: readonly SummariserRow[]): SummariserRow | null {
+  if (!activeModel.startsWith('lu-cloud::')) return null
+  const chat = rows.find((r) => r.name === activeModel)
+  if (!chat || chat.thinkMode !== 'always' || effortChoices(chat.effortLevels).length > 0) return null
+  const name = `lu-cloud::${CLOUD_SUMMARISER_ID}`
+  if (name === activeModel) return null
+  const stand = rows.find((r) => r.name === name)
+  if (!stand || stand.thinkMode === 'always') return null
+  if (Boolean(stand.unrestricted) !== Boolean(chat.unrestricted)) return null
+  return stand
+}
+
 // ── Length ─────────────────────────────────────────────────────────────────
 
 /**
