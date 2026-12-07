@@ -1025,8 +1025,12 @@ const NOTE_315: ReleaseNote = {
 const NOTE_316: ReleaseNote = {
   ...NOTE_315,
   version: '3.1.6',
-  headline: 'Qwen 4 models load, and image models install on a Mac again.',
+  headline: 'Qwen 4 loads and is in the model list, and image models install on a Mac again.',
   lines: [
+    {
+      title: 'Qwen 4 is in the model list, plain and uncensored.',
+      detail: 'Qwen 4 35B-A3B with image input, tools and thinking, in 22 sizes each from about 20 to 50 GB. The uncensored build is OpenUncensored\'s. Every file is checked against its checksum.',
+    },
     {
       title: 'Qwen 4 models load.',
       detail: 'LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4. The Neuron tweaker does not work with Qwen 4 models and says so instead of stopping.',

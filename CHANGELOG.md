@@ -7,6 +7,12 @@ All notable changes to Locally Uncensored are documented here.
 A fix release on top of 3.1.5. LU Cloud keeps its open models: seventeen
 video models and eight image models in the cloud catalogue.
 
+### Added
+- **Qwen 4 in the model list, plain and uncensored.** Qwen 4 35B-A3B with
+  image input, tools and thinking, in 22 sizes each from about 20 to 50 GB,
+  with its image part. The uncensored build is OpenUncensored's. Every file is
+  checked against its checksum.
+
 ### Fixed
 - **Qwen 4 models load.** A Qwen 4 GGUF stopped with "unknown pre-tokenizer
   type: 'qwen4'". The Neuron tweaker says it is not available for Qwen 4 yet,
