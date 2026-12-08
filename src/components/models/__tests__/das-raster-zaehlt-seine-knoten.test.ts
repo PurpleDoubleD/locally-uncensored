@@ -144,7 +144,9 @@ describe('D-S26 · was das Raster wirklich kostet', () => {
     // 57 -> 58: LFM3 Audio 2B als GGUF, seit die LU Engine damit hoert und spricht.
     // 58 -> 59: Inkling 2 Mini ueber Ollama (3.1.3).
     // 59 -> 60: dieselbe Familie als GGUF, 23 Stufen auf einer Kachel.
-    expect(messeReiter(getMainstreamTextModels()).kacheln).toBe(60)
+    // 60 -> 61 am 07.12.2026 (3.1.6): Qwen 4 35B-A3B als GGUF, 22 Stufen auf
+    // einer Kachel (api/qwen4-catalog.ts).
+    expect(messeReiter(getMainstreamTextModels()).kacheln).toBe(61)
     //
     // 56 -> 57 am 05.09.2026, vierte Bewegung. Der Inhaber: „orcarouter ist ein
     // muss." Die sechs Qwen-3.8-27B-Uncensored-Quants zeigen jetzt auf
@@ -156,7 +158,9 @@ describe('D-S26 · was das Raster wirklich kostet', () => {
     // Abliterationen sind raus, 14 aktuelle Gruppen dazu.
     //
     // 44 -> 43 am 08.10.2026: Hermes 3 3B ist nach Mainstream gezogen.
-    expect(messeReiter(getUncensoredTextModels()).kacheln).toBe(43)
+    // 43 -> 44 am 07.12.2026 (3.1.6): Qwen 4 35B-A3B Uncensored, 22 Stufen
+    // auf einer Kachel.
+    expect(messeReiter(getUncensoredTextModels()).kacheln).toBe(44)
   })
 
   it('eine Kachel ist rund 28 Elementknoten gross, nicht 300', () => {

@@ -164,12 +164,28 @@ pub fn is_chat_arch(arch: &str) -> bool {
     !crate::commands::vram_plan::NO_CACHE_ARCHS.contains(&arch)
 }
 
+/// Chat architectures whose graph in LU's engine takes no control vector.
+/// Every Neurons route ends in one (ready-made and own sliders, features,
+/// single neurons), so on these the vector tool aborts ("0 layer outputs")
+/// and a vector would do nothing even if it existed. Read from
+/// `src/models/*.cpp` at the engine pin (b12977): `qwen4exp` names its layer
+/// output "l_last" and never calls `build_cvec` (3.1.6, the first engine that
+/// loads Qwen 4).
+pub const NO_CONTROL_VECTOR_ARCHS: &[&str] = &["qwen4exp"];
+
+pub fn takes_control_vectors(arch: &str) -> bool {
+    !NO_CONTROL_VECTOR_ARCHS.contains(&arch)
+}
+
 pub fn facts(path: &str) -> Result<ModelFacts, String> {
     crate::commands::gguf::refuse_weight_tools(path)?;
     let head = read_model_head(path).ok_or("LU cannot read this file as a GGUF model.")?;
     let arch = head.arch().ok_or("The model file names no architecture.")?.to_string();
     if !is_chat_arch(&arch) {
         return Err(format!("This is not a chat model ({arch}: embeddings or diffusion). The Neuron tweaker works on chat models."));
+    }
+    if !takes_control_vectors(&arch) {
+        return Err(format!("The Neuron tweaker is not available for this model yet ({arch}). LU's engine cannot steer this kind of model so far."));
     }
     let n_layer = head.arch_int("block_count").filter(|n| *n > 1).ok_or("The model file names no layer count.")? as usize;
     let n_embd = head.arch_int("embedding_length").filter(|n| *n > 0).ok_or("The model file names no width.")? as usize;
@@ -390,6 +406,16 @@ mod tests {
         let ok = facts(head_file(dir.path(), "qwen2").to_str().unwrap()).unwrap();
         assert_eq!((ok.n_layer, ok.n_embd), (12, 768));
         assert!(!is_chat_arch("bert") && !is_chat_arch("gemma-embedding") && is_chat_arch("gemma3"));
+    }
+
+    /// 3.1.6 (A110): Qwen 4 loads, but its graph takes no control vector.
+    /// The page says so before the vector tool aborts with "0 layer outputs".
+    #[test]
+    fn a_model_whose_graph_takes_no_control_vector_is_refused_in_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = facts(head_file(dir.path(), "qwen4exp").to_str().unwrap()).unwrap_err();
+        assert!(err.contains("not available for this model yet (qwen4exp)"), "{err}");
+        assert!(!takes_control_vectors("qwen4exp") && takes_control_vectors("qwen3") && takes_control_vectors("gemma3"));
     }
     /// P11 FEHLER 10 (David, 31.10.2026): a model that was changed before
     /// (abliterated, heretic, uncensored fine-tunes, merges, MTP) gets a note

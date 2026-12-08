@@ -107,6 +107,7 @@ build_cuda_module() {
   require_cmake
   require_cuda
   ensure_src
+  fresh_build_dir "$build_dir" "$(build_stamp "$flags")"
 
   cuda_log "configuring $triple ($platform) in $build_dir"
   # shellcheck disable=SC2086

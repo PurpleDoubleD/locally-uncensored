@@ -3272,7 +3272,7 @@ export function useAgentChat() {
           // here") skips the card; chains need every part covered.
           // Never for a blocked tool: a rule answers "ask?", not "allowed?".
           const ruleAllows = permLevel !== 'blocked' && tc.function.name === 'shell_execute'
-            && commandAllowedHere(ruleScope(getActiveWorkspace(run), convId), tc.function.arguments?.command)
+            && commandAllowedHere(ruleScope(getActiveWorkspace(run), convId), tc.function.arguments)
           const needsApproval = (permLevel !== 'auto' || cloudShellConfirm)
             && (guardAsks || !ruleAllows)
             && !(await approvalIsMoot(tc.function.name, tc.function.arguments ?? {}, run))

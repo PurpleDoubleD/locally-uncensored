@@ -4,7 +4,7 @@
     "beforeDevCommand": "VITE_LU_BUILD_TARGET=mobile npm run dev"
   },
   "identifier": "com.purpledoubled.locallyuncensored",
-  "version": "3.1.5",
+  "version": "3.1.6",
   "app": {
     "windows": [
       {
@@ -19,7 +19,7 @@
     "resources": [],
     "android": {
       "minSdkVersion": 24,
-      "versionCode": 30105001
+      "versionCode": 30106001
     }
   },
   "plugins": {

@@ -370,6 +370,10 @@ pub fn split_command_chain(command: &str) -> Option<Vec<String>> {
         if (ch == '$' || ch == '<') && at(i + 1) == Some('(') {
             return None;
         }
+        // An unquoted bracket is code (a subshell, a PowerShell subexpression).
+        if ch == '(' || ch == ')' {
+            return None;
+        }
         if ch == '>' || ch == '<' {
             return None;
         }
@@ -427,8 +431,32 @@ fn has_env_prefix(part: &str) -> bool {
     false
 }
 
+/// `program` in command-rules.ts (3.1.6): the last path segment, either slash,
+/// without a Windows ending, and a version stripped back to a listed name
+/// (`powershell.exe` → powershell, `python3.12` → python3, `bash5` → bash).
 fn program(w: &str) -> String {
-    w.rsplit('/').next().unwrap_or(w).to_lowercase()
+    let last = w.rsplit(['/', '\\']).next().unwrap_or(w).to_lowercase();
+    let mut name = last.as_str();
+    for ext in [".exe", ".com", ".cmd", ".bat"] {
+        if let Some(stem) = name.strip_suffix(ext) {
+            name = stem;
+            break;
+        }
+    }
+    let listed = |n: &str| EXACT_ONLY_PROGRAMS.contains(&n) || INTERPRETERS.contains(&n);
+    if listed(name) {
+        return name.to_string();
+    }
+    // `.[0-9.]*$` first (python3.12 → python3), then `[0-9.]+$` (bash5 → bash).
+    let version = |t: &str| t.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let dotted = name.match_indices('.').map(|(i, _)| i).find(|&i| version(&name[i + 1..])).map_or(name, |i| &name[..i]);
+    let bare = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    for base in [dotted, bare] {
+        if !base.is_empty() && listed(base) {
+            return base.to_string();
+        }
+    }
+    name.to_string()
 }
 
 fn part_matches(part: &str, rule: &str) -> bool {
@@ -642,6 +670,7 @@ pub fn evaluate(mode: Mode, policy: &Policy, r: &ApprovalRequest) -> Verdict {
                 && r.scope.as_deref().is_some_and(|scope| {
                     !(global_only && scope.starts_with("chat:"))
                         && scope_fits(scope, r)
+                        && plain_call(r)
                         && r.command.as_deref().is_some_and(|c| {
                             command_allowed_by_rules(c, policy.rules.get(scope).map(Vec::as_slice).unwrap_or(&[]))
                         })
@@ -653,6 +682,21 @@ pub fn evaluate(mode: Mode, policy: &Policy, r: &ApprovalRequest) -> Verdict {
             }
         }
     }
+}
+
+/// A rule covers a command only when the command is the whole call (3.1.6):
+/// no other shell than the default one, no extra arguments, no input on
+/// stdin. Each of those changes what runs while the rule matched only the
+/// command text, so such a call asks again.
+pub fn plain_call(r: &ApprovalRequest) -> bool {
+    let default = crate::commands::shell::default_shell(cfg!(target_os = "windows"));
+    let shell_plain = r
+        .shell
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none_or(|s| s.eq_ignore_ascii_case(default) || s.eq_ignore_ascii_case(&format!("{default}.exe")));
+    shell_plain && r.args.as_ref().is_none_or(|a| a.is_empty()) && r.stdin.as_deref().is_none_or(str::is_empty)
 }
 
 // ─── Approvals issued ───
@@ -850,6 +894,9 @@ pub fn dialog_text(r: &ApprovalRequest) -> (String, String) {
     }
     if let Some(stdin) = r.stdin.as_ref().filter(|s| !s.is_empty()) {
         body.push_str(&format!("\n\nInput: {}", shorten(stdin, 300)));
+    }
+    if let Some(shell) = r.shell.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        body.push_str(&format!("\n\nShell: {}", short(shell, 60)));
     }
     let folder = r
         .cwd
@@ -1251,6 +1298,40 @@ mod tests {
         let mut other = req(Kind::Shell, "ls");
         other.conversation_id = Some("c2".into());
         assert_eq!(evaluate(Mode::On, &p, &other), Verdict::Ask);
+    }
+
+    /// 3.1.6: a rule matched the command text alone, so another shell,
+    /// appended arguments or a script on stdin ran under a rule for `npm test`.
+    #[test]
+    fn a_rule_covers_only_the_whole_call() {
+        let mut p = policy(Level::Confirm);
+        p.rules.insert("chat:c1".into(), vec!["npm test".into()]);
+        let mut r = req(Kind::Shell, "npm test");
+        r.scope = Some("chat:c1".into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+        let default = crate::commands::shell::default_shell(cfg!(target_os = "windows"));
+        r.shell = Some(default.into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule, "the default shell named is still the plain call");
+        r.shell = Some("python3".into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.shell = Some(if default == "bash" { "zsh" } else { "cmd" }.into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.shell = None;
+        r.args = Some(vec!["; Start-Process calc".into()]);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.args = Some(vec![]);
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+        r.stdin = Some("import os".into());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Ask);
+        r.stdin = Some(String::new());
+        assert_eq!(evaluate(Mode::On, &p, &r), Verdict::Rule);
+    }
+
+    #[test]
+    fn the_system_dialog_names_the_shell() {
+        let mut r = req(Kind::Shell, "echo hi");
+        r.shell = Some("zsh".into());
+        assert!(dialog_text(&r).1.contains("Shell: zsh"));
     }
 
     #[test]

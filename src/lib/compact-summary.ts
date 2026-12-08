@@ -159,6 +159,12 @@ export interface CompactPromptOptions {
   focus?: string
   /** Character budget for the transcript handed to the summariser. */
   maxTranscriptChars?: number
+  /**
+   * The length the record may have, in characters (A103). Given, the prompt
+   * names it and says what to shorten first. Omitted, the prompt names no
+   * length, as before.
+   */
+  maxSummaryChars?: number
 }
 
 /** Default cap for the transcript the summariser is shown. */
@@ -220,6 +226,21 @@ Every task that is still unfinished or unanswered, one per line, and the very ne
 Write "none" under a heading that has nothing. Never write "none" under USER REQUESTS if the person said anything at all.`
 
 /**
+ * The length rule (A103). Without one, DeepSeek V4.1 Flash wrote records of
+ * 3,100 to 4,400 characters into a ceiling of 1,200 tokens and every one was
+ * cut off. With a number in the prompt the model plans for it; what to cut
+ * first is named, so the parts that cannot be rebuilt are the last to go.
+ */
+function lengthRule(maxChars: number | undefined, merge: boolean): string {
+  if (!(typeof maxChars === 'number' && maxChars > 0)) return ''
+  const words = Math.max(50, Math.round(maxChars / 6 / 10) * 10)
+  const shorten = merge
+    ? 'If the old record and the new turns do not fit, shorten the wording of PROGRESS and DECISIONS first and drop OPEN items that are done. Never drop a line of USER REQUESTS, a path or a value.'
+    : 'If it does not fit, shorten PROGRESS and DECISIONS to their results first. Keep USER REQUESTS, paths and values.'
+  return `\n\nLENGTH: the whole record must stay under ${maxChars} characters, about ${words} words. One short line per item, no prose, nothing said twice. ${shorten} Always end with the OPEN section.`
+}
+
+/**
  * The summarisation request.
  *
  * Written as ONE user message on purpose. A system message would be the
@@ -239,6 +260,7 @@ export function buildCompactPrompt(
   const focusLine = focus
     ? `\n\nThe person asked you to pay particular attention to: ${focus}\nCover it in more detail than the rest — but still fill in every section below.`
     : ''
+  const length = lengthRule(opts.maxSummaryChars, false)
   return `Below is part of a conversation that is about to be removed to free up context. Write a summary that lets the conversation continue without it.
 
 Write for the assistant that has to carry on, not for a human reader. Facts over prose. Keep names, paths, numbers and identifiers exactly as they appear — they cannot be looked up again once the original is gone. Do not add anything that is not in the transcript, and do not offer to help; this is a record, not a reply.
@@ -247,7 +269,7 @@ Write the whole summary in the language the conversation is in. A record that ch
 
 Count nothing you have not written down. If the person marked five things to remember and you can only find four, record the four and say the fifth is missing. A list that promises five and delivers four makes the next assistant shift the values into the wrong slots — which is worse than a gap, because a gap gets asked about.
 
-${SECTION_GUIDE}${focusLine}
+${SECTION_GUIDE}${length}${focusLine}
 
 --- TRANSCRIPT ---
 ${transcript}
@@ -277,6 +299,7 @@ export function buildMergePrompt(
 ): string {
   const transcript = renderTranscript(turns, opts.maxTranscriptChars)
   const record = summaryParts(previous).join('\n\n')
+  const length = lengthRule(opts.maxSummaryChars, true)
   const focus = opts.focus?.trim()
   const focusLine = focus
     ? `\n\nThe person asked you to pay particular attention to: ${focus}\nCover it in more detail than the rest, but still fill in every section below.`
@@ -294,7 +317,7 @@ How to treat the old record:
 
 Write the whole record in the language the conversation is in. Never translate, convert or reformat a value: not currency, not dates, not times, not units, not decimal marks. Copy them character for character.
 
-${SECTION_GUIDE}${focusLine}
+${SECTION_GUIDE}${length}${focusLine}
 
 --- PREVIOUS RECORD ---
 ${record}
@@ -407,6 +430,26 @@ export function parseCompactSummary(text: string): CompactSummary {
     }
   }
   return out
+}
+
+/**
+ * What can be kept of an answer stopped at its token limit (A103), or null.
+ *
+ * Only an answer that reached its last heading, OPEN, and has at least one
+ * whole line under it. Everything above OPEN is then complete; the line the
+ * limit cut through is dropped, because half a path or half a number is
+ * worse than none. An answer stopped anywhere earlier misses whole sections
+ * and is refused, as A83 decided.
+ */
+export function cutOffRecord(text: string): CompactSummary | null {
+  const src = (text || '').trim()
+  const lastBreak = src.lastIndexOf('\n')
+  if (lastBreak < 0) return null
+  const parsed = parseCompactSummary(src.slice(0, lastBreak))
+  if (!parsed.open.trim()) return null
+  // NOTES come after OPEN when a model writes them, so an answer stopped
+  // there has a whole OPEN section and loses only the end of its notes.
+  return parsed
 }
 
 /**

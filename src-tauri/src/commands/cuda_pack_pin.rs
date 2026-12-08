@@ -26,7 +26,7 @@
 /// (`LLAMA_COMMIT` in scripts/build-llama.sh): the module talks to the
 /// engine's ggml-base through an internal interface, and llama.cpp refuses a
 /// module of another API version. A test below holds the two together.
-pub(crate) const CUDA_PACK_LLAMA_COMMIT: &str = "19bc41dbb41e858eebc269b49ccdec1f0d28880c";
+pub(crate) const CUDA_PACK_LLAMA_COMMIT: &str = "1579b02545274244eb159d204218d8dfab37baf0";
 
 /// The CUDA release the NVIDIA archives belong to (`release_label` in the
 /// manifest).
@@ -299,7 +299,7 @@ mod tests {
     fn without_a_module_there_is_nothing_to_download() {
         assert!(archives(&PACK_WINDOWS_X64).is_none() || PACK_WINDOWS_X64.module.is_some());
         assert_eq!(download_bytes(&PACK_WINDOWS_X64), 2_742_330 + 426_404_439 + PACK_WINDOWS_X64.module.as_ref().map(|m| m.bytes).unwrap_or(0));
-        assert!(pack_folder_name().starts_with("llama-19bc41dbb41e-cuda-13.5.0"));
+        assert!(pack_folder_name().starts_with("llama-1579b0254527-cuda-13.5.0"));
     }
 
     #[test]

@@ -2,6 +2,59 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [3.1.6] - 2026-12-08
+
+A fix release on top of 3.1.5. LU Cloud keeps its open models: seventeen
+video models and eight image models in the cloud catalogue.
+
+### Added
+- **Qwen 4 in the model list, plain and uncensored.** Qwen 4 35B-A3B with
+  image input, tools and thinking, in 22 sizes each from about 20 to 50 GB,
+  with its image part. The uncensored build is OpenUncensored's. Every file is
+  checked against its checksum. Both stand under "Start here", after the
+  other picks, on a machine that runs them: a Mac with 32 GB or more, or a PC
+  whose graphics card holds at least half of it (about 11 GB) and whose card
+  and RAM come to about 36 GB.
+
+### Fixed
+- **Auto compact in LU Cloud goes through.** With a cloud model the summary of
+  a long chat or agent run was cut off every time and still billed: models
+  that always think spent the whole budget on thinking, the others wrote past
+  it. The summary call now gives such models room to think at their lowest
+  level, asks for a length the answer fits into, and keeps a summary that only
+  lost the end of its last section. For a model that thinks without a limit
+  (Abliterated Large V2), DeepSeek V4.1 Flash, uncensored like it, writes the
+  summary. A summary refused by the request limit is tried again later instead
+  of counting as a failure. Measured in LU Cloud on GLM 5.3, DeepSeek V4.1
+  Flash and Abliterated Large V2. On local models only the length in the
+  request is new.
+- **A chat model that runs partly on the graphics card says so.** A model
+  bigger than the card read "Runs on CPU, slower", with an offer of LU Cloud
+  under it, even when half or more of it sat on the card and it ran well. It
+  now reads "Partly on the GPU" and offers no cloud. A model the card holds
+  less than half of keeps the old words and the offer. Nothing changes on a
+  Mac.
+- **Qwen 4 models load.** A Qwen 4 GGUF stopped with "unknown pre-tokenizer
+  type: 'qwen4'". The Neuron tweaker says it is not available for Qwen 4 yet,
+  instead of stopping on it.
+- **Installing an image model on a Mac no longer stops with "exit code 1".**
+  When the image engine's Python packages were left in a mixed state, the
+  install failed. LU now installs the engine's packages at fixed versions with
+  checksums, repairs a mixed package before the next install, and an install
+  that still fails names the Python error.
+- Free space is measured where the model folder really is, also behind a link,
+  so Fedora Atomic desktops such as Bazzite no longer report 0 GB free (#290).
+
+### Changed
+- LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4.
+
+### Security
+- The card that asks before an agent runs a command shows everything the
+  command runs with: the shell, its arguments and its input. "Always allow"
+  covers only plain commands.
+- A model from LU's model list downloads only the file LU's list was checked
+  against.
+
 ## [3.1.5] - 2026-12-02
 
 Changes on top of 3.1.4, which came out as a prerelease only. Everything

@@ -23,14 +23,17 @@ import { useCodexConfirmStore } from '../../stores/codexConfirmStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { toolRegistry } from '../../api/mcp/tool-registry'
 import { useCommandRulesStore } from '../../stores/commandRulesStore'
-import { suggestRuleFor } from '../../lib/agent-core/command-rules'
+import { isPlainShellCall, suggestRuleFor } from '../../lib/agent-core/command-rules'
 
-/** Fields that only tune how a command runs, not what it does. */
+/** Fields that only tune how a command runs, not what it does. A shell is
+ *  quiet only when it is the default one (isPlainShellCall): another shell is
+ *  another program, and the card shows it (3.1.6). */
 const QUIET_FIELDS = new Set(['timeout', 'shell', 'background'])
 
 /** The command alone when that is all that shapes the process. */
-export function plainCommandOf(args: Record<string, unknown> | undefined): string | null {
+export function plainCommandOf(args: Record<string, unknown> | undefined, windows?: boolean): string | null {
   if (!args || typeof args.command !== 'string' || !args.command.trim()) return null
+  if (!isPlainShellCall(args, windows)) return null
   const loud = Object.keys(args).filter((k) => k !== 'command' && k !== 'cwd' && !QUIET_FIELDS.has(k) && args[k] !== undefined && args[k] !== null && args[k] !== '')
   return loud.length === 0 ? args.command.trim() : null
 }

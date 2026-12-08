@@ -23,6 +23,7 @@ import { bundleGetPlan } from '../../lib/bundle-state'
 import { ICON_SM } from '../ui/icon-size'
 import { downloadSizeGB, gbOf } from '../../lib/image-part'
 import { CloudOfferLine } from '../cloud/CloudOffer'
+import { runsPartlyOnCard } from '../../lib/start-here-picks'
 import { DescriptionDetails } from './DescriptionDetails'
 import type { CloudOfferTask } from '../../lib/cloud-offer'
 
@@ -88,12 +89,17 @@ export const FIT_META: Record<Fit, { dot: string; label: string; title: string }
   unknown: { dot: 'bg-gray-400 dark:bg-gray-600', label: '', title: 'Hardware not detected yet.' },
 }
 
+/** The words of a "big" PC model that still runs half or more on the card
+ *  (lib/start-here-picks `runsPartlyOnCard`, B1). Same dot as "Tight fit":
+ *  the model is split between card and RAM, which is what that dot says. */
+export const PARTLY_META = { dot: FIT_META.tight.dot, label: 'Partly on the GPU', title: 'Bigger than your GPU memory. Half or more of it sits on the card, the rest in RAM. It runs, a little slower.' }
+
 /** `sharedMemory`: a machine with one memory pool (a Mac). The dot keeps its
  *  colour, the words stop naming a PC, a GPU and a CPU fallback that such a
  *  machine does not have (lib/shared-memory-wording.ts). */
-export function FitHint({ fit, compact = false, sharedMemory = false }: { fit: Fit; compact?: boolean; sharedMemory?: boolean }) {
+export function FitHint({ fit, compact = false, sharedMemory = false, partly = false }: { fit: Fit; compact?: boolean; sharedMemory?: boolean; partly?: boolean }) {
   if (fit === 'unknown') return null
-  const meta = FIT_META[fit]
+  const meta = partly && !sharedMemory ? PARTLY_META : FIT_META[fit]
   const words = sharedMemory ? sharedFitWords(fit) : meta
   return (
     <span className="inline-flex items-center gap-1" title={words.title} data-fit={fit}>
@@ -386,6 +392,9 @@ export interface ModelTileProps {
   /** What a model is compared with: the graphics card on a PC, the share of
    *  the memory pool a model can take on a Mac (`chatModelBudgetGb`). */
   vramGb: number | null
+  /** The machine's RAM in GB, for the "Partly on the GPU" verdict on a PC
+   *  (B1). Absent or null: that verdict is never given. */
+  ramGb?: number | null
   /** True on a machine with one memory pool (a Mac): the tile speaks of
    *  memory and of this Mac, never of a card, a GPU or a PC. */
   sharedMemory?: boolean
@@ -422,7 +431,7 @@ export interface ModelTileProps {
  *  open state with its two ways out. The two faces of the tile (this file for
  *  the Mac, skin/ClassicTiles.tsx for Windows and Linux) both stand on it, so
  *  the rules exist once. */
-export function useModelTile({ variants, vramGb, isInstalled, dlState, onUse, canUse, isUsing, withImagePart, getTarget }: ModelTileProps) {
+export function useModelTile({ variants, vramGb, ramGb = null, sharedMemory = false, isInstalled, dlState, onUse, canUse, isUsing, withImagePart, getTarget }: ModelTileProps) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
@@ -441,6 +450,9 @@ export function useModelTile({ variants, vramGb, isInstalled, dlState, onUse, ca
   const selSize = sizeOf(sel)
   const partComes = !!sel.mmprojBytes && (withImagePart ? withImagePart(sel) : true)
   const fit = computeFit(selSize, vramGb)
+  // B1: bigger than the card, but half or more on it and the rest in RAM.
+  const partlyOf = (m: DiscoverModel) => runsPartlyOnCard(sizeOf(m), vramGb, ramGb, sharedMemory)
+  const partly = partlyOf(sel)
   // One rule for what the button does, so no state can end up without one
   // (lib/model-tile-action.ts).
   const action = modelTileAction({
@@ -478,12 +490,12 @@ export function useModelTile({ variants, vramGb, isInstalled, dlState, onUse, ca
       : `Download ${selSize} GB`
   const downloadTitle = target ? `${downloadWhat} to ${target}` : downloadWhat
 
-  return { target, pickerOpen, setPickerOpen, setChosen, pickerRef, variantListRef, variantList, sel, groupTitle, dl, downloading, fit, action, sizeOf, selSize, downloadTitle }
+  return { target, pickerOpen, setPickerOpen, setChosen, pickerRef, variantListRef, variantList, sel, groupTitle, dl, downloading, fit, partly, partlyOf, action, sizeOf, selSize, downloadTitle }
 }
 
 export function ModelTile(props: ModelTileProps) {
   const { variants, vramGb, sharedMemory = false, isInstalled, dlState, onDownload, onInfo, onOpenUrl, onUse, highlight } = props
-  const { pickerOpen, setPickerOpen, setChosen, pickerRef, variantListRef, variantList, sel, groupTitle, dl, downloading, fit, action, sizeOf, selSize, downloadTitle, target } = useModelTile(props)
+  const { pickerOpen, setPickerOpen, setChosen, pickerRef, variantListRef, variantList, sel, groupTitle, dl, downloading, fit, partly, partlyOf, action, sizeOf, selSize, downloadTitle, target } = useModelTile(props)
 
   // A model past what this machine can give it keeps its Get, without the
   // tint that recommends it, and its name steps back one tone.
@@ -534,12 +546,12 @@ export function ModelTile(props: ModelTileProps) {
           a narrow tile squeezed. */}
       {fit !== 'unknown' && (
         <p className="mt-2 flex">
-          <FitHint fit={fit} sharedMemory={sharedMemory} />
+          <FitHint fit={fit} sharedMemory={sharedMemory} partly={partly} />
         </p>
       )}
       {/* Too big for this machine and not here yet: the one place LU Cloud
           is named on a chat tile (lib/cloud-offer.ts). */}
-      {fit === 'big' && action === 'get' && <CloudOfferLine task="chat" sharedMemory={sharedMemory} />}
+      {fit === 'big' && !partly && action === 'get' && <CloudOfferLine task="chat" sharedMemory={sharedMemory} />}
 
       <div className="flex items-center gap-2 mt-auto pt-3 min-h-[var(--control-h-sm)]">
         {/* Variant / size selector — only when the family ships several quants */}
@@ -575,7 +587,7 @@ export function ModelTile(props: ModelTileProps) {
                       onClick={() => { setChosen(v.name); setPickerOpen(false) }}
                       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left transition-colors hover:bg-gray-100 dark:hover:bg-white/[0.06] ${v.name === sel.name ? 'bg-gray-100 dark:bg-white/[0.06]' : ''}`}
                     >
-                      <FitHint fit={vFit} compact sharedMemory={sharedMemory} />
+                      <FitHint fit={vFit} compact sharedMemory={sharedMemory} partly={partlyOf(v)} />
                       <span className="flex-1 t-micro text-gray-800 dark:text-gray-200">{variantLabel(v)}</span>
                       <span className="t-micro text-gray-400 tabular-nums">{sizeOf(v)} GB</span>
                       {vInst && <Check size={ICON_SM} className="text-emerald-700 dark:text-emerald-400" />}

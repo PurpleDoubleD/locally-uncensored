@@ -147,6 +147,20 @@
       "parts": [
         "echo ok ls"
       ]
+    },
+    {
+      "command": "git log (Start-Process calc)",
+      "parts": null
+    },
+    {
+      "command": "(cd build && make)",
+      "parts": null
+    },
+    {
+      "command": "git commit -m \"fix (part)\"",
+      "parts": [
+        "git commit -m \"fix (part)\""
+      ]
     }
   ],
   "allowed": [
@@ -449,6 +463,62 @@
       "command": "git status",
       "rules": [
         "  git   status  "
+      ],
+      "allowed": true
+    },
+    {
+      "command": "powershell.exe -c calc",
+      "rules": [
+        "powershell.exe"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "C:\\Windows\\System32\\cmd.exe /c del x",
+      "rules": [
+        "cmd.exe"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "python3.12 -c \"import os\"",
+      "rules": [
+        "python3.12"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "bash5 -c id",
+      "rules": [
+        "bash5"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "git log (Start-Process calc)",
+      "rules": [
+        "git log"
+      ],
+      "allowed": false
+    },
+    {
+      "command": "python3.12 app.py",
+      "rules": [
+        "python3.12 app.py"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "bzip2 -d x.bz2",
+      "rules": [
+        "bzip2"
+      ],
+      "allowed": true
+    },
+    {
+      "command": "git.exe status",
+      "rules": [
+        "git status"
       ],
       "allowed": true
     }

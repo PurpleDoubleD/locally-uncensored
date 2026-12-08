@@ -37,7 +37,7 @@ const AGENT_COMPATIBLE = [
   // ── Hermes: THE uncensored agent model ──
   'hermes3', 'hermes-3', 'hermes',
   // ── Standard models with native tool calling ──
-  'qwen3.8', 'qwen3.6', 'qwen3-coder-next', 'qwen3-coder', 'qwen3', 'qwen2.5',
+  'qwen4', 'qwen3.8', 'qwen3.6', 'qwen3-coder-next', 'qwen3-coder', 'qwen3', 'qwen2.5',
   'llama3.1', 'llama3.2', 'llama3.3', 'llama4',
   'mistral', 'mistral-nemo', 'mistral-small', 'mistral-large',
   // Ministral (Mistral's 3B/8B edge line) has native tool calling like its
@@ -173,6 +173,7 @@ export const hasNativeToolCalling = isAgentCompatible
 const THINKING_COMPATIBLE = [
   'qwq',
   'deepseek-r1',
+  'qwen4',       // Qwen 4 takes thinking on/off per request, like 3.8
   'qwen3.8',     // Qwen 3.8 takes thinking on/off per request
   'qwen3.6',     // Qwen 3.6 — thinking preservation
   'qwen3',       // Qwen 3.x has native thinking
@@ -276,7 +277,8 @@ const VISION_COMPATIBLE = [
   // projector; for a GGUF the catalog downloads the repo's mmproj next to the
   // model and the built-in engine starts with --mmproj, so the image button is
   // right to offer on every route.
-  'qwen2.5-vl', 'qwen3-vl', 'qwen-vl', 'qwen3.8', 'qwen3.6',
+  // Qwen 4 35B-A3B is vision-language too (3.1.6, catalog with mmproj).
+  'qwen2.5-vl', 'qwen3-vl', 'qwen-vl', 'qwen4', 'qwen3.8', 'qwen3.6',
   'minicpm-v', 'moondream', 'pixtral',
   'mistral-small3.1', 'mistral-small3.2',
   // Entries must be in POST-normalizeFamily form. `glm-4v` normalizes to

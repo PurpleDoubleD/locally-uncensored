@@ -31,6 +31,9 @@ if [ "${1:-}" = "--from-source" ]; then
   ensure_src
   build_dir="$CACHE_DIR/metal-check-aarch64-apple-darwin"
   flags="$(cmake_flags_for aarch64-apple-darwin)"
+  # The check reads the generated Metal sources, so a directory left from an
+  # older pin would check old shaders (build-llama.sh, fresh_build_dir).
+  fresh_build_dir "$build_dir" "$(build_stamp "$flags")"
   # shellcheck disable=SC2086
   cmake -S "$SRC_DIR" -B "$build_dir" $flags >/dev/null
   cmake --build "$build_dir" --config Release --target ggml-metal -j "${BUILD_JOBS:-3}" >/dev/null

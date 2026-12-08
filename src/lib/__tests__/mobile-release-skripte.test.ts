@@ -898,16 +898,16 @@ describe.skipIf(!onMac)('die Skripte im Lauf (nur macOS, Trockenlauf und Attrapp
   })
 
   it('version-setzen.sh rechnet die Baunummer aus und schreibt im Trockenlauf nichts', () => {
-    // The version the phone files carry (3.1.5 since the APK on that
+    // The version the phone files carry (3.1.6 since the APK on that
     // release): a lower one is refused on purpose, a store only counts up.
-    const r = run('version-setzen.sh', ['3.1.5', '1', '--dry-run'])
+    const r = run('version-setzen.sh', ['3.1.6', '1', '--dry-run'])
     expect(r.status, r.out).toBe(0)
-    expect(r.out).toContain('version 3.1.5, build 1, code 30105001')
+    expect(r.out).toContain('version 3.1.6, build 1, code 30106001')
     expect(r.out).toContain('nothing was written')
-    expect(run('version-setzen.sh', ['3.1.5']).status).toBe(2)
-    expect(run('version-setzen.sh', ['3.1.5', '0', '--dry-run']).status).toBe(2)
-    expect(run('version-setzen.sh', ['3.1.5', '1000', '--dry-run']).status).toBe(2)
-    expect(run('version-setzen.sh', ['3.1.4', '1', '--dry-run']).status).toBe(2)
+    expect(run('version-setzen.sh', ['3.1.6']).status).toBe(2)
+    expect(run('version-setzen.sh', ['3.1.6', '0', '--dry-run']).status).toBe(2)
+    expect(run('version-setzen.sh', ['3.1.6', '1000', '--dry-run']).status).toBe(2)
+    expect(run('version-setzen.sh', ['3.1.5', '1', '--dry-run']).status).toBe(2)
   })
 })
 

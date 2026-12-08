@@ -1000,26 +1000,68 @@ const NOTE_314: ReleaseNote = {
   ],
 }
 
+// 3.1.5 (02.12.2026). 3.1.4 kam nur als Prerelease heraus. Wer von 3.1.3
+// kommt, hat dessen Blatt nie gesehen (releaseNotesStore zeigt nur die
+// laufende Version), darum steht hier das Blatt von 3.1.4 mit den drei
+// Aenderungen von 3.1.5 vorn.
+const NOTE_315: ReleaseNote = {
+  ...NOTE_314,
+  version: '3.1.5',
+  lines: [
+    {
+      title: 'Compaction in a long agent run no longer repeats until it ends.',
+      detail: 'When the summary of a run no longer fitted, LU asked the model twice for every compaction and lost the earlier summary. Your requests, open items and values from it stay now. After two such attempts in a row LU only shortens older steps itself, so a very long run can still lose detail.',
+    },
+    {
+      title: 'LU\'s own tools read LU, and the question card is smaller.',
+      detail: 'The tools read "LU Service", "LU Models", "LU Download" and "LU Open Settings" instead of "Lu service" and so on. The card that asks before LU changes something is smaller and plainer.',
+    },
+    ...NOTE_314.lines,
+  ],
+}
+
+// 3.1.6 (Fix-Release mit A110). Wer von 3.1.5 kommt, sieht vorn die Fixes von
+// 3.1.6, darunter das Blatt von 3.1.5 fuer alle, die es uebersprungen haben.
+const NOTE_316: ReleaseNote = {
+  ...NOTE_315,
+  version: '3.1.6',
+  headline: 'Qwen 4 loads and is in the model list, and image models install on a Mac again.',
+  lines: [
+    {
+      title: 'Qwen 4 is in the model list, plain and uncensored.',
+      detail: 'Qwen 4 35B-A3B with image input, tools and thinking, in 22 sizes each from about 20 to 50 GB. The uncensored build is OpenUncensored\'s. Every file is checked against its checksum. Both stand under "Start here", after the other picks, on a Mac with 32 GB or more, or a PC whose graphics card holds at least half of it (about 11 GB) and whose card and RAM come to about 36 GB.',
+    },
+    {
+      title: 'Auto compact in LU Cloud goes through.',
+      detail: 'With a cloud model the summary of a long chat or agent run was cut off every time and still billed: models that always think spent the whole budget on thinking, the others wrote past it. The summary call now gives such models room to think at their lowest level, asks for a length the answer fits into, and keeps a summary that only lost the end of its last section. For a model that thinks without a limit (Abliterated Large V2), DeepSeek V4.1 Flash, uncensored like it, writes the summary. A summary refused by the request limit is tried again later instead of counting as a failure. On local models only the length in the request is new.',
+    },
+    {
+      title: 'A chat model that runs partly on the graphics card says so.',
+      detail: 'A model bigger than the card read "Runs on CPU, slower", with an offer of LU Cloud under it, even when half or more of it sat on the card and it ran well. It now reads "Partly on the GPU" and offers no cloud. A model the card holds less than half of keeps the old words and the offer. Nothing changes on a Mac.',
+    },
+    {
+      title: 'Qwen 4 models load.',
+      detail: 'LU Engine is updated to llama.cpp b12977 (v1.1.1), which knows Qwen 4. The Neuron tweaker does not work with Qwen 4 models and says so instead of stopping.',
+    },
+    {
+      title: 'Installing an image model on a Mac no longer stops with "exit code 1".',
+      detail: 'When the image engine\'s Python packages were left in a mixed state, the install failed. LU now installs them at fixed versions with checksums, repairs a mixed package before the next install, and an install that still fails names the Python error.',
+    },
+    {
+      title: 'Free space is measured where your model folder really is.',
+      detail: 'Also behind a link, so Fedora Atomic desktops such as Bazzite no longer report 0 GB free.',
+    },
+    {
+      title: 'The card before an agent command shows everything it runs with.',
+      detail: 'The shell, its arguments and its input are on the card, and "Always allow" covers only plain commands. A model from LU\'s model list downloads only the file the list was checked against.',
+    },
+    ...NOTE_315.lines,
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
-  // 3.1.5 (02.12.2026). 3.1.4 kam nur als Prerelease heraus. Wer von 3.1.3
-  // kommt, hat dessen Blatt nie gesehen (releaseNotesStore zeigt nur die
-  // laufende Version), darum steht hier das Blatt von 3.1.4 mit den drei
-  // Aenderungen von 3.1.5 vorn.
-  {
-    ...NOTE_314,
-    version: '3.1.5',
-    lines: [
-      {
-        title: 'Compaction in a long agent run no longer repeats until it ends.',
-        detail: 'When the summary of a run no longer fitted, LU asked the model twice for every compaction and lost the earlier summary. Your requests, open items and values from it stay now. After two such attempts in a row LU only shortens older steps itself, so a very long run can still lose detail.',
-      },
-      {
-        title: 'LU\'s own tools read LU, and the question card is smaller.',
-        detail: 'The tools read "LU Service", "LU Models", "LU Download" and "LU Open Settings" instead of "Lu service" and so on. The card that asks before LU changes something is smaller and plainer.',
-      },
-      ...NOTE_314.lines,
-    ],
-  },
+  NOTE_316,
+  NOTE_315,
   NOTE_314,
   NOTE_313,
   // 3.1.2 (19.11.2026, Hotfix A40, GH #259). Wer von 3.1.1 oder 3.0.10 kommt,

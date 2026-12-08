@@ -77,8 +77,21 @@
 import { getProviderForModel } from '../api/providers'
 import { settleThinking } from './thinking-stripper'
 import { estimateTokens } from './context-compaction'
+import { useModelStore } from '../stores/modelStore'
+import { httpStatusOf } from './http-status'
+import {
+  compactCallShape,
+  targetCharsFor,
+  answerCeilingFor,
+  COMPACT_TARGET_CHARS,
+  standInSummariser,
+  type CompactModelMeta,
+  type SummariserRow,
+} from './compact-call'
 import {
   buildCompactPrompt,
+  cutOffRecord,
+  MAX_SUMMARY_SHARE,
   buildMergePrompt,
   keepVerbatimFromPrevious,
   renderCompactSummary,
@@ -107,8 +120,16 @@ export const COMPACT_TIMEOUT_MS = 120_000
 /** Sampling for the summariser. Low temperature: this is a record, not prose. */
 export const COMPACT_TEMPERATURE = 0.2
 
-/** Output ceiling. A summary longer than this was not going to be usable. */
-export const COMPACT_MAX_TOKENS = 1200
+/**
+ * Answer ceiling of a first record at its full length (A103): twice the
+ * tokens the prompt's length target needs at the densest text measured, so a
+ * model that keeps to the target never meets it. Was a flat 1,200 with no
+ * target in the prompt, and DeepSeek V4.1 Flash ran into it on every call.
+ */
+export const COMPACT_MAX_TOKENS = answerCeilingFor(COMPACT_TARGET_CHARS)
+
+/** The least answer room any record gets, also a short one (the old ceiling). */
+export const ANSWER_FLOOR_TOKENS = 1200
 
 /** Hard output ceiling for a merged state, however long the old one is. */
 export const MERGE_MAX_TOKENS = 4000
@@ -158,6 +179,12 @@ export interface CompactRunInput {
   window?: number
   /** Override the deadline (tests). */
   timeoutMs?: number
+  /**
+   * What the model list says about the model's thinking. Omitted, it is read
+   * from the model store; a model it does not know is treated as one that can
+   * switch its reasoning off, which is every local model.
+   */
+  modelMeta?: CompactModelMeta
 }
 
 export type CompactRunReason =
@@ -180,6 +207,19 @@ export interface CompactRunResult {
   merged?: boolean
   /** Entries of `previous` the model dropped and the check put back. */
   restored?: number
+  /**
+   * The answer stopped at its token limit inside its last heading, OPEN, and
+   * was kept without its unfinished last line (A103).
+   */
+  cutOff?: boolean
+  /**
+   * The server refused the call for its request limit, not for the call
+   * itself: nothing was billed, and a later try may well go through. An empty
+   * wallet (also 429) is not this.
+   */
+  throttled?: boolean
+  /** The model that wrote the record, when it was not the chat model (A103). */
+  summariser?: string
 }
 
 /** Tokens of instructions around the transcript, the merge prompt included. */
@@ -198,9 +238,36 @@ export function transcriptCharsFor(window: number | undefined, previousTokens = 
   return Math.max(4000, Math.min(DEFAULT_TRANSCRIPT_CHARS, Math.floor(room)))
 }
 
+/** A 429 for the request limit; the empty wallet carries its own code. */
+function isThrottle(err: unknown): boolean {
+  return httpStatusOf(err) === 429 && (err as { code?: unknown })?.code !== 'credits_exhausted'
+}
+
 const fail = (reason: CompactRunReason, detail?: string): CompactRunResult => ({
   ok: false, summary: { ...EMPTY_SUMMARY }, reason, detail,
 })
+
+/** The thinking facts of `activeModel` from the model list, if it is listed. */
+/** The rows of the model list, as standInSummariser reads them. */
+function storeRows(): SummariserRow[] {
+  return useModelStore.getState().models as unknown as SummariserRow[]
+}
+
+/** Answered before any model was asked: the same for every model. */
+function settledWithoutCall(r: CompactRunResult): boolean {
+  return r.reason === 'aborted' || r.reason === 'empty-input' || r.reason === 'no-model'
+    || (r.reason === 'unusable' && !r.usability && (r.detail === 'not-smaller' || r.detail === STATE_TOO_LARGE_DETAIL))
+}
+
+function metaFromStore(activeModel: string): CompactModelMeta | undefined {
+  const row = useModelStore.getState().models.find((m) => m.name === activeModel)
+  if (!row) return undefined
+  return {
+    thinkMode: 'thinkMode' in row ? row.thinkMode : undefined,
+    effortLevels: 'effortLevels' in row ? row.effortLevels : undefined,
+    effortDefault: 'effortDefault' in row ? row.effortDefault : undefined,
+  }
+}
 
 /**
  * Ask the conversation's own model to summarise the turns being dropped.
@@ -210,6 +277,20 @@ const fail = (reason: CompactRunReason, detail?: string): CompactRunResult => ({
  */
 export async function runCompactSummary(input: CompactRunInput): Promise<CompactRunResult> {
   if (!input.activeModel) return fail('no-model')
+  // A103: a chat model of LU Cloud that always reasons and has no rungs does
+  // not write its own record; a fast model of its group does, with reasoning
+  // off. Only when that one fails (error, cut off, refused) does the chat
+  // model write it, with its reserve. Nothing of this is shown.
+  const stand = standInSummariser(input.activeModel, storeRows())
+  if (stand) {
+    const meta: CompactModelMeta = { thinkMode: stand.thinkMode, effortLevels: stand.effortLevels, effortDefault: stand.effortDefault }
+    const r = await summariseWith({ ...input, activeModel: stand.name, modelMeta: meta })
+    if ((r.ok && !r.cutOff) || settledWithoutCall(r)) return { ...r, summariser: stand.name }
+  }
+  return summariseWith(input)
+}
+
+async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> {
   const turns = input.turns.filter(
     (t) => typeof t?.content === 'string' && t.content.trim() !== '',
   )
@@ -251,9 +332,6 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
     return { ok: false, summary: { ...EMPTY_SUMMARY }, reason: 'unusable', detail: 'not-smaller' }
   }
 
-  // A merged state carries the old record too, so its ceiling grows with it.
-  // Twice the old record plus room for the new part, never past a hard cap: a
-  // cut off merge loses its tail, and the check below only saves the old part.
   const previousTokens = previous ? estimateTokens(renderCompactSummary(previous)) : 0
   // A103: copied as it is, an old record this large does not fit inside the
   // cap. In a run that was a paid request cut off again every few steps, so
@@ -262,19 +340,30 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
   if (input.skipOversizedMerge && previous && previousTokens + MERGE_NEW_ROOM_TOKENS > MERGE_MAX_TOKENS) {
     return { ok: false, summary: { ...EMPTY_SUMMARY }, reason: 'unusable', detail: STATE_TOO_LARGE_DETAIL }
   }
-  const maxTokens = previous
-    ? Math.min(MERGE_MAX_TOKENS, Math.max(COMPACT_MAX_TOKENS, previousTokens * 2 + MERGE_NEW_ROOM_TOKENS))
-    : COMPACT_MAX_TOKENS
+  // A103: the prompt names a length, and the ceiling sits well above it. The
+  // length is never more than the size check below accepts, so a model that
+  // keeps to it is not refused afterwards as "not smaller". A merged state
+  // carries the old record too, so its length grows with it, up to a cap.
+  const targetChars = targetCharsFor({
+    replacedChars,
+    allowance: verbatimAllowance,
+    previousChars,
+    maxShare: MAX_SUMMARY_SHARE,
+  })
+  const answerTokens = Math.min(MERGE_MAX_TOKENS, Math.max(ANSWER_FLOOR_TOKENS, answerCeilingFor(targetChars)))
+  // A model that always reasons pays its reasoning from the same budget.
+  const shape = compactCallShape(input.modelMeta ?? metaFromStore(input.activeModel))
+  const maxTokens = answerTokens + shape.reasoningReserve
   const maxTranscriptChars = transcriptCharsFor(input.window, previousTokens, maxTokens)
   const prompt = previous
-    ? buildMergePrompt(previous, turns, { focus: input.focus, maxTranscriptChars })
-    : buildCompactPrompt(turns, { focus: input.focus, maxTranscriptChars })
+    ? buildMergePrompt(previous, turns, { focus: input.focus, maxTranscriptChars, maxSummaryChars: targetChars })
+    : buildCompactPrompt(turns, { focus: input.focus, maxTranscriptChars, maxSummaryChars: targetChars })
 
   // One deadline for the whole call, chained to the caller's signal so Stop
   // still wins. AbortSignal.any is not assumed present — a manual link works
   // on every runtime this app ships to.
   const deadline = new AbortController()
-  const timer = setTimeout(() => deadline.abort(), input.timeoutMs ?? COMPACT_TIMEOUT_MS)
+  const timer = setTimeout(() => deadline.abort(), input.timeoutMs ?? COMPACT_TIMEOUT_MS + shape.extraTimeoutMs)
   const onOuterAbort = () => deadline.abort()
   input.signal?.addEventListener('abort', onOuterAbort)
 
@@ -302,7 +391,16 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
       // `think: false` ignorieren oder ihre Ueberlegung in den Text schreiben.
       // Der Anbieter nimmt `think` bei einem 400 selbst wieder heraus, aeltere
       // Ollama-Staende und Nicht-Denkmodelle bleiben also unberuehrt.
-      thinking: false,
+      //
+      // A103: ein Modell, das IMMER denkt, hat keinen Schalter. Dort fragt der
+      // Aufruf nach der niedrigsten Stufe oder nach gar nichts, und das Budget
+      // traegt eine Reserve fuer das Denken (compact-call.ts).
+      thinking: shape.thinking,
+      ...(shape.reasoningEffort ? {
+        reasoningEffort: shape.reasoningEffort,
+        effortLevels: shape.effortLevels,
+        effortDefault: shape.effortDefault,
+      } : {}),
       signal: deadline.signal,
     })
     for await (const chunk of stream) {
@@ -320,12 +418,25 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
     // A83 (GH #275): stopped by its token limit, the summary misses its tail
     // and would still stand in for every turn it replaces. A merge that fails
     // here is retried by the caller as a summary of the new part only.
-    if (finishReason === 'length') return fail('unusable', CUT_OFF_DETAIL)
-
-    // The forgiving read first; a model that ignored the headings still said
-    // something, and keeping it is the whole point of the loose fallback.
-    let summary = parseCompactSummary(content)
-    if (isEmptySummary(summary)) summary = summaryFromLooseText(content)
+    //
+    // A103: one exception, and it costs no second request. An answer that was
+    // stopped inside its LAST heading has every section but the end of OPEN;
+    // without its unfinished last line it is a complete record of everything
+    // before. Anything cut off earlier is refused as before.
+    let summary: CompactSummary
+    let cutOff = false
+    if (finishReason === 'length') {
+      const kept = cutOffRecord(content)
+      if (!kept) return fail('unusable', CUT_OFF_DETAIL)
+      summary = kept
+      cutOff = true
+    } else {
+      // The forgiving read first; a model that ignored the headings still
+      // said something, and keeping it is the whole point of the loose
+      // fallback.
+      summary = parseCompactSummary(content)
+      if (isEmptySummary(summary)) summary = summaryFromLooseText(content)
+    }
 
     // Gemessen wird die Antwort des MODELLS, vor dem Wiederanhaengen. Was die
     // Pruefung danach aus dem alten Stand zurueckholt, stand schon im alten
@@ -342,11 +453,16 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
       summary = kept.summary
       restored = kept.restored
     }
-    return { ok: true, summary, reason: 'ok', usability, ...(previous ? { merged: true, restored } : {}) }
+    return {
+      ok: true, summary, reason: 'ok', usability,
+      ...(previous ? { merged: true, restored } : {}),
+      ...(cutOff ? { cutOff: true } : {}),
+    }
   } catch (err) {
     if (input.signal?.aborted) return fail('aborted')
     const msg = err instanceof Error ? err.message : String(err)
-    return fail('call-failed', deadline.signal.aborted ? `timed out (${msg})` : msg)
+    const failed = fail('call-failed', deadline.signal.aborted ? `timed out (${msg})` : msg)
+    return isThrottle(err) ? { ...failed, throttled: true } : failed
   } finally {
     clearTimeout(timer)
     input.signal?.removeEventListener('abort', onOuterAbort)

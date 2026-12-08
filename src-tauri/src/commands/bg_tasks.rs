@@ -357,6 +357,9 @@ pub(crate) async fn shell_task_start_impl(args: &Value) -> CmdResult {
     if a.command.trim().is_empty() {
         return Err(bad_request("command is empty"));
     }
+    // 3.1.6: the same shell gate as the foreground path (shell.rs).
+    crate::commands::shell::check_shell_call(a.shell.as_deref(), None)?;
+    let shell = crate::commands::shell::named_shell(a.shell.as_deref()).map(str::to_string);
     // Without an explicit cwd the child used to inherit LU's OWN process
     // directory — the install folder on Windows. The tool exists for
     // `pnpm install` / `cargo build`, so a task the model started "in the
@@ -395,7 +398,7 @@ pub(crate) async fn shell_task_start_impl(args: &Value) -> CmdResult {
     // run in the foreground produce the identical command line.
     let (program, args_vec) = crate::commands::shell::shell_argv(
         cfg!(target_os = "windows"),
-        a.shell.as_deref(),
+        shell.as_deref(),
         &a.command,
     );
 
@@ -1789,5 +1792,14 @@ mod handover_tests {
             .filter(|t| t.inner.lock().unwrap().kept_output)
             .count();
         assert!(kept <= KEPT_OUTPUTS_MAX, "{kept} kept outputs");
+    }
+
+    /// 3.1.6: the background twin refuses a shell outside the list too.
+    #[tokio::test]
+    async fn a_background_task_with_another_program_as_shell_is_refused() {
+        let err = super::shell_task_start_impl(&json!({ "command": "-c 'print(1)'", "shell": "python3" }))
+            .await
+            .unwrap_err();
+        assert!(err.contains("is not allowed"), "{err}");
     }
 }

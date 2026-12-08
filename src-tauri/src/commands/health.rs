@@ -14,8 +14,6 @@
 use crate::state::AppState;
 use serde::Serialize;
 use std::time::Duration;
-#[cfg(desktop)]
-use sysinfo::Disks;
 use sysinfo::System;
 use tauri::State;
 
@@ -321,24 +319,11 @@ fn collect_host_facts() -> HostFacts {
         .unwrap_or(0.0);
     #[cfg(desktop)]
     let disk_free_gb = {
+        // A109 (3.1.6): the file system HOME really lives on, symlinks
+        // followed (crate::disk). `/home` -> `/var/home` on Fedora's atomic
+        // desktops matched only `/`, a read-only image with 0 free.
         let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
-        let disks = Disks::new_with_refreshed_list();
-        // Pick the longest mount-point prefix that matches HOME — that's
-        // the drive HOME actually lives on (vs. some unrelated drive
-        // sysinfo also enumerated).
-        let mut best: Option<(usize, u64)> = None;
-        for disk in disks.list() {
-            let mp = disk.mount_point();
-            if let Some(s) = mp.to_str() {
-                if home.starts_with(s) {
-                    let len = s.len();
-                    if best.map(|(b, _)| len > b).unwrap_or(true) {
-                        best = Some((len, disk.available_space()));
-                    }
-                }
-            }
-        }
-        let bytes = best.map(|(_, b)| b).unwrap_or(0);
+        let bytes = crate::disk::available_bytes(&home).unwrap_or(0);
         (bytes as f64) / 1_073_741_824.0
     };
     let (vram_total_gb, vram_free_gb) = match query_nvidia_vram() {

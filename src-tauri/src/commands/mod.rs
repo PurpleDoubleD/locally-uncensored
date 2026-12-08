@@ -84,6 +84,8 @@ pub mod mlx_loras;
 pub mod mlx_outputs;
 pub mod os_trash;
 pub mod mlx_snapshot;
+// F44: package folders in a venv that hold files no installed version claims.
+pub mod venv_strays;
 pub mod music;
 pub mod plugin_rea;
 // External MCP servers started in the agent sandbox (314). Desktop only:

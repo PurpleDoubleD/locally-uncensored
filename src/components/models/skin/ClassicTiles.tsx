@@ -88,7 +88,7 @@ export function SizePill({ sizeGB, bytes }: { sizeGB?: number; bytes?: number })
 
 export function ClassicModelTile(props: ModelTileProps) {
   const { variants, vramGb, sharedMemory = false, isInstalled, dlState, onDownload, onInfo, onOpenUrl, onUse, highlight } = props
-  const { pickerOpen, setPickerOpen, setChosen, pickerRef, variantListRef, variantList, sel, groupTitle, dl, downloading, fit, action, sizeOf, selSize, downloadTitle, target } = useModelTile(props)
+  const { pickerOpen, setPickerOpen, setChosen, pickerRef, variantListRef, variantList, sel, groupTitle, dl, downloading, fit, partly, partlyOf, action, sizeOf, selSize, downloadTitle, target } = useModelTile(props)
 
   return (
     <div
@@ -159,7 +159,7 @@ export function ClassicModelTile(props: ModelTileProps) {
                       onClick={() => { setChosen(v.name); setPickerOpen(false) }}
                       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left transition-colors hover:bg-gray-100 dark:hover:bg-white/[0.06] ${v.name === sel.name ? 'bg-gray-100 dark:bg-white/[0.06]' : ''}`}
                     >
-                      <FitHint fit={vFit} compact sharedMemory={sharedMemory} />
+                      <FitHint fit={vFit} compact sharedMemory={sharedMemory} partly={partlyOf(v)} />
                       <span className="flex-1 t-micro text-gray-800 dark:text-gray-200">{variantLabel(v)}</span>
                       <span className="t-micro text-gray-500 dark:text-gray-400 tabular-nums">{sizeOf(v)} GB</span>
                       {vInst && <Check size={ICON_SM} className="text-emerald-700 dark:text-emerald-400" />}
@@ -173,7 +173,7 @@ export function ClassicModelTile(props: ModelTileProps) {
           <SizePill sizeGB={selSize} />
         )}
 
-        <FitHint fit={fit} sharedMemory={sharedMemory} />
+        <FitHint fit={fit} sharedMemory={sharedMemory} partly={partly} />
         <div className="flex items-center gap-1.5 ml-auto shrink-0">
           {sel.hot && <HotMark />}
           {sel.pulls && <span className={`${TILE_META} mr-1`}>{sel.pulls}</span>}
@@ -231,7 +231,7 @@ export function ClassicModelTile(props: ModelTileProps) {
 
       {/* Too big for this machine and not here yet: the one place LU Cloud
           is named on a chat tile (lib/cloud-offer.ts). */}
-      {fit === 'big' && action === 'get' && <CloudOfferLine task="chat" sharedMemory={sharedMemory} />}
+      {fit === 'big' && !partly && action === 'get' && <CloudOfferLine task="chat" sharedMemory={sharedMemory} />}
 
       {/* Slim inline progress, the header badge stays the full control center */}
       {downloading && dl && dl.total > 0 && (

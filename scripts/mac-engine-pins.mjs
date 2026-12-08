@@ -108,10 +108,17 @@ export function rustStrConst(source, name) {
 
 /** The lines of a requirements file that name a package. */
 export function requirementLines(text) {
+  // As pip reads it: a line ending in a backslash goes on in the next one
+  // (the image list carries its sha256 values that way, F44), and options
+  // such as `--hash=sha256:…` belong to the requirement, not to its name.
   return text
     .split(/\r?\n/)
-    .map((line) => line.replace(/\s+#.*$/, '').trim())
-    .filter((line) => line !== '' && !line.startsWith('#'))
+    .map((line) => line.replace(/(^|\s+)#.*$/, ''))
+    .join('\n')
+    .replace(/\\\n/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/\s--[a-z-]+(=\S*)?/g, '').trim())
+    .filter((line) => line !== '')
 }
 
 function ltxSpecs(source) {
