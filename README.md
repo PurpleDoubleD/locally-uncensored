@@ -224,7 +224,7 @@ The macOS row of the [Download](#download) table says whether the current releas
 
 ## Roadmap
 
-Updated 2 December 2026. Everything up to 3.1.5 has shipped; [Releases](https://github.com/PurpleDoubleD/locally-uncensored/releases) has the history.
+Updated 8 December 2026. Everything up to 3.1.6 has shipped; [Releases](https://github.com/PurpleDoubleD/locally-uncensored/releases) has the history.
 
 **Just out: 3.1.0**
 
