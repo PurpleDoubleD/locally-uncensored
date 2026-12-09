@@ -226,7 +226,34 @@ The macOS row of the [Download](#download) table says whether the current releas
 
 Updated 8 December 2026. Everything up to 3.1.6 has shipped; [Releases](https://github.com/PurpleDoubleD/locally-uncensored/releases) has the history.
 
-**Just out: 3.1.0**
+**Just out: 3.1.6**
+
+- Qwen 4 in the model list, plain and uncensored, and Qwen 4 models load
+- Auto compact in LU Cloud goes through
+- A chat model that runs partly on the graphics card says so, and gets no cloud offer
+- Installing an image model on a Mac works again
+- The card before an agent command shows everything the command runs
+
+**3.1.5**
+
+- Compaction in a long agent run no longer repeats until the run ends
+- A request for research in a chat reaches the web tools
+- A smaller, plainer card when LU asks before it changes something
+
+**3.1.4**
+
+- Two or three trained characters in one picture
+- Long videos from scenes, and a guide track for Music on a Mac
+- LU makes room on the graphics card by itself before a run
+- Several computers on one model folder
+
+**3.1.3**
+
+- Scene to Video in Create
+- Memory in long story chats, and a token limit per Agent run
+- Agent mode turns on right away
+
+**3.1.0**
 
 - A rebuilt coding agent: review hunk by hunk, steer a running task, rewind files and chat
 - Watchers: tasks the AI runs on a schedule, with a notification when they ran
@@ -257,7 +284,7 @@ Updated 8 December 2026. Everything up to 3.1.6 has shipped; [Releases](https://
 
 **Soon**
 
-- 3D in Create: text to 3D and image to 3D
+- 3.1.7: FLUX.2 Klein picks its own text model, so its pictures come out right ([#299](https://github.com/PurpleDoubleD/locally-uncensored/issues/299))
 - LU Sync: your chats, memory and characters on all your devices
 - Partner program
 - Complete remote access via the mobile app: Chat, Agent, Code and all of Create from your phone, running on your PC
