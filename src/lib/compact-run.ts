@@ -13,8 +13,7 @@
  *     watchdog (`idleAbortGuard`) lives in `chatStream` alone. A wedged
  *     backend hangs a `chatWithTools` caller forever. So this module streams
  *     and collects — the same shape useMemory.ts uses for extraction — and
- *     puts its OWN deadline on top, because the built-in guard measures
- *     silence between chunks, not total time.
+ *     can put its own deadline on top of the built-in silence guard.
  *
  *  2. THINKING LEAKS INTO THE ANSWER. Qwen3's Ollama template pre-opens
  *     `<think>` in the PROMPT, so what comes back is reasoning, then a bare
@@ -75,10 +74,14 @@
  */
 
 import { getProviderForModel } from '../api/providers'
+import { getProviderIdFromModel } from '../api/providers/model-name'
 import { settleThinking } from './thinking-stripper'
 import { estimateTokens } from './context-compaction'
 import { useModelStore } from '../stores/modelStore'
+import { useSettingsStore } from '../stores/settingsStore'
+import { chatFirstReplyMs } from './chat-reply-timeout'
 import { httpStatusOf } from './http-status'
+import { sendsToALanBackend } from './lan-openai-slot'
 import {
   compactCallShape,
   targetCharsFor,
@@ -109,11 +112,8 @@ import {
 } from './compact-summary'
 
 /**
- * Deadline for the whole call. Generous, because a long transcript on a small
- * local model is genuinely slow, and the cost of giving up too early is a
- * mechanical trim the user did not need. The provider's own no-chunk guard
- * handles a dead connection long before this fires; this one exists for the
- * other shape — a backend that keeps dribbling tokens and never finishes.
+ * Base deadline for the whole call. This bounds a stream that keeps sending
+ * but never finishes. The provider's no-chunk guard handles silence.
  */
 export const COMPACT_TIMEOUT_MS = 120_000
 
@@ -362,8 +362,17 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
   // One deadline for the whole call, chained to the caller's signal so Stop
   // still wins. AbortSignal.any is not assumed present — a manual link works
   // on every runtime this app ships to.
+  const providerId = getProviderIdFromModel(input.activeModel)
+  const localReplyMs = providerId === 'ollama' || sendsToALanBackend(providerId, input.activeModel)
+    ? chatFirstReplyMs(useSettingsStore.getState().settings)
+    : undefined
+  // The whole call must allow at least the local first-reply budget (#279).
+  // Off leaves the provider's idle watchdog and Stop in charge.
+  const timeoutMs = input.timeoutMs ?? (localReplyMs === 0
+    ? undefined
+    : Math.max(localReplyMs ?? 0, COMPACT_TIMEOUT_MS + shape.extraTimeoutMs))
   const deadline = new AbortController()
-  const timer = setTimeout(() => deadline.abort(), input.timeoutMs ?? COMPACT_TIMEOUT_MS + shape.extraTimeoutMs)
+  const timer = timeoutMs === undefined ? undefined : setTimeout(() => deadline.abort(), timeoutMs)
   const onOuterAbort = () => deadline.abort()
   input.signal?.addEventListener('abort', onOuterAbort)
 
