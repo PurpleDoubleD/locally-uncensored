@@ -2253,6 +2253,14 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     // may be answered by a VL sibling (see isQwen34b above, GH #299), so
     // a box holding Qwen-Image 2.1's encoder next to this one loads the
     // right file instead of the first "qwen" in the list.
+    //
+    // Klein 9B is the exception: it reads Qwen 3 8B (qwen_3_8b_fp8mixed),
+    // wider than the 4B, and neither the 4B nor a VL 8B fits it.
+    if (/(^|[^0-9])9b([^0-9]|$)/.test(modelLc)) {
+      const qwen38b = clips.find(c => /qwen[._-]?3[._-]?8b/.test(lower(c)) && !lower(c).includes('vl') && !isMinimaxEncoder(c))
+      if (qwen38b) return qwen38b
+      throw new Error(`No FLUX 2 text encoder for Klein 9B found. Put "qwen_3_8b_fp8mixed.safetensors" into ComfyUI's text_encoders folder.`)
+    }
     const qwenFp4  = clips.find(c => isQwen34b(c) && (lower(c).includes('fp4') || lower(c).includes('nf4')))
     const qwenFull = clips.find(c => isQwen34b(c) && !lower(c).includes('fp4') && !lower(c).includes('nf4'))
     const qwenAny  = clips.find(isQwen34b)

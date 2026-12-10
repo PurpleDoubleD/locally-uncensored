@@ -343,6 +343,14 @@ describe('the encoder search never picks an enhancer', () => {
     serve(['qwen3vl_8b_int8_convrot.safetensors', 'qwen3_4b.safetensors'])
     await expect(findMatchingCLIP('zimage')).resolves.toBe('qwen3_4b.safetensors')
   })
+
+  it('FLUX 2 Klein 9B takes Qwen 3 8B, neither the 4B nor the VL 8B of the same folder', async () => {
+    serve(['qwen3vl_8b_int8_convrot.safetensors', 'qwen_3_4b.safetensors', 'qwen_3_4b_fp4_flux2.safetensors', 'qwen_3_8b_fp8mixed.safetensors'])
+    await expect(findMatchingCLIP('flux2', 'flux-2-klein-9b.safetensors')).resolves.toBe('qwen_3_8b_fp8mixed.safetensors')
+    await expect(findMatchingCLIP('flux2', 'flux-2-klein-base-4b.safetensors')).resolves.toBe('qwen_3_4b.safetensors')
+    serve(['qwen3vl_8b_int8_convrot.safetensors', 'qwen_3_4b_fp4_flux2.safetensors'])
+    await expect(findMatchingCLIP('flux2', 'flux-2-klein-9b.safetensors')).rejects.toThrow(/Klein 9B.*qwen_3_8b/)
+  })
 })
 
 describe('the two Model Manager bundles', () => {
