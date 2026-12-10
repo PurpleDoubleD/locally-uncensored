@@ -5,6 +5,14 @@ All notable changes to Locally Uncensored are documented here.
 ## [Unreleased]
 
 ### Fixed
+- **Create on an AMD card next to the processor graphics.** On a Ryzen
+  7000/9000 desktop with a Radeon card, ComfyUI could compute on the graphics
+  inside the processor and stopped with "CUDA error: invalid kernel file". When
+  no card is picked, LU now asks the installed PyTorch which cards it sees and
+  starts ComfyUI on the dedicated card it has kernels for. The processor
+  graphics also no longer adds its own package to the install. Tested on
+  simulated cards, not on a real Ryzen with a Radeon
+  ([#307](https://github.com/PurpleDoubleD/locally-uncensored/issues/307)).
 - **FLUX 2 Klein runs next to Qwen-Image 2.1.** With both installed, Klein 4B
   loaded Qwen-Image's text encoder and stopped with "mat1 and mat2 shapes
   cannot be multiplied". Klein 4B and Z-Image now take only the Qwen 3 4B

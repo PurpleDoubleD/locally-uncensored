@@ -1,4 +1,5 @@
 pub mod abliterate;
+pub mod amd_compute_card;
 pub mod agent;
 pub mod bg_tasks;
 pub mod chat_attachments;

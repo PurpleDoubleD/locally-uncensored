@@ -291,27 +291,53 @@ pub(crate) fn amd_gfx_target(name: &str) -> Option<&'static str> {
             }
         }
     }
-    // APUs that carry their graphics name.
-    for (needle, gfx) in [
-        ("8060s", "gfx1151"), ("8050s", "gfx1151"), ("8040s", "gfx1151"),
-        ("890m", "gfx1150"), ("880m", "gfx1150"),
-        ("860m", "gfx1152"), ("840m", "gfx1152"), ("820m", "gfx1153"),
-        ("780m", "gfx1103"), ("760m", "gfx1103"), ("740m", "gfx1103"),
-        ("680m", "gfx1035"), ("660m", "gfx1035"),
-    ] {
-        if lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == needle) {
-            return Some(gfx);
-        }
+    amd_apu_target(name)
+}
+
+/// The APUs that carry their graphics name, and their gfx target.
+const AMD_APU_TARGETS: &[(&str, &str)] = &[
+    ("8060s", "gfx1151"), ("8050s", "gfx1151"), ("8040s", "gfx1151"),
+    ("890m", "gfx1150"), ("880m", "gfx1150"),
+    ("860m", "gfx1152"), ("840m", "gfx1152"), ("820m", "gfx1153"),
+    ("780m", "gfx1103"), ("760m", "gfx1103"), ("740m", "gfx1103"),
+    ("680m", "gfx1035"), ("660m", "gfx1035"),
+];
+
+/// The gfx target of an APU whose name carries its graphics model
+/// ("AMD Radeon(TM) 780M Graphics"), and nothing for any other name.
+fn amd_apu_target(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    AMD_APU_TARGETS
+        .iter()
+        .find(|(needle, _)| lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == *needle))
+        .map(|(_, gfx)| *gfx)
+}
+
+/// Is this AMD adapter the graphics inside the processor? True for the named
+/// APUs and for the bare "AMD Radeon(TM) Graphics" every Ryzen 7000/9000
+/// desktop CPU reports (Raphael, gfx1036, in no wheel).
+pub(crate) fn amd_is_integrated(name: &str) -> bool {
+    if radeon_rx_model(name).is_some() {
+        return false;
     }
-    None
+    let lower = name.to_lowercase();
+    let bare = lower.replace("(tm)", "").split_whitespace().collect::<Vec<_>>().join(" ");
+    amd_apu_target(name).is_some() || bare == "amd radeon graphics"
 }
 
 /// The gfx targets on this machine that AMD's Windows index serves, in the
 /// order the cards were listed, without repeats. Empty means no card here gets
 /// the ROCm build on Windows.
+///
+/// A129 (GH #307): a processor graphics never adds a device package
+/// next to a dedicated card the index serves. ComfyUI renders on the card, so
+/// the APU's package would only be a second download of kernels nobody uses.
 pub(crate) fn amd_windows_targets(names: &[&str]) -> Vec<&'static str> {
+    let has_card = names.iter().any(|n| {
+        !amd_is_integrated(n) && amd_gfx_target(n).is_some_and(|g| AMD_WINDOWS_TARGETS.contains(&g))
+    });
     let mut out: Vec<&'static str> = Vec::new();
-    for name in names {
+    for name in names.iter().filter(|n| !(has_card && amd_is_integrated(n))) {
         if let Some(gfx) = amd_gfx_target(name) {
             if AMD_WINDOWS_TARGETS.contains(&gfx) && !out.contains(&gfx) {
                 out.push(gfx);
@@ -1416,6 +1442,47 @@ mod tests {
         let all = format!("{:?}", comfy_wheel_plan(false, None, true, &[RX_7900], "windows"));
         assert!(!all.contains("whl-multi-arch"), "{all}");
         assert!(!all.contains("device-all"), "{all}");
+    }
+
+    #[test]
+    fn a_ryzen_igpu_next_to_a_radeon_card_never_shapes_the_windows_wheels() {
+        // A129, GH #307: 7800X3D + RX 7900 XT and 7950X + RX 7900 XTX. The
+        // Raphael iGPU reports itself as "AMD Radeon(TM) Graphics", in either
+        // order of the registry.
+        for card in ["AMD Radeon RX 7900 XT", "AMD Radeon RX 7900 XTX"] {
+            for names in [[APU, card], [card, APU]] {
+                assert_eq!(amd_windows_targets(&names), vec!["gfx1100"], "{names:?}");
+                match comfy_wheel_plan(false, None, true, &names, "windows") {
+                    WheelPlan::IndexOrCpu { packages, .. } => {
+                        assert_eq!(packages[0], "torch[device-gfx1100]>=2.13,<2.14", "{names:?}");
+                    }
+                    other => panic!("{names:?} must get AMD's Windows wheels, got {other:?}"),
+                }
+            }
+        }
+        // 8700G + RX 7900 XT: the 780M would be served, and still adds no
+        // second device package next to the card.
+        assert_eq!(amd_windows_targets(&["AMD Radeon(TM) 780M Graphics", "AMD Radeon RX 7900 XT"]), vec!["gfx1100"]);
+        // NEGATIVE CONTROL: an APU on its own keeps its package.
+        assert_eq!(amd_windows_targets(&["AMD Radeon(TM) 780M Graphics"]), vec!["gfx1103"]);
+    }
+
+    #[test]
+    fn a_ryzen_igpu_alone_keeps_the_processor_build() {
+        for names in [[APU].as_slice(), ["AMD Radeon Graphics"].as_slice()] {
+            assert!(amd_windows_targets(names).is_empty(), "{names:?}");
+            assert!(matches!(comfy_wheel_plan(false, None, true, names, "windows"), WheelPlan::Cpu { .. }), "{names:?}");
+        }
+    }
+
+    #[test]
+    fn the_processor_graphics_is_told_apart_from_a_card() {
+        for name in [APU, "AMD Radeon Graphics", "AMD Radeon(TM) 780M Graphics", "AMD Radeon(TM) 8060S Graphics"] {
+            assert!(amd_is_integrated(name), "{name}");
+        }
+        for name in [RX_7900, "AMD Radeon RX 7900 XTX", "AMD Radeon PRO W7900", "AMD Radeon RX 7900M"] {
+            assert!(!amd_is_integrated(name), "{name}");
+        }
     }
 
     #[test]
