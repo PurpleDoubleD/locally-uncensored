@@ -245,6 +245,20 @@ export function modalitiesOf(m: Record<string, unknown>): string[] | undefined {
 }
 
 /**
+ * AI/ML API lists every model it serves in one `/v1/models` answer: chat,
+ * image, video, speech, embeddings, each row with a `type` naming its
+ * endpoint. Only `openai/chat-completions` rows can be run by this client, so
+ * on that one host the others stay out of the model picker. Every other
+ * endpoint gets its rows unchanged.
+ */
+export function chatCompletionRows(baseUrl: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  let host = ''
+  try { host = new URL(baseUrl).hostname.toLowerCase() } catch { return rows }
+  if (host !== 'api.aimlapi.com') return rows
+  return rows.filter((m) => m.type === 'openai/chat-completions')
+}
+
+/**
  * Build a catalogue entry out of one `/v1/models` element, checking every
  * field on the way. `think` is validated against the three values the rest of
  * the app switches on, a server sending anything else must not smuggle a
@@ -1597,7 +1611,7 @@ export class OpenAIProvider implements ProviderClient {
     // some compat servers); anything that is not an array of objects yields
     // an empty catalogue instead of blowing up the model picker.
     const rawList = prop(body, 'data') ?? prop(body, 'models')
-    const models: OpenAIModelEntry[] = asRecordArray(rawList).map(toModelEntry)
+    const models: OpenAIModelEntry[] = chatCompletionRows(this.baseUrl, asRecordArray(rawList)).map(toModelEntry)
 
     // Bug K: fuer lokale Backends (LM Studio etc.) probe das wahre
     // Context-Limit vom Server. Sonst zeigen wir 8K obwohl das Modell 32K+
