@@ -238,7 +238,7 @@ pub(crate) fn unified_now() -> Option<VramReading> {
     let mut sys = sysinfo::System::new();
     sys.refresh_memory();
     let (available, total) = (sys.available_memory(), sys.total_memory());
-    (available > 0 && total > 0).then_some(VramReading { bytes: available, free: true, source: "available memory", total: Some(total) })
+    (available > 0 && total > 0).then_some(VramReading { bytes: available, free: true, source: "available memory", total: Some(total), devices: 1 })
 }
 
 // ── Making room ──────────────────────────────────────────────────────────
@@ -406,7 +406,7 @@ mod tests {
     use super::*;
 
     fn free(mib: u64, total_mib: u64) -> Option<VramReading> {
-        Some(VramReading { bytes: mib * MIB, free: true, source: "test", total: Some(total_mib * MIB) })
+        Some(VramReading { bytes: mib * MIB, free: true, source: "test", total: Some(total_mib * MIB), devices: 1 })
     }
 
     /// A machine made of a script: who holds how much, and how slowly it
@@ -531,9 +531,9 @@ mod tests {
     #[test]
     fn what_others_hold_needs_a_free_reading_and_a_total() {
         assert_eq!(held_by_others(&free(5000, 8000).unwrap()), Some(3000 * MIB));
-        let total_only = VramReading { bytes: 8000 * MIB, free: false, source: "detect_gpus", total: Some(8000 * MIB) };
+        let total_only = VramReading { bytes: 8000 * MIB, free: false, source: "detect_gpus", total: Some(8000 * MIB), devices: 1 };
         assert_eq!(held_by_others(&total_only), None);
-        let no_total = VramReading { bytes: 5000 * MIB, free: true, source: "nvidia-smi", total: None };
+        let no_total = VramReading { bytes: 5000 * MIB, free: true, source: "nvidia-smi", total: None, devices: 1 };
         assert_eq!(held_by_others(&no_total), None);
     }
 
@@ -577,13 +577,13 @@ mod tests {
 
     #[test]
     fn the_settle_wait_reads_until_the_freed_memory_has_landed() {
-        let r = |mib: u64| Some(VramReading { bytes: mib * MIB, free: true, source: "nvidia-smi", total: None });
+        let r = |mib: u64| Some(VramReading { bytes: mib * MIB, free: true, source: "nvidia-smi", total: None, devices: 1 });
         let mut seq = [r(3000), r(6000), r(9000), r(9050), r(9060)].into_iter();
         let mut waits = 0;
         let got = settle_vram_reading(r(1000), || seq.next().flatten(), || waits += 1, SETTLE_STEPS).unwrap();
         assert_eq!(got.bytes, 9060 * MIB);
         assert_eq!(waits, 5);
-        let total = Some(VramReading { bytes: 16 * GIB, free: false, source: "detect_gpus", total: None });
+        let total = Some(VramReading { bytes: 16 * GIB, free: false, source: "detect_gpus", total: None, devices: 1 });
         let got = settle_vram_reading(total.clone(), || panic!("no second read"), || panic!("no wait"), SETTLE_STEPS);
         assert_eq!(got, total);
     }

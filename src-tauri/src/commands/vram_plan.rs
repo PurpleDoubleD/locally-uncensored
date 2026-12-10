@@ -838,14 +838,24 @@ pub(crate) struct Budget {
     /// What other programs hold on the card at the moment of the reading
     /// (`vram_room::held_by_others`), 0 when the probe could not say.
     pub held_by_others: u64,
+    /// How many cards `bytes` covers. The fixed reserve is the driver's and
+    /// every card has its own, so it is multiplied by this (GH #297).
+    pub devices: u32,
 }
 
 impl Budget {
-    pub(crate) fn reserve(&self) -> u64 {
+    /// The fixed reserve, per device, or what earlier starts really took.
+    /// `learned_overhead` is the total across every device of the reading.
+    fn base_reserve(&self) -> u64 {
         let base = if self.free { RESERVE_MEASURED } else { RESERVE_UNMEASURED };
+        base.saturating_mul(self.devices.max(1) as u64)
+            .max(self.learned_overhead + 256 * MIB)
+    }
+
+    pub(crate) fn reserve(&self) -> u64 {
         // 3.1.4: a card other programs are busy on keeps more free
         // (`vram_room::foreign_margin`); an ordinary desktop adds nothing.
-        base.max(self.learned_overhead + 256 * MIB) + crate::commands::vram_room::foreign_margin(self.held_by_others)
+        self.base_reserve() + crate::commands::vram_room::foreign_margin(self.held_by_others)
     }
 
     /// What the buffers may take.
@@ -860,8 +870,7 @@ impl Budget {
     /// that 3.1.3 could read was refused. A picture that is waiting is
     /// weighed against this.
     pub(crate) fn usable_before_others(&self) -> u64 {
-        let base = if self.free { RESERVE_MEASURED } else { RESERVE_UNMEASURED };
-        self.bytes.saturating_sub(base.max(self.learned_overhead + 256 * MIB))
+        self.bytes.saturating_sub(self.base_reserve())
     }
 }
 
@@ -1297,7 +1306,13 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             let usable = budget.usable().saturating_sub(calibration.extra);
             let reserve = budget.bytes - budget.bytes.min(usable);
             let vram_clause = if budget.free {
-                format!("{} MiB are free", budget.bytes / MIB)
+                if budget.devices > 1 {
+                    format!("{} MiB are free across {} graphics cards", budget.bytes / MIB, budget.devices)
+                } else {
+                    format!("{} MiB are free", budget.bytes / MIB)
+                }
+            } else if budget.devices > 1 {
+                format!("the cards hold {} MiB in total (actual free memory was not measured)", budget.bytes / MIB)
             } else {
                 format!("the card holds {} MiB in total (actual free memory was not measured)", budget.bytes / MIB)
             };
@@ -1380,7 +1395,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             let advice = if everything || !budget.free {
                 ram_advice(&plan, host, false, None).map(|text| FitAdvice { text, actions: vec![] })
             } else {
-                Some(card_advice(shape, req, &cfg, &use_part, usable, p, &plan, host))
+                Some(card_advice(shape, req, &cfg, &use_part, usable, p, &plan, host, budget.devices))
             };
             StartDecision {
                 ctx: cfg.ctx,
@@ -1433,7 +1448,7 @@ fn q8_action(cfg: &CacheConfig) -> Option<FitAction> {
 
 /// The sentence for a model that does not fit the card whole.
 #[allow(clippy::too_many_arguments)]
-fn card_advice(shape: &ModelShape, req: &Request, cfg: &CacheConfig, part: &ImagePart, usable: u64, p: Placement, plan: &Split, host: Host) -> FitAdvice {
+fn card_advice(shape: &ModelShape, req: &Request, cfg: &CacheConfig, part: &ImagePart, usable: u64, p: Placement, plan: &Split, host: Host, devices: u32) -> FitAdvice {
     let n = shape.n_layer();
     let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
     let on = layers_on_card(shape, p);
@@ -1441,8 +1456,13 @@ fn card_advice(shape: &ModelShape, req: &Request, cfg: &CacheConfig, part: &Imag
     let fits_at = |c: &CacheConfig| place(shape, c, part, usable) == all;
     let mut actions = vec![];
     let _ = req;
+    // Say how many cards the count covers (GH #297): on a mix of cards it
+    // was not visible that only one had been read.
+    let on_cards = if devices > 1 { format!("across the {devices} graphics cards") } else { "on the graphics card".to_string() };
     let lead = if cfg.ctx > DEFAULT_CTX {
-        format!("With {} context, {on} of {n} layers fit on the graphics card; the rest run on the processor, which is slower.", k_label(cfg.ctx))
+        format!("With {} context, {on} of {n} layers fit {on_cards}; the rest run on the processor, which is slower.", k_label(cfg.ctx))
+    } else if devices > 1 {
+        format!("This model is larger than the {devices} graphics cards: {on} of {n} layers fit, the rest run on the processor, which is slower.")
     } else {
         format!("This model is larger than the graphics card: {on} of {n} layers fit, the rest run on the processor, which is slower.")
     };

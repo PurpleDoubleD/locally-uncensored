@@ -80,7 +80,7 @@ fn live_plan_against_the_real_engine() {
             let card = if mac {
                 Card::Unified { budget: crate::commands::vram_plan::mac_gpu_budget(host.total_ram, 0) }
             } else {
-                reading.as_ref().map(|r| Card::Measured(Budget { bytes: r.bytes, free: r.free, learned_overhead: 0, held_by_others: 0 })).unwrap_or(Card::None)
+                reading.as_ref().map(|r| Card::Measured(Budget { bytes: r.bytes, free: r.free, learned_overhead: 0, held_by_others: 0, devices: 1 })).unwrap_or(Card::None)
             };
             let d = decide(&shape, &plan_request(&tuning), card, host, ImagePart::from_head(part_bytes, part_head.as_ref()), Calibration::default());
             let planned = EngineTuning { ctx: d.ctx, plan_cpu_moe: d.cpu_moe, plan_cpu_ffn: d.cpu_ffn, plan_cache_ram_mib: d.cache_ram_mib, ..tuning.clone() };

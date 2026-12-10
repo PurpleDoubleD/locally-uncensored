@@ -1842,6 +1842,11 @@ pub struct VramReading {
     /// memory said it too. With it, what other programs hold can be worked
     /// out (`vram_room::held_by_others`).
     pub total: Option<u64>,
+    /// How many graphics devices the reading covers. One for a single card;
+    /// more when a start may offload to every device of a multi-GPU system.
+    /// `vram_plan::Budget` keeps the driver's reserve per device, not once
+    /// for all of them.
+    pub devices: u32,
 }
 
 /// `nvidia-smi --query-gpu=memory.free,memory.total --format=csv,noheader,nounits`
@@ -1849,10 +1854,11 @@ pub struct VramReading {
 /// card with the largest total, or `None` when no line parses.
 ///
 /// Largest, not first, and not the sum: it mirrors what the rest of the app
-/// already reports as "your VRAM" (`getMaxVramGb` in src/lib/hardware.ts). On a
-/// box with two unequal cards llama.cpp spreads layers over both, so the sum
-/// would be the generous answer and the max is the cautious one. Cautious is
-/// the direction that keeps the engine alive.
+/// already reports as "your VRAM" (`getMaxVramGb` in src/lib/hardware.ts).
+/// A start that may use every card does not plan against this reading: it
+/// sums the engine's own device list (`gpu_roles::summed_engine_reading`,
+/// GH #297). This stays the cautious single-card reading for the tray and for
+/// a start whose device list could not be read.
 pub(crate) fn parse_nvidia_memory(raw: &str) -> Option<(u64, u64)> {
     raw.lines()
         .filter_map(|line| {
@@ -1886,7 +1892,7 @@ pub fn engine_vram_reading() -> Option<VramReading> {
         return Some(free);
     }
     let biggest = detect_gpus().ok()?.into_iter().filter_map(|g| g.memory_mib).max()?;
-    Some(VramReading { bytes: biggest * MIB, free: false, source: "detect_gpus", total: Some(biggest * MIB) })
+    Some(VramReading { bytes: biggest * MIB, free: false, source: "detect_gpus", total: Some(biggest * MIB), devices: 1 })
 }
 
 /// The half of `engine_vram_reading` that measures FREE memory, and nothing
@@ -1906,7 +1912,7 @@ pub fn measured_free_reading() -> Option<VramReading> {
     )
     .as_deref()
     .and_then(parse_nvidia_memory)?;
-    Some(VramReading { bytes: free * MIB, free: true, source: "nvidia-smi", total: Some(total * MIB) })
+    Some(VramReading { bytes: free * MIB, free: true, source: "nvidia-smi", total: Some(total * MIB), devices: 1 })
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

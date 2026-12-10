@@ -284,6 +284,34 @@ pub fn parse_list_devices(raw: &str) -> Vec<LlamaDevice> {
         .collect()
 }
 
+/// The memory of every device the engine lists, added up, for a start that
+/// is not pinned to one card (GH #297).
+///
+/// `--list-devices` is the backend's own view, so it names the same devices
+/// llama.cpp will split the layers over, and it measures free memory for
+/// every vendor (nvidia-smi sees only NVIDIA, which is why a mixed
+/// NVIDIA + AMD box used to plan against one card). `None` for fewer than
+/// two devices: a single card keeps the old paths exactly, including the
+/// engine's own fit where LU cannot measure free memory (GH #156).
+pub fn summed_engine_reading(devices: &[LlamaDevice]) -> Option<crate::commands::gpu::VramReading> {
+    if devices.len() < 2 {
+        return None;
+    }
+    let mib = 1024 * 1024;
+    let free: u64 = devices.iter().map(|d| d.free_mib).sum();
+    let total: u64 = devices.iter().map(|d| d.total_mib).sum();
+    if free == 0 {
+        return None;
+    }
+    Some(crate::commands::gpu::VramReading {
+        bytes: free * mib,
+        free: true,
+        source: "llama-server --list-devices",
+        total: (total > 0).then_some(total * mib),
+        devices: devices.len() as u32,
+    })
+}
+
 /// Which engine device is the chosen card.
 ///
 /// By name first: the device whose description is the card's name. Two
@@ -447,6 +475,25 @@ Available devices:
         assert_eq!(d[0], LlamaDevice { id: "Vulkan0".into(), description: "NVIDIA GeForce RTX 3060".into(), total_mib: 12288, free_mib: 11873 });
         assert_eq!(d[1].id, "Vulkan1");
         assert_eq!(d[1].free_mib, 23020);
+    }
+
+    #[test]
+    fn a_start_that_may_use_every_card_sums_their_free_memory() {
+        // GH #297: an RTX 5070 Ti and an RX 6700 XT. nvidia-smi sees only the
+        // first, so a plan made from that one left the model on the CPU even
+        // when both cards together held it. The engine lists both, in MiB.
+        let devices = parse_list_devices(
+            "  Vulkan0: NVIDIA GeForce RTX 5070 Ti (16303 MiB, 14778 MiB free)\n  Vulkan1: AMD Radeon RX 6700 XT (12288 MiB, 11000 MiB free)\n",
+        );
+        let r = summed_engine_reading(&devices).expect("two devices are summed");
+        assert_eq!(r.bytes, (14778 + 11000) * 1024 * 1024);
+        assert_eq!(r.total, Some((16303 + 12288) * 1024 * 1024));
+        assert!(r.free);
+        assert_eq!(r.devices, 2);
+        // One card stays on the old paths (GH #156: AMD measures its own fit).
+        let one = parse_list_devices("  Vulkan0: AMD Radeon RX 6700 XT (12288 MiB, 11000 MiB free)\n");
+        assert_eq!(summed_engine_reading(&one), None);
+        assert_eq!(summed_engine_reading(&[]), None);
     }
 
     #[test]
