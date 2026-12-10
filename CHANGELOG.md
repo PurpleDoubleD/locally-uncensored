@@ -2,6 +2,39 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [Unreleased]
+
+### Fixed
+- **FLUX 2 Klein runs next to Qwen-Image 2.1.** With both installed, Klein 4B
+  loaded Qwen-Image's text encoder and stopped with "mat1 and mat2 shapes
+  cannot be multiplied". Klein 4B and Z-Image now take only the Qwen 3 4B
+  encoder, Klein 9B only the Qwen 3 8B one, and a missing file is named for
+  download instead ([#299](https://github.com/PurpleDoubleD/locally-uncensored/issues/299),
+  [#302](https://github.com/PurpleDoubleD/locally-uncensored/pull/302), thanks
+  to mr-codastic).
+- **An own workflow with KSamplerAdvanced takes the seed of the run.** The
+  seed went to an input that node does not have, so every run made the same
+  picture or clip. It now goes to the stage that adds the noise, also in
+  workflows imported before
+  ([#303](https://github.com/PurpleDoubleD/locally-uncensored/pull/303), thanks
+  to HEOJUNFO).
+- **Compaction on a local model waits as long as a chat reply.** It stopped
+  after 120 seconds even while the model was still writing the summary. It now
+  allows at least the Chat Reply Timeout, and none when that is Off
+  ([#279](https://github.com/PurpleDoubleD/locally-uncensored/issues/279),
+  [#304](https://github.com/PurpleDoubleD/locally-uncensored/pull/304), thanks
+  to STiFLeR7).
+- **Auto GPU layers count every graphics card.** On a PC with two cards and no
+  chat card picked, LU planned against one card and left layers on the
+  processor that both cards together held
+  ([#297](https://github.com/PurpleDoubleD/locally-uncensored/issues/297),
+  [#305](https://github.com/PurpleDoubleD/locally-uncensored/pull/305), thanks
+  to mr-codastic).
+- **Phone app: a booked training or preset step is never offered again.** When
+  the connection dropped while LU Cloud was already working, the page said the
+  upload stopped and offered "Try again", which booked and charged a second
+  run. It now says the run goes on and points to the shelf or the gallery.
+
 ## [3.1.6] - 2026-12-08
 
 A fix release on top of 3.1.5. LU Cloud keeps its open models: seventeen
