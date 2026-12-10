@@ -156,7 +156,10 @@ describe('COMPONENT_REGISTRY', () => {
 
   it('FLUX 2 uses Qwen/Mistral encoder (NOT T5)', () => {
     const patterns = COMPONENT_REGISTRY.flux2.clip!.matchPatterns
-    expect(patterns).toContain('qwen')
+    // Pinned to the Qwen3 4B family (GH #299): a loose "qwen" also matches
+    // Qwen-Image 2.1's qwen3vl_8b_*, which FLUX 2 cannot load.
+    expect(patterns).toContain('qwen_3_4b')
+    expect(patterns).not.toContain('qwen')
     expect(patterns).not.toContain('t5xxl')
   })
 

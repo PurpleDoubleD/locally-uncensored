@@ -310,6 +310,39 @@ describe('the encoder search never picks an enhancer', () => {
     serve([...ALL_FOUR, 'qwen3vl_8b_int8_convrot.safetensors'])
     await expect(findMatchingCLIP('qwenimage')).resolves.toBe('qwen3vl_8b_int8_convrot.safetensors')
   })
+
+  // GH #299: a box that holds both FLUX 2 Klein 4B and Qwen-Image 2.1 has
+  // qwen3vl_8b_* and qwen_3_4b_fp4_flux2_* side by side in text_encoders.
+  // The VL file sorts first and is 12288 wide where FLUX 2 wants 7680, so
+  // a loose "qwen" search loaded it and the run died on the matmul shapes.
+  it('FLUX 2 Klein 4B takes its Qwen3 4B encoder, not the Qwen-Image 2.1 VL one sorting ahead of it (GH #299)', async () => {
+    serve([
+      'qwen3vl_8b_int8_convrot.safetensors',
+      'qwen_3_4b_fp4_flux2.safetensors',
+      'umt5_xxl_fp8_e4m3fn_scaled.safetensors',
+    ])
+    await expect(findMatchingCLIP('flux2', 'flux-2-klein-base-4b.safetensors')).resolves.toBe('qwen_3_4b_fp4_flux2.safetensors')
+    // The same folder still serves Qwen-Image 2.1 its own encoder.
+    await expect(findMatchingCLIP('qwenimage')).resolves.toBe('qwen3vl_8b_int8_convrot.safetensors')
+  })
+
+  it('FLUX 2 still pairs the fp4 tier with an fp4 model and the full tier with a plain one', async () => {
+    serve(['qwen3vl_8b_int8_convrot.safetensors', 'qwen_3_4b.safetensors', 'qwen_3_4b_fp4_flux2.safetensors'])
+    await expect(findMatchingCLIP('flux2', 'flux2_klein_4b_fp4.safetensors')).resolves.toBe('qwen_3_4b_fp4_flux2.safetensors')
+    await expect(findMatchingCLIP('flux2', 'flux-2-klein-base-4b.safetensors')).resolves.toBe('qwen_3_4b.safetensors')
+  })
+
+  it('with only the VL encoder in the folder, FLUX 2 says which encoder to download instead of loading it', async () => {
+    serve(['qwen3vl_8b_int8_convrot.safetensors', 'umt5_xxl_fp8_e4m3fn_scaled.safetensors'])
+    await expect(findMatchingCLIP('flux2', 'flux-2-klein-base-4b.safetensors')).rejects.toThrow(/FLUX 2 text encoder.*qwen_3_4b/)
+  })
+
+  it('Z-Image takes neither the VL encoder nor the FLUX 2 fp4 file of the same folder', async () => {
+    serve(['qwen3vl_8b_int8_convrot.safetensors', 'qwen_3_4b_fp4_flux2.safetensors'])
+    await expect(findMatchingCLIP('zimage')).rejects.toThrow(/Z-Image text encoder/)
+    serve(['qwen3vl_8b_int8_convrot.safetensors', 'qwen3_4b.safetensors'])
+    await expect(findMatchingCLIP('zimage')).resolves.toBe('qwen3_4b.safetensors')
+  })
 })
 
 describe('the two Model Manager bundles', () => {
