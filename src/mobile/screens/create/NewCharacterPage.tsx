@@ -30,7 +30,8 @@ import { useCreateFacts } from './parts/facts'
 import { creditsLabel } from './parts/params'
 import { withAiConsent } from './parts/policy'
 import { PriceOwner } from './parts/PriceOwner'
-import { installCreateServices, refreshPending, refreshQuota } from './parts/services'
+import { installCreateServices, refreshPending, refreshQuota, useRunStore } from './parts/services'
+import { trainErrorView } from './parts/train-outcome'
 import { RemoveX } from './parts/ui'
 import './parts/create.css'
 
@@ -80,6 +81,9 @@ export default function NewCharacterPage() {
   const [adding, setAdding] = useState(false)
   const [asked, setAsked] = useState(false)
   const started = useRef(false)
+  // When Train was tapped: a training booked after it is this page's own (G47).
+  const runStartedAt = useRef(0)
+  const pending = useRunStore((s) => s.pending)
 
   useEffect(() => {
     installCreateServices()
@@ -100,6 +104,7 @@ export default function NewCharacterPage() {
 
   const start = () => {
     started.current = true
+    runStartedAt.current = Date.now()
     setWaiting(false)
     void withAiConsent(() => generate()).then((yes) => {
       if (!yes) started.current = false
@@ -183,6 +188,13 @@ export default function NewCharacterPage() {
   const step = uploadStep(progressText)
   const uploading = running && (step !== null || progress <= 5)
   const explained = error ? explainError(error) : null
+  const view = explained && !running ? trainErrorView(explained.kind, pending, runStartedAt.current) : null
+  // A booked training still runs: a second tap on Train would book and charge another one.
+  // Held for this error: when the training later leaves the ledger (landed or
+  // refunded by the server), the same sentence must not turn into "Try again".
+  const bookedError = useRef<string | null>(null)
+  if (view === 'still-training') bookedError.current = error
+  const stillTraining = view === 'still-training' || (error !== null && bookedError.current === error)
   const price = f.cost !== null ? creditsLabel(f.cost) : null
 
   return (
@@ -199,6 +211,10 @@ export default function NewCharacterPage() {
         ) : waiting ? (
           <Button block onPress={() => setWaiting(false)} testid="m-create-train-wait-cancel">
             {T.newChar.cancel}
+          </Button>
+        ) : stillTraining ? (
+          <Button block onPress={() => void nav.back()} testid="m-create-train-to-shelf">
+            {T.newChar.toShelf}
           </Button>
         ) : (
           <Button variant="cloud" risk="paid" block onPress={onTrain} disabled={!ready} disabledReason={undefined} testid="m-create-train" el="K11.4">
@@ -242,7 +258,11 @@ export default function NewCharacterPage() {
       ) : null}
       {error && explained && !running ? (
         <div className="m-k-sec">
-          {explained.kind === 'network' ? (
+          {stillTraining ? (
+            <Notice variant="warn" title={T.newChar.stillTrainingTitle} testid="m-create-train-still-running">
+              {T.newChar.stillTrainingText}
+            </Notice>
+          ) : view === 'upload-failed' ? (
             <Notice
               variant="error"
               title={T.newChar.uploadFailedTitle}

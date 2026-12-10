@@ -753,6 +753,15 @@ export const CREATE_STRINGS = {
       return priced('The upload stopped. You were not charged.', 'The upload stopped. No credits were used.')
     },
     uploadFailedText: 'Your photos are still here. Check your connection and try again.',
+    // G47: the connection dropped after the training was booked. It goes on at LU Cloud.
+    stillTrainingTitle: 'Your training is still running',
+    get stillTrainingText() {
+      return priced(
+        'The connection dropped, but the training was already booked and goes on at LU Cloud. The character appears on your shelf when it is done. Starting it again would train and charge a second time.',
+        'The connection dropped, but the training was already booked and goes on at LU Cloud. The character appears on your shelf when it is done. Starting it again would train and use credits a second time.',
+      )
+    },
+    toShelf: 'Back to your characters',
     uploadFailedKept: (up: number, total: number) =>
       `${up} of ${total} photos are already uploaded. Check your connection and try again, the upload goes on with the rest.`,
     retry: 'Try again',
