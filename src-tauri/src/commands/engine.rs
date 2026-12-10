@@ -558,14 +558,14 @@ pub(crate) fn requested_ctx_for(model_path: &str) -> Option<u32> {
 // (`-lv 4`, see `server_args`). After every start the two are put side by side
 // in the log, and when the plan came out more than 128 MiB low on the card the
 // gap is kept and added to the next plan of the same model with the same
-// settings. nvidia-smi before and after the start also tells what the engine
-// took beyond its buffers (driver context, cuBLAS): that is kept per machine
-// and raises the reserve when it is larger than the plan's.
+// settings. The free-memory probe before and after the start also tells what
+// the engine took beyond its buffers (driver context, cuBLAS): that is kept per
+// machine and raises the reserve when it is larger than the plan's.
 
 /// What the check after a start needs from the plan.
 struct PlanCheck {
     plan: Option<crate::commands::vram_plan::Split>,
-    /// Free graphics memory before the start, when nvidia-smi measured it.
+    /// Free graphics memory before the start, when a probe measured it.
     free_before: Option<u64>,
     key: String,
 }
@@ -651,7 +651,7 @@ fn save_calibration(key: &str, lesson: crate::commands::vram_plan::Calibration) 
 
 /// Put the plan beside what llama-server says it allocated, and keep what
 /// it teaches.
-fn check_plan(check: &PlanCheck, startup: &str) {
+fn check_plan(check: &PlanCheck, startup: &str, free_after: Option<u64>) {
     use crate::commands::vram_plan::{compare_sentence, learn, parse_engine_report, MIB};
     let Some(report) = parse_engine_report(startup) else {
         tracing::info!(target: "engine", "plan check: llama-server printed no buffer sizes, nothing to compare");
@@ -667,11 +667,6 @@ fn check_plan(check: &PlanCheck, startup: &str) {
         );
     }
     let Some(plan) = check.plan.as_ref() else { return };
-    let free_after = check
-        .free_before
-        .and_then(|_| crate::commands::gpu::engine_vram_reading())
-        .filter(|r| r.free)
-        .map(|r| r.bytes);
     let lesson = learn(plan, &report, check.free_before, free_after);
     tracing::info!(
         target: "engine",
@@ -3945,20 +3940,34 @@ fn start_after_stop(
     // is the budget, not the biggest card's. The device list is read once here
     // and its pick kept for the attempts below (chat_engine_device).
     let pinned = pinned_chat_device(state, &binary, backend_dir.as_deref());
+    // GH #297: with no chat card pinned, the engine is free to split layers
+    // over every device it lists. Sum their free memory instead of planning
+    // against the biggest one (or only the NVIDIA ones, as nvidia-smi does on
+    // a mixed box). `--list-devices` is the backend's own view, and it leaves
+    // a single card on the old paths, including the engine's own fit where LU
+    // cannot measure free memory (GH #156).
+    let mut unpinned_reading = if pinned.is_none() && !mac {
+        crate::commands::gpu_roles::summed_engine_reading(&list_engine_devices(&binary, backend_dir.as_deref()))
+    } else {
+        None
+    };
     // 3.1.4: `room.after` is the card once ComfyUI and Ollama have really let
     // go (`vram_room::make_room` waits for it), for every start and no longer
     // only for one with a picture (W60). A Mac keeps the reading it always
     // took here; what is free of its memory is `room.after` and only feeds
     // the advice.
-    let reading_of = |pinned: Option<&crate::commands::gpu_roles::LlamaDevice>, room: &crate::commands::vram_room::Room| {
+    let reading_of = |pinned: Option<&crate::commands::gpu_roles::LlamaDevice>,
+                      room: &crate::commands::vram_room::Room,
+                      unpinned: Option<&crate::commands::gpu::VramReading>| {
         pinned
-            .map(|d| crate::commands::gpu::VramReading { bytes: d.free_mib * 1024 * 1024, free: true, source: "llama-server --list-devices", total: (d.total_mib > 0).then_some(d.total_mib * 1024 * 1024) })
+            .map(|d| crate::commands::gpu::VramReading { bytes: d.free_mib * 1024 * 1024, free: true, source: "llama-server --list-devices", total: (d.total_mib > 0).then_some(d.total_mib * 1024 * 1024), devices: 1 })
+            .or_else(|| unpinned.cloned())
             // No free reading (a card that is not NVIDIA's): the card's size,
             // found once per start as before 3.1.4.
             .or_else(|| if mac { None } else { room.after.clone() })
             .or_else(crate::commands::gpu::engine_vram_reading)
     };
-    let mut card_reading = reading_of(pinned.as_ref(), &room);
+    let mut card_reading = reading_of(pinned.as_ref(), &room, unpinned_reading.as_ref());
     let want_image = image_wanted_for(model_path);
     let engine_fits = auto_layers && engine_fits_layers(card_reading.as_ref(), mac);
     // 3.0.8 (A25): the whole memory decision, from the GGUF head
@@ -3989,6 +3998,7 @@ fn start_after_stop(
                     // where a full card spills into RAM without a word.
                     learned_overhead: crate::commands::vram_plan::planned_overhead(learned.machine.overhead, cfg!(target_os = "windows")),
                     held_by_others: crate::commands::vram_room::held_by_others(r).unwrap_or(0),
+                    devices: r.devices,
                 }),
                 None => crate::commands::vram_plan::Card::None,
             }
@@ -4018,10 +4028,14 @@ fn start_after_stop(
         if !more.freed.is_empty() {
             room.freed.extend(more.freed.iter().copied());
             room.after = more.after.clone();
-            // A pinned card is read again by the engine itself; one more
-            // short call, and only on this path.
+            // A pinned card is read again by the engine itself, and an
+            // unpinned multi-GPU reading has to be taken again now that the
+            // others have let go. One more short call, and only on this path.
             let pinned_again = pinned.as_ref().and_then(|_| pinned_chat_device(state, &binary, backend_dir.as_deref()));
-            card_reading = reading_of(pinned_again.as_ref().or(pinned.as_ref()), &room);
+            if pinned.is_none() && !mac {
+                unpinned_reading = crate::commands::gpu_roles::summed_engine_reading(&list_engine_devices(&binary, backend_dir.as_deref()));
+            }
+            card_reading = reading_of(pinned_again.as_ref().or(pinned.as_ref()), &room, unpinned_reading.as_ref());
             decision = plan_with(card_reading.as_ref());
         }
         room.not_freed.extend(more.not_freed);
@@ -4128,7 +4142,14 @@ fn start_after_stop(
     let failure = match first {
         Ok(startup) => {
             tracing::info!(target: "engine", port, attempt = 1, "the LU Engine is serving");
-            check_plan(&plan_check, &startup);
+            let free_after = if card_reading.as_ref().is_some_and(|r| r.devices > 1) {
+                crate::commands::gpu_roles::summed_engine_reading(&list_engine_devices(&binary, backend_dir.as_deref()))
+                    .filter(|r| r.free)
+                    .map(|r| r.bytes)
+            } else {
+                crate::commands::gpu::engine_vram_reading().filter(|r| r.free).map(|r| r.bytes)
+            };
+            check_plan(&plan_check, &startup, free_after);
             let mut answer = serve_or_heal_garbled(
                 state,
                 &binary,
@@ -7024,7 +7045,7 @@ mod tests {
         let card = if mac {
             Card::Unified { budget: mac_gpu_budget(ram_gb * GB, 0) }
         } else {
-            vram_gb.map(|g| Card::Measured(Budget { bytes: g * GB, free: true, learned_overhead: 0, held_by_others: 0 })).unwrap_or(Card::None)
+            vram_gb.map(|g| Card::Measured(Budget { bytes: g * GB, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 })).unwrap_or(Card::None)
         };
         decide(&shape, &plan_request(&tuning), card, Host { total_ram: ram_gb * GB, mac }, ImagePart::default(), Calibration::default())
             .advice
@@ -7722,7 +7743,7 @@ mod tests {
         use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape};
         let shape = ModelShape::rough(model, blocks);
         let tuning = EngineTuning { ctx, ctx_chosen: true, ..Default::default() };
-        let card = vram.map(|b| Card::Measured(Budget { bytes: b, free, learned_overhead: 0, held_by_others: 0 })).unwrap_or(Card::None);
+        let card = vram.map(|b| Card::Measured(Budget { bytes: b, free, learned_overhead: 0, held_by_others: 0, devices: 1 })).unwrap_or(Card::None);
         decide(&shape, &plan_request(&tuning), card, Host { total_ram: 64 * GB, mac: false }, ImagePart::of(part), Calibration::default())
     }
 
@@ -7737,7 +7758,7 @@ mod tests {
         let d = plan(model, Some(blocks), Some(vram), ctx);
         let ngl = d.ngl.expect("does not fit whole");
         let shape = ModelShape::rough(model, Some(blocks));
-        let usable = Budget { bytes: vram, free: true, learned_overhead: 0, held_by_others: 0 }.usable();
+        let usable = Budget { bytes: vram, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.usable();
         let cfg = CacheConfig::new(ctx, "f16", "f16", "auto");
         let at = |n: u32| shape.split(Placement { ngl: n, cpu_moe: 0, cpu_ffn: 0 }, &cfg, &ImagePart::default()).card.total();
         assert!(at(ngl) <= usable, "-ngl {ngl} does not fit: {} > {}", at(ngl), usable);
@@ -7768,7 +7789,7 @@ mod tests {
         let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
         let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
         let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
-        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.reserve();
         let p = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768);
         // Every layer on the card, exactly as without a part: nothing moves to
         // the processor because of the image part.
@@ -7800,7 +7821,7 @@ mod tests {
         use crate::commands::vram_plan::{decide, Budget, Calibration, Card, Host, ImagePart, ModelShape};
         let shape = ModelShape::rough(NINE_B, Some(32));
         let tuning = EngineTuning { ctx: 8192, ctx_chosen: true, ..Default::default() };
-        let card = Card::Measured(Budget { bytes: vram_free, free: true, learned_overhead: 0, held_by_others: others });
+        let card = Card::Measured(Budget { bytes: vram_free, free: true, learned_overhead: 0, held_by_others: others, devices: 1 });
         decide(&shape, &plan_request(&tuning), card, Host { total_ram: 64 * GB, mac: false }, ImagePart::default(), Calibration::default())
     }
 
@@ -7812,7 +7833,7 @@ mod tests {
         let cfg = CacheConfig::new(8192, "f16", "f16", "auto");
         let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
         let whole = shape.split(all, &cfg, &ImagePart::default()).card.total();
-        let free = whole + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        let free = whole + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.reserve();
         // An ordinary desktop (1 GB held by others): every layer, as before.
         let quiet = plan_beside_others(free, GB);
         assert!(!model_is_short_of_memory(&quiet, false, None, false), "{}", quiet.why);
@@ -7832,12 +7853,12 @@ mod tests {
         let shape = ModelShape::rough(17 * GB, Some(65));
         let part = ImagePart::of(931 * MIB);
         let tuning = EngineTuning { ctx: 8192, ctx_chosen: true, ..Default::default() };
-        let card = Card::Measured(Budget { bytes: 2148 * MIB, free: true, learned_overhead: 0, held_by_others: 14155 * MIB });
+        let card = Card::Measured(Budget { bytes: 2148 * MIB, free: true, learned_overhead: 0, held_by_others: 14155 * MIB, devices: 1 });
         let host = Host { total_ram: 64 * GB, mac: false };
         let picture = decide(&shape, &Request { image_first: true, ..plan_request(&tuning) }, card, host, part, Calibration::default());
         assert!(picture.with_image_part, "{}", picture.why);
         // A card that cannot hold the part at all still loads without it.
-        let tiny = Card::Measured(Budget { bytes: 1500 * MIB, free: true, learned_overhead: 0, held_by_others: 14800 * MIB });
+        let tiny = Card::Measured(Budget { bytes: 1500 * MIB, free: true, learned_overhead: 0, held_by_others: 14800 * MIB, devices: 1 });
         let none = decide(&shape, &Request { image_first: true, ..plan_request(&tuning) }, tiny, host, part, Calibration::default());
         assert!(!none.with_image_part, "{}", none.why);
     }
@@ -7850,7 +7871,7 @@ mod tests {
     }
 
     fn mac_free(gb: u64, total_gb: u64) -> crate::commands::gpu::VramReading {
-        crate::commands::gpu::VramReading { bytes: gb * GB, free: true, source: "available memory", total: Some(total_gb * GB) }
+        crate::commands::gpu::VramReading { bytes: gb * GB, free: true, source: "available memory", total: Some(total_gb * GB), devices: 1 }
     }
 
     #[test]
@@ -7901,7 +7922,7 @@ mod tests {
         let shape = ModelShape::rough(model, blocks);
         let tuning = EngineTuning { ctx, ctx_chosen: true, ..Default::default() };
         let request = Request { image_first: true, ..plan_request(&tuning) };
-        let card = Card::Measured(Budget { bytes: vram, free: true, learned_overhead: 0, held_by_others: 0 });
+        let card = Card::Measured(Budget { bytes: vram, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 });
         decide(&shape, &request, card, Host { total_ram: 64 * GB, mac: false }, ImagePart::of(part), Calibration::default())
     }
 
@@ -7914,7 +7935,7 @@ mod tests {
         let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
         let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
         let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
-        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.reserve();
         assert!(!plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768).with_image_part);
         // With a picture waiting, the part stays and some layers move instead.
         let p = plan_for_picture(NINE_B, NINE_B_PART, Some(32), free, 32768);
@@ -7937,7 +7958,7 @@ mod tests {
         let cfg = CacheConfig::new(32768, "f16", "f16", "auto");
         let all = Placement { ngl: shape.all_layers(), cpu_moe: 0, cpu_ffn: 0 };
         let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
-        let early = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0 }.reserve();
+        let early = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.reserve();
         let comfy_still_held = 6 * GB;
         let blind = plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(early), 32768);
         assert!(!blind.with_image_part, "{}", blind.why);
@@ -8123,10 +8144,10 @@ mod tests {
         use crate::commands::gpu::VramReading;
         // The RX 5700 of GH #156: Vulkan, no nvidia-smi, the card's total out
         // of sysfs or the registry. The engine measures, LU does not guess.
-        let total = VramReading { bytes: 8176 * 1024 * 1024, free: false, source: "detect_gpus", total: None };
+        let total = VramReading { bytes: 8176 * 1024 * 1024, free: false, source: "detect_gpus", total: None, devices: 1 };
         assert!(engine_fits_layers(Some(&total), false), "an AMD or Intel card on Windows or Linux");
         // A measured-free reading keeps the plan, and so does the Mac.
-        let measured = VramReading { bytes: 7000 * 1024 * 1024, free: true, source: "nvidia-smi", total: None };
+        let measured = VramReading { bytes: 7000 * 1024 * 1024, free: true, source: "nvidia-smi", total: None, devices: 1 };
         assert!(!engine_fits_layers(Some(&measured), false), "nvidia-smi measured it");
         assert!(!engine_fits_layers(Some(&total), true), "the Mac keeps its plan");
         // Nothing measured at all: every layer, as it always was.
