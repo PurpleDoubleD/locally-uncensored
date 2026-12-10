@@ -22,7 +22,7 @@ import type { ComfyApiGraph, ComfyInputValue } from '../types/comfy-graph'
 import { apiNodes, inputNumber, isComfyLinkRef } from '../types/comfy-graph'
 import type { ComfyNodeDef, ComfyNodeDefs } from './comfy-ui-format'
 import { readComboOptions } from './comfyui-enum'
-import { resolutionSelectorIds, withDetectedPrompts } from './workflow-graph-detect'
+import { resolutionSelectorIds, withDetectedPrompts, withDetectedSeed } from './workflow-graph-detect'
 
 /** A value the list can show and the user can set. */
 export type ParamValue = string | number | boolean
@@ -121,12 +121,14 @@ export function luSetInputs(
   for (const [id, n] of nodes) {
     if (n.class_type === 'VHS_VideoCombine') mark({ nodeId: id, inputKey: 'save_output' }, 'Save output')
   }
+  // The seed as both ways find it on a run.
+  const seeded = withDetectedSeed(workflow, paramMap)
   if (path === 'lane') {
-    for (const name of LANE_SET_FIELDS) mark(paramMap[name], MAP_LABELS[name])
+    for (const name of LANE_SET_FIELDS) mark(seeded[name], MAP_LABELS[name])
     return out
   }
   // The prompt boxes as injectParameters finds them on a run.
-  const runMap = withDetectedPrompts(workflow, paramMap)
+  const runMap = withDetectedPrompts(workflow, seeded)
   for (const [name, label] of Object.entries(MAP_LABELS) as [keyof ParameterMap, string][]) {
     mark(runMap[name], label)
   }

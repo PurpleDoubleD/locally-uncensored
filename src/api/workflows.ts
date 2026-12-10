@@ -8,7 +8,7 @@ import { log } from '../lib/logger'
 import { resolveRunSeed } from '../lib/run-seed'
 import { applyParamOverrides, type WorkflowParamOverrides } from './workflow-params'
 import {
-  closestAspectRatio, detectPrompts, resolutionSelectorIds, withDetectedPrompts,
+  closestAspectRatio, detectPrompts, detectSeed, resolutionSelectorIds, withDetectedPrompts, withDetectedSeed,
 } from './workflow-graph-detect'
 import type {
   WorkflowTemplate,
@@ -89,7 +89,7 @@ export function autoDetectParameterMap(workflow: ComfyApiGraph): ParameterMap {
   for (const [nodeId, node] of apiNodes(workflow)) {
     const ct = node.class_type
     if (ct === 'KSampler' || ct === 'KSamplerAdvanced') {
-      map.seed = { nodeId, inputKey: 'seed' }
+      map.seed = detectSeed(workflow)
       map.steps = { nodeId, inputKey: 'steps' }
       map.cfgScale = { nodeId, inputKey: 'cfg' }
       map.sampler = { nodeId, inputKey: 'sampler_name' }
@@ -220,8 +220,9 @@ export async function injectParameters(
   }
 
   // The prompt boxes are read again from the graph: a map saved by an older
-  // LU may name the negative box as the positive one (GitHub #196).
-  const paramMap = withDetectedPrompts(wf, storedMap)
+  // LU may name the negative box as the positive one (GitHub #196). So is
+  // the seed input, which such a map names wrongly for a KSamplerAdvanced.
+  const paramMap = withDetectedSeed(wf, withDetectedPrompts(wf, storedMap))
 
   inject(paramMap.model, params.model)
   inject(paramMap.positivePrompt, params.prompt)
@@ -425,11 +426,12 @@ export interface LaneWorkflowInputs {
  */
 export function injectLaneParameters(
   workflow: ComfyApiGraph,
-  paramMap: ParameterMap,
+  storedMap: ParameterMap,
   inputs: LaneWorkflowInputs,
   overrides?: WorkflowParamOverrides,
 ): ComfyApiGraph {
   const wf: ComfyApiGraph = JSON.parse(JSON.stringify(workflow))
+  const paramMap = withDetectedSeed(wf, storedMap)
   const set = (mapping: ParameterMapping | undefined, value: ComfyInputValue | undefined) => {
     if (!mapping || value === undefined || value === '') return
     const node = wf[mapping.nodeId]

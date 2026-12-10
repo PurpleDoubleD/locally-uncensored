@@ -8,6 +8,8 @@
  *    positive one", and in that template the first one is the negative. The
  *    roles are read from the wires instead: from the `positive` and
  *    `negative` inputs of a sampler or guider back to the text encoders.
+ *  - Which sampler input takes the seed: `noise_seed` on a KSamplerAdvanced,
+ *    and of two stages the one that adds the noise.
  *  - The ResolutionSelector of ComfyUI (aspect ratio plus megapixels), which
  *    sets the size where no width and height input exists to write.
  *
@@ -138,6 +140,34 @@ export function withDetectedPrompts(wf: ComfyApiGraph, map: ParameterMap): Param
   if (found.negative) out.negativePrompt = found.negative
   else delete out.negativePrompt
   return out
+}
+
+// ── Seed ────────────────────────────────────────────────────────
+
+/**
+ * The input the run's seed is written to: the first sampler that adds noise
+ * of its own. A KSamplerAdvanced has no `seed`, it is `noise_seed` there
+ * (ComfyUI nodes.py, KSamplerAdvanced.INPUT_TYPES), and ComfyUI drops an
+ * input a node does not declare. With add_noise on "disable" (the second
+ * stage of the two-stage Wan 2.2 14B templates) it continues another
+ * sampler's latent and never reads its seed.
+ */
+export function detectSeed(wf: ComfyApiGraph): ParameterMapping | undefined {
+  const samplers = apiNodes(wf).filter(([, n]) => n.class_type === 'KSampler' || n.class_type === 'KSamplerAdvanced')
+  const found = samplers.find(([, n]) => n.inputs?.add_noise !== 'disable') ?? samplers[0]
+  if (!found) return undefined
+  return { nodeId: found[0], inputKey: found[1].class_type === 'KSamplerAdvanced' ? 'noise_seed' : 'seed' }
+}
+
+/**
+ * The stored map with its seed read again from the graph, as the prompt
+ * boxes above. A map saved at import by 3.1.6 or older names `seed` for a
+ * KSamplerAdvanced too, so a run of that workflow kept the seed of the file
+ * and made the same picture every time.
+ */
+export function withDetectedSeed(wf: ComfyApiGraph, map: ParameterMap): ParameterMap {
+  const seed = detectSeed(wf)
+  return seed ? { ...map, seed } : map
 }
 
 // ── Aspect ratio ────────────────────────────────────────────────
