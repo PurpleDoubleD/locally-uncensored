@@ -79,6 +79,9 @@ export interface GuidedState {
   trouble: { key: string; problem: FileTrouble } | null
   /** Why the price or the run failed, as the cloud layer says it. */
   error: string | null
+  /** The job of the last run when its poll gave up but the job stayed booked
+   *  in the ledger (G47): the page then says it still runs, not "Try again". */
+  booked: string | null
   /** The price the server confirmed, and for which input. */
   quote: number | null
   quotedKey: string
@@ -95,7 +98,7 @@ export interface GuidedState {
   round: number
 }
 
-const EMPTY_STEP = { prompt: '', options: {}, paths: {}, attached: {}, uploading: null, trouble: null, error: null, quote: null, quotedKey: '', quoting: false, rateLimited: false, measured: null } as const
+const EMPTY_STEP = { prompt: '', options: {}, paths: {}, attached: {}, uploading: null, trouble: null, error: null, booked: null, quote: null, quotedKey: '', quoting: false, rateLimited: false, measured: null } as const
 
 function fresh(): GuidedState {
   return { preset: null, index: 0, ...EMPTY_STEP, options: {}, paths: {}, attached: {}, picked: {}, done: {}, submitting: false, activeJob: null, startedAt: null, cancelling: false, round: 0 }
@@ -412,13 +415,15 @@ export async function runGuidedStep(): Promise<StartRefusal | null> {
   const ac = new AbortController()
   abort = ac
 
-  set({ submitting: true, error: null, trouble: null, startedAt, cancelling: false })
+  set({ submitting: true, error: null, booked: null, trouble: null, startedAt, cancelling: false })
   create.setError(null)
   create.setIsGenerating(true)
   create.setProgress(0, `Generating ${label}`)
   create.setProgressPhase('queued')
 
   let jobId: string | null = null
+  // Set when the poll gives up and the job stays in the ledger: it is booked and still running.
+  let stillOpen: string | null = null
   try {
     // Written down before the request leaves, so a kill between the tap and the answer loses nothing.
     noteCloudSubmitIntent({ requestId, count: 1, kind: view.kind, op: view.op, model: view.model, prompt: draft.prompt, sentAt: startedAt, timeoutMs, landing: 'gallery', items: [item] })
@@ -451,7 +456,10 @@ export async function runGuidedStep(): Promise<StartRefusal | null> {
       const definitive = status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429
       // Not definitive: the job stays in the ledger and the resume pass of the shell lands it later.
       if (definitive) forgetPendingCloudJob(jobId)
-      else unwatchCloudJob(jobId)
+      else {
+        unwatchCloudJob(jobId)
+        stillOpen = jobId
+      }
       throw err
     }
 
@@ -477,7 +485,7 @@ export async function runGuidedStep(): Promise<StartRefusal | null> {
     else if (err instanceof CloudJobError && err.message === 'render timed out') message = platformText('renderStillRunning')
     else if (err instanceof CloudJobError && err.message === 'polling aborted') message = null
     else message = errorText(err)
-    if (message && get().preset?.id === preset.id) set({ error: message })
+    if (message && get().preset?.id === preset.id) set({ error: message, booked: stillOpen })
     // The stage of the main page says it too, for a user who left this page.
     if (message && !(err instanceof QuoteChangedError)) useCreateStore.getState().setError(message)
   } finally {

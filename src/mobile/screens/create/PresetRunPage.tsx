@@ -354,6 +354,10 @@ export default function PresetRunPage() {
   const { gate } = useGate()
   const wanted = guidedPresetById(id, { adult: adultPresetsAllowed() })
   const s = useGuided()
+  // G47: the last step was booked and its poll gave up with the job left in the ledger, so it
+  // runs on at LU Cloud: no "Try again". Held until the next run or a dismiss, also after the job
+  // lands, so the same error never turns into a second paid run.
+  const booked = !runBusy(s) && s.booked !== null
   const createBusy = useCreateStore((c) => c.isGenerating)
   const wantedId = wanted?.id
   useEffect(() => {
@@ -486,7 +490,14 @@ export default function PresetRunPage() {
 
         {s.error ? (
           <div className="m-k-pad">
-            <ErrorNotice message={s.error} stillBooked={false} onRetry={retry} retryDisabled={busy} inPlace onDismiss={() => useGuided.setState({ error: null })} testid="m-create-preset-error" />
+            {booked ? (
+              <Notice variant="warn" title={T.guided.stillRunningTitle} testid="m-create-preset-still-running"
+                actions={<Button compact onPress={() => nav.push('/create/gallery')} testid="m-create-preset-still-running-gallery">{T.error.openGallery}</Button>}>
+                {T.guided.stillRunningText}
+              </Notice>
+            ) : (
+              <ErrorNotice message={s.error} stillBooked={false} onRetry={retry} retryDisabled={busy} inPlace onDismiss={() => useGuided.setState({ error: null, booked: null })} testid="m-create-preset-error" />
+            )}
           </div>
         ) : null}
 

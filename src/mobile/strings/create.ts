@@ -771,6 +771,14 @@ export const CREATE_STRINGS = {
 
   // ---------- K12: guided presets (several steps, the presets of the desktop) ----------
   guided: {
+    // G47: the connection dropped after the step was booked. It goes on at LU Cloud.
+    stillRunningTitle: 'This step is still running',
+    get stillRunningText() {
+      return priced(
+        'The connection dropped, but this step was already booked and goes on at LU Cloud. The result lands in your gallery when it is done. Starting it again would render and charge a second time.',
+        'The connection dropped, but this step was already booked and goes on at LU Cloud. The result lands in your gallery when it is done. Starting it again would render and use credits a second time.',
+      )
+    },
     title: 'Presets',
     entry: 'Presets',
     entrySub: 'Guided runs in a few steps',

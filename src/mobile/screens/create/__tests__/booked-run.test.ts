@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingCloudJob } from '../../../../lib/pending-cloud-jobs'
 import { explainError } from '../parts/errors'
-import { bookedTrainings, trainErrorView } from '../parts/train-outcome'
+import { bookedTrainings, trainErrorView } from '../parts/booked-run'
 import { CREATE_STRINGS as T } from '../../../strings/create'
 
 // G47 (09.12.2026): the phone froze the app during a training, the poll failed
@@ -62,5 +62,13 @@ describe('the New character page after a failed run', () => {
     expect(text).not.toMatch(/not charged|no credits were used|try again/i)
     expect(text).toMatch(/second time/)
     expect(T.newChar.toShelf).toBeTruthy()
+  })
+})
+
+describe('the preset page after a failed step', () => {
+  it('the sentence never says "not charged" or "Try again", and names the double charge', () => {
+    const text = `${T.guided.stillRunningTitle} ${T.guided.stillRunningText}`
+    expect(text).not.toMatch(/not charged|no credits were used|try again/i)
+    expect(text).toMatch(/second time/)
   })
 })

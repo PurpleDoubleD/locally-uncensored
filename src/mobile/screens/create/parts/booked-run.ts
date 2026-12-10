@@ -1,5 +1,9 @@
 /**
- * What the New character page says when its training run ended with an error.
+ * Is the run that just ended with an error still booked on LU Cloud?
+ *
+ * Used by the New character page (a training). The preset page keeps the
+ * booked job of its step in its own state (parts/guided-run.ts, `booked`),
+ * the main Create page asks the ledger itself.
  *
  * G47 (09.12.2026): a phone that froze the app while a training rendered came
  * back with a failed poll ("the cloud did not answer in time", "Could not reach
@@ -39,3 +43,4 @@ export function trainErrorView(
   if (bookedTrainings(pending, runStartedAt).length > 0) return 'still-training'
   return errorKind === 'network' ? 'upload-failed' : 'other'
 }
+

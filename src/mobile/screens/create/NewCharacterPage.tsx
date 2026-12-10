@@ -31,7 +31,7 @@ import { creditsLabel } from './parts/params'
 import { withAiConsent } from './parts/policy'
 import { PriceOwner } from './parts/PriceOwner'
 import { installCreateServices, refreshPending, refreshQuota, useRunStore } from './parts/services'
-import { trainErrorView } from './parts/train-outcome'
+import { trainErrorView } from './parts/booked-run'
 import { RemoveX } from './parts/ui'
 import './parts/create.css'
 

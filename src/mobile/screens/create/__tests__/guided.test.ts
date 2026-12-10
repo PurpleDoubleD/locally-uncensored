@@ -255,6 +255,33 @@ describe('guided presets, the run of a step', () => {
     await runGuidedStep()
     expect(cloud.order.slice(-2)).toEqual(['poll', 'unwatch'])
     expect(useGuided.getState().done[0]).toBeUndefined()
+    // G47: the page learns which job is still booked, so it says "still running", not "Try again".
+    expect(useGuided.getState().booked).toBe('job-1')
+  })
+
+  it('a clean run, a failed job and a refusal by the server leave nothing booked (G47)', async () => {
+    // A booked step from before does not carry into the next run.
+    useGuided.setState({ booked: 'job-old' })
+    await ready()
+    await runGuidedStep()
+    expect(useGuided.getState().booked).toBeNull()
+
+    __resetGuidedForTests()
+    await ready()
+    cloud.poll = async (id) => ({ id, kind: 'audio', model: 'm', status: 'failed', error: 'The render failed.', result_url: null, attestation: null })
+    await runGuidedStep()
+    expect(useGuided.getState().error).toContain('failed')
+    expect(useGuided.getState().booked).toBeNull()
+
+    __resetGuidedForTests()
+    await ready()
+    cloud.order = []
+    cloud.poll = async () => {
+      throw new CloudJobError('not found', 404)
+    }
+    await runGuidedStep()
+    expect(cloud.order.slice(-2)).toEqual(['poll', 'forget'])
+    expect(useGuided.getState().booked).toBeNull()
   })
 
   it('Cancel of a job a GPU already took says that it finishes', async () => {
