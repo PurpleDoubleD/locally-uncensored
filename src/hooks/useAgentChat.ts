@@ -134,7 +134,7 @@ import {
 } from '../lib/agent-fanout'
 import { setExplicitFanout, buildSubAgentGates } from '../api/agents/sub-agent'
 import { appendTaskReport } from '../lib/agent-task-report'
-import { appendSteers } from '../lib/agent-core/steer'
+import { appendSteers, steerMessage } from '../lib/agent-core/steer'
 import { awaitingToolResults } from '../lib/agent-task-report'
 import { workspaceChangeNote, workspaceKey } from '../lib/agent-workspace-live'
 import { publishStepBreakdown } from '../stores/contextBreakdownStore'
@@ -1876,7 +1876,10 @@ export function useAgentChat() {
             notedWorkspaceKey = key
             setActiveWorkspace(now, run)
             const note = workspaceChangeNote(now)
-            agentMessages.push({ role: 'user', content: note })
+            // In the steer frame ("…then go on"): live on the Mac a bare note
+            // made Qwen 3.5 9B stop without a word, the same text as a steer
+            // went on with the task.
+            agentMessages.push({ role: 'user', content: steerMessage(note) })
             addBlock(runState, convId, assistantMessage.id, { id: uuid(), phase: 'reflection', content: note, steer: true, timestamp: Date.now() })
             log.info('agent.workspace_followed', { kind: now?.kind ?? 'sandbox', extras: now?.extraPaths?.length ?? 0 })
           }
