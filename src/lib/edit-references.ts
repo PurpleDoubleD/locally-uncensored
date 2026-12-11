@@ -56,12 +56,23 @@ export function referenceSide(side: number, count: number, fullImages: number = 
   return Math.max(32, Math.floor(shared / 32) * 32)
 }
 
+/** The number the first added reference carries in an Edit prompt. Qwen
+ *  numbers only the images the user adds; the source stays the picture being
+ *  edited. Every other edit counts the source as image 1, so its first added
+ *  reference is image 2. */
+export function firstReferenceNumber(type: ModelType | null | undefined, modelName: string): number {
+  if (type === 'qwenimage') return 1
+  if (type === 'qwenimage1' && isQwenImageEditModel(modelName)) return 1
+  return 2
+}
+
 /** How the prompt names the further images: "image 2", "image 2, image 3",
- *  and from three on a range, "image 2 to image 10". */
-export function referenceNames(count: number): string {
+ *  and from three on a range, "image 2 to image 10". `first` is the number of
+ *  the first added reference (see `firstReferenceNumber`). */
+export function referenceNames(count: number, first = 2): string {
   if (count <= 0) return ''
-  if (count <= 2) return Array.from({ length: count }, (_, i) => `image ${i + 2}`).join(', ')
-  return `image 2 to image ${count + 1}`
+  if (count <= 2) return Array.from({ length: count }, (_, i) => `image ${i + first}`).join(', ')
+  return `image ${first} to image ${count + first - 1}`
 }
 
 /**

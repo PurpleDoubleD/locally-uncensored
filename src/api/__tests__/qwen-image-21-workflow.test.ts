@@ -480,16 +480,27 @@ describe.each(QWEN21_WEIGHTS)('buildDynamicWorkflow, Qwen-Image 2.1 edit with fu
 
   // Discord help-18, 23.10.2026 ("IMAGE 2 or IMAGE 2.?"): the encoder labels
   // the images <image1>, <image2> (comfy/text_encoders/qwen_image21.py), so
-  // every spelling of an image that is there reaches it in that form.
-  it('names the images in the prompt as the encoder labels them, <image2>', async () => {
+  // every spelling of an image that is there reaches it in that form. The
+  // strip numbers only the added images from 1, so the first reference is
+  // <image2> and the source stays the unnumbered picture being edited.
+  it('maps the strip numbers from 1 onto the encoder slots after the source', async () => {
     const wf = await buildDynamicWorkflow({
       ...baseParams, inputImage: 'scene.png', denoise: 0.7, referenceImages: ['person.png', 'outfit.png'],
-      prompt: 'the person in IMAGE 1. takes the pose of Image2, wearing the shirt from img #3, not image 4',
-      negativePrompt: 'a copy of picture 2',
+      prompt: 'the person in IMAGE 1. takes the pose of Image2, not img #3',
+      negativePrompt: 'a copy of picture 1',
     } as never)
     const enc = nodeOf(wf, 'TextEncodeQwenImage21')![1]
-    expect(enc.inputs.prompt).toBe('the person in <image1>. takes the pose of <image2>, wearing the shirt from <image3>, not image 4')
+    expect(enc.inputs.prompt).toBe('the person in <image2>. takes the pose of <image3>, not img #3')
     expect(enc.inputs.negative_prompt).toBe('a copy of <image2>')
+  })
+
+  it('leaves the encoder tags the prompt enhancer wrote alone', async () => {
+    const wf = await buildDynamicWorkflow({
+      ...baseParams, inputImage: 'scene.png', denoise: 0.7, referenceImages: ['person.png'],
+      prompt: 'put the woman from <image2> into the scene of <image1>',
+    } as never)
+    const enc = nodeOf(wf, 'TextEncodeQwenImage21')![1]
+    expect(enc.inputs.prompt).toBe('put the woman from <image2> into the scene of <image1>')
   })
 
   it('a generate run keeps the prompt as typed', async () => {
