@@ -4,7 +4,7 @@
  * Tests the OpenAI-compatible provider client (message conversion, error parsing, tool calls).
  * Run: npx vitest run src/api/__tests__/provider-openai.test.ts
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { OpenAIProvider } from '../providers/openai-provider'
 import { ProviderError } from '../providers/types'
 import type { ProviderConfig, ToolDefinition, ChatMessage, ChatOptions } from '../providers/types'
@@ -810,6 +810,49 @@ describe('OpenAIProvider', () => {
       const headers = fetchSpy.mock.calls[0][1]?.headers as Record<string, string>
       expect(headers['HTTP-Referer']).toBeUndefined()
       vi.restoreAllMocks()
+    })
+  })
+
+  describe('AI/ML API model listing', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    // One /v1/models answer of AI/ML API carries every kind of model, each row
+    // with the endpoint it runs on in `type`.
+    const mixed = {
+      data: [
+        { id: 'openai/gpt-4o-mini', type: 'openai/chat-completions' },
+        { id: 'openai/gpt-4o-mini', type: 'anthropic/messages' },
+        { id: 'flux/schnell', type: 'openai/image-generations' },
+        { id: 'text-embedding-3-small', type: 'openai/embeddings' },
+      ],
+    }
+
+    it('lists only the chat completion models, with the key sent to api.aimlapi.com', async () => {
+      const provider = new OpenAIProvider(makeConfig({ name: 'AI/ML API', baseUrl: 'https://api.aimlapi.com/v1' }))
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify(mixed), { status: 200 })
+      )
+      const models = await provider.listModels()
+      expect(models.map(m => m.id)).toEqual(['openai/gpt-4o-mini'])
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      expect(String(fetchSpy.mock.calls[0][0])).toBe('https://api.aimlapi.com/v1/models')
+      const headers = fetchSpy.mock.calls[0][1]?.headers as Record<string, string>
+      expect(headers['Authorization']).toBe('Bearer test-key')
+      expect(headers['HTTP-Referer']).toBeUndefined()
+      vi.restoreAllMocks()
+    })
+
+    it('leaves the listing of any other host unchanged, look-alike hosts included', async () => {
+      for (const baseUrl of ['https://api.test.com/v1', 'https://api.aimlapi.com.example.net/v1', 'https://aimlapi.com/v1']) {
+        const provider = new OpenAIProvider(makeConfig({ baseUrl }))
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+          new Response(JSON.stringify(mixed), { status: 200 })
+        )
+        const models = await provider.listModels()
+        expect(models, baseUrl).toHaveLength(4)
+        expect(String(fetchSpy.mock.calls[0][0]).startsWith(baseUrl), baseUrl).toBe(true)
+        vi.restoreAllMocks()
+      }
     })
   })
 
