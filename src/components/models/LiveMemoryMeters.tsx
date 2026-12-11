@@ -60,7 +60,7 @@ export function LiveMemoryMeters({ className = '', fallback = null }: { classNam
             <div className="flex items-center gap-1.5 t-micro text-gray-500 dark:text-gray-400">
               <Icon row={row} />
               <span>{row.label}</span>
-              <span className="ml-auto tabular-nums text-gray-700 dark:text-gray-300">{row.figure}</span>
+              <span className="ml-auto whitespace-nowrap tabular-nums text-gray-700 dark:text-gray-300">{row.figure}</span>
             </div>
             <Bar row={row} className="mt-1" />
           </div>
