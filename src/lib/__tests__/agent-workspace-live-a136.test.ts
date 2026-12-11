@@ -50,5 +50,7 @@ describe('workspaceChangeNote', () => {
     expect(n).toContain('D:\\code\\neu')
     expect(n).toContain('D:\\code\\repo-b')
     expect(n).toContain('Look again')
+    expect(n).toContain('go on with what the user asked')
+    expect(workspaceChangeNote(null)).toContain('go on with what the user asked')
   })
 })

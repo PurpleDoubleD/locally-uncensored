@@ -53,10 +53,17 @@ export function workspaceKey(ws: AgentWorkspace | null | undefined): string {
   return [pathKey(ws.path), ...extras].join('|')
 }
 
+/**
+ * Wie bei einer Steer-Nachricht: der Wechsel beendet die Aufgabe nicht. Live
+ * am Mac (Qwen 3.5 9B) hoerte das Modell nach der Notiz ohne diesen Satz auf
+ * und schrieb nichts mehr, der Lauf endete mit "Task completed".
+ */
+const GO_ON = 'This does not end the task: go on with what the user asked, in the new place.'
+
 /** Was das Modell liest, wenn der Nutzer waehrend des Chats den Ort aendert. */
 export function workspaceChangeNote(ws: AgentWorkspace | null | undefined): string {
   if (!ws || ws.kind !== 'folder' || !ws.path) {
-    return 'The user changed where you work: from now on you work in this chat\'s own sandbox folder, not in their files. Relative paths resolve there. Files you saw earlier in another folder are not reachable any more.'
+    return `The user changed where you work: from now on you work in this chat's own sandbox folder, not in their files. Relative paths resolve there. Files you saw earlier in another folder are not reachable any more. ${GO_ON}`
   }
   const extras = ws.extraPaths ?? []
   const lines = [
@@ -66,5 +73,6 @@ export function workspaceChangeNote(ws: AgentWorkspace | null | undefined): stri
     lines.push(`Extra repos you may also use, by their absolute path: ${extras.join(', ')}.`)
   }
   lines.push('Earlier listings and file contents in this chat may come from the previous folder. Look again before you rely on them.')
+  lines.push(GO_ON)
   return lines.join(' ')
 }
