@@ -44,7 +44,7 @@ import { __resetRunStopsForTests } from '../../lib/run-stop'
 import { toolRegistry, registerBuiltinTools } from '../../api/mcp'
 
 const MODEL = 'lu-cloud::zai-org/GLM-5.3'
-const OLD = 'C:\\Users\\david\\alt'
+const OLD = 'C:\\Users\\me\\alt'
 const NEW = 'D:\\code\\neu'
 const EXTRA = 'D:\\code\\repo-b'
 
