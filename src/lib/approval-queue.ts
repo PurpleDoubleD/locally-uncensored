@@ -26,6 +26,9 @@ export interface ApprovalEntry {
    *  entries: a background sub-agent shares the conversation's queue but
    *  outlives the turn that started it. */
   owner?: AbortSignal
+  /** 3.1.7: false once the card no longer needs an answer (Bypass switched
+   *  on while it waits). Unset: the card waits for a person, as always. */
+  stillAsks?: () => boolean
 }
 
 const queues = new Map<string, ApprovalEntry[]>()
@@ -90,7 +93,7 @@ export function enqueueApproval(convId: string, entry: ApprovalEntry): void {
     answered = true
     // 314: a person said yes to this call; LU's approval guard in Rust may
     // take that as the answer to its own ask (lib/agent-core/agent-approval).
-    if (approved) noteHumanApproval(entry.toolCall.id)
+    if (approved && !releasing) noteHumanApproval(entry.toolCall.id)
     original(approved)
     for (const fn of answerListeners) {
       try { fn(convId, entry.toolCall.id, approved, answering) } catch { /* a listener never stops the run */ }
@@ -146,6 +149,30 @@ export function drainApprovals(convId: string | null | undefined, owner?: AbortS
   else queues.delete(convId)
   for (const entry of drained) entry.resolve(false)
   notify()
+}
+
+let releasing = false
+
+/**
+ * Bypass was switched on (3.1.7): every waiting card that no longer needs an
+ * answer runs now, in the chat that is going on, without a new message. Not
+ * a person's yes, so LU's approval guard in Rust is not told one was given.
+ * Returns how many cards were answered.
+ */
+export function releaseUnneededApprovals(): number {
+  const released: ApprovalEntry[] = []
+  for (const [convId, q] of [...queues]) {
+    const keep = q.filter((e) => !e.stillAsks || e.stillAsks())
+    if (keep.length === q.length) continue
+    released.push(...q.filter((e) => !keep.includes(e)))
+    if (keep.length) queues.set(convId, keep)
+    else queues.delete(convId)
+  }
+  if (!released.length) return 0
+  notify()
+  releasing = true
+  try { for (const e of released) e.resolve(true) } finally { releasing = false }
+  return released.length
 }
 
 /** Test seam only. */

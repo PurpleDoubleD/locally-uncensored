@@ -22,6 +22,7 @@ import { useSettingsStore } from './settingsStore'
 import { useRAGStore } from './ragStore'
 import { useTodoStore } from './todoStore'
 import { usePermissionStore } from './permissionStore'
+import { forgetStickyTools } from '../lib/sticky-tools'
 import { useStagedChangesStore } from './stagedChangesStore'
 import { useCodexStore } from './codexStore'
 import { useAgentTaskStore } from './agentTaskStore'
@@ -144,6 +145,8 @@ export function dropConversationSideState(id: string): void {
     ['rag', () => useRAGStore.getState().removeConversation(id)],
     ['todos', () => useTodoStore.getState().forgetConversation(id)],
     ['permissions', () => usePermissionStore.getState().clearConversationOverrides(id)],
+    // 3.1.7: the tool list this chat was offered (lib/sticky-tools.ts).
+    ['sticky-tools', () => forgetStickyTools(id)],
     ['staged-changes', () => useStagedChangesStore.getState().clear(id)],
     ['codex', () => useCodexStore.getState().dropConversation(id)],
     // 3.0.8 (A2): a picture or video still rendering in the background for

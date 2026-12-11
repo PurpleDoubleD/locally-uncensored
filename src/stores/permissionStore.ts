@@ -28,6 +28,15 @@ interface PermissionState {
   perToolOverrides: ToolOverrides
   /** Current mode scope. 'agent' preserves v2.3 behaviour. */
   modeScope: ModeScope
+  /**
+   * Ask / Bypass for Agent mode, one switch (3.1.7, David 11.12.2026: the
+   * nine rows were "viel zu kompliziert"). Bypass runs every tool that would
+   * ask first without a card; 'blocked' stays blocked, read-only runs stay
+   * read-only, LU's approval guard in Rust still asks. Read at every tool
+   * call, so a flip applies to the running chat at its next call.
+   * The Code tab keeps its own Ask/Bypass/Plan per chat.
+   */
+  agentBypass: boolean
 
   // Getters
   getEffectivePermissions: (conversationId?: string) => PermissionMap
@@ -49,6 +58,7 @@ interface PermissionState {
   setToolOverride: (toolName: string, level: PermissionLevel) => void
   clearToolOverride: (toolName: string) => void
   setModeScope: (scope: ModeScope) => void
+  setAgentBypass: (on: boolean) => void
   resetToDefaults: () => void
 }
 
@@ -59,6 +69,7 @@ export const usePermissionStore = create<PermissionState>()(
       conversationOverrides: {},
       perToolOverrides: {},
       modeScope: 'agent',
+      agentBypass: false,
 
       getEffectivePermissions: (conversationId?) => {
         const global = get().globalPermissions
@@ -118,12 +129,15 @@ export const usePermissionStore = create<PermissionState>()(
 
       setModeScope: (scope) => set({ modeScope: scope }),
 
+      setAgentBypass: (on) => set({ agentBypass: on }),
+
       resetToDefaults: () =>
         set({
           globalPermissions: defaultPermissionsForDevice(),
           conversationOverrides: {},
           perToolOverrides: {},
           modeScope: 'agent',
+          agentBypass: false,
         }),
     }),
     {

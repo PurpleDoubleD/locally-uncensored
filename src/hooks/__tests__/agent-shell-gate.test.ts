@@ -96,7 +96,7 @@ describe('wiring in useAgentChat', () => {
     // The conversation id joined the call with G29b (the queue moved to module
     // scope so an approval survives the view being torn down); the gate itself
     // still goes through this one flow.
-    expect(agent).toContain('await waitForApproval(convId!, entry.ac, abort.signal)')
+    expect(agent).toContain('await waitForApproval(convId!, entry.ac, abort.signal, entry.stillAsks)')
   })
 
   it('the Codex side feeds the same two settings into the same helper', () => {
