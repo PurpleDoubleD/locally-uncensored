@@ -25,7 +25,9 @@ describe('a tool switched off in the permissions', () => {
     expect(refuse).toBeGreaterThan(0)
     expect(refuse).toBeLessThan(card)
     const block = agent.slice(agent.lastIndexOf('{', refuse - 900) , refuse)
-    expect(block).toMatch(/resolveApprovalLevel\(tc\.function\.name, \{\s+categoryLevel: toolRegistry\.getPermissionLevelWithOverrides\(tc\.function\.name, permissions, \{\}\),\s+override: overrides\[tc\.function\.name\],/)
+    // 3.1.7: the levels as they stand at this call, not at the start of the run.
+    expect(block).toMatch(/const livePermissions = perm\.getEffectivePermissions\(convId!\)/)
+    expect(block).toMatch(/resolveApprovalLevel\(tc\.function\.name, \{\s+categoryLevel: toolRegistry\.getPermissionLevelWithOverrides\(tc\.function\.name, livePermissions, \{\}\),\s+override: overrides\[tc\.function\.name\],/)
     expect(block).toMatch(/=== 'blocked'/)
     expect(block).toMatch(/toolCalls = toolCalls\.filter\(\(tc\) => !isBlocked\(tc\)\)/)
   })

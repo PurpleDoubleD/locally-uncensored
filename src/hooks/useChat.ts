@@ -32,7 +32,7 @@ import { explicitSearchQuery } from "../lib/explicit-search"
 import { isSearchStopped, waitForSlotOrStop } from "../lib/slot-wait"
 import { sourcesFromChunks } from "../lib/rag-sources"
 import { buildRagSuffix, RETRIEVAL_FAILED_MESSAGE } from "../lib/rag-prompt"
-import { buildTurnContext, withTurnContext } from "../lib/turn-context"
+import { buildTurnContext, freshPartStart, withTurnContext } from "../lib/turn-context"
 import { getChatWindowTokens, capMessageCount, compactMessages, compactMessagesWithCount, estimateMessageTokens, shortenLongTurns, COMPACT_TRIGGER_RATIO } from "../lib/context-compaction"
 import { contextOverflowOf, shrunkSendWindow } from "./codex/context-overflow"
 import { applyChatSendBudget, chatBudgetApplies, chatBudgetHysteresis, sendBudgetWouldTrim } from "../lib/chat-send-budget"
@@ -1948,7 +1948,14 @@ export function useChat() {
       }
       // A7: until the first token the model reads the request; say so, with
       // its size, instead of a bare "Starting" (stores/runActivityStore).
-      useRunActivityStore.getState().setActivity(convId, readingActivity(estimateMessageTokens(messages as unknown as Parameters<typeof estimateMessageTokens>[0])))
+      {
+        type EstInput = Parameters<typeof estimateMessageTokens>[0]
+        const fresh = freshPartStart(messages)
+        useRunActivityStore.getState().setActivity(convId, readingActivity(
+          estimateMessageTokens(messages as unknown as EstInput),
+          fresh > 0 ? estimateMessageTokens(messages.slice(fresh) as unknown as EstInput) : undefined,
+        ))
+      }
       // B26: a long first wait on a local Ollama model gets its reason: still
       // loading, or partly on the CPU because it does not fit on the card.
       // It ends by itself at the first word, on Stop, or once endFirstWait

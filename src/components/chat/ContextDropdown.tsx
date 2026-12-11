@@ -118,6 +118,22 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
       .catch(() => { if (!cancelled) setCpuNote(null) })
     return () => { cancelled = true }
   }, [ollamaModel, tick])
+  // A136 (6): the LU Engine says the same after a start, with its own plan of
+  // card and RAM (vram_plan.rs, `memoryNote`). A large window is a warning
+  // here, never a block: the choice stays, the engine says what it costs.
+  const engineModel = open && activeModel && ctx.provider === 'builtin' ? activeModel : null
+  useEffect(() => {
+    if (!engineModel) return
+    let cancelled = false
+    bundledEngineStatus()
+      .then((s) => {
+        if (cancelled) return
+        const text = s?.running && typeof s.memoryNote === 'string' && s.memoryNote ? s.memoryNote : null
+        setCpuNote(text ? { model: engineModel, text } : null)
+      })
+      .catch(() => { if (!cancelled) setCpuNote(null) })
+    return () => { cancelled = true }
+  }, [engineModel, tick])
   const builtinCtx = useSettingsStore((s) => s.settings.builtinEngine.ctx)
   // The check-mark anchor: built-in reads its own tuning field, not the
   // Ollama/LM Studio override.
@@ -455,7 +471,7 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
                 </div>
               </div>
             )}
-            {cpuNote && cpuNote.model === ollamaModel && (
+            {cpuNote && cpuNote.model === (ollamaModel ?? engineModel) && (
               <div
                 data-testid="context-cpu-note"
                 className="mt-0.5 px-2 pt-1 border-t border-gray-100 dark:border-white/[0.06] text-[0.5rem] text-gray-500 dark:text-gray-300 leading-snug flex items-start gap-1 max-w-[220px]"

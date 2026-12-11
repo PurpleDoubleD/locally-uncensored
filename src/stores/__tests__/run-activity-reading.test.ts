@@ -65,7 +65,7 @@ describe('reading the conversation', () => {
   it('both chat paths set it before the request and take it back when the turn ends', () => {
     const src = (f: string) => readFileSync(resolve(__dirname, '..', '..', 'hooks', f), 'utf8')
     const agent = src('useAgentChat.ts')
-    expect(agent).toMatch(/if \(stepNo === 1\) \{\n\s+useRunActivityStore\.getState\(\)\.setActivity\(convId, readingActivity\(estPrompt\)\)/)
+    expect(agent).toMatch(/if \(stepNo === 1\) \{[\s\S]{0,200}?useRunActivityStore\.getState\(\)\.setActivity\(convId, readingActivity\(\n\s+estPrompt,/)
     // B26: and the watch that says why a long first wait lasts.
     expect(agent).toMatch(/watchChatFirstWait\(convId, activeModel, abort\.signal\)/)
     expect(agent).toMatch(/endFirstWait\(convId\)\n\s+logFirstWait\(\)\n\s+turn = ollamaTurn/)
@@ -77,5 +77,15 @@ describe('reading the conversation', () => {
     expect(chat).toMatch(/setActivity\(convId, readingActivity\(/)
     expect(chat).toMatch(/watchChatFirstWait\(convId, activeModel, abort\.signal\)/)
     expect(chat).toMatch(/endFirstWait\(run\.convId\)/)
+  })
+})
+
+describe('3.1.7: a follow-up names the new part, not the whole chat', () => {
+  it('says the new messages and their size when less than the whole is new', () => {
+    expect(readingActivity(12000, 1500)).toEqual({ label: 'Reading the new messages', kind: 'reading', detail: '1.5k tokens' })
+    expect(readingActivity(12000, 400)).toEqual({ label: 'Reading the new messages', kind: 'reading' })
+  })
+  it('the first message of a chat still reads the conversation', () => {
+    expect(readingActivity(3000)).toEqual({ label: 'Reading the conversation', kind: 'reading', detail: '3k tokens' })
   })
 })
