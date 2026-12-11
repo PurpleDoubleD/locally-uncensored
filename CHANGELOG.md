@@ -24,6 +24,12 @@ All notable changes to Locally Uncensored are documented here.
   PyTorch and torchvision at the exact build the setup installed and pins
   bitsandbytes to 0.50.2. Set up and Repair both bring an environment that was
   already broken back to the CUDA build, without a full rebuild.
+- **A new folder or an added repo counts in the running agent chat.** Changing
+  the agent's folder in the middle of a chat used to wait for the next message,
+  and a repo added next to it could not be read at all. The next tool call now
+  works in the new folder, a file in the added repo is reached by its path, and
+  the agent is told once. In the folder dialog of a running chat, Change and
+  Add another repo apply at once, without Save.
 - **Thoughts stand in the order they happened.** When the model thought
   several times in one turn, the thought of the running round stood on top of
   the earlier ones. It now sits under the earlier thoughts and tool calls, in
