@@ -1620,7 +1620,9 @@ export function useAgentChat() {
 
     // Phase 6: lock in the start-of-turn timestamp so the in-turn cache
     // only serves results from calls made during THIS user prompt.
-    const turnStartMs = Date.now()
+    // A136 Punkt 8: moved forward when the user changes the folder mid-run, so
+    // nothing read in the old folder is served in the new one.
+    let turnStartMs = Date.now()
     // Phase 10: hard caps on tool calls and loop iterations. Halts cleanly
     // with a synthetic assistant message when the budget is exhausted —
     // no wedged agent, no runaway token burn.
@@ -1875,6 +1877,12 @@ export function useAgentChat() {
           if (key !== notedWorkspaceKey) {
             notedWorkspaceKey = key
             setActiveWorkspace(now, run)
+            // A new place, like a write: what the run read before is no longer
+            // what `file_list .` returns now. Live on the Mac the repeat set
+            // and the in-turn cache answered the same call from the old folder.
+            executedCallKeys.clear()
+            turnStartMs = Date.now() + 1 // the cache serves `startedAt >= cut-off`: a call of this very ms is old
+            loopGuard.newPlace()
             const note = workspaceChangeNote(now)
             // In the steer frame ("…then go on"): live on the Mac a bare note
             // made Qwen 3.5 9B stop without a word, the same text as a steer
