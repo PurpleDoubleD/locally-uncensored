@@ -321,7 +321,9 @@ libc = "=0.2.186"
 # CallDevToolsProtocolMethod for LU's own world (browser/cdp_win.rs). All in
 # Cargo.lock already through wry, same versions.
 webview2-com = "0.38"
-windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Globalization"] }
+# Win32_Graphics_Dxgi, Win32_System_Performance and Win32_Foundation: the
+# live memory meters of the Model Manager (commands/memory_live.rs, A137).
+windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Globalization", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_System_Performance"] }
 windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
 # The accessibility tree for computer use (Apache-2.0). "input" is the one
 # feature its core module does not compile without.
@@ -349,6 +351,10 @@ xcap = "0.9"
 # The X11 client enigo already brings (MIT OR Apache-2.0), named here for the
 # "randr" feature: monitors, capture and the window list of computer use.
 [target.'cfg(target_os = "linux")'.dependencies]
+# NVML, the library the NVIDIA driver ships, opened at run time for the live
+# memory meters (commands/memory_live.rs, A137). Pinned to the version
+# Cargo.lock already holds through clang-sys and dlib (ISC, nagisa).
+libloading = "=0.8.9"
 x11rb = { version = "0.13", features = ["randr"] }
 # The web view on Linux, already in Cargo.lock through tauri and wry. Only for
 # answering its microphone requests (src/linux_media.rs, GitHub #162).

@@ -13,6 +13,7 @@ import { ICON_MD, ICON_SM } from '../../ui/icon-size'
 import { BundleTile, CapLegend, HardwareChip, HardwareFoot, ModelTile } from '../ModelTiles'
 import { ModelEmptyState, ModelQuietLine, SectionHead } from '../ModelPageParts'
 import { LoraManager } from '../LoraManager'
+import { LiveMemoryMeters } from '../LiveMemoryMeters'
 import { ADD_GGUF_TITLE } from './types'
 import type {
   EmptyStateProps, FilterBarProps, HeadProps, ManagerFrameProps, ModelSkin, RailKey,
@@ -133,9 +134,13 @@ function MacManagerFrame({ rail, entries, onBack, tab, onTab, installedBadge, se
           ))}
         </div>
 
-        <div className="mt-auto hidden lg:block space-y-2.5 px-2 pt-4 border-t border-gray-200 dark:border-white/[0.06]">
-          <HardwareFoot vramGb={graphicsGb} ramGb={ramGb} sharedMemory={sharedMemory} />
-          <p className="t-micro leading-relaxed text-gray-500 dark:text-gray-400">
+        {/* A137: the live meter of the shared memory takes the place of the
+            machine's size; until it answers, the size stands there. */}
+        <div className="mt-auto space-y-2.5 px-0.5 lg:px-2 pt-4 border-t border-gray-200 dark:border-white/[0.06]">
+          <LiveMemoryMeters
+            fallback={<div className="hidden lg:block"><HardwareFoot vramGb={graphicsGb} ramGb={ramGb} sharedMemory={sharedMemory} /></div>}
+          />
+          <p className="hidden lg:block t-micro leading-relaxed text-gray-500 dark:text-gray-400">
             Models run 100% on {sharedMemory ? 'this Mac' : 'your computer'}.
           </p>
         </div>

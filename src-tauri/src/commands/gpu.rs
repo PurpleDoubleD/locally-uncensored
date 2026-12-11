@@ -802,7 +802,7 @@ const PCI_IDS_PATHS: &[&str] = &[
 ];
 
 /// pci.ids als Text, oder leer, wenn keine der Dateien lesbar ist.
-fn read_pci_ids() -> String {
+pub(crate) fn read_pci_ids() -> String {
     use std::io::Read;
     for path in PCI_IDS_PATHS {
         let Ok(file) = std::fs::File::open(path) else { continue };
@@ -824,7 +824,7 @@ fn read_pci_ids() -> String {
 /// Untergeraete mit zwei Tabs, die hier nicht gebraucht werden. Kommentare
 /// beginnen mit '#', und nach den Herstellern folgen Klassenlisten ("C 03 ..."),
 /// an denen die Suche endet.
-fn pci_ids_names(pci_ids: &str, vendor: u16, device: u16) -> Option<(String, String)> {
+pub(crate) fn pci_ids_names(pci_ids: &str, vendor: u16, device: u16) -> Option<(String, String)> {
     let vendor_hex = format!("{vendor:04x}");
     let device_hex = format!("{device:04x}");
     let mut vendor_name: Option<String> = None;

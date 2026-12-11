@@ -26,6 +26,7 @@ import {
   ClassicBundleTile, ClassicModelTile, CLASSIC_CAP_LEGEND, CLASSIC_HARDWARE_CHIP,
 } from './ClassicTiles'
 import { ClassicLoraManager } from './ClassicLoraManager'
+import { LiveMemoryMeters } from '../LiveMemoryMeters'
 import type {
   EmptyStateProps, FilterBarProps, HeadProps, ManagerFrameProps, ModelSkin,
 } from './types'
@@ -85,8 +86,13 @@ function ClassicManagerFrame({ rail, entries, onBack, tab, onTab, installedBadge
             ) : null}
           </button>
         ))}
-        <div className="mt-auto hidden lg:block px-2 pb-1 text-[0.5rem] leading-relaxed text-gray-500 dark:text-gray-400">
-          Models run 100% on your computer.
+        {/* A137: live graphics and working memory, so a load, an unload or
+            an offload can be seen to have happened. */}
+        <div className="mt-auto space-y-2.5 px-0.5 lg:px-2 pb-1">
+          <LiveMemoryMeters />
+          <p className="hidden lg:block text-[0.5rem] leading-relaxed text-gray-500 dark:text-gray-400">
+            Models run 100% on your computer.
+          </p>
         </div>
       </aside>
 

@@ -757,6 +757,7 @@ pub fn run() {
             commands::process::get_ollama_host,
             commands::process::offload_local_models,
             commands::vram_room::vram_reading,
+            commands::memory_live::memory_live,
             // ComfyUI progress WebSocket via Rust (0.19+ origin-check bypass)
             #[cfg(desktop)]
             commands::comfy_ws::comfy_ws_connect,

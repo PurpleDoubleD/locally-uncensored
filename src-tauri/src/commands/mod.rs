@@ -44,6 +44,7 @@ pub mod engine_token;
 pub mod filesystem;
 pub mod gguf;
 pub mod gpu;
+pub mod memory_live;
 pub mod gpu_roles;
 pub mod vram_plan;
 pub mod vram_room;

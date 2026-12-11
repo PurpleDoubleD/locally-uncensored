@@ -4,6 +4,17 @@ All notable changes to Locally Uncensored are documented here.
 
 ## [Unreleased]
 
+### Added
+- **Live memory meters in the Model Manager.** The foot of the left rail now
+  shows how full graphics memory (VRAM) and working memory (RAM) are, updated
+  every second while the page is open, so loading, unloading or offloading a
+  model can be seen to happen. The tooltip names the card, one line per card
+  on a multi-GPU machine. A Mac shows one meter for its shared memory with the
+  graphics' part inside it. Without a measured card the VRAM meter stays
+  hidden. Windows reads every vendor through the system's GPU counters, Linux
+  NVIDIA through the driver's NVML and AMD through sysfs; Intel on Linux and
+  phones show RAM only.
+
 ### Fixed
 - **Create on an AMD card next to the processor graphics.** On a Ryzen
   7000/9000 desktop with a Radeon card, ComfyUI could compute on the graphics
