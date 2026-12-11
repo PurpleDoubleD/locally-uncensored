@@ -62,6 +62,7 @@ let modelBodies: string[] = []
 /** Was das Modell in Runde n antwortet; `onRound` laeuft, waehrend es "denkt". */
 let rounds: Response[] = []
 let onRound: (n: number) => void = () => {}
+let onFs: (c: FsCall) => void = () => {}
 
 function seed(): string {
   const convId = useChatStore.getState().createConversation(MODEL, '')
@@ -76,6 +77,7 @@ beforeEach(() => {
   modelBodies = []
   rounds = []
   onRound = () => {}
+  onFs = () => {}
   registerBuiltinTools(toolRegistry)
   __resetRunStopsForTests()
   useChatStore.setState({ conversations: [], activeConversationId: null })
@@ -96,7 +98,9 @@ beforeEach(() => {
     const fs = /\/local-api\/(fs-[a-z-]+)/.exec(url)
     if (fs) {
       const body = JSON.parse(String(init?.body ?? '{}'))
-      fsCalls.push({ route: fs[1], path: body.path, workingDirectory: body.workingDirectory })
+      const entry = { route: fs[1], path: body.path, workingDirectory: body.workingDirectory }
+      fsCalls.push(entry)
+      onFs(entry)
       if (fs[1] === 'fs-list') return new Response(JSON.stringify({ entries: [{ name: 'main.rs', isDir: false }] }), { status: 200 })
       if (fs[1] === 'fs-read') return new Response(JSON.stringify({ content: 'export const api = 1\n', encoding: 'utf-8' }), { status: 200 })
       return new Response('{}', { status: 200 })
@@ -150,6 +154,26 @@ describe('A136 Punkt 8: der Ordnerwechsel gilt im laufenden Chat', () => {
     const system = (b: string) => JSON.parse(b).messages[0].content
     expect(system(modelBodies[1])).toBe(system(modelBodies[0]))
     expect(system(modelBodies[2])).toBe(system(modelBodies[0]))
+  })
+
+  it('derselbe Aufruf nach dem Wechsel laeuft wirklich, im neuen Ordner (kein Wiederholungs-Filter, kein Cache)', async () => {
+    // Live am Mac: nach dem Wechsel kam `file_list .` ein zweites Mal, und der
+    // Lauf beantwortete es aus dem alten Ordner statt es auszufuehren.
+    const convId = seed()
+    rounds = [
+      callOf('c0', 'file_list', { path: '.' }),
+      callOf('c1', 'file_list', { path: '.' }),
+      text('done'),
+    ]
+    // David klickt, nachdem das erste Werkzeug gelaufen ist.
+    onFs = (c) => {
+      if (c.route === 'fs-list' && c.workingDirectory === OLD) useAgentModeStore.getState().setWorkspace(convId, { kind: 'folder', path: NEW, extraPaths: [] })
+    }
+    const { result } = renderHook(() => useAgentChat())
+    await act(async () => { await result.current.sendAgentMessage('list it twice') })
+    const lists = fsCalls.filter((c) => c.route === 'fs-list')
+    expect(lists.map((c) => c.workingDirectory)).toEqual([OLD, NEW])
+    expect(countNote(modelBodies[1])).toBe(1)
   })
 
   it('die naechste Nachricht nennt den neuen Ort im Systemhinweis, auch ohne Extra-Repo', async () => {
