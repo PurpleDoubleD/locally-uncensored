@@ -24,7 +24,7 @@ import { v4 as uuid } from 'uuid'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
 import { requestUsageTracker } from '../lib/request-usage'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
-import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, renderWorkspaceSection, takeChatArtifacts, type AgentRunContext } from '../api/agent-context'
+import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, setActiveWorkspace, renderWorkspaceSection, takeChatArtifacts, type AgentRunContext } from '../api/agent-context'
 import { commandAllowedHere, ruleScope } from '../stores/commandRulesStore'
 import { approvalPrediction, guardLevel } from '../lib/agent-core/agent-approval'
 import { resolveChatWorkspaceSlug } from '../api/workspace-slug'
@@ -135,6 +135,8 @@ import {
 import { setExplicitFanout, buildSubAgentGates } from '../api/agents/sub-agent'
 import { appendTaskReport } from '../lib/agent-task-report'
 import { appendSteers } from '../lib/agent-core/steer'
+import { awaitingToolResults } from '../lib/agent-task-report'
+import { workspaceChangeNote, workspaceKey } from '../lib/agent-workspace-live'
 import { publishStepBreakdown } from '../stores/contextBreakdownStore'
 import { finishWithoutTools, finishSection } from '../lib/agent-core/finish'
 import { useSteerStore } from '../stores/steerStore'
@@ -1411,8 +1413,11 @@ export function useAgentChat() {
     // absolute path. Tool resolution still anchors relatives at the
     // primary path via chatCtx → activeWorkspace.
     {
-      const ws = useAgentModeStore.getState().workspaces[convId]
-      if (ws?.kind === 'folder' && (ws.extraPaths?.length ?? 0) > 0) {
+      // The place the tools really use: this chat's pick, else the default.
+      const ws = resolvedWorkspace
+      // A136 Punkt 8: the folder is named for every folder chat, not only
+      // with extra repos, so the model knows where it stands after a change.
+      if (ws?.kind === 'folder') {
         agentSystemPrompt += renderWorkspaceSection(ws)
       }
       // C59 A6: a folder workspace brings its project files, like the Code
@@ -1828,7 +1833,29 @@ export function useAgentChat() {
     // Auto-compact in the middle of this run (3.0.7): one state for the whole
     // run, so it cools down between summaries and gives up after failures.
     const laufVerdichtung = runCompactStateForTurn(convId!)
+    // A136 Punkt 8 (David, 11.12.2026, Windows 3.1.6): a folder changed or a
+    // repo added in this chat must count for the run that is going, like the
+    // Ask/Bypass switch. The run took its folder once in beginAgentRun and kept
+    // it to the end. Now the tools follow the store at once, and the model
+    // reads ONE note about the change at the top of its next step, as user
+    // material at the end of the history: the start of the prompt stays the
+    // same, so the cache does not read it again (Punkt 2). The next turn's
+    // system prompt carries the new place on its own (renderWorkspaceSection).
+    // Plain chat with tools writes no files, so it has no place to follow.
+    const followsWorkspace = opts?.chatToolsMode !== true
+    const liveWorkspace = () => resolveWorkspace({
+      perChat: useAgentModeStore.getState().workspaces[convId],
+      defaultWorkspace: useSettingsStore.getState().settings.defaultWorkspace,
+    })
+    let notedWorkspaceKey = workspaceKey(resolvedWorkspace)
+    let stopWorkspaceFollow = () => {}
     try {
+      if (followsWorkspace) {
+        const follow = () => setActiveWorkspace(liveWorkspace(), run)
+        const offMode = useAgentModeStore.subscribe((st, prev) => { if (st.workspaces[convId] !== prev.workspaces[convId]) follow() })
+        const offSettings = useSettingsStore.subscribe((st, prev) => { if (st.settings.defaultWorkspace !== prev.settings.defaultWorkspace) follow() })
+        stopWorkspaceFollow = () => { offMode(); offSettings() }
+      }
       // Background jobs this turn hands over wait with their result until the
       // turn has stopped writing this message (stores/backgroundJobStore.ts).
       runMessageStarted(assistantMessage.id)
@@ -1850,6 +1877,20 @@ export function useAgentChat() {
           () => useAgentTaskStore.getState().takeUnreported(convId),
           Date.now(),
         )
+        // A136 Punkt 8: the place changed while this run went. Same seam as
+        // the steers below, and never between a tool call and its result.
+        if (followsWorkspace && !awaitingToolResults(agentMessages)) {
+          const now = liveWorkspace()
+          const key = workspaceKey(now)
+          if (key !== notedWorkspaceKey) {
+            notedWorkspaceKey = key
+            setActiveWorkspace(now, run)
+            const note = workspaceChangeNote(now)
+            agentMessages.push({ role: 'user', content: note })
+            addBlock(runState, convId, assistantMessage.id, { id: uuid(), phase: 'reflection', content: note, steer: true, timestamp: Date.now() })
+            log.info('agent.workspace_followed', { kind: now?.kind ?? 'sandbox', extras: now?.extraPaths?.length ?? 0 })
+          }
+        }
         // CA U2: what the user wrote while the run was going, read here, at
         // the same seam and as the same kind of material as the report above.
         for (const steer of appendSteers(agentMessages, () => useSteerStore.getState().take(convId), (content) => ({ role: 'user' as const, content }))) {
@@ -4098,6 +4139,7 @@ export function useAgentChat() {
       // other tabs don't accidentally land in this chat's folder. Only when
       // this run still owns the shared mirror, so a Coding run that outlives
       // us keeps its own jail root (plan C1 ERZWINGUNG).
+      stopWorkspaceFollow()
       endAgentRun(run)
       // Reject any pending approvals so their promises don't hang forever,
       // but only THIS run's: a replaced slot means a NEW run's approvals are

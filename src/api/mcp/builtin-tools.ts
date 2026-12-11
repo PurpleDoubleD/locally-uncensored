@@ -16,6 +16,7 @@ import { WORKFLOW_TOOL_NAMES } from '../../lib/workflow-tool-names'
 import { SETTINGS_TOOL_NAMES, SELF_CONTROL_ACTION_NAMES } from '../../lib/settings-tool-names'
 import { v4 as uuid } from 'uuid'
 import { backendCall, isTauri } from '../backend'
+import { rootForPath } from '../../lib/agent-workspace-live'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, isChatArtifactMode, captureChatArtifact, isReadOnlyShellTurn } from '../agent-context'
 import type { AgentRunContext } from '../agent-context'
 import { withApproval } from '../agents/command-approval'
@@ -88,17 +89,20 @@ import { useSkillStore } from '../../stores/skillStore'
  * a caller that needs an absolute project path to resolve MUST pass the real
  * `workingDirectory` here (it becomes the root).
  */
-function chatCtx(run?: AgentRunContext): { chatId?: string; workingDirectory?: string } {
+function chatCtx(run?: AgentRunContext, target?: unknown): { chatId?: string; workingDirectory?: string } {
   const id = getActiveChatId(run)
   if (!id) return {}
   // If the agent loop picked a real folder, thread it through so the
   // bridge resolves relative paths against that folder instead of the
   // per-chat sandbox. The workspace pointer is set on loop start by
-  // useAgentChat / useCodex (see agent-context.setActiveWorkspace).
-  const ws = getActiveWorkspace(run)
-  if (ws?.kind === 'folder' && ws.path) {
-    return { chatId: id, workingDirectory: ws.path }
-  }
+  // useAgentChat / useCodex (see agent-context.setActiveWorkspace), and moved
+  // when the user changes the folder mid-chat (lib/agent-workspace-live.ts).
+  //
+  // A136 Punkt 8: `target` is the path or cwd of this call. An absolute path
+  // inside an added repo gets THAT repo as its root; before, every call went
+  // out with the primary folder alone and Rust refused the extra repo.
+  const root = rootForPath(getActiveWorkspace(run), target)
+  if (root) return { chatId: id, workingDirectory: root }
   return { chatId: id }
 }
 
@@ -132,7 +136,7 @@ export async function approvalIsMoot(toolName: string, args: ToolArgs, run?: Age
   const path = typeof args.path === 'string' ? args.path : ''
   if (!path.trim()) return false
   try {
-    await backendCall('fs_info', { path, ...chatCtx(run) })
+    await backendCall('fs_info', { path, ...chatCtx(run, path) })
     return false
   } catch (e) {
     return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
@@ -838,7 +842,7 @@ async function executeWebFetch(args: ToolArgs, run?: AgentRunContext, signal?: A
 async function executeFileRead(args: ToolArgs, run?: AgentRunContext): Promise<string> {
   const bad = missingArgs('file_read', args, 'path')
   if (bad) return bad
-  const data = await backendCall<FsReadResult>('fs_read', { path: argString(args, 'path'), ...chatCtx(run) })
+  const data = await backendCall<FsReadResult>('fs_read', { path: argString(args, 'path'), ...chatCtx(run, args.path) })
   // A binary file comes back as a marker with its size, never as content.
   // Handing the model raw bytes-as-text is a corruption trap: it treats them as
   // content and a later file_write persists that string, mangling the file.
@@ -867,7 +871,7 @@ async function executeImageRead(args: ToolArgs, run?: AgentRunContext): Promise<
   if (run?.canSeeImages && !(await run.canSeeImages().catch(() => false))) return BLIND_MODEL_TEXT
   let data: { base64?: string; bytes?: number }
   try {
-    data = await backendCall<{ base64?: string; bytes?: number }>('fs_read_bytes', { path, maxBytes: IMAGE_READ_MAX_BYTES, ...chatCtx(run) })
+    data = await backendCall<{ base64?: string; bytes?: number }>('fs_read_bytes', { path, maxBytes: IMAGE_READ_MAX_BYTES, ...chatCtx(run, path) })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const size = /too large to preview: (\d+) bytes/i.exec(msg)
@@ -961,7 +965,7 @@ async function executeFileWrite(args: ToolArgs, run?: AgentRunContext): Promise<
     return `Created "${name}" (${formatBytes(content.length)}). It is shown to the user right here in the chat with a preview and a Download button. Nothing was written to disk. Do not call file_read on it; just tell the user it's ready.`
   }
   // CA U4: what the file held before, for "Rewind to here".
-  const target = { path, ...chatCtx(run) }
+  const target = { path, ...chatCtx(run, path) }
   const before = await readBefore(target)
   const data = await backendCall<FsWriteResult>('fs_write', { ...target, content })
   if (data.status === 'saved') recordWrite(getActiveConversationId(run) ?? getActiveChatId(run), target, before, data.path)
@@ -1005,7 +1009,7 @@ async function executeFileEdit(args: ToolArgs, run?: AgentRunContext): Promise<s
   // existing text file — for a new file the model must use file_write.
   let data: FsReadResult
   try {
-    data = await backendCall<FsReadResult>('fs_read', { path, ...chatCtx(run) })
+    data = await backendCall<FsReadResult>('fs_read', { path, ...chatCtx(run, path) })
   } catch (e) {
     return `Error: file_edit could not read ${path}: ${e instanceof Error ? e.message : String(e)}. To create a new file use file_write.`
   }
@@ -1039,8 +1043,8 @@ async function executeFileEdit(args: ToolArgs, run?: AgentRunContext): Promise<s
     }
   }
 
-  const w = await backendCall<FsWriteResult>('fs_write', { path, content: res.content, ...chatCtx(run) })
-  if (w.status === 'saved') recordWrite(getActiveConversationId(run) ?? getActiveChatId(run), { path, ...chatCtx(run) }, textBefore(content), w.path)
+  const w = await backendCall<FsWriteResult>('fs_write', { path, content: res.content, ...chatCtx(run, path) })
+  if (w.status === 'saved') recordWrite(getActiveConversationId(run) ?? getActiveChatId(run), { path, ...chatCtx(run, path) }, textBefore(content), w.path)
   const n = res.replacements ?? 1
   const note = res.fuzzyCount ? ` ${res.fuzzyCount === 1 ? 'One edit' : `${res.fuzzyCount} edits`} matched with indentation ignored; re-read before editing the same lines again.` : ''
   if (w.status === 'saved' && w.path) return `Edited ${shownToolPath(w.path)} (${n} replacement${n === 1 ? '' : 's'}).${note}`
@@ -1070,7 +1074,7 @@ async function executeFileList(args: ToolArgs, run?: AgentRunContext): Promise<s
     // this model tool. Security review 2.5.7: passing the model's own
     // `workingDirectory` through here let a prompt-injected model set
     // `workingDirectory: "C:/Users/<user>/.ssh"` and enumerate any directory.
-    ...chatCtx(run),
+    ...chatCtx(run, args.path),
   })
   if (Array.isArray(data.entries)) {
     // An empty answer read as nothing: the model said "I listed the files"
@@ -1093,7 +1097,7 @@ async function executeFileSearch(args: ToolArgs, run?: AgentRunContext): Promise
     path: argString(args, 'path'),
     pattern: argString(args, 'pattern'),
     max_results: args.maxResults || 50,
-    ...chatCtx(run),
+    ...chatCtx(run, args.path),
   })
   if (Array.isArray(data.results)) {
     if (!data.results.length) return 'No matches.'
@@ -1119,7 +1123,7 @@ async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRu
   const { shellReachOutside, outsideRefusal } = await import('../../lib/shell-scope')
   const reach = await shellReachOutside(command, async (path) => {
     try {
-      await backendCall('fs_info', { path, ...chatCtx(run) })
+      await backendCall('fs_info', { path, ...chatCtx(run, path) })
       return false
     } catch (e) {
       return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
@@ -1211,7 +1215,7 @@ async function executeShellExecute(
     // T1: a command still running at the timeout moves into the task
     // registry instead of being killed (shell.rs, bg_tasks::adopt_foreground).
     backgroundOnTimeout: true,
-    ...chatCtx(run),
+    ...chatCtx(run, args.cwd),
   }, abort, { tool: 'shell_execute', run, args })
   const { cutShellOutput, renderHandedOver } = await import('../agents/shell-result')
   // Long outputs: head and tail only, the rest stays readable under
@@ -1398,7 +1402,7 @@ async function runShell(
     cwd: cwd || null,
     timeout,
     shell: null,
-    ...chatCtx(run),
+    ...chatCtx(run, cwd),
   }, run?.abortSignal, { tool: who?.tool ?? 'shell_execute', args: who?.args, run })
 }
 
@@ -1439,7 +1443,7 @@ async function executeShellExecuteBg(
     // Nicht-Strings raus, die der Bridge sonst als Deserialisierungsfehler um
     // die Ohren fliegen — und `bgStart` nimmt ohnehin nur `string | undefined`.
     shell: argOptString(args, 'shell'),
-    ...chatCtx(run),
+    ...chatCtx(run, argOptString(args, 'cwd')),
   })
   // check_tasks lists it next to the tasks a timeout handed over (T1).
   rememberShellTask(run?.conversationId, id)
@@ -1681,7 +1685,7 @@ async function executeRunTests(args: ToolArgs, run?: AgentRunContext, signal?: A
     cwd: args.cwd || null,
     timeout: Math.min(argNumber(args, 'timeout') || 300000, 300000),
     shell: null,
-    ...chatCtx(run),
+    ...chatCtx(run, args.cwd),
   }
   // Der laengste Befehl im Haus (300 s Vorgabe) und damit der, bei dem ein
   // Stop, der den Prozess nicht erreicht, am laengsten weiterlaeuft.

@@ -33,6 +33,14 @@ interface Props {
    * Dialog zu stehen, der ohne Anlass erscheint.
    */
   initialError?: string | null
+  /**
+   * A136 Punkt 8 (David, 11.12.2026): opened from the badge of a running chat,
+   * every change in the folder view counts AT ONCE. Before, "Change…" and
+   * "Add another repo" only filled a draft, and closing the dialog any way but
+   * Save (Cancel, x, Esc, a click beside it) dropped the folder the user had
+   * just picked without a word. Without this prop the draft stays a draft.
+   */
+  onApply?: (workspace: AgentWorkspace) => void
 }
 
 /**
@@ -54,6 +62,7 @@ export function AgentWorkspaceDialog({
   onClose,
   initialWorkspace,
   initialError,
+  onApply,
 }: Props) {
   const lastFolder = useAgentModeStore((s) => s.lastFolder)
   const [picking, setPicking] = useState(false)
@@ -64,6 +73,15 @@ export function AgentWorkspaceDialog({
     initialWorkspace && initialWorkspace.kind === 'folder' ? initialWorkspace : null,
   )
   const [rememberAsDefault, setRememberAsDefault] = useState(false)
+  // One way for every change in the folder view: the draft moves, and a chat
+  // that is already running gets it at once (onApply). A draft that falls
+  // back to the kind picker (null) is no place yet and changes nothing.
+  const changeDraft = (fn: (d: AgentWorkspace) => AgentWorkspace | null) => {
+    if (!draft || draft.kind !== 'folder') return
+    const next = fn(draft)
+    setDraft(next)
+    if (next && next !== draft && onApply) onApply(next)
+  }
   // Der gemerkte Vorgabeordner, als Pfad. null, wenn keiner gemerkt ist.
   const rememberedDefault = useSettingsStore(
     (s) => (s.settings.defaultWorkspace?.kind === 'folder' ? s.settings.defaultWorkspace.path : null),
@@ -135,8 +153,7 @@ export function AgentWorkspaceDialog({
         setPicking(false)
         return
       }
-      setDraft((d) => {
-        if (!d || d.kind !== 'folder') return d
+      changeDraft((d) => {
         const extras = d.extraPaths ?? []
         // R2-41: a raw string compare missed the same folder picked with a
         // different case or trailing slash on Windows (`D:\code` vs
@@ -156,8 +173,7 @@ export function AgentWorkspaceDialog({
   }
 
   const handleRemoveExtra = (path: string) => {
-    setDraft((d) => {
-      if (!d || d.kind !== 'folder') return d
+    changeDraft((d) => {
       return { ...d, extraPaths: (d.extraPaths ?? []).filter((p) => p !== path) }
     })
   }
@@ -173,8 +189,7 @@ export function AgentWorkspaceDialog({
     try {
       const res = await backendCall<string | null>('pick_folder', { asWorkspace: true })
       if (!res) return
-      setDraft((d) => {
-        if (!d || d.kind !== 'folder') return d
+      changeDraft((d) => {
         const key = pathKey(res)
         // Der neue Hauptordner stand vielleicht schon als Extra da: dann nicht doppelt.
         return { ...d, path: res, extraPaths: (d.extraPaths ?? []).filter((p) => pathKey(p) !== key) }
@@ -190,8 +205,7 @@ export function AgentWorkspaceDialog({
 
   /** Tauscht: das Extra wird Hauptordner, der bisherige Hauptordner ein Extra. */
   const handleMakePrimary = (path: string) => {
-    setDraft((d) => {
-      if (!d || d.kind !== 'folder') return d
+    changeDraft((d) => {
       const rest = (d.extraPaths ?? []).filter((p) => p !== path)
       return { ...d, path, extraPaths: d.path ? [d.path, ...rest] : rest }
     })
@@ -203,8 +217,7 @@ export function AgentWorkspaceDialog({
    * alles, wie es war.
    */
   const handleRemovePrimary = () => {
-    setDraft((d) => {
-      if (!d || d.kind !== 'folder') return d
+    changeDraft((d) => {
       const [next, ...rest] = d.extraPaths ?? []
       return next ? { ...d, path: next, extraPaths: rest } : null
     })
@@ -387,7 +400,8 @@ export function AgentWorkspaceDialog({
 
         <ModalActions>
           <ModalButton variant="quiet" onClick={onClose} data-conversation-id={conversationId}>
-            Cancel
+            {/* Changes already count in a running chat: nothing to cancel. */}
+            {onApply && phase === 'extras' ? 'Close' : 'Cancel'}
           </ModalButton>
           {phase === 'extras' && (
             <ModalButton variant="primary" onClick={handleSave} data-testid="agent-workspace-save">
