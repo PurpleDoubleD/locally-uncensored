@@ -5,6 +5,12 @@ All notable changes to Locally Uncensored are documented here.
 ## [Unreleased]
 
 ### Fixed
+- **The keyboard stays open in Create on Android.** On a phone with Android 16
+  the keyboard opened and closed again at once in the prompt of Create, while
+  the chat worked. When the keyboard or a rotation moves the prompt to another
+  place on the page, the field now takes the focus and the caret with it, so
+  Android has no reason to close the keyboard. Checked in the emulator with
+  Android 14, 15 and 16, not yet on a Samsung phone with Android 16.
 - **Create on an AMD card next to the processor graphics.** On a Ryzen
   7000/9000 desktop with a Radeon card, ComfyUI could compute on the graphics
   inside the processor and stopped with "CUDA error: invalid kernel file". When
