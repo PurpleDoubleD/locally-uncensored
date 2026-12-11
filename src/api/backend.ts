@@ -541,6 +541,9 @@ export async function backendCall<T = unknown>(
     local_api_usage: { path: "/local-api/local-api-usage" },
     set_download_limit: { path: "/local-api/set-download-limit", method: "POST" },
     set_engine_idle_unload: { path: "/local-api/set-engine-idle-unload", method: "POST" },
+    // A137: the live memory meters of the Model Manager read the machine in
+    // Rust; the dev server answers 501 and the meters stay away.
+    memory_live: { path: "/local-api/memory-live" },
     mlx_status: { path: "/local-api/mlx-status" },
     mlx_start: { path: "/local-api/mlx-start", method: "POST" },
     mlx_unload: { path: "/local-api/mlx-unload", method: "POST" },

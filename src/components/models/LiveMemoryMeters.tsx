@@ -14,11 +14,9 @@ import { Gpu, MemoryStick } from 'lucide-react'
 import { ICON_SM } from '../ui/icon-size'
 import { meterRows, useLiveMemory, type MeterRow } from '../../lib/live-memory'
 
-/** Over this share the bar turns amber: a model that loads now may spill. */
-const NEARLY_FULL = 0.9
-
 function Bar({ row, className = '' }: { row: MeterRow; className?: string }) {
-  const tone = row.fill >= NEARLY_FULL ? 'bg-amber-500' : 'bg-lu-accent'
+  // One tone: a full bar says full by its length (house rule, lib/hinweis.ts).
+  const tone = 'bg-lu-accent'
   return (
     <div
       className={`relative h-1 rounded-full overflow-hidden bg-gray-200 dark:bg-white/10 ${className}`}
@@ -32,11 +30,11 @@ function Bar({ row, className = '' }: { row: MeterRow; className?: string }) {
       {row.gpuFill !== null ? (
         <>
           {/* A Mac: the whole fill light, the graphics' part of it solid. */}
-          <div className={`absolute inset-y-0 left-0 ${tone} opacity-40 transition-[width] duration-500`} style={{ width: `${row.fill * 100}%` }} />
-          <div data-meter-gpu className={`absolute inset-y-0 left-0 ${tone} transition-[width] duration-500`} style={{ width: `${row.gpuFill * 100}%` }} />
+          <div className={`absolute inset-y-0 left-0 ${tone} opacity-40 transition-[width] duration-[var(--motion-slow)]`} style={{ width: `${row.fill * 100}%` }} />
+          <div data-meter-gpu className={`absolute inset-y-0 left-0 ${tone} transition-[width] duration-[var(--motion-slow)]`} style={{ width: `${row.gpuFill * 100}%` }} />
         </>
       ) : (
-        <div className={`absolute inset-y-0 left-0 ${tone} transition-[width] duration-500`} style={{ width: `${row.fill * 100}%` }} />
+        <div className={`absolute inset-y-0 left-0 ${tone} transition-[width] duration-[var(--motion-slow)]`} style={{ width: `${row.fill * 100}%` }} />
       )}
     </div>
   )
