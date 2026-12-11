@@ -169,6 +169,7 @@ export function AgentWorkspaceBadge() {
           // multi-repo extras manager (add repos / remember-as-default).
           initialWorkspace={workspace}
           onChoose={handleChoose}
+          onApply={(next) => useAgentModeStore.getState().setWorkspace(activeId, next)}
           onClose={() => setDialogOpen(false)}
         />
       )}
