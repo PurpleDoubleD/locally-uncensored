@@ -52,6 +52,7 @@ import { runPhase, runShare, uploadCount } from './parts/run-state'
 import { installCreateServices, refreshQuota, useRunStore } from './parts/services'
 import { availableTools, fallbackTool } from './parts/tools'
 import { ResultMediaView, TOOL_ICON, itemName, useGalleryItem, useScreenShape } from './parts/ui'
+import { useCarriedFocus } from './parts/carry-focus'
 import ComputerSurface from './ComputerSurface'
 import { installComputerSource, useComputerAvailability, useCreateSource, useEffectiveSource } from './parts/computer-source'
 import { COMPUTER_STRINGS as C } from '../../strings/create'
@@ -501,6 +502,8 @@ function Composer({ f, onCreate, onCancel, startBelow }: { f: CreateFacts; onCre
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
   }, [prompt, f.promptShown])
+  // Moved to another arrangement while typing: the new field takes the focus back (parts/carry-focus.ts, A134).
+  useCarriedFocus(ref, 'create-cloud', f.promptShown)
 
   const explained = error ? explainError(error) : null
   const blockedPrompt = explained && (explained.kind === 'policy-account' || (explained.kind === 'policy' && /prompt was blocked/i.test(error ?? '')))
