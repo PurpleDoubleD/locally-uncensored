@@ -67,3 +67,15 @@ describe('withTurnContext', () => {
     expect(turn2[0].content).toBe('You are LU.')
   })
 })
+
+describe('freshPartStart (3.1.7)', () => {
+  it('starts at the question before the last answer', async () => {
+    const { freshPartStart } = await import('../turn-context')
+    const m = [{ role: 'system' }, { role: 'user' }, { role: 'assistant' }, { role: 'user' }, { role: 'assistant' }, { role: 'tool' }, { role: 'assistant' }, { role: 'user' }, { role: 'user' }]
+    expect(freshPartStart(m)).toBe(3)
+  })
+  it('is 0 on the first message', async () => {
+    const { freshPartStart } = await import('../turn-context')
+    expect(freshPartStart([{ role: 'system' }, { role: 'user' }, { role: 'user' }])).toBe(0)
+  })
+})

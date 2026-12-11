@@ -51,6 +51,7 @@ import { useCompareStore } from '../../stores/compareStore'
 import { exportConversation, missingImagesNote } from '../../lib/chat-export'
 import { conversationMode } from '../../lib/conversation-mode'
 import { PermissionOverrideBar } from './PermissionOverrideBar'
+import { AgentBypassToggle } from './AgentBypassToggle'
 import { CodexView } from './CodexView'
 import { registerChatSender } from '../../lib/remote-chat-senders'
 import { ContinueOnPhoneButton } from './ContinueOnPhoneButton'
@@ -704,6 +705,9 @@ export function ChatView() {
                       {/* Small-Model Mode, only relevant when the agent loop (tools)
                           is active; plain chat has no tool calls to lean out. */}
                       {isAgentActive && <SmallModelModeToggle />}
+
+                      {/* Ask / Bypass for the agent, one switch (3.1.7). */}
+                      {isAgentActive && <AgentBypassToggle />}
 
                       {/* Memory, standalone, top-right (moved out of the header model
                           picker; 2026-07-11). View / add / delete injected context. */}

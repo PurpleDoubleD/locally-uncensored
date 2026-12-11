@@ -60,19 +60,22 @@ function Before({ chatId, message }: { chatId: string; message: Message }) {
   const live = running && isLast
   if (!view.thinking && view.items.length === 0) return null
   const band = view.calls.length > 1 ? summarizeCalls(view.calls) : null
+  // The live thought of the round that runs now. Once earlier rounds sit in the list (calls, their
+  // thoughts), it comes after them, where it happens (3.1.7).
+  const thought = view.thinking ? (
+    // While the model thinks the block stands open and shows the end of the thought as it grows, so a
+    // long thought reads as progress and not as a hang (H4). With the answer it folds away again.
+    <Fold key={live ? 'live' : 'done'} title={live ? T.tools.thinking : T.tools.thought} icon={Brain} defaultOpen={live} testid="m-chat-thinking" el="C2.20">
+      {() => (
+        <div className="m-ag-thought" data-live={live ? '' : undefined}>
+          {live ? thoughtTail(view.thinking) : view.thinking}
+        </div>
+      )}
+    </Fold>
+  ) : null
   return (
     <div className="m-stackv" data-testid="m-chat-blocks">
-      {view.thinking ? (
-        // While the model thinks the block stands open and shows the end of the thought as it grows, so a
-        // long thought reads as progress and not as a hang (H4). With the answer it folds away again.
-        <Fold key={live ? 'live' : 'done'} title={live ? T.tools.thinking : T.tools.thought} icon={Brain} defaultOpen={live} testid="m-chat-thinking" el="C2.20">
-          {() => (
-            <div className="m-ag-thought" data-live={live ? '' : undefined}>
-              {live ? thoughtTail(view.thinking) : view.thinking}
-            </div>
-          )}
-        </Fold>
-      ) : null}
+      {view.items.length === 0 ? thought : null}
       {band ? (
         <Fold
           title={band.state === 'running' ? T.tools.stepsRunning(band.count) : band.state === 'failed' ? T.tools.stepsFailed(band.count, band.failed) : T.tools.steps(band.count)}
@@ -87,6 +90,7 @@ function Before({ chatId, message }: { chatId: string; message: Message }) {
       ) : (
         <Items items={view.items} />
       )}
+      {view.items.length > 0 ? thought : null}
     </div>
   )
 }

@@ -36,6 +36,7 @@ import { openAiSamplerFields } from './sampler-fields'
 import { openAiCustomFields } from '../../lib/custom-params'
 import { topPForTemperature } from '../../lib/sampling'
 import { ensureBuiltinEngineAlive, explainDeadEngine, explainEngineTransportMessage, isManagedBuiltinSlot } from '../builtin-ensure'
+import { bundledCtxTrain } from '../engine'
 import { isLocalTransportFailure, localBackendUnreachableMessage, remoteBackendUnreachableMessage } from '../../lib/local-backend-transport'
 import { applyTemplateContract } from './normalize-system'
 import { clampEffort, hasEffortLadder, DEFAULT_EFFORT } from '../../lib/effort'
@@ -494,6 +495,28 @@ export function __clearContextCatalogForTests(): void {
  * nebenbei den Port ab und meldet Hinweise, und das ist nicht Sache einer
  * Kontextabfrage.
  */
+/**
+ * The window the LU Engine runs with right now, 0 when it does not run, `null`
+ * when the status does not say (no Tauri, or no window in it). A136 (5).
+ */
+async function builtinEngineWindow(): Promise<number | null> {
+  try {
+    const status = await backendCall<{ running?: unknown; ctx?: unknown } | null>('bundled_engine_status')
+    if (status?.running === false) return 0
+    // Running, but the status names no window (an older backend): the probe
+    // asks the engine itself, as before.
+    return status?.running === true && typeof status.ctx === 'number' && status.ctx > 0 ? status.ctx : null
+  } catch {
+    return null
+  }
+}
+
+/** The LU Engine window the user picked, 0 when the house default stands. */
+function chosenEngineCtx(): number {
+  const t = useSettingsStore.getState().settings.builtinEngine as { ctx?: number; ctxChosen?: boolean } | undefined
+  return t && typeof t.ctx === 'number' && t.ctx > 0 && t.ctxChosen === true ? t.ctx : 0
+}
+
 async function builtinEngineRunning(): Promise<boolean | null> {
   try {
     const status = await backendCall<{ running?: unknown } | null>('bundled_engine_status')
@@ -839,10 +862,12 @@ export class OpenAIProvider implements ProviderClient {
    * only with a time set, and only of a local server that is not the LU
    * Engine (which has its own watch) or LU Cloud.
    */
-  private async applyIdleTtl(body: OpenAIChatRequest): Promise<void> {
+  private async applyIdleTtl(body: OpenAIChatRequest, signal?: AbortSignal): Promise<void> {
     const ttl = lmStudioTtlSeconds()
     if (!ttl || this.config.managed === true || !this.isLanBackend || this.config.id === 'lu-cloud') return
-    if (await this.localEffortServer().catch(() => 'unknown') === 'lmstudio') body.ttl = ttl
+    // With the request's signal: since A136 a time is set by default, so this
+    // asks on every send, and Stop has to be able to cut it short.
+    if (await this.localEffortServer(signal).catch(() => 'unknown') === 'lmstudio') body.ttl = ttl
   }
 
   private async applyLocalEffortForm(body: OpenAIChatRequest, model: string, options?: ChatOptions): Promise<void> {
@@ -1263,7 +1288,7 @@ export class OpenAIProvider implements ProviderClient {
     if (tmplKwargs) body.chat_template_kwargs = tmplKwargs
     this.applyThinkBudget(body, options)
     await this.applyLocalEffortForm(body, model, options)
-    await this.applyIdleTtl(body)
+    await this.applyIdleTtl(body, options?.signal)
     this.keepEffortOffEngineTopLevel(body)
     // Round 10, phone only: the caller ends the messages with a cut answer
     // and the engine of the phone goes on inside it. Absent on every other send.
@@ -1515,7 +1540,7 @@ export class OpenAIProvider implements ProviderClient {
     if (tmplKwargs) body.chat_template_kwargs = tmplKwargs
     this.applyThinkBudget(body, options)
     await this.applyLocalEffortForm(body, model, options)
-    await this.applyIdleTtl(body)
+    await this.applyIdleTtl(body, options?.signal)
     this.keepEffortOffEngineTopLevel(body)
     if (options?.jsonSchema && this.config.id !== 'lu-cloud') {
       body.response_format = { type: 'json_schema', json_schema: { name: 'answer', schema: options.jsonSchema } }
@@ -2115,6 +2140,24 @@ export class OpenAIProvider implements ProviderClient {
     const key = this.catalogKey(model)
     const declared = catalogContext.get(key) ?? 0
     const declaredMax = catalogTrained.get(key) ?? 0
+    // A136 (5): the LU Engine's window is not a fact of the listing. The list
+    // holds the -c the engine had when it was read, and the engine starts
+    // again with another one (the agent raise to 32K, a pick in the header).
+    // After an app restart on a PC that preloads at 8K, the trigger counted
+    // against that 8K while the engine ran at 32K or 128K and compacted the
+    // first turn of a chat that fit. Measured on the Mac (11.12.2026): engine
+    // at 65536, the request built against 6553 (80 percent of a stale 8192).
+    // So the engine is asked each time, with no cache: a local call.
+    if (this.config.managed === true) {
+      const live = await builtinEngineWindow()
+      if (live !== null) {
+        const trained = Math.max(declaredMax, bundledCtxTrain(model))
+        // Not running: the next start uses the window the user chose, and
+        // nothing else is known yet (the house default may still be raised).
+        const next = live > 0 ? live : chosenEngineCtx()
+        return { window: trained > 0 && next > trained ? trained : next, trained }
+      }
+    }
     if (declared > 0) return { window: declared, trained: declaredMax }
     const probed = await this.probeWindow(model, signal)
     return {

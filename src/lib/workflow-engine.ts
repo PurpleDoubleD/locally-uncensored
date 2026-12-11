@@ -95,6 +95,7 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
     const level = guardLevel(resolveApprovalLevel(req.toolName, {
       categoryLevel,
       override: perm.perToolOverrides[req.toolName],
+      agentBypass: perm.agentBypass,
       codexMode: run?.mode ?? null,
       execConfirm: run?.execApproval?.confirmExec === true,
       readOnlyRun: run?.readOnlyShellTurn === true,

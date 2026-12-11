@@ -1,8 +1,11 @@
 import { useChatStore } from '../../stores/chatStore'
 import { computeContextFill } from '../../lib/token-usage'
-import { useActiveContextWindow } from '../../hooks/useActiveContextWindow'
+import { useActiveContextWindow, useActiveWindowUse } from '../../hooks/useActiveContextWindow'
+import { effectiveSendWindow } from '../../lib/send-window'
+import { getProviderIdFromModel } from '../../api/providers'
 import { useSendSizeStore } from '../../stores/sendSizeStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useModelStore } from '../../stores/modelStore'
 import { shouldAutoCompact, autoCompactHint, resolveCompactThreshold } from '../../lib/compact-trigger'
 import { newestCompaction, isModelVisible, visibleAtCompaction } from '../../lib/run-compact-command'
 // Dieselbe Schreibweise wie die Klapplade darunter. Vorher stand hier
@@ -51,6 +54,9 @@ export function TokenCounter() {
   // Fenster nicht verstellbar ist), erste Nachricht — fertig.
   const autoAn = useSettingsStore((s) => s.settings.autoCompact)
   const autoSchwelleEingestellt = useSettingsStore((s) => s.settings.autoCompactThreshold)
+  const smallModelMode = useSettingsStore((s) => s.settings.smallModelMode)
+  const windowUse = useActiveWindowUse()
+  const pickerModel = useModelStore((s) => s.activeModel)
 
   const messages = conversation?.messages || []
 
@@ -155,10 +161,22 @@ export function TokenCounter() {
     // Die 32K-Regel gilt fuer das Modellfenster, nicht fuer das Sendefenster.
     ctx.contextWindow > 0 ? ctx.contextWindow : maxTokens,
   )
+  // A136 (5): the base the trigger counts against. An agent or Code turn
+  // sends at most the send window, a share of the model window
+  // (effectiveSendWindow, as in resolveSendWindow), and the trigger divides
+  // by that. The counter divided by the whole window, so its mark sat at 85
+  // percent while the trigger fired at about 68, and a chat read as compacted
+  // "at 59 percent". The figures stay the model's; the mark and the hint move.
+  // Plain chat hands the model window to the trigger, a cloud window is a send
+  // window already.
+  const counterModel = speaker?.model || pickerModel
+  const triggerWindow = windowUse === 'agent' && ctx.provider !== 'cloud' && counterModel
+    ? effectiveSendWindow({ providerId: getProviderIdFromModel(counterModel), modelWindow: maxTokens, smallModelMode, localBackend: true }) || maxTokens
+    : maxTokens
   const autoUrteil = autoSchwelle !== null
     ? shouldAutoCompact({
         used: rawUsed,
-        window: maxTokens,
+        window: triggerWindow,
         source: fill.source,
         real: fill.real,
         // Ein unbekanntes Fenster kommt hier nicht mehr an (frueher stand
@@ -171,6 +189,8 @@ export function TokenCounter() {
       })
     : null
   const autoHinweis = autoCompactHint(autoUrteil)
+  // Where the trigger fires, on the bar of the whole window.
+  const autoMark = autoUrteil && maxTokens > 0 ? autoUrteil.effectiveThreshold * (triggerWindow / maxTokens) : 0
   const speakerTitle = speaker ? `${speaker.label}, the speaker this counter follows. ${title}` : title
 
   // `span`, nicht `div`, und ohne eigenes Padding: seit D-S06 ist dieser
@@ -188,12 +208,12 @@ export function TokenCounter() {
             entscheidet. Nur gezeichnet, wenn sie ueberhaupt in den Balken
             faellt — eine Marke am Rand behauptet eine Genauigkeit, die zwei
             Pixel nicht tragen. */}
-        {autoUrteil && autoUrteil.effectiveThreshold > 0.02 && autoUrteil.effectiveThreshold < 0.98 && (
+        {autoMark > 0.02 && autoMark < 0.98 && (
           <span
             aria-hidden
             data-testid="auto-compact-mark"
             className="absolute top-0 bottom-0 w-px bg-current opacity-50"
-            style={{ left: `${autoUrteil.effectiveThreshold * 100}%` }}
+            style={{ left: `${autoMark * 100}%` }}
           />
         )}
       </span>

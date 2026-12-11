@@ -174,6 +174,7 @@ export function truncate(str: string, maxLength: number): string {
  */
 export function formatContextWindow(n: number): string {
   if (n <= 0) return 'Auto'
+  if (n % 1048576 === 0) return `${n / 1048576}M`
   if (n % 1024 === 0) return `${n / 1024}K`
   if (n < 1024) return String(n)
   return `${(n / 1024).toFixed(1)}K`

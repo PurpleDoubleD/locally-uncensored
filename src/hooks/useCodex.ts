@@ -10,11 +10,11 @@ import { markCannotThink } from '../lib/model-compatibility'
 import { v4 as uuid } from 'uuid'
 import { useCodexStore } from '../stores/codexStore'
 import { useModelStore } from '../stores/modelStore'
-import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact } from '../lib/run-compact-command'
+import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
 import { TokenCalibration } from '../lib/token-calibration'
-import { compactRunMidway, newRunCompactState } from '../lib/run-compact-midway'
+import { compactRunMidway } from '../lib/run-compact-midway'
 import { applyStoredCompaction } from '../lib/compact-summary'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useChatStore, flushChatPersist } from '../stores/chatStore'
@@ -115,6 +115,7 @@ import { MEMORY_SKILL_PROMPT_LINE, renderSkillsSection, withSkillTools } from '.
 import { useSkillStore } from '../stores/skillStore'
 import type { MCPToolDefinition } from '../api/mcp/types'
 import { TOOL_SEARCH, TOOL_SEARCH_DEF, briefFor, clearUnlockedTools, runToolSearch, withToolSearch } from '../lib/tool-search'
+import { stickyToolList } from '../lib/sticky-tools'
 import { reaRoutingText } from '../lib/plugins/rea-tools'
 import { generateEmbeddings } from '../api/rag'
 import { truncateToolResult } from '../lib/truncate-tool-result'
@@ -1113,7 +1114,7 @@ export function useCodex() {
     // with its ledger) is not the run's own and is kept out.
     const notRunOwn = new Set<ChatMessage>(messages)
     // Auto-compact in the middle of this run (3.0.7), one state per run.
-    const laufVerdichtung = newRunCompactState()
+    const laufVerdichtung = runCompactStateForTurn(convId!)
     const runLog: ChatMessage[] = []
     const logged = new Set<ChatMessage>()
     const logRun = () => {
@@ -1767,10 +1768,17 @@ export function useCodex() {
             skills: useSkillStore.getState().activeSkills().length > 0,
             propose: codexProfile === 'full',
           })
+          // 3.1.7: the list stays what this chat was offered before, new
+          // tools join at the end (lib/sticky-tools.ts). It rides in front of
+          // the whole chat, so a list routed anew per instruction re-read it.
+          const stickyDefs = stickyToolList(
+            convId ? `${convId}:code` : null,
+            compactRun ? withToolSearch(skilled, codexTools, convId, TOOL_SEARCH_DEF) : skilled,
+            compactRun ? [...codexTools, TOOL_SEARCH_DEF] : codexTools,
+          )
           const relevantDefs = compactRun
-            ? withToolSearch(skilled, codexTools, convId, TOOL_SEARCH_DEF)
-              .map((t) => ({ ...t, description: briefFor(t) }))
-            : skilled
+            ? stickyDefs.map((t) => ({ ...t, description: briefFor(t) }))
+            : stickyDefs
           stepOfferedNames = new Set(relevantDefs.map((t) => t.name))
           const tools: ToolDefinition[] = relevantDefs.map(t => ({
             type: 'function' as const,

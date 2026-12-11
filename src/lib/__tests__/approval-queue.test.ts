@@ -118,3 +118,19 @@ describe('G29b: an approval outlives the view that asked for it', () => {
     expect(headApproval('conv-2')).toBeNull()
   })
 })
+
+describe('releaseUnneededApprovals (3.1.7, Bypass switched on while cards wait)', () => {
+  it('answers yes to the cards that no longer ask, keeps the others', async () => {
+    const q = await import('../approval-queue')
+    q.resetApprovals()
+    const answers: Record<string, boolean> = {}
+    const call = (id: string) => ({ id, toolName: 'file_write', args: {}, status: 'pending_approval' as const, timestamp: 1 })
+    q.enqueueApproval('c1', { toolCall: call('a'), resolve: (v) => { answers.a = v }, stillAsks: () => false })
+    q.enqueueApproval('c1', { toolCall: call('b'), resolve: (v) => { answers.b = v }, stillAsks: () => true })
+    q.enqueueApproval('c2', { toolCall: call('c'), resolve: (v) => { answers.c = v } })
+    expect(q.releaseUnneededApprovals()).toBe(1)
+    expect(answers).toEqual({ a: true })
+    expect(q.listApprovals('c1').map((t) => t.id)).toEqual(['b'])
+    expect(q.listApprovals('c2').map((t) => t.id)).toEqual(['c'])
+  })
+})

@@ -28,6 +28,7 @@ vi.mock('../../../hooks/useActiveContextWindow', () => ({
       adjustable: true, source: 'probe', windowKey: '',
     }
   },
+  useActiveWindowUse: () => 'chat',
 }))
 
 import { TokenCounter } from '../TokenCounter'

@@ -159,6 +159,12 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
   // banner can't flash mid-stream while a visible thinking phase runs.
   const thoughtOnly = !isUser && !(message.content || '').trim() && !!(message.thinking || '').trim()
     && (!isLast || !!message.usage)
+  // The live thought of the round that runs now. Once earlier rounds sit in
+  // the block sequence (tool calls, their thoughts), it renders after them.
+  const hasAgentBlocks = !isUser && !!message.agentBlocks && message.agentBlocks.length > 0
+  const liveThought = message.thinking ? (
+    <ThinkingBlock thinking={message.thinking} streaming={!!isStreaming && !message.content?.trim() && !message.usage} />
+  ) : null
 
   // Orchestration strip for everything this bubble renders (2.5.9), from the
   // one routine read-aloud takes its text from too (lib/shown-answer.ts).
@@ -401,10 +407,11 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
           </div>
         )}
         {/* Thinking block — auto-expands while this (last) turn is still
-            producing so the reasoning streams LIVE, then collapses (2026-06-04). */}
-        {!isUser && message.thinking && (
-          <ThinkingBlock thinking={message.thinking} streaming={!!isStreaming && !message.content?.trim() && !message.usage} />
-        )}
+            producing so the reasoning streams LIVE, then collapses (2026-06-04).
+            3.1.7: with earlier rounds already in the block sequence, the
+            current thought sits UNDER them, where it happens, and not on top
+            of the older ones (David 11.12.2026). */}
+        {!isUser && message.thinking && !hasAgentBlocks && liveThought}
 
         {/* Agent Mode: render tool_call + reflection + answer blocks
             chronologically. Reflection blocks persist narration the model
@@ -486,6 +493,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
                 }
                 return null
               })}
+            {message.thinking && liveThought}
           </>
         )}
 

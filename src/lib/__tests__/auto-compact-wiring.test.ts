@@ -54,7 +54,8 @@ vi.mock('../compact-run', async (importOriginal) => {
   return { ...actual, runCompactSummary: vi.fn(actual.runCompactSummary) }
 })
 
-import { maybeAutoCompact, runCompactForConversation } from '../run-compact-command'
+import { maybeAutoCompact, runCompactForConversation, runCompactStateForTurn } from '../run-compact-command'
+import { MAX_RUN_FAILURES } from '../run-compact-midway'
 import { compactCuts, layerItems } from '../compact-layers'
 import { useRunActivityStore } from '../../stores/runActivityStore'
 import { useSendSizeStore } from '../../stores/sendSizeStore'
@@ -359,9 +360,43 @@ describe('Auto-Kompaktierung, die schiefgeht, sagt es', () => {
     const w = hinweise(id)
     expect(w).toHaveLength(1)
     expect(w[0].notice).toBe('warn')
-    expect(w[0].content).toContain('Auto-compaction did not go through')
-    // Der Grund steht mit drin, nicht nur die Tatsache.
-    expect(w[0].content).toContain('did not produce a usable summary')
+    expect(w[0].content).toContain('Auto-compaction was skipped')
+    // Der Grund steht mit drin, nicht nur die Tatsache, und was jetzt geschieht.
+    expect(w[0].content).toContain('summary was not usable')
+    expect(w[0].content).toContain('Your message is sent without a summary')
+  })
+
+  // A136 (Davids Meldung vom 11.12.2026): ein Aufruf, der einmal scheitert,
+  // bekommt genau einen zweiten Versuch; eine abgelaufene Frist keinen, weil
+  // der zweite dieselbe Wartezeit noch einmal kostet.
+  it('A136: a summary call that fails once is tried exactly once more', async () => {
+    setzeSchwelle(0.5)
+    const id = vollesGespraech()
+    zusammenfassen.mockResolvedValue({ ok: false, reason: 'call-failed', detail: 'HTTP 503' } as never)
+    await maybeAutoCompact({ conversationId: id, activeModel: MODELL })
+    expect(zusammenfassen).toHaveBeenCalledTimes(2)
+    expect(hinweise(id)[0].content).toContain('the model did not answer the summary request')
+  })
+
+  it('A136: a summary call that ran out of time is not tried again, and the line says so', async () => {
+    setzeSchwelle(0.5)
+    const id = vollesGespraech()
+    zusammenfassen.mockResolvedValue({ ok: false, reason: 'call-failed', detail: 'timed out' } as never)
+    await maybeAutoCompact({ conversationId: id, activeModel: MODELL })
+    expect(zusammenfassen).toHaveBeenCalledTimes(1)
+    expect(hinweise(id)[0].content).toBe(
+      'Auto-compaction took too long and was skipped. Your message is sent without a summary; if the chat no longer fits, its oldest turns are left out.')
+  })
+
+  it('A136: after a failed turn-start summary the run starts as given up, so it does not ask again', async () => {
+    setzeSchwelle(0.5)
+    const id = vollesGespraech()
+    expect(runCompactStateForTurn(id).failures).toBe(0)
+    zusammenfassen.mockResolvedValue({ ok: false, reason: 'unusable' } as never)
+    await maybeAutoCompact({ conversationId: id, activeModel: MODELL })
+    const state = runCompactStateForTurn(id)
+    expect(state.failures).toBe(MAX_RUN_FAILURES)
+    expect(state.warned).toBe(true)
   })
 
   it('the run status says Compacting for as long as the summary is written, and not a moment longer', async () => {

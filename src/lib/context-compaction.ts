@@ -536,17 +536,24 @@ export function compactMessagesWithCount(
     const byCount = overCount > 0 ? Math.ceil(overCount / COUNT_DROP_BLOCK) * COUNT_DROP_BLOCK : 0
     kept = capped.slice(Math.min(maxCut, Math.max(byTokens, byCount)))
   } else {
-    let used = 0
-    for (let i = capped.length - 1; i >= 0; i--) {
-      // Count bound first: it holds even where the token check would keep
-      // adding, otherwise a many-short-turns history fits every token budget
-      // and still trips the proxy's message-count cap.
-      if (kept.length >= COUNT_BUDGET) break
-      const t = estimateMessageTokens([capped[i]])
-      if (used + t > suffixBudget && kept.length >= KEEP_RECENT) break
-      kept.unshift(capped[i])
-      used += t
-    }
+    // 3.1.7 (A136): a local chat at its budget used to keep exactly what fit,
+    // counted from the newest message. The cut then moved one turn further on
+    // every send, the start of the prompt changed every time, and the engine
+    // read the whole chat again ("Reading the conversation" for minutes on a
+    // 49K chat). The cut now sits on fixed marks counted from the start, like
+    // the hysteresis path, in half its block: the same start holds for
+    // several turns, and at most half a block more is left out than needed.
+    const sizes = capped.map((m) => estimateMessageTokens([m]))
+    const restFrom: number[] = new Array(sizes.length + 1).fill(0)
+    for (let i = sizes.length - 1; i >= 0; i--) restFrom[i] = restFrom[i + 1] + sizes[i]
+    const maxCut = Math.max(0, capped.length - KEEP_RECENT)
+    const block = Math.max(STABLE_BLOCK_FLOOR, Math.floor(stableDropBlock(maxTokens) / 2))
+    const byTokens = stableCutIndex(sizes, block, maxCut, (at) => restFrom[at] <= suffixBudget)
+    // Count bound as before: a many-short-turns history fits every token
+    // budget and still trips the proxy's message-count cap.
+    const overCount = capped.length - COUNT_BUDGET
+    const byCount = overCount > 0 ? Math.ceil(overCount / COUNT_DROP_BLOCK) * COUNT_DROP_BLOCK : 0
+    kept = capped.slice(Math.min(maxCut, Math.max(byTokens, byCount)))
   }
 
   // Drop leading orphan tool results (their tool_call fell outside the window)

@@ -506,15 +506,17 @@ export function CodexView() {
                       </div>
                     )}
                     <div className="max-w-[85%] space-y-0.5">
-                      {/* Thinking */}
-                      {msg.role === 'assistant' && msg.thinking && (
-                        <ThinkingBlock
-                          thinking={msg.thinking}
-                          streaming={codexGenerating && msg.id === liveId && !cleanContent.trim()}
-                        />
-                      )}
                       {(() => {
                         const running = codexGenerating && msg.id === liveId
+                        // The live thought of the round that runs now. With
+                        // earlier rounds already in the block sequence it sits
+                        // under them, not above (3.1.7, David 11.12.2026).
+                        const liveThought = msg.role === 'assistant' && msg.thinking ? (
+                          <ThinkingBlock
+                            thinking={msg.thinking}
+                            streaming={running && !cleanContent.trim()}
+                          />
+                        ) : null
                         // While this message streams, an open ` or ** is closed
                         // for the frame (lib/streaming-markdown.ts).
                         const shown = (text: string) => (running ? closeOpenMarkdown(text) : text)
@@ -725,6 +727,8 @@ export function CodexView() {
                                   </div>
                                 </SlashStepsBlock>
                               )}
+                              {(stepCount > 0 || running) && liveThought}
+                              {!(stepCount > 0 || running) && liveThought}
                               {finalAnswerText && (
                                 <div className="px-1 py-0.5">
                                   <div className="text-[12px] leading-relaxed">
@@ -738,8 +742,10 @@ export function CodexView() {
 
                         return (
                           <>
+                            {!hasBlocks && liveThought}
                             {reflection}
                             {transcript}
+                            {hasBlocks && liveThought}
                             {fileChips}
                             {textContent}
                           </>
