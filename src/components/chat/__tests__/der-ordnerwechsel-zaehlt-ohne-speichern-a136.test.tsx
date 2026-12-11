@@ -28,7 +28,7 @@ import { useChatStore } from '../../../stores/chatStore'
 import { useSettingsStore } from '../../../stores/settingsStore'
 
 const call = vi.mocked(backendCall)
-const A = 'C:\\Users\\david\\alt'
+const A = 'C:\\Users\\me\\alt'
 const B = 'D:\\code\\neu'
 const R = 'D:\\code\\repo-b'
 let CONV = ''
