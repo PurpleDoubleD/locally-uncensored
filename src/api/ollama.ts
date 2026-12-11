@@ -238,6 +238,12 @@ export async function ollamaNumCtx(model: string, use?: WindowUse): Promise<numb
     window = override
   } else if (use) {
     window = ollamaWindowFor(use, await getModelContextCached(model))
+    // A136 (7): a chat turn after an agent turn sent 16K to a model loaded at
+    // 32K, and Ollama loaded it again: the cache of the whole conversation
+    // was gone at every switch between Chat and Agent. A chat fits in the
+    // larger window it is loaded with, so it keeps that one.
+    const loaded = lastSentWindow.get(model) ?? 0
+    if (use === 'chat' && loaded > window) window = loaded
   } else {
     window = lastSentWindow.get(model) ?? ollamaWindowFor('chat', await getModelContextCached(model))
   }
@@ -572,7 +578,7 @@ export async function loadModel(name: string, options?: OllamaCallOptions): Prom
     const window = await limit.race(ollamaWindowOption(name))
     const res = await localFetch(ollamaUrl("/generate"), {
       method: "POST",
-      body: JSON.stringify({ model: name, prompt: "", stream: false, keep_alive: ollamaKeepAlive("10m"), options: window }),
+      body: JSON.stringify({ model: name, prompt: "", stream: false, keep_alive: ollamaKeepAlive("30m"), options: window }),
       signal: limit.signal,
       timeoutMs: limitMs + PROXY_SLACK_MS,
     })

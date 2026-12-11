@@ -140,3 +140,21 @@ describe('beide Agentenwege lesen dieselbe Tabelle', () => {
     expect(src).toMatch(/run\.execApproval\s*=/)
   })
 })
+
+describe('Bypass im Agent-Chat (3.1.7)', () => {
+  it('hebt jede Rueckfrage auf, auch eine Einzelregel', () => {
+    expect(resolveApprovalLevel('file_write', chat({ agentBypass: true }))).toBe('auto')
+    expect(resolveApprovalLevel('shell_execute', chat({ agentBypass: true, override: 'confirm' }))).toBe('auto')
+  })
+  it('laesst Gesperrtes gesperrt und einen lesenden Lauf lesend', () => {
+    expect(resolveApprovalLevel('file_write', chat({ agentBypass: true, categoryLevel: 'blocked' }))).toBe('blocked')
+    expect(resolveApprovalLevel('shell_execute', chat({ agentBypass: true, override: 'blocked' }))).toBe('blocked')
+    expect(resolveApprovalLevel('file_write', chat({ agentBypass: true, readOnlyRun: true }))).toBe('blocked')
+  })
+  it('wirkt nicht auf der Code-Oberflaeche, dort entscheidet das Preset', () => {
+    expect(resolveApprovalLevel('shell_execute', code({ agentBypass: true, execConfirm: true }))).toBe('confirm')
+  })
+  it('Ask bleibt die Stufe aus den Einstellungen', () => {
+    expect(resolveApprovalLevel('file_write', chat({ agentBypass: false }))).toBe('confirm')
+  })
+})

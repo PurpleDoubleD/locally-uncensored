@@ -127,6 +127,13 @@ export interface FrontDecision {
    * Entscheidung 26.10.2026, A37: "Ask und Bypass soll da auch klappen").
    */
   external?: boolean
+  /**
+   * Agent-Chat auf Bypass (permissionStore.agentBypass, 3.1.7). Hebt jede
+   * Stufe 'confirm' auf 'auto', auch eine Einzelregel. 'blocked' und ein
+   * lesend gestellter Lauf bleiben, wie sie sind. Auf der Code-Oberflaeche
+   * ohne Wirkung, dort entscheidet das Preset.
+   */
+  agentBypass?: boolean
 }
 
 /**
@@ -194,6 +201,9 @@ export function resolveApprovalLevel(toolName: string, d: FrontDecision): Permis
   // Agent-Chat: der Berechtigungs-Store ist die Entscheidung von vorne.
   // Eine ausdrueckliche Einzelregel ist die genaueste Ansage des Nutzers und
   // gewinnt in BEIDE Richtungen, auch gegen die Ausnahme unten.
+  // Bypass (3.1.7) steht davor: 'blocked' ist oben schon zurueckgegeben, hier
+  // bleibt nur noch die Frage, ob gefragt wird, und Bypass heisst nein.
+  if (d.agentBypass) return 'auto'
   if (d.override) return d.override
   if (BACKGROUND_AGENT_TOOLS.has(toolName)) return 'auto'
   if (WORKSPACE_READ_TOOLS.has(toolName) && d.categoryLevel === 'confirm') return 'auto'

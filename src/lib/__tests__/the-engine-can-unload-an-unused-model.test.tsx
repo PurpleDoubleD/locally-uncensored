@@ -40,8 +40,8 @@ beforeEach(() => {
 })
 
 describe('unloading an unused model', () => {
-  it('is off by default, and a profile without the key reads as off', () => {
-    expect(DEFAULT_SETTINGS.engineIdleUnloadMinutes).toBe(0)
+  it('holds 30 minutes by default (A136), and a profile without the key reads as off', () => {
+    expect(DEFAULT_SETTINGS.engineIdleUnloadMinutes).toBe(30)
     expect(idleUnloadMinutes(undefined)).toBe(0)
     expect(idleUnloadMinutes(-5)).toBe(0)
     expect(idleUnloadMinutes(Number.NaN)).toBe(0)

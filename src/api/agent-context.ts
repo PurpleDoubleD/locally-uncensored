@@ -517,7 +517,7 @@ export function renderWorkspaceSection(ws: AgentWorkspace | null): string {
   const lines = [
     '',
     '',
-    'Workspaces (relative paths resolve against the primary; address extras by absolute path):',
+    'Workspaces (relative paths resolve against the primary; files in an extra repo are the one exception to the path rule above: address them by their absolute path):',
     `- Primary:  ${ws.path}`,
     ...extras.map((p) => `- Extra:    ${p}`),
   ]

@@ -147,6 +147,7 @@ function FirstPage({ chatKey: key }: { chatKey: string }) {
   const goal = useAgentGoalStore((s) => s.goals[key]?.text ?? '')
   const loop = useConversationLoop(key)
   const ownPermissions = usePermissionStore((s) => chatDiffers(s.conversationOverrides[key], s.globalPermissions))
+  const bypass = usePermissionStore((s) => s.agentBypass)
   const webLevel = useChatCategoryLevel(key, 'web')
   const fileLevel = useChatCategoryLevel(key, 'filesystem')
   const activeModel = useModelStore((s) => s.activeModel)
@@ -221,6 +222,17 @@ function FirstPage({ chatKey: key }: { chatKey: string }) {
           testid="m-options-agent"
           el="C5.1"
         />
+        {/* Ask / Bypass, the one switch for every agent chat (3.1.7). Counts from the next tool call. */}
+        {chat.agentOn ? (
+          <Row
+            title={S.bypass}
+            subtitle={bypass ? S.bypassOn : S.bypassOff}
+            icon={Zap}
+            switch={{ checked: bypass, onChange: (on) => usePermissionStore.getState().setAgentBypass(on) }}
+            testid="m-options-bypass"
+            el="C5.1"
+          />
+        ) : null}
         {agentBlocked && noneFits ? (
           <Row
             title={S.agentOtherModel}

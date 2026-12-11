@@ -79,3 +79,24 @@ export function withTurnContext<T extends { role: string }>(messages: T[], note:
   out.splice(at + 1, 0, { role: 'user', content: note } as unknown as T)
   return out
 }
+
+/**
+ * Where the part of a request starts that the prompt cache cannot serve on a
+ * follow-up message (3.1.7): the question before the last answer. Measured on
+ * the LU Engine (Qwen3.5-9B, 11.12.2026): a follow-up after 100 s read 650 of
+ * 867 tokens, the last exchange (the old note behind that question is gone,
+ * and the shown answer differs from what the model wrote with its thought),
+ * everything in front came from the cache. 0 on the first message of a chat,
+ * where the whole request is new.
+ */
+export function freshPartStart(messages: ReadonlyArray<{ role: string }>): number {
+  let lastAnswer = -1
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === 'assistant') { lastAnswer = i; break }
+  }
+  if (lastAnswer < 0) return 0
+  for (let i = lastAnswer - 1; i >= 0; i--) {
+    if (messages[i].role === 'user') return i
+  }
+  return 0
+}

@@ -76,7 +76,9 @@ export const DEFAULT_SETTINGS: Settings = {
   loopMaxPasses: 0,
   hfDownloadPathOverride: '',
   downloadLimitMBps: 0,
-  engineIdleUnloadMinutes: 0,
+  // A136 (7): 30 minutes, David's words: the cache of a conversation holds
+  // for half an hour after the last answer. Ollama got 30 minutes before too.
+  engineIdleUnloadMinutes: 30,
   extraModelIds: {},
   // Generation timeouts (Bug P v2.4.7)
   imageGenTimeoutMinutes: 20,

@@ -373,6 +373,7 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
     const level = guardLevel(resolveApprovalLevel(req.toolName, {
       categoryLevel,
       override: perm.perToolOverrides[req.toolName],
+      agentBypass: perm.agentBypass,
       codexMode: run?.mode ?? null,
       execConfirm: run?.execApproval?.confirmExec === true,
       readOnlyRun: run?.readOnlyShellTurn === true,

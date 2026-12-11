@@ -34,7 +34,7 @@ it('the run end answers its own questions and leaves the sub-agent waiting', () 
 
 it('both askers say who they are, and the run end passes its own signal', () => {
   const read = (f: string) => readFileSync(resolve(__dirname, '..', '..', f), 'utf8')
-  expect(read('hooks/useAgentChat.ts')).toContain('const entry: ApprovalEntry = { toolCall, resolve, owner: signal }')
+  expect(read('hooks/useAgentChat.ts')).toContain('const entry: ApprovalEntry = { toolCall, resolve, owner: signal, stillAsks }')
   expect(read('hooks/useAgentChat.ts')).toContain('drainApprovals(convId, abort.signal)')
   expect(read('api/agents/sub-agent.ts')).toContain('const entry: ApprovalEntry = { toolCall, resolve, owner: abortSignal }')
 })

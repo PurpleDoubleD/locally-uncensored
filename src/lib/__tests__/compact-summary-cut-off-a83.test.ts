@@ -58,3 +58,16 @@ describe('a summary cut off at its token limit', () => {
     expect((await runCompactSummary({ turns, activeModel: 'qwen:4b' })).ok).toBe(true)
   })
 })
+
+// A136 (Mac, 11.12.2026): a stream that broke off ends with finishReason
+// 'disconnect' and keeps what arrived. It was stored as a finished summary
+// and replaced twelve turns with a record that stopped mid-sentence.
+describe('a summary whose connection broke off', () => {
+  it('is a failed call, not a summary', async () => {
+    finishReason = 'disconnect'
+    const r = await runCompactSummary({ turns, activeModel: 'qwen:4b' })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('call-failed')
+    expect(r.detail).toBe('connection dropped')
+  })
+})
