@@ -1867,18 +1867,8 @@ export function useAgentChat() {
       // is the whole condition.
       while (!abort.signal.aborted) {
         stepNo++
-        // Fertige Hintergrundagenten melden sich hier, oben in der Iteration:
-        // vor dem Modellaufruf und nach den Werkzeugantworten der vorigen
-        // Runde. Als NUTZER-Material — die Begruendung steht in
-        // lib/agent-task-report.ts und ist dieselbe Regel, an der schon die
-        // Verdichtungsnotiz haengt.
-        appendTaskReport(
-          agentMessages,
-          () => useAgentTaskStore.getState().takeUnreported(convId),
-          Date.now(),
-        )
         // A136 Punkt 8: the place changed while this run went. Same seam as
-        // the steers below, and never between a tool call and its result.
+        // the reports and steers below, and never between a tool call and its result.
         if (followsWorkspace && !awaitingToolResults(agentMessages)) {
           const now = liveWorkspace()
           const key = workspaceKey(now)
@@ -1891,6 +1881,16 @@ export function useAgentChat() {
             log.info('agent.workspace_followed', { kind: now?.kind ?? 'sandbox', extras: now?.extraPaths?.length ?? 0 })
           }
         }
+        // Fertige Hintergrundagenten melden sich hier, oben in der Iteration:
+        // vor dem Modellaufruf und nach den Werkzeugantworten der vorigen
+        // Runde. Als NUTZER-Material — die Begruendung steht in
+        // lib/agent-task-report.ts und ist dieselbe Regel, an der schon die
+        // Verdichtungsnotiz haengt.
+        appendTaskReport(
+          agentMessages,
+          () => useAgentTaskStore.getState().takeUnreported(convId),
+          Date.now(),
+        )
         // CA U2: what the user wrote while the run was going, read here, at
         // the same seam and as the same kind of material as the report above.
         for (const steer of appendSteers(agentMessages, () => useSteerStore.getState().take(convId), (content) => ({ role: 'user' as const, content }))) {
