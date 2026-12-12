@@ -278,16 +278,11 @@ impl VoiceEngine for DesktopVoice {
                 .ok()
                 .and_then(|v| v.get("available").and_then(Value::as_bool))
                 .unwrap_or(false);
-            let speak = tokio::task::spawn_blocking(move || {
-                use tauri::Manager;
-                let state = app.state::<crate::state::AppState>();
-                super::tts::tts_status(None, state, app.clone())
-                    .ok()
-                    .and_then(|v| v.get("available").and_then(Value::as_bool))
-                    .unwrap_or(false)
-            })
-            .await
-            .unwrap_or(false);
+            let speak = super::tts::tts_status(None, app.clone())
+                .await
+                .ok()
+                .and_then(|v| v.get("available").and_then(Value::as_bool))
+                .unwrap_or(false);
             Ok(Abilities { listen, speak })
         })
     }
@@ -311,7 +306,7 @@ impl VoiceEngine for DesktopVoice {
     fn speak(&self, text: String) -> EngineFuture<Vec<u8>> {
         let app = self.app.clone();
         Box::pin(async move {
-            let installed = super::tts::installed_piper_voices(app.clone()).unwrap_or_default();
+            let installed = super::tts::installed_piper_voices(app.clone()).await.unwrap_or_default();
             let Some(voice) = pick_voice(&installed) else {
                 return Err(NO_SPEAK.to_string());
             };

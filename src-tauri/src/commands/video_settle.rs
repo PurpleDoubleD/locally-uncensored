@@ -273,13 +273,7 @@ fn managed_comfy_dir(state: &AppState) -> Result<PathBuf, String> {
     if !crate::commands::process::is_local_host(&host) {
         return Err(format!("{NOT_AVAILABLE}: ComfyUI runs on another machine ({host})"));
     }
-    let path = {
-        let mut slot = state.comfy_path.lock().map_err(|e| e.to_string())?;
-        if slot.is_none() {
-            *slot = crate::commands::process::find_comfyui_path();
-        }
-        slot.clone()
-    };
+    let path = crate::commands::process::comfy_path_or_search(&state.comfy_path);
     let dir = path.map(PathBuf::from).filter(|p| p.is_dir());
     dir.ok_or_else(|| format!("{NOT_AVAILABLE}: no local ComfyUI found"))
 }

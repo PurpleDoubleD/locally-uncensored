@@ -1340,8 +1340,8 @@ async fn handle_agent_tool(
                 else { crate::commands::shell::shell_execute_unchecked(command, None, cwd, timeout, shell, stdin, chat_id.clone(), None, None, Some(true)).await }
             }
         }
-        "system_info" => crate::commands::system::system_info(),
-        "process_list" => crate::commands::system::process_list(),
+        "system_info" => crate::commands::system::system_info().await,
+        "process_list" => crate::commands::system::process_list().await,
         "screenshot" => crate::commands::system::screenshot().await,
         "get_current_time" => crate::commands::system::get_current_time(),
         other => Err(format!("Unknown tool: {}", other)),

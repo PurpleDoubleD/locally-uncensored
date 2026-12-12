@@ -838,6 +838,9 @@ pub fn install_comfyui(
             s.notice = line;
             s.notice_kind = kind.to_string();
         }
+        // A miss kept from before the install would otherwise stand for
+        // up to ten minutes (process::comfyui_disk_search).
+        crate::commands::process::forget_comfyui_disk_search();
         update("complete", "ComfyUI installed successfully!");
     });
 

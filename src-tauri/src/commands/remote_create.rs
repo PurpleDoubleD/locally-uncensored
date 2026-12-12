@@ -3401,11 +3401,7 @@ impl TauriCreateHost {
     fn comfy_base(&self) -> Option<PathBuf> {
         use tauri::Manager;
         let state = self.app.try_state::<crate::state::AppState>()?;
-        let mut p = state.comfy_path.lock().ok()?;
-        if p.is_none() {
-            *p = crate::commands::process::find_comfyui_path();
-        }
-        p.clone().map(PathBuf::from)
+        crate::commands::process::comfy_path_or_search(&state.comfy_path).map(PathBuf::from)
     }
 }
 

@@ -1,0 +1,16 @@
+/* A139 and A128 (GitHub #321, Discussion #306): a loading screen that is
+   still there after 20 seconds says so, and what to do. React replaces the
+   whole screen when it mounts, so a healthy start never shows the line.
+
+   The line starts hidden by its own style attribute, so without this file it
+   stays hidden. An animation of opacity runs on the compositor and still
+   plays when the page's script hangs, which is the case it is for.
+
+   A file of its own and not a <style> block, for the content security
+   policy (public/first-paint.css says why). Not in first-paint.css either:
+   everything there belongs to the phone. A phone never shows the line, its
+   restore of the chats may well take that long (first-paint.js marks it). */
+#lu-slow-start { animation: lu-slow-start 0.4s ease-out 20s forwards; }
+@keyframes lu-slow-start { to { opacity: 1; } }
+html.lu-first-light #lu-slow-start,
+html.lu-first-dark #lu-slow-start { display: none; }
