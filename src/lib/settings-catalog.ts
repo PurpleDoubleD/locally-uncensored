@@ -462,7 +462,7 @@ export const LOCK_RULES: readonly LockRule[] = [
   },
   {
     category: 'permissions', what: 'Permissions', where: 'the permission bar of the chat or Settings → Agent',
-    names: ['permissions', 'toolPermissions', 'sandboxLevel', 'bypass', 'autoApprove', 'perToolOverrides', 'agentShellOutsideFolder'],
+    names: ['permissions', 'toolPermissions', 'sandboxLevel', 'bypass', 'autoApprove', 'perToolOverrides'],
     pattern: /permission|sandbox|bypass|autoapprove|allowall|trust/,
   },
   {

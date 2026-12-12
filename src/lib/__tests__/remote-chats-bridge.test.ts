@@ -275,6 +275,16 @@ describe('approvals', () => {
     expect(w.events.at(-1)!.e).toEqual({ type: 'approval_resolved', approval_id: 'tc9', decision: 'once', by: 'phone', reason: refusal })
   })
 
+  it('3.1.7: a card about a place outside the chat\'s folders stays at the computer', () => {
+    const { w, deps } = world()
+    w.convs = [conv('c1')]
+    const bridge = createChatsBridge(deps)
+    bridge.refresh()
+    w.queue.set('c1', [{ ...shell, id: 'tc11', reach: { outside: ['/Users/t/Desktop/a.py'], risks: [] } } as AgentToolCall])
+    w.fireApprovals()
+    expect(w.events.filter((x) => x.e.type === 'approval')).toHaveLength(0)
+  })
+
   it('the desktop answering first wins: the phone finds nothing, and an approval gone with a Stop reads as denied', async () => {
     const { w, deps } = world()
     w.convs = [conv('c1')]

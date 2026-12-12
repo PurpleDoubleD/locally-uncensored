@@ -211,6 +211,13 @@ export const useSettingsStore = create<SettingsState>()(
         // old switch is gone, and so is what a profile kept of it, an "off"
         // included: nothing reads it, and it would only travel on unseen.
         delete (state.settings as unknown as Record<string, unknown>).chatToolsEnabled
+        // 3.1.7 (lib/agent-reach.ts): "Let the agent look outside its folder"
+        // is gone. The agent works on the whole computer and the approvals
+        // decide; the agent sandbox is the one switch that keeps it in its
+        // folder. Neither value carries over: on was what is now the default,
+        // and off was the old default that nobody chose. The sandbox lives in
+        // Rust and is not set from here.
+        delete (state.settings as unknown as Record<string, unknown>).agentShellOutsideFolder
         // A33 (3.0.8): the temperature sliders ran to 2.0 until 3.0.7, and a
         // profile that sat above TEMPERATURE_MAX made every model write noise.
         // Such a value goes back to the default, on the Settings page and in

@@ -17,6 +17,7 @@ import { SETTINGS_TOOL_NAMES, SELF_CONTROL_ACTION_NAMES } from '../../lib/settin
 import { v4 as uuid } from 'uuid'
 import { backendCall, isTauri } from '../backend'
 import { rootForPath } from '../../lib/agent-workspace-live'
+import { reachModeFor, reachPossible } from '../../lib/agent-reach-live'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, isChatArtifactMode, captureChatArtifact, isReadOnlyShellTurn } from '../agent-context'
 import type { AgentRunContext } from '../agent-context'
 import { withApproval } from '../agents/command-approval'
@@ -135,11 +136,15 @@ export async function approvalIsMoot(toolName: string, args: ToolArgs, run?: Age
   if (!WORKSPACE_PATH_TOOLS.has(toolName)) return false
   const path = typeof args.path === 'string' ? args.path : ''
   if (!path.trim()) return false
+  // 3.1.7: Rust learns first whether this chat may leave its folder, so the
+  // answer below is the one the tool will get.
+  if (reachPossible(toolName)) await reachModeFor(run)
   try {
     await backendCall('fs_info', { path, ...chatCtx(run, path) })
     return false
   } catch (e) {
-    return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
+    // Outside the jail, or a closed place even for a run that may leave it.
+    return /escapes the allowed workspace|^Not available/i.test(e instanceof Error ? e.message : String(e))
   }
 }
 
@@ -335,7 +340,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
   {
     name: 'file_read',
     description:
-      'Read a file. Use a path relative to the workspace; an absolute path works only inside it. '
+      'Read a file. Relative paths start in your working folder. '
       + 'Omitting offset/limit returns the whole file. For LARGE files pass offset (1-based start line) and limit '
       + '(number of lines): the response names the window, the total line count and the offset of the next page. '
       + 'A very long whole-file read gets its middle truncated, so page large files. '
@@ -343,7 +348,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Path relative to the workspace' },
+        path: { type: 'string', description: 'Path relative to your working folder' },
         offset: { type: 'number', description: '1-based line to start reading from (optional)' },
         limit: { type: 'number', description: 'Maximum number of lines to return (optional)' },
       },
@@ -359,7 +364,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + 'Use it to find the right picture in a folder (file_list first) or to check an image you made. Not for web addresses.',
     inputSchema: {
       type: 'object',
-      properties: { path: { type: 'string', description: 'Path relative to the workspace' } },
+      properties: { path: { type: 'string', description: 'Path relative to your working folder' } },
       required: ['path'],
     },
     category: 'filesystem',
@@ -370,11 +375,11 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
     description:
       'Write a WHOLE file: use it to CREATE a new file or fully replace one, and PREFER file_edit to change part of an existing one. '
       + 'Creates parent directories if missing. OVERWRITES existing content, there is no append mode. '
-      + 'Use a path relative to the workspace.',
+      + 'A relative path lands in your working folder.',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Path relative to the workspace' },
+        path: { type: 'string', description: 'Path relative to your working folder' },
         content: { type: 'string', description: 'The complete new content of the file' },
       },
       required: ['path', 'content'],
@@ -463,13 +468,13 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + 'For long work set `background: true` to get a task id back at once, then call again with `task: "status"` and `task_id` (or "list" / "kill"). '
       + 'PREFER dedicated tools where available: file_read over `cat`, file_list over `ls`, file_search over `grep`. '
       + '`--no-verify` is refused, and NEVER delete permanently without confirmation. '
-      + 'Paths outside your folder are refused. Timeout at most 120 s, test runs 300 s. '
+      + 'Where you may work is in the system prompt. Timeout at most 120 s, test runs 300 s. '
       + 'A command still running at its timeout keeps running in the background under a task id.',
     inputSchema: {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'The full command to execute. Omit only for task actions.' },
-        cwd: { type: 'string', description: 'Working directory (optional, relative to the workspace)' },
+        cwd: { type: 'string', description: 'Working directory (optional, relative to your working folder)' },
         timeout: { type: 'number', description: 'Timeout in ms (at most 120000)' },
         shell: { type: 'string', description: 'Override shell: "powershell" | "cmd" | "bash" (default: auto)' },
         stdin: { type: 'string', description: 'Text piped to the command\'s stdin, e.g. a Python script for `python3 -`.' },
@@ -1112,14 +1117,25 @@ async function executeFileSearch(args: ToolArgs, run?: AgentRunContext): Promise
 }
 
 /**
- * The front gate of the shell (CA, 14.11.2026, AG10; lib/shell-scope.ts): a
- * command that points at the home folder, the disk root or a path outside the
- * agent's folder is refused, unless the user allowed it in Settings → Agent.
- * "Outside" is the backend jail's own answer, the one the file tools get.
+ * The front gate of the shell (CA, 14.11.2026, AG10; lib/shell-scope.ts).
+ *
+ * 3.1.7 (lib/agent-reach.ts): the agent works on the whole computer unless the
+ * user keeps it in its folder (the agent sandbox), or the turn came from the
+ * paired phone or a watcher. Whole computer: only the closed places (keys,
+ * tokens, passwords, browser profiles, LU's own data) are refused here; whether
+ * a call asks first was decided in front of it by the approval mode. In the
+ * folder: a command that points at the home folder, the disk root or a path
+ * outside the folders is refused, as before. "Outside" is the backend jail's
+ * own answer, the one the file tools get.
  */
-async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRunContext): Promise<string | null> {
-  const { useSettingsStore } = await import('../../stores/settingsStore')
-  if (useSettingsStore.getState().settings.agentShellOutsideFolder === true) return null
+async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRunContext, stdin?: unknown): Promise<string | null> {
+  const { reachModeFor, judgeFor } = await import('../../lib/agent-reach-live')
+  const here = typeof cwd === 'string' && cwd.trim() ? cwd : undefined
+  if (await reachModeFor(run) === 'computer') {
+    const { assessReach, closedRefusal } = await import('../../lib/agent-reach')
+    const facts = await assessReach('shell_execute', { command, cwd: here, stdin }, judgeFor(run, here))
+    return facts.secret ? closedRefusal(facts.secret) : null
+  }
   const { shellReachOutside, outsideRefusal } = await import('../../lib/shell-scope')
   const reach = await shellReachOutside(command, async (path) => {
     try {
@@ -1128,7 +1144,7 @@ async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRu
     } catch (e) {
       return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
     }
-  }, typeof cwd === 'string' && cwd.trim() ? cwd : undefined)
+  }, here)
   return reach ? outsideRefusal(reach) : null
 }
 
@@ -1190,7 +1206,7 @@ async function executeShellExecute(
   const refusal = rejectShellCommand(command) ?? hardBlockedShellCommand(command)
   if (refusal) return refusal
   // Vor der Hintergrund-Weiche, aus demselben Grund wie die Sperre darueber.
-  const outside = await outsideFolderRefusal(command, args.cwd, run)
+  const outside = await outsideFolderRefusal(command, args.cwd, run, args.stdin)
   if (outside) return outside
 
   // `shell` muss mit: das Backend leitet die Argumentform seit ba9557df aus dem
@@ -1322,8 +1338,14 @@ async function executeCodeExecute(
   const bad = missingArgs('code_execute', args, 'code')
   if (bad) return bad
   {
-    const { useSettingsStore } = await import('../../stores/settingsStore')
-    if (useSettingsStore.getState().settings.agentShellOutsideFolder !== true) {
+    // Same gate as the shell (outsideFolderRefusal): closed places always, the
+    // rest only while the agent is kept in its folder.
+    const { reachModeFor, judgeFor } = await import('../../lib/agent-reach-live')
+    if (await reachModeFor(run) === 'computer') {
+      const { assessReach, closedRefusal } = await import('../../lib/agent-reach')
+      const facts = await assessReach('code_execute', { code: argString(args, 'code') }, judgeFor(run))
+      if (facts.secret) return closedRefusal(facts.secret)
+    } else {
       const { scanCodePaths, outsideRefusal } = await import('../../lib/shell-scope')
       const reach = scanCodePaths(argString(args, 'code'))
       if (reach) return outsideRefusal(reach)
@@ -2872,6 +2894,9 @@ export function guardSecrets(name: string, executor: Executor): Executor {
   return async (args, run, signal) => {
     const hit = secretAccessOf(name, args as Record<string, unknown>)
     if (hit) return secretRefusal(hit)
+    // 3.1.7 (lib/agent-reach-live.ts): before a file tool runs, Rust knows
+    // whether this chat may leave its folder. Asked once per chat and change.
+    if (WORKSPACE_PATH_TOOLS.has(name) && reachPossible(name)) await reachModeFor(run)
     const out = await executor(args, run, signal)
     return name === 'file_search' ? dropSecretLines(out) : out
   }

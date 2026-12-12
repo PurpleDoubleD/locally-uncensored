@@ -5,6 +5,21 @@ All notable changes to Locally Uncensored are documented here.
 ## [Unreleased]
 
 ### Added
+- **The agent works on the whole computer.** Agent and Code start in the
+  chat's folder, and folders added to the chat count as inside, but they are
+  no longer locked in: they read, write and run commands anywhere by absolute
+  path, `~/Desktop` and `C:\Users\...` included, with PowerShell or cmd on
+  Windows and bash or zsh on Mac and Linux, so python, pip, node and git run as
+  usual. The approval mode decides when it asks. Ask: a card before commands
+  and changes, and before anything outside the folders, reading too, with
+  "Allow outside for this chat". Auto: a card only before deleting or
+  overwriting outside the folders, changing system or program folders,
+  writing to the registry and asking for admin rights. Bypass: no cards. Keys,
+  tokens, password stores and browser profiles stay closed in every mode. The
+  agent sandbox in Settings, Agent is the one switch that keeps it in its
+  folder, off by default; "Let the agent look outside its folder" is gone. A
+  turn from the paired phone and a watcher stay in the folder, and a card about
+  a place outside is answered at the computer only.
 - **Live memory meters in the Model Manager.** The foot of the left rail now
   shows how full graphics memory (VRAM) and working memory (RAM) are, updated
   every second while the page is open, so loading, unloading or offloading a

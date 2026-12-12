@@ -960,6 +960,10 @@ pub fn run() {
             commands::filesystem::fs_whole_computer,
             #[cfg(desktop)]
             commands::filesystem::fs_whole_computer_forget,
+            #[cfg(desktop)]
+            commands::filesystem::fs_agent_reach,
+            #[cfg(desktop)]
+            commands::filesystem::fs_reach_info,
             // System
             commands::system::system_info,
             commands::system::process_list,

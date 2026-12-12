@@ -49,6 +49,8 @@ import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { noteStoppedIfEmpty } from '../lib/stopped-note'
 import { renderApprovalPreview } from './codexShellGate'
 import { codexAsksBefore } from '../lib/agent-approval-policy'
+import { reachCardFor, reachModeFor, reachPossible } from '../lib/agent-reach-live'
+import { reachPromptLine } from '../lib/agent-reach'
 import { buildHermesToolPrompt, buildHermesToolResult, buildHermesToolCall, parseHermesToolCalls, stripToolCallTags, hasToolCallTags } from '../api/hermes-tool-calling'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
@@ -90,7 +92,7 @@ import { IMAGE_READ_TOOL, MAX_READ_PICTURES_PER_ROUND, onceAsked, pictureNotAtta
 import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import type { ChatMessage, ToolCall, ToolCallProgress, ToolDefinition } from '../api/providers/types'
 import { useRunActivityStore, toolProgressActivity, waitBeforeRetry } from '../stores/runActivityStore'
-import { executeParallel, applyResultToToolCall, resultFailed, APPROVE_ALL, type ExecutionRequest } from '../api/agents/tool-executor'
+import { executeParallel, applyResultToToolCall, resultFailed, APPROVE_ALL, type ApprovalGate, type ExecutionRequest } from '../api/agents/tool-executor'
 import { APPROVAL_GUARDED_TOOLS, withApprovalGuard } from '../lib/agent-core/agent-approval'
 import { useToolAuditStore } from '../stores/toolAuditStore'
 import { makeInTurnCacheLookup } from '../api/agents/in-turn-cache'
@@ -218,7 +220,7 @@ Work in batches. Every step resends the whole conversation, so each round trip c
 Rules:
 - Always read a file before modifying it
 - To CHANGE part of an existing file, use file_edit (replace a UNIQUE old_string with new_string), it is far cheaper and safer than rewriting the whole file with file_write, and never truncates a large file. Use file_write only to CREATE a new file or fully replace one. Several changes to the same file go into ONE file_edit call as \`edits\`. If file_edit reports the old_string is missing or not unique, read the file and retry with more surrounding lines.
-- PATHS: use paths relative to the working directory shown below (e.g. \`package.json\`, \`src/app.ts\`, \`.\` for the current folder). Never start a path with \`/\` or a drive letter (\`C:\\\`), that escapes the workspace and fails.
+{{PATHS}}
 - Chain tool calls: after each tool result, if there is another step left, IMMEDIATELY call the next tool
 - If a command fails, diagnose and retry with a different approach, don't hand back to the user unless truly stuck
 - Be concise in text. All the work happens in tool calls.
@@ -233,6 +235,30 @@ Rules:
 // media. It names the escape hatch without paying for the schemas: calling the
 // tool works even when it is not in the offered list, and the call reopens the
 // gate for the rest of the run.
+/**
+ * 3.1.7 (lib/agent-reach.ts): outside the chat's folders the Code tab asks by
+ * its preset. Ask: before anything out there, reading too. Bypass: never.
+ * One card for the call: when this one asks, the command card behind it does
+ * not ask again. The card is answered at the computer only.
+ */
+function withReachCard(inner: ApprovalGate, codexMode: string, convId: string | undefined, fallbackRun: AgentRunContext): ApprovalGate {
+  return async (req, tool) => {
+    if (!reachPossible(req.toolName)) return inner(req, tool)
+    const reach = await reachCardFor(req.toolName, req.args, req.run ?? fallbackRun, { codexMode, categoryLevel: 'confirm' })
+    if (!reach) return inner(req, tool)
+    const a = req.args || {}
+    return useCodexConfirmStore.getState().ask({
+      toolName: req.toolName,
+      command: renderApprovalPreview(req.toolName, a),
+      args: a,
+      cloudReason: false,
+      ...(convId ? { conversationId: convId } : {}),
+      reach,
+      toolCallId: req.id,
+    }, req.run?.abortSignal ?? fallbackRun.abortSignal)
+  }
+}
+
 const CODEX_ASSET_HINT = `- If the task turns out to need an image or a short clip, call image_generate or video_generate by name. They are not in your tool list until you do, and the call still works.`
 
 const CODEX_ASSET_LINE = `- Asset generation: when the task needs an image or a short video (placeholder art, hero image, demo clip), call image_generate / video_generate as a real tool call, they run on-device (Apple MLX on macOS, ComfyUI elsewhere). To animate a generated image, call video_generate with inputImage set to that image's filename.`
@@ -251,7 +277,7 @@ Rules:
 - Read a file before you edit it.
 - A task of more than three steps: send todo_write with the plan together with your first calls, update it together with later calls.
 - To change an existing file use file_edit (replace a unique old_string with new_string), not file_write. Use file_write only to create a new file.
-- PATHS: use relative paths (e.g. \`package.json\`, \`.\`). Never start with \`/\` or a drive letter, it escapes the workspace and fails.
+{{PATHS}}
 - Emit the tool call as your FIRST output, no "Okay, let me…" preamble. Valid JSON.
 - After each tool result, if more steps remain, immediately call the next tool. Do not narrate "I will now…" and then stop.
 - When the task is done and verified, reply with one short sentence. Never end with only raw JSON or a bare code block.`
@@ -835,13 +861,16 @@ export function useCodex() {
     // Review mode always wins; then Plan mode's own prompt; otherwise
     // Small-Model Mode swaps in the lean prompt (Knob 2) for small local
     // models.
-    const baseCodexPrompt = reviewMode
+    // 3.1.7 (lib/agent-reach.ts): where this run may work, said as it is.
+    const reachMode = await reachModeFor(run)
+    const reachSay = codexMode === 'bypass' ? 'bypass' : codexMode === 'plan' ? 'plan' : 'ask'
+    const baseCodexPrompt = (reviewMode
       ? CODEX_REVIEW_SYSTEM_PROMPT
       : knobs.planPrompt
         ? CODEX_PLAN_SYSTEM_PROMPT
         : settings.smallModelMode
           ? CODEX_SYSTEM_PROMPT_LEAN
-          : CODEX_SYSTEM_PROMPT
+          : CODEX_SYSTEM_PROMPT).replace('{{PATHS}}', reachPromptLine(reachMode, reachSay, settings.smallModelMode === true))
     // The prompt promises asset generation only while the tool list carries it.
     // Same question, same helper as the gate on the catalog below, so the two
     // cannot disagree. Never in review mode, which generates nothing.
@@ -861,8 +890,11 @@ export function useCodex() {
     // Ground the model in its cwd. In sandbox mode (workDir '.') say so
     // concretely + repeat the relative-path rule, since a bare "." led small
     // models to fall back to drive-root absolute paths (e.g. /package.json).
-    const workDirLine =
-      workDir && workDir !== '.'
+    const workDirLine = reachMode === 'computer'
+      ? (workDir && workDir !== '.'
+        ? `Working directory: ${workDir}\nUse paths relative to it for the project (e.g. \`package.json\`); absolute paths reach the rest of this computer.`
+        : 'Working directory: your private sandbox folder. Use relative paths for your own files (e.g. `package.json`, `.`); absolute paths reach the rest of this computer.')
+      : workDir && workDir !== '.'
         ? `Working directory: ${workDir}\nUse paths relative to it (e.g. \`package.json\`); do not prefix with \`/\` or a drive letter.`
         : 'Working directory: your private sandbox folder. Use relative paths only (e.g. `package.json`, `.`); never a leading `/` or a drive letter like `C:\\`.'
     // Environment block (2.6.6, plan E3): OS, shell, clock, timezone. Codex
@@ -2675,7 +2707,7 @@ export function useCodex() {
           // 314: LU's approval guard in Rust comes first, also under Bypass.
           // A call Rust will ask about gets this card in position "on"; in
           // position "system" the system dialog asks and the card stays away.
-          awaitApproval: withApprovalGuard(knobs.confirmExec
+          awaitApproval: withApprovalGuard(withReachCard(knobs.confirmExec
             ? async (req) => {
                 if (!codexAsksBefore(req.toolName, {
                   codexMode,
@@ -2711,7 +2743,7 @@ export function useCodex() {
             // Unattended by choice, stated in writing: awaitApproval is a
             // required field now (audit AGT-1), so "no prompt here" is a
             // decision a reader can see instead of a field nobody filled in.
-            : APPROVE_ALL, (req) => {
+            : APPROVE_ALL, codexMode, convId ?? undefined, run), (req) => {
               const a = req.args || {}
               const scope = ruleScope(getActiveWorkspace(req.run), convId)
               return useCodexConfirmStore.getState().ask({

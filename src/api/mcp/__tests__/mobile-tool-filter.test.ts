@@ -130,7 +130,7 @@ describe('the catalog on a desktop is what it was', () => {
       for (const name of RETIRED_TOOL_NAMES) {
         expect(registry.resolveExecutable(name), name).toEqual({ name })
       }
-      expect(registry.getToolByName('file_read')!.description).toMatch(/relative to the workspace/)
+      expect(registry.getToolByName('file_read')!.description).toMatch(/Relative paths start in your working folder/)
       expect(registry.getToolByName('run_workflow')!.description).toMatch(/Code Review/)
     })
   }
@@ -214,11 +214,13 @@ describe('the prompt builders', () => {
   // (A1: plain questions get a direct answer instead of "MUST use tools").
   // The agent hash below is the one with both changes (integ/310), plus CA
   // (13.11.2026, cloud loops): one line that results stay above and a
-  // shortened one is read in part.
+  // shortened one is read in part. 3.1.7 changed the agent prompt on purpose
+  // (lib/agent-reach.ts): the PATHS line in both agent prompts says where
+  // the agent may work.
   it('desktop: the three prompts are byte for byte the ones from before this change', () => {
     standOn('windows')
-    expect(sha(buildAgentSystemPrompt('BASE', roster))).toBe('9a1ede6fa93a8789ae2b3082c99560431e75d8253fded5679c8c1325da7c4698')
-    expect(sha(buildAgentSystemPromptLean('BASE', 'file_read, file_write'))).toBe('28489a4807fe126dbef27f057b0414996a7618ca58d3c822cd51f7e6796184fd')
+    expect(sha(buildAgentSystemPrompt('BASE', roster))).toBe('53c444910102ee70fb4ab82b3d599ccae2ebe82f18ad9d0c50c3d63e83baba46')
+    expect(sha(buildAgentSystemPromptLean('BASE', 'file_read, file_write'))).toBe('8092cb21ae62bf4269a1d2fa37d78c4657485079c75c19a490826625acc4cad4')
     expect(sha(buildChatToolsSystemPrompt('BASE'))).toBe('91e7f3ef8669ea15f7cca78a8789e842248ada2920505d4c23025d37ac416a0e')
     expect(buildAgentSystemPrompt('', roster)).toContain('with full access to this computer')
     expect(buildChatToolsSystemPrompt('')).toContain('- image_generate, create an image')

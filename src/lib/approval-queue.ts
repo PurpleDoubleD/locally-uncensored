@@ -75,6 +75,9 @@ export function answerApproval(convId: string, toolCallId: string, approved: boo
   const q = queues.get(convId)
   const entry = q?.find((e) => e.toolCall.id === toolCallId)
   if (!q || !entry) return false
+  // 3.1.7: a card about a place outside the chat's folders is answered at the
+  // computer only (types/agent-mode.ts, reach). The phone may say no.
+  if (by === 'phone' && approved && entry.toolCall.reach) return false
   q.splice(q.indexOf(entry), 1)
   if (!q.length) queues.delete(convId)
   notify()

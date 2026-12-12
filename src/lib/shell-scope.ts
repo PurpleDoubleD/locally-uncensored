@@ -11,8 +11,9 @@
  *
  * This is the front gate for that: before a command runs, every path in it is
  * looked at. Home (`~`, `$HOME`, `%USERPROFILE%`), the file-system root and
- * absolute paths outside the folder are refused, unless the user allowed the
- * agent outside its folder in Settings → Agent. Absolute paths are judged by
+ * absolute paths outside the folder are refused while the agent is kept in
+ * its folder (3.1.7: the agent sandbox, a turn from the phone or a watcher;
+ * otherwise lib/agent-reach.ts decides). Absolute paths are judged by
  * the same backend jail the file tools use, so "inside" means exactly the
  * same thing for both.
  *
@@ -109,7 +110,7 @@ export async function shellReachOutside(
 /** What the model reads when the gate refuses. Tells it to stop looking. */
 export function outsideRefusal(reach: OutsideReach): string {
   const where = reach.why === 'home' ? 'the home folder' : reach.why === 'root' ? 'the whole disk' : `"${reach.path}", outside your folder`
-  return `Refused: this command reaches ${where}. You work only inside your folder; the user can allow more in Settings → Agent. `
+  return `Refused: this command reaches ${where}. The user keeps you in your folder (the agent sandbox in Settings → Agent), so you work only inside it. `
     + 'Use paths inside the folder. If what you need is not there, stop searching and say so in your answer.'
 }
 
