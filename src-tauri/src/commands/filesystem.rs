@@ -913,12 +913,11 @@ fn expand_home(path: &str) -> Option<PathBuf> {
         let end = after.find('}')?;
         let inner = &after[..end];
         (inner.strip_prefix("env:").unwrap_or(inner).to_string(), &after[end + 1..])
-    } else if let Some(after) = p.strip_prefix('$') {
+    } else {
+        let after = p.strip_prefix('$')?;
         let after = after.strip_prefix("env:").unwrap_or(after);
         let end = after.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(after.len());
         (after[..end].to_string(), &after[end..])
-    } else {
-        return None;
     };
     if name.is_empty() || !(rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')) {
         return None;
@@ -953,6 +952,7 @@ pub struct ReachInfo {
 /// programs'. Reading them is ordinary.
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn system_folders() -> Vec<PathBuf> {
+    #[cfg_attr(not(any(target_os = "macos", windows)), allow(unused_mut))]
     let mut out = system_root_prefixes();
     #[cfg(target_os = "macos")]
     out.push(PathBuf::from("/Applications"));
@@ -3734,7 +3734,11 @@ mod agent_reach_tests {
     use super::*;
 
     fn temp(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("lu-reach-{tag}-{}", uuid::Uuid::new_v4()));
+        // Not the system temp folder: on Windows it lies under AppData,
+        // which stays closed to the agent in every mode.
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("lu-reach-{tag}-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
