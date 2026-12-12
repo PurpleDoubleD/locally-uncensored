@@ -13,9 +13,8 @@
 //!    with it the whole tree; so does the end of LU (the launcher watches its
 //!    parent).
 //! 2. makes the command's token: a restricted copy of its own (all the
-//!    user's groups and the RESTRICTED group as the second list, the
-//!    Administrators group for deny only, no privilege but the one to walk
-//!    into a folder) at Low integrity. Windows lets a Low process write only
+//!    user's groups and the RESTRICTED group as the second list, no
+//!    privilege but the one to walk into a folder) at Low integrity. Windows lets a Low process write only
 //!    into objects labeled Low ("no write up"): files, folders and registry
 //!    keys of the user carry the Medium label and stay closed for writing.
 //!    The Credential Manager (where LU keeps provider keys and the cloud
@@ -227,15 +226,16 @@ mod imp {
     use std::sync::Mutex;
     use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
     use windows_sys::Win32::Security::Authorization::{
-        ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertSidToStringSidW,
+        ConvertStringSecurityDescriptorToSecurityDescriptorW,
         ConvertStringSidToSidW, GetNamedSecurityInfoW, SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        CreateRestrictedToken, EqualSid, GetLengthSid, GetSecurityDescriptorSacl, GetSidSubAuthority,
+        CreateRestrictedToken, GetLengthSid, GetSecurityDescriptorDacl, GetSecurityDescriptorSacl, GetSidSubAuthority,
         GetSidSubAuthorityCount, GetTokenInformation, IsTokenRestricted, SetTokenInformation, TokenGroups,
-        TokenIntegrityLevel, TokenUser, ACL, DISABLE_MAX_PRIVILEGE, LABEL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+        TokenDefaultDacl, TokenIntegrityLevel, TokenUser, ACL, DISABLE_MAX_PRIVILEGE, LABEL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
         PSID, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY,
-        TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
+        TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
     };
     use windows_sys::Win32::System::Environment::GetCommandLineW;
     use windows_sys::Win32::System::JobObjects::{
@@ -548,9 +548,9 @@ mod imp {
     }
 
     /// The token for the command: a restricted copy of this process's token
-    /// (every group of the user stays, plus RESTRICTED, which nothing grants;
-    /// Administrators only for deny), without privileges except the one to
-    /// walk into a folder, at Low integrity. Windows' Credential Manager
+    /// (the user and every group as the second list too, plus RESTRICTED),
+    /// without privileges except the one to walk into a folder, at Low
+    /// integrity. Windows' Credential Manager
     /// answers no restricted token, and a Low one writes only where the
     /// label allows it.
     ///
@@ -604,8 +604,7 @@ mod imp {
             p
         };
         let restricted_sid = sid("S-1-5-12");
-        let admins = sid("S-1-5-32-544");
-        if restricted_sid.is_null() || admins.is_null() {
+        if restricted_sid.is_null() {
             return Err(format!("cannot build a SID: {}", last_error()));
         }
         let mut allow: Vec<SID_AND_ATTRIBUTES> =
@@ -615,19 +614,18 @@ mod imp {
         for i in 0..(*g).GroupCount as usize {
             let e = *list.add(i);
             // The integrity label is no group, a deny-only one grants nothing.
-            if e.Attributes & (SE_GROUP_INTEGRITY | SE_GROUP_USE_FOR_DENY_ONLY) != 0 || EqualSid(e.Sid, admins) != 0 {
+            if e.Attributes & (SE_GROUP_INTEGRITY | SE_GROUP_USE_FOR_DENY_ONLY) != 0 {
                 continue;
             }
             allow.push(SID_AND_ATTRIBUTES { Sid: e.Sid, Attributes: 0 });
         }
         allow.push(SID_AND_ATTRIBUTES { Sid: restricted_sid, Attributes: 0 });
-        let deny = [SID_AND_ATTRIBUTES { Sid: admins, Attributes: 0 }];
         let mut out: HANDLE = null_mut();
         let ok = CreateRestrictedToken(
             token,
             DISABLE_MAX_PRIVILEGE,
-            deny.len() as u32,
-            deny.as_ptr(),
+            0,
+            null(),
             0,
             null(),
             allow.len() as u32,
@@ -636,11 +634,50 @@ mod imp {
         );
         let e = last_error();
         LocalFree(restricted_sid as _);
-        LocalFree(admins as _);
         if ok == 0 {
             return Err(format!("cannot restrict the token: {e}"));
         }
+        if let Err(e) = own_objects_open(out, (*(user.as_ptr() as *const TOKEN_USER)).User.Sid) {
+            CloseHandle(out);
+            return Err(e);
+        }
         Ok(out)
+    }
+
+    /// The default DACL of the command's token: what the command creates
+    /// (its own threads, sections, pipes) is open to the user, SYSTEM and
+    /// RESTRICTED, so the second access check of a restricted token passes
+    /// on the command's own objects. Chromium does the same.
+    unsafe fn own_objects_open(token: HANDLE, user: PSID) -> Result<(), String> {
+        let mut text: windows_sys::core::PWSTR = null_mut();
+        if ConvertSidToStringSidW(user, &mut text) == 0 {
+            return Err(format!("cannot read the user SID: {}", last_error()));
+        }
+        let mut n = 0usize;
+        while *text.add(n) != 0 {
+            n += 1;
+        }
+        let user_text = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+        LocalFree(text as _);
+        let sddl = wide(OsStr::new(&format!("D:(A;;GA;;;SY)(A;;GA;;;{user_text})(A;;GA;;;RC)")));
+        let mut sd: PSECURITY_DESCRIPTOR = null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) == 0 {
+            return Err(format!("cannot build the default DACL: {}", last_error()));
+        }
+        let (mut present, mut defaulted) = (0, 0);
+        let mut dacl: *mut ACL = null_mut();
+        let got = GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut defaulted) != 0 && present != 0;
+        let ok = got && {
+            let d = TOKEN_DEFAULT_DACL { DefaultDacl: dacl };
+            SetTokenInformation(token, TokenDefaultDacl, &d as *const _ as *const _, std::mem::size_of::<TOKEN_DEFAULT_DACL>() as u32)
+                != 0
+        };
+        let e = last_error();
+        LocalFree(sd as _);
+        if !ok {
+            return Err(format!("cannot set the default DACL: {e}"));
+        }
+        Ok(())
     }
 
     unsafe fn set_low(token: HANDLE) -> Result<(), String> {
@@ -717,6 +754,10 @@ mod imp {
         Ok(())
     }
 
+    /// The exit status of a process whose DLLs could not start: what a
+    /// token that may not open its window station or desktop ends with.
+    const STATUS_DLL_INIT_FAILED: u32 = 0xC000_0142;
+
     /// How the launcher starts its second stage: the program and the whole
     /// command line, plus orders through the environment in a test build.
     struct Stage2 {
@@ -789,6 +830,9 @@ mod imp {
             let mut code: u32 = 1;
             GetExitCodeProcess(pi.hProcess, &mut code);
             CloseHandle(pi.hProcess);
+            if code == STATUS_DLL_INIT_FAILED {
+                return fail("Windows did not let the confined stage start (0xC0000142)".into());
+            }
             code as i32
         };
         code
