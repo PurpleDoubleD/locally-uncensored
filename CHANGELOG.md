@@ -76,6 +76,12 @@ All notable changes to Locally Uncensored are documented here.
   several times in one turn, the thought of the running round stood on top of
   the earlier ones. It now sits under the earlier thoughts and tool calls, in
   Chat, Agent and Code, on the desktop and on the phone.
+- **Tool calls after an interim answer stand under it.** When the model
+  answered in between and then went on with tools, the new calls appeared
+  above that answer, which stayed at the bottom of the message. Text, tools
+  and thoughts now read as one timeline with the newest at the bottom, in
+  Agent, Code and on the phone. A short line between two calls still folds
+  into the steps; a real interim answer stays visible where it was said.
 - **A follow-up message reads only the new part.** In Agent and Code the tool
   list was picked anew for every message and stands in front of the whole
   chat, so a message that needed another tool made a local model read the

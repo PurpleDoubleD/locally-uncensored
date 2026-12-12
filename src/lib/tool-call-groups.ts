@@ -38,6 +38,24 @@ export type AgentBlockGroup =
 
 const INTERIOR_NOTE_PHASES = new Set<AgentBlock['phase']>(['reflection', 'answer', 'thinking'])
 
+/**
+ * 3.1.7 (David 12.12.2026): "wenn die AI eine Zwischenantwort gibt, sind die
+ * darauf folgenden Tool Calls wieder ueber der letzten Nachricht, nicht
+ * drunter". Text, tools and thoughts are one timeline, the newest at the
+ * bottom. A short line of narration between two calls ("Step 1 done,
+ * proceeding.") still folds into the band (G14-4), so a model that narrates
+ * every call does not shatter it. A real interim answer, longer or over more
+ * than one line, stands where it was said, and the calls after it start a
+ * new band under it.
+ */
+const NARRATION_MAX_CHARS = 120
+
+export function isInteriorNarration(block: AgentBlock): boolean {
+  if (block.phase === 'thinking') return true
+  const text = (block.content || '').trim()
+  return text.length <= NARRATION_MAX_CHARS && !text.includes('\n')
+}
+
 /** Blocks must already be filtered + timestamp-sorted by the caller. */
 export function groupAgentBlocks(blocks: AgentBlock[]): AgentBlockGroup[] {
   let lastCallAt = -1
@@ -71,6 +89,7 @@ export function groupAgentBlocks(blocks: AgentBlock[]): AgentBlockGroup[] {
       // A message from the user is never folded into a band (CA U2).
       !block.steer &&
       INTERIOR_NOTE_PHASES.has(block.phase) &&
+      isInteriorNarration(block) &&
       i < lastCallAt &&
       last &&
       last.kind === 'tools'

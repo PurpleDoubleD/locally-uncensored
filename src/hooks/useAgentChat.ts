@@ -3172,6 +3172,11 @@ export function useAgentChat() {
             timestamp: Date.now(),
           })
         }
+        // 3.1.7 (David 12.12.2026): this round's text now stands as a block
+        // before its calls. Left in the message text as well, it stayed at the
+        // bottom of the bubble while the calls that came after it ran above
+        // it. The next round's stream fills the field anew.
+        runState.content = ''
         runState.thinking = ''
         useChatStore.getState().updateMessageThinking(convId!, assistantMessage.id, '')
         scheduleUIUpdate()

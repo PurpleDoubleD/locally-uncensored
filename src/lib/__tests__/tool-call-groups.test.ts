@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  isInteriorNarration,
   groupAgentBlocks,
   groupIsLive,
   activeToolCall,
@@ -197,5 +198,27 @@ describe('band state helpers', () => {
     expect(groupDurationLabel([call('a', 'completed', 300), call('b', 'completed', 400)])).toBe('700ms')
     expect(groupDurationLabel([call('a', 'completed', 800), call('b', 'completed', 700)])).toBe('1.5s')
     expect(groupDurationLabel([call('a', 'running')])).toBeNull()
+  })
+})
+
+describe('3.1.7: an interim answer is no narration line', () => {
+  it('a longer interim answer splits the band, the later calls stand under it', () => {
+    const t1 = toolBlock(call('file_read', 'completed'))
+    const ans = answerBlock('index.html is written. The board is 10 by 20 cells and a piece falls one row per second. Next come the colours and the score.')
+    const t2 = toolBlock(call('file_write', 'running'))
+    const groups = groupAgentBlocks([t1, ans, t2])
+    expect(groups.map((g) => g.kind)).toEqual(['tools', 'single', 'tools'])
+  })
+
+  it('an answer over two lines splits it too', () => {
+    const t1 = toolBlock(call('file_read', 'completed'))
+    const ans = answerBlock('Done with step 1.\nNow the styles.')
+    const t2 = toolBlock(call('file_write', 'completed'))
+    expect(groupAgentBlocks([t1, ans, t2]).map((g) => g.kind)).toEqual(['tools', 'single', 'tools'])
+  })
+
+  it('NEGATIVE CONTROL: a short narration line still folds in (G14-4)', () => {
+    expect(isInteriorNarration(answerBlock('Step 1 done, proceeding to step 2.'))).toBe(true)
+    expect(isInteriorNarration({ id: 't', phase: 'thinking', content: 'a long thought\nover lines', timestamp: 1 })).toBe(true)
   })
 })
