@@ -20,6 +20,7 @@
 import { ANKUENDIGUNG_STEER } from '../api/agents/ankuendigung'
 import { planReconcileSteer } from './plan-reconcile'
 import { REASONING_CONTINUE_STEER } from './reasoning-round'
+import { ANNOUNCEMENT_CONTINUE_STEER } from './unfinished-announcement'
 import { unbackedLinksSteer } from './unbacked-links'
 
 interface Frame {
@@ -36,7 +37,7 @@ function frameOf(a: string, b: string): Frame {
   return { head: a.slice(0, head), tail: tail > 0 ? a.slice(a.length - tail) : '' }
 }
 
-const FIXED: readonly string[] = [REASONING_CONTINUE_STEER, ANKUENDIGUNG_STEER]
+const FIXED: readonly string[] = [REASONING_CONTINUE_STEER, ANKUENDIGUNG_STEER, ANNOUNCEMENT_CONTINUE_STEER]
 
 const FRAMED: readonly Frame[] = [
   frameOf(

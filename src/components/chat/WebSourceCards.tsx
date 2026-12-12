@@ -59,6 +59,8 @@ export function WebUrlAsk({ req }: { req: WebUrlRequest }) {
       </div>
       <p className="mt-1 t-body break-all text-gray-900 dark:text-gray-100" data-testid="web-url-ask-url">{req.url}</p>
       <p className="mt-0.5 t-micro text-gray-600 dark:text-gray-400">{req.reason}</p>
+      {/* A140: Auto in the Agent Permissions does not reach this card, so say once where it is turned off. */}
+      <p className="mt-0.5 t-micro text-gray-500 dark:text-gray-500" data-testid="web-url-ask-where">A yes counts for the whole site in this chat. Settings, Search Provider: "Ask before unknown web addresses" turns this off.</p>
       <div className="mt-2 flex items-center gap-1.5">
         <button type="button" data-testid="web-url-allow" className={btnYes}
           onClick={(e) => { e.stopPropagation(); answer(req.id, true) }}>

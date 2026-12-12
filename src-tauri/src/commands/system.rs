@@ -86,22 +86,39 @@ pub fn available_memory_bytes() -> Option<u64> {
     (free > 0).then_some(free)
 }
 
+/// A139: async plus `spawn_blocking`, and only the memory is read.
+/// `System::new_all()` enumerated every process, disk, network and sensor
+/// (WMI on Windows) for one number, on the main thread, from the onboarding.
 #[tauri::command]
-pub fn system_info() -> Result<serde_json::Value, String> {
-    Ok(serde_json::json!({
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
-        "hostname": hostname::get()
-            .map(|h| h.to_string_lossy().to_string())
-            .unwrap_or_default(),
-        "username": whoami::username(),
-        "totalMemory": System::new_all().total_memory(),
-        "cpuCount": num_cpus::get(),
-    }))
+pub async fn system_info() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut sys = System::new();
+        sys.refresh_memory();
+        serde_json::json!({
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "hostname": hostname::get()
+                .map(|h| h.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            "username": whoami::username(),
+            "totalMemory": sys.total_memory(),
+            "cpuCount": num_cpus::get(),
+        })
+    })
+    .await
+    .map_err(|e| format!("system_info task: {e}"))
 }
 
+/// Off the main thread like system_info: the full process table takes a
+/// while on a busy machine (A139).
 #[tauri::command]
-pub fn process_list() -> Result<serde_json::Value, String> {
+pub async fn process_list() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(process_list_blocking)
+        .await
+        .map_err(|e| format!("process_list task: {e}"))?
+}
+
+fn process_list_blocking() -> Result<serde_json::Value, String> {
     let mut sys = System::new_all();
     sys.refresh_all();
 
@@ -1059,15 +1076,23 @@ pub fn backup_rag_chunks(data: String) -> Result<(), String> {
 /// payload (same shape: `Record<documentId, TextChunk[]>`) or `None` when no
 /// backup exists yet. The frontend writes each entry back into IndexedDB on
 /// cold start so RAG retrieval works after WebView2 data is wiped.
+///
+/// A139: async plus `spawn_blocking`. AppShell asks at every start, and the
+/// file holds every embedding vector, many megabytes for a large library.
+/// Only reads, so nothing depends on the order the main thread gave it.
 #[tauri::command]
-pub fn restore_rag_chunks() -> Result<Option<String>, String> {
-    let path = persistent_dir()?.join("rag_chunks_backup.json");
-    if path.exists() {
-        let data = std::fs::read_to_string(&path).map_err(|e| os_error::english(&e))?;
-        Ok(Some(data))
-    } else {
-        Ok(None)
-    }
+pub async fn restore_rag_chunks() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = persistent_dir()?.join("rag_chunks_backup.json");
+        if path.exists() {
+            let data = std::fs::read_to_string(&path).map_err(|e| os_error::english(&e))?;
+            Ok(Some(data))
+        } else {
+            Ok(None)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Check if onboarding was completed (marker file in %APPDATA%, survives NSIS updates)

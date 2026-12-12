@@ -16,6 +16,8 @@ import { WORKFLOW_TOOL_NAMES } from '../../lib/workflow-tool-names'
 import { SETTINGS_TOOL_NAMES, SELF_CONTROL_ACTION_NAMES } from '../../lib/settings-tool-names'
 import { v4 as uuid } from 'uuid'
 import { backendCall, isTauri } from '../backend'
+import { rootForPath } from '../../lib/agent-workspace-live'
+import { reachModeFor, reachPossible } from '../../lib/agent-reach-live'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, isChatArtifactMode, captureChatArtifact, isReadOnlyShellTurn } from '../agent-context'
 import type { AgentRunContext } from '../agent-context'
 import { withApproval } from '../agents/command-approval'
@@ -88,17 +90,20 @@ import { useSkillStore } from '../../stores/skillStore'
  * a caller that needs an absolute project path to resolve MUST pass the real
  * `workingDirectory` here (it becomes the root).
  */
-function chatCtx(run?: AgentRunContext): { chatId?: string; workingDirectory?: string } {
+function chatCtx(run?: AgentRunContext, target?: unknown): { chatId?: string; workingDirectory?: string } {
   const id = getActiveChatId(run)
   if (!id) return {}
   // If the agent loop picked a real folder, thread it through so the
   // bridge resolves relative paths against that folder instead of the
   // per-chat sandbox. The workspace pointer is set on loop start by
-  // useAgentChat / useCodex (see agent-context.setActiveWorkspace).
-  const ws = getActiveWorkspace(run)
-  if (ws?.kind === 'folder' && ws.path) {
-    return { chatId: id, workingDirectory: ws.path }
-  }
+  // useAgentChat / useCodex (see agent-context.setActiveWorkspace), and moved
+  // when the user changes the folder mid-chat (lib/agent-workspace-live.ts).
+  //
+  // A136 Punkt 8: `target` is the path or cwd of this call. An absolute path
+  // inside an added repo gets THAT repo as its root; before, every call went
+  // out with the primary folder alone and Rust refused the extra repo.
+  const root = rootForPath(getActiveWorkspace(run), target)
+  if (root) return { chatId: id, workingDirectory: root }
   return { chatId: id }
 }
 
@@ -131,11 +136,15 @@ export async function approvalIsMoot(toolName: string, args: ToolArgs, run?: Age
   if (!WORKSPACE_PATH_TOOLS.has(toolName)) return false
   const path = typeof args.path === 'string' ? args.path : ''
   if (!path.trim()) return false
+  // 3.1.7: Rust learns first whether this chat may leave its folder, so the
+  // answer below is the one the tool will get.
+  if (reachPossible(toolName)) await reachModeFor(run)
   try {
-    await backendCall('fs_info', { path, ...chatCtx(run) })
+    await backendCall('fs_info', { path, ...chatCtx(run, path) })
     return false
   } catch (e) {
-    return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
+    // Outside the jail, or a closed place even for a run that may leave it.
+    return /escapes the allowed workspace|^Not available/i.test(e instanceof Error ? e.message : String(e))
   }
 }
 
@@ -331,7 +340,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
   {
     name: 'file_read',
     description:
-      'Read a file. Use a path relative to the workspace; an absolute path works only inside it. '
+      'Read a file. Relative paths start in your working folder. '
       + 'Omitting offset/limit returns the whole file. For LARGE files pass offset (1-based start line) and limit '
       + '(number of lines): the response names the window, the total line count and the offset of the next page. '
       + 'A very long whole-file read gets its middle truncated, so page large files. '
@@ -339,7 +348,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Path relative to the workspace' },
+        path: { type: 'string', description: 'Path relative to your working folder' },
         offset: { type: 'number', description: '1-based line to start reading from (optional)' },
         limit: { type: 'number', description: 'Maximum number of lines to return (optional)' },
       },
@@ -355,7 +364,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + 'Use it to find the right picture in a folder (file_list first) or to check an image you made. Not for web addresses.',
     inputSchema: {
       type: 'object',
-      properties: { path: { type: 'string', description: 'Path relative to the workspace' } },
+      properties: { path: { type: 'string', description: 'Path relative to your working folder' } },
       required: ['path'],
     },
     category: 'filesystem',
@@ -366,11 +375,11 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
     description:
       'Write a WHOLE file: use it to CREATE a new file or fully replace one, and PREFER file_edit to change part of an existing one. '
       + 'Creates parent directories if missing. OVERWRITES existing content, there is no append mode. '
-      + 'Use a path relative to the workspace.',
+      + 'A relative path lands in your working folder.',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Path relative to the workspace' },
+        path: { type: 'string', description: 'Path relative to your working folder' },
         content: { type: 'string', description: 'The complete new content of the file' },
       },
       required: ['path', 'content'],
@@ -459,13 +468,13 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + 'For long work set `background: true` to get a task id back at once, then call again with `task: "status"` and `task_id` (or "list" / "kill"). '
       + 'PREFER dedicated tools where available: file_read over `cat`, file_list over `ls`, file_search over `grep`. '
       + '`--no-verify` is refused, and NEVER delete permanently without confirmation. '
-      + 'Paths outside your folder are refused. Timeout at most 120 s, test runs 300 s. '
+      + 'Where you may work is in the system prompt. Timeout at most 120 s, test runs 300 s. '
       + 'A command still running at its timeout keeps running in the background under a task id.',
     inputSchema: {
       type: 'object',
       properties: {
         command: { type: 'string', description: 'The full command to execute. Omit only for task actions.' },
-        cwd: { type: 'string', description: 'Working directory (optional, relative to the workspace)' },
+        cwd: { type: 'string', description: 'Working directory (optional, relative to your working folder)' },
         timeout: { type: 'number', description: 'Timeout in ms (at most 120000)' },
         shell: { type: 'string', description: 'Override shell: "powershell" | "cmd" | "bash" (default: auto)' },
         stdin: { type: 'string', description: 'Text piped to the command\'s stdin, e.g. a Python script for `python3 -`.' },
@@ -838,7 +847,7 @@ async function executeWebFetch(args: ToolArgs, run?: AgentRunContext, signal?: A
 async function executeFileRead(args: ToolArgs, run?: AgentRunContext): Promise<string> {
   const bad = missingArgs('file_read', args, 'path')
   if (bad) return bad
-  const data = await backendCall<FsReadResult>('fs_read', { path: argString(args, 'path'), ...chatCtx(run) })
+  const data = await backendCall<FsReadResult>('fs_read', { path: argString(args, 'path'), ...chatCtx(run, args.path) })
   // A binary file comes back as a marker with its size, never as content.
   // Handing the model raw bytes-as-text is a corruption trap: it treats them as
   // content and a later file_write persists that string, mangling the file.
@@ -867,7 +876,7 @@ async function executeImageRead(args: ToolArgs, run?: AgentRunContext): Promise<
   if (run?.canSeeImages && !(await run.canSeeImages().catch(() => false))) return BLIND_MODEL_TEXT
   let data: { base64?: string; bytes?: number }
   try {
-    data = await backendCall<{ base64?: string; bytes?: number }>('fs_read_bytes', { path, maxBytes: IMAGE_READ_MAX_BYTES, ...chatCtx(run) })
+    data = await backendCall<{ base64?: string; bytes?: number }>('fs_read_bytes', { path, maxBytes: IMAGE_READ_MAX_BYTES, ...chatCtx(run, path) })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const size = /too large to preview: (\d+) bytes/i.exec(msg)
@@ -961,7 +970,7 @@ async function executeFileWrite(args: ToolArgs, run?: AgentRunContext): Promise<
     return `Created "${name}" (${formatBytes(content.length)}). It is shown to the user right here in the chat with a preview and a Download button. Nothing was written to disk. Do not call file_read on it; just tell the user it's ready.`
   }
   // CA U4: what the file held before, for "Rewind to here".
-  const target = { path, ...chatCtx(run) }
+  const target = { path, ...chatCtx(run, path) }
   const before = await readBefore(target)
   const data = await backendCall<FsWriteResult>('fs_write', { ...target, content })
   if (data.status === 'saved') recordWrite(getActiveConversationId(run) ?? getActiveChatId(run), target, before, data.path)
@@ -1005,7 +1014,7 @@ async function executeFileEdit(args: ToolArgs, run?: AgentRunContext): Promise<s
   // existing text file — for a new file the model must use file_write.
   let data: FsReadResult
   try {
-    data = await backendCall<FsReadResult>('fs_read', { path, ...chatCtx(run) })
+    data = await backendCall<FsReadResult>('fs_read', { path, ...chatCtx(run, path) })
   } catch (e) {
     return `Error: file_edit could not read ${path}: ${e instanceof Error ? e.message : String(e)}. To create a new file use file_write.`
   }
@@ -1039,8 +1048,8 @@ async function executeFileEdit(args: ToolArgs, run?: AgentRunContext): Promise<s
     }
   }
 
-  const w = await backendCall<FsWriteResult>('fs_write', { path, content: res.content, ...chatCtx(run) })
-  if (w.status === 'saved') recordWrite(getActiveConversationId(run) ?? getActiveChatId(run), { path, ...chatCtx(run) }, textBefore(content), w.path)
+  const w = await backendCall<FsWriteResult>('fs_write', { path, content: res.content, ...chatCtx(run, path) })
+  if (w.status === 'saved') recordWrite(getActiveConversationId(run) ?? getActiveChatId(run), { path, ...chatCtx(run, path) }, textBefore(content), w.path)
   const n = res.replacements ?? 1
   const note = res.fuzzyCount ? ` ${res.fuzzyCount === 1 ? 'One edit' : `${res.fuzzyCount} edits`} matched with indentation ignored; re-read before editing the same lines again.` : ''
   if (w.status === 'saved' && w.path) return `Edited ${shownToolPath(w.path)} (${n} replacement${n === 1 ? '' : 's'}).${note}`
@@ -1070,7 +1079,7 @@ async function executeFileList(args: ToolArgs, run?: AgentRunContext): Promise<s
     // this model tool. Security review 2.5.7: passing the model's own
     // `workingDirectory` through here let a prompt-injected model set
     // `workingDirectory: "C:/Users/<user>/.ssh"` and enumerate any directory.
-    ...chatCtx(run),
+    ...chatCtx(run, args.path),
   })
   if (Array.isArray(data.entries)) {
     // An empty answer read as nothing: the model said "I listed the files"
@@ -1093,7 +1102,7 @@ async function executeFileSearch(args: ToolArgs, run?: AgentRunContext): Promise
     path: argString(args, 'path'),
     pattern: argString(args, 'pattern'),
     max_results: args.maxResults || 50,
-    ...chatCtx(run),
+    ...chatCtx(run, args.path),
   })
   if (Array.isArray(data.results)) {
     if (!data.results.length) return 'No matches.'
@@ -1108,23 +1117,34 @@ async function executeFileSearch(args: ToolArgs, run?: AgentRunContext): Promise
 }
 
 /**
- * The front gate of the shell (CA, 14.11.2026, AG10; lib/shell-scope.ts): a
- * command that points at the home folder, the disk root or a path outside the
- * agent's folder is refused, unless the user allowed it in Settings → Agent.
- * "Outside" is the backend jail's own answer, the one the file tools get.
+ * The front gate of the shell (CA, 14.11.2026, AG10; lib/shell-scope.ts).
+ *
+ * 3.1.7 (lib/agent-reach.ts): the agent works on the whole computer unless the
+ * user keeps it in its folder (the agent sandbox), or the turn came from the
+ * paired phone or a watcher. Whole computer: only the closed places (keys,
+ * tokens, passwords, browser profiles, LU's own data) are refused here; whether
+ * a call asks first was decided in front of it by the approval mode. In the
+ * folder: a command that points at the home folder, the disk root or a path
+ * outside the folders is refused, as before. "Outside" is the backend jail's
+ * own answer, the one the file tools get.
  */
-async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRunContext): Promise<string | null> {
-  const { useSettingsStore } = await import('../../stores/settingsStore')
-  if (useSettingsStore.getState().settings.agentShellOutsideFolder === true) return null
+async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRunContext, stdin?: unknown): Promise<string | null> {
+  const { reachModeFor, judgeFor } = await import('../../lib/agent-reach-live')
+  const here = typeof cwd === 'string' && cwd.trim() ? cwd : undefined
+  if (await reachModeFor(run) === 'computer') {
+    const { assessReach, closedRefusal } = await import('../../lib/agent-reach')
+    const facts = await assessReach('shell_execute', { command, cwd: here, stdin }, judgeFor(run, here))
+    return facts.secret ? closedRefusal(facts.secret) : null
+  }
   const { shellReachOutside, outsideRefusal } = await import('../../lib/shell-scope')
   const reach = await shellReachOutside(command, async (path) => {
     try {
-      await backendCall('fs_info', { path, ...chatCtx(run) })
+      await backendCall('fs_info', { path, ...chatCtx(run, path) })
       return false
     } catch (e) {
       return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
     }
-  }, typeof cwd === 'string' && cwd.trim() ? cwd : undefined)
+  }, here)
   return reach ? outsideRefusal(reach) : null
 }
 
@@ -1186,7 +1206,7 @@ async function executeShellExecute(
   const refusal = rejectShellCommand(command) ?? hardBlockedShellCommand(command)
   if (refusal) return refusal
   // Vor der Hintergrund-Weiche, aus demselben Grund wie die Sperre darueber.
-  const outside = await outsideFolderRefusal(command, args.cwd, run)
+  const outside = await outsideFolderRefusal(command, args.cwd, run, args.stdin)
   if (outside) return outside
 
   // `shell` muss mit: das Backend leitet die Argumentform seit ba9557df aus dem
@@ -1211,7 +1231,7 @@ async function executeShellExecute(
     // T1: a command still running at the timeout moves into the task
     // registry instead of being killed (shell.rs, bg_tasks::adopt_foreground).
     backgroundOnTimeout: true,
-    ...chatCtx(run),
+    ...chatCtx(run, args.cwd),
   }, abort, { tool: 'shell_execute', run, args })
   const { cutShellOutput, renderHandedOver } = await import('../agents/shell-result')
   // Long outputs: head and tail only, the rest stays readable under
@@ -1318,8 +1338,14 @@ async function executeCodeExecute(
   const bad = missingArgs('code_execute', args, 'code')
   if (bad) return bad
   {
-    const { useSettingsStore } = await import('../../stores/settingsStore')
-    if (useSettingsStore.getState().settings.agentShellOutsideFolder !== true) {
+    // Same gate as the shell (outsideFolderRefusal): closed places always, the
+    // rest only while the agent is kept in its folder.
+    const { reachModeFor, judgeFor } = await import('../../lib/agent-reach-live')
+    if (await reachModeFor(run) === 'computer') {
+      const { assessReach, closedRefusal } = await import('../../lib/agent-reach')
+      const facts = await assessReach('code_execute', { code: argString(args, 'code') }, judgeFor(run))
+      if (facts.secret) return closedRefusal(facts.secret)
+    } else {
       const { scanCodePaths, outsideRefusal } = await import('../../lib/shell-scope')
       const reach = scanCodePaths(argString(args, 'code'))
       if (reach) return outsideRefusal(reach)
@@ -1398,7 +1424,7 @@ async function runShell(
     cwd: cwd || null,
     timeout,
     shell: null,
-    ...chatCtx(run),
+    ...chatCtx(run, cwd),
   }, run?.abortSignal, { tool: who?.tool ?? 'shell_execute', args: who?.args, run })
 }
 
@@ -1439,7 +1465,7 @@ async function executeShellExecuteBg(
     // Nicht-Strings raus, die der Bridge sonst als Deserialisierungsfehler um
     // die Ohren fliegen — und `bgStart` nimmt ohnehin nur `string | undefined`.
     shell: argOptString(args, 'shell'),
-    ...chatCtx(run),
+    ...chatCtx(run, argOptString(args, 'cwd')),
   })
   // check_tasks lists it next to the tasks a timeout handed over (T1).
   rememberShellTask(run?.conversationId, id)
@@ -1681,7 +1707,7 @@ async function executeRunTests(args: ToolArgs, run?: AgentRunContext, signal?: A
     cwd: args.cwd || null,
     timeout: Math.min(argNumber(args, 'timeout') || 300000, 300000),
     shell: null,
-    ...chatCtx(run),
+    ...chatCtx(run, args.cwd),
   }
   // Der laengste Befehl im Haus (300 s Vorgabe) und damit der, bei dem ein
   // Stop, der den Prozess nicht erreicht, am laengsten weiterlaeuft.
@@ -2868,6 +2894,9 @@ export function guardSecrets(name: string, executor: Executor): Executor {
   return async (args, run, signal) => {
     const hit = secretAccessOf(name, args as Record<string, unknown>)
     if (hit) return secretRefusal(hit)
+    // 3.1.7 (lib/agent-reach-live.ts): before a file tool runs, Rust knows
+    // whether this chat may leave its folder. Asked once per chat and change.
+    if (WORKSPACE_PATH_TOOLS.has(name) && reachPossible(name)) await reachModeFor(run)
     const out = await executor(args, run, signal)
     return name === 'file_search' ? dropSecretLines(out) : out
   }

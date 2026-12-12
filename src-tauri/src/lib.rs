@@ -608,6 +608,11 @@ pub fn run() {
     // Windows investigation had to untangle by hand.
     crash_report::install_panic_hook();
 
+    // The event loop runs on this thread, and so does every plain
+    // `#[tauri::command]`. The ComfyUI disk search asks for it and never
+    // walks the disk here (A139, commands::process::comfyui_disk_search).
+    commands::process::note_main_thread();
+
     // Android calls this function from every Activity.onCreate, and it
     // recreates the activity inside the running process on a resource-overlay
     // change. A second app in one process ended in a crash dialog
@@ -965,6 +970,10 @@ pub fn run() {
             commands::filesystem::fs_whole_computer,
             #[cfg(desktop)]
             commands::filesystem::fs_whole_computer_forget,
+            #[cfg(desktop)]
+            commands::filesystem::fs_agent_reach,
+            #[cfg(desktop)]
+            commands::filesystem::fs_reach_info,
             // System
             commands::system::system_info,
             commands::system::process_list,

@@ -24,6 +24,7 @@ import { buildSamplingRequest } from './sampling'
 // Beides sind generische Module ohne Rückkante. Der Shim bleibt für seine
 // verbliebenen Aufrufer bestehen.
 import { toolRegistry } from '../api/mcp/tool-registry'
+import { reachCardFor, reachPossible } from './agent-reach-live'
 import { isSelfControlToolName } from './settings-tool-names'
 import type { ToolArgs } from '../api/mcp/types'
 import { streamProviderTurn } from './provider-stream'
@@ -95,13 +96,23 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
     const level = guardLevel(resolveApprovalLevel(req.toolName, {
       categoryLevel,
       override: perm.perToolOverrides[req.toolName],
+      agentBypass: perm.agentBypass,
       codexMode: run?.mode ?? null,
       execConfirm: run?.execApproval?.confirmExec === true,
       readOnlyRun: run?.readOnlyShellTurn === true,
       external: toolRegistry.getAll().some((t) => t.name === req.toolName && t.source === 'external'),
     }), req.toolName, req.args, { conversationId: guardConv, scope: ruleScope(getActiveWorkspace(run), guardConv) })
     if (level === 'blocked') return false
-    if (level === 'auto') return true
+    // 3.1.7 (lib/agent-reach.ts): outside the chat's folders a card comes on
+    // top, by the stage of this call, as in the main run.
+    const reach = reachPossible(req.toolName) ? await reachCardFor(req.toolName, req.args, run, {
+      agentBypass: perm.agentBypass,
+      codexMode: run?.mode ?? null,
+      categoryLevel,
+      globalLevel: toolRegistry.getPermissionLevelWithOverrides(req.toolName, perm.globalPermissions, {}),
+      override: perm.perToolOverrides[req.toolName],
+    }) : null
+    if (level === 'auto' && !reach) return true
     // Stufe 'confirm': ask on the surface that started this run. The Code
     // tab's own dialog, not the chat queue, once `run.mode` is set, or the
     // question ends up somewhere nobody is looking at it
@@ -114,6 +125,7 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
         command: renderApprovalPreview(req.toolName, req.args),
         args: req.args,
         cloudReason: run.execApproval?.cloudReason === true,
+        ...(reach ? { reach } : {}),
         toolCallId: req.id,
       }, abortSignal)
     }
@@ -125,6 +137,7 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
         args: req.args,
         status: 'pending_approval',
         timestamp: Date.now(),
+        ...(reach ? { reach } : {}),
       }
       const entry: ApprovalEntry = { toolCall, resolve }
       enqueueApproval(convId, entry)

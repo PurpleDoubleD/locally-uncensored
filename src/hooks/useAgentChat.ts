@@ -18,12 +18,15 @@ import {
   dequeueApproval,
   removeApproval,
   drainApprovals,
+  releaseUnneededApprovals,
 } from '../lib/approval-queue'
 import { v4 as uuid } from 'uuid'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
 import { requestUsageTracker } from '../lib/request-usage'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
-import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, renderWorkspaceSection, takeChatArtifacts, type AgentRunContext } from '../api/agent-context'
+import { reachCardFor, reachModeFor, reachPossible } from '../lib/agent-reach-live'
+import { reachPromptLine } from '../lib/agent-reach'
+import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, setActiveWorkspace, renderWorkspaceSection, takeChatArtifacts, type AgentRunContext } from '../api/agent-context'
 import { commandAllowedHere, ruleScope } from '../stores/commandRulesStore'
 import { approvalPrediction, guardLevel } from '../lib/agent-core/agent-approval'
 import { resolveChatWorkspaceSlug } from '../api/workspace-slug'
@@ -133,7 +136,9 @@ import {
 } from '../lib/agent-fanout'
 import { setExplicitFanout, buildSubAgentGates } from '../api/agents/sub-agent'
 import { appendTaskReport } from '../lib/agent-task-report'
-import { appendSteers } from '../lib/agent-core/steer'
+import { appendSteers, steerMessage } from '../lib/agent-core/steer'
+import { awaitingToolResults } from '../lib/agent-task-report'
+import { workspaceChangeNote, workspaceKey } from '../lib/agent-workspace-live'
 import { publishStepBreakdown } from '../stores/contextBreakdownStore'
 import { finishWithoutTools, finishSection } from '../lib/agent-core/finish'
 import { useSteerStore } from '../stores/steerStore'
@@ -145,11 +150,11 @@ import { noteStoppedIfEmpty } from '../lib/stopped-note'
 import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { buildLoopRecheck, loopPassSaysDone } from '../lib/agent-commands'
 import { applyStoredCompaction } from '../lib/compact-summary'
-import { maybeAutoCompact } from '../lib/run-compact-command'
+import { maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
 import { TokenCalibration } from '../lib/token-calibration'
-import { compactRunMidway, newRunCompactState, runCompactionDue, MEMORY_FLUSH_NOTE } from '../lib/run-compact-midway'
+import { compactRunMidway, runCompactionDue, MEMORY_FLUSH_NOTE } from '../lib/run-compact-midway'
 import { generateEmbeddings } from '../api/rag'
 import { truncateToolResult } from '../lib/truncate-tool-result'
 import { fitRequestForPhone, measuredRequest, phoneFitApplies, phoneResultChars, questionOf, withPhoneToolCap, type PhoneMeasure } from '../lib/phone-context-fit'
@@ -173,11 +178,12 @@ import { settleThinking } from '../lib/thinking-stripper'
 import { openPlanGap, planReconcileSteer, PLAN_RECONCILE_BUDGET } from '../lib/plan-reconcile'
 import { planResumeAnchor } from '../lib/plan-resume'
 import { reasoningOnlyRound, REASONING_CONTINUE_BUDGET, REASONING_CONTINUE_STEER } from '../lib/reasoning-round'
+import { announcesMoreWork, ANNOUNCEMENT_CONTINUE_BUDGET, ANNOUNCEMENT_CONTINUE_STEER } from '../lib/unfinished-announcement'
 import { findUnbackedLinks, steerReplyIsNoAnswer, unbackedLinksSteer } from '../lib/unbacked-links'
 import { useTodoStore } from '../stores/todoStore'
 import { platformPromptLine } from '../lib/host-platform'
 import { agentClockLine } from '../lib/clock-share'
-import { buildTurnContext, withTurnContext } from '../lib/turn-context'
+import { buildTurnContext, freshPartStart, withTurnContext } from '../lib/turn-context'
 import { explainSendRefusal } from '../lib/template-refusal'
 import { emptyAnswerExplanation } from '../lib/answer-notes'
 import { beginModelSwitchWatch, cutByModelSwitch, finishReasonAfterSwitch, MODEL_SWITCH_FINISH } from '../lib/model-switch-stop'
@@ -202,6 +208,7 @@ import { takeRunNotices } from '../lib/run-notices'
 import { MEMORY_SKILL_PROMPT_LINE, renderSkillsSection, withSkillTools } from '../lib/skill-tools'
 import { useSkillStore } from '../stores/skillStore'
 import { TOOL_SEARCH, TOOL_SEARCH_DEF, briefFor, clearUnlockedTools, runToolSearch, withToolSearch } from '../lib/tool-search'
+import { stickyAllowed, stickyToolList } from '../lib/sticky-tools'
 import { withChatPersona, samplingPresetFor, speakerCustomParams, speakerPersonaFor, extractionPersonaOf } from '../lib/chat-persona'
 import { injectPersonaNote, noteTokens, personaNoteOf } from '../lib/persona-note'
 
@@ -314,6 +321,13 @@ export function stopAgentLoop(conversationId: string | null | undefined): boolea
   return true
 }
 
+// 3.1.7: Bypass switched on answers the cards that wait only for the
+// permission level, in every chat, at once (David 11.12.2026: the switch "hat
+// erst nach 45 Minuten übergreifend genommen").
+usePermissionStore.subscribe((s, prev) => {
+  if (s.agentBypass && !prev.agentBypass) releaseUnneededApprovals()
+})
+
 export function useAgentChat() {
   const [isAgentRunning, setIsAgentRunning] = useState(false)
   const [pendingApproval, setPendingApproval] = useState<AgentToolCall | null>(null)
@@ -342,7 +356,7 @@ export function useAgentChat() {
 
   // ── Wait for user approval (enqueues; UI shows head of queue) ──
 
-  function waitForApproval(convId: string, toolCall: AgentToolCall, signal?: AbortSignal): Promise<boolean> {
+  function waitForApproval(convId: string, toolCall: AgentToolCall, signal?: AbortSignal, stillAsks?: () => boolean): Promise<boolean> {
     return new Promise((resolve) => {
       // Audit A4: this promise used to resolve ONLY on a click. Stop while a
       // tool sat awaiting approval meant the resolver was never called, the
@@ -352,7 +366,7 @@ export function useAgentChat() {
         resolve(false)
         return
       }
-      const entry: ApprovalEntry = { toolCall, resolve, owner: signal }
+      const entry: ApprovalEntry = { toolCall, resolve, owner: signal, stillAsks }
       enqueueApproval(convId, entry)
       signal?.addEventListener(
         'abort',
@@ -1283,11 +1297,14 @@ export function useAgentChat() {
     // Planning is opt-in (lib/plan-gate.ts). Decided once per run: the tool
     // list of a run must not change mid-way, and a plan the model cannot open
     // cannot become an open plan inside this run either.
-    const planAllowed = planToolAllowed({
+    // 3.1.7: once a run of this chat had it, the later runs keep it, so the
+    // tool list and the roster in the system prompt do not flip back
+    // (lib/sticky-tools.ts).
+    const planAllowed = stickyAllowed(convId ? `${convId}:plan` : null, planToolAllowed({
       mode: null,
       userText: userContent,
       todos: convId ? useTodoStore.getState().getTodos(convId) : [],
-    })
+    }))
     // C59 A2: a local model up to ~35B gets the compact profile (short tool
     // list, one-line descriptions, tool_search), decided once per run.
     const agentProfile = agentProfileFor({
@@ -1320,7 +1337,7 @@ export function useAgentChat() {
     // E6: once per run, before the first compaction of a big model's run.
     let memoryFlushDone = false
     const hermesToolDefs = strategy === 'hermes_xml'
-      ? briefDefs(withSkillTools(withCreateTools(gatePlanTool(await selectRelevantToolsAsync(
+      ? briefDefs(stickyToolList(convId ? `${convId}:hermes` : null, withSkillTools(withCreateTools(gatePlanTool(await selectRelevantToolsAsync(
           toolRoutingText(userContent, attachedFiles),
           toolRegistry.getAll().filter((t) => toolMatchesCurated(t.name)),
           permissions,
@@ -1331,7 +1348,9 @@ export function useAgentChat() {
             ),
             reaText,
           },
-        ), planAllowed), toolRegistry.getAll()), toolRegistry.getAll().filter((t) => toolMatchesCurated(t.name)), skillToolOpts))
+        ), planAllowed), toolRegistry.getAll()), toolRegistry.getAll().filter((t) => toolMatchesCurated(t.name)), skillToolOpts),
+        // The Hermes list is text in the system prompt: the same rule.
+        gatePlanTool(toolRegistry.getAvailableTools(permissions).filter((t) => toolMatchesCurated(t.name)), planAllowed)))
       : []
     // Small-Model Mode (Knob 2): swap the ~3000-char agent prompt for a lean
     // ~750-char one on the native path. Der Hermes-Zweig behaelt seine eigene
@@ -1354,6 +1373,11 @@ export function useAgentChat() {
       toolRegistry.getAvailableTools(permissions).filter((t) => toolMatchesCurated(t.name)),
       planAllowed,
     )
+    // 3.1.7 (lib/agent-reach.ts): where this run may work, said as it is. The
+    // mode only changes with the agent sandbox or a turn from the phone, and
+    // the stage with the Ask/Bypass switch, so the prompt start stays steady.
+    const reachMode = await reachModeFor(run)
+    const reachSay = usePermissionStore.getState().agentBypass ? 'bypass' : 'ask'
     let agentSystemPrompt = strategy === 'hermes_xml'
       ? buildHermesToolPrompt(hermesToolDefs) + (systemPrompt ? `\n\n${systemPrompt}` : '')
       : opts?.chatToolsMode
@@ -1369,8 +1393,9 @@ export function useAgentChat() {
           ? buildAgentSystemPromptLean(
               systemPrompt,
               renderToolNames(offeredTools.filter((t) => ALWAYS_INCLUDE.includes(t.name))),
+              reachPromptLine(reachMode, reachSay, true),
             )
-          : buildAgentSystemPrompt(systemPrompt, renderToolRoster(offeredTools))
+          : buildAgentSystemPrompt(systemPrompt, renderToolRoster(offeredTools), reachPromptLine(reachMode, reachSay))
     // Computer control: the rules for the screen travel with the tool. The
     // section is only there when the user switched the tool on.
     agentSystemPrompt = withComputerUsePrompt(agentSystemPrompt, offeredTools.map((t) => t.name))
@@ -1397,8 +1422,11 @@ export function useAgentChat() {
     // absolute path. Tool resolution still anchors relatives at the
     // primary path via chatCtx → activeWorkspace.
     {
-      const ws = useAgentModeStore.getState().workspaces[convId]
-      if (ws?.kind === 'folder' && (ws.extraPaths?.length ?? 0) > 0) {
+      // The place the tools really use: this chat's pick, else the default.
+      const ws = resolvedWorkspace
+      // A136 Punkt 8: the folder is named for every folder chat, not only
+      // with extra repos, so the model knows where it stands after a change.
+      if (ws?.kind === 'folder') {
         agentSystemPrompt += renderWorkspaceSection(ws)
       }
       // C59 A6: a folder workspace brings its project files, like the Code
@@ -1601,7 +1629,9 @@ export function useAgentChat() {
 
     // Phase 6: lock in the start-of-turn timestamp so the in-turn cache
     // only serves results from calls made during THIS user prompt.
-    const turnStartMs = Date.now()
+    // A136 Punkt 8: moved forward when the user changes the folder mid-run, so
+    // nothing read in the old folder is served in the new one.
+    let turnStartMs = Date.now()
     // Phase 10: hard caps on tool calls and loop iterations. Halts cleanly
     // with a synthetic assistant message when the budget is exhausted —
     // no wedged agent, no runaway token burn.
@@ -1742,6 +1772,10 @@ export function useAgentChat() {
     let planReconcilesRemaining = PLAN_RECONCILE_BUDGET
     // G17: budget for continuing past reasoning-only rounds mid-run.
     let reasoningContinuesRemaining = REASONING_CONTINUE_BUDGET
+    // A135 (#314): budget for a round that only announces its next step. The
+    // count of tool calls at the last push: no second push before a call ran.
+    let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET
+    let callsAtAnnouncementPush = -1
     const executedCallKeys = new Set<string>()
     /** Size of the tool catalogue the step before sent. Zero before the first step. */
     let catalogTokens = 0
@@ -1813,8 +1847,30 @@ export function useAgentChat() {
     let stepNo = 0
     // Auto-compact in the middle of this run (3.0.7): one state for the whole
     // run, so it cools down between summaries and gives up after failures.
-    const laufVerdichtung = newRunCompactState()
+    const laufVerdichtung = runCompactStateForTurn(convId!)
+    // A136 Punkt 8 (David, 11.12.2026, Windows 3.1.6): a folder changed or a
+    // repo added in this chat must count for the run that is going, like the
+    // Ask/Bypass switch. The run took its folder once in beginAgentRun and kept
+    // it to the end. Now the tools follow the store at once, and the model
+    // reads ONE note about the change at the top of its next step, as user
+    // material at the end of the history: the start of the prompt stays the
+    // same, so the cache does not read it again (Punkt 2). The next turn's
+    // system prompt carries the new place on its own (renderWorkspaceSection).
+    // Plain chat with tools writes no files, so it has no place to follow.
+    const followsWorkspace = opts?.chatToolsMode !== true
+    const liveWorkspace = () => resolveWorkspace({
+      perChat: useAgentModeStore.getState().workspaces[convId],
+      defaultWorkspace: useSettingsStore.getState().settings.defaultWorkspace,
+    })
+    let notedWorkspaceKey = workspaceKey(resolvedWorkspace)
+    let stopWorkspaceFollow = () => {}
     try {
+      if (followsWorkspace) {
+        const follow = () => setActiveWorkspace(liveWorkspace(), run)
+        const offMode = useAgentModeStore.subscribe((st, prev) => { if (st.workspaces[convId] !== prev.workspaces[convId]) follow() })
+        const offSettings = useSettingsStore.subscribe((st, prev) => { if (st.settings.defaultWorkspace !== prev.settings.defaultWorkspace) follow() })
+        stopWorkspaceFollow = () => { offMode(); offSettings() }
+      }
       // Background jobs this turn hands over wait with their result until the
       // turn has stopped writing this message (stores/backgroundJobStore.ts).
       runMessageStarted(assistantMessage.id)
@@ -1826,6 +1882,29 @@ export function useAgentChat() {
       // is the whole condition.
       while (!abort.signal.aborted) {
         stepNo++
+        // A136 Punkt 8: the place changed while this run went. Same seam as
+        // the reports and steers below, and never between a tool call and its result.
+        if (followsWorkspace && !awaitingToolResults(agentMessages)) {
+          const now = liveWorkspace()
+          const key = workspaceKey(now)
+          if (key !== notedWorkspaceKey) {
+            notedWorkspaceKey = key
+            setActiveWorkspace(now, run)
+            // A new place, like a write: what the run read before is no longer
+            // what `file_list .` returns now. Live on the Mac the repeat set
+            // and the in-turn cache answered the same call from the old folder.
+            executedCallKeys.clear()
+            turnStartMs = Date.now() + 1 // the cache serves `startedAt >= cut-off`: a call of this very ms is old
+            loopGuard.newPlace()
+            const note = workspaceChangeNote(now)
+            // In the steer frame ("…then go on"): live on the Mac a bare note
+            // made Qwen 3.5 9B stop without a word, the same text as a steer
+            // went on with the task.
+            agentMessages.push({ role: 'user', content: steerMessage(note) })
+            addBlock(runState, convId, assistantMessage.id, { id: uuid(), phase: 'reflection', content: note, steer: true, timestamp: Date.now() })
+            log.info('agent.workspace_followed', { kind: now?.kind ?? 'sandbox', extras: now?.extraPaths?.length ?? 0 })
+          }
+        }
         // Fertige Hintergrundagenten melden sich hier, oben in der Iteration:
         // vor dem Modellaufruf und nach den Werkzeugantworten der vorigen
         // Runde. Als NUTZER-Material — die Begruendung steht in
@@ -2186,9 +2265,14 @@ export function useAgentChat() {
           // C60: on a turn about LU itself the self-control tools come back
           // past the cap, before C59's skills and tool_search are added.
           const withSkills = withSkillTools(withSelfControlTools(selectedDefs, offeredTools, lastUserMsg), offeredTools, skillToolOpts)
-          const relevantDefs = compactRun
-            ? briefDefs(withToolSearch(withSkills, offeredTools, convId, TOOL_SEARCH_DEF))
-            : withSkills
+          // 3.1.7: the list stays what this chat was offered before, new
+          // tools join at the end (lib/sticky-tools.ts). It rides in front of
+          // the whole chat, so a list picked anew per message re-read it all.
+          const relevantDefs = briefDefs(stickyToolList(
+            convId ? `${convId}:agent` : null,
+            compactRun ? withToolSearch(withSkills, offeredTools, convId, TOOL_SEARCH_DEF) : withSkills,
+            compactRun ? [...offeredTools, TOOL_SEARCH_DEF] : offeredTools,
+          ))
           stepOfferedNames = new Set(relevantDefs.map((t) => t.name))
           const tools: ToolDefinition[] = relevantDefs.map(t => ({
             type: 'function' as const,
@@ -2242,7 +2326,14 @@ export function useAgentChat() {
             pictureAttached = false
           }
           if (stepNo === 1) {
-            useRunActivityStore.getState().setActivity(convId, readingActivity(estPrompt))
+            // 3.1.7: on a follow-up, the size of what the cache cannot serve.
+            const freshAt = freshPartStart(sendMessages)
+            useRunActivityStore.getState().setActivity(convId, readingActivity(
+              estPrompt,
+              freshAt > 0
+                ? estimateTokens(sendMessages.slice(freshAt).map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n'))
+                : undefined,
+            ))
             // B26: a long first wait on a local Ollama model gets its reason
             // (lib/first-wait-vram). It ends by itself at the first sign.
             watchChatFirstWait(convId, activeModel, abort.signal)
@@ -2911,6 +3002,36 @@ export function useAgentChat() {
             agentMessages.push({ role: 'user', content: REASONING_CONTINUE_STEER })
             continue
           }
+          // A135 (GitHub #314): a round that ends by announcing the next step
+          // ("STAGE 1 CONTINUED: CSS styling", "Now let me write style.css:")
+          // called no tool, so nothing happened, and ending here leaves the
+          // task half done without a word. The report also names the start
+          // ("shuts down at start of prompt"), so the first round counts too.
+          // At most ANNOUNCEMENT_CONTINUE_BUDGET times, and never twice in a
+          // row without a tool call in between, so a model that only keeps
+          // announcing cannot make a loop of it (A122), and a plain answer
+          // that happens to end on a colon costs one round at most. The
+          // announcement stays visible as a note.
+          if (
+            !opts?.readOnly &&
+            offeredTools.length > 0 &&
+            announcementContinuesRemaining > 0 &&
+            executedCallKeys.size !== callsAtAnnouncementPush &&
+            announcesMoreWork(turnContent)
+          ) {
+            announcementContinuesRemaining--
+            callsAtAnnouncementPush = executedCallKeys.size
+            log.info('agent.announcement_continue', { left: announcementContinuesRemaining })
+            agentMessages.push({ role: 'assistant', content: turnContent })
+            addBlock(runState, convId!, assistantMessage.id, {
+              id: uuid(),
+              phase: 'reflection',
+              content: turnContent,
+              timestamp: Date.now(),
+            })
+            agentMessages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })
+            continue
+          }
           // Z36 finding 3: with one real success in the history the model
           // starts fabricating the next ones, confident links no tool ever
           // returned. The G14 guards cover text the APP invents; this one
@@ -3051,6 +3172,11 @@ export function useAgentChat() {
             timestamp: Date.now(),
           })
         }
+        // 3.1.7 (David 12.12.2026): this round's text now stands as a block
+        // before its calls. Left in the message text as well, it stayed at the
+        // bottom of the bubble while the calls that came after it ran above
+        // it. The next round's stream fills the field anew.
+        runState.content = ''
         runState.thinking = ''
         useChatStore.getState().updateMessageThinking(convId!, assistantMessage.id, '')
         scheduleUIUpdate()
@@ -3095,12 +3221,17 @@ export function useAgentChat() {
         // and the executor resolves it by name. Same level, same inputs as the
         // approval, and the same refusal the Code tab gives.
         {
-          const overrides = usePermissionStore.getState().perToolOverrides
+          // Read now, not at the start of the run (3.1.7): a level the user
+          // changed mid-run counts from this call on.
+          const perm = usePermissionStore.getState()
+          const overrides = perm.perToolOverrides
+          const livePermissions = perm.getEffectivePermissions(convId!)
           // 314: with LU's approval guard on, what Rust will block counts too.
           const guardCtx = { conversationId: convId, scope: ruleScope(getActiveWorkspace(run), convId) }
           const isBlocked = (tc: ToolCall) => guardLevel(resolveApprovalLevel(tc.function.name, {
-            categoryLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, permissions, {}),
+            categoryLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, livePermissions, {}),
             override: overrides[tc.function.name],
+            agentBypass: perm.agentBypass,
             codexMode: null,
             readOnlyRun: run.readOnlyShellTurn,
           }), tc.function.name, tc.function.arguments, guardCtx) === 'blocked'
@@ -3222,10 +3353,17 @@ export function useAgentChat() {
         // least afford to lose the run.
         toolCalls = toolCalls.map((tc) => (tc.id ? tc : { ...tc, id: uuid() }))
 
-        type BatchEntry = { tc: typeof toolCalls[number]; ac: AgentToolCall; blockId: string }
+        type BatchEntry = { tc: typeof toolCalls[number]; ac: AgentToolCall; blockId: string; stillAsks: () => boolean }
         const batch: BatchEntry[] = []
         budget.addToolCalls(toolCalls.length)
-        const perToolOverrides = usePermissionStore.getState().perToolOverrides
+        // Ask / Bypass and the levels as they stand NOW (3.1.7). The run used
+        // the copy it took at its start for every call, so a switch to Bypass
+        // only reached the next message, and a chat that kept running asked
+        // on. The catalog stays as the run offered it; only the question of
+        // asking is read fresh.
+        const livePerm = usePermissionStore.getState()
+        const perToolOverrides = livePerm.perToolOverrides
+        const livePermissions = livePerm.getEffectivePermissions(convId!)
         for (const tc of toolCalls) {
           const toolCallId = uuid()
           const blockId = uuid()
@@ -3244,10 +3382,11 @@ export function useAgentChat() {
           const permLevel = guardLevel(resolveApprovalLevel(tc.function.name, {
             categoryLevel: toolRegistry.getPermissionLevelWithOverrides(
               tc.function.name,
-              permissions,
+              livePermissions,
               {},
             ),
             override: perToolOverrides[tc.function.name],
+            agentBypass: livePerm.agentBypass,
             // Die Presets sind ein Begriff des Code-Tabs. Hier gilt der
             // Berechtigungs-Store, das ist die BINDUNG aus Plan C1.
             codexMode: null,
@@ -3273,8 +3412,18 @@ export function useAgentChat() {
           // Never for a blocked tool: a rule answers "ask?", not "allowed?".
           const ruleAllows = permLevel !== 'blocked' && tc.function.name === 'shell_execute'
             && commandAllowedHere(ruleScope(getActiveWorkspace(run), convId), tc.function.arguments)
-          const needsApproval = (permLevel !== 'auto' || cloudShellConfirm)
-            && (guardAsks || !ruleAllows)
+          // 3.1.7 (lib/agent-reach.ts): outside the chat's folders a card
+          // comes on top, by the stage of this call. Ask: before anything out
+          // there, reading too. Auto: only before deleting or overwriting out
+          // there, system folders, the registry and admin rights. Bypass: none.
+          const reach = permLevel === 'blocked' || !reachPossible(tc.function.name) ? null : await reachCardFor(tc.function.name, tc.function.arguments, run, {
+            agentBypass: livePerm.agentBypass,
+            codexMode: null,
+            categoryLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, livePermissions, {}),
+            globalLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, livePerm.globalPermissions, {}),
+            override: perToolOverrides[tc.function.name],
+          })
+          const needsApproval = ((permLevel !== 'auto' || cloudShellConfirm) && (guardAsks || !ruleAllows) || reach !== null)
             && !(await approvalIsMoot(tc.function.name, tc.function.arguments ?? {}, run))
           // Exec-timeout parity with the Code tab (audit B8): without an
           // injected default the Rust side used its 120 s fallback, so the
@@ -3291,6 +3440,9 @@ export function useAgentChat() {
             status: needsApproval ? 'pending_approval' : 'running',
             timestamp: Date.now(),
           }
+          // The card names the place; a card about a place outside is answered
+          // at the computer only (lib/remote-chats-bridge.ts).
+          if (needsApproval && reach) ac.reach = reach
           if (needsApproval && tc.function.name === 'shell_execute') {
             const scope = ruleScope(getActiveWorkspace(run), convId)
             if (scope) ac.ruleScope = scope
@@ -3305,7 +3457,11 @@ export function useAgentChat() {
             toolCalls: [ac],
             timestamp: Date.now(),
           })
-          batch.push({ tc, ac, blockId })
+          // 3.1.7: Bypass switched on while this card waits answers it. A card
+          // that LU's approval guard in Rust or the cloud opt-in asks for
+          // stays: Bypass lifts only the permission level.
+          const stillAsks = () => !usePermissionStore.getState().agentBypass || guardAsks || cloudShellConfirm
+          batch.push({ tc, ac, blockId, stillAsks })
         }
 
         // A generation that may go on in the background is booked under its
@@ -3391,7 +3547,7 @@ export function useAgentChat() {
             // creation (permission level 'auto') bypass the approval
             // gate entirely. Only 'pending_approval' tools enqueue.
             if (entry.ac.status !== 'pending_approval') return true
-            const approved = await waitForApproval(convId!, entry.ac, abort.signal)
+            const approved = !entry.stillAsks() || await waitForApproval(convId!, entry.ac, abort.signal, entry.stillAsks)
             if (approved) {
               entry.ac.status = 'running'
               updateBlockById(runState, convId!, assistantMessage.id, entry.blockId, {
@@ -4055,6 +4211,7 @@ export function useAgentChat() {
       // other tabs don't accidentally land in this chat's folder. Only when
       // this run still owns the shared mirror, so a Coding run that outlives
       // us keeps its own jail root (plan C1 ERZWINGUNG).
+      stopWorkspaceFollow()
       endAgentRun(run)
       // Reject any pending approvals so their promises don't hang forever,
       // but only THIS run's: a replaced slot means a NEW run's approvals are
@@ -4323,7 +4480,12 @@ export function extractMediaPrompt(text: string): string {
   return stripped || p
 }
 
-export function buildAgentSystemPrompt(basePrompt: string, roster: string): string {
+/**
+ * `pathsLine`: where the agent may work, from lib/agent-reach.ts
+ * (reachPromptLine). 3.1.7: the agent used to be told that absolute paths
+ * fail, so it never tried the Desktop even when it could.
+ */
+export function buildAgentSystemPrompt(basePrompt: string, roster: string, pathsLine: string = reachPromptLine('computer', 'ask')): string {
   // A phone gets its own text: no computer, no shell, no media tools.
   if (isMobile()) return buildMobileAgentSystemPrompt(basePrompt, roster)
   const agentInstructions = `You are an autonomous AI agent inside LU with full access to this computer. You execute tasks end-to-end by using tools, you do NOT just describe what to do.
@@ -4361,7 +4523,7 @@ Creative tools, image_generate, video_generate:
 Other rules:
 - Use tools for anything about files, this computer, the web or current facts, and never guess file contents. A plain question you can answer from knowledge (an explanation, a definition, advice) gets a direct short answer without any tool call.
 - To CHANGE part of an existing file use file_edit (replace a UNIQUE old_string with new_string), never file_write: rewriting a large file to change three lines truncates it and costs a fortune in tokens. file_write is for creating a new file or fully replacing one.
-- PATHS: use paths relative to your working directory (e.g. \`package.json\`, \`src/app.ts\`, \`.\` for the current folder). Never start a path with \`/\` or a drive letter (\`C:\\\`), that escapes your workspace and fails. To list the current folder, use file_list with path \`.\`.
+${pathsLine}
 - For filesystem READ tasks: file_list first if needed, then file_read.
 - For web tasks: web_research first (it searches AND reads the best pages, cite its sources as [1], [2]). Use web_fetch on one URL for more detail. web_search returns ONLY short snippets.
 - OS, clock and timezone are stated in this prompt (platform up top, clock at the very end, where a volatile line cannot spoil the prompt cache), so do not spend a call finding them out. For hardware details or running processes, use shell_execute (macOS/Linux: \`uname -a\`, \`ps aux\`; Windows: \`Get-ComputerInfo\`, \`Get-Process\`).
@@ -4380,7 +4542,7 @@ Other rules:
 // small-model tool-calling (LongFuncEval, arXiv 2505.10570) and small models
 // have a limited instruction-following budget. Keep only what a small model
 // needs to ACT — same tool names + native call format as the full prompt.
-export function buildAgentSystemPromptLean(basePrompt: string, alwaysThere: string): string {
+export function buildAgentSystemPromptLean(basePrompt: string, alwaysThere: string, pathsLine: string = reachPromptLine('computer', 'ask', true)): string {
   if (isMobile()) return buildMobileAgentSystemPromptLean(basePrompt, alwaysThere)
   const lean = `You are an autonomous agent in LU with tools on this computer. Do tasks by CALLING tools, do not just describe them.
 
@@ -4392,7 +4554,7 @@ Rules:
 - Put independent tool calls into one response (several reads or edits at once). Every step costs the user money.
 - To build/create/write something, CALL the tool (usually file_write), never paste a code block and say "save this".
 - To change an existing file use file_edit with a unique old_string, not file_write.
-- PATHS: use relative paths (e.g. \`package.json\`, \`.\`). Never start with \`/\` or a drive letter, it escapes your workspace and fails.
+${pathsLine}
 - Emit the tool call as your FIRST output, no "Okay, let me…" preamble. Valid JSON. Never guess file contents, file_read first.
 - After each tool result, if a step remains, immediately call the next tool. Do not narrate "I will now…" and then stop.
 - For images/video call image_generate / video_generate as real tool calls.

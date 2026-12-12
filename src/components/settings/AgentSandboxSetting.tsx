@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { InlineToggle, ROW_LABEL } from './InlineToggle'
+import { InlineToggle } from './InlineToggle'
 import { readShellSandbox, setShellSandbox, type ShellSandboxStatus } from '../../lib/agent-core/shell-sandbox'
+import { noteSandboxStatus } from '../../lib/agent-reach-live'
 
 /** The row title. The Rust note on a blocked command names it (agent_sandbox.rs, BLOCK_NOTE). */
 export const SANDBOX_LABEL = 'Run agent commands in a sandbox'
@@ -12,7 +13,7 @@ export const SANDBOX_NETWORK_LABEL = 'Block the internet for agent commands'
  * wall that is not there.
  */
 export const WINDOWS_HINT =
-  "On: terminal commands and code from the agent run at low integrity in a Windows job. They may write only in the agent's folder, not in your other folders or the registry, and your key and token folders stay closed. Browser profiles and passwords saved in the Windows Credential Manager (your provider keys among them) stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
+  "Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run at low integrity in a Windows job: they write only there, not in your other folders or the registry, and your key and token folders stay closed. Browser profiles and passwords saved in the Windows Credential Manager (your provider keys among them) stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
 
 const HINT = 't-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5'
 
@@ -29,7 +30,7 @@ export function AgentSandboxSetting() {
   useEffect(() => {
     let live = true
     readShellSandbox()
-      .then((s) => { if (live) setStatus(s) })
+      .then((s) => { noteSandboxStatus(s); if (live) setStatus(s) })
       .catch((e: unknown) => { if (live) setError(String(e)) })
     return () => { live = false }
   }, [])
@@ -41,24 +42,31 @@ export function AgentSandboxSetting() {
     setBusy(true)
     setError(null)
     setShellSandbox(mode, blockNetwork)
-      .then(setStatus)
+      .then((s) => { noteSandboxStatus(s); setStatus(s) })
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setBusy(false))
   }
 
+  const on = status.mode === 'workspace'
+  // 3.1.7 (lib/agent-reach.ts): the one switch between the whole computer and
+  // the agent's folder. Without a system sandbox here (Linux without bwrap)
+  // it still keeps the agent in its folder; LU checks the paths then.
   if (status.support === 'none') {
     return (
       <>
-        <div className="flex items-center justify-between py-0.5">
-          <span className={ROW_LABEL}>{SANDBOX_LABEL}</span>
-          <span className="t-micro text-gray-500">Not available</span>
+        <InlineToggle
+          label={SANDBOX_LABEL}
+          enabled={on}
+          onChange={() => change(on ? 'off' : 'workspace', status.blockNetwork)}
+        />
+        <div className={HINT}>
+          Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, as before 3.1.7. {status.note}
         </div>
-        <div className={HINT}>{status.note}</div>
+        {error && <div className={`${HINT} text-red-500`}>{error}</div>}
       </>
     )
   }
 
-  const on = status.mode === 'workspace'
   const windows = status.support === 'windows'
   const engine = status.support === 'seatbelt' ? 'Seatbelt, the sandbox of macOS' : 'bubblewrap'
   return (
@@ -72,7 +80,7 @@ export function AgentSandboxSetting() {
         <div className={HINT}>{WINDOWS_HINT}</div>
       ) : (
         <div className={HINT}>
-          On: terminal commands and code from the agent run in {engine}. They may write only in the agent&apos;s folder, and your key, token and browser folders stay closed. A command the sandbox blocks says so in its output.
+          Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run in {engine}: they write only there, and your key, token and browser folders stay closed. A command the sandbox blocks says so in its output.
         </div>
       )}
       {on && !windows && (

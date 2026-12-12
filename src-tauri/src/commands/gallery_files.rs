@@ -46,15 +46,7 @@ pub fn output_file(output_dir: &Path, filename: &str, subfolder: &str) -> Option
 
 /// The output folder of the ComfyUI LU uses, or None when none is known.
 fn comfy_output_dir(state: &AppState) -> Result<Option<PathBuf>, String> {
-    let comfy_path = {
-        let mut p = state.comfy_path.lock().map_err(|e| e.to_string())?;
-        if p.is_none() {
-            if let Some(found) = crate::commands::process::find_comfyui_path() {
-                *p = Some(found);
-            }
-        }
-        p.clone()
-    };
+    let comfy_path = crate::commands::process::comfy_path_or_search(&state.comfy_path);
     // GH #183: the output folder the user set for ComfyUI (start script or
     // ComfyUI Desktop), which is where a ComfyUI LU starts writes now too.
     Ok(comfy_path.map(|base| {
@@ -338,15 +330,7 @@ pub async fn scan_comfy_output(state: State<'_, AppState>, skip: Option<Vec<Stri
     if !crate::commands::process::comfy_supported_here() || crate::commands::download::remote_comfy(&state).is_some() {
         return Ok(OutputScan::default());
     }
-    let comfy_path = {
-        let mut p = state.comfy_path.lock().map_err(|e| e.to_string())?;
-        if p.is_none() {
-            if let Some(found) = crate::commands::process::find_comfyui_path() {
-                *p = Some(found);
-            }
-        }
-        p.clone()
-    };
+    let comfy_path = crate::commands::process::comfy_path_or_search(&state.comfy_path);
     let Some(base) = comfy_path.filter(|p| !p.trim().is_empty()) else {
         return Ok(OutputScan::default());
     };

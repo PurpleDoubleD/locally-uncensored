@@ -38,6 +38,9 @@ export interface CodexConfirmRequest {
   /** Where an "always allow here" rule would be kept (stores/commandRulesStore):
    *  the run's folder, or this chat's own sandbox. Absent: no such button. */
   ruleScope?: string
+  /** 3.1.7 (lib/agent-reach.ts): asked because of where the call reaches,
+   *  outside the chat's folders. Answered at the computer only. */
+  reach?: { outside: string[]; risks: Array<'outside-change' | 'system' | 'registry' | 'elevation'> }
   /** The tool call this card asks about, when the caller knows it. A yes is
    *  then remembered for LU's approval guard (lib/agent-core/agent-approval). */
   toolCallId?: string
@@ -122,6 +125,9 @@ export const useCodexConfirmStore = create<CodexConfirmState>((set, get) => ({
   answerRequest: (req, allow) => {
     const entry = get().queue.find((w) => w.req === req)
     if (!entry) return false
+    // 3.1.7: a card about a place outside the chat's folders is answered at
+    // the computer only. The phone could not open that way before, and may not now.
+    if (entry.req.reach && allow) return false
     set(head(get().queue.filter((w) => w !== entry)))
     entry.resolve(allow)
     heard(entry.req, allow, 'phone')

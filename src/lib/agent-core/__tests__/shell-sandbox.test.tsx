@@ -61,12 +61,15 @@ describe('the agent sandbox setting', () => {
     expect(await screen.findByRole('switch', { name: SANDBOX_NETWORK_LABEL })).toBeTruthy()
   })
 
-  it('says plainly when this machine has no sandbox, and offers no switch', async () => {
+  it('3.1.7: without a system sandbox the switch still keeps the agent in its folder, and says so', async () => {
     backend.backendCall.mockResolvedValue({ mode: 'off', blockNetwork: false, support: 'none', note: 'bubblewrap (bwrap) is not installed. Agent commands run without a sandbox.' })
     render(<AgentSandboxSetting />)
-    expect(await screen.findByText('Not available')).toBeTruthy()
+    const toggle = await screen.findByRole('switch', { name: SANDBOX_LABEL })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(screen.getByText(/bubblewrap \(bwrap\) is not installed/)).toBeTruthy()
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText(/On: it stays in its folders/)).toBeTruthy()
+    // No network switch: without a sandbox there is nothing to close.
+    expect(screen.queryByRole('switch', { name: SANDBOX_NETWORK_LABEL })).toBeNull()
   })
 
   it('on Windows offers the switch, says what it cannot close and offers no internet switch', async () => {
@@ -80,6 +83,7 @@ describe('the agent sandbox setting', () => {
     expect(screen.getByText(WINDOWS_HINT)).toBeTruthy()
     expect(WINDOWS_HINT).toMatch(/Browser profiles and passwords saved in the Windows Credential Manager \(your provider keys among them\) stay readable/)
     expect(WINDOWS_HINT).toMatch(/internet cannot be blocked on Windows/)
+    expect(WINDOWS_HINT).toMatch(/^Off: the agent works on the whole computer/)
     expect(WINDOWS_HINT).not.toMatch(/browser folders stay closed/)
     fireEvent.click(toggle)
     await waitFor(() => expect(backend.backendCall).toHaveBeenCalledWith('agent_sandbox_set', { mode: 'workspace', blockNetwork: false }))

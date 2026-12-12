@@ -2517,15 +2517,9 @@ export function SettingsPage() {
               <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
                 The agent is told the date and time when a run starts. Off: no date or time goes to the model, useful for stories and roleplay.
               </div>
-              {/* CA (14.11.2026, AG10): the shell stays in the agent's folder. */}
-              <InlineToggle
-                label="Let the agent look outside its folder"
-                enabled={settings.agentShellOutsideFolder === true}
-                onChange={() => updateSettings({ agentShellOutsideFolder: settings.agentShellOutsideFolder !== true })}
-              />
-              <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-                Off: the agent&apos;s commands stay in its folder and never read your home folder or the rest of the disk. Turn on only for a task that needs it.
-              </div>
+              {/* 314: the OS sandbox. 3.1.7: also the one switch that keeps the
+                  agent in its folder (lib/agent-reach.ts); off, it works on
+                  the whole computer and the approvals decide. */}
               {/* 314: the OS sandbox for the agent's commands, held in Rust. */}
               <AgentSandboxSetting />
               {/* 314: approvals for the agent's commands, held in Rust. */}

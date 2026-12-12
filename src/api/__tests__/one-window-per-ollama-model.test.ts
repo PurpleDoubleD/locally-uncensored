@@ -182,12 +182,15 @@ describe('Voice', () => {
     expect(new Set([brain.llm.ollama_num_ctx, ...windows()])).toEqual(new Set([DEFAULT_CONTEXT_CAP]))
   })
 
-  it('a voice session after an agent run is a chat again, and what follows it follows it', async () => {
+  // A136 (7): a chat after an agent run used to go back to 16K, and Ollama
+  // loaded the model again and lost what it had read. It keeps the larger
+  // window it is loaded with now, and so does what follows.
+  it('a voice session after an agent run keeps the window the model is loaded with, and what follows it follows it', async () => {
     await visibleTurn('agent')
     const brain = await resolveVoiceBrain(MODEL)
-    expect(brain.llm.ollama_num_ctx).toBe(DEFAULT_CONTEXT_CAP)
+    expect(brain.llm.ollama_num_ctx).toBe(AGENT_CONTEXT_CAP)
     await SILENT_CALLS['memory extraction']()
-    expect(windows().slice(1)).toEqual([DEFAULT_CONTEXT_CAP])
+    expect(windows().slice(1)).toEqual([AGENT_CONTEXT_CAP])
   })
 
   it('gives no window for a model that is not on Ollama', async () => {

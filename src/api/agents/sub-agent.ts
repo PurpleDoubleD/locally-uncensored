@@ -33,6 +33,7 @@ import { laneOf, currentLaneFacts, type RunLane } from '../../lib/run-lane-of-mo
 // Einstiegspunkte dieser Datei hängen am `delegate_task`-Executor, den erst
 // registerBuiltinTools() verdrahtet.
 import { toolRegistry } from '../mcp/tool-registry'
+import { reachCardFor, reachPossible } from '../../lib/agent-reach-live'
 import { buildHermesToolCall, buildHermesToolPrompt, buildHermesToolResult, hasToolCallTags, parseHermesToolCalls, stripToolCallTags } from '../hermes-tool-calling'
 import { recoverTurnCalls } from '../../lib/agent-core/recover'
 import type { MCPToolDefinition, ToolArgs } from '../mcp/types'
@@ -373,6 +374,7 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
     const level = guardLevel(resolveApprovalLevel(req.toolName, {
       categoryLevel,
       override: perm.perToolOverrides[req.toolName],
+      agentBypass: perm.agentBypass,
       codexMode: run?.mode ?? null,
       execConfirm: run?.execApproval?.confirmExec === true,
       readOnlyRun: run?.readOnlyShellTurn === true,
@@ -390,7 +392,16 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
       )
       return false
     }
-    if (level === 'auto') return true
+    // 3.1.7 (lib/agent-reach.ts): outside the chat's folders a card comes on
+    // top, by the stage of this call, as in the main run.
+    const reach = reachPossible(req.toolName) ? await reachCardFor(req.toolName, req.args, run, {
+      agentBypass: perm.agentBypass,
+      codexMode: run?.mode ?? null,
+      categoryLevel,
+      globalLevel: toolRegistry.getPermissionLevelWithOverrides(req.toolName, perm.globalPermissions, {}),
+      override: perm.perToolOverrides[req.toolName],
+    }) : null
+    if (level === 'auto' && !reach) return true
     // Stufe 'confirm': der Nutzer entscheidet, und zwar auf der Oberflaeche, die
     // den Lauf gestartet hat. Im Code-Tab ist das der Codex-Dialog: die
     // Chat-Warteschlange haengt am Chat-Fenster, eine Frage von dort sieht im
@@ -403,6 +414,7 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
         command: renderApprovalPreview(req.toolName, req.args),
         args: req.args,
         cloudReason: run.execApproval?.cloudReason === true,
+        ...(reach ? { reach } : {}),
         toolCallId: req.id,
       }, abortSignal)
     }
@@ -420,6 +432,7 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
         args: req.args,
         status: 'pending_approval',
         timestamp: Date.now(),
+        ...(reach ? { reach } : {}),
       }
       const entry: ApprovalEntry = { toolCall, resolve, owner: abortSignal }
       approvals.enqueueApproval(convId, entry)

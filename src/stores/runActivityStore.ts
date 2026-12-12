@@ -64,7 +64,18 @@ export function toolProgressActivity(progress: ToolCallProgress): RunActivity {
  * 20.10.2026). The size says why a long chat waits longer. Rounded to a tenth
  * of a thousand, so the line does not twitch.
  */
-export function readingActivity(promptTokens: number): RunActivity {
+export function readingActivity(promptTokens: number, freshTokens?: number): RunActivity {
+  // 3.1.7 (David 11.12.2026: "Reading Conversation" on every reply, "haben
+  // wir das nicht mit dem Cache gefixt?"): on a follow-up the model reads
+  // what came since the last question; the rest comes from the cache
+  // (lib/turn-context.ts freshPartStart). The line said "the conversation"
+  // and its full size every time, which read as reading it all again.
+  if (freshTokens !== undefined && freshTokens < promptTokens) {
+    const f = Math.round(freshTokens / 100) / 10
+    return freshTokens >= 1000
+      ? { label: 'Reading the new messages', kind: 'reading', detail: `${f}k tokens` }
+      : { label: 'Reading the new messages', kind: 'reading' }
+  }
   const k = Math.round(promptTokens / 100) / 10
   return promptTokens >= 1000
     ? { label: 'Reading the conversation', kind: 'reading', detail: `${k}k tokens` }

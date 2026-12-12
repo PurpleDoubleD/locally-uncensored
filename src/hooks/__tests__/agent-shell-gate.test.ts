@@ -77,7 +77,8 @@ describe('the opt-in, for the user who wants the cloud confirm back', () => {
 
 describe('wiring in useAgentChat', () => {
   it('the cloud arm rides ON TOP of the permission level, never replaces it', () => {
-    expect(agent).toContain("const needsApproval = (permLevel !== 'auto' || cloudShellConfirm)")
+    // 3.1.7: the card about a place outside the folders comes on top, it never lifts this one.
+    expect(agent).toContain("const needsApproval = ((permLevel !== 'auto' || cloudShellConfirm) && (guardAsks || !ruleAllows) || reach !== null)")
   })
 
   it('the gate reads the SAME shared helper and setting as the Code tab', () => {
@@ -96,7 +97,7 @@ describe('wiring in useAgentChat', () => {
     // The conversation id joined the call with G29b (the queue moved to module
     // scope so an approval survives the view being torn down); the gate itself
     // still goes through this one flow.
-    expect(agent).toContain('await waitForApproval(convId!, entry.ac, abort.signal)')
+    expect(agent).toContain('await waitForApproval(convId!, entry.ac, abort.signal, entry.stillAsks)')
   })
 
   it('the Codex side feeds the same two settings into the same helper', () => {

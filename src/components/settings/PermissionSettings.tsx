@@ -1,6 +1,6 @@
 import { usePermissionStore } from '../../stores/permissionStore'
 import type { ToolCategory, PermissionLevel } from '../../api/mcp/types'
-import { FolderOpen, Terminal, Monitor, Globe, Cpu, Image, Film, GitBranch, Plug, X } from 'lucide-react'
+import { FolderOpen, Terminal, Monitor, Globe, Cpu, Image, Film, GitBranch, Plug, X, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useComputerStore } from '../../stores/computerStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -86,6 +86,8 @@ const LEVEL_OPTIONS: { value: PermissionLevel; label: string }[] = [
 
 export function PermissionSettings() {
   const { globalPermissions, setGlobalPermission, resetToDefaults } = usePermissionStore()
+  const agentBypass = usePermissionStore((s) => s.agentBypass)
+  const setAgentBypass = usePermissionStore((s) => s.setAgentBypass)
   const computerEnabled = useComputerStore((s) => s.enabled)
   const setComputerEnabled = useComputerStore((s) => s.setEnabled)
   const alwaysAllowed = useComputerStore((s) => s.alwaysAllowed)
@@ -95,6 +97,22 @@ export function PermissionSettings() {
       <p className="text-[0.6rem] text-gray-500 mb-3">
         Control what the Agent can access. Per-category permissions apply to all tools in that category.
       </p>
+
+      {/* Ask / Bypass, one switch over the rows below (3.1.7). The same switch
+          sits in the Agent chat header. Bypass lifts every Ask First to run
+          without a card; Blocked stays blocked. */}
+      <div className="flex items-center gap-3 px-3 py-2 rounded-lg border bg-white/[0.02] border-white/[0.06]" data-testid="agent-bypass-setting">
+        <Zap size={14} className="text-gray-500 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <p className="text-[0.7rem] text-gray-300 font-medium">Bypass approvals</p>
+          <p className="text-[0.55rem] text-gray-600">
+            {agentBypass
+              ? 'On: the agent runs its tools without asking. Blocked stays blocked.'
+              : 'Off (Ask): tools set to Ask First ask before they run.'}
+          </p>
+        </div>
+        <ToggleSwitch enabled={agentBypass} onChange={setAgentBypass} ariaLabel="Bypass approvals" />
+      </div>
 
       {CATEGORIES.map(({ key, label, description, icon: Icon, risk }) => {
         return (

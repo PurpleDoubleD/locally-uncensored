@@ -642,6 +642,10 @@ export async function backendCall<T = unknown>(
     // jail. The dev server has none to give and answers 501.
     fs_whole_computer: { path: "/local-api/fs-whole-computer", method: "POST" },
     fs_whole_computer_forget: { path: "/local-api/fs-whole-computer-forget", method: "POST" },
+    // 3.1.7: an agent chat outside its folder (lib/agent-reach-live.ts). The
+    // dev server keeps the agent in its folder and answers 501.
+    fs_agent_reach: { path: "/local-api/fs-agent-reach", method: "POST" },
+    fs_reach_info: { path: "/local-api/fs-reach-info", method: "POST" },
     voice_loop_uninstall: { path: "/local-api/voice-loop-uninstall", method: "POST" },
     // REA, the reverse engineering plugin of the agents: the pinned package
     // is fetched and checked by the Rust process only (commands/plugin_rea.rs).

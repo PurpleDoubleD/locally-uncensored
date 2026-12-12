@@ -428,11 +428,18 @@ export async function listBundledModels(): Promise<BundledModel[]> {
   // An older backend answers without `dirs`; an empty list then says "nothing
   // known about the folders", which is the truth and renders no line.
   lastDirs = Array.isArray(res?.dirs) ? res.dirs : []
+  const before = [...ctxTrainByName].join('|')
   pathByName.clear()
   ctxTrainByName.clear()
   for (const m of models) {
     pathByName.set(m.name, m.path)
     if (typeof m.ctx_train === 'number' && m.ctx_train > 0) ctxTrainByName.set(m.name, m.ctx_train)
+  }
+  // A136 (6): the context list reads the ceiling from this map. After a start
+  // it asked before the first listing came in, read 0 and kept it, so the list
+  // ended at 128K for a model whose file says 1M. A changed map asks again.
+  if ([...ctxTrainByName].join('|') !== before && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('lu-context-reloaded'))
   }
   return models
 }

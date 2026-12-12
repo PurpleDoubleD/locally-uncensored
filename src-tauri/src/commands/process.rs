@@ -150,6 +150,8 @@ pub(crate) fn tie_child_to_app_lifetime(pid: u32) {
 /// small one. The rule lives in `onboarding_window::reveal`.
 #[tauri::command]
 pub fn show_window(window: tauri::WebviewWindow) {
+    #[cfg(desktop)]
+    crate::onboarding_window::note_frontend_answered(&window);
     crate::onboarding_window::reveal(&window);
 }
 
@@ -621,16 +623,54 @@ pub(crate) fn cpu_flag_reason_for(
     })
 }
 
-/// Skip these directories during ComfyUI search
+/// Skip these directories during ComfyUI search. The system folders of a
+/// Windows drive root hold no ComfyUI and only cost time (A139).
 const SKIP_DIRS: &[&str] = &[
     "node_modules", ".git", "__pycache__", "venv", ".venv", "site-packages",
     "Windows", "Program Files", "Program Files (x86)", "$Recycle.Bin", "AppData",
+    "ProgramData", "System Volume Information", "$WinREAgent", "Recovery", "PerfLogs",
+    "Windows.old", "steamapps",
 ];
 
+/// How far one disk search may go. A139 (GitHub #321): on a big disk the
+/// search ran for minutes, and a search on the main thread froze the window
+/// for that long. The budget ends it after a fixed time whatever the disk.
+struct ScanWalk {
+    deadline: std::time::Instant,
+    dirs: u64,
+    out_of_time: bool,
+    /// Folders an earlier part of the same search already walked.
+    skip: Vec<PathBuf>,
+}
+
+impl ScanWalk {
+    // Only the tests walk without a budget. cfg_attr and not a test cfg:
+    // the source tests below cut this file at its first test cfg.
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn unlimited() -> Self {
+        ScanWalk {
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(24 * 3600),
+            dirs: 0,
+            out_of_time: false,
+            skip: Vec::new(),
+        }
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 fn scan_for_comfyui(dir: &Path, depth: u32) -> Option<PathBuf> {
-    if depth == 0 {
+    scan_for_comfyui_within(dir, depth, &mut ScanWalk::unlimited())
+}
+
+fn scan_for_comfyui_within(dir: &Path, depth: u32, walk: &mut ScanWalk) -> Option<PathBuf> {
+    if depth == 0 || walk.out_of_time {
         return None;
     }
+    if std::time::Instant::now() >= walk.deadline {
+        walk.out_of_time = true;
+        return None;
+    }
+    walk.dirs += 1;
     let entries = match fs::read_dir(dir) {
         Ok(e) => e,
         Err(_) => return None,
@@ -649,6 +689,9 @@ fn scan_for_comfyui(dir: &Path, depth: u32) -> Option<PathBuf> {
             continue;
         }
         let full = entry.path();
+        if walk.skip.iter().any(|done| same_dir(done, &full)) {
+            continue;
+        }
         // Check if this directory IS ComfyUI
         if name_str.eq_ignore_ascii_case("comfyui") && is_comfyui_dir(&full) {
             return Some(full);
@@ -658,8 +701,11 @@ fn scan_for_comfyui(dir: &Path, depth: u32) -> Option<PathBuf> {
             return Some(inner);
         }
         // Recurse deeper
-        if let Some(found) = scan_for_comfyui(&full, depth - 1) {
+        if let Some(found) = scan_for_comfyui_within(&full, depth - 1, walk) {
             return Some(found);
+        }
+        if walk.out_of_time {
+            return None;
         }
     }
     None
@@ -1165,6 +1211,20 @@ pub(crate) fn comfyui_disk_search_allowed() -> bool {
 }
 
 pub fn find_comfyui_path() -> Option<String> {
+    if let Some(explicit) = find_comfyui_path_without_disk_search() {
+        return Some(explicit);
+    }
+    if !comfyui_disk_search_allowed() {
+        return None;
+    }
+    // 3b and 4: the disk search. Cached, bounded in time and never on the
+    // main thread (A139, see comfyui_disk_search).
+    comfyui_disk_search(DISK_SEARCH_FRESH_FOR).map(|p| p.to_string_lossy().to_string())
+}
+
+/// The cheap part of the search: environment, app config and the fixed
+/// places. A handful of file checks, fine on any thread.
+fn find_comfyui_path_without_disk_search() -> Option<String> {
     // 1. Check environment variable
     if let Ok(env_path) = std::env::var("COMFYUI_PATH") {
         if let Some(p) = resolve_comfyui_path(&env_path) {
@@ -1234,7 +1294,190 @@ pub fn find_comfyui_path() -> Option<String> {
             return Some(p.to_string_lossy().to_string());
         }
     }
+    None
+}
 
+/// Like `find_comfyui_path`, but a disk search older than a few seconds is
+/// not taken: the user asked to look now (the Search button).
+pub fn find_comfyui_path_now() -> Option<String> {
+    if let Some(explicit) = find_comfyui_path_without_disk_search() {
+        return Some(explicit);
+    }
+    if !comfyui_disk_search_allowed() {
+        return None;
+    }
+    comfyui_disk_search(DISK_SEARCH_JUST_DONE).map(|p| p.to_string_lossy().to_string())
+}
+
+// ── The disk search (A139, GitHub #321 and Discussion #306) ──────────────────
+//
+// Without a ComfyUI in the config or at a fixed place, finding one meant
+// walking the user's home seven levels deep and C:, D: and E: five levels
+// deep. `tts_status` reached that walk on the main thread at every start
+// (through resolve_lu_python), and a miss was never remembered, so the
+// window froze at every start for as long as the disk took. Three rules now:
+//
+// 1. The result is kept, a miss as well, for DISK_SEARCH_FRESH_FOR. A hit is
+//    checked again before it is used, so a moved ComfyUI is searched anew.
+// 2. One search ends after DISK_SEARCH_BUDGET, however big the disk is.
+// 3. The main thread never searches and never waits for a search. It takes
+//    a kept result when there is one and otherwise starts the search in the
+//    background and goes on without a ComfyUI.
+
+/// How long a search result, a miss included, is good for.
+const DISK_SEARCH_FRESH_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// What the Search button accepts: a search that has just finished.
+const DISK_SEARCH_JUST_DONE: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest one search may take.
+const DISK_SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
+
+struct DiskSearch {
+    at: std::time::Instant,
+    found: Option<PathBuf>,
+    /// DISK_SEARCH_GENERATION when the search began.
+    generation: u64,
+}
+
+/// Raised by `forget_comfyui_disk_search`. A result of an older generation
+/// counts as gone. A counter and not a lock: set_comfyui_path runs on the
+/// main thread and must not wait for a search that holds the lock.
+static DISK_SEARCH_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+static DISK_SEARCH: Mutex<Option<DiskSearch>> = Mutex::new(None);
+static DISK_SEARCH_IN_BACKGROUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static MAIN_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+
+/// Remember the thread that runs the event loop. Called first thing in
+/// `run()`, which runs on the main thread.
+pub fn note_main_thread() {
+    let _ = MAIN_THREAD.set(std::thread::current().id());
+}
+
+/// Whether the caller is the thread that draws the windows. A plain
+/// `#[tauri::command]` runs there.
+pub(crate) fn on_main_thread() -> bool {
+    MAIN_THREAD.get().is_some_and(|id| *id == std::thread::current().id())
+}
+
+/// Drop a kept search result, so the next question searches again. Called
+/// when the ComfyUI path is set or an install finished.
+pub fn forget_comfyui_disk_search() {
+    DISK_SEARCH_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// A kept result that is still good: `Some(Some(dir))` for a hit,
+/// `Some(None)` for a miss, `None` when there is nothing usable.
+fn kept_disk_search(kept: &Option<DiskSearch>, max_age: std::time::Duration, generation: u64) -> Option<Option<PathBuf>> {
+    let search = kept.as_ref()?;
+    if search.at.elapsed() >= max_age || search.generation != generation {
+        return None;
+    }
+    match &search.found {
+        Some(dir) if is_comfyui_dir(dir) => Some(Some(dir.clone())),
+        Some(_) => None,
+        None => Some(None),
+    }
+}
+
+fn comfyui_disk_search(max_age: std::time::Duration) -> Option<PathBuf> {
+    disk_search_in(
+        &DISK_SEARCH,
+        &DISK_SEARCH_IN_BACKGROUND,
+        &DISK_SEARCH_GENERATION,
+        max_age,
+        on_main_thread(),
+        search_disk_for_comfyui,
+    )
+}
+
+/// The rules of `comfyui_disk_search` with the kept result, the background
+/// flag and the walk handed in, so a test can hold all three.
+fn disk_search_in(
+    kept: &'static Mutex<Option<DiskSearch>>,
+    in_background: &'static std::sync::atomic::AtomicBool,
+    generation: &'static std::sync::atomic::AtomicU64,
+    max_age: std::time::Duration,
+    on_main: bool,
+    search: fn(std::time::Duration) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    let now = || generation.load(std::sync::atomic::Ordering::SeqCst);
+    if on_main {
+        // Never wait here: try_lock fails while a search runs, and then
+        // there is simply no answer yet.
+        if let Ok(guard) = kept.try_lock() {
+            if let Some(hit) = kept_disk_search(&guard, max_age, now()) {
+                return hit;
+            }
+        }
+        start_disk_search_in_background(kept, in_background, generation, search);
+        return None;
+    }
+    // One search at a time: a second caller waits for the first and takes
+    // its result instead of walking the same disk again beside it.
+    let mut guard = kept.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(hit) = kept_disk_search(&guard, max_age, now()) {
+        return hit;
+    }
+    let began = now();
+    let found = search(DISK_SEARCH_BUDGET);
+    *guard = Some(DiskSearch { at: std::time::Instant::now(), found: found.clone(), generation: began });
+    found
+}
+
+fn start_disk_search_in_background(
+    kept: &'static Mutex<Option<DiskSearch>>,
+    in_background: &'static std::sync::atomic::AtomicBool,
+    generation: &'static std::sync::atomic::AtomicU64,
+    search: fn(std::time::Duration) -> Option<PathBuf>,
+) {
+    use std::sync::atomic::Ordering;
+    if in_background.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let started = std::thread::Builder::new()
+        .name("comfyui-disk-search".into())
+        .spawn(move || {
+            let _ = disk_search_in(kept, in_background, generation, DISK_SEARCH_FRESH_FOR, false, search);
+            in_background.store(false, Ordering::SeqCst);
+        });
+    if started.is_err() {
+        in_background.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Whether two paths name the same folder. Windows paths ignore case.
+fn same_dir(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    } else {
+        a == b
+    }
+}
+
+/// The walk itself: the home folder seven levels deep, then the places
+/// outside it five levels deep, all within `budget`.
+fn search_disk_for_comfyui(budget: std::time::Duration) -> Option<PathBuf> {
+    let started = std::time::Instant::now();
+    let home = dirs::home_dir().unwrap_or_default();
+    let mut walk = ScanWalk {
+        deadline: started + budget,
+        dirs: 0,
+        out_of_time: false,
+        skip: Vec::new(),
+    };
+    let found = search_disk_roots(&home, &mut walk);
+    tracing::info!(
+        target: "comfyui",
+        found = ?found,
+        dirs = walk.dirs,
+        ms = started.elapsed().as_millis() as u64,
+        out_of_time = walk.out_of_time,
+        "disk search for ComfyUI finished"
+    );
+    found
+}
+
+fn search_disk_roots(home: &Path, walk: &mut ScanWalk) -> Option<PathBuf> {
     // 3b. Deep scan of the user home (finds ComfyUI in non-standard paths like
     // Desktop/bs/IMage Gen/ComfyUI). Runs AFTER config + fixed locations: as a
     // FIRST candidate its directory-walk order could pick a stale second copy
@@ -1242,17 +1485,24 @@ pub fn find_comfyui_path() -> Option<String> {
     // the running ComfyUI never scans ("installed but not recognized",
     // Discord 2026-07-27). Same lesson as d9146e3 ("deep home scan
     // last").
-    if let Some(found) = scan_for_comfyui(&home, 7) {
-        println!("[ComfyUI] Found via deep home scan: {}", found.display());
-        return Some(found.to_string_lossy().to_string());
+    if !home.as_os_str().is_empty() {
+        if let Some(found) = scan_for_comfyui_within(home, 7, walk) {
+            tracing::info!(target: "comfyui", "found via deep home scan: {}", found.display());
+            return Some(found);
+        }
+        // The home is walked now. The drive roots below reach it again
+        // (C:\Users\<name>), which only cost time.
+        walk.skip.push(home.to_path_buf());
     }
 
-    // 4. Recursive scan of Desktop, Documents, Downloads, and drive roots
-    let mut scan_roots: Vec<PathBuf> = vec![
-        home.join("Desktop"),
-        home.join("Documents"),
-        home.join("Downloads"),
-    ];
+    // 4. Recursive scan of Desktop, Documents, Downloads, and drive roots.
+    // The three home folders count only when they are links to somewhere
+    // else: a real folder there was part of the home walk above.
+    let mut scan_roots: Vec<PathBuf> = ["Desktop", "Documents", "Downloads"]
+        .iter()
+        .map(|name| home.join(name))
+        .filter(|p| fs::symlink_metadata(p).map(|m| !m.file_type().is_dir()).unwrap_or(false))
+        .collect();
     if cfg!(target_os = "windows") {
         scan_roots.push(PathBuf::from("C:\\"));
         scan_roots.push(PathBuf::from("D:\\"));
@@ -1263,14 +1513,30 @@ pub fn find_comfyui_path() -> Option<String> {
     }
 
     for root in &scan_roots {
+        if walk.out_of_time {
+            return None;
+        }
         if root.exists() {
-            if let Some(found) = scan_for_comfyui(root, 5) {
-                return Some(found.to_string_lossy().to_string());
+            if let Some(found) = scan_for_comfyui_within(root, 5, walk) {
+                return Some(found);
             }
         }
     }
 
     None
+}
+
+/// The ComfyUI path LU already knows, or the one the search finds, which is
+/// then kept in the slot. The slot is not held while the search runs: every
+/// other command that only reads the path would wait for the whole disk walk
+/// behind it (A139).
+pub fn comfy_path_or_search(slot: &Mutex<Option<String>>) -> Option<String> {
+    if let Some(known) = slot.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Some(known);
+    }
+    let found = find_comfyui_path()?;
+    let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
+    Some(kept.get_or_insert(found).clone())
 }
 
 /// Information about a discovered ComfyUI install — surfaced to the
@@ -3087,7 +3353,7 @@ pub fn is_local_host(host: &str) -> bool {
 // window at LOADING for as long as the walk took.
 #[tauri::command(async)]
 pub fn find_comfyui() -> Result<serde_json::Value, String> {
-    match find_comfyui_path() {
+    match find_comfyui_path_now() {
         Some(path) => {
             // Surface install completeness so the UI can distinguish a
             // working ComfyUI from a half-cloned carcass and offer the
@@ -3131,8 +3397,17 @@ pub fn set_comfy_gpu_mode(mode: String, state: State<'_, AppState>) -> Result<se
 /// hint it never used the GPU. Lets the Create tab render an honest warning.
 /// `startedCpu` is None until LU itself has (re)started ComfyUI this session
 /// (an externally started ComfyUI is the user's own device choice).
+///
+/// A139: async plus `spawn_blocking`. amd_status_facts runs detect_gpus,
+/// which starts nvidia-smi and hipinfo with up to five seconds each.
 #[tauri::command]
-pub fn get_comfy_gpu_status(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn get_comfy_gpu_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || get_comfy_gpu_status_blocking(app.state::<AppState>().inner()))
+        .await
+        .map_err(|e| format!("get_comfy_gpu_status task: {e}"))?
+}
+
+fn get_comfy_gpu_status_blocking(state: &AppState) -> Result<serde_json::Value, String> {
     let mode = state.comfy_gpu_mode.lock().unwrap().clone();
     let started_cpu = *state.comfy_started_cpu.lock().unwrap();
     // The vendor is what turns "this ran on the processor" into a sentence the
@@ -3212,6 +3487,8 @@ pub fn set_comfyui_path(path: String, state: State<'_, AppState>) -> Result<serd
     }
     // A different install answers differently about its model folders.
     crate::commands::comfy_folders::forget();
+    // And a kept disk search must not outlive the path the user just set.
+    forget_comfyui_disk_search();
 
     // Persist to config file
     {
@@ -6274,5 +6551,285 @@ mod boot_start_gpu_tests {
         assert!(comfy_port_may_be_freed(true, false), "the ComfyUI behind the banner");
         assert!(!comfy_port_may_be_freed(false, false), "a stranger on the port");
         assert!(!comfy_port_may_be_freed(true, true), "a test build ends nothing");
+    }
+}
+
+// ── A139 (GitHub #321, Discussion #306): the window froze at every start ─────
+#[cfg(test)]
+mod a139_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    fn comfyui_in(root: &Path, rel: &str) -> PathBuf {
+        let dir = root.join(rel);
+        std::fs::create_dir_all(dir.join("comfy")).unwrap();
+        std::fs::write(dir.join("main.py"), b"").unwrap();
+        dir
+    }
+
+    fn kept_at(found: Option<PathBuf>, age: Duration) -> Option<DiskSearch> {
+        Some(DiskSearch { at: Instant::now() - age, found, generation: 7 })
+    }
+
+    /// kept_disk_search as the tests ask it: generation 7, the one of kept_at.
+    fn good(k: &Option<DiskSearch>, max_age: Duration) -> Option<Option<PathBuf>> {
+        kept_disk_search(k, max_age, 7)
+    }
+
+    #[test]
+    fn a_miss_is_kept_and_counts_as_an_answer() {
+        let kept = kept_at(None, Duration::from_secs(1));
+        assert_eq!(good(&kept, DISK_SEARCH_FRESH_FOR), Some(None));
+    }
+
+    #[test]
+    fn an_old_result_is_searched_again() {
+        let kept = kept_at(None, DISK_SEARCH_FRESH_FOR + Duration::from_secs(1));
+        assert_eq!(good(&kept, DISK_SEARCH_FRESH_FOR), None);
+        assert_eq!(good(&None, DISK_SEARCH_FRESH_FOR), None);
+    }
+
+    #[test]
+    fn a_kept_hit_counts_only_while_comfyui_is_still_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = comfyui_in(tmp.path(), "ComfyUI");
+        let kept = kept_at(Some(dir.clone()), Duration::from_secs(1));
+        assert_eq!(good(&kept, DISK_SEARCH_FRESH_FOR), Some(Some(dir.clone())));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(good(&kept, DISK_SEARCH_FRESH_FOR), None, "a moved ComfyUI is searched anew");
+    }
+
+    #[test]
+    fn a_result_of_an_older_generation_counts_as_gone() {
+        let k = kept_at(None, Duration::from_secs(1));
+        assert_eq!(kept_disk_search(&k, DISK_SEARCH_FRESH_FOR, 8), None);
+    }
+
+    #[test]
+    fn forgetting_takes_no_lock() {
+        // set_comfyui_path runs on the main thread; a running search holds
+        // the lock for up to DISK_SEARCH_BUDGET. Forgetting only counts up.
+        let _running = DISK_SEARCH.lock().unwrap_or_else(|e| e.into_inner());
+        let before = DISK_SEARCH_GENERATION.load(Ordering::SeqCst);
+        let asked = Instant::now();
+        forget_comfyui_disk_search();
+        assert!(asked.elapsed() < Duration::from_millis(50));
+        assert!(DISK_SEARCH_GENERATION.load(Ordering::SeqCst) > before);
+    }
+
+    #[test]
+    fn the_search_button_takes_only_a_search_that_just_finished() {
+        let kept = kept_at(None, Duration::from_secs(60));
+        assert_eq!(good(&kept, DISK_SEARCH_JUST_DONE), None);
+        assert_eq!(good(&kept, DISK_SEARCH_FRESH_FOR), Some(None));
+    }
+
+    // The walk of the test below: counts its calls and takes its time.
+    static SLOW_CALLS: AtomicUsize = AtomicUsize::new(0);
+    fn slow_miss(_budget: Duration) -> Option<PathBuf> {
+        SLOW_CALLS.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(300));
+        None
+    }
+    static SLOW_KEPT: Mutex<Option<DiskSearch>> = Mutex::new(None);
+    static SLOW_RUNNING: AtomicBool = AtomicBool::new(false);
+    static SLOW_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    #[test]
+    fn the_main_thread_never_walks_the_disk_and_never_waits_for_it() {
+        // #321: the first question came from the main thread. It must answer
+        // at once and leave the walk to a thread of its own.
+        let asked = Instant::now();
+        let answer = disk_search_in(&SLOW_KEPT, &SLOW_RUNNING, &SLOW_GEN, DISK_SEARCH_FRESH_FOR, true, slow_miss);
+        assert_eq!(answer, None);
+        assert!(asked.elapsed() < Duration::from_millis(200), "the main thread waited {:?}", asked.elapsed());
+        // A second question from the main thread while the walk runs starts no second walk.
+        let _ = disk_search_in(&SLOW_KEPT, &SLOW_RUNNING, &SLOW_GEN, DISK_SEARCH_FRESH_FOR, true, slow_miss);
+        // A worker that asks now waits for the running walk and takes its result.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while SLOW_RUNNING.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(disk_search_in(&SLOW_KEPT, &SLOW_RUNNING, &SLOW_GEN, DISK_SEARCH_FRESH_FOR, false, slow_miss), None);
+        assert_eq!(SLOW_CALLS.load(Ordering::SeqCst), 1, "one walk, the miss is kept");
+        // And the next start of the main thread takes the kept miss without a new walk.
+        assert_eq!(disk_search_in(&SLOW_KEPT, &SLOW_RUNNING, &SLOW_GEN, DISK_SEARCH_FRESH_FOR, true, slow_miss), None);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(SLOW_CALLS.load(Ordering::SeqCst), 1);
+    }
+
+    static FOUND_CALLS: AtomicUsize = AtomicUsize::new(0);
+    fn finds_nothing(_budget: Duration) -> Option<PathBuf> {
+        FOUND_CALLS.fetch_add(1, Ordering::SeqCst);
+        None
+    }
+    static TWO_KEPT: Mutex<Option<DiskSearch>> = Mutex::new(None);
+    static TWO_RUNNING: AtomicBool = AtomicBool::new(false);
+    static TWO_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    #[test]
+    fn workers_side_by_side_walk_the_disk_once() {
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                std::thread::spawn(|| disk_search_in(&TWO_KEPT, &TWO_RUNNING, &TWO_GEN, DISK_SEARCH_FRESH_FOR, false, finds_nothing))
+            })
+            .collect();
+        for h in handles {
+            assert_eq!(h.join().unwrap(), None);
+        }
+        assert_eq!(FOUND_CALLS.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_walk_stops_when_its_time_is_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        comfyui_in(tmp.path(), "a/b/ComfyUI");
+        let mut walk = ScanWalk {
+            deadline: Instant::now(),
+            dirs: 0,
+            out_of_time: false,
+            skip: Vec::new(),
+        };
+        assert_eq!(scan_for_comfyui_within(tmp.path(), 5, &mut walk), None);
+        assert!(walk.out_of_time);
+        // The same tree with time to spare is found, so the miss above was the budget.
+        let mut walk = ScanWalk::unlimited();
+        assert_eq!(
+            scan_for_comfyui_within(tmp.path(), 5, &mut walk),
+            Some(tmp.path().join("a").join("b").join("ComfyUI"))
+        );
+    }
+
+    #[test]
+    fn a_folder_already_walked_is_not_walked_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        comfyui_in(tmp.path(), "Users/me/stuff/ComfyUI");
+        let mut walk = ScanWalk::unlimited();
+        walk.skip.push(tmp.path().join("Users").join("me"));
+        assert_eq!(scan_for_comfyui_within(tmp.path(), 5, &mut walk), None);
+    }
+
+    #[test]
+    fn system_folders_of_a_drive_root_are_skipped() {
+        let tmp = tempfile::tempdir().unwrap();
+        comfyui_in(tmp.path(), "ProgramData/x/ComfyUI");
+        comfyui_in(tmp.path(), "System Volume Information/ComfyUI");
+        assert_eq!(scan_for_comfyui(tmp.path(), 5), None);
+    }
+
+    #[test]
+    fn the_known_path_is_taken_without_a_search_and_kept_after_one() {
+        let slot = Mutex::new(Some("C:\\ComfyUI".to_string()));
+        assert_eq!(comfy_path_or_search(&slot).as_deref(), Some("C:\\ComfyUI"));
+    }
+
+    // ── No plain command reaches a slow probe ───────────────────────────────
+    //
+    // A plain `#[tauri::command] fn` runs on the main thread. Every name below
+    // can take seconds (a disk walk, a started process, a sensor query), and
+    // one of them in such a command is exactly #321. Work inside a thread the
+    // command starts is fine, so each body is read up to its first spawn.
+
+    const SLOW: &[&str] = &[
+        "resolve_lu_python(",
+        "find_comfyui_path(",
+        "comfy_path_or_search(",
+        "active_comfy_dir(",
+        "local_loras_dir(",
+        "get_python_bin(",
+        "detect_gpus(",
+        "amd_status_facts(",
+        "is_git_present(",
+        "System::new_all(",
+        "reqwest::blocking",
+    ];
+
+    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                rust_files(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    /// Every plain command of the crate: (file, name, body up to its first spawn).
+    fn plain_commands() -> Vec<(String, String, String)> {
+        let mut files = Vec::new();
+        rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        let mut out = Vec::new();
+        for f in files {
+            let src = std::fs::read_to_string(&f).unwrap();
+            let lines: Vec<&str> = src.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                let l = line.trim();
+                if !l.starts_with("#[tauri::command") || l.contains("(async") {
+                    continue;
+                }
+                let Some(j) = (i + 1..(i + 6).min(lines.len())).find(|&j| lines[j].contains("fn ")) else { continue };
+                let head = lines[j].trim();
+                if head.contains("async fn") {
+                    continue;
+                }
+                let name = head.split("fn ").nth(1).unwrap_or("").split(['(', '<']).next().unwrap_or("").to_string();
+                let indent = lines[j].len() - lines[j].trim_start().len();
+                let close = format!("{}}}", " ".repeat(indent));
+                let end = (j + 1..lines.len()).find(|&k| lines[k] == close).unwrap_or(lines.len());
+                let body = lines[j..end].join("\n");
+                // Where the command hands its work to a thread of its own:
+                // a plain spawn, or neuron's start_job, which spawns one.
+                let cut = ["thread::spawn", "start_job("].iter().filter_map(|s| body.find(s)).min();
+                let body = match cut {
+                    Some(at) => body[..at].to_string(),
+                    None => body,
+                };
+                out.push((f.display().to_string(), name, body));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_scan_finds_the_plain_commands_at_all() {
+        let names: Vec<String> = plain_commands().into_iter().map(|(_, n, _)| n).collect();
+        // NEGATIVE CONTROL: commands that are plain on purpose must be seen,
+        // or the test below would pass on an empty list.
+        for known in ["show_window", "is_onboarding_done", "backup_stores"] {
+            assert!(names.iter().any(|n| n == known), "{known} not found among {} plain commands", names.len());
+        }
+    }
+
+    #[test]
+    fn no_plain_command_reaches_a_slow_probe() {
+        let mut found = Vec::new();
+        for (file, name, body) in plain_commands() {
+            for slow in SLOW {
+                if body.contains(slow) {
+                    found.push(format!("{file}: {name} calls {slow}"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "these run on the main thread:\n{}", found.join("\n"));
+    }
+
+    #[test]
+    fn the_commands_of_the_first_screen_are_off_the_main_thread() {
+        // What App.tsx, AppShell and the onboarding ask at every start.
+        let plain: Vec<String> = plain_commands().into_iter().map(|(_, n, _)| n).collect();
+        for name in [
+            "tts_status",
+            "installed_piper_voices",
+            "whisper_status",
+            "python_check",
+            "system_info",
+            "restore_rag_chunks",
+            "get_comfy_gpu_status",
+            "install_git_status",
+        ] {
+            assert!(!plain.iter().any(|n| n == name), "{name} runs on the main thread again");
+        }
     }
 }

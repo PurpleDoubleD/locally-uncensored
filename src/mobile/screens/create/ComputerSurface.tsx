@@ -33,6 +33,7 @@ import { useComputerTool, type ComputerToolView } from './parts/computer-use'
 import { loadPhoneImage } from './parts/photos'
 import { reportItem, storePolicy } from './parts/policy'
 import { RemoveX, ResultMediaView, TOOL_ICON, itemName, useGalleryItem, useScreenShape } from './parts/ui'
+import { useCarriedFocus } from './parts/carry-focus'
 
 function useBusy(): boolean {
   const view = useComputerRun((s) => s.view)
@@ -392,6 +393,8 @@ function Composer({ view, onCreate, startBelow }: { view: ComputerToolView; onCr
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
   }, [prompt, promptShown])
+  // Moved to another arrangement while typing: the new field takes the focus back (parts/carry-focus.ts, A134).
+  useCarriedFocus(ref, 'create-computer', promptShown)
   const model = modelFor(view.info, form.models[view.kind])
   const line = summaryOf(view.info, { ...form, character: view.tool === 'character' ? form.character : null }, view.kind).join(' · ')
   // The computer says when this size gets slow for the model (SD 1.5 above 768).

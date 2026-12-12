@@ -49,7 +49,8 @@ import {
   MIN_MESSAGES_SINCE_COMPACT,
 } from './compact-trigger'
 import { budgetBesideTheCatalog, effectiveSendWindow, sendWindowFor } from './send-window'
-import { newRunCompactState, runCompactionDue } from './run-compact-midway'
+import { MAX_RUN_FAILURES, newRunCompactState, runCompactionDue, type RunCompactState } from './run-compact-midway'
+import { log } from './logger'
 import { budgetBelowTheFit } from './fit-to-window'
 import { sendsToALanBackend } from './lan-openai-slot'
 import { useSendSizeStore } from '../stores/sendSizeStore'
@@ -283,8 +284,17 @@ export async function runCompactForConversation(opts: {
     // Abbruch und fehlendes Modell sind keine Gruende fuer einen zweiten Lauf.
     // Der Rueckfall nur, wenn er etwas sparen kann (canSave, oben) und der
     // Grund nicht beim Nutzer oder beim fehlenden Modell liegt.
-    if (!result.ok && previousState && canSave
-        && result.reason !== 'aborted' && result.reason !== 'no-model') {
+    //
+    // 3.1.7 (A136): ohne alten Stand gibt es keinen Rueckfall, und ein
+    // einzelner Aufruf, der zeitweise scheitert (Fehler der Verbindung, ein
+    // anderer Zug gleichzeitig an der Engine), kostete die ganze Verdichtung.
+    // Deshalb jetzt genau ein zweiter Versuch, auch ohne alten Stand. Nicht
+    // nach einer abgelaufenen Frist: die zweite haette dieselbe Wartezeit noch
+    // einmal gekostet, und genau das ist der Zug, der fuer den Nutzer
+    // "haengt".
+    if (!result.ok && canSave && (previousState || result.reason === 'call-failed')
+        && result.reason !== 'aborted' && result.reason !== 'no-model'
+        && !compactTimedOut(result)) {
       result = await runCompactSummary({
         turns,
         activeModel: opts.activeModel,
@@ -359,6 +369,42 @@ export function newestCompaction(
   compactions: CompactionRecord[] | undefined,
 ): CompactionRecord | undefined {
   return compactions?.length ? compactions[compactions.length - 1] : undefined
+}
+
+/** A summary call that ran out of time: its own deadline or the first-reply wait. */
+export function compactTimedOut(r: { reason: string; detail?: string }): boolean {
+  return r.reason === 'call-failed' && /timed out|sent nothing for|first_reply_timeout/i.test(r.detail ?? '')
+}
+
+/**
+ * The automatic path's warning (A136). One short sentence on what happened,
+ * one on what happens now. The manual path keeps compactOutcomeMessage: the
+ * user asked there and reads the longer reason.
+ */
+export function autoCompactFailMessage(outcome: CompactOutcome & { ok: false }): string {
+  const next = 'Your message is sent without a summary; if the chat no longer fits, its oldest turns are left out.'
+  if (compactTimedOut(outcome)) return `Auto-compaction took too long and was skipped. ${next}`
+  if (outcome.reason === 'unusable' && outcome.detail === 'not-smaller') return `Auto-compaction was skipped: these turns are already short. ${next}`
+  if (outcome.reason === 'unusable') return `Auto-compaction was skipped: the model's summary was not usable. ${next}`
+  return `Auto-compaction was skipped: the model did not answer the summary request. ${next}`
+}
+
+/**
+ * The in-run summary state of an agent or code run about to start (A136).
+ * When the turn-start summary has just failed, the run starts as given up:
+ * it trims mechanically instead of asking the same model the same thing again
+ * a step later. Before, a failure at the turn start was followed by up to four
+ * more summary calls inside the run, each as slow as the first, and the turn
+ * looked hung until the user pressed Stop.
+ */
+export function runCompactStateForTurn(convId: string): RunCompactState {
+  const state = newRunCompactState()
+  const messages = useChatStore.getState().conversations.find((c) => c.id === convId)?.messages ?? []
+  if (recentAutoFailure(messages)) {
+    state.failures = MAX_RUN_FAILURES
+    state.warned = true
+  }
+  return state
 }
 
 /** One line for the transcript, in the user's terms rather than the code's. */
@@ -666,6 +712,7 @@ export async function maybeAutoCompact(opts: {
 
   // runCompactForConversation shows "Compacting conversation…" while the
   // summary is written, and the record it stores is the line that stays.
+  const startedAt = Date.now()
   const outcome = await runCompactForConversation({
     conversationId: opts.conversationId,
     activeModel: opts.activeModel,
@@ -675,6 +722,13 @@ export async function maybeAutoCompact(opts: {
     keepWindow,
   })
   if (!outcome.ok) {
+    // A136: the support log said nothing about WHY a summary failed, so a
+    // failure seen once on a user's machine could not be told apart later.
+    if (outcome.reason !== 'nothing-to-compact') {
+      log.warn('compact.auto_failed', {
+        reason: outcome.reason, detail: outcome.detail, ms: Date.now() - startedAt, ratio: Math.round(verdict.ratio * 100) / 100,
+      })
+    }
     meldeAutoFehlschlag(opts.conversationId, outcome)
     return null
   }
@@ -755,7 +809,7 @@ function meldeAutoFehlschlag(convId: string, outcome: CompactOutcome & { ok: fal
     id: `${AUTO_FAIL_PREFIX}${Date.now()}`,
     role: 'system',
     notice: 'warn',
-    content: `Auto-compaction did not go through. ${compactOutcomeMessage(outcome)}`,
+    content: autoCompactFailMessage(outcome),
     timestamp: Date.now(),
   })
 }

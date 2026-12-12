@@ -404,7 +404,7 @@ export class AgentLoopGuard {
       return {
         action: 'steer',
         message: `You have searched ${this.huntCount} times in a row without changing anything. `
-          + 'If you have found what you need, act on it now. If it is not there, stop searching and say plainly what you could not find. Do not search outside your folder.',
+          + 'If you have found what you need, act on it now. If it is not there, stop searching and say plainly what you could not find. Do not widen the search to the rest of the disk.',
       }
     }
     return { action: 'ok' }
@@ -720,6 +720,21 @@ export class AgentLoopGuard {
       }
     }
     return { action: 'ok' }
+  }
+
+  /**
+   * The user moved the run to another folder (A136 Punkt 8). Reads in the new
+   * place are new reads, exactly as after a mutation: the read epoch starts
+   * over. Steers already given stay given.
+   */
+  newPlace(): void {
+    this.readCounts.clear()
+    this.trimForgiven.clear()
+    this.pureWindow = []
+    this.lastSig = null
+    this.consecutive = 0
+    this.prevBatch = null
+    this.nearStreak = 0
   }
 
   /** Record the assistant text of one iteration (before its tools run). */

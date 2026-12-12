@@ -70,14 +70,31 @@ pub(crate) fn voice_is_complete_in(dir: &std::path::Path, voice: &str) -> bool {
 
 /// Whether neural TTS is usable: the `piper` package is installed AND a voice
 /// model is present. The Settings badge + the chat SpeakerButton gate on this.
+///
+/// A139 (GitHub #321, Discussion #306): async plus `spawn_blocking`. As a
+/// plain command this ran on the main thread at every start (App.tsx asks
+/// once at boot), and without a Piper environment it went on to
+/// resolve_lu_python, which looked for ComfyUI on the whole disk and then
+/// started Python. For that whole time the window took no input and the
+/// tray did not answer.
 #[tauri::command]
-pub fn tts_status(
+pub async fn tts_status(voice: Option<String>, app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        tts_status_blocking(voice, state.inner(), &app)
+    })
+    .await
+    .map_err(|e| format!("tts_status task: {e}"))?
+}
+
+fn tts_status_blocking(
     voice: Option<String>,
-    state: State<'_, AppState>,
-    app: tauri::AppHandle,
+    state: &AppState,
+    app: &tauri::AppHandle,
 ) -> Result<serde_json::Value, String> {
+    let started = std::time::Instant::now();
     // A34: Piper's own environment first (install/piper_env.rs).
-    let python = crate::commands::install::piper_env::piper_python(|| crate::commands::install::resolve_lu_python(state.inner()));
+    let python = crate::commands::install::piper_env::piper_python(|| crate::commands::install::resolve_lu_python(state));
 
     let mut piper_importable = false;
     if !python.is_empty() && crate::python::is_real_python(&python) {
@@ -100,9 +117,16 @@ pub fn tts_status(
     // who picked voice B while only voice A was on disk got a green badge for a
     // voice that could never speak.
     let voice_ready = match voice.as_deref().filter(|v| is_valid_voice(v)) {
-        Some(v) => voice_is_complete(&app, v),
-        None => installed_voice_ids(&app).iter().any(|v| voice_is_complete(&app, v)),
+        Some(v) => voice_is_complete(app, v),
+        None => installed_voice_ids(app).iter().any(|v| voice_is_complete(app, v)),
     };
+
+    // A slow answer here is what froze the window in #321. The line says so
+    // in the log the next time it takes long.
+    let ms = started.elapsed().as_millis() as u64;
+    if ms > 2_000 {
+        tracing::warn!(target: "tts", ms, piper = piper_importable, "tts_status took long");
+    }
 
     Ok(serde_json::json!({
         "available": piper_importable && voice_ready,
@@ -114,13 +138,18 @@ pub fn tts_status(
 /// Voice ids already downloaded under the piper_voices dir (file stems of the
 /// `*.onnx` models). The Settings picker marks these as installed.
 #[tauri::command]
-pub fn installed_piper_voices(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+pub async fn installed_piper_voices(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     // Only voices that can actually speak — a model without its config would
     // otherwise show up as installed and then fail at synthesis time.
-    Ok(installed_voice_ids(&app)
-        .into_iter()
-        .filter(|v| voice_is_complete(&app, v))
-        .collect())
+    // Off the main thread, like tts_status beside it (A139).
+    tauri::async_runtime::spawn_blocking(move || {
+        installed_voice_ids(&app)
+            .into_iter()
+            .filter(|v| voice_is_complete(&app, v))
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("installed_piper_voices task: {e}"))
 }
 
 /// Every voice id that has a `.onnx` in the voices dir, complete or not.

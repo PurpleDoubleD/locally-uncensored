@@ -5,6 +5,21 @@ All notable changes to Locally Uncensored are documented here.
 ## [Unreleased]
 
 ### Added
+- **The agent works on the whole computer.** Agent and Code start in the
+  chat's folder, and folders added to the chat count as inside, but they are
+  no longer locked in: they read, write and run commands anywhere by absolute
+  path, `~/Desktop` and `C:\Users\...` included, with PowerShell or cmd on
+  Windows and bash or zsh on Mac and Linux, so python, pip, node and git run as
+  usual. The approval mode decides when it asks. Ask: a card before commands
+  and changes, and before anything outside the folders, reading too, with
+  "Allow outside for this chat". Auto: a card only before deleting or
+  overwriting outside the folders, changing system or program folders,
+  writing to the registry and asking for admin rights. Bypass: no cards. Keys,
+  tokens, password stores and browser profiles stay closed in every mode. The
+  agent sandbox in Settings, Agent is the one switch that keeps it in its
+  folder, off by default; "Let the agent look outside its folder" is gone. A
+  turn from the paired phone and a watcher stay in the folder, and a card about
+  a place outside is answered at the computer only.
 - **Live memory meters in the Model Manager.** The foot of the left rail now
   shows how full graphics memory (VRAM) and working memory (RAM) are, updated
   every second while the page is open, so loading, unloading or offloading a
@@ -16,6 +31,33 @@ All notable changes to Locally Uncensored are documented here.
   phones show RAM only.
 
 ### Fixed
+- **The agent no longer stops in the middle of a task (#314).** A round that
+  only announced the next step ("STAGE 1 CONTINUED: CSS styling", "Now let me
+  write style.css:") called no tool and ended the run without a word, with the
+  work half done. The agent is now told to do that step. This happens at most
+  twice per run and never twice without a tool call in between, so it cannot
+  turn into a loop.
+- **Opening web pages asks far less often.** The agent asked before every page
+  it opened in the LU browser, also with every Agent Permission on Auto. That
+  card is not the permission level but the check for web addresses the model
+  put together itself, which can carry chat text out. It now also lets through
+  a site you called by its name ("the Spiegel site" opens spiegel.de), and one
+  yes counts for the whole site in that chat instead of for one address. The
+  card says where it is turned off (Settings, Search Provider).
+- **Windows: the main window froze, or never appeared, after setup.** On a
+  PC without ComfyUI, the check for the read aloud voice looked for ComfyUI
+  on the whole disk at every start, and it did so on the thread that draws
+  the window. Until it finished the window took no input and the tray icon
+  did not answer. That check and the other startup checks that touch the disk
+  or start a program (Python, Git, the graphics card probe, the memory
+  figure) now run in the background. The disk search for ComfyUI stops after
+  20 seconds, skips the system folders, and its answer, a miss too, is kept
+  for ten minutes. A window whose page has not loaded after a minute now
+  gets a frame and a notice with the steps that help (restart, repair
+  WebView2, update the graphics driver), and a loading screen that takes
+  longer than 20 seconds says what to do
+  ([#321](https://github.com/PurpleDoubleD/locally-uncensored/issues/321),
+  [#306](https://github.com/PurpleDoubleD/locally-uncensored/discussions/306)).
 - **Character trainer setup on NVIDIA lost the graphics card (since
   11.12.2026).** bitsandbytes 0.51.0 needs PyTorch 2.6 or newer, and the
   trainer's cu121 PyTorch is 2.5.1, so installing the trainer package swapped
@@ -24,6 +66,73 @@ All notable changes to Locally Uncensored are documented here.
   PyTorch and torchvision at the exact build the setup installed and pins
   bitsandbytes to 0.50.2. Set up and Repair both bring an environment that was
   already broken back to the CUDA build, without a full rebuild.
+- **A new folder or an added repo counts in the running agent chat.** Changing
+  the agent's folder in the middle of a chat used to wait for the next message,
+  and a repo added next to it could not be read at all. The next tool call now
+  works in the new folder, a file in the added repo is reached by its path, and
+  the agent is told once. In the folder dialog of a running chat, Change and
+  Add another repo apply at once, without Save.
+- **Thoughts stand in the order they happened.** When the model thought
+  several times in one turn, the thought of the running round stood on top of
+  the earlier ones. It now sits under the earlier thoughts and tool calls, in
+  Chat, Agent and Code, on the desktop and on the phone.
+- **Tool calls after an interim answer stand under it.** When the model
+  answered in between and then went on with tools, the new calls appeared
+  above that answer, which stayed at the bottom of the message. Text, tools
+  and thoughts now read as one timeline with the newest at the bottom, in
+  Agent, Code and on the phone. A short line between two calls still folds
+  into the steps; a real interim answer stays visible where it was said.
+- **A follow-up message reads only the new part.** In Agent and Code the tool
+  list was picked anew for every message and stands in front of the whole
+  chat, so a message that needed another tool made a local model read the
+  entire conversation again (measured: 2,859 of 2,859 tokens). A chat now keeps
+  the tools it was offered and adds new ones at the end. The status line says
+  "Reading the new messages" with their size instead of the size of the whole
+  chat. Cloud models are not affected.
+- **A failed auto-compaction no longer holds up the turn.** When the summary
+  could not be written at the start of an Agent or Code turn, the run asked
+  the model for it up to four more times, each as slow as the first, and the
+  turn looked hung until Stop. The run now goes straight on and trims the
+  oldest turns instead. A call that fails is tried once more, one that ran out
+  of time is not. A summary whose connection broke off is no longer kept as
+  if it were finished (it stopped mid-sentence and replaced the turns). The
+  line in the chat says in one sentence what happened and what happens now,
+  and the support log records why the summary failed.
+- **No compaction after a restart when the chat fits.** For the LU Engine the
+  size of the context was taken from the model list, which kept the size the
+  engine had when the list was read. When the engine was started again with a
+  larger one (Agent mode, or a size picked in the header), auto-compaction
+  still counted against the old, smaller number and summarised a chat that
+  fit, most often at the first message after an app restart. LU now asks the
+  running engine each time. The mark on the context bar sits where
+  auto-compaction really starts in Agent and Code.
+- **The context list reaches the model's own maximum.** The ceiling is read
+  from the model file (1M for Qwen 4 35B A3B), but a list opened right after
+  the start was built before LU had read the files and ended at 128K. It now
+  updates once the files are read, shows `1M · max`, and warns under the list
+  when the LU Engine says the chosen size does not fit the graphics card or the
+  memory.
+- **The cache of a chat holds for 30 minutes.** A model now stays loaded for 30
+  minutes after the last answer by default (Settings, "Unload the chat model
+  when unused"), so a follow-up in that time starts at once. On Ollama a switch
+  between Chat and Agent no longer loads the model again with another window
+  and loses what it had already read; loading a model ahead also keeps it 30
+  minutes instead of 10.
+- **A local chat at its limit keeps the start of its prompt.** The trim of a
+  full local chat cut one turn further on every send, so the model read the
+  whole conversation again each time. The cut now stays in place for several
+  turns.
+- **Ask or Bypass for the agent in one switch.** A switch in the Agent chat
+  header (and in Settings, and in the phone's chat options) lets tools run
+  without asking. Blocked tools stay blocked. The agent read its permissions
+  once per message, so a change only reached the next message; it now counts
+  from the next tool call, also in a run that is going on.
+- **The keyboard stays open in Create on Android.** On a phone with Android 16
+  the keyboard opened and closed again at once in the prompt of Create, while
+  the chat worked. When the keyboard or a rotation moves the prompt to another
+  place on the page, the field now takes the focus and the caret with it, so
+  Android has no reason to close the keyboard. Checked in the emulator with
+  Android 14, 15 and 16, not yet on a Samsung phone with Android 16.
 - **Create on an AMD card next to the processor graphics.** On a Ryzen
   7000/9000 desktop with a Radeon card, ComfyUI could compute on the graphics
   inside the processor and stopped with "CUDA error: invalid kernel file". When

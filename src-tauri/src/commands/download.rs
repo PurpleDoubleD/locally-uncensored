@@ -1395,16 +1395,7 @@ pub async fn download_model(
     }
     let expected_bytes = expectedBytes;
     let auth_token = authToken;
-    let comfy_path = {
-        let mut p = state.comfy_path.lock().unwrap();
-        if p.is_none() {
-            if let Some(found) = crate::commands::process::find_comfyui_path() {
-                println!("[Download] Auto-discovered ComfyUI at: {}", found);
-                *p = Some(found);
-            }
-        }
-        p.clone()
-    };
+    let comfy_path = crate::commands::process::comfy_path_or_search(&state.comfy_path);
 
     let dest_dir = comfy_models_dir(&state, &comfy_path, &subfolder).await?;
     let dest_file = dest_dir.join(sanitize_filename(&filename));
@@ -3692,15 +3683,7 @@ pub(crate) async fn model_file_path(
     subfolder: &str,
     filename: &str,
 ) -> Result<Option<PathBuf>, String> {
-    let comfy_path = {
-        let mut p = state.comfy_path.lock().unwrap();
-        if p.is_none() {
-            if let Some(found) = crate::commands::process::find_comfyui_path() {
-                *p = Some(found);
-            }
-        }
-        p.clone()
-    };
+    let comfy_path = crate::commands::process::comfy_path_or_search(&state.comfy_path);
     let dir = comfy_models_path(state, &comfy_path, subfolder).await?;
     let target = checked_model_path(&dir, filename);
     if target.as_ref().map(|p| p.exists()).unwrap_or(true) || remote_comfy(state).is_some() {
@@ -3744,15 +3727,7 @@ pub async fn check_model_sizes(
     files: Vec<CheckFileRequest>,
     state: State<'_, AppState>,
 ) -> Result<Vec<CheckFileResult>, String> {
-    let comfy_path = {
-        let mut p = state.comfy_path.lock().unwrap();
-        if p.is_none() {
-            if let Some(found) = crate::commands::process::find_comfyui_path() {
-                *p = Some(found);
-            }
-        }
-        p.clone()
-    };
+    let comfy_path = crate::commands::process::comfy_path_or_search(&state.comfy_path);
     // The same folders the download wrote into. Asking the old way here would
     // measure a tree nothing was written to and report every file as missing.
     let folders = engine_folders(&state).await;

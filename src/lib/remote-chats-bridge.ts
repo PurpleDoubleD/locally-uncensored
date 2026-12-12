@@ -113,6 +113,8 @@ export interface CodexQuestion {
   toolName: string
   command: string
   conversationId?: string
+  /** 3.1.7: asked because the call reaches outside the chat's folders. */
+  reach?: unknown
 }
 
 export interface ChatsBridgeDeps {
@@ -434,6 +436,10 @@ export function createChatsBridge(deps: ChatsBridgeDeps): ChatsBridge {
       const codexWaiting = deps.codex.queue().filter((q) => q.conversationId === conv.id)
       const ids = new Set<string>()
       for (const tc of waiting) {
+        // 3.1.7 (lib/agent-reach.ts): a card about a place outside the chat's
+        // folders stays at the computer. Before 3.1.7 no way led out of the
+        // folder at all, so the phone must not open one now.
+        if (tc.reach) continue
         ids.add(tc.id)
         if (w.approvals.has(tc.id)) continue
         w.approvals.add(tc.id)
@@ -444,6 +450,7 @@ export function createChatsBridge(deps: ChatsBridgeDeps): ChatsBridge {
         })
       }
       for (const q of codexWaiting) {
+        if (q.reach) continue
         let id = codexIds.get(q)
         if (!id) { id = `codex_${++codexSeq}`; codexIds.set(q, id) }
         ids.add(id)

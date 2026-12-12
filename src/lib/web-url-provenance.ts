@@ -6,7 +6,9 @@
 // itself carries the data out. So by default a web tool opens, without asking,
 // only an address that
 //
-// - the user wrote in this conversation, or lies on a site the user named, or
+// - the user wrote in this conversation, or lies on a site the user named
+//   (by address, by bare host, or by its name: "spiegel" for spiegel.de), or
+// - lies on a site the user already allowed once in this conversation, or
 // - stood in what a web tool brought back in this conversation (a search
 //   result, a source, a link of a page or of the browser).
 //
@@ -65,10 +67,46 @@ export interface Provenance {
   userUrls: Set<string>
   /** Hosts the user named, by address or bare (`heise.de`). */
   userHosts: Set<string>
+  /**
+   * Words the user wrote (A140). A site whose own name is one of them was
+   * named by the user: "öffne die Seite von Spiegel" names spiegel.de.
+   */
+  userWords?: Set<string>
 }
 
 /** Addresses brought in this session, per conversation (also for surfaces whose store this module does not read). */
 const remembered = new Map<string, Set<string>>()
+/**
+ * Sites the user allowed on the card, per conversation (A140). One yes counts
+ * for the site, not only for the one address: before, every next page of the
+ * same site asked again, which read as "asks before every page".
+ */
+const allowedHosts = new Map<string, Set<string>>()
+
+export function allowHost(conversationId: string | null | undefined, url: string): void {
+  const host = hostOf(url)
+  if (!host) return
+  const key = conversationId || '_'
+  let set = allowedHosts.get(key)
+  if (!set) {
+    set = new Set()
+    allowedHosts.set(key, set)
+  }
+  set.add(host)
+}
+
+/** The site's own name: `spiegel` for www.spiegel.de, `bbc` for bbc.co.uk. */
+export function siteName(host: string): string {
+  const labels = host.toLowerCase().replace(/^www\./, '').split('.').filter(Boolean)
+  if (labels.length < 2) return ''
+  const tld = labels[labels.length - 1]
+  const second = labels[labels.length - 2]
+  if (labels.length >= 3 && tld.length === 2 && /^(co|com|org|net|gov|ac|edu|or|ne)$/.test(second)) return labels[labels.length - 3]
+  return second
+}
+
+/** Words of at least four letters, lower case: the names a user calls a site by. */
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}-]{3,}/gu
 
 export function rememberUrls(conversationId: string | null | undefined, urls: Iterable<string>): void {
   const key = conversationId || '_'
@@ -87,8 +125,9 @@ const BARE_HOST = /\b((?:[a-z0-9-]+\.)+[a-z]{2,24})\b/gi
 
 /** Collect what the user wrote and what web tools answered in this conversation. */
 export function provenanceFrom(userTexts: string[], webResults: string[], extra: Iterable<string> = []): Provenance {
-  const p: Provenance = { seen: new Set(), userUrls: new Set(), userHosts: new Set() }
+  const p: Provenance = { seen: new Set(), userUrls: new Set(), userHosts: new Set(), userWords: new Set() }
   for (const t of userTexts) {
+    for (const m of t.matchAll(WORD)) p.userWords!.add(m[0].toLowerCase())
     for (const u of urlsInText(t)) {
       p.userUrls.add(u)
       p.userHosts.add(hostOf(u))
@@ -119,6 +158,10 @@ export function judgeUrl(raw: string, p: Provenance): UrlVerdict {
   if (p.seen.has(alt) || p.userUrls.has(alt)) return { ok: true }
   const host = hostOf(url)
   if (host && p.userHosts.has(host)) return { ok: true }
+  // A140: the site the user called by its name. Its name came from the user,
+  // so the address cannot carry anything out to a site the model picked.
+  const name = host ? siteName(host) : ''
+  if (name.length >= 4 && p.userWords?.has(name)) return { ok: true }
   return { ok: false, reason: 'The address was not written by you and did not appear in any web result of this conversation. The model put it together itself, and an address can carry text out of the chat.' }
 }
 
@@ -165,6 +208,7 @@ export async function guardWebUrl(
   const { user, web } = await conversationTexts(convId)
   if (latestUserText) user.push(latestUserText)
   const p = provenanceFrom(user, web, [...(remembered.get(convId || '_') ?? []), ...(remembered.get('_') ?? [])])
+  for (const h of allowedHosts.get(convId || '_') ?? []) p.userHosts.add(h)
   const verdict = judgeUrl(url, p)
   if (verdict.ok) return null
   // No card can be drawn on the phone (its tool rows have none) or for a call
@@ -189,6 +233,7 @@ export async function guardWebUrl(
   )
   if (allowed) {
     rememberUrls(convId, [url])
+    allowHost(convId, url)
     return null
   }
   return `Error: The user did not allow opening ${url}. Only open addresses the user gave or that appeared in web results of this conversation.`

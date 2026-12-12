@@ -16,7 +16,8 @@ const agent = readFileSync(resolve(__dirname, '../useAgentChat.ts'), 'utf8')
 describe('a tool switched off in the permissions', () => {
   it('resolves to blocked, which is not auto, so the approval path alone would ask for it', () => {
     expect(resolveApprovalLevel('shell_execute', { categoryLevel: 'blocked', codexMode: null, readOnlyRun: false })).toBe('blocked')
-    expect(agent).toMatch(/const needsApproval = \(permLevel !== 'auto' \|\| cloudShellConfirm\)/)
+    // 3.1.7: a card about the place outside the folders comes on top (lib/agent-reach.ts).
+    expect(agent).toMatch(/const needsApproval = \(\(permLevel !== 'auto' \|\| cloudShellConfirm\)/)
   })
 
   it('is filtered out and refused before any card is built', () => {
@@ -25,7 +26,9 @@ describe('a tool switched off in the permissions', () => {
     expect(refuse).toBeGreaterThan(0)
     expect(refuse).toBeLessThan(card)
     const block = agent.slice(agent.lastIndexOf('{', refuse - 900) , refuse)
-    expect(block).toMatch(/resolveApprovalLevel\(tc\.function\.name, \{\s+categoryLevel: toolRegistry\.getPermissionLevelWithOverrides\(tc\.function\.name, permissions, \{\}\),\s+override: overrides\[tc\.function\.name\],/)
+    // 3.1.7: the levels as they stand at this call, not at the start of the run.
+    expect(block).toMatch(/const livePermissions = perm\.getEffectivePermissions\(convId!\)/)
+    expect(block).toMatch(/resolveApprovalLevel\(tc\.function\.name, \{\s+categoryLevel: toolRegistry\.getPermissionLevelWithOverrides\(tc\.function\.name, livePermissions, \{\}\),\s+override: overrides\[tc\.function\.name\],/)
     expect(block).toMatch(/=== 'blocked'/)
     expect(block).toMatch(/toolCalls = toolCalls\.filter\(\(tc\) => !isBlocked\(tc\)\)/)
   })

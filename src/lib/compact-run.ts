@@ -419,6 +419,12 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
 
     if (input.signal?.aborted) return fail('aborted')
     if (deadline.signal.aborted) return fail('call-failed', 'timed out')
+    // A136: the providers end a stream that broke off (idle watchdog, dropped
+    // connection, a restarted engine) with finishReason 'disconnect' and keep
+    // what arrived. Read as a finished answer, a summary cut off mid-sentence
+    // replaced twelve turns on the Mac (11.12.2026: "...der Assistent ergaenzte
+    // jeweils"). A broken call is a failed call; the caller tries once more.
+    if (finishReason === 'disconnect') return fail('call-failed', 'connection dropped')
 
     // Hazards 2 and 3: strip the reasoning that rides inside the content, and
     // never read the separate reasoning channel at all.

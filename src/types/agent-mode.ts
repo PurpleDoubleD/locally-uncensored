@@ -114,6 +114,10 @@ export interface AgentToolCall {
   /** Where an "always allow here" rule for this shell call would be kept
    *  (stores/commandRulesStore): set on a call that waits for approval. */
   ruleScope?: string
+  /** 3.1.7 (lib/agent-reach.ts): the call waits because of where it reaches,
+   *  outside the chat's folders. The card names the place and the risk, and
+   *  only the computer answers it, never the paired phone. */
+  reach?: { outside: string[]; risks: Array<'outside-change' | 'system' | 'registry' | 'elevation'> }
   /** Unified diff for file_write/file_edit, rendered by ToolCallBlock
    *  (audit D5) instead of raw result text. */
   diff?: string

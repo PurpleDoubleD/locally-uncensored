@@ -526,10 +526,23 @@ pub(crate) fn take_piece(loras: &Path, name: &str, offset: u64, bytes: &[u8], la
 /// `{status: "ok", path}`, or `{status: "no_comfy"}` when there is no LoRA
 /// folder (no ComfyUI found). Desktop only, like the page that asks: a
 /// phone has no LoRA folder.
+///
+/// A139: async plus `spawn_blocking`. Without a ComfyUI in the config the
+/// folder comes from the disk search, which never runs on the main thread.
 #[cfg(desktop)]
 #[tauri::command]
-pub fn character_lora_folder(state: tauri::State<'_, AppState>) -> serde_json::Value {
-    match local_loras_dir(state.inner()) {
+pub async fn character_lora_folder(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        character_lora_folder_blocking(app.state::<AppState>().inner())
+    })
+    .await
+    .map_err(|e| format!("character_lora_folder task: {e}"))
+}
+
+#[cfg(desktop)]
+fn character_lora_folder_blocking(state: &AppState) -> serde_json::Value {
+    match local_loras_dir(state) {
         Some(dir) => serde_json::json!({ "status": "ok", "path": dir.to_string_lossy() }),
         None => serde_json::json!({ "status": "no_comfy" }),
     }
@@ -537,10 +550,21 @@ pub fn character_lora_folder(state: tauri::State<'_, AppState>) -> serde_json::V
 
 /// `character_lora_folder_open`: that folder in the file manager. It is made
 /// first, so a machine without a LoRA yet opens an empty folder.
+/// Off the main thread for the same reason as character_lora_folder (A139).
 #[cfg(desktop)]
 #[tauri::command]
-pub fn character_lora_folder_open(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let Some(dir) = local_loras_dir(state.inner()) else {
+pub async fn character_lora_folder_open(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        character_lora_folder_open_blocking(app.state::<AppState>().inner())
+    })
+    .await
+    .map_err(|e| format!("character_lora_folder_open task: {e}"))?
+}
+
+#[cfg(desktop)]
+fn character_lora_folder_open_blocking(state: &AppState) -> Result<serde_json::Value, String> {
+    let Some(dir) = local_loras_dir(state) else {
         return Ok(serde_json::json!({ "status": "no_comfy" }));
     };
     fs::create_dir_all(&dir).map_err(|e| format!("The LoRA folder could not be made: {}", os_error::english(&e)))?;
@@ -609,10 +633,21 @@ pub async fn character_lora_import(
 }
 
 /// `character_lora_import_cancel`: the pieces of an import that was given up.
+/// Off the main thread for the same reason as character_lora_folder (A139).
 #[cfg(desktop)]
 #[tauri::command]
-pub fn character_lora_import_cancel(state: tauri::State<'_, AppState>, name: String) {
-    let (Some(loras), Some(file)) = (local_loras_dir(state.inner()), local_character_file(&name, &name)) else { return };
+pub async fn character_lora_import_cancel(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        drop_import_staging(app.state::<AppState>().inner(), &name)
+    })
+    .await
+    .map_err(|e| format!("character_lora_import_cancel task: {e}"))
+}
+
+#[cfg(desktop)]
+fn drop_import_staging(state: &AppState, name: &str) {
+    let (Some(loras), Some(file)) = (local_loras_dir(state), local_character_file(name, name)) else { return };
     let _ = fs::remove_file(staging_of(&loras.join(file)));
 }
 
