@@ -2,9 +2,21 @@
 
 All notable changes to Locally Uncensored are documented here.
 
-## [Unreleased]
+## [3.1.7] - 2026-12-14
+
+The agent works on your whole computer, the window no longer freezes on
+Windows, and the character trainer finds the NVIDIA card again.
+LU Cloud keeps its open models: seventeen video models and eight image models
+in the cloud catalogue.
 
 ### Added
+- **Credits left in the prompt window.** With an LU Cloud model, Chat, Agent
+  and Code show the credits you have left right after the Cloud mark under the
+  text field, in red when they run low or will not cover the next request, and
+  "Out of credits" when they are gone. A click opens your account. The number
+  updates after each answer and agent step, never while idle. The phone shows
+  it at the end of the settings button under the field. Local models and your
+  own provider keys show nothing.
 - **Bypass never asks.** In Bypass (Agent chat switch, Code tab preset) the
   agent no longer stops at the card before an unknown web address or before a
   risky action in the LU browser (sending a form, a login, a consent box).
@@ -188,6 +200,11 @@ All notable changes to Locally Uncensored are documented here.
   the connection dropped while LU Cloud was already working, the page said the
   upload stopped and offered "Try again", which booked and charged a second
   run. It now says the run goes on and points to the shelf or the gallery.
+
+### Security
+- Keys, tokens, password stores, browser profiles and LU's own data stay
+  closed to the agent in every approval mode, Bypass included. A call on such
+  a place gets no card to approve; the tool refuses it.
 
 ## [3.1.6] - 2026-12-08
 

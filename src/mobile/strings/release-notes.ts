@@ -98,7 +98,21 @@ const ITEMS_315: readonly NoteItem[] = [
   MEMORY_313,
 ]
 
+// 3.1.7: what of CHANGELOG [3.1.7] exists on the phone.
+const ITEMS_317: readonly NoteItem[] = [
+  'On Android 16 the keyboard stays open in the Create prompt.',
+  'When the connection drops while LU Cloud already works on a training or a preset step, the page says the run goes on and no longer offers to start it again.',
+  'The credits you have left stand at the end of the settings button under the field, and a note above the field says when there are none.',
+  'In a chat the thoughts stand in the order they happened, and the steps after an interim answer stand under it.',
+  {
+    text: 'In a chat of your computer, a turn from this phone stays in the chat\'s folder, also when the computer lets the agent work on the whole computer.',
+    needs: 'remoteDesktop',
+  },
+]
+
 export const MOBILE_RELEASE_NOTES: readonly MobileReleaseNote[] = [
+  // 3.1.7: the lines that reach the phone first, then the 3.1.5 page for whoever skipped it.
+  note('3.1.7', 'The keyboard stays open in Create, and your credits are under the prompt.', [...ITEMS_317, ...ITEMS_315]),
   // 3.1.6 (fix release): nothing in it reaches the phone. The phone package
   // still carries 3.1.6, so the 3.1.5 page stays for whoever skipped it.
   note('3.1.6', 'Pick the LoRAs of your computer in Create.', ITEMS_315),
