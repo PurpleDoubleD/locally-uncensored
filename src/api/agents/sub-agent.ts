@@ -33,7 +33,8 @@ import { laneOf, currentLaneFacts, type RunLane } from '../../lib/run-lane-of-mo
 // Einstiegspunkte dieser Datei hängen am `delegate_task`-Executor, den erst
 // registerBuiltinTools() verdrahtet.
 import { toolRegistry } from '../mcp/tool-registry'
-import { reachCardFor, reachPossible } from '../../lib/agent-reach-live'
+import { secretAccessOf } from '../../lib/secret-paths'
+import { reachCardFor, reachPossible, secretRefusalFor } from '../../lib/agent-reach-live'
 import { buildHermesToolCall, buildHermesToolPrompt, buildHermesToolResult, hasToolCallTags, parseHermesToolCalls, stripToolCallTags } from '../hermes-tool-calling'
 import { recoverTurnCalls } from '../../lib/agent-core/recover'
 import type { MCPToolDefinition, ToolArgs } from '../mcp/types'
@@ -402,6 +403,8 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
       override: perm.perToolOverrides[req.toolName],
     }) : null
     if (level === 'auto' && !reach) return true
+    // 3.1.7 Nachtrag: a secret place is refused by the tool, no card first.
+    if ((reachPossible(req.toolName) || secretAccessOf(req.toolName, req.args)) && await secretRefusalFor(req.toolName, req.args, run)) return true
     // Stufe 'confirm': der Nutzer entscheidet, und zwar auf der Oberflaeche, die
     // den Lauf gestartet hat. Im Code-Tab ist das der Codex-Dialog: die
     // Chat-Warteschlange haengt am Chat-Fenster, eine Frage von dort sieht im

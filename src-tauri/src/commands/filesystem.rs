@@ -632,8 +632,10 @@ fn set_whole_computer(chat_id: &str, on: bool, consented: bool) -> bool {
 /// reason to think of, because inside a workspace they do not occur.
 ///
 ///   * Credentials that are one file in the home folder, not a folder.
-///   * The stores of browsers, mail programs and keyrings, and on macOS the
-///     application data as a whole, as `AppData` already is on Windows.
+///   * The stores of browsers, mail programs, keyrings, password managers,
+///     wallets and messengers, also inside the app data folders (`AppData`,
+///     `~/Library/Application Support`, `~/.config`), which are otherwise
+///     ordinary places (3.1.7 Nachtrag: Python, pip, npm and Temp live there).
 ///   * The folder macOS starts programs from at login.
 ///   * LU's own folders. They hold the settings of the app and the private
 ///     Python the voice engine runs: a file written there is code the app
@@ -650,15 +652,37 @@ fn whole_computer_closed() -> Vec<PathBuf> {
 /// every approval mode (`fs_reach_info`); the system directories only make a
 /// change ask first.
 fn whole_computer_secret() -> Vec<PathBuf> {
-    let mut out = credential_root_prefixes();
-    if let Some(home) = dirs::home_dir() {
-        for rel in [
-            ".netrc", "_netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".password-store", ".azure", ".oci",
-            ".terraform.d", ".mozilla", ".thunderbird", ".local/share/keyrings", ".local/share/kwalletd",
-            "Library/Application Support", "Library/Cookies", "Library/WebKit", "Library/Safari", "Library/Mail",
-            "Library/Messages", "Library/Containers", "Library/Group Containers", "Library/LaunchAgents",
-        ] {
-            out.push(rel.split('/').fold(home.clone(), |path, part| path.join(part)));
+    let home = dirs::home_dir();
+    // The app data folders as a whole (`AppData`, `.config`) are a picked
+    // root nobody should choose, but not a secret: Python, pip, npm and the
+    // temp folder live there on Windows. Only their secret parts stay closed
+    // (`APP_DATA_SECRETS` and friends below).
+    let mut out: Vec<PathBuf> = credential_root_prefixes()
+        .into_iter()
+        .filter(|p| match &home {
+            Some(h) => !["AppData", ".config"].iter().any(|rel| lexical_normalize(p) == lexical_normalize(&h.join(rel))),
+            None => true,
+        })
+        .collect();
+    if let Some(home) = home {
+        let under = |base: &[&str], rel: &str| {
+            base.iter()
+                .chain(rel.split('/').collect::<Vec<_>>().iter())
+                .fold(home.clone(), |path, part| path.join(part))
+        };
+        for rel in HOME_SECRETS {
+            out.push(under(&[], rel));
+        }
+        for base in [["AppData", "Local"], ["AppData", "Roaming"], ["AppData", "LocalLow"]] {
+            for rel in APP_DATA_SECRETS {
+                out.push(under(&base, rel));
+            }
+        }
+        for rel in APPLICATION_SUPPORT_SECRETS {
+            out.push(under(&["Library", "Application Support"], rel));
+        }
+        for rel in CONFIG_SECRETS {
+            out.push(under(&[".config"], rel));
         }
     }
     out.extend([
@@ -673,6 +697,57 @@ fn whole_computer_secret() -> Vec<PathBuf> {
     out.extend(crate::runtime_root::owned_outside_defaults());
     out
 }
+
+/// Secrets that are files or folders right in the home folder.
+const HOME_SECRETS: &[&str] = &[
+    ".netrc", "_netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".password-store", ".azure", ".oci",
+    ".terraform.d", ".mozilla", ".thunderbird", ".local/share/keyrings", ".local/share/kwalletd",
+    ".local/share/TelegramDesktop", ".electrum", ".bitcoin", ".ethereum", ".pki", ".vault-token", ".var/app",
+    "Library/Cookies", "Library/WebKit", "Library/Safari", "Library/Mail",
+    "Library/Messages", "Library/Containers", "Library/Group Containers", "Library/LaunchAgents",
+];
+
+/// Under `AppData\Local`, `AppData\Roaming` and `AppData\LocalLow` on
+/// Windows (3.1.7 Nachtrag): browser profiles, the credential stores of
+/// Windows, password managers, wallets, messengers with their login tokens,
+/// keys and cloud logins. Everything else there (Programs, Python, npm, pip,
+/// Temp) is an ordinary place.
+const APP_DATA_SECRETS: &[&str] = &[
+    "Google/Chrome", "Google/Chrome Beta", "Google/Chrome SxS", "Chromium", "Microsoft/Edge", "BraveSoftware",
+    "Vivaldi", "Opera Software", "Yandex", "Arc", "Mozilla", "Thunderbird", "Waterfox", "LibreWolf",
+    "Microsoft/Credentials", "Microsoft/Protect", "Microsoft/Vault", "Microsoft/Crypto", "Microsoft/SystemCertificates",
+    "1Password", "Bitwarden", "KeePass", "KeePassXC", "Dashlane", "LastPass", "Keeper", "NordPass", "Proton Pass",
+    "Exodus", "Electrum", "Ethereum", "Bitcoin", "atomic", "Ledger Live", "WalletWasabi",
+    "discord", "discordcanary", "discordptb", "Telegram Desktop", "Signal", "Slack", "WhatsApp",
+    "gnupg", "GitHub CLI", "gcloud", "Docker", "Claude",
+];
+
+/// Under `~/Library/Application Support` on macOS: the same kinds of places.
+/// The rest of it (most apps' data) is an ordinary place.
+const APPLICATION_SUPPORT_SECRETS: &[&str] = &[
+    "Google/Chrome", "Google/Chrome Beta", "Google/Chrome Canary", "Chromium", "Microsoft Edge", "BraveSoftware",
+    "Vivaldi", "com.operasoftware.Opera", "Arc", "Firefox", "Thunderbird", "Orion",
+    "1Password", "Bitwarden", "KeePassXC", "Dashlane", "Proton Pass",
+    "Exodus", "Electrum", "Ethereum", "Bitcoin", "Ledger Live",
+    "discord", "Telegram Desktop", "Signal", "Slack", "WhatsApp", "Claude",
+    "AddressBook", "CallHistoryDB", "CallHistoryTransactions", "Knowledge", "MobileSync", "com.apple.TCC",
+];
+
+/// Where Windows keeps programs and packages a user installed for himself:
+/// the Python installer, pip --user, npm -g and pip's cache.
+const PROGRAM_DATA_DIRS: &[&[&str]] = &[
+    &["AppData", "Local", "Programs"],
+    &["AppData", "Roaming", "Python"],
+    &["AppData", "Roaming", "npm"],
+    &["AppData", "Local", "pip", "cache"],
+];
+
+/// Under `~/.config` on Linux (and some tools on macOS).
+const CONFIG_SECRETS: &[&str] = &[
+    "google-chrome", "google-chrome-beta", "chromium", "BraveSoftware", "microsoft-edge", "vivaldi", "opera",
+    "discord", "Signal", "Slack", "Bitwarden", "1Password", "keepassxc", "gh", "gcloud", "rclone", "hub", "Claude",
+    "sops", "op",
+];
 
 /// An absolute path outside the workspace, for a run that may leave it.
 fn whole_computer_path(candidate: &Path) -> Result<PathBuf, String> {
@@ -952,8 +1027,14 @@ pub struct ReachInfo {
 /// programs'. Reading them is ordinary.
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn system_folders() -> Vec<PathBuf> {
-    #[cfg_attr(not(any(target_os = "macos", windows)), allow(unused_mut))]
     let mut out = system_root_prefixes();
+    // Installed tools in the user's app data on Windows (3.1.7 Nachtrag):
+    // reading and running them is ordinary, changing them asks under Auto.
+    if let Some(home) = dirs::home_dir() {
+        for rel in PROGRAM_DATA_DIRS {
+            out.push(rel.iter().fold(home.clone(), |path, part| path.join(part)));
+        }
+    }
     #[cfg(target_os = "macos")]
     out.push(PathBuf::from("/Applications"));
     #[cfg(windows)]
@@ -3734,8 +3815,8 @@ mod agent_reach_tests {
     use super::*;
 
     fn temp(tag: &str) -> PathBuf {
-        // Not the system temp folder: on Windows it lies under AppData,
-        // which stays closed to the agent in every mode.
+        // Not the system temp folder: the tests want a place that is surely
+        // not one of the closed ones.
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("lu-reach-{tag}-{}", uuid::Uuid::new_v4()));
@@ -3827,6 +3908,92 @@ mod agent_reach_tests {
         for d in [app, out] {
             let _ = fs::remove_dir_all(d);
         }
+    }
+
+    /// 3.1.7 Nachtrag: app data is an ordinary place, its secret parts are not.
+    #[test]
+    fn app_data_is_open_and_its_secrets_closed() {
+        let roots: Vec<String> = Vec::new();
+        let home = dirs::home_dir().expect("home");
+        let at = |parts: &[&str]| parts.iter().fold(home.clone(), |p, x| p.join(x));
+        let info = |p: &Path| reach_info(&p.to_string_lossy(), Some("reach-chat"), &roots, None);
+        // Temp: free, like any other place.
+        let t = info(&at(&["AppData", "Local", "Temp", "lu", "x.py"]));
+        assert!(t.secret.is_none() && !t.system, "Temp is ordinary");
+        // Installed tools: read and run freely, a change asks under Auto.
+        for parts in [
+            &["AppData", "Local", "Programs", "Python", "Python313", "python.exe"][..],
+            &["AppData", "Roaming", "Python", "Python313", "site-packages", "x.py"][..],
+            &["AppData", "Roaming", "npm", "node_modules", "x", "index.js"][..],
+            &["AppData", "Local", "pip", "cache", "wheels", "x.whl"][..],
+        ] {
+            let i = info(&at(parts));
+            assert!(i.secret.is_none() && i.system, "{parts:?}");
+        }
+        // The secrets in it stay closed.
+        for parts in [
+            &["AppData", "Local", "Google", "Chrome", "User Data", "Default", "Login Data"][..],
+            &["AppData", "Local", "Microsoft", "Edge", "User Data", "Default", "Cookies"][..],
+            &["AppData", "Roaming", "Mozilla", "Firefox", "Profiles", "x", "logins.json"][..],
+            &["AppData", "Local", "BraveSoftware", "Brave-Browser", "User Data"][..],
+            &["AppData", "Roaming", "Microsoft", "Credentials", "ABC"][..],
+            &["AppData", "Roaming", "Microsoft", "Protect", "S-1-5-21"][..],
+            &["AppData", "Local", "Microsoft", "Vault", "x"][..],
+            &["AppData", "Roaming", "Bitwarden", "data.json"][..],
+            &["AppData", "Roaming", "KeePassXC", "x"][..],
+            &["AppData", "Roaming", "Exodus", "exodus.wallet"][..],
+            &["AppData", "Roaming", "discord", "Local Storage", "leveldb"][..],
+            &["AppData", "Roaming", "Telegram Desktop", "tdata"][..],
+            &["AppData", "Roaming", "gnupg", "pubring.kbx"][..],
+            &["AppData", "Roaming", "GitHub CLI", "hosts.yml"][..],
+            &["Library", "Application Support", "Google", "Chrome", "Default", "Cookies"][..],
+            &["Library", "Application Support", "Firefox", "Profiles"][..],
+            &["Library", "Application Support", "1Password"][..],
+            &["Library", "Application Support", "Signal"][..],
+            &[".config", "google-chrome", "Default"][..],
+            &[".config", "gh", "hosts.yml"][..],
+            &[".local", "share", "TelegramDesktop", "tdata"][..],
+        ] {
+            assert!(info(&at(parts)).secret.is_some(), "{parts:?} must stay closed");
+        }
+        // The rest of Application Support and .config is ordinary.
+        assert!(info(&at(&["Library", "Application Support", "SomeEditor", "settings.json"])).secret.is_none());
+        assert!(info(&at(&[".config", "nvim", "init.lua"])).secret.is_none());
+        // LU's own data stays closed wherever it is.
+        assert!(info(&crate::os_paths::data_dir().join("x")).secret.is_some());
+    }
+
+    /// The same with the spellings a Windows model writes.
+    #[cfg(windows)]
+    #[test]
+    fn windows_spellings_of_app_data() {
+        let roots: Vec<String> = Vec::new();
+        let info = |p: &str| reach_info(p, Some("reach-chat"), &roots, None);
+        assert!(info("%LOCALAPPDATA%\\Temp\\x.py").secret.is_none());
+        assert!(info("$env:TEMP\\x.py").secret.is_none());
+        let py = info("%LOCALAPPDATA%\\Programs\\Python\\Python313\\python.exe");
+        assert!(py.secret.is_none() && py.system);
+        assert!(info("$env:APPDATA\\npm\\x.cmd").system);
+        assert!(info("%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Login Data").secret.is_some());
+        assert!(info("%APPDATA%\\Microsoft\\Credentials").secret.is_some());
+        assert!(info("~\\AppData\\Roaming\\discord\\Local Storage").secret.is_some());
+        let home = dirs::home_dir().expect("home");
+        let upper = format!("{}\\APPDATA\\LOCAL\\GOOGLE\\CHROME\\User Data", home.display());
+        assert!(info(&upper).secret.is_some(), "case does not open it");
+    }
+
+    /// A run that may leave reaches Temp and Python, and not a browser profile.
+    #[test]
+    fn the_jail_lets_app_data_through_but_not_its_secrets() {
+        let app = temp("jail2");
+        allow_root_for_test(&app);
+        let wd = app.to_string_lossy().to_string();
+        let home = dirs::home_dir().unwrap();
+        let tmp = home.join("AppData").join("Local").join("Temp").join("x.py");
+        assert!(resolve_path_as(&tmp.to_string_lossy(), Some("reach-b"), Some(&wd), true).is_ok());
+        let chrome = home.join("AppData").join("Local").join("Google").join("Chrome").join("User Data");
+        assert!(resolve_path_as(&chrome.to_string_lossy(), Some("reach-b"), Some(&wd), true).is_err());
+        let _ = fs::remove_dir_all(app);
     }
 
     #[test]

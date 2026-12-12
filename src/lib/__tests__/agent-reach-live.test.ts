@@ -19,6 +19,7 @@ vi.mock('../agent-core/shell-sandbox', () => ({
 }))
 
 import {
+  secretRefusalFor,
   allowReachForChat,
   forgetReachForTests,
   noteSandboxStatus,
@@ -44,7 +45,7 @@ function rust(grant = true) {
       const abs = p.startsWith('/') ? p : `${String(args.cwd ?? ROOT)}/${p}`
       return {
         inside: roots.some((r) => abs === r || abs.startsWith(r + '/')),
-        secret: abs.includes('/.ssh') ? '~/.ssh' : null,
+        secret: abs.includes('/.ssh') || /AppData[\\/]+Local[\\/]+Google[\\/]+Chrome/i.test(abs) ? 'a key or browser folder' : null,
         system: abs.startsWith('/usr'),
         exists: abs.endsWith('exists.txt'),
       }
@@ -152,5 +153,26 @@ describe('die Karte vor einem Aufruf', () => {
   it('die strengere Stufe zaehlt: ein Auto des Chats vom Handy macht draussen nicht auf', async () => {
     const card = await reachCardFor('file_read', { path: '/Users/t/Desktop/a.txt' }, run, { codexMode: null, categoryLevel: 'auto', globalLevel: 'confirm' })
     expect(card).not.toBeNull()
+  })
+})
+
+describe('3.1.7 Nachtrag: ein geheimer Ort bekommt keine Karte, sondern gleich die Ablehnung', () => {
+  it('ein Befehl auf ~/.ssh: klarer Satz statt Karte, in Ask wie in Bypass', async () => {
+    const why = await secretRefusalFor('shell_execute', { command: 'cat ~/.ssh/id_ed25519' }, run)
+    expect(why).toMatch(/Refused/)
+    expect(await reachCardFor('shell_execute', { command: 'cat ~/.ssh/id_ed25519' }, run, ASK)).toBeNull()
+  })
+
+  it('Windows-Schreibweisen: ein Browser-Profil unter AppData ist zu, Temp und Python nicht', async () => {
+    expect(await secretRefusalFor('shell_execute', { command: 'type C:\\Users\\t\\AppData\\Local\\Google\\Chrome\\User` Data\\Default\\Cookies' }, run)).toMatch(/Refused/)
+    expect(await secretRefusalFor('file_read', { path: 'C:/Users/t/AppData/Local/Google/Chrome/User Data/Default/Login Data' }, run)).toMatch(/Refused/)
+    expect(await secretRefusalFor('shell_execute', { command: 'python C:\\Users\\t\\AppData\\Local\\Temp\\x.py' }, run)).toBeNull()
+    expect(await secretRefusalFor('shell_execute', { command: 'C:\\Users\\t\\AppData\\Local\\Programs\\Python\\Python313\\python.exe -V' }, run)).toBeNull()
+  })
+
+  it('die feste Liste in secret-paths.ts gilt auch im Ordner und ohne Rust', async () => {
+    box.mode = 'workspace'
+    expect(await secretRefusalFor('file_read', { path: '~/.aws/credentials' }, run)).toMatch(/AWS/)
+    expect(await secretRefusalFor('shell_execute', { command: 'ls ~/Desktop' }, run)).toBeNull()
   })
 })

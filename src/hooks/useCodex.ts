@@ -49,7 +49,7 @@ import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { noteStoppedIfEmpty } from '../lib/stopped-note'
 import { renderApprovalPreview } from './codexShellGate'
 import { codexAsksBefore } from '../lib/agent-approval-policy'
-import { reachCardFor, reachModeFor, reachPossible } from '../lib/agent-reach-live'
+import { reachCardFor, reachModeFor, reachPossible, secretRefusalFor } from '../lib/agent-reach-live'
 import { reachPromptLine } from '../lib/agent-reach'
 import { buildHermesToolPrompt, buildHermesToolResult, buildHermesToolCall, parseHermesToolCalls, stripToolCallTags, hasToolCallTags } from '../api/hermes-tool-calling'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
@@ -244,6 +244,9 @@ Rules:
 function withReachCard(inner: ApprovalGate, codexMode: string, convId: string | undefined, fallbackRun: AgentRunContext): ApprovalGate {
   return async (req, tool) => {
     if (!reachPossible(req.toolName)) return inner(req, tool)
+    // A call on a secret place gets no card: the tool refuses it with a clear
+    // sentence, and a yes would open nothing (3.1.7 Nachtrag).
+    if (await secretRefusalFor(req.toolName, req.args, req.run ?? fallbackRun)) return true
     const reach = await reachCardFor(req.toolName, req.args, req.run ?? fallbackRun, { codexMode, categoryLevel: 'confirm' })
     if (!reach) return inner(req, tool)
     const a = req.args || {}
