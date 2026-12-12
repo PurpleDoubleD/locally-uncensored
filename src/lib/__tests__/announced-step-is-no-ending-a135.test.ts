@@ -73,9 +73,9 @@ describe('the agent loop wiring', () => {
     'utf8',
   )
 
-  it('fires only after work started, with budget, and not twice without a call in between', () => {
+  it('fires only with tools offered, with budget, and not twice without a call in between', () => {
     expect(src).toMatch(
-      /executedCallKeys\.size > 0 &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*executedCallKeys\.size !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
+      /offeredTools\.length > 0 &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*executedCallKeys\.size !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
     )
   })
 

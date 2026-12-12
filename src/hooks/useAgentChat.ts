@@ -3005,14 +3005,16 @@ export function useAgentChat() {
           // A135 (GitHub #314): a round that ends by announcing the next step
           // ("STAGE 1 CONTINUED: CSS styling", "Now let me write style.css:")
           // called no tool, so nothing happened, and ending here leaves the
-          // task half done without a word. Pushed on only after work started,
-          // at most ANNOUNCEMENT_CONTINUE_BUDGET times, and never twice in a
+          // task half done without a word. The report also names the start
+          // ("shuts down at start of prompt"), so the first round counts too.
+          // At most ANNOUNCEMENT_CONTINUE_BUDGET times, and never twice in a
           // row without a tool call in between, so a model that only keeps
-          // announcing cannot make a loop of it (A122). The announcement stays
-          // visible as a note.
+          // announcing cannot make a loop of it (A122), and a plain answer
+          // that happens to end on a colon costs one round at most. The
+          // announcement stays visible as a note.
           if (
             !opts?.readOnly &&
-            executedCallKeys.size > 0 &&
+            offeredTools.length > 0 &&
             announcementContinuesRemaining > 0 &&
             executedCallKeys.size !== callsAtAnnouncementPush &&
             announcesMoreWork(turnContent)
