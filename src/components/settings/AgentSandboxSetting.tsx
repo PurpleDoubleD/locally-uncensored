@@ -6,6 +6,14 @@ import { readShellSandbox, setShellSandbox, type ShellSandboxStatus } from '../.
 export const SANDBOX_LABEL = 'Run agent commands in a sandbox'
 export const SANDBOX_NETWORK_LABEL = 'Block the internet for agent commands'
 
+/**
+ * What the sandbox does on Windows and what it cannot do there
+ * (src-tauri/src/agent_sandbox_win.rs). Said plainly, so nobody counts on a
+ * wall that is not there.
+ */
+export const WINDOWS_HINT =
+  "On: terminal commands and code from the agent run at low integrity in a Windows job. They may write only in the agent's folder, not in your other folders or the registry, and your key and token folders stay closed. Browser profiles stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
+
 const HINT = 't-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5'
 
 /**
@@ -51,6 +59,7 @@ export function AgentSandboxSetting() {
   }
 
   const on = status.mode === 'workspace'
+  const windows = status.support === 'windows'
   const engine = status.support === 'seatbelt' ? 'Seatbelt, the sandbox of macOS' : 'bubblewrap'
   return (
     <>
@@ -59,10 +68,14 @@ export function AgentSandboxSetting() {
         enabled={on}
         onChange={() => change(on ? 'off' : 'workspace', status.blockNetwork)}
       />
-      <div className={HINT}>
-        On: terminal commands and code from the agent run in {engine}. They may write only in the agent&apos;s folder, and your key, token and browser folders stay closed. A command the sandbox blocks says so in its output.
-      </div>
-      {on && (
+      {windows ? (
+        <div className={HINT}>{WINDOWS_HINT}</div>
+      ) : (
+        <div className={HINT}>
+          On: terminal commands and code from the agent run in {engine}. They may write only in the agent&apos;s folder, and your key, token and browser folders stay closed. A command the sandbox blocks says so in its output.
+        </div>
+      )}
+      {on && !windows && (
         <>
           <InlineToggle
             label={SANDBOX_NETWORK_LABEL}

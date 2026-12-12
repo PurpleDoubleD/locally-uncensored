@@ -3,7 +3,7 @@
  *
  * Settings, Agent, MCP Servers (314-MCPSANDBOX): while the agent sandbox is
  * on, each command server says where it runs and carries one switch, "Run
- * outside the sandbox". With the sandbox off (or on Windows, which has none)
+ * outside the sandbox". With the sandbox off (or on a machine without one)
  * the row looks as before. The switch asks Rust, which asks the user in a
  * window of the system. A running server is not restarted from here: when
  * the sandbox, its network switch or the exception changes, its row says that

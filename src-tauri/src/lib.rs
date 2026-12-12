@@ -21,8 +21,18 @@ mod app_identity;
 mod appimage_gio;
 mod secret_paths;
 mod shell_scope;
-// The agent's commands in an OS sandbox (Seatbelt, bubblewrap), 314.
+// The agent's commands in an OS sandbox (Seatbelt, bubblewrap, 314; Windows
+// low integrity with a Job Object, 3.1.7).
 mod agent_sandbox;
+
+/// LU.exe started as the agent sandbox's launcher on Windows (3.1.7,
+/// agent_sandbox_win.rs): `Some(exit code)` after the one confined command,
+/// None for a normal start. `main` asks before anything else runs.
+#[cfg(windows)]
+pub fn agent_sandbox_launcher() -> Option<i32> {
+    agent_sandbox::win::launcher_main()
+}
+
 // The chat's HTML preview server. A phone starts no server (mobile_guard.rs).
 #[cfg(desktop)]
 mod html_preview;

@@ -324,7 +324,9 @@ webview2-com = "0.38"
 # Win32_Graphics_Dxgi, Win32_System_Performance and Win32_Foundation: the
 # live memory meters of the Model Manager (commands/memory_live.rs, A137).
 windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Globalization", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_System_Performance"] }
-windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
+# Win32_Security_Authorization: the integrity labels of the agent sandbox on
+# Windows (agent_sandbox_win.rs, 3.1.7). A feature of the crate, no new crate.
+windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
 # The accessibility tree for computer use (Apache-2.0). "input" is the one
 # feature its core module does not compile without.
 uiautomation = { version = "0.25", default-features = false, features = ["input"] }

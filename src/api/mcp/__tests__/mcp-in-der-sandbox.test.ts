@@ -3,7 +3,7 @@
  *
  * Welcher Weg gilt, sagt Rust (`mcp_stdio_route`):
  *
- * - Sandbox aus, keine Sandbox auf dem Rechner (Windows) oder der Nutzer hat
+ * - Sandbox aus, keine Sandbox auf dem Rechner (Linux ohne bwrap) oder der Nutzer hat
  *   den Server herausgenommen: der alte Weg über das Shell-Plugin, genau wie
  *   vorher, und kein einziger Aufruf der neuen Startbefehle.
  * - Sandbox an: Rust startet den Server (`mcp_stdio_start`), die Ausgabe kommt
@@ -155,9 +155,9 @@ describe('Sandbox aus: alles wie vorher', () => {
     expect(calls.map((c) => c.cmd)).toContain('agent_sandbox_status')
   })
 
-  it('ebenso ohne Sandbox auf dem Rechner (Windows)', async () => {
+  it('ebenso ohne Sandbox auf dem Rechner (Linux ohne bwrap)', async () => {
     routeThrows = true
-    status = { mode: 'workspace', blockNetwork: false, support: 'none', note: 'Windows has no agent sandbox in LU yet.' }
+    status = { mode: 'workspace', blockNetwork: false, support: 'none', note: 'bubblewrap (bwrap) is not installed. Agent commands run without a sandbox.' }
     await new MCPExternalClient(config).connect()
     expect(shellCreates).toHaveLength(1)
   })
