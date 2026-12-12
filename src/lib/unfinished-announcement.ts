@@ -9,9 +9,8 @@
  * it, with the work half done.
  *
  * This file is the check for that round, alone and testable. The loop uses it
- * for a bounded push: only after work has started, at most
- * ANNOUNCEMENT_CONTINUE_BUDGET times per run, and never twice in a row without
- * a tool call in between. A model that keeps announcing without acting is
+ * for a bounded push: at most ANNOUNCEMENT_CONTINUE_BUDGET times per run, and
+ * never twice in a row without a tool call in between. A model that keeps announcing without acting is
  * stuck, and more pushes would only make a loop of it (A122).
  *
  * Only the end of the text counts. A long, finished answer that says "let me
