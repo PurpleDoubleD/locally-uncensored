@@ -31,6 +31,19 @@ All notable changes to Locally Uncensored are documented here.
   phones show RAM only.
 
 ### Fixed
+- **The agent no longer stops in the middle of a task (#314).** A round that
+  only announced the next step ("STAGE 1 CONTINUED: CSS styling", "Now let me
+  write style.css:") called no tool and ended the run without a word, with the
+  work half done. The agent is now told to do that step. This happens at most
+  twice per run and never twice without a tool call in between, so it cannot
+  turn into a loop.
+- **Opening web pages asks far less often.** The agent asked before every page
+  it opened in the LU browser, also with every Agent Permission on Auto. That
+  card is not the permission level but the check for web addresses the model
+  put together itself, which can carry chat text out. It now also lets through
+  a site you called by its name ("the Spiegel site" opens spiegel.de), and one
+  yes counts for the whole site in that chat instead of for one address. The
+  card says where it is turned off (Settings, Search Provider).
 - **Windows: the main window froze, or never appeared, after setup.** On a
   PC without ComfyUI, the check for the read aloud voice looked for ComfyUI
   on the whole disk at every start, and it did so on the thread that draws
