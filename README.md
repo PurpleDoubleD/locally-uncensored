@@ -301,6 +301,25 @@ Updated 8 December 2026. Everything up to 3.1.6 has shipped; [Releases](https://
 
 Tauri v2 with a Rust backend, React 19, TypeScript, Tailwind CSS 4, Vite 8, ComfyUI for images and video, faster-whisper for speech to text, Piper for reading answers aloud, and Pipecat with Whisper and Pocket TTS for Voice.
 
+## Agent skills
+
+Skills for coding agents that work on this repo live under [`skills/`](skills/) and are listed in [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json).
+
+```bash
+# Any agent that reads the .agents marketplace: add this repo, then install
+# locally-uncensored@locally-uncensored
+
+# Claude Code
+claude plugin marketplace add PurpleDoubleD/locally-uncensored
+claude plugin install locally-uncensored@locally-uncensored
+
+# Codex
+codex plugin marketplace add PurpleDoubleD/locally-uncensored
+codex plugin add locally-uncensored@locally-uncensored
+```
+
+Or copy a file from `skills/*/SKILL.md` into your agent's skills directory.
+
 ## Community
 
 Discord: **https://locallyuncensored.com/discord**, with help channels for chat, images, video and the coding agent. Bugs and ideas: [Issues](https://github.com/PurpleDoubleD/locally-uncensored/issues/new?template=bug_report.yml) and [Discussions](https://github.com/PurpleDoubleD/locally-uncensored/discussions).
