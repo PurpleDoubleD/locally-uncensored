@@ -3,21 +3,27 @@
 //! macOS has Seatbelt and Linux has bubblewrap: one program in front of the
 //! command and a profile. Windows has no such program, so LU is its own:
 //! the confined command starts as `LU.exe --lu-agent-sandbox <pid> -- program
-//! args`, and that copy of LU (the launcher) does three things before it
-//! starts the program and waits for it:
+//! args`, and that copy of LU (the launcher):
 //!
-//! 1. It puts itself into a new Job Object that ends every process in it when
+//! 1. puts itself into a new Job Object that ends every process in it when
 //!    its last handle closes (`KILL_ON_JOB_CLOSE`), with the clipboard, the
 //!    desktop switch, window handles of other programs, system settings and
-//!    logoff closed (UI restrictions). Everything the command starts is in
+//!    logoff closed (UI restrictions). Everything started from here on is in
 //!    the job and cannot leave it. Stop and the timeout end the launcher, and
 //!    with it the whole tree; so does the end of LU (the launcher watches its
 //!    parent).
-//! 2. It lowers its own token to Low integrity and drops every privilege but
-//!    the one to walk folders. Windows lets a Low process write only into
-//!    objects labeled Low ("no write up"): files, folders and registry keys
-//!    of the user carry the Medium label and stay closed for writing.
-//! 3. It starts the program, which inherits the Low token and the job.
+//! 2. makes the command's token: a restricted copy of its own (all the
+//!    user's groups and the RESTRICTED group as the second list, the
+//!    Administrators group for deny only, no privilege but the one to walk
+//!    into a folder) at Low integrity. Windows lets a Low process write only
+//!    into objects labeled Low ("no write up"): files, folders and registry
+//!    keys of the user carry the Medium label and stay closed for writing.
+//!    The Credential Manager (where LU keeps provider keys and the cloud
+//!    session, and Git its passwords) answers no restricted token.
+//! 3. starts itself once more under that token (`--lu-agent-sandbox-run`,
+//!    the same command line otherwise), and that second stage starts the
+//!    program the way LU always does, so program lookup and quoting stay
+//!    those of Rust's standard library.
 //!
 //! LU (Medium, before the start) labels the folders the command may write:
 //! the workspace, the sandbox's own temp and cache folder (inheritable Low
@@ -190,12 +196,27 @@ pub fn parse_launch_args(args: &[std::ffi::OsString]) -> Option<(u32, Vec<std::f
     Some((parent, args[3..].to_vec()))
 }
 
+/// The first argument of the launcher's second stage.
+pub const STAGE2_FLAG: &str = "--lu-agent-sandbox-run";
+
+/// The launcher's own command line with its flag swapped for the second
+/// stage's: LU built it once with the quoting of Rust's standard library, and
+/// taking it as it is spares quoting it a second time.
+pub fn stage2_line(launcher_line: &str) -> Option<String> {
+    let flag = format!(" {LAUNCH_FLAG} ");
+    let at = launcher_line.find(&flag)?;
+    Some(format!("{} {STAGE2_FLAG} {}", &launcher_line[..at], &launcher_line[at + flag.len()..]))
+}
+
 #[cfg(windows)]
 pub use imp::*;
 
 #[cfg(windows)]
 mod imp {
-    use super::{has_label, plain, plain_fence, plan, Plan, CLOSED_DIR, CLOSED_FILE, LAUNCH_FLAG, LOW_WRITABLE, NO_NETWORK_BLOCK};
+    use super::{
+        has_label, plain, plain_fence, plan, stage2_line, Plan, CLOSED_DIR, CLOSED_FILE, LAUNCH_FLAG, LOW_WRITABLE,
+        NO_NETWORK_BLOCK, STAGE2_FLAG,
+    };
     use crate::agent_sandbox::{fence_for, rewrap, sandbox_env, Confined, Fence, Setting};
     use std::collections::HashSet;
     use std::ffi::{OsStr, OsString};
@@ -204,18 +225,19 @@ mod imp {
     use std::process::Command;
     use std::ptr::{null, null_mut};
     use std::sync::Mutex;
-    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, LUID};
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
     use windows_sys::Win32::Security::Authorization::{
         ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
         ConvertStringSidToSidW, GetNamedSecurityInfoW, SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
     };
     use windows_sys::Win32::Security::{
-        AdjustTokenPrivileges, GetLengthSid, GetSecurityDescriptorSacl, GetSidSubAuthority, GetSidSubAuthorityCount,
-        GetTokenInformation, LookupPrivilegeValueW, SetTokenInformation, TokenIntegrityLevel, TokenPrivileges, ACL,
-        LABEL_SECURITY_INFORMATION, LUID_AND_ATTRIBUTES, PSECURITY_DESCRIPTOR, PSID, SE_CHANGE_NOTIFY_NAME,
-        SE_PRIVILEGE_REMOVED, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_PRIVILEGES, TOKEN_MANDATORY_LABEL, TOKEN_PRIVILEGES,
-        TOKEN_QUERY,
+        CreateRestrictedToken, EqualSid, GetLengthSid, GetSecurityDescriptorSacl, GetSidSubAuthority,
+        GetSidSubAuthorityCount, GetTokenInformation, IsTokenRestricted, SetTokenInformation, TokenGroups,
+        TokenIntegrityLevel, TokenUser, ACL, DISABLE_MAX_PRIVILEGE, LABEL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+        PSID, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY,
+        TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
     };
+    use windows_sys::Win32::System::Environment::GetCommandLineW;
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation,
         SetInformationJobObject, JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -225,12 +247,16 @@ mod imp {
         JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
     };
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, OpenProcessToken, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+        CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcess, OpenProcessToken, WaitForSingleObject,
+        CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, INFINITE, PROCESS_INFORMATION, PROCESS_SYNCHRONIZE,
+        STARTF_USESTDHANDLES, STARTUPINFOW,
     };
 
     /// `SE_GROUP_INTEGRITY` (winnt.h), here so no further windows-sys
     /// feature is needed for one number.
     const SE_GROUP_INTEGRITY: u32 = 0x20;
+    /// `SE_GROUP_USE_FOR_DENY_ONLY` (winnt.h), the same.
+    const SE_GROUP_USE_FOR_DENY_ONLY: u32 = 0x10;
 
     /// The RID of the Low mandatory level (S-1-16-4096).
     pub const LOW_RID: u32 = 0x1000;
@@ -521,64 +547,100 @@ mod imp {
         }
     }
 
-    /// Lower this process to Low integrity and drop its privileges, except
-    /// the one every program needs to walk into a folder.
-    fn lower_self() -> Result<(), String> {
-        // SAFETY: the token handle is owned and closed; the buffers are sized
-        // by the first GetTokenInformation call and outlive their use.
-        unsafe {
-            let mut token: HANDLE = null_mut();
-            if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token) == 0 {
-                return Err(format!("cannot open the token: {}", last_error()));
-            }
-            let r = drop_privileges(token).and_then(|_| set_low(token)).and_then(|_| {
-                if integrity_rid(token) == Some(LOW_RID) {
-                    Ok(())
-                } else {
-                    Err("the token did not take the Low integrity level".to_string())
-                }
-            });
-            CloseHandle(token);
-            r
+    /// The token for the command: a restricted copy of this process's token
+    /// (every group of the user stays, plus RESTRICTED, which nothing grants;
+    /// Administrators only for deny), without privileges except the one to
+    /// walk into a folder, at Low integrity. Windows' Credential Manager
+    /// answers no restricted token, and a Low one writes only where the
+    /// label allows it.
+    ///
+    /// # Safety
+    /// Plain Win32 calls; every handle and buffer is owned here.
+    unsafe fn sandbox_token() -> Result<HANDLE, String> {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT,
+            &mut token,
+        ) == 0
+        {
+            return Err(format!("cannot open the token: {}", last_error()));
         }
+        let r = restrict(token);
+        CloseHandle(token);
+        let restricted = r?;
+        if let Err(e) = set_low(restricted) {
+            CloseHandle(restricted);
+            return Err(e);
+        }
+        if integrity_rid(restricted) != Some(LOW_RID) {
+            CloseHandle(restricted);
+            return Err("the token did not take the Low integrity level".into());
+        }
+        Ok(restricted)
     }
 
-    unsafe fn drop_privileges(token: HANDLE) -> Result<(), String> {
+    unsafe fn token_info(token: HANDLE, class: i32) -> Result<Vec<u64>, String> {
         let mut need = 0u32;
-        GetTokenInformation(token, TokenPrivileges, null_mut(), 0, &mut need);
+        GetTokenInformation(token, class, null_mut(), 0, &mut need);
         if need == 0 {
-            return Err(format!("cannot read the privileges: {}", last_error()));
+            return Err(format!("cannot read the token: {}", last_error()));
         }
-        // u64 for the alignment of the LUIDs inside.
+        // u64 for the alignment of the structures inside.
         let mut buf = vec![0u64; (need as usize).div_ceil(8)];
-        if GetTokenInformation(token, TokenPrivileges, buf.as_mut_ptr() as *mut _, need, &mut need) == 0 {
-            return Err(format!("cannot read the privileges: {}", last_error()));
+        if GetTokenInformation(token, class, buf.as_mut_ptr() as *mut _, need, &mut need) == 0 {
+            return Err(format!("cannot read the token: {}", last_error()));
         }
-        let tp = buf.as_mut_ptr() as *mut TOKEN_PRIVILEGES;
-        let count = (*tp).PrivilegeCount as usize;
-        let mut keep = LUID { LowPart: 0, HighPart: 0 };
-        LookupPrivilegeValueW(null(), SE_CHANGE_NOTIFY_NAME, &mut keep);
-        let entries: *mut LUID_AND_ATTRIBUTES = std::ptr::addr_of_mut!((*tp).Privileges) as *mut LUID_AND_ATTRIBUTES;
-        // Move the ones to remove to the front and hand only those over: an
-        // entry AdjustTokenPrivileges gets is changed, one it does not get
-        // stays as it is.
-        let mut removed = 0usize;
-        for i in 0..count {
-            let e = *entries.add(i);
-            if e.Luid.LowPart == keep.LowPart && e.Luid.HighPart == keep.HighPart {
+        Ok(buf)
+    }
+
+    unsafe fn restrict(token: HANDLE) -> Result<HANDLE, String> {
+        let user = token_info(token, TokenUser)?;
+        let groups = token_info(token, TokenGroups)?;
+        let sid = |text: &str| {
+            let w = wide(OsStr::new(text));
+            let mut p: PSID = null_mut();
+            ConvertStringSidToSidW(w.as_ptr(), &mut p);
+            p
+        };
+        let restricted_sid = sid("S-1-5-12");
+        let admins = sid("S-1-5-32-544");
+        if restricted_sid.is_null() || admins.is_null() {
+            return Err(format!("cannot build a SID: {}", last_error()));
+        }
+        let mut allow: Vec<SID_AND_ATTRIBUTES> =
+            vec![SID_AND_ATTRIBUTES { Sid: (*(user.as_ptr() as *const TOKEN_USER)).User.Sid, Attributes: 0 }];
+        let g = groups.as_ptr() as *const TOKEN_GROUPS;
+        let list = std::ptr::addr_of!((*g).Groups) as *const SID_AND_ATTRIBUTES;
+        for i in 0..(*g).GroupCount as usize {
+            let e = *list.add(i);
+            // The integrity label is no group, a deny-only one grants nothing.
+            if e.Attributes & (SE_GROUP_INTEGRITY | SE_GROUP_USE_FOR_DENY_ONLY) != 0 || EqualSid(e.Sid, admins) != 0 {
                 continue;
             }
-            *entries.add(removed) = LUID_AND_ATTRIBUTES { Luid: e.Luid, Attributes: SE_PRIVILEGE_REMOVED };
-            removed += 1;
+            allow.push(SID_AND_ATTRIBUTES { Sid: e.Sid, Attributes: 0 });
         }
-        if removed == 0 {
-            return Ok(());
+        allow.push(SID_AND_ATTRIBUTES { Sid: restricted_sid, Attributes: 0 });
+        let deny = [SID_AND_ATTRIBUTES { Sid: admins, Attributes: 0 }];
+        let mut out: HANDLE = null_mut();
+        let ok = CreateRestrictedToken(
+            token,
+            DISABLE_MAX_PRIVILEGE,
+            deny.len() as u32,
+            deny.as_ptr(),
+            0,
+            null(),
+            allow.len() as u32,
+            allow.as_ptr(),
+            &mut out,
+        );
+        let e = last_error();
+        LocalFree(restricted_sid as _);
+        LocalFree(admins as _);
+        if ok == 0 {
+            return Err(format!("cannot restrict the token: {e}"));
         }
-        (*tp).PrivilegeCount = removed as u32;
-        if AdjustTokenPrivileges(token, 0, tp, 0, null_mut(), null_mut()) == 0 {
-            return Err(format!("cannot drop the privileges: {}", last_error()));
-        }
-        Ok(())
+        Ok(out)
     }
 
     unsafe fn set_low(token: HANDLE) -> Result<(), String> {
@@ -655,14 +717,20 @@ mod imp {
         Ok(())
     }
 
-    /// The launcher: job, Low token, then the program. Returns its exit code.
-    pub fn run_confined(parent: u32, argv: Vec<OsString>) -> i32 {
+    /// How the launcher starts its second stage: the program and the whole
+    /// command line, plus orders through the environment in a test build.
+    struct Stage2 {
+        app: PathBuf,
+        command_line: String,
+        env: Option<(&'static str, String)>,
+    }
+
+    /// The launcher: job and token, then the second stage under that token,
+    /// which starts the program. Returns the program's exit code.
+    fn run_launcher(parent: u32, stage2: Stage2) -> i32 {
         let fail = |why: String| {
             eprintln!("[LU sandbox] The agent sandbox could not start this command: {why}");
             1
-        };
-        let Some((program, args)) = argv.split_first() else {
-            return fail("no program".into());
         };
         if let Err(e) = watch_parent(parent) {
             return fail(e);
@@ -671,18 +739,89 @@ mod imp {
             Ok(j) => j,
             Err(e) => return fail(e),
         };
-        if let Err(e) = lower_self() {
-            return fail(e);
-        }
-        // For a check by hand (the release check on a Windows machine): what
-        // holds, on stderr, before the program's own output.
+        // SAFETY: see sandbox_token.
+        let token = match unsafe { sandbox_token() } {
+            Ok(t) => t,
+            Err(e) => return fail(e),
+        };
         if std::env::var_os(REPORT_ENV).is_some() {
-            std::env::remove_var(REPORT_ENV);
             eprintln!(
-                "[LU sandbox] integrity: {}, job: kill on close, ui limits: {}",
-                if own_integrity_rid() == Some(LOW_RID) { "low" } else { "NOT LOW" },
+                "[LU sandbox] job: kill on close, ui limits: {}",
                 if ui_limits { "on" } else { "off (LU runs inside a job of its own)" }
             );
+        }
+        if let Some((k, v)) = &stage2.env {
+            std::env::set_var(k, v);
+        }
+        // SAFETY: the token is owned; the structures live across the call;
+        // the command line buffer is writable as CreateProcessAsUserW wants.
+        let code = unsafe {
+            use std::os::windows::io::AsRawHandle;
+            let mut si: STARTUPINFOW = std::mem::zeroed();
+            si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdInput = std::io::stdin().as_raw_handle() as HANDLE;
+            si.hStdOutput = std::io::stdout().as_raw_handle() as HANDLE;
+            si.hStdError = std::io::stderr().as_raw_handle() as HANDLE;
+            let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
+            let app = wide(stage2.app.as_os_str());
+            let mut line = wide(OsStr::new(&stage2.command_line));
+            let ok = CreateProcessAsUserW(
+                token,
+                app.as_ptr(),
+                line.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                null(),
+                null(),
+                &si,
+                &mut pi,
+            );
+            let e = last_error();
+            CloseHandle(token);
+            if ok == 0 {
+                return fail(format!("cannot start the confined stage: {e}"));
+            }
+            CloseHandle(pi.hThread);
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            let mut code: u32 = 1;
+            GetExitCodeProcess(pi.hProcess, &mut code);
+            CloseHandle(pi.hProcess);
+            code as i32
+        };
+        code
+        // The job handle closes when this process ends, and the job takes
+        // everything the program left running with it.
+    }
+
+    /// The second stage, already restricted, Low and in the job: start the
+    /// program and hand its exit code back.
+    fn run_stage2(argv: Vec<OsString>) -> i32 {
+        let fail = |why: String| {
+            eprintln!("[LU sandbox] The agent sandbox could not start this command: {why}");
+            1
+        };
+        let Some((program, args)) = argv.split_first() else {
+            return fail("no program".into());
+        };
+        let low = own_integrity_rid() == Some(LOW_RID);
+        // SAFETY: a pseudo handle and an owned token handle.
+        let restricted = unsafe {
+            let mut token: HANDLE = null_mut();
+            let r = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) != 0 && IsTokenRestricted(token) != 0;
+            if !token.is_null() {
+                CloseHandle(token);
+            }
+            r
+        };
+        if !low || !restricted {
+            return fail("the second stage did not run confined".into());
+        }
+        if std::env::var_os(REPORT_ENV).is_some() {
+            std::env::remove_var(REPORT_ENV);
+            eprintln!("[LU sandbox] integrity: low, restricted token: yes");
         }
         let mut cmd = crate::process_util::hidden_command(program);
         cmd.args(args);
@@ -690,19 +829,42 @@ mod imp {
             Ok(status) => status.code().unwrap_or(1),
             Err(e) => fail(format!("{}: {}", program.to_string_lossy(), crate::os_error::english(&e))),
         }
-        // The job handle closes when this process ends, and the job takes
-        // everything the program left running with it.
     }
 
     /// The start of LU.exe: `Some(exit code)` when it was started as the
-    /// launcher, None for a normal start.
+    /// launcher or its second stage, None for a normal start.
     pub fn launcher_main() -> Option<i32> {
         let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-        if args.first().map(|a| a.as_os_str()) != Some(OsStr::new(LAUNCH_FLAG)) {
+        let first = args.first()?.clone();
+        if first == OsStr::new(STAGE2_FLAG) {
+            let mut as_launch = args.clone();
+            as_launch[0] = LAUNCH_FLAG.into();
+            return Some(match super::parse_launch_args(&as_launch) {
+                Some((_, argv)) => run_stage2(argv),
+                None => 2,
+            });
+        }
+        if first != OsStr::new(LAUNCH_FLAG) {
             return None;
         }
         Some(match super::parse_launch_args(&args) {
-            Some((parent, argv)) => run_confined(parent, argv),
+            Some((parent, _)) => {
+                // SAFETY: GetCommandLineW returns this process's command line,
+                // NUL terminated, valid for its life.
+                let line = unsafe {
+                    let p = GetCommandLineW();
+                    let mut n = 0usize;
+                    while *p.add(n) != 0 {
+                        n += 1;
+                    }
+                    String::from_utf16_lossy(std::slice::from_raw_parts(p, n))
+                };
+                let (Some(command_line), Ok(app)) = (stage2_line(&line), std::env::current_exe()) else {
+                    eprintln!("[LU sandbox] The agent sandbox could not read its own command line.");
+                    return Some(1);
+                };
+                run_launcher(parent, Stage2 { app, command_line, env: None })
+            }
             None => {
                 eprintln!("[LU sandbox] usage: {LAUNCH_FLAG} <pid> -- program [args]");
                 2
@@ -710,13 +872,24 @@ mod imp {
         })
     }
 
-    /// The test build's launcher (`launcher_entry`): `Some(exit code)` when
-    /// this test binary was started as one.
+    /// The test build's orders for the second stage.
+    pub const TEST_STAGE2_ENV: &str = "LU_AGENT_SANDBOX_TEST_STAGE2";
+
+    /// The test build's launcher and second stage (`launcher_entry`):
+    /// `Some(exit code)` when this test binary was started as one.
     pub fn test_launcher_main() -> Option<i32> {
+        if let Ok(spec) = std::env::var(TEST_STAGE2_ENV) {
+            std::env::remove_var(TEST_STAGE2_ENV);
+            let argv: Vec<String> = serde_json::from_str(&spec).ok()?;
+            return Some(run_stage2(argv.into_iter().map(OsString::from).collect()));
+        }
         let spec = std::env::var(TEST_LAUNCH_ENV).ok()?;
         std::env::remove_var(TEST_LAUNCH_ENV);
         let (parent, argv): (u32, Vec<String>) = serde_json::from_str(&spec).ok()?;
-        Some(run_confined(parent, argv.into_iter().map(OsString::from).collect()))
+        let app = std::env::current_exe().ok()?;
+        let command_line = format!("\"{}\" launcher_entry --nocapture --test-threads=1 -q", app.display());
+        let env = Some((TEST_STAGE2_ENV, serde_json::to_string(&argv).ok()?));
+        Some(run_launcher(parent, Stage2 { app, command_line, env }))
     }
 
     // Real runs on the Windows CI runner: the launcher is this test binary
@@ -745,76 +918,9 @@ mod imp {
                     Ok(p) => format!("read:{p}"),
                     Err(e) => format!("failed:{e}"),
                 };
-                println!("probe-low:{}", read());
-                // Experiment: the same under a restricted token.
-                let r = unsafe { restricted_experiment(&read) };
-                println!("probe-restricted:{r}");
+                println!("probe-{}", read());
                 std::process::exit(0);
             }
-        }
-
-        /// Impersonate a restricted copy of this token (restricting SIDs: the
-        /// user, every group, RESTRICTED) and run `f`; also try a file read
-        /// and a write in the current folder under it.
-        unsafe fn restricted_experiment(f: &dyn Fn() -> String) -> String {
-            use windows_sys::Win32::Security::{
-                CreateRestrictedToken, DuplicateToken, RevertToSelf, SecurityImpersonation, TokenGroups, TokenUser,
-                SID_AND_ATTRIBUTES, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_IMPERSONATE, TOKEN_USER,
-            };
-            use windows_sys::Win32::System::Threading::SetThreadToken;
-            let mut token: HANDLE = null_mut();
-            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_IMPERSONATE, &mut token) == 0 {
-                return format!("open token: {}", last_error());
-            }
-            let info = |class| {
-                let mut need = 0u32;
-                GetTokenInformation(token, class, null_mut(), 0, &mut need);
-                let mut buf = vec![0u64; (need as usize).div_ceil(8)];
-                GetTokenInformation(token, class, buf.as_mut_ptr() as *mut _, need, &mut need);
-                buf
-            };
-            let user = info(TokenUser);
-            let groups = info(TokenGroups);
-            let mut sids: Vec<SID_AND_ATTRIBUTES> = vec![SID_AND_ATTRIBUTES { Sid: (*(user.as_ptr() as *const TOKEN_USER)).User.Sid, Attributes: 0 }];
-            let g = groups.as_ptr() as *const TOKEN_GROUPS;
-            let list = std::ptr::addr_of!((*g).Groups) as *const SID_AND_ATTRIBUTES;
-            for i in 0..(*g).GroupCount as usize {
-                let e = *list.add(i);
-                if e.Attributes & 0x20 != 0 || e.Attributes & 0x10 != 0 {
-                    continue;
-                }
-                sids.push(SID_AND_ATTRIBUTES { Sid: e.Sid, Attributes: 0 });
-            }
-            let restricted_sid_text = wide(OsStr::new("S-1-5-12"));
-            let mut rsid: PSID = null_mut();
-            ConvertStringSidToSidW(restricted_sid_text.as_ptr(), &mut rsid);
-            sids.push(SID_AND_ATTRIBUTES { Sid: rsid, Attributes: 0 });
-            let mut restricted: HANDLE = null_mut();
-            if CreateRestrictedToken(token, 0, 0, null(), 0, null(), sids.len() as u32, sids.as_ptr(), &mut restricted) == 0 {
-                return format!("restrict: {}", last_error());
-            }
-            let mut imp: HANDLE = null_mut();
-            if DuplicateToken(restricted, SecurityImpersonation, &mut imp) == 0 {
-                return format!("duplicate: {}", last_error());
-            }
-            if SetThreadToken(null(), imp) == 0 {
-                return format!("impersonate: {}", last_error());
-            }
-            let cred = f();
-            let file = match std::fs::read_to_string("probe-read.txt") {
-                Ok(_) => "file-read:ok".to_string(),
-                Err(e) => format!("file-read:{}", crate::os_error::english(&e)),
-            };
-            let write = match std::fs::write("probe-write.txt", "x") {
-                Ok(_) => "file-write:ok".to_string(),
-                Err(e) => format!("file-write:{}", crate::os_error::english(&e)),
-            };
-            RevertToSelf();
-            LocalFree(rsid as _);
-            CloseHandle(imp);
-            CloseHandle(restricted);
-            CloseHandle(token);
-            format!("{cred} {file} {write}")
         }
 
         const CRED_PROBE_ENV: &str = "LU_SANDBOX_CRED_PROBE";
@@ -910,8 +1016,11 @@ mod imp {
             cmd.env(REPORT_ENV, "1").stdin(Stdio::null());
             let o = cmd.output().unwrap();
             let (code, out, err) = (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).to_string(), String::from_utf8_lossy(&o.stderr).to_string());
-            println!("{}", err.lines().find(|l| l.contains("integrity:")).unwrap_or("(no report)"));
-            assert!(err.contains("[LU sandbox] integrity: low"), "{err}");
+            for l in err.lines().filter(|l| l.starts_with("[LU sandbox]")) {
+                println!("{l}");
+            }
+            assert!(err.contains("[LU sandbox] job: kill on close"), "{err}");
+            assert!(err.contains("[LU sandbox] integrity: low, restricted token: yes"), "{err}");
             assert_eq!(code, 0, "{out}\n{err}");
             assert!(out.contains("Low Mandatory Level"), "{out}");
             assert!(!out.contains("Medium Mandatory Level"), "{out}");
@@ -1070,7 +1179,6 @@ mod imp {
                 println!("no Credential Manager on this machine, nothing to prove: {e}");
                 return;
             }
-            std::fs::write(s.fence.workspace.join("probe-read.txt"), "x").unwrap();
             let exe = std::env::current_exe().unwrap();
             let mut inner = crate::process_util::hidden_command(&exe);
             inner.args(["cred_probe_entry", "--nocapture", "--test-threads=1", "-q"]).env(CRED_PROBE_ENV, &user);
@@ -1082,7 +1190,8 @@ mod imp {
             for l in text.lines().filter(|l| l.starts_with("probe-")) {
                 println!("credential manager from the sandbox: {l}");
             }
-            assert!(text.contains("probe-low:"), "the probe did not run: {text}\n{}", String::from_utf8_lossy(&out.stderr));
+            assert!(text.contains("probe-"), "the probe did not run: {text}\n{}", String::from_utf8_lossy(&out.stderr));
+            assert!(!text.contains("cred-secret"), "the sandbox read a password from the Credential Manager: {text}");
         }
 
         #[test]
@@ -1205,6 +1314,19 @@ mod tests {
         assert_eq!(plain(Path::new(r"\\?\Volume{abc}\ws")), PathBuf::from(r"\\?\Volume{abc}\ws"), "no drive letter, nothing to strip");
         assert_eq!(plain(Path::new("/Users/u/ws")), PathBuf::from(if cfg!(windows) { r"\Users\u\ws" } else { "/Users/u/ws" }));
         assert_eq!(under(Path::new("h"), "AppData/Roaming/gnupg"), Path::new("h").join("AppData").join("Roaming").join("gnupg"));
+    }
+
+    #[test]
+    fn the_second_stage_gets_the_launcher_s_line_with_its_own_flag() {
+        let line = r#""C:\Program Files\LU\lu.exe" --lu-agent-sandbox 4242 -- powershell -Command "echo \"a b\" --lu-agent-sandbox x""#;
+        assert_eq!(
+            stage2_line(line).unwrap(),
+            r#""C:\Program Files\LU\lu.exe" --lu-agent-sandbox-run 4242 -- powershell -Command "echo \"a b\" --lu-agent-sandbox x""#,
+            "only the first flag, the program's own text stays"
+        );
+        assert_eq!(stage2_line(r#""lu.exe" --other 1 -- cmd"#), None);
+        let (pid, argv) = parse_launch_args(&[LAUNCH_FLAG.into(), "7".into(), "--".into(), "cmd".into()]).unwrap();
+        assert_eq!((pid, argv.len()), (7, 1));
     }
 
     #[test]
