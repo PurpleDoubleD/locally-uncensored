@@ -17,25 +17,29 @@ export interface CloudSession {
   refreshQuota: () => Promise<void>
 }
 
+/** Ask the server for the quota once and write it to the account store. Also
+ *  the prompt window's credits figure after an answer (useComposerCredits). */
+export async function refreshCloudQuota(): Promise<void> {
+  try {
+    const q = await getQuota()
+    useCloudAuthStore.getState().setQuota(q)
+  } catch (err) {
+    // A transient failure (network, 5xx) keeps the last-known quota so a
+    // blip after a render doesn't silently pin Create to local; only an
+    // auth/gate rejection clears it.
+    if (err instanceof CloudJobError && (err.status === 401 || err.status === 403)) {
+      useCloudAuthStore.getState().setQuota(null)
+    }
+  }
+}
+
 export function useCloudSession(): CloudSession {
   const user = useCloudAuthStore((s) => s.user)
   const licenseActive = useCloudAuthStore((s) => s.licenseActive)
   const access = useCloudAuthStore((s) => s.access)
   const quota = useCloudAuthStore((s) => s.quota)
 
-  const refreshQuota = useCallback(async () => {
-    try {
-      const q = await getQuota()
-      useCloudAuthStore.getState().setQuota(q)
-    } catch (err) {
-      // A transient failure (network, 5xx) keeps the last-known quota so a
-      // blip after a render doesn't silently pin Create to local; only an
-      // auth/gate rejection clears it.
-      if (err instanceof CloudJobError && (err.status === 401 || err.status === 403)) {
-        useCloudAuthStore.getState().setQuota(null)
-      }
-    }
-  }, [])
+  const refreshQuota = useCallback(() => refreshCloudQuota(), [])
 
   return {
     user,
