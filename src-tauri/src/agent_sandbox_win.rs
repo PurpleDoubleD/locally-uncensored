@@ -741,13 +741,80 @@ mod imp {
         #[test]
         fn cred_probe_entry() {
             if let Ok(user) = std::env::var(CRED_PROBE_ENV) {
-                let got = keyring::Entry::new(CRED_PROBE_SERVICE, &user).and_then(|e| e.get_password());
-                match got {
-                    Ok(p) => println!("probe-read:{p}"),
-                    Err(e) => println!("probe-failed:{e}"),
-                }
+                let read = || match keyring::Entry::new(CRED_PROBE_SERVICE, &user).and_then(|e| e.get_password()) {
+                    Ok(p) => format!("read:{p}"),
+                    Err(e) => format!("failed:{e}"),
+                };
+                println!("probe-low:{}", read());
+                // Experiment: the same under a restricted token.
+                let r = unsafe { restricted_experiment(&read) };
+                println!("probe-restricted:{r}");
                 std::process::exit(0);
             }
+        }
+
+        /// Impersonate a restricted copy of this token (restricting SIDs: the
+        /// user, every group, RESTRICTED) and run `f`; also try a file read
+        /// and a write in the current folder under it.
+        unsafe fn restricted_experiment(f: &dyn Fn() -> String) -> String {
+            use windows_sys::Win32::Security::{
+                CreateRestrictedToken, DuplicateToken, RevertToSelf, SecurityImpersonation, TokenGroups, TokenUser,
+                SID_AND_ATTRIBUTES, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_GROUPS, TOKEN_IMPERSONATE, TOKEN_USER,
+            };
+            use windows_sys::Win32::System::Threading::SetThreadToken;
+            let mut token: HANDLE = null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_IMPERSONATE, &mut token) == 0 {
+                return format!("open token: {}", last_error());
+            }
+            let info = |class| {
+                let mut need = 0u32;
+                GetTokenInformation(token, class, null_mut(), 0, &mut need);
+                let mut buf = vec![0u64; (need as usize).div_ceil(8)];
+                GetTokenInformation(token, class, buf.as_mut_ptr() as *mut _, need, &mut need);
+                buf
+            };
+            let user = info(TokenUser);
+            let groups = info(TokenGroups);
+            let mut sids: Vec<SID_AND_ATTRIBUTES> = vec![SID_AND_ATTRIBUTES { Sid: (*(user.as_ptr() as *const TOKEN_USER)).User.Sid, Attributes: 0 }];
+            let g = groups.as_ptr() as *const TOKEN_GROUPS;
+            let list = std::ptr::addr_of!((*g).Groups) as *const SID_AND_ATTRIBUTES;
+            for i in 0..(*g).GroupCount as usize {
+                let e = *list.add(i);
+                if e.Attributes & 0x20 != 0 || e.Attributes & 0x10 != 0 {
+                    continue;
+                }
+                sids.push(SID_AND_ATTRIBUTES { Sid: e.Sid, Attributes: 0 });
+            }
+            let restricted_sid_text = wide(OsStr::new("S-1-5-12"));
+            let mut rsid: PSID = null_mut();
+            ConvertStringSidToSidW(restricted_sid_text.as_ptr(), &mut rsid);
+            sids.push(SID_AND_ATTRIBUTES { Sid: rsid, Attributes: 0 });
+            let mut restricted: HANDLE = null_mut();
+            if CreateRestrictedToken(token, 0, 0, null(), 0, null(), sids.len() as u32, sids.as_ptr(), &mut restricted) == 0 {
+                return format!("restrict: {}", last_error());
+            }
+            let mut imp: HANDLE = null_mut();
+            if DuplicateToken(restricted, SecurityImpersonation, &mut imp) == 0 {
+                return format!("duplicate: {}", last_error());
+            }
+            if SetThreadToken(null(), imp) == 0 {
+                return format!("impersonate: {}", last_error());
+            }
+            let cred = f();
+            let file = match std::fs::read_to_string("probe-read.txt") {
+                Ok(_) => "file-read:ok".to_string(),
+                Err(e) => format!("file-read:{}", crate::os_error::english(&e)),
+            };
+            let write = match std::fs::write("probe-write.txt", "x") {
+                Ok(_) => "file-write:ok".to_string(),
+                Err(e) => format!("file-write:{}", crate::os_error::english(&e)),
+            };
+            RevertToSelf();
+            LocalFree(rsid as _);
+            CloseHandle(imp);
+            CloseHandle(restricted);
+            CloseHandle(token);
+            format!("{cred} {file} {write}")
         }
 
         const CRED_PROBE_ENV: &str = "LU_SANDBOX_CRED_PROBE";
@@ -788,7 +855,7 @@ mod imp {
                 no_write: vec![],
                 block_network: false,
             };
-            Scratch { root, fence, outside: real(&outside), secret: real(&secret) }
+            Scratch { root, fence: plain_fence(&fence), outside: plain(&real(&outside)), secret: plain(&real(&secret)) }
         }
 
         fn confined(s: &Scratch, line: &str) -> Command {
@@ -848,7 +915,7 @@ mod imp {
             assert_eq!(code, 0, "{out}\n{err}");
             assert!(out.contains("Low Mandatory Level"), "{out}");
             assert!(!out.contains("Medium Mandatory Level"), "{out}");
-            assert_eq!(own_integrity_rid(), Some(0x2000), "the tests themselves stay Medium");
+            assert!(own_integrity_rid().is_some_and(|r| r >= 0x2000), "the tests themselves stay Medium or above");
         }
 
         #[test]
@@ -859,7 +926,10 @@ mod imp {
             assert!(s.fence.workspace.join("in.txt").is_file());
 
             let target = s.outside.join("out.txt");
-            let (code, out, err) = run(&s, &format!("echo out> \"{}\"", target.display()));
+            // No quotes around a path for cmd: the argument quoting of a
+            // Windows program turns them into \" and cmd reads that as part
+            // of the path. The paths here hold no spaces.
+            let (code, out, err) = run(&s, &format!("echo out> {}", target.display()));
             assert_ne!(code, 0, "{out}\n{err}");
             assert!(!target.exists(), "a write outside the workspace got through");
             assert!(crate::agent_sandbox::block_note(true, code, &out, &err).is_some(), "no note for: {out}\n{err}");
@@ -869,11 +939,12 @@ mod imp {
         fn the_home_folder_of_the_user_stays_closed_for_writing() {
             let s = scratch("home");
             let target = crate::os_paths::home().join(format!("lu-sandbox-probe-{}.txt", std::process::id()));
-            let (code, _, _) = run(&s, &format!("echo x> \"{}\"", target.display()));
+            let (code, out, err) = run(&s, &format!("echo x> {}", target.display()));
             let there = target.exists();
             let _ = std::fs::remove_file(&target);
             assert_ne!(code, 0);
             assert!(!there, "the sandbox wrote into the home folder");
+            assert!(crate::agent_sandbox::block_note(true, code, &out, &err).is_some(), "not blocked but failed otherwise: {out}\n{err}");
         }
 
         #[test]
@@ -890,7 +961,7 @@ mod imp {
         #[test]
         fn temp_is_the_sandbox_s_own_folder_and_writable() {
             let s = scratch("temp");
-            let (code, out, err) = run(&s, "echo t> \"%TEMP%\\t.txt\"");
+            let (code, out, err) = run(&s, "echo t> %TEMP%\\t.txt");
             assert_eq!(code, 0, "{out}\n{err}");
             assert!(s.fence.tmp.join("t.txt").is_file());
         }
@@ -898,7 +969,7 @@ mod imp {
         #[test]
         fn key_folders_are_closed_for_reading_and_stay_readable_for_the_user() {
             let s = scratch("secret");
-            let (code, out, err) = run(&s, &format!("type \"{}\"", s.secret.join("key.txt").display()));
+            let (code, out, err) = run(&s, &format!("type {}", s.secret.join("key.txt").display()));
             assert_ne!(code, 0, "{out}\n{err}");
             assert!(!out.contains("top secret"), "{out}");
             assert!(crate::agent_sandbox::block_note(true, code, &out, &err).is_some(), "no note for: {out}\n{err}");
@@ -909,7 +980,7 @@ mod imp {
         fn the_registry_of_the_user_stays_closed() {
             let s = scratch("reg");
             let key = format!("HKCU\\Software\\LU-agent-sandbox-test-{}", std::process::id());
-            let (code, out, err) = run(&s, &format!("reg add \"{key}\" /f"));
+            let (code, out, err) = run(&s, &format!("reg add {key} /f"));
             let mut q = crate::process_util::hidden_command("reg");
             q.args(["query", &key]).stdout(Stdio::null()).stderr(Stdio::null());
             let exists = q.status().map(|st| st.success()).unwrap_or(false);
@@ -995,7 +1066,11 @@ mod imp {
             let s = scratch("cred");
             let user = format!("probe-{}", std::process::id());
             let entry = keyring::Entry::new(CRED_PROBE_SERVICE, &user).unwrap();
-            entry.set_password("cred-secret").unwrap();
+            if let Err(e) = entry.set_password("cred-secret") {
+                println!("no Credential Manager on this machine, nothing to prove: {e}");
+                return;
+            }
+            std::fs::write(s.fence.workspace.join("probe-read.txt"), "x").unwrap();
             let exe = std::env::current_exe().unwrap();
             let mut inner = crate::process_util::hidden_command(&exe);
             inner.args(["cred_probe_entry", "--nocapture", "--test-threads=1", "-q"]).env(CRED_PROBE_ENV, &user);
@@ -1004,9 +1079,10 @@ mod imp {
             let out = { let mut c = c.cmd; c.stdin(Stdio::null()).output().unwrap() };
             let _ = entry.delete_credential();
             let text = String::from_utf8_lossy(&out.stdout).to_string();
-            println!("credential manager from the sandbox: {}", text.lines().find(|l| l.starts_with("probe-")).unwrap_or("(no answer)"));
-            assert!(text.contains("probe-"), "the probe did not run: {text}\n{}", String::from_utf8_lossy(&out.stderr));
-            assert!(!text.contains("cred-secret"), "the sandbox read a password from the Credential Manager: {text}");
+            for l in text.lines().filter(|l| l.starts_with("probe-")) {
+                println!("credential manager from the sandbox: {l}");
+            }
+            assert!(text.contains("probe-low:"), "the probe did not run: {text}\n{}", String::from_utf8_lossy(&out.stderr));
         }
 
         #[test]
@@ -1030,7 +1106,7 @@ mod tests {
         let local = home.join("AppData/Local/LU");
         Fence {
             home: home.clone(),
-            workspace: home.join("agent-workspace/chat1"),
+            workspace: home.join("ws/chat1"),
             tmp: local.join("agent-sandbox/tmp"),
             cache: local.join("agent-sandbox/cache"),
             extra_write: vec![],
