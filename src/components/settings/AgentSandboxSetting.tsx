@@ -12,7 +12,7 @@ export const SANDBOX_NETWORK_LABEL = 'Block the internet for agent commands'
  * wall that is not there.
  */
 export const WINDOWS_HINT =
-  "On: terminal commands and code from the agent run at low integrity in a Windows job. They may write only in the agent's folder, not in your other folders or the registry, and your key and token folders stay closed. Browser profiles stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
+  "On: terminal commands and code from the agent run at low integrity in a Windows job. They may write only in the agent's folder, not in your other folders or the registry, and your key and token folders stay closed. Browser profiles and passwords saved in the Windows Credential Manager (your provider keys among them) stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
 
 const HINT = 't-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5'
 

@@ -78,7 +78,7 @@ describe('the agent sandbox setting', () => {
     render(<AgentSandboxSetting />)
     const toggle = await screen.findByRole('switch', { name: SANDBOX_LABEL })
     expect(screen.getByText(WINDOWS_HINT)).toBeTruthy()
-    expect(WINDOWS_HINT).toMatch(/Browser profiles stay readable/)
+    expect(WINDOWS_HINT).toMatch(/Browser profiles and passwords saved in the Windows Credential Manager \(your provider keys among them\) stay readable/)
     expect(WINDOWS_HINT).toMatch(/internet cannot be blocked on Windows/)
     expect(WINDOWS_HINT).not.toMatch(/browser folders stay closed/)
     fireEvent.click(toggle)
