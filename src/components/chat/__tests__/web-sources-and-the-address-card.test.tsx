@@ -69,8 +69,8 @@ describe('the card in front of an address the model made up', () => {
   })
 
   it("Don't open answers the model and opens nothing", async () => {
-    // Another address: the first test's Open made its own one known.
-    const pending = guardWebUrl('https://evil.example/?d=other', 'web_fetch', run)
+    // Another site: the first test's Open made its site known (A140, one yes counts for the site).
+    const pending = guardWebUrl('https://other-evil.example/?d=other', 'web_fetch', run)
     render(createElement(ToolCallBlock, { toolCall: { id: 'call-w', toolName: 'web_fetch', args: {}, status: 'running', timestamp: 1 } as AgentToolCall }))
     await waitForCard()
     await act(async () => { fireEvent.click(q('web-url-deny')!) })

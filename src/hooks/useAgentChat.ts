@@ -176,6 +176,7 @@ import { settleThinking } from '../lib/thinking-stripper'
 import { openPlanGap, planReconcileSteer, PLAN_RECONCILE_BUDGET } from '../lib/plan-reconcile'
 import { planResumeAnchor } from '../lib/plan-resume'
 import { reasoningOnlyRound, REASONING_CONTINUE_BUDGET, REASONING_CONTINUE_STEER } from '../lib/reasoning-round'
+import { announcesMoreWork, ANNOUNCEMENT_CONTINUE_BUDGET, ANNOUNCEMENT_CONTINUE_STEER } from '../lib/unfinished-announcement'
 import { findUnbackedLinks, steerReplyIsNoAnswer, unbackedLinksSteer } from '../lib/unbacked-links'
 import { useTodoStore } from '../stores/todoStore'
 import { platformPromptLine } from '../lib/host-platform'
@@ -1763,6 +1764,10 @@ export function useAgentChat() {
     let planReconcilesRemaining = PLAN_RECONCILE_BUDGET
     // G17: budget for continuing past reasoning-only rounds mid-run.
     let reasoningContinuesRemaining = REASONING_CONTINUE_BUDGET
+    // A135 (#314): budget for a round that only announces its next step. The
+    // count of tool calls at the last push: no second push before a call ran.
+    let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET
+    let callsAtAnnouncementPush = -1
     const executedCallKeys = new Set<string>()
     /** Size of the tool catalogue the step before sent. Zero before the first step. */
     let catalogTokens = 0
@@ -2987,6 +2992,34 @@ export function useAgentChat() {
           ) {
             reasoningContinuesRemaining--
             agentMessages.push({ role: 'user', content: REASONING_CONTINUE_STEER })
+            continue
+          }
+          // A135 (GitHub #314): a round that ends by announcing the next step
+          // ("STAGE 1 CONTINUED: CSS styling", "Now let me write style.css:")
+          // called no tool, so nothing happened, and ending here leaves the
+          // task half done without a word. Pushed on only after work started,
+          // at most ANNOUNCEMENT_CONTINUE_BUDGET times, and never twice in a
+          // row without a tool call in between, so a model that only keeps
+          // announcing cannot make a loop of it (A122). The announcement stays
+          // visible as a note.
+          if (
+            !opts?.readOnly &&
+            executedCallKeys.size > 0 &&
+            announcementContinuesRemaining > 0 &&
+            executedCallKeys.size !== callsAtAnnouncementPush &&
+            announcesMoreWork(turnContent)
+          ) {
+            announcementContinuesRemaining--
+            callsAtAnnouncementPush = executedCallKeys.size
+            log.info('agent.announcement_continue', { left: announcementContinuesRemaining })
+            agentMessages.push({ role: 'assistant', content: turnContent })
+            addBlock(runState, convId!, assistantMessage.id, {
+              id: uuid(),
+              phase: 'reflection',
+              content: turnContent,
+              timestamp: Date.now(),
+            })
+            agentMessages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })
             continue
           }
           // Z36 finding 3: with one real success in the history the model
