@@ -20,6 +20,16 @@ All notable changes to Locally Uncensored are documented here.
   folder, off by default; "Let the agent look outside its folder" is gone. A
   turn from the paired phone and a watcher stay in the folder, and a card about
   a place outside is answered at the computer only.
+- **Python, pip, npm and Temp in the app data folders are ordinary places.**
+  On Windows the agent was refused all of `AppData`, and with it the Python
+  the standard installer puts in `%LOCALAPPDATA%\Programs`, `pip --user`,
+  `npm -g` and `%TEMP%`. Now only the secret parts stay closed in every mode:
+  browser profiles, `Microsoft\Credentials`, `Protect` and `Vault`, password
+  managers, wallets, messenger logins, keys and LU's own data. The same on Mac
+  (`~/Library/Application Support`) and Linux (`~/.config`). Temp is free by
+  the approval mode; changing the installed tools asks under Auto. A call on a
+  secret place gets no card any more, the tool refuses it at once with a clear
+  sentence.
 - **Live memory meters in the Model Manager.** The foot of the left rail now
   shows how full graphics memory (VRAM) and working memory (RAM) are, updated
   every second while the page is open, so loading, unloading or offloading a

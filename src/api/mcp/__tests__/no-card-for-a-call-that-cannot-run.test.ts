@@ -49,6 +49,17 @@ describe('a call the workspace guard refuses gets no card', () => {
     } finally { endAgentRun(run) }
   })
 
+  it('3.1.7 Nachtrag: a call on a secret place gets no card, the tool refuses it', async () => {
+    const run = beginAgentRun({ chatId: 'chat-1', conversationId: 'c1' })
+    try {
+      expect(await approvalIsMoot('shell_execute', { command: 'cat ~/.ssh/id_ed25519' }, run)).toBe(true)
+      expect(await approvalIsMoot('shell_execute', { command: 'type %USERPROFILE%\\.aws\\credentials' }, run)).toBe(true)
+      expect(await approvalIsMoot('file_read', { path: 'C:\\Users\\u\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data' }, run)).toBe(true)
+      // NEGATIVE CONTROL: an ordinary command keeps its card.
+      expect(await approvalIsMoot('shell_execute', { command: 'python C:\\Users\\u\\Desktop\\x.py' }, run)).toBe(false)
+    } finally { endAgentRun(run) }
+  })
+
   it('NEGATIVE CONTROL: a path inside the folder keeps its card, existing or not', async () => {
     const run = beginAgentRun({ chatId: 'chat-1', conversationId: 'c1' })
     try {

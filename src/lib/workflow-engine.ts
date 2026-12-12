@@ -24,7 +24,8 @@ import { buildSamplingRequest } from './sampling'
 // Beides sind generische Module ohne Rückkante. Der Shim bleibt für seine
 // verbliebenen Aufrufer bestehen.
 import { toolRegistry } from '../api/mcp/tool-registry'
-import { reachCardFor, reachPossible } from './agent-reach-live'
+import { secretAccessOf } from './secret-paths'
+import { reachCardFor, reachPossible, secretRefusalFor } from './agent-reach-live'
 import { isSelfControlToolName } from './settings-tool-names'
 import type { ToolArgs } from '../api/mcp/types'
 import { streamProviderTurn } from './provider-stream'
@@ -113,6 +114,8 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
       override: perm.perToolOverrides[req.toolName],
     }) : null
     if (level === 'auto' && !reach) return true
+    // 3.1.7 Nachtrag: a secret place is refused by the tool, no card first.
+    if ((reachPossible(req.toolName) || secretAccessOf(req.toolName, req.args)) && await secretRefusalFor(req.toolName, req.args, run)) return true
     // Stufe 'confirm': ask on the surface that started this run. The Code
     // tab's own dialog, not the chat queue, once `run.mode` is set, or the
     // question ends up somewhere nobody is looking at it

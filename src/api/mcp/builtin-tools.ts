@@ -17,7 +17,7 @@ import { SETTINGS_TOOL_NAMES, SELF_CONTROL_ACTION_NAMES } from '../../lib/settin
 import { v4 as uuid } from 'uuid'
 import { backendCall, isTauri } from '../backend'
 import { rootForPath } from '../../lib/agent-workspace-live'
-import { reachModeFor, reachPossible } from '../../lib/agent-reach-live'
+import { reachModeFor, reachPossible, secretRefusalFor } from '../../lib/agent-reach-live'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, isChatArtifactMode, captureChatArtifact, isReadOnlyShellTurn } from '../agent-context'
 import type { AgentRunContext } from '../agent-context'
 import { withApproval } from '../agents/command-approval'
@@ -133,6 +133,10 @@ const WORKSPACE_PATH_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'f
  */
 export async function approvalIsMoot(toolName: string, args: ToolArgs, run?: AgentRunContext): Promise<boolean> {
   if (toolName === 'file_write' && isChatArtifactMode(run)) return true
+  // 3.1.7 Nachtrag: a call on a secret place is refused in every mode, with a
+  // clear sentence. A card in front of it would only ask for a yes that opens
+  // nothing (lib/secret-paths.ts, Rust fs_reach_info).
+  if (await secretRefusalFor(toolName, args as Record<string, unknown>, run)) return true
   if (!WORKSPACE_PATH_TOOLS.has(toolName)) return false
   const path = typeof args.path === 'string' ? args.path : ''
   if (!path.trim()) return false
