@@ -16,6 +16,20 @@ All notable changes to Locally Uncensored are documented here.
   phones show RAM only.
 
 ### Fixed
+- **Windows: the main window froze, or never appeared, after setup.** On a
+  PC without ComfyUI, the check for the read aloud voice looked for ComfyUI
+  on the whole disk at every start, and it did so on the thread that draws
+  the window. Until it finished the window took no input and the tray icon
+  did not answer. That check and the other startup checks that touch the disk
+  or start a program (Python, Git, the graphics card probe, the memory
+  figure) now run in the background. The disk search for ComfyUI stops after
+  20 seconds, skips the system folders, and its answer, a miss too, is kept
+  for ten minutes. A window whose page has not loaded after a minute now
+  gets a frame and a notice with the steps that help (restart, repair
+  WebView2, update the graphics driver), and a loading screen that takes
+  longer than 20 seconds says what to do
+  ([#321](https://github.com/PurpleDoubleD/locally-uncensored/issues/321),
+  [#306](https://github.com/PurpleDoubleD/locally-uncensored/discussions/306)).
 - **Character trainer setup on NVIDIA lost the graphics card (since
   11.12.2026).** bitsandbytes 0.51.0 needs PyTorch 2.6 or newer, and the
   trainer's cu121 PyTorch is 2.5.1, so installing the trainer package swapped

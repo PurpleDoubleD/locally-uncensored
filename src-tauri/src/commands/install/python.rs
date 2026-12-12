@@ -344,12 +344,25 @@ pub fn install_python_status(state: State<'_, AppState>) -> Result<serde_json::V
     }))
 }
 
-/// Cheap synchronous probe: is there a real Python on the box?  The frontend
+/// Probe: is there a real Python on the box?  The frontend
 /// calls this before kicking off `install_comfyui` so it can decide whether
 /// to show the Python install step first. Returns the resolved path on
 /// success so the UI can display it ("Found Python at C:\\…").
+///
+/// A139: async plus `spawn_blocking`. get_python_bin starts `where`, `py`
+/// and `python --version`, which on the main thread held the onboarding
+/// window still for as long as they took.
 #[tauri::command]
-pub fn python_check(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub async fn python_check(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        python_check_blocking(app.state::<AppState>().inner())
+    })
+    .await
+    .map_err(|e| format!("python_check task: {e}"))?
+}
+
+fn python_check_blocking(state: &AppState) -> Result<serde_json::Value, String> {
     let current = state.python_bin.lock().unwrap().clone();
     if crate::python::is_real_python(&current) {
         return Ok(serde_json::json!({"available": true, "path": current}));

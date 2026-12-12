@@ -3521,15 +3521,27 @@ pub async fn trainer_setup_plan(app: tauri::AppHandle) -> Result<serde_json::Val
     .map_err(|e| format!("trainer_setup_plan task: {e}"))
 }
 
+/// A139: async plus `spawn_blocking`. Without a ComfyUI in the config the
+/// ComfyUI folder comes from the disk search, which never runs on the main
+/// thread; as a plain command this status would have answered without it.
 #[tauri::command]
-pub fn character_trainer_status(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
+pub async fn character_trainer_status(app: tauri::AppHandle, base: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        character_trainer_status_blocking(&app, state.inner(), base)
+    })
+    .await
+    .map_err(|e| format!("character_trainer_status task: {e}"))?
+}
+
+fn character_trainer_status_blocking(
+    app: &tauri::AppHandle,
+    state: &AppState,
     base: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let base = TrainBase::from_arg(base.as_deref());
-    let root = trainer_root(&app);
-    let comfy = active_comfy_dir(state.inner());
+    let root = trainer_root(app);
+    let comfy = active_comfy_dir(state);
     // File presence only, plus the one thing files cannot tell us. A torch
     // that is on disk but will not import passes every check above, so before
     // trainer_env_broken existed the Set up button stayed hidden in exactly
@@ -3793,11 +3805,33 @@ fn training_command(vpy: &str, repo: &Path, step: &TrainStep<'_>) -> Command {
 
 #[allow(non_snake_case)]
 // The arguments are the fields of the IPC call (api/trainer.ts), one each.
+//
+// A139: async plus `spawn_blocking`, like character_trainer_status. The
+// "running" slot is taken under one lock, so two clicks still start one run.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub fn start_character_training(
+pub async fn start_character_training(
     app: tauri::AppHandle,
-    state: State<'_, AppState>,
+    setId: String,
+    name: String,
+    triggerWord: String,
+    steps: Option<u32>,
+    preset: Option<String>,
+    kind: Option<String>,
+    base: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        start_character_training_blocking(app.clone(), state.inner(), setId, name, triggerWord, steps, preset, kind, base)
+    })
+    .await
+    .map_err(|e| format!("start_character_training task: {e}"))?
+}
+
+#[allow(clippy::too_many_arguments, non_snake_case)]
+fn start_character_training_blocking(
+    app: tauri::AppHandle,
+    state: &AppState,
     setId: String,
     name: String,
     triggerWord: String,
@@ -3838,7 +3872,7 @@ pub fn start_character_training(
     push_log(&state.trainer_run, &format!("Trainer setting: {}, base model {}.", preset.label(), base.label()));
 
     let root = trainer_root(&app);
-    let comfy = active_comfy_dir(state.inner());
+    let comfy = active_comfy_dir(state);
     let vpy = venv_python(&root);
     if !vpy.exists() {
         set_status(&state.trainer_run, "error", "Trainer environment is missing. Run the trainer install first.");
@@ -3892,7 +3926,7 @@ pub fn start_character_training(
     // T-65: the training thread outlives this `State` borrow, so resolve
     // ComfyUI's ACTUAL address here (user-configured host/port from AppState,
     // not a hardcoded localhost:8188) and move the verdict in.
-    let comfy_vram_target = crate::commands::process::comfy_vram_target(state.inner());
+    let comfy_vram_target = crate::commands::process::comfy_vram_target(state);
     // Same reason, same pattern: resolved for real (nvidia-smi and all)
     // inside the thread, from the Hardware tab's own pick, so a repair mid
     // run and the training step after it measure and train the same card.
@@ -6401,7 +6435,7 @@ mod shutdown_tests {
         // that imports nothing. Source-pinned for the same reason as the
         // state.rs guard below: the whole fix is this one `&&`.
         let src = include_str!("trainer.rs");
-        let status = &src[src.find("pub fn character_trainer_status").expect("status fn")..];
+        let status = &src[src.find("fn character_trainer_status_blocking").expect("status fn")..];
         let status = &status[..status.find("\"basesReady\"").expect("json body")];
         assert!(
             status.contains("&& !state.trainer_env_broken.load(Ordering::SeqCst)"),
@@ -6584,7 +6618,7 @@ mod journey_tests {
     #[test]
     fn every_run_checks_the_capability_floor_before_choosing_a_precision() {
         let src = include_str!("trainer.rs");
-        let body = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let body = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let body = &body[..body.find("pub fn character_training_status").expect("end of run")];
         let floor_at = body.find("capability_floor_refusal(").expect("the run checks the floor at all");
         let precision_at = body.find("train_precision_for_capability(cap)").expect("the run picks a precision");
@@ -6637,7 +6671,7 @@ mod journey_tests {
     #[test]
     fn a_run_checks_the_memory_after_the_preset_is_settled_and_before_the_first_step() {
         let src = include_str!("trainer.rs");
-        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         let at = |needle: &str| run.find(needle).unwrap_or_else(|| panic!("missing: {needle}"));
         let check = at("let mut short = ram_short();");
@@ -6654,7 +6688,7 @@ mod journey_tests {
         // hand the raw Python tail to the note; only the training step named
         // the cause. All four children now end through end_failed_run.
         let src = include_str!("trainer.rs");
-        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         assert_eq!(run.matches("if let Err(e) = run_streamed(c").count(), 4, "the run drives four children");
         assert_eq!(run.matches("end_failed_run(&run, &e, vram_mib)").count(), 4, "each child failure goes through the helper");
@@ -6774,7 +6808,7 @@ mod progress_line_tests {
         // children nothing is alive either, so Cancel there only sets the flag.
         // Each of the four children is preceded by a check of that flag.
         let src = include_str!("trainer.rs");
-        let body = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let body = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let body = &body[..body.find("info!(\"character training complete\")").expect("end of the run")];
         let checks = body.matches("if cancel_requested(&cancel) {").count();
         assert_eq!(checks, 4, "one cancel check per child, before its spawn");
@@ -7074,7 +7108,7 @@ mod captions_and_low_vram_tests {
     #[test]
     fn a41_the_switch_rewrites_the_dataset_and_reaches_the_panel() {
         let src = include_str!("trainer.rs");
-        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         let at = run.find("low_vram_fallback_for(base, vram_mib, &precision, preset)").expect("the run asks");
         let verdict = run.find("vram_verdict_for(base, vram_mib, &precision, preset)").expect("then the verdict");
@@ -7090,7 +7124,7 @@ mod captions_and_low_vram_tests {
     #[test]
     fn the_run_threads_the_preset_into_every_place_that_depends_on_it() {
         let src = include_str!("trainer.rs");
-        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         assert!(run.contains("TrainPreset::from_arg(preset.as_deref())"));
         assert!(run.contains("dataset_toml(&img_dir, &cache_dir, repeats, preset)"));
@@ -7119,7 +7153,7 @@ mod captions_and_low_vram_tests {
     #[test]
     fn the_run_threads_the_kind_into_the_file_name_and_keeps_a_style_out_of_the_references() {
         let src = include_str!("trainer.rs");
-        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         assert!(run.contains("TrainKind::from_arg(kind.as_deref())"));
         assert!(run.contains("let out_name = kind.output_name(&lora_name, base);"));
@@ -7243,7 +7277,7 @@ mod captions_and_low_vram_tests {
     #[test]
     fn the_run_resolves_and_reports_the_files_of_its_base() {
         let src = include_str!("trainer.rs");
-        let run = &src[src.find("pub fn start_character_training").expect("start fn")..];
+        let run = &src[src.find("fn start_character_training_blocking").expect("start fn")..];
         let run = &run[..run.find("pub fn character_training_status").expect("end of run")];
         assert!(run.contains("let base = TrainBase::from_arg(base.as_deref());"));
         assert!(run.contains("base.refusal()"));

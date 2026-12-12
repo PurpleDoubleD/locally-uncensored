@@ -62,11 +62,23 @@ const WHISPER_PACKAGE: &str = "faster-whisper==1.2.1";
 /// then started with that exact interpreter — critical, because starting it
 /// with a different Python than we installed into would fail the
 /// `import faster_whisper` check and leave the badge red.
+///
+/// A139: async plus `spawn_blocking`. resolve_lu_python can look for ComfyUI
+/// on the disk and start Python, which on the main thread froze the window.
+/// The "installing" slot below is taken under one lock, so two clicks that
+/// now arrive side by side still start one install.
 #[tauri::command]
-pub fn install_whisper(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
+pub async fn install_whisper(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<AppState>();
+        install_whisper_blocking(app.clone(), state.inner())
+    })
+    .await
+    .map_err(|e| format!("install_whisper task: {e}"))?
+}
+
+fn install_whisper_blocking(app: tauri::AppHandle, state: &AppState) -> Result<serde_json::Value, String> {
     {
         let mut install = state.whisper_install.lock().unwrap();
         if install.status == "installing" {
@@ -81,7 +93,7 @@ pub fn install_whisper(
 
     // Resolve the target Python: ComfyUI venv (if present) → system Python,
     // re-resolving a stale cache (Bug B8 — Python installed after launch).
-    let target_python = resolve_lu_python(state.inner());
+    let target_python = resolve_lu_python(state);
 
     if target_python.is_empty() || !crate::python::is_real_python(&target_python) {
         let mut install = state.whisper_install.lock().unwrap();
@@ -175,11 +187,23 @@ pub fn install_whisper_status(state: State<'_, AppState>) -> Result<serde_json::
 /// (`piper_env.rs`, A34 / GitHub #254), then download the default voice model
 /// into `<app_data>/piper_voices/`. Progress is polled via
 /// `install_tts_status`; `tts_status` reports usability.
+///
+/// A139: async plus `spawn_blocking`, for the same reason as install_whisper.
 #[tauri::command]
-pub fn install_tts(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
+pub async fn install_tts(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<AppState>();
+        install_tts_blocking(app.clone(), state.inner())
+    })
+    .await
+    .map_err(|e| format!("install_tts task: {e}"))?
+}
+
+fn install_tts_blocking(app: tauri::AppHandle, state: &AppState) -> Result<serde_json::Value, String> {
+    // Asked before the slot is taken: an error here must not leave the
+    // badge on "installing" for good.
+    let voices_dir = crate::commands::tts::piper_voices_dir(&app)?;
     {
         let mut install = state.tts_install.lock().unwrap();
         if install.status == "installing" {
@@ -194,8 +218,7 @@ pub fn install_tts(
 
     // LU's default Python is asked first; it no longer has to exist, LU's own
     // Python stands in when nothing on the machine fits.
-    let default_python = resolve_lu_python(state.inner());
-    let voices_dir = crate::commands::tts::piper_voices_dir(&app)?;
+    let default_python = resolve_lu_python(state);
     let install_state = state.tts_install.clone();
     let cancel = crate::commands::install_jobs::fresh_cancel_flag("tts");
 

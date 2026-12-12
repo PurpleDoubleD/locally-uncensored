@@ -113,6 +113,69 @@ pub const FORCE_SHOW_DELAY: Duration = Duration::from_secs(10);
 /// des Frontends (Keychain bis 3 s + React-Mount), kürzer als ein Nutzer auf
 /// einen Knopf starrt, der „Opening LU…" sagt.
 pub const HANDOVER_GRACE: Duration = Duration::from_secs(15);
+/// A128 (Discussion #306): how long after the start a window may stay
+/// without its frontend before LU says so in a window of the system. Far
+/// beyond a slow cold start (a virus scan of the fresh install, a spinning
+/// disk), so a healthy start never sees it.
+pub const NO_FRONTEND_NOTICE_AFTER: Duration = Duration::from_secs(60);
+
+// Whether the frontend of each window has called `show_window` at least once
+// in this run. Only a frontend that runs can call it, so a window whose flag
+// is still false after NO_FRONTEND_NOTICE_AFTER never got a working page.
+static MAIN_FRONTEND_ANSWERED: AtomicBool = AtomicBool::new(false);
+static ONBOARDING_FRONTEND_ANSWERED: AtomicBool = AtomicBool::new(false);
+// Whether the native fallback below changed the window, so a frontend that
+// still arrives afterwards can undo it.
+#[cfg(windows)]
+static NO_FRONTEND_FALLBACK_APPLIED: AtomicBool = AtomicBool::new(false);
+
+#[cfg_attr(mobile, allow(dead_code))]
+fn answered_flag(label: &str) -> &'static AtomicBool {
+    if label == ONBOARDING {
+        &ONBOARDING_FRONTEND_ANSWERED
+    } else {
+        &MAIN_FRONTEND_ANSWERED
+    }
+}
+
+/// `show_window` arrived from this window: its page loaded and React runs.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn note_frontend_answered(window: &WebviewWindow) {
+    answered_flag(window.label()).store(true, Ordering::SeqCst);
+    #[cfg(windows)]
+    if NO_FRONTEND_FALLBACK_APPLIED.swap(false, Ordering::SeqCst) {
+        // The page came after all. The app draws its own title bar, so the
+        // frame the fallback put around it goes again.
+        let _ = window.set_decorations(false);
+        tracing::info!("window {}: the page arrived after the no frontend fallback", window.label());
+    }
+}
+
+#[cfg_attr(mobile, allow(dead_code))]
+fn frontend_answered(label: &str) -> bool {
+    answered_flag(label).load(Ordering::SeqCst)
+}
+
+/// The rule behind the notice: only a window whose page never answered,
+/// and only once the grace is over.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn no_frontend_notice_due(answered: bool, since_start: Duration) -> bool {
+    !answered && since_start >= NO_FRONTEND_NOTICE_AFTER
+}
+
+/// What the notice says. English like the rest of the app, plain words, and
+/// the steps that help with a WebView2 that cannot draw.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const NO_FRONTEND_NOTICE_TITLE: &str = crate::app_identity::PRODUCT_NAME;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const NO_FRONTEND_NOTICE_BODY: &str = "LU is running, but its window did not finish loading.\n\n\
+This usually means the Microsoft Edge WebView2 Runtime that draws the window is damaged, \
+or a graphics driver or security tool blocks it.\n\n\
+What helps most often:\n\
+1. Restart the computer and start LU again.\n\
+2. Repair WebView2: Settings, Apps, Installed apps, Microsoft Edge WebView2 Runtime, Modify, Repair.\n\
+3. Update the graphics driver.\n\n\
+If it keeps happening, please send the newest file from %LOCALAPPDATA%\\lu-labs\\logs with your report.";
 
 /// Welches Fenster beim Start als erstes sichtbar wird.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -494,12 +557,30 @@ pub fn bring_to_front(app: &AppHandle) {
 /// Onboardings aufpoppt, wäre genau der Blitz, den das Ganze verhindern soll.
 #[cfg(desktop)]
 pub fn force_show_after(app: AppHandle, delay: Duration) {
+    // A128: a shown window can still be empty. The windows are transparent
+    // and without a frame on Windows, so a WebView2 that never loads the page
+    // leaves nothing on screen but the tray icon, and the tray's Show changes
+    // nothing visible. After the grace the user gets a frame and a sentence.
+    // A thread of its own: the reveal below asks the event loop and waits
+    // for its answer, and this check must not wait with it.
+    let watcher = app.clone();
+    let started = std::time::Instant::now();
+    let _ = std::thread::Builder::new().name("no-frontend-watch".into()).spawn(move || {
+        std::thread::sleep(NO_FRONTEND_NOTICE_AFTER);
+        if let Some(window) = front_window(&watcher) {
+            if no_frontend_notice_due(frontend_answered(window.label()), started.elapsed()) {
+                no_frontend_fallback(&window);
+            }
+        }
+    });
     std::thread::spawn(move || {
         std::thread::sleep(delay);
         if let Some(window) = front_window(&app) {
             if !window.is_visible().unwrap_or(false) {
-                println!(
-                    "[Window] Force-show fallback fired for '{}' (frontend never called show_window)",
+                // tracing and not println: a release build has no console,
+                // and this line is what a log from #306 has to show.
+                tracing::warn!(
+                    "force-show fallback fired for '{}' (frontend never called show_window)",
                     window.label()
                 );
                 // Bug g (2026-09-04): on Linux this moment IS the "no
@@ -514,12 +595,44 @@ pub fn force_show_after(app: AppHandle, delay: Duration) {
                     ),
                     std::env::var_os("APPDIR").is_some(),
                 ) {
-                    println!("{hint}");
+                    tracing::warn!("{hint}");
                 }
                 reveal(&window);
             }
         }
     });
+}
+
+/// The page of `window` never answered. Log it, tell the user in a window of
+/// the system, and on Windows give the empty window a frame and a ground so
+/// it can be seen, moved and closed.
+#[cfg(desktop)]
+fn no_frontend_fallback(window: &WebviewWindow) {
+    tracing::error!(
+        "window {}: no page after {} s (show_window never arrived); WebView did not load or the page hangs",
+        window.label(),
+        NO_FRONTEND_NOTICE_AFTER.as_secs()
+    );
+    #[cfg(windows)]
+    {
+        // The notice first and in a thread of its own: a system message box
+        // needs nothing from the event loop, so it appears even when the main
+        // thread is the one that hangs. The window calls below wait for it.
+        let _ = std::thread::Builder::new().name("no-frontend-notice".into()).spawn(|| {
+            let _ = rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title(NO_FRONTEND_NOTICE_TITLE)
+                .set_description(NO_FRONTEND_NOTICE_BODY)
+                .set_buttons(rfd::MessageButtons::Ok)
+                .show();
+        });
+        NO_FRONTEND_FALLBACK_APPLIED.store(true, Ordering::SeqCst);
+        let _ = window.set_decorations(true);
+        let _ = window.set_background_color(Some(tauri::window::Color(22, 22, 22, 255)));
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 /// Meldet sich das Hauptfenster nach dem Marker nicht (Boot hängt, Keychain
@@ -530,7 +643,7 @@ fn handover_fallback(app: AppHandle, delay: Duration) {
         std::thread::sleep(delay);
         if let Some(main) = app.get_webview_window(MAIN) {
             if !main.is_visible().unwrap_or(false) && is_onboarding_done() {
-                println!("[Window] Handover fallback fired (main never called show_window after onboarding)");
+                tracing::warn!("handover fallback fired (main never called show_window after onboarding)");
                 reveal(&main);
             }
         }
@@ -924,5 +1037,68 @@ mod tests {
         let cap = include_str!("../capabilities/onboarding.json");
         let cap: serde_json::Value = serde_json::from_str(cap).expect("capability is JSON");
         assert_eq!(cap["windows"], serde_json::json!([ONBOARDING]));
+    }
+
+    // ── A128 (Discussion #306): a window that never gets its page ───────────
+
+    #[test]
+    fn der_hinweis_kommt_nur_ohne_seite_und_erst_nach_der_frist() {
+        assert!(!no_frontend_notice_due(true, NO_FRONTEND_NOTICE_AFTER * 2), "a page that answered");
+        assert!(!no_frontend_notice_due(false, NO_FRONTEND_NOTICE_AFTER - Duration::from_secs(1)), "still in the grace");
+        assert!(no_frontend_notice_due(false, NO_FRONTEND_NOTICE_AFTER));
+    }
+
+    #[test]
+    fn die_frist_liegt_weit_hinter_dem_notweg_und_der_uebergabe() {
+        // A slow but healthy start answers long before; the notice is for a
+        // page that never comes.
+        assert!(NO_FRONTEND_NOTICE_AFTER >= FORCE_SHOW_DELAY * 4);
+        assert!(NO_FRONTEND_NOTICE_AFTER >= HANDOVER_GRACE * 3);
+    }
+
+    #[test]
+    fn der_hinweis_nennt_den_weg_und_das_log() {
+        assert!(NO_FRONTEND_NOTICE_BODY.contains("WebView2"));
+        assert!(NO_FRONTEND_NOTICE_BODY.contains("Repair"));
+        assert!(NO_FRONTEND_NOTICE_BODY.contains("%LOCALAPPDATA%\\lu-labs\\logs"));
+        // No dashes as punctuation in what the user reads.
+        for dash in ['\u{2013}', '\u{2014}'] {
+            assert!(!NO_FRONTEND_NOTICE_BODY.contains(dash));
+        }
+        assert!(!NO_FRONTEND_NOTICE_BODY.contains(" - "));
+    }
+
+    #[test]
+    fn show_window_meldet_die_seite_bevor_es_zeigt() {
+        let f = &PROCESS_RS[PROCESS_RS.find("pub fn show_window(").expect("show_window exists")..];
+        let f = &f[..f.find("\n}\n").expect("show_window ends")];
+        let noted = f.find("note_frontend_answered(&window)").expect("show_window notes the page");
+        let revealed = f.find("reveal(&window)").expect("show_window reveals");
+        assert!(noted < revealed);
+    }
+
+    #[test]
+    fn der_notweg_prueft_nach_der_frist_ob_die_seite_kam() {
+        let src = include_str!("onboarding_window.rs");
+        let f = &src[src.find("pub fn force_show_after(").expect("exists")..];
+        let f = &f[..f.find("\n}\n").expect("ends")];
+        assert!(f.contains("no_frontend_notice_due(frontend_answered(window.label())"));
+        assert!(f.contains("no_frontend_fallback(&window)"));
+        // The log line has to reach the file: a release build has no console.
+        assert!(!f.contains("println!"));
+        let fb = &src[src.find("fn no_frontend_fallback(").expect("exists")..];
+        let fb = &fb[..fb.find("\n}\n").expect("ends")];
+        // The system notice goes first and in its own thread, so it does not
+        // wait for a main thread that may be the one that hangs.
+        let notice = fb.find("rfd::MessageDialog").expect("a system notice");
+        let first_window_call = fb.find("window.set_decorations(true)").expect("a frame");
+        assert!(notice < first_window_call);
+        assert!(fb[..notice].contains("thread::Builder::new()"));
+    }
+
+    #[test]
+    fn die_seite_jedes_fensters_wird_fuer_sich_gemerkt() {
+        assert!(std::ptr::eq(answered_flag(ONBOARDING), &ONBOARDING_FRONTEND_ANSWERED));
+        assert!(std::ptr::eq(answered_flag(MAIN), &MAIN_FRONTEND_ANSWERED));
     }
 }

@@ -26,6 +26,9 @@
          element in this page makes Tauri put a nonce into style-src, and the
          style attributes below are refused from then on (public/first-paint.css). -->
     <link rel="stylesheet" href="/first-paint.css" />
+    <!-- The line of the loading screen for a start that takes long (A139),
+         public/slow-start.css. -->
+    <link rel="stylesheet" href="/slow-start.css" />
     <script src="/first-paint.js"></script>
     <!-- An Android web view that is too old to carry the app says so before
          the app is loaded (public/webview-check.js). Nothing happens on a
@@ -34,7 +37,7 @@
     <title>Locally Uncensored</title>
   </head>
   <body style="background:#161616;margin:0">
-    <div id="root"><div id="splash" style="position:fixed;inset:0;background:#161616;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999"><img src="/LU-monogram.svg" width="80" height="80" alt="" style="margin-bottom:20px;opacity:0.9" /><div style="color:#444;font-size:12px;font-family:system-ui,sans-serif;letter-spacing:0.1em;text-transform:uppercase">Loading</div></div></div>
+    <div id="root"><div id="splash" style="position:fixed;inset:0;background:#161616;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999"><img src="/LU-monogram.svg" width="80" height="80" alt="" style="margin-bottom:20px;opacity:0.9" /><div style="color:#444;font-size:12px;font-family:system-ui,sans-serif;letter-spacing:0.1em;text-transform:uppercase">Loading</div><div id="lu-slow-start" style="opacity:0;max-width:420px;margin-top:24px;padding:0 24px;color:#8a8a8a;font-size:12px;line-height:1.6;font-family:system-ui,sans-serif;text-align:center">Starting takes longer than usual. If nothing changes within a minute, quit LU from its tray icon and start it again. If it keeps happening, please send the newest file from %LOCALAPPDATA%\lu-labs\logs (Windows) with your report.</div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -281,8 +281,20 @@ pub fn install_git(state: State<'_, AppState>) -> Result<serde_json::Value, Stri
 /// The state of "Install Git". `installed` is asked fresh, so a Mac whose
 /// Command Line Tools finished, or a Linux after the copied command, reads
 /// as complete.
+///
+/// A139: async plus `spawn_blocking`, because `installed` starts
+/// `git --version`, which does not belong on the main thread.
 #[tauri::command]
-pub fn install_git_status(state: State<'_, AppState>) -> serde_json::Value {
+pub async fn install_git_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        install_git_status_blocking(app.state::<AppState>().inner())
+    })
+    .await
+    .map_err(|e| format!("install_git_status task: {e}"))
+}
+
+fn install_git_status_blocking(state: &AppState) -> serde_json::Value {
     let installed = super::git::is_git_present();
     let mut s = state.git_install.lock().unwrap_or_else(|e| e.into_inner());
     if installed && matches!(s.status.as_str(), "installing" | "manual") {
