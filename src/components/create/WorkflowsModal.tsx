@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n } from '../../i18n'
 import {
   ArrowLeft,
   Check,
@@ -55,18 +56,20 @@ const INPUT =
  *  dialog over the Create surface (2026-08-02: a window, not a page),
  *  on the same house Modal the VHS install prompt uses. */
 export function WorkflowsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t: tr } = useI18n()
   // Der eigene Escape-Listener ist entfallen: Modal schließt seit Welle 2 selbst
   // auf Escape, und zwar nur den OBERSTEN Dialog. Der Listener hier hing an
   // `window` und lief damit an jedem stopPropagation vorbei — er hätte beim
   // Abbrechen einer Tag-Umbenennung zusätzlich den ganzen Dialog geschlossen.
   return (
-    <Modal open={open} onClose={onClose} title="Workflows & tags" hideHeader maxWidth="max-w-2xl" panelPad="p-0">
+    <Modal open={open} onClose={onClose} title={tr('workflows.title')} hideHeader maxWidth="max-w-2xl" panelPad="p-0">
       <WorkflowsModalInner />
     </Modal>
   )
 }
 
 function WorkflowsModalInner() {
+  const { t: tr } = useI18n()
   const [tab, setTab] = useState<PageTab>('workflows')
   const [helpOpen, setHelpOpen] = useState(false)
 
@@ -293,8 +296,8 @@ function WorkflowsModalInner() {
           the title for the middle. */}
       <button
         onClick={() => setHelpOpen(true)}
-        title="How it works"
-        aria-label="How it works"
+        title={tr('workflows.howItWorks')}
+        aria-label={tr('workflows.howItWorks')}
         className="absolute top-3 right-11 p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
       >
         <HelpCircle size={18} />
@@ -302,7 +305,7 @@ function WorkflowsModalInner() {
       <div className="px-5 pt-4 pb-3 border-b border-gray-200 dark:border-white/[0.06] space-y-3">
         <div className="flex items-center gap-2">
           <Workflow size={15} className="text-lu-accent shrink-0" />
-          <span className="t-title text-gray-900 dark:text-gray-200">Workflows &amp; tags</span>
+          <span className="t-title text-gray-900 dark:text-gray-200">{tr('workflows.title')}</span>
         </div>
         <div className="flex justify-center">
           <Segmented
@@ -335,7 +338,7 @@ function WorkflowsModalInner() {
                     <input
                       value={importName}
                       onChange={(e) => setImportName(e.target.value)}
-                      placeholder="Workflow name (optional)"
+                      placeholder={tr('workflows.name')}
                       className={INPUT}
                     />
                   </div>
@@ -380,7 +383,7 @@ function WorkflowsModalInner() {
                 <textarea
                   value={importJson}
                   onChange={(e) => setImportJson(e.target.value)}
-                  placeholder="Or paste the workflow JSON here"
+                  placeholder={tr('workflows.paste')}
                   className="mt-2 h-28 w-full resize-y px-2.5 py-2 t-mono text-gray-300 placeholder:text-gray-600 rounded-[var(--radius-control)] bg-white/[0.04] border border-white/[0.08] outline-none focus:border-white/20 transition-colors scrollbar-thin"
                 />
                 <div className="mt-2">
@@ -445,7 +448,7 @@ function WorkflowsModalInner() {
                   <div className="py-12">
                     <EmptyState
                       icon={Workflow}
-                      title="No workflows installed"
+                      title={tr('workflows.noWorkflows')}
                       description="Import a ComfyUI workflow above, then tag it so a model can find it."
                     />
                   </div>
@@ -502,7 +505,7 @@ function WorkflowsModalInner() {
                   <input
                     value={modelSearch}
                     onChange={(e) => setModelSearch(e.target.value)}
-                    placeholder="Search installed models"
+                    placeholder={tr('workflows.searchModels')}
                     className={cn(INPUT, 'pl-8')}
                   />
                 </div>
@@ -523,7 +526,7 @@ function WorkflowsModalInner() {
                   size="sm"
                   icon={RefreshCw}
                   iconOnly
-                  title="Refresh the model list"
+                  title={tr('workflows.refreshModels')}
                   onClick={() => void fetchModels()}
                 />
               </div>
@@ -532,7 +535,7 @@ function WorkflowsModalInner() {
                 <div className="py-12">
                   <EmptyState
                     icon={Search}
-                    title="No ComfyUI models found"
+                    title={tr('workflows.noModels')}
                     description="Make sure ComfyUI is running, then refresh."
                   />
                 </div>
@@ -576,7 +579,7 @@ function WorkflowsModalInner() {
                     value={newTagName}
                     onChange={(e) => setNewTagName(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') handleCreateTag() }}
-                    placeholder="New tag, for example Wan 2.2"
+                    placeholder={tr('workflows.newTag')}
                     className={INPUT}
                   />
                 </div>
@@ -596,7 +599,7 @@ function WorkflowsModalInner() {
                 <div className="py-12">
                   <EmptyState
                     icon={Tags}
-                    title="No tags yet"
+                    title={tr('workflows.noTags')}
                     description="A tag on a model and on a workflow is what pairs the two."
                   />
                 </div>
@@ -632,7 +635,7 @@ function WorkflowsModalInner() {
                             size="sm"
                             icon={Check}
                             iconOnly
-                            title="Save"
+                            title={tr('workflows.save')}
                             onClick={finishRenameTag}
                           />
                           <Button
@@ -640,7 +643,7 @@ function WorkflowsModalInner() {
                             size="sm"
                             icon={X}
                             iconOnly
-                            title="Cancel"
+                            title={tr('workflows.cancel')}
                             onClick={() => setEditingTagId(null)}
                           />
                         </>
@@ -654,7 +657,7 @@ function WorkflowsModalInner() {
                             size="sm"
                             icon={Pencil}
                             iconOnly
-                            title="Rename"
+                            title={tr('workflows.rename')}
                             onClick={() => { setEditingTagId(tag.id); setEditingTagName(tag.name) }}
                           />
                           <DeleteButton

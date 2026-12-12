@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { X } from 'lucide-react'
 import { useModelStore } from '../../stores/modelStore'
 import { clearFlashNotices, useFlashBillingStore } from '../../lib/flash-ui'
@@ -164,6 +165,7 @@ function abschneidendeFlaeche(el: Element): { oben: number; links: number; recht
 }
 
 export function FlashChatNotice() {
+  const { t: tr } = useI18n()
   useEffect(() => {
     // Another tab can change the account while this surface is unfocused.
     window.addEventListener('blur', clearFlashNotices)
@@ -309,10 +311,10 @@ export function FlashChatNotice() {
   const usesCredits = !paidPlan || notice?.billing === 'credits'
   const label = usesCredits ? FLASH_NOTICE_LABEL_CREDITS : FLASH_NOTICE_LABEL_FREE
   const heading = !paidPlan
-    ? FLASH_NOTICE_HEADING_UNPAID
+    ? tr('flash.unpaidHeading')
     : notice?.billing === 'credits'
-      ? FLASH_NOTICE_HEADING_EXHAUSTED
-      : FLASH_NOTICE_HEADING_FREE
+      ? tr('flash.exhaustedHeading')
+      : tr('flash.freeHeading')
 
   return (
     <div className="relative shrink-0" ref={wrapRef} data-testid="flash-chat-notice">
@@ -322,7 +324,7 @@ export function FlashChatNotice() {
         aria-haspopup="dialog"
         aria-controls={panelId}
         data-testid="flash-chat-notice-trigger"
-        title="Flash usage for this chat"
+        title={tr('flash.usageTitle')}
         // Dieselbe Schriftgroesse und Grundlinie wie "Agent" daneben
         // (AgentModeToggle.tsx), damit die beiden Etiketten in der Leiste wie
         // ein Satz aussehen statt wie zwei verschiedene Schriften.
@@ -369,8 +371,8 @@ export function FlashChatNotice() {
             </h2>
             <button
               type="button"
-              aria-label={FLASH_NOTICE_CLOSE_LABEL}
-              title={FLASH_NOTICE_CLOSE_LABEL}
+              aria-label={tr('flash.close')}
+              title={tr('flash.close')}
               data-testid="flash-chat-notice-close"
               className="shrink-0 rounded p-0.5 text-gray-500 hover:text-gray-300"
               onClick={close}

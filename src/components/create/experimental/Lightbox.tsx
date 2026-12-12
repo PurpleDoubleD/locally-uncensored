@@ -1,4 +1,5 @@
 import { itemHasAlpha } from '../../../lib/transparent-image'
+import { useI18n } from '../../../i18n'
 import { isTauri } from '../../../api/backend'
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -96,6 +97,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
    *  available here. W47 hands a prepared prompt along. */
   onEdit?: (item: GalleryItem, prompt?: string) => void
 }) {
+  const { t: tr } = useI18n()
   const backend = useCreateStore((s) => s.backend)
   const isTauriHost = isTauri()
   const isGenerating = useCreateStore((s) => s.isGenerating)
@@ -278,7 +280,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
                   <Languages size={13} /> Translate text
                 </TopBtn>
               )}
-              <TopBtn onClick={() => setMovingId(item.id)} title="Move to folder"><FolderInput size={13} /> Move to folder</TopBtn>
+              <TopBtn onClick={() => setMovingId(item.id)} title={tr('create.moveFolder')}><FolderInput size={13} /> {tr('create.moveFolder')}</TopBtn>
               {revealWay(item) && isTauriHost && (
                 <TopBtn
                   onClick={() => {
@@ -318,7 +320,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
                 </TopBtn>
               )}
               {!full && (
-                <TopBtn onClick={() => setDeletingId(item.id)} title={deleteTitle(isMlxImageHost(), deleteFates([item.id], all)[0])} label="Delete">
+                <TopBtn onClick={() => setDeletingId(item.id)} title={deleteTitle(isMlxImageHost(), deleteFates([item.id], all)[0])} label={tr('create.delete')}>
                   <Trash2 size={13} /> Delete
                 </TopBtn>
               )}
@@ -333,7 +335,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
                 </TopBtn>
               )}
               {!full && (
-                <TopBtn onClick={onClose} title="Close" label="Close" square><X size={18} /></TopBtn>
+                <TopBtn onClick={onClose} title={tr('create.close')} label={tr('create.close')} square><X size={18} /></TopBtn>
               )}
             </div>
           </div>
@@ -361,7 +363,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
             <div className="contents" onClick={(e) => e.stopPropagation()}>
               <OnBody>
                 <div className="fixed inset-0 z-[90]">
-                  <Modal open onClose={() => setDeletingId(null)} title="Delete from the gallery" maxWidth="max-w-md">
+                  <Modal open onClose={() => setDeletingId(null)} title={tr('create.deleteGallery')} maxWidth="max-w-md">
                     <div data-testid="lightbox-delete-confirm">
                       <p className="t-body text-gray-700 dark:text-gray-200">
                         {deleteConfirmLine(deleteFates([item.id], all), isMlxImageHost())}
@@ -387,7 +389,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
           {prev && onNavigate && (
             <button
               onClick={(e) => { e.stopPropagation(); onNavigate(prev) }}
-              title="Previous" aria-label="Previous"
+              title={tr('create.previous')} aria-label={tr('create.previous')}
               data-testid="lightbox-prev"
               className="absolute left-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 flex items-center justify-center rounded-lg bg-white/10 text-gray-200 hover:bg-white/20"
             >
@@ -397,7 +399,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
           {next && onNavigate && (
             <button
               onClick={(e) => { e.stopPropagation(); onNavigate(next) }}
-              title="Next" aria-label="Next"
+              title={tr('create.next')} aria-label={tr('create.next')}
               data-testid="lightbox-next"
               className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 flex items-center justify-center rounded-lg bg-white/10 text-gray-200 hover:bg-white/20"
             >

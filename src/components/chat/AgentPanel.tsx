@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { Bot, Loader2, PanelRightClose, PanelRightOpen, Square, Check, X, ChevronDown } from 'lucide-react'
 import { StatusChip } from '../status/StatusChip'
 import { toolFace } from '../status/run-status'
@@ -154,6 +155,7 @@ function ElsewhereBar({ byConv, activeConvId }: {
 }
 
 export function AgentPanel() {
+  const { t: tr } = useI18n()
   const convId = useChatStore((s) => s.activeConversationId)
   const byConv = useAgentTaskStore((s) => s.byConv)
   const tasks = convId ? byConv[convId] : undefined
@@ -226,7 +228,7 @@ export function AgentPanel() {
       <div className="w-7 shrink-0 flex flex-col items-center py-1 border-l border-gray-200 dark:border-white/[0.04] bg-gray-50 dark:bg-white/[0.01]">
         <button
           onClick={() => setCollapsed(false)}
-          title={laufend ? `${laufend} background ${laufend === 1 ? 'agent' : 'agents'} running` : 'Show background agents'}
+          title={laufend ? `${laufend} ${tr('agent.running')}` : tr('agent.bgAgents')}
           data-testid="agent-panel-expand"
           className="p-1 rounded text-gray-400 dark:text-gray-600 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
         >
@@ -238,7 +240,7 @@ export function AgentPanel() {
         {anderswoLaufend > 0 && (
           <button
             onClick={() => setCollapsed(false)}
-            title={`${anderswoLaufend} running in other chats · costs credits`}
+            title={`${anderswoLaufend} ${tr('agent.runningOther')}`}
             data-testid="agent-panel-elsewhere-badge"
             className="mt-1 flex flex-col items-center text-gray-400 dark:text-gray-500"
           >
@@ -252,7 +254,7 @@ export function AgentPanel() {
         {laufend > 0 && (
           <button
             onClick={() => setCollapsed(false)}
-            title={`${laufend} running`}
+            title={`${laufend} ${tr('agent.running')}`}
             data-testid="agent-panel-running-badge"
             className="mt-1 flex flex-col items-center text-blue-400"
           >
@@ -267,7 +269,7 @@ export function AgentPanel() {
         {gescheitert > 0 && (
           <button
             onClick={() => setCollapsed(false)}
-            title={`${gescheitert} failed`}
+            title={`${gescheitert} ${tr('agent.failed')}`}
             data-testid="agent-panel-failed-badge"
             className="mt-1 flex flex-col items-center text-red-400"
           >
@@ -299,7 +301,7 @@ export function AgentPanel() {
           window.addEventListener('pointermove', onMove)
           window.addEventListener('pointerup', onUp)
         }}
-        title="Drag to resize"
+        title={tr('agent.dragResize')}
         data-testid="agent-panel-resize-handle"
         className="absolute left-0 top-0 h-full w-1 -ml-0.5 z-10 cursor-col-resize hover:bg-blue-500/40 active:bg-blue-500/60 transition-colors"
       />
@@ -312,7 +314,7 @@ export function AgentPanel() {
         {laufend > 0 && (
           <button
             onClick={() => cancelAll(convId)}
-            title="Stop every running agent"
+            title={tr('agent.stopAll')}
             data-testid="agent-panel-stop-all"
             className="p-1 rounded text-gray-400 hover:text-red-400 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors shrink-0"
           >
@@ -321,7 +323,7 @@ export function AgentPanel() {
         )}
         <button
           onClick={() => setCollapsed(true)}
-          title="Hide background agents"
+          title={tr('agent.hideBg')}
           data-testid="agent-panel-collapse"
           className="p-1 rounded hover:bg-gray-100 dark:hover:bg-white/5 text-gray-400 dark:text-gray-600 transition-colors shrink-0"
         >

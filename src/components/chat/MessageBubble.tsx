@@ -36,6 +36,7 @@ import { isAgentCompatible } from '../../lib/model-compatibility'
 import { ContextMenu } from '../ui/ContextMenu'
 import { buildMessageMenu, type MessageMenuHandlers } from '../ui/menu-actions'
 import { plainTextToCopy } from '../../lib/copy-plain'
+import { useI18n } from '../../i18n'
 import { MONOGRAM, MONOGRAM_INVERT } from '../layout/brand'
 import { AVATAR_SLOT, MODEL_MARK, MODEL_MARK_SLOT } from './avatar-slot'
 import { MOTION_S } from '../ui/motion'
@@ -94,6 +95,7 @@ interface Props {
 }
 
 function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, pendingApprovalId, onApprove, onReject, isLast, isStreaming, speakerName, declined, forkKey, forkIndex, forkTotal, onSwitchFork, onBranch, readOnly }: Props) {
+  const { t: tr } = useI18n()
   const [copied, setCopied] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [editContent, setEditContent] = useState('')
@@ -566,15 +568,15 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
                   }
                   if (e.key === 'Escape') cancelEdit()
                 }}
-                aria-label={isUser ? 'Edit message text' : 'Edit response text'}
+                aria-label={isUser ? tr('chat.editMessageText') : tr('chat.editResponseText')}
                 className="w-full bg-transparent text-[0.78rem] leading-relaxed text-gray-800 dark:text-gray-200 resize-none focus:outline-none"
               />
               <div className="flex items-center gap-1 justify-end t-micro">
                 <span className="mr-auto text-gray-500" data-testid="edit-key-hint">{editKeys.hint}</span>
-                <button onClick={cancelEdit} className="px-1.5 py-0.5 rounded text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">Cancel</button>
-                <button onClick={saveEdit} title={`Change the text only (${editKeys.save})`} className="px-1.5 py-0.5 rounded text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">Save</button>
+                <button onClick={cancelEdit} className="px-1.5 py-0.5 rounded text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">{tr('chat.cancel')}</button>
+                <button onClick={saveEdit} title={`Change the text only (${editKeys.save})`} className="px-1.5 py-0.5 rounded text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">{tr('chat.save')}</button>
                 {isUser && onEdit && (
-                  <button onClick={resendEdit} title={`Ask again from here and keep the current answers as a version (${editKeys.resend})`} className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-white/15 text-gray-800 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">Save &amp; resend</button>
+                  <button onClick={resendEdit} title={`Ask again from here and keep the current answers as a version (${editKeys.resend})`} className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-white/15 text-gray-800 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors">{tr('chat.saveResend')}</button>
                 )}
               </div>
             </div>
@@ -743,25 +745,25 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
           }>
             {isUser && activeConversationId && !readOnly && <RewindHere conversationId={activeConversationId} message={message} />}
             {isUser && actions.edit && (
-              <button onClick={actions.edit} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label="Edit message" title="Edit"><Pencil size={12} /></button>
+              <button onClick={actions.edit} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label={tr('chat.editMessage')} title={tr('chat.editMessage')}><Pencil size={12} /></button>
             )}
             {!isUser && actions.edit && (
-              <button onClick={actions.edit} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label="Edit response" title="Edit"><Pencil size={12} /></button>
+              <button onClick={actions.edit} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label={tr('chat.editResponse')} title={tr('chat.editResponse')}><Pencil size={12} /></button>
             )}
             {actions.regenerate && (
-              <button onClick={actions.regenerate} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label="Regenerate response" title={onRegenerateRound ? 'Regenerate this answer' : 'Regenerate'}><RefreshCw size={12} /></button>
+              <button onClick={actions.regenerate} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label={tr('chat.regenerate')} title={onRegenerateRound ? tr('chat.regenerateThis') : tr('chat.regenerate')}><RefreshCw size={12} /></button>
             )}
             {!isUser && onRegenerateRound && (
-              <button onClick={() => onRegenerateRound(message.id)} data-testid="regenerate-round" className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label="Regenerate whole round" title="Regenerate whole round: every speaker answers this message again"><ListRestart size={12} /></button>
+              <button onClick={() => onRegenerateRound(message.id)} data-testid="regenerate-round" className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label={tr('chat.regenerateRound')} title={tr('chat.regenerateRoundTitle')}><ListRestart size={12} /></button>
             )}
-            <button onClick={actions.copy} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label="Copy message" title={copied ? 'Copied' : 'Copy'}>
+            <button onClick={actions.copy} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label={tr('chat.copyMessage')} title={copied ? tr('chat.copied') : tr('chat.copy')}>
               {copied ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
             </button>
             {!isUser && <SpeakerButton text={shown.spoken} />}
             {actions.branch && (
-              <button onClick={actions.branch} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label="Branch from here" title="Branch from here: a new chat up to this message"><GitBranch size={12} /></button>
+              <button onClick={actions.branch} className="p-1 rounded-md text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors" aria-label={tr('chat.branch')} title={tr('chat.branchTitle')}><GitBranch size={12} /></button>
             )}
-            {actions.remove && <button onClick={actions.remove} className={'p-1 rounded-md transition-colors hover:bg-gray-100 dark:hover:bg-white/10 ' + (confirmDelete ? 'text-red-500' : 'text-gray-400 dark:text-gray-500 hover:text-red-500')} aria-label="Delete message" title={confirmDelete ? 'Click again to delete' : 'Delete message'}>
+            {actions.remove && <button onClick={actions.remove} className={'p-1 rounded-md transition-colors hover:bg-gray-100 dark:hover:bg-white/10 ' + (confirmDelete ? 'text-red-500' : 'text-gray-400 dark:text-gray-500 hover:text-red-500')} aria-label={tr('chat.deleteMessage')} title={confirmDelete ? tr('chat.deleteAgain') : tr('chat.deleteMessage')}>
               <Trash2 size={12} />
             </button>}
             {!isUser && <RequestUsageLine usage={message.requestUsage} className="pl-1.5" />}
@@ -774,7 +776,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
             items={buildMessageMenu(actions, { copied, confirmDelete })}
             x={menu.x}
             y={menu.y}
-            label={isUser ? 'Message actions' : 'Response actions'}
+            label={isUser ? tr('chat.messageActions') : tr('chat.responseActions')}
             onClose={() => setMenu(null)}
           />
         )}
@@ -782,7 +784,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
         {/* RAG sources */}
         {!isUser && message.sources && message.sources.length > 0 && (
           <div className="pt-1 border-t border-white/[0.04]">
-            <p className="text-[0.5rem] text-gray-500 mb-0.5">Sources:</p>
+            <p className="text-[0.5rem] text-gray-500 mb-0.5">{tr('chat.sources')}</p>
             {message.sources.map((s, i) => (
               <p key={i} className="text-[0.5rem] text-gray-600 truncate">
                 [{i + 1}] {s.documentName}, {s.preview.slice(0, 60)}...

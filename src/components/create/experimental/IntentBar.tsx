@@ -10,6 +10,26 @@ import { mlxMakesMusic } from '../../../lib/mac-music'
 import { mlxTakesEditImage } from '../../../lib/image-engines'
 import { cn } from '../ui/cn'
 import { ICON_SM } from '../../ui/icon-size'
+import { useI18n } from '../../../i18n'
+
+const INTENT_KEY: Record<string, string> = {
+  image: 'create.intent.image',
+  edit: 'create.intent.edit',
+  removebg: 'create.intent.removebg',
+  upscale: 'create.intent.upscale',
+  eraser: 'create.intent.eraser',
+  video: 'create.intent.video',
+  animate: 'create.intent.animate',
+  scene: 'create.intent.scene',
+  character: 'create.intent.character',
+  lipsync: 'create.intent.lipsync',
+  music: 'create.intent.music',
+  sound: 'create.intent.sound',
+  extend: 'create.intent.extend',
+  motion: 'create.intent.motion',
+  swap_character: 'create.intent.swap_character',
+  '3d': 'create.intent.3d',
+}
 
 // Jede Pille traegt ihre Beschriftung, immer. Bis 2.6.7 stand hier ein
 // `max-width`-Aufklappen: nur die AKTIVE Pille zeigte ihren Namen, die
@@ -64,7 +84,9 @@ const EASE = 'ease-[cubic-bezier(0.22,1,0.36,1)]'
 type TeaserIntent = Extract<CloudTeaserTarget, { surface: 'intent' }>['intent']
 
 export function IntentBar() {
+  const { t: tr } = useI18n()
   const intent = useCreateStore((s) => s.intent())
+  const intentText = (m: IntentMeta) => (INTENT_KEY[m.id] ? tr(INTENT_KEY[m.id]) : m.short)
   const setIntent = useCreateStore((s) => s.setIntent)
   const openCharacterHub = useCreateStore((s) => s.openCharacterHub)
   const setCloudTeaser = useUIStore((s) => s.setCloudTeaser)
@@ -75,7 +97,7 @@ export function IntentBar() {
   return (
     <div
       role="radiogroup"
-      aria-label="Create mode"
+      aria-label={tr('create.mode')}
       // Bis 2.6.7 stand hier `transform: scale(0.763)`, eine dritte
       // Skalierungsschicht neben dem 18,4px-Wurzelmass und dem `zoom: 1.25`
       // der Sidebar. `transform` skaliert nur das BILD: die Leiste belegte
@@ -106,8 +128,8 @@ export function IntentBar() {
             key={meta.id}
             role="radio"
             aria-checked={selected}
-            aria-label={locked ? `${meta.label}, runs on LU Cloud` : meta.label}
-            title={locked ? `${meta.label}, runs on LU Cloud` : meta.label}
+            aria-label={locked ? `${intentText(meta)}, ${tr('create.cloudRuns')}` : intentText(meta)}
+            title={locked ? `${intentText(meta)}, ${tr('create.cloudRuns')}` : intentText(meta)}
             onClick={() =>
               locked
                 ? setCloudTeaser({ surface: 'intent', intent: meta.id as TeaserIntent })
@@ -136,7 +158,7 @@ export function IntentBar() {
               />
             )}
             <span className={cn('whitespace-nowrap t-control pl-[3px]', hub || meta.isNew ? 'pr-[5px]' : 'pr-[10.5px]')}>
-              {meta.short}
+              {intentText(meta)}
             </span>
             {(hub || meta.isNew) && (
               // The area is new in 3.1.0, Scene to Video in 3.1.3: one quiet

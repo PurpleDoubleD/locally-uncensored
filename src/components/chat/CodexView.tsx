@@ -1,4 +1,5 @@
 import { registerChatSender } from '../../lib/remote-chat-senders'
+import { useI18n } from '../../i18n'
 import { PlanBar, PlanHistoryRow, usePlanHistory } from './PlanBar'
 import { composeFileMessage } from '../../lib/chat-files'
 import { useCodex } from '../../hooks/useCodex'
@@ -88,6 +89,7 @@ const QUIET_HINT_TEXT = `text-[0.55rem] ${HINWEIS_TEXT.ruhig}`
 // one-line-preview component was removed.)
 
 export function CodexView() {
+  const { t: tr } = useI18n()
   const { sendInstruction, stopCodex, isRunning } = useCodex()
   // A message from the paired phone in a shared Code chat goes through this
   // send path (lib/remote-chats-bridge). Code takes no pictures; files go in
@@ -296,10 +298,10 @@ export function CodexView() {
           {codexReviewMode && (
             <span
               className="flex items-center gap-1 px-1.5 py-0 rounded border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[0.55rem] bg-emerald-500/[0.04]"
-              title="Code-Review Mode is active. The coding agent will inspect the codebase but won't write files or run commands. Disable in Settings → Coding Agent."
+              title={tr('codex.reviewTitle')}
             >
               <Eye size={9} />
-              <span>Review</span>
+              <span>{tr('codex.review')}</span>
             </span>
           )}
           {/* Working directory indicator, so the user always sees WHERE the
@@ -308,7 +310,7 @@ export function CodexView() {
               ~/agent-workspace, which is also where shell output now lands. */}
           <span
             className="flex items-center gap-1 text-[0.5rem] text-gray-500 dark:text-gray-500 font-mono truncate min-w-0 max-w-[200px]"
-            title={codexWorkingDir || `No folder picked, the agent works in ${fallbackLabel}`}
+            title={codexWorkingDir || `${tr('codex.noFolder')} ${fallbackLabel}`}
           >
             <Folder size={9} className="shrink-0 opacity-70" />
             <span className="truncate">{codexWorkingDir || fallbackLabel}</span>
@@ -318,7 +320,7 @@ export function CodexView() {
               onClick={() => { if (!lockReason) clearWorkingDirectory() }}
               disabled={!!lockReason}
               data-testid="codex-remove-folder"
-              aria-label="Remove the working directory"
+              aria-label={tr('codex.removeFolder')}
               title={
                 lockReason
                   ? CODEX_WORKDIR_LOCK_TITLE[lockReason]
@@ -335,7 +337,7 @@ export function CodexView() {
               "start neu" must actually start new. */}
           <button
             onClick={startNewSession}
-            title="New coding session (clears the current run, keeps the folder)"
+            title={tr('codex.newSession')}
             className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.55rem] text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
           >
             <RotateCcw size={10} />
@@ -396,7 +398,7 @@ export function CodexView() {
             <button
               onClick={recheckGit}
               disabled={gitChecking}
-              title="Re-check after installing Git"
+              title={tr('codex.recheckGit')}
               className="flex items-center gap-1 px-1.5 py-0.5 rounded t-micro text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
             >
               <RefreshCw size={11} className={gitChecking ? 'animate-spin' : ''} />

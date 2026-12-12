@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useI18n } from '../../../i18n'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Brush, Eraser, Undo2, Redo2, FlipHorizontal2, Trash2, ZoomIn, ZoomOut, Maximize,
@@ -38,6 +39,7 @@ export function MaskEditor({ open, onClose }: { open: boolean; onClose: () => vo
 }
 
 function MaskEditorInner({ onClose }: { onClose: () => void }) {
+  const { t: tr } = useI18n()
   const source = useCreateStore((s) => s.source)!
   const setMask = useCreateStore((s) => s.setMask)
 
@@ -269,11 +271,11 @@ function MaskEditorInner({ onClose }: { onClose: () => void }) {
       <div className="flex items-center justify-between px-4 h-12 border-b border-white/[0.06] shrink-0">
         <div className="flex items-center gap-2">
           <Brush size={15} className="text-gray-300" />
-          <span id="mask-editor-title" className="t-title text-gray-200">Mask editor</span>
+          <span id="mask-editor-title" className="t-title text-gray-200">{tr('create.maskEditor')}</span>
           <span className="t-mono text-gray-600 ml-2">{source.width}×{source.height}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" icon={X} onClick={onClose}>Cancel</Button>
+          <Button variant="ghost" icon={X} onClick={onClose}>{tr('create.cancel')}</Button>
           <Button variant="primary" icon={Check} onClick={apply}>Apply mask</Button>
         </div>
       </div>
@@ -289,11 +291,11 @@ function MaskEditorInner({ onClose }: { onClose: () => void }) {
         <Button variant="ghost" size="sm" icon={Undo2} iconOnly title={shortcuts.undo} disabled={!history.canUndo} onClick={() => { engineRef.current?.undo(); renderOverlay(); syncHistory() }} />
         <Button variant="ghost" size="sm" icon={Redo2} iconOnly title={shortcuts.redo} disabled={!history.canRedo} onClick={() => { engineRef.current?.redo(); renderOverlay(); syncHistory() }} />
         <Button variant="ghost" size="sm" icon={FlipHorizontal2} iconOnly title="Invert (I)" onClick={() => { engineRef.current?.invert(); renderOverlay(); syncHistory() }} />
-        <Button variant="ghost" size="sm" icon={Trash2} iconOnly title="Clear" onClick={() => { engineRef.current?.clear(); renderOverlay(); syncHistory() }} />
+        <Button variant="ghost" size="sm" icon={Trash2} iconOnly title={tr('create.clear')} onClick={() => { engineRef.current?.clear(); renderOverlay(); syncHistory() }} />
         <Divider />
-        <Button variant="ghost" size="sm" icon={ZoomOut} iconOnly title="Zoom out" onClick={() => setView((v) => ({ ...v, scale: Math.max(0.05, v.scale / 1.2) }))} />
-        <Button variant="ghost" size="sm" icon={ZoomIn} iconOnly title="Zoom in" onClick={() => setView((v) => ({ ...v, scale: Math.min(8, v.scale * 1.2) }))} />
-        <Button variant="ghost" size="sm" icon={Maximize} iconOnly title="Fit" onClick={fitView} />
+        <Button variant="ghost" size="sm" icon={ZoomOut} iconOnly title={tr('create.zoomOut')} onClick={() => setView((v) => ({ ...v, scale: Math.max(0.05, v.scale / 1.2) })) } />
+        <Button variant="ghost" size="sm" icon={ZoomIn} iconOnly title={tr('create.zoomIn')} onClick={() => setView((v) => ({ ...v, scale: Math.min(8, v.scale * 1.2) })) } />
+        <Button variant="ghost" size="sm" icon={Maximize} iconOnly title={tr('create.fit')} onClick={fitView} />
         <span className="t-mono text-gray-600">{Math.round(view.scale * 100)}%</span>
         <div className="flex-1" />
         <span className="inline-flex items-center gap-1.5 t-control text-gray-500"><Hand size={13} /> hold Space to pan · scroll to zoom</span>

@@ -3,6 +3,7 @@ import { yieldSilentLocalRuns } from '../../lib/silent-runs'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { Menu, Loader2, Sun, Moon, RefreshCw, X, MoreVertical } from 'lucide-react'
 import { useUIStore } from '../../stores/uiStore'
+import { useI18n } from '../../i18n'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useCompareStore, openCompare } from '../../stores/compareStore'
@@ -62,6 +63,7 @@ const NAV_TARGETS: readonly NavTarget[] = [
 export function Header() {
   const { currentView, toggleSidebar, setView } = useUIStore()
   const { settings, updateSettings } = useSettingsStore()
+  const { language, setLanguage, t: tr } = useI18n()
   const isComparing = useCompareStore((s) => s.isComparing)
   const activeModel = useModelStore((s) => s.activeModel)
   const [loadingState, setLoadingState] = useState<'idle' | 'loading' | 'unloading'>('idle')
@@ -454,7 +456,7 @@ export function Header() {
               aria-current={isNavActive(t) ? 'page' : undefined}
               className={navClass(isNavActive(t))}
             >
-              {t.label}
+              {tr('nav.' + t.id, t.label)}
             </button>
           ))}
         </div>
@@ -496,7 +498,7 @@ export function Header() {
                   onClick={() => { goto(t); closeMoreMenu(false) }}
                   className={navClass(isNavActive(t), true)}
                 >
-                  {t.label}
+                  {tr('nav.' + t.id, t.label)}
                 </button>
               ))}
             </div>
@@ -553,6 +555,15 @@ export function Header() {
             the one-time cloud onboarding. */}
         <CloudSwitch />
         <DownloadBadge />
+
+        <button
+          onClick={() => setLanguage(language === 'it' ? 'en' : 'it')}
+          className="px-1.5 py-1 rounded-md text-[0.65rem] font-semibold text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+          title={tr('settings.language')}
+          aria-label={tr('settings.language')}
+        >
+          {language === 'it' ? 'IT' : 'EN'}
+        </button>
 
         <button
           onClick={toggleTheme}

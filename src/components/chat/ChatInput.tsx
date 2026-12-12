@@ -11,7 +11,8 @@ import { ComputerNote } from '../computer/ComputerNote'
 import { dismissComputerStop } from '../../api/computer-use'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { composerHint, composerPlaceholder, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
+import { composerHint, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
+import { useI18n, translate } from '../../i18n'
 import { isMacOS } from '../../lib/device-kind'
 import { useUIStore } from '../../stores/uiStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -165,6 +166,7 @@ interface SendLock {
 }
 
 export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, pendingApproval, onApprove, onReject, disabled, modelReady, slashCommands, composerModel, composerActions, composerAbove, filesReachTools = false, draftScope = 'chat', mentionRoot, onSteer, steerQueue, onUnsteer }: Props) {
+  const { t: tr } = useI18n()
   // What this composer held when its view closed last (lib/chat-drafts.ts):
   // the draft of the open chat goes straight into the field, the rest into
   // `entwuerfe` below. Read once, on mount.
@@ -935,7 +937,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     if (e.dataTransfer?.files?.length) {
       addFiles(e.dataTransfer.files)
     } else if (dropMissedItsFiles(e.dataTransfer)) {
-      useChatNoticeStore.getState().show('file-attach', DROP_WITHOUT_FILES, 'ruhig', CHAT_NOTICE_MS)
+      useChatNoticeStore.getState().show('file-attach', translate('notice.dropNoFiles', DROP_WITHOUT_FILES), 'ruhig', CHAT_NOTICE_MS)
     }
   }, [addFiles])
 
@@ -1002,7 +1004,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             ref={mentionMenuRef}
             data-testid="mention-menu"
             role="listbox"
-            aria-label="Files"
+            aria-label={tr('chat.files')}
             style={mentionMenuPlatz.style}
             className={`absolute left-0 right-0 z-50 overflow-y-auto scrollbar-thin rounded-lg lu-elevated py-1 ${mentionMenuPlatz.nachOben ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
           >
@@ -1067,8 +1069,8 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                   <button
                     type="button"
                     onClick={() => onUnsteer(m.id)}
-                    aria-label="Take this message back"
-                    title="Take this message back"
+                    aria-label={tr('chat.takeBack')}
+                    title={tr('chat.takeBack')}
                     className="shrink-0 p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     <X size={12} />
@@ -1194,14 +1196,14 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
           <textarea
             data-lu-composer
             key={conversationId ?? 'none'}
-            aria-label="Message"
+            aria-label={tr('chat.placeholder')}
             ref={textareaRef}
             value={input}
             onChange={(e) => updateInput(e.target.value, e.target.selectionStart)}
             onKeyDown={handleKeyDown}
             onBlur={() => setTimeout(() => { setCmdMenu([]); setMention(null) }, 120)}
             onPaste={handlePaste}
-            placeholder={disabled ? "Unavailable" : isGenerating && onSteer ? "Add to the task, the agent reads it after this step…" : isDragOver ? "Drop files here..." : isTranscribing ? "Transcribing..." : isVoiceRecording ? (micLiveAt === null ? "Starting microphone..." : "Recording...") : composerPlaceholder(enterMode, isMacOS())}
+            placeholder={disabled ? tr('chat.unavailable') : isGenerating && onSteer ? tr('chat.addToTask') : isDragOver ? tr('chat.dropFiles') : isTranscribing ? tr('chat.transcribing') : isVoiceRecording ? (micLiveAt === null ? tr('chat.startingMic') : tr('chat.recording')) : tr('chat.placeholder')}
             disabled={disabled}
             rows={1}
             className="lu-fokus-am-kasten w-full bg-transparent resize-none text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-none text-[12px] leading-relaxed max-h-[200px] disabled:opacity-50 scrollbar-thin"
@@ -1243,7 +1245,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             onClick={() => fileInputRef.current?.click()}
             disabled={isGenerating || preparingImages || preparingFiles}
             className="lu-control lu-control--icon"
-            title={createOn ? 'Attach images, clips, audio or files' : 'Attach images or files'}
+            title={createOn ? tr('chat.attachMedia') : tr('chat.attachFiles')}
           >
             <Paperclip size={14} />
           </button>
@@ -1408,7 +1410,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                 // auffindbar bleibt, ohne die Fehlerfarbe zu tragen.
                 data-active="true"
                 className="lu-control lu-control--icon w-full h-full"
-                aria-label="Stop generation"
+                aria-label={tr('chat.stop')}
               >
                 <Square size={13} />
               </button>
@@ -1419,7 +1421,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                 // come when the take ends, so Send is live then too.
                 disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0 && !isVoiceRecording) || isTranscribing || !!waitingForLocalLane}
                 className="lu-control lu-control--icon lu-primary w-full h-full"
-                aria-label="Send message"
+                aria-label={tr('chat.send')}
                 title={composerHint(enterMode, isMacOS())}
               >
                 <Send size={13} />

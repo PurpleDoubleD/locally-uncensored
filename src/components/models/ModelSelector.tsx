@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { useI18n } from '../../i18n'
 import { yieldSilentLocalRuns } from '../../lib/silent-runs'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
@@ -81,6 +82,7 @@ import type { CloudModel as CloudModelMarks } from '../../types/models'
 // skip the teaser sheet, the gate IS the pitch here. Hidden in cloud mode
 // (models are the real list there) and when the discovery layer is off. ──
 function CloudTeaserSection({ onOpen }: { onOpen: () => void }) {
+  const { t: tr } = useI18n()
   const appMode = useSettingsStore((s) => s.settings.appMode)
   const teasersEnabled = useSettingsStore((s) => s.settings.cloudTeasersEnabled)
   const setCloudGateOpen = useUIStore((s) => s.setCloudGateOpen)
@@ -117,7 +119,7 @@ function CloudTeaserSection({ onOpen }: { onOpen: () => void }) {
           onClick={() => open()}
           data-testid="picker-lu-cloud"
           className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-left hover:bg-white/[0.04] transition-colors"
-          title="Runs on LU Cloud, tap to see plans"
+          title={tr('model.cloudRuns')}
         >
           <Cloud size={10} className="text-violet-500 dark:text-violet-200 shrink-0" />
           <span className="t-micro text-gray-500 dark:text-gray-400">LU Cloud</span>
@@ -135,7 +137,7 @@ function CloudTeaserSection({ onOpen }: { onOpen: () => void }) {
             key={m.name}
             onClick={() => open(m.name)}
             className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-white/[0.04] transition-colors"
-            title="Runs on LU Cloud, tap to see plans"
+            title={tr('model.cloudRuns')}
           >
             <Cloud size={10} className="text-violet-500 dark:text-violet-200 shrink-0" />
             <span className="t-micro text-gray-400 truncate">
@@ -148,7 +150,7 @@ function CloudTeaserSection({ onOpen }: { onOpen: () => void }) {
         <button
           onClick={() => open()}
           className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-white/[0.04] transition-colors"
-          title="See the whole hosted catalogue"
+          title={tr('model.seeCatalogue')}
         >
           <span className="t-micro text-gray-500">
             {cloudMore} more cloud {cloudMore === 1 ? 'model' : 'models'}, see them all

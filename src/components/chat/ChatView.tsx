@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useI18n } from '../../i18n'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useChat } from '../../hooks/useChat'
@@ -73,6 +74,7 @@ interface Landing {
 }
 
 export function ChatView() {
+  const { t: tr } = useI18n()
   const { sendMessage, stopGeneration, isGenerating, isLoadingModel, regenerateMessage, regenerateSpeaker, editAndResend, pendingApproval, approveToolCall, rejectToolCall } = useChat()
   // A message from the paired phone in a shared chat goes through this very
   // send path (lib/remote-chats-bridge, lib/remote-chat-senders).
@@ -303,10 +305,10 @@ export function ChatView() {
     ? (appMode === 'cloud'
         // Cloud versteckt die Modellansicht (lokale Hardware ist dort
         // bedeutungslos), ein Knopf dorthin waere ein toter Klick.
-        ? { subline: 'The hosted catalogue is still loading.', cta: null }
+        ? { subline: tr('chat.landing.cloudLoading'), cta: null }
         : {
-            subline: 'No model is installed yet. That is the one thing this box cannot do for you.',
-            cta: { label: 'Install a model', run: () => setView('models') },
+            subline: tr('chat.landing.noModel'),
+            cta: { label: tr('chat.landing.installModel'), run: () => setView('models') },
           })
     : !activeModel
       // Der Waehler steht IM Composer und oeffnet nach oben. Der alte Satz
@@ -315,14 +317,14 @@ export function ChatView() {
       // Satz ueber die 7B-Regel waere dort eine Auskunft ueber nichts.
       ? {
           subline: appMode === 'cloud'
-            ? 'Choose a model below.'
-            : 'Choose a model below. Automatic picks require a known size of at least 7B.',
+            ? tr('chat.landing.chooseModel')
+            : tr('chat.landing.chooseModel7b'),
           cta: null,
         }
       // Der Modellname steht auf einer EIGENEN Zeile und wird gekuerzt: er ist
       // haeufig 50+ Zeichen lang (`hf.co/DevQuasar/huihui-ai_Qwen3-4B-abliterated-GGUF`),
       // und im Fliesstext liess er die Zeile dreimal umbrechen.
-      : { subline: 'Type below to start.', note: modelDisplayLabel(models, activeModel), cta: null }
+      : { subline: tr('chat.landing.typeBelow'), note: modelDisplayLabel(models, activeModel), cta: null }
 
   return (
     <div className="h-full flex flex-col min-w-0">

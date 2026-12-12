@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useI18n } from '../../i18n'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Palette, X, RotateCcw, Upload, Images, Sparkles, Trash2, Square, Copy, ClipboardPaste, ChevronDown, ChevronRight, Minus, Plus } from 'lucide-react'
@@ -25,14 +26,15 @@ import { ToggleSwitch } from '../ui/ToggleSwitch'
  * background part needs an open chat; everything else applies to all chats.
  */
 export function ChatLookButton() {
+  const { t: tr } = useI18n()
   const [open, setOpen] = useState(false)
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        title="Chat look: colours, font, width, background, text size"
-        aria-label="Chat look"
+        title={tr('look.titleFull')}
+        aria-label={tr('look.title')}
         aria-expanded={open}
         data-testid="chat-look-button"
         className={`${HEADER_CHIP} ${open ? 'border-purple-400/50 text-purple-600 dark:text-purple-300' : 'border-gray-200 dark:border-white/[0.06] hover:border-gray-400 dark:hover:border-white/15 text-gray-500'}`}
@@ -117,6 +119,7 @@ function ColorRow({ label, value, onChange, mode, surface, isSurface = false }: 
 }
 
 function ChatLookPanel({ onClose }: { onClose: () => void }) {
+  const { t: tr } = useI18n()
   useDismissOnEscape(true, onClose)
   const look = useChatLookStore((s) => s.look)
   const setLook = useChatLookStore((s) => s.setLook)
@@ -164,7 +167,7 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
         animate={{ x: 0, opacity: 1 }}
         exit={{ x: 16, opacity: 0 }}
         role="dialog"
-        aria-label="Chat look"
+        aria-label={tr('look.title')}
         data-testid="chat-look-panel"
         className="absolute right-2 top-12 bottom-2 w-[min(340px,calc((100vw-16px)/var(--ui-scale)))] lu-dialog rounded-xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -172,13 +175,13 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
         <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 dark:border-white/[0.06] shrink-0">
           <span className="flex items-center gap-1.5 t-small font-semibold text-gray-800 dark:text-gray-100"><Palette size={13} className="text-purple-500" /> Chat look</span>
           <span className="flex items-center gap-1">
-            <button type="button" onClick={() => { resetLook(); setNote('Back to the LU default look.') }} className={BTN} title="Back to the LU default look"><RotateCcw size={10} /> Reset</button>
-            <button type="button" onClick={onClose} className="p-1 rounded text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10" aria-label="Close"><X size={13} /></button>
+            <button type="button" onClick={() => { resetLook(); setNote('Back to the LU default look.') }} className={BTN} title={tr('look.reset')}><RotateCcw size={10} /> {tr('look.reset')}</button>
+            <button type="button" onClick={onClose} className="p-1 rounded text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10" aria-label={tr('look.close')}><X size={13} /></button>
           </span>
         </div>
 
         <div className="flex-1 overflow-y-auto scrollbar-thin">
-          <Section title="Presets">
+          <Section title={tr('look.presets')}>
             <div className="flex flex-wrap gap-1">
               {LOOK_PRESETS.map((p) => (
                 <button key={p.id} type="button" className={BTN} onClick={() => replaceLook({ ...DEFAULT_LOOK, customCss: look.customCss, customCssOn: look.customCssOn, ...p.look })}>
@@ -188,18 +191,18 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
             </div>
           </Section>
 
-          <Section title="Text size">
+          <Section title={tr('look.textSize')}>
             <div className={ROW}>
               <span className={QUIET}>Ctrl/Cmd + mouse wheel, or Ctrl/Cmd + and -</span>
               <span className="flex items-center gap-1">
-                <button type="button" className={BTN} aria-label="Smaller text" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(zoom - ZOOM_STEP)}><Minus size={10} /></button>
-                <button type="button" className={`${BTN} min-w-[52px] justify-center`} title="Reset to 100%" onClick={() => setZoom(1)} data-testid="chat-look-zoom">{Math.round(zoom * 100)}%</button>
-                <button type="button" className={BTN} aria-label="Larger text" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(zoom + ZOOM_STEP)}><Plus size={10} /></button>
+                <button type="button" className={BTN} aria-label={tr('look.smaller')} disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(zoom - ZOOM_STEP)}><Minus size={10} /></button>
+                <button type="button" className={`${BTN} min-w-[52px] justify-center`} title={tr('look.reset100')} onClick={() => setZoom(1)} data-testid="chat-look-zoom">{Math.round(zoom * 100)}%</button>
+                <button type="button" className={BTN} aria-label={tr('look.larger')} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(zoom + ZOOM_STEP)}><Plus size={10} /></button>
               </span>
             </div>
           </Section>
 
-          <Section title="Colours">
+          <Section title={tr('look.colours')}>
             <ColorRow label="Reply text" value={look.modelText} onChange={set('modelText')} mode={mode} />
             <ColorRow label="Your text" value={look.userText} onChange={set('userText')} mode={mode} />
             <ColorRow label="Your bubble" value={look.userBubble} onChange={set('userBubble')} mode={mode} isSurface />
@@ -207,7 +210,7 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
             <p className={QUIET}>Every colour is kept readable (4.5:1) in light and in dark mode.</p>
           </Section>
 
-          <Section title="Highlight">
+          <Section title={tr('look.highlight')}>
             <div className={ROW}>
               <span className={TEXT}>"Quoted speech"</span>
               <ToggleSwitch enabled={look.highlightQuotes} onChange={set('highlightQuotes')} ariaLabel="Highlight quoted speech" />
@@ -220,9 +223,9 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
             {look.highlightActions && <ColorRow label="Action colour" value={look.actionText} onChange={set('actionText')} mode={mode} />}
           </Section>
 
-          <Section title="Text and layout">
+          <Section title={tr('look.textLayout')}>
             <div className={ROW}>
-              <span className={TEXT}>Font</span>
+              <span className={TEXT}>{tr('look.font')}</span>
               <select
                 value={look.font}
                 onChange={(e) => set('font')(e.target.value as ChatFont)}
@@ -293,7 +296,7 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
             )}
           </section>
 
-          <Section title="Share">
+          <Section title={tr('look.share')}>
             <div className="flex flex-wrap gap-1">
               <button type="button" className={BTN} onClick={() => void copyLook()}><Copy size={10} /> Copy look</button>
               <button type="button" className={BTN} onClick={() => void pasteLook()}><ClipboardPaste size={10} /> Paste look</button>
@@ -308,6 +311,7 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
 }
 
 function BackgroundSection() {
+  const { t: tr } = useI18n()
   const conversation = useChatStore((s) => s.conversations.find((c) => c.id === s.activeConversationId))
   const personas = useSettingsStore((s) => s.personas)
   const appMode = useSettingsStore((s) => s.settings.appMode)
@@ -325,7 +329,7 @@ function BackgroundSection() {
 
   if (!conversation) {
     return (
-      <Section title="Background">
+      <Section title={tr('look.background')}>
         <p className={QUIET}>Open a chat to give it a background picture.</p>
       </Section>
     )
