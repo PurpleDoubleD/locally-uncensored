@@ -107,7 +107,7 @@ export function PermissionSettings() {
           <p className="text-[0.7rem] text-gray-300 font-medium">Bypass approvals</p>
           <p className="text-[0.55rem] text-gray-600">
             {agentBypass
-              ? 'On: the agent runs its tools without asking. Blocked stays blocked.'
+              ? 'On: the agent never asks, not even before web pages. Blocked stays blocked, key and password folders stay closed.'
               : 'Off (Ask): tools set to Ask First ask before they run.'}
           </p>
         </div>

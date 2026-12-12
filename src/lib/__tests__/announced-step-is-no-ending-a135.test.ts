@@ -94,3 +94,30 @@ describe('the agent loop wiring', () => {
     expect(src).toContain('callsAtAnnouncementPush = executedCallKeys.size')
   })
 })
+
+describe('the Code tab has the same push (3.1.7 Nachtrag)', () => {
+  const src = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../hooks/useCodex.ts'),
+    'utf8',
+  )
+
+  it('same budget, same steer, never twice without a tool call in between, not in a read-only turn', () => {
+    expect(src).toContain('let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET')
+    expect(src).toMatch(
+      /!readOnlyTurn &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*callsSoFar !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
+    )
+    expect(src).toContain('callsAtAnnouncementPush = callsSoFar')
+    expect(src).toContain("messages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })")
+  })
+
+  it('sits after the narration nudge and the plan check, before the run ends', () => {
+    const nudge = src.indexOf("diagLog('continue-nudge'")
+    const g16 = src.indexOf("diagLog('plan-reconcile-steer'")
+    const a135 = src.indexOf('content: ANNOUNCEMENT_CONTINUE_STEER')
+    const end = src.indexOf("diagLog('break-no-toolcalls'", a135)
+    expect(nudge).toBeGreaterThan(0)
+    expect(g16).toBeGreaterThan(nudge)
+    expect(a135).toBeGreaterThan(g16)
+    expect(end).toBeGreaterThan(a135)
+  })
+})

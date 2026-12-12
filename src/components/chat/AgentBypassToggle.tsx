@@ -24,7 +24,7 @@ export function AgentBypassToggle() {
       onClick={() => setAgentBypass(!bypass)}
       title={
         bypass
-          ? 'Bypass: the agent runs its tools without asking. Blocked tools stay blocked. Click for Ask. Applies at the next tool call.'
+          ? 'Bypass: the agent never asks, not even before a web page or a form in the LU browser. Blocked tools stay blocked, key and password folders stay closed, and a turn from your phone still asks here. Click for Ask. Applies at the next tool call.'
           : 'Ask: the agent asks before tools that are set to Ask First. Click for Bypass. Applies at the next tool call.'
       }
       className={

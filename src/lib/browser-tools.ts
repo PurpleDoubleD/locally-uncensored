@@ -23,6 +23,7 @@ import { hostPlatform } from './host-platform'
 import { isMobile } from './device-kind'
 import { WEB_DATA_SENTENCE, sourcesMarker, webDataBlock, type WebEvidence } from './web-evidence'
 import { guardWebUrl, rememberUrls } from './web-url-provenance'
+import { bypassFor } from './bypass-stage'
 import type { PermissionLevel } from '../api/mcp/types'
 
 /** The tools that act on a page (C53). Category Desktop Control. */
@@ -307,8 +308,10 @@ async function actOnPage(
   } catch (e) {
     return errText(e)
   }
-  const needsYes = level === 'confirm' || !!plan.ask
-  let approved = false
+  // Bypass: never ask, the card for a risky action included (lib/bypass-stage.ts).
+  const bypass = await bypassFor(run)
+  const needsYes = !bypass && (level === 'confirm' || !!plan.ask)
+  let approved = bypass
   if (needsYes) {
     const { useWebUrlConfirmStore } = await import('../stores/webUrlConfirmStore')
     approved = await useWebUrlConfirmStore.getState().ask({

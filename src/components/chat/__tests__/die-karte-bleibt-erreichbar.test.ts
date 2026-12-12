@@ -69,7 +69,8 @@ describe('the approval card stays reachable', () => {
   it('does not describe Bypass with a cloud confirm that is off by default', () => {
     const modes = read('../../../lib/codex-mode.ts')
     expect(modes).not.toMatch(/Cloud shell still confirms/)
-    expect(modes).toMatch(/bypass: 'Run without asking\. Commands and edits land as they come'/)
+    // 3.1.7 (David: "Bypass = nie fragen"): no card before web pages either.
+    expect(modes).toMatch(/bypass: 'Never asks, not even before web pages\. Commands and edits land as they come'/)
     const defaults = read('../../../lib/constants.ts')
     expect(defaults).toMatch(/codexCloudConfirmOptIn: false/)
   })

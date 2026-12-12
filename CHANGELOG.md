@@ -5,6 +5,14 @@ All notable changes to Locally Uncensored are documented here.
 ## [Unreleased]
 
 ### Added
+- **Bypass never asks.** In Bypass (Agent chat switch, Code tab preset) the
+  agent no longer stops at the card before an unknown web address or before a
+  risky action in the LU browser (sending a form, a login, a consent box).
+  Ask and Auto keep both cards. Key and password folders stay closed, and a
+  turn from the paired phone or a watcher never runs as Bypass.
+- **An announced step is no ending in the Code tab either.** A round that only
+  announces its next step gets a push to do it, as in the Agent tab (A135): at
+  most two per run, never two without a tool call in between.
 - **The agent works on the whole computer.** Agent and Code start in the
   chat's folder, and folders added to the chat count as inside, but they are
   no longer locked in: they read, write and run commands anywhere by absolute
