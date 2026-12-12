@@ -75,6 +75,10 @@ export interface ComposerTune {
   changed?: boolean
   /** Where the chat runs, as data-m-place (the acceptance flows read it, a cloud chat costs credits). */
   place?: 'local' | 'cloud'
+  /** A short figure at the end of the button that is never cut off (the LU Cloud credits left, 3.1.7). */
+  trail?: ReactNode
+  /** 'warn' draws the trail in the warning colour. */
+  trailTone?: 'default' | 'warn'
   disabled?: boolean
   testid?: string
   el?: string
@@ -103,12 +107,17 @@ export function tuneSummary(parts: ReadonlyArray<string | null | undefined | fal
 
 /** The settings button of the composer: icon, dot when something differs, summary. */
 export function ComposerTuneButton(props: ComposerTune) {
-  const { summary, label, onPress, changed, disabled, testid, el, place } = props
+  const { summary, label, onPress, changed, disabled, testid, el, place, trail, trailTone } = props
   return (
     <button type="button" className="m-composer-tune" aria-label={label} disabled={disabled} data-m-place={place} {...testProps({ testid, el })} onClick={onPress}>
       <Icon icon={SlidersHorizontal} />
       {changed ? <i className="m-composer-tune-dot" aria-hidden="true" data-testid={testid ? `${testid}-changed` : undefined} /> : null}
       <span className="m-composer-tune-text">{summary}</span>
+      {trail ? (
+        <span className="m-composer-tune-trail" data-m-tone={trailTone === 'warn' ? 'warn' : undefined} data-testid={testid ? `${testid}-credits` : undefined}>
+          {trail}
+        </span>
+      ) : null}
     </button>
   )
 }

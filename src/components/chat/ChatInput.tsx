@@ -30,6 +30,7 @@ import { isMlxImageHost } from '../../api/mlx-image'
 import { FILE_ONLY_TEXT, MAX_CHAT_FILES, TOO_MANY_FILES_MESSAGE, binarySummaryOnlyMessage, isBinaryAttachment, prepareChatFile, type ChatFileInput } from '../../lib/chat-files'
 import { fileExtension } from '../../lib/file-magic'
 import { ChatFileChip } from './ChatFileChip'
+import { CloudCreditsLeft } from './CloudCreditsLeft'
 import { COMPOSER_MAX_W } from './composer-width'
 import { consumeComposerFocusPending } from '../../hooks/useKeyboardShortcuts'
 import { useChatNoticeStore, CHAT_NOTICE_MS } from '../../stores/chatNoticeStore'
@@ -1371,6 +1372,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
               <span>Cloud</span>
             </span>
           )}
+
+          {/* What is left of the LU Cloud credits (3.1.7), right after the
+              money state it belongs to. On this row and not in the session
+              strip above: a new chat has no strip yet, and that is exactly
+              where a user starts. Plain figure, no frame; null for a local
+              model, an own provider and signed out, so no place is taken. */}
+          <CloudCreditsLeft />
 
           <div className="flex-1 min-w-0" />
 

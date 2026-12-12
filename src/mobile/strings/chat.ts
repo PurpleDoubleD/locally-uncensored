@@ -62,6 +62,13 @@ export const CHAT_STRINGS = {
     settingsName: (summary: string) => `Chat settings: ${summary}`,
     /** The part of the summary while the chat runs on LU Cloud. */
     cloudPart: 'Cloud',
+    /** LU Cloud credits left, at the end of the settings button (3.1.7). */
+    creditsTrail: (short: string) => `${short} left`,
+    creditsName: (count: string) => `${count} credits left`,
+    creditsNone: 'No credits',
+    /** Above the field only when nothing is left; the tap opens the account page. */
+    creditsEmptyChip: 'Out of credits',
+    creditsEmptyName: 'Out of credits. Opens your account.',
     chooseModel: 'Choose a model',
     send: 'Send',
     emptyTitle: 'Ask LU anything',
