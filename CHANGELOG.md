@@ -16,6 +16,14 @@ All notable changes to Locally Uncensored are documented here.
   phones show RAM only.
 
 ### Fixed
+- **Character trainer setup on NVIDIA lost the graphics card (since
+  11.12.2026).** bitsandbytes 0.51.0 needs PyTorch 2.6 or newer, and the
+  trainer's cu121 PyTorch is 2.5.1, so installing the trainer package swapped
+  it for a PyTorch from PyPI that cannot see the card ("PyTorch in the trainer
+  environment cannot see your NVIDIA card"). The package step now holds
+  PyTorch and torchvision at the exact build the setup installed and pins
+  bitsandbytes to 0.50.2. Set up and Repair both bring an environment that was
+  already broken back to the CUDA build, without a full rebuild.
 - **Create on an AMD card next to the processor graphics.** On a Ryzen
   7000/9000 desktop with a Radeon card, ComfyUI could compute on the graphics
   inside the processor and stopped with "CUDA error: invalid kernel file". When

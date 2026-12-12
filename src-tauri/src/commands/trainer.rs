@@ -1522,6 +1522,59 @@ pub(crate) fn index_cuda(index: &str) -> Option<(u32, u32)> {
     Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
+/// The version of an installed distribution as its `.dist-info` folder names
+/// it, `torch-2.5.1+cu121.dist-info` → `2.5.1+cu121`. File names only, like
+/// `torch_installed`, so the status poll can afford it.
+fn installed_dist_version(root: &Path, dist: &str) -> Option<String> {
+    let prefix = format!("{}-", dist.to_lowercase());
+    site_packages_dirs(root).iter().find_map(|d| {
+        fs::read_dir(d).ok()?.filter_map(Result::ok).find_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let version = name.to_lowercase().strip_prefix(&prefix)?.strip_suffix(".dist-info")?.to_string();
+            // `torch-` must not match `torch_audio-…` or a dist whose name
+            // merely starts with ours: a version starts with a digit.
+            version.starts_with(|c: char| c.is_ascii_digit()).then_some(version)
+        })
+    })
+}
+
+/// A torch version without a local tag is PyPI's build, not one of the
+/// channels LU installs from (they all tag theirs, `+cu121`, `+cu128`,
+/// `+rocm6.4`). See `torch_needs_replacing`.
+pub(crate) fn torch_is_off_channel(version: Option<&str>) -> bool {
+    version.is_some_and(|v| !v.contains('+'))
+}
+
+/// Exact pins for the trainer package step that musubi-tuner v0.3.4 leaves
+/// open. bitsandbytes is the one that broke (A138): 0.51.0 came out on
+/// 11.12.2026 18:34Z, wants torch>=2.6, and the cu121 channel ends at 2.5.1,
+/// so pip swapped LU's CUDA torch for PyPI's and the trainer lost the card.
+/// 0.50.2 is the release every working trainer ran on since 27.08.2026 (and
+/// the one the abliterate tool pins). Raise it only together with a measured
+/// run on cu121 and cu128.
+const TRAINER_PINS: &[&str] = &["bitsandbytes==0.50.2"];
+
+/// The constraints file for `pip install -e .`: the torch and torchvision
+/// that step 3 just put there, to the exact build, and the pins above. With
+/// torch held, no package can pull another torch in again; pip has to find a
+/// version of it that fits, or stop with a conflict that names it.
+pub(crate) fn trainer_constraints(torch: Option<&str>, torchvision: Option<&str>) -> String {
+    let mut out = String::from("# Written by LU before each install of the trainer package.\n");
+    if let Some(v) = torch {
+        out.push_str(&format!("torch=={v}\n"));
+    }
+    if let Some(v) = torchvision {
+        out.push_str(&format!("torchvision=={v}\n"));
+    }
+    for pin in TRAINER_PINS {
+        out.push_str(pin);
+        out.push('\n');
+    }
+    out
+}
+
+const TRAINER_CONSTRAINTS_FILE: &str = ".lu-trainer-constraints.txt";
+
 /// Whether pip has to replace the torch that is there.
 ///
 /// This used to be "compute capability 12 or more", so every RTX 50 machine
@@ -1529,6 +1582,12 @@ pub(crate) fn index_cuda(index: &str) -> Option<(u32, u32)> {
 /// the right build in place, and a cancel in that window destroyed a working
 /// environment. A repair, an interrupted setup and a build older than the
 /// channel this card needs are the three cases that really need it.
+///
+/// A fourth case since A138 (11.12.2026): a torch without a `+cu…`/`+rocm…`
+/// tag did not come from any channel LU installs from. It is PyPI's build,
+/// pulled in when a later package wanted a newer torch, and on Windows that
+/// build is CPU only. It is replaced on every card, not only on Blackwell,
+/// so the Set up button heals such a venv as well as a repair does.
 pub(crate) fn torch_needs_replacing(
     repairing: bool,
     cap_major: Option<u32>,
@@ -1536,8 +1595,9 @@ pub(crate) fn torch_needs_replacing(
     torch_present: bool,
     installed: Option<(u32, u32)>,
     wanted: Option<(u32, u32)>,
+    off_channel: bool,
 ) -> bool {
-    if repairing || interrupted {
+    if repairing || interrupted || (torch_present && off_channel) {
         return true;
     }
     if !torch_present || cap_major.is_none_or(|c| c < 12) {
@@ -3219,6 +3279,7 @@ fn provision_trainer_env(
         torch_installed(root),
         installed_torch_cuda(root),
         index_cuda(torch_index),
+        torch_is_off_channel(installed_dist_version(root, "torch").as_deref()),
     );
     let needed_gib = if !torch_installed(root) {
         TRAINER_SETUP_NEEDS_GIB
@@ -3335,13 +3396,25 @@ fn provision_trainer_env(
     // caught by `musubi_installed` and does not need torch fetched again.
     mark_setup_finished(root);
 
-    // 4) musubi + deps
+    // 4) musubi + deps, with torch held where step 3 put it (A138). Without
+    // the constraints, any dependency that wants a newer torch than the
+    // channel has makes pip fetch PyPI's, which is what bitsandbytes 0.51.0
+    // did to every cu121 install on 11.12.2026.
     set_status(state, status_kind, &format!("{tag} (4/4): installing the trainer package..."));
+    let constraints_path = root.join(TRAINER_CONSTRAINTS_FILE);
+    let constraints = trainer_constraints(
+        installed_dist_version(root, "torch").as_deref(),
+        installed_dist_version(root, "torchvision").as_deref(),
+    );
+    fs::write(&constraints_path, &constraints)
+        .map_err(|e| format!("Could not write the trainer's pip constraints: {}", crate::os_error::english(&e)))?;
+    push_log(state, &format!("Holding these versions: {}", constraints.lines().filter(|l| !l.starts_with('#')).collect::<Vec<_>>().join(", ")));
+    let constraints_arg = constraints_path.to_string_lossy().to_string();
     let vpy_for_pkg = vpy.clone();
     pip_with_retry(
         || {
             let mut pkg = foreign_system_command(&vpy_for_pkg);
-            pkg.args(["-m", "pip", "install", "--progress-bar", "off", "--no-input", "-e", "."])
+            pkg.args(["-m", "pip", "install", "--progress-bar", "off", "--no-input", "-c", &constraints_arg, "-e", "."])
                 .current_dir(repo_dir(root));
             apply_trainer_cache_env(&mut pkg, root, trainer_root_is_customized());
             pkg
@@ -3433,7 +3506,7 @@ pub async fn trainer_setup_plan(app: tauri::AppHandle) -> Result<serde_json::Val
             TorchPlan::NoWheels(_) => None,
         };
         let present = torch_installed(&root);
-        let replaces = torch_needs_replacing(false, cap, setup_was_interrupted(&root), present, installed_torch_cuda(&root), wanted);
+        let replaces = torch_needs_replacing(false, cap, setup_was_interrupted(&root), present, installed_torch_cuda(&root), wanted, torch_is_off_channel(installed_dist_version(&root, "torch").as_deref()));
         let items = setup_plan_items(needs_python, !musubi_source_present(&root), !present || replaces, !musubi_installed(&root));
         let download: u64 = items.iter().map(|(_, b)| b).sum();
         serde_json::json!({
@@ -7327,23 +7400,80 @@ mod setup_tests {
     #[test]
     fn an_rtx_50_with_the_right_torch_is_not_reinstalled() {
         // David's PC, 21.11.2026: every Set up on a 5080 ran --force-reinstall.
-        assert!(!torch_needs_replacing(false, Some(12), false, true, Some((12, 8)), Some((12, 8))));
-        assert!(!torch_needs_replacing(false, Some(12), false, true, Some((13, 0)), Some((12, 8))), "a newer build serves the card");
+        assert!(!torch_needs_replacing(false, Some(12), false, true, Some((12, 8)), Some((12, 8)), false));
+        assert!(!torch_needs_replacing(false, Some(12), false, true, Some((13, 0)), Some((12, 8)), false), "a newer build serves the card");
     }
 
     #[test]
     fn torch_is_replaced_when_it_is_wrong_or_half_there() {
-        assert!(torch_needs_replacing(false, Some(12), false, true, Some((12, 1)), Some((12, 8))), "cu121 on Blackwell");
-        assert!(torch_needs_replacing(false, Some(12), false, true, None, Some((12, 8))), "a CPU build on Blackwell");
-        assert!(torch_needs_replacing(false, Some(8), true, true, Some((12, 1)), Some((12, 1))), "an interrupted setup");
-        assert!(torch_needs_replacing(true, Some(8), false, true, Some((12, 1)), Some((12, 1))), "a repair");
+        assert!(torch_needs_replacing(false, Some(12), false, true, Some((12, 1)), Some((12, 8)), false), "cu121 on Blackwell");
+        assert!(torch_needs_replacing(false, Some(12), false, true, None, Some((12, 8)), false), "a CPU build on Blackwell");
+        assert!(torch_needs_replacing(false, Some(8), true, true, Some((12, 1)), Some((12, 1)), false), "an interrupted setup");
+        assert!(torch_needs_replacing(true, Some(8), false, true, Some((12, 1)), Some((12, 1)), false), "a repair");
+    }
+
+    #[test]
+    fn a_torch_from_pypi_is_replaced_on_every_card() {
+        // A138, 11.12.2026: bitsandbytes 0.51.0 pulled PyPI's torch 2.15.0
+        // into cu121 venvs. On Windows that is a CPU build (no CUDA in its
+        // version.py), on Linux a CUDA build of PyPI's choice; neither carries
+        // a channel tag, and both must go, also on a pre-Blackwell card.
+        assert!(torch_is_off_channel(Some("2.15.0")));
+        assert!(!torch_is_off_channel(Some("2.5.1+cu121")));
+        assert!(!torch_is_off_channel(Some("2.9.1+rocm6.4")));
+        assert!(!torch_is_off_channel(None), "no torch is a first install, not a wrong one");
+        assert!(torch_needs_replacing(false, Some(8), false, true, None, Some((12, 1)), true), "Windows: CPU torch on an RTX 30");
+        assert!(torch_needs_replacing(false, Some(8), false, true, Some((13, 0)), Some((12, 1)), true), "Linux: PyPI's CUDA torch");
+        assert!(torch_needs_replacing(false, None, false, true, None, None, true), "a ROCm venv that got PyPI's torch");
+        assert!(!torch_needs_replacing(false, Some(8), false, false, None, Some((12, 1)), true), "nothing there to replace");
+    }
+
+    #[test]
+    fn the_constraints_hold_torch_to_the_exact_build_and_pin_bitsandbytes() {
+        let c = trainer_constraints(Some("2.5.1+cu121"), Some("0.20.1+cu121"));
+        let pins: Vec<&str> = c.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(pins, ["torch==2.5.1+cu121", "torchvision==0.20.1+cu121", "bitsandbytes==0.50.2"]);
+        // Nothing readable: bitsandbytes is still pinned, torch is not guessed.
+        let c = trainer_constraints(None, None);
+        assert_eq!(c.lines().filter(|l| !l.starts_with('#')).collect::<Vec<_>>(), ["bitsandbytes==0.50.2"]);
+        // 0.51.0 wants torch>=2.6; the cu121 channel ends at 2.5.1.
+        assert!(!TRAINER_PINS.iter().any(|p| p.starts_with("bitsandbytes==0.51")));
+    }
+
+    #[test]
+    fn the_installed_versions_are_read_from_the_dist_info_names() {
+        let root = std::env::temp_dir().join(format!("lu-a138-dist-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let sp = root.join("venv").join("lib").join("python3.12").join("site-packages");
+        fs::create_dir_all(sp.join("torch-2.5.1+cu121.dist-info")).unwrap();
+        fs::create_dir_all(sp.join("torchvision-0.20.1+cu121.dist-info")).unwrap();
+        fs::create_dir_all(sp.join("torch_audio_helper-1.0.dist-info")).unwrap();
+        assert_eq!(installed_dist_version(&root, "torch").as_deref(), Some("2.5.1+cu121"));
+        assert_eq!(installed_dist_version(&root, "torchvision").as_deref(), Some("0.20.1+cu121"));
+        assert_eq!(installed_dist_version(&root, "bitsandbytes"), None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_trainer_package_is_installed_with_the_constraints() {
+        // The proof that step 4 cannot swap torch again: the constraints are
+        // written from what step 3 left, and handed to that very pip call.
+        let src = include_str!("trainer.rs");
+        let body = &src[src.find("fn provision_trainer_env(").expect("provision")..];
+        let step4 = &body[body.find("// 4) musubi + deps").expect("step 4")..];
+        let step4 = &step4[..step4.find("\"musubi install\"").expect("musubi install")];
+        let write = step4.find("fs::write(&constraints_path").expect("constraints written in step 4");
+        let pip = step4.find(r#""-c", &constraints_arg, "-e", ".""#).expect("pip gets -c before -e .");
+        assert!(write < pip, "written before pip runs");
+        assert!(step4.contains(r#"installed_dist_version(root, "torch")"#));
+        assert!(step4.contains(r#"installed_dist_version(root, "torchvision")"#));
     }
 
     #[test]
     fn nothing_to_replace_on_a_first_install_or_an_older_card() {
-        assert!(!torch_needs_replacing(false, Some(12), false, false, None, Some((12, 8))));
-        assert!(!torch_needs_replacing(false, Some(8), false, true, Some((12, 1)), Some((12, 8))));
-        assert!(!torch_needs_replacing(false, None, false, true, None, None));
+        assert!(!torch_needs_replacing(false, Some(12), false, false, None, Some((12, 8)), false));
+        assert!(!torch_needs_replacing(false, Some(8), false, true, Some((12, 1)), Some((12, 8)), false));
+        assert!(!torch_needs_replacing(false, None, false, true, None, None, false));
     }
 
     #[test]
