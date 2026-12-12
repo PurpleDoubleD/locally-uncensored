@@ -100,6 +100,7 @@ import { explainError as explainToolError } from '../api/agents/error-hints'
 import { budgetFromSettings } from '../api/agents/budget'
 import { settleThinking } from '../lib/thinking-stripper'
 import { openPlanGap, planReconcileSteer, PLAN_RECONCILE_BUDGET } from '../lib/plan-reconcile'
+import { announcesMoreWork, ANNOUNCEMENT_CONTINUE_BUDGET, ANNOUNCEMENT_CONTINUE_STEER } from '../lib/unfinished-announcement'
 import { planResumeAnchor } from '../lib/plan-resume'
 import { useTodoStore } from '../stores/todoStore'
 import { httpStatusOf, isTerminalModelError, retryDelayMs } from '../lib/http-status'
@@ -1419,6 +1420,11 @@ export function useCodex() {
       // stopping. Capped so a model that simply refuses to act can't loop
       // forever (budget + loop-detector are the other backstops).
       let continueNudgesRemaining = 3
+      // A135 (#314), as in the Agent tab: a round that only announces its next
+      // step gets a push, at most ANNOUNCEMENT_CONTINUE_BUDGET per run and
+      // never twice without a tool call in between (A122).
+      let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET
+      let callsAtAnnouncementPush = -1
       // G16: corrective steers when the model ends its turn while its own todo
       // list still has open items (the R31 false completion). Separate budget
       // from the nudges above, because a nudge fires on an EMPTY turn while
@@ -2382,6 +2388,28 @@ export function useCodex() {
               planReconcilesRemaining--
               diagLog('plan-reconcile-steer', { iter: i, done: gap.done, total: gap.total, remaining: planReconcilesRemaining })
               messages.push({ role: 'user', content: planReconcileSteer(gap) })
+              continue
+            }
+          }
+          // A135 (#314): the narration nudge and the plan check above did not catch it (its
+          // patterns, or its budget), but the round ends by announcing the
+          // next step ("STAGE 1 CONTINUED: CSS styling", "Now let me write
+          // style.css:"). Ending here leaves the task half done without a
+          // word. Same rule as the Agent tab (lib/unfinished-announcement.ts);
+          // the announcement stays visible in the answer text (fullContent).
+          {
+            const callsSoFar = messages.filter((m) => m.role === 'tool').length
+            if (
+              !readOnlyTurn &&
+              announcementContinuesRemaining > 0 &&
+              callsSoFar !== callsAtAnnouncementPush &&
+              announcesMoreWork(turnContent)
+            ) {
+              announcementContinuesRemaining--
+              callsAtAnnouncementPush = callsSoFar
+              diagLog('announcement-continue', { iter: i, left: announcementContinuesRemaining })
+              messages.push({ role: 'assistant', content: turnContent })
+              messages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })
               continue
             }
           }
