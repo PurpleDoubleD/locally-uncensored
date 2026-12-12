@@ -404,7 +404,7 @@ export class AgentLoopGuard {
       return {
         action: 'steer',
         message: `You have searched ${this.huntCount} times in a row without changing anything. `
-          + 'If you have found what you need, act on it now. If it is not there, stop searching and say plainly what you could not find. Do not search outside your folder.',
+          + 'If you have found what you need, act on it now. If it is not there, stop searching and say plainly what you could not find. Do not widen the search to the rest of the disk.',
       }
     }
     return { action: 'ok' }

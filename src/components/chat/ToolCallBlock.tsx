@@ -1,3 +1,5 @@
+import { chatAllowanceCovers, reachCardLine } from '../../lib/agent-reach'
+import { allowReachForChat } from '../../lib/agent-reach-live'
 import { useState, useEffect, memo } from 'react'
 import { IMAGE_READ_TOOL, pictureIdInResult, thumbFor } from '../../lib/agent-read-image'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -356,7 +358,8 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   // The first use of computer control in a chat waits here for the user's yes.
   // 314: LU's approval guard asks in a system dialog; the chat says where.
   const waitsOnSystem = useApprovalWaitStore((st) => !!st.waiting[toolCall.id])
-  const chatAsk = useComputerChatAsk(toolCall.toolName, isRunning, useChatStore((s) => s.activeConversationId))
+  const activeConvId = useChatStore((s) => s.activeConversationId)
+  const chatAsk = useComputerChatAsk(toolCall.toolName, isRunning, activeConvId)
   // A11 / C60: a change LU makes to itself waits here for Accept, and stays
   // with Undo: one setting, several on one card, or an action.
   const isSetSetting = isSelfControlToolName(toolCall.toolName) && toolCall.toolName !== 'get_settings' && toolCall.toolName !== 'lu_open_settings' && toolCall.toolName !== 'watcher_list'
@@ -748,6 +751,13 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                   instead of a popup over the input. Enter / Esc still
                   trigger the head-of-queue approval (handled in
                   ChatView). */}
+              {/* 3.1.7: the call reaches outside the chat's folders. Said in
+                  words, and answered here at the computer only. */}
+              {isPending && toolCall.reach && (
+                <p data-testid="approval-reach" className="t-micro text-gray-600 dark:text-gray-400 pt-1 break-words">
+                  {reachCardLine(toolCall.reach)}
+                </p>
+              )}
               {isPending && onApprove && onReject && (
                 <div className="flex items-center gap-1.5 pt-1">
                   <button
@@ -768,6 +778,20 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                       className="flex items-center gap-1 px-2.5 py-1 rounded t-micro text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
                     >
                       Always allow <code className="font-mono">{alwaysRule}</code> here
+                    </button>
+                  )}
+                  {toolCall.reach && chatAllowanceCovers(toolCall.reach.risks) && activeConvId && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        allowReachForChat(activeConvId)
+                        onApprove()
+                      }}
+                      data-testid="approve-outside-for-chat"
+                      title="Approves this call, and for the rest of this chat (until LU quits) the agent reads, writes and runs outside its folders without this extra question. Cards for system folders, the registry and admin rights still come."
+                      className="flex items-center gap-1 px-2.5 py-1 rounded t-micro text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
+                    >
+                      Allow outside for this chat
                     </button>
                   )}
                   <button

@@ -24,6 +24,8 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { toolRegistry } from '../../api/mcp/tool-registry'
 import { useCommandRulesStore } from '../../stores/commandRulesStore'
 import { isPlainShellCall, suggestRuleFor } from '../../lib/agent-core/command-rules'
+import { chatAllowanceCovers, reachCardLine } from '../../lib/agent-reach'
+import { allowReachForChat } from '../../lib/agent-reach-live'
 
 /** Fields that only tune how a command runs, not what it does. A shell is
  *  quiet only when it is the default one (isPlainShellCall): another shell is
@@ -97,6 +99,10 @@ export function CodexConfirmDialog() {
           {plain && cwd && (
             <div className="mt-1 t-micro text-gray-500 dark:text-gray-400 truncate" title={cwd}>in {cwd}</div>
           )}
+          {/* 3.1.7: the call reaches outside the chat's folders. */}
+          {pending.reach && (
+            <div data-testid="confirm-reach" className="mt-1 t-micro text-gray-600 dark:text-gray-300 break-words">{reachCardLine(pending.reach)}</div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2 pb-2.5">
@@ -117,6 +123,16 @@ export function CodexConfirmDialog() {
               <span className="shrink-0">Always allow</span>
               <code className="font-mono t-micro truncate">{rule}</code>
               <span className="shrink-0">here</span>
+            </button>
+          )}
+          {pending.reach && chatAllowanceCovers(pending.reach.risks) && pending.conversationId && (
+            <button
+              onClick={() => { allowReachForChat(pending.conversationId); answer(true) }}
+              data-testid="confirm-outside-for-chat"
+              title="Runs this call, and for the rest of this chat (until LU quits) the agent works outside its folders without this extra question. Cards for system folders, the registry and admin rights still come."
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-md t-control text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
+            >
+              Allow outside for this chat
             </button>
           )}
           <button

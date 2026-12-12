@@ -59,7 +59,8 @@ describe('the three switch points read the preset, not the raw setting', () => {
   it('the exec confirm gate is knobs.confirmExec', () => {
     // 314: LU's approval guard wraps the gate (withApprovalGuard); the preset
     // still decides it whenever the guard has nothing to say.
-    expect(codex).toMatch(/awaitApproval: withApprovalGuard\(knobs\.confirmExec/)
+    // 3.1.7: the card about a place outside the folders wraps it (withReachCard).
+    expect(codex).toMatch(/awaitApproval: withApprovalGuard\(withReachCard\(knobs\.confirmExec/)
     // Negative control: the pre-C1 shape called the gate inline with the
     // setting, which no preset could reach.
     expect(codex).not.toMatch(/awaitApproval: codexConfirmEnabled\(\{/)

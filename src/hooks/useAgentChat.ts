@@ -24,6 +24,8 @@ import { v4 as uuid } from 'uuid'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
 import { requestUsageTracker } from '../lib/request-usage'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
+import { reachCardFor, reachModeFor, reachPossible } from '../lib/agent-reach-live'
+import { reachPromptLine } from '../lib/agent-reach'
 import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, setActiveWorkspace, renderWorkspaceSection, takeChatArtifacts, type AgentRunContext } from '../api/agent-context'
 import { commandAllowedHere, ruleScope } from '../stores/commandRulesStore'
 import { approvalPrediction, guardLevel } from '../lib/agent-core/agent-approval'
@@ -1370,6 +1372,11 @@ export function useAgentChat() {
       toolRegistry.getAvailableTools(permissions).filter((t) => toolMatchesCurated(t.name)),
       planAllowed,
     )
+    // 3.1.7 (lib/agent-reach.ts): where this run may work, said as it is. The
+    // mode only changes with the agent sandbox or a turn from the phone, and
+    // the stage with the Ask/Bypass switch, so the prompt start stays steady.
+    const reachMode = await reachModeFor(run)
+    const reachSay = usePermissionStore.getState().agentBypass ? 'bypass' : 'ask'
     let agentSystemPrompt = strategy === 'hermes_xml'
       ? buildHermesToolPrompt(hermesToolDefs) + (systemPrompt ? `\n\n${systemPrompt}` : '')
       : opts?.chatToolsMode
@@ -1385,8 +1392,9 @@ export function useAgentChat() {
           ? buildAgentSystemPromptLean(
               systemPrompt,
               renderToolNames(offeredTools.filter((t) => ALWAYS_INCLUDE.includes(t.name))),
+              reachPromptLine(reachMode, reachSay, true),
             )
-          : buildAgentSystemPrompt(systemPrompt, renderToolRoster(offeredTools))
+          : buildAgentSystemPrompt(systemPrompt, renderToolRoster(offeredTools), reachPromptLine(reachMode, reachSay))
     // Computer control: the rules for the screen travel with the tool. The
     // section is only there when the user switched the tool on.
     agentSystemPrompt = withComputerUsePrompt(agentSystemPrompt, offeredTools.map((t) => t.name))
@@ -3364,8 +3372,18 @@ export function useAgentChat() {
           // Never for a blocked tool: a rule answers "ask?", not "allowed?".
           const ruleAllows = permLevel !== 'blocked' && tc.function.name === 'shell_execute'
             && commandAllowedHere(ruleScope(getActiveWorkspace(run), convId), tc.function.arguments)
-          const needsApproval = (permLevel !== 'auto' || cloudShellConfirm)
-            && (guardAsks || !ruleAllows)
+          // 3.1.7 (lib/agent-reach.ts): outside the chat's folders a card
+          // comes on top, by the stage of this call. Ask: before anything out
+          // there, reading too. Auto: only before deleting or overwriting out
+          // there, system folders, the registry and admin rights. Bypass: none.
+          const reach = permLevel === 'blocked' || !reachPossible(tc.function.name) ? null : await reachCardFor(tc.function.name, tc.function.arguments, run, {
+            agentBypass: livePerm.agentBypass,
+            codexMode: null,
+            categoryLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, livePermissions, {}),
+            globalLevel: toolRegistry.getPermissionLevelWithOverrides(tc.function.name, livePerm.globalPermissions, {}),
+            override: perToolOverrides[tc.function.name],
+          })
+          const needsApproval = ((permLevel !== 'auto' || cloudShellConfirm) && (guardAsks || !ruleAllows) || reach !== null)
             && !(await approvalIsMoot(tc.function.name, tc.function.arguments ?? {}, run))
           // Exec-timeout parity with the Code tab (audit B8): without an
           // injected default the Rust side used its 120 s fallback, so the
@@ -3382,6 +3400,9 @@ export function useAgentChat() {
             status: needsApproval ? 'pending_approval' : 'running',
             timestamp: Date.now(),
           }
+          // The card names the place; a card about a place outside is answered
+          // at the computer only (lib/remote-chats-bridge.ts).
+          if (needsApproval && reach) ac.reach = reach
           if (needsApproval && tc.function.name === 'shell_execute') {
             const scope = ruleScope(getActiveWorkspace(run), convId)
             if (scope) ac.ruleScope = scope
@@ -4419,7 +4440,12 @@ export function extractMediaPrompt(text: string): string {
   return stripped || p
 }
 
-export function buildAgentSystemPrompt(basePrompt: string, roster: string): string {
+/**
+ * `pathsLine`: where the agent may work, from lib/agent-reach.ts
+ * (reachPromptLine). 3.1.7: the agent used to be told that absolute paths
+ * fail, so it never tried the Desktop even when it could.
+ */
+export function buildAgentSystemPrompt(basePrompt: string, roster: string, pathsLine: string = reachPromptLine('computer', 'ask')): string {
   // A phone gets its own text: no computer, no shell, no media tools.
   if (isMobile()) return buildMobileAgentSystemPrompt(basePrompt, roster)
   const agentInstructions = `You are an autonomous AI agent inside LU with full access to this computer. You execute tasks end-to-end by using tools, you do NOT just describe what to do.
@@ -4457,7 +4483,7 @@ Creative tools, image_generate, video_generate:
 Other rules:
 - Use tools for anything about files, this computer, the web or current facts, and never guess file contents. A plain question you can answer from knowledge (an explanation, a definition, advice) gets a direct short answer without any tool call.
 - To CHANGE part of an existing file use file_edit (replace a UNIQUE old_string with new_string), never file_write: rewriting a large file to change three lines truncates it and costs a fortune in tokens. file_write is for creating a new file or fully replacing one.
-- PATHS: use paths relative to your working directory (e.g. \`package.json\`, \`src/app.ts\`, \`.\` for the current folder). Never start a path with \`/\` or a drive letter (\`C:\\\`), that escapes your workspace and fails. To list the current folder, use file_list with path \`.\`.
+${pathsLine}
 - For filesystem READ tasks: file_list first if needed, then file_read.
 - For web tasks: web_research first (it searches AND reads the best pages, cite its sources as [1], [2]). Use web_fetch on one URL for more detail. web_search returns ONLY short snippets.
 - OS, clock and timezone are stated in this prompt (platform up top, clock at the very end, where a volatile line cannot spoil the prompt cache), so do not spend a call finding them out. For hardware details or running processes, use shell_execute (macOS/Linux: \`uname -a\`, \`ps aux\`; Windows: \`Get-ComputerInfo\`, \`Get-Process\`).
@@ -4476,7 +4502,7 @@ Other rules:
 // small-model tool-calling (LongFuncEval, arXiv 2505.10570) and small models
 // have a limited instruction-following budget. Keep only what a small model
 // needs to ACT — same tool names + native call format as the full prompt.
-export function buildAgentSystemPromptLean(basePrompt: string, alwaysThere: string): string {
+export function buildAgentSystemPromptLean(basePrompt: string, alwaysThere: string, pathsLine: string = reachPromptLine('computer', 'ask', true)): string {
   if (isMobile()) return buildMobileAgentSystemPromptLean(basePrompt, alwaysThere)
   const lean = `You are an autonomous agent in LU with tools on this computer. Do tasks by CALLING tools, do not just describe them.
 
@@ -4488,7 +4514,7 @@ Rules:
 - Put independent tool calls into one response (several reads or edits at once). Every step costs the user money.
 - To build/create/write something, CALL the tool (usually file_write), never paste a code block and say "save this".
 - To change an existing file use file_edit with a unique old_string, not file_write.
-- PATHS: use relative paths (e.g. \`package.json\`, \`.\`). Never start with \`/\` or a drive letter, it escapes your workspace and fails.
+${pathsLine}
 - Emit the tool call as your FIRST output, no "Okay, let me…" preamble. Valid JSON. Never guess file contents, file_read first.
 - After each tool result, if a step remains, immediately call the next tool. Do not narrate "I will now…" and then stop.
 - For images/video call image_generate / video_generate as real tool calls.

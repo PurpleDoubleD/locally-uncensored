@@ -61,11 +61,14 @@ describe('the agent sandbox setting', () => {
     expect(await screen.findByRole('switch', { name: SANDBOX_NETWORK_LABEL })).toBeTruthy()
   })
 
-  it('says plainly when this machine has no sandbox, and offers no switch', async () => {
+  it('3.1.7: without a system sandbox the switch still keeps the agent in its folder, and says so', async () => {
     backend.backendCall.mockResolvedValue({ mode: 'off', blockNetwork: false, support: 'none', note: 'Windows has no agent sandbox in LU yet.' })
     render(<AgentSandboxSetting />)
-    expect(await screen.findByText('Not available')).toBeTruthy()
+    const toggle = await screen.findByRole('switch', { name: SANDBOX_LABEL })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(screen.getByText(/Windows has no agent sandbox/)).toBeTruthy()
-    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByText(/On: it stays in its folders/)).toBeTruthy()
+    // No network switch: without a sandbox there is nothing to close.
+    expect(screen.queryByRole('switch', { name: SANDBOX_NETWORK_LABEL })).toBeNull()
   })
 })

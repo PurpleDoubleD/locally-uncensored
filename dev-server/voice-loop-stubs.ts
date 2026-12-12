@@ -37,6 +37,10 @@ export function registerVoiceLoopStubs(routes: RouteMount): void {
     // Rust file jail after a native question. No Rust process, no grant.
     '/local-api/fs-whole-computer',
     '/local-api/fs-whole-computer-forget',
+    // 3.1.7: the same for an agent chat (lib/agent-reach-live.ts). The dev
+    // surface keeps the agent in its folder and never asks these two.
+    '/local-api/fs-agent-reach',
+    '/local-api/fs-reach-info',
   ]
   const voiceLoopDevModeStub: Connect.SimpleHandleFunction = (_req, res) => {
     res.writeHead(501, { 'Content-Type': 'application/json' })
