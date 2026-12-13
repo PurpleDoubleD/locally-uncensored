@@ -1704,8 +1704,21 @@ export function useCodex() {
           prefix: () => fullContent,
           paint: (text) => useChatStore.getState().updateMessageContent(convId!, assistantMsg.id, text),
         })
-        const settleLivePaint = livePaint.settle
+        // GH #334: coalesce live thinking writes per animation frame too.
+        // Chat and Agent already did this; Codex still wrote the store on every
+        // reasoning token across all three transports, locking up the UI on
+        // 15k+ token thinking turns.
+        const liveThinkingPaint = createLivePaint({
+          suppress: () => !keepThinking,
+          prefix: () => thinkingContent,
+          paint: (text) => useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, text),
+        })
+        const settleLivePaint = () => {
+          livePaint.settle()
+          liveThinkingPaint.settle()
+        }
         const liveContent = livePaint.feed
+        const liveThinking = liveThinkingPaint.feed
 
         // The three transports, in one try for the context refusal below.
         try {
@@ -1878,12 +1891,7 @@ export function useCodex() {
                     modelToUse, sendMessages, tools,
                     { temperature: 0.1, thinking: chatOptions.thinking, maxTokens: chatOptions.maxTokens, window: chatOptions.window, signal: abort.signal },
                     liveContent,
-                    (t) => {
-                      if (keepThinking) {
-                        const combined = thinkingContent ? thinkingContent + '\n\n' + t : t
-                        useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, combined)
-                      }
-                    },
+                    liveThinking,
                   )
                   diagLog('streamWithTools-ok', { iter: i, contentLen: turn.content?.length || 0, toolCallsCount: turn.toolCalls?.length || 0 })
                 } catch (thinkErr) {
@@ -1968,12 +1976,6 @@ export function useCodex() {
             // the built-in engine (2026-07-31).
             let turn: StreamedProviderTurn
             const streamOpts = { ...chatOptions, tools }
-            const liveThinking = (t: string) => {
-              if (keepThinking) {
-                const combined = thinkingContent ? thinkingContent + '\n\n' + t : t
-                useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, combined)
-              }
-            }
             // A call still being written names itself on the run anchor
             // (stores/runActivityStore, realtime pass R1).
             const onToolProgress = (p: ToolCallProgress) => {
@@ -2072,9 +2074,7 @@ export function useCodex() {
             if (!keepThinking) return
             const live = thinkSink.live()
             if (!live) return
-            useChatStore.getState().updateMessageThinking(
-              convId!, assistantMsg.id, thinkingContent ? thinkingContent + '\n\n' + live : live,
-            )
+            liveThinking(live)
           }
           const feedUI = (part: { prose: string; thinking: string }) => {
             if (part.thinking) {
@@ -2138,13 +2138,13 @@ export function useCodex() {
           requestUsage.add(hermesTurn)
           calib.observe(stepPromptEstimate + stepToolsEstimate, hermesTurn.promptEvalCount)
           costBrake.record(hermesTurn.promptEvalCount, { output: hermesTurn.evalCount, billing: billingOf(hermesTurn) })
+          // Final paint DIRECT + settle the coalesced frames, so a queued
+          // stale frame can never fire after the writes below (audit D1).
+          settleLivePaint()
           if (keepThinking && hermesTurn.thinking) {
             thinkingContent += (thinkingContent ? '\n\n' : '') + hermesTurn.thinking
             useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, thinkingContent)
           }
-          // Final paint DIRECT + settle the coalesced frame, so a queued
-          // stale frame can never fire after the writes below (audit D1).
-          settleLivePaint()
           if (shown) useChatStore.getState().updateMessageContent(convId!, assistantMsg.id, fullContent ? fullContent + '\n\n' + shown : shown)
           const raw = hermesTurn.content
           if (hasToolCallTags(raw)) {
@@ -2163,6 +2163,7 @@ export function useCodex() {
         }
         overflowRetries = 0
         } catch (stepErr) {
+          settleLivePaint()
           // GH #140: the server held less than this step. Cut the history to
           // what fits and send the step again, instead of ending the pass on
           // HTTP 400 and, under /loop, firing the same refusal every interval.
@@ -2173,7 +2174,6 @@ export function useCodex() {
             : null
           if (!overflow || next === null) throw stepErr
           overflowRetries++
-          settleLivePaint()
           learnSendWindow(modelToUse, numCtx, next)
           diagLog('context-overflow-retry', { iter: i, sent, next, window: overflow.window, promptTokens: overflow.promptTokens })
           addBlock({

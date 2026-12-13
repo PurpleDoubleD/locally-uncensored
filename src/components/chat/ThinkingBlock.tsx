@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, Brain } from 'lucide-react'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { stripModelNoise } from '../../lib/strip-model-noise'
+import { thinkingPeekText } from '../../lib/thinking-peek'
 import { MOTION_S } from '../ui/motion'
 
 interface Props {
@@ -41,6 +42,7 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
     // an empty "Thinking" header behind.
     const cleaned = useMemo(() => stripModelNoise(thinking || ''), [thinking])
     if (!cleaned) return null
+    const peek = !open && streaming ? thinkingPeekText(cleaned) : ''
 
     return (
         <div className="mb-0.5">
@@ -60,13 +62,16 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
             {!open && streaming && (
                 // Collapsed + streaming: bounded live peek. The top fades so
                 // older reasoning scrolls up out of view; clicks fall through
-                // to the header toggle.
+                // to the header toggle. Render only a bounded plain-text tail
+                // instead of MarkdownRenderer over the full buffer: a 15k-token
+                // thought containing fenced code would otherwise re-parse and
+                // re-highlight hundreds of clipped lines on every frame (GH #334).
                 <div
                     ref={previewRef}
                     className={`pl-4 pb-1 pt-0.5 ${PREVIEW_MAX_H} overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,transparent,#000_20px)]`}
                 >
-                    <div className="t-micro leading-relaxed italic text-blue-200/60">
-                        <MarkdownRenderer content={cleaned} />
+                    <div className="t-micro leading-relaxed italic text-blue-200/60 whitespace-pre-wrap break-words">
+                        {peek}
                     </div>
                 </div>
             )}
