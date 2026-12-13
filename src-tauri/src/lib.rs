@@ -18,6 +18,10 @@ mod android_entry;
 #[cfg(target_os = "linux")]
 mod linux_media;
 mod app_identity;
+// The app's own commands under Tauri's ACL. build.rs uses the file to write
+// the app manifest; the crate only needs it for its tests.
+#[cfg(test)]
+mod app_acl;
 mod appimage_gio;
 mod secret_paths;
 mod shell_scope;

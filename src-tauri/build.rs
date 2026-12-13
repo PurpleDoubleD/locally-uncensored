@@ -21,17 +21,55 @@ mod mobile_page;
 #[path = "src/phone_version.rs"]
 #[allow(dead_code)]
 mod phone_version;
+#[path = "src/app_acl.rs"]
+mod app_acl;
 
 fn main() {
     emit_mobile_client_page();
     emit_android_page_size();
     emit_phone_version();
+    let acl = app_acl_manifest();
+    let mut attributes = tauri_build::Attributes::new().app_manifest(acl);
     if windows_msvc_target() {
         emit_windows_app_manifest();
-        build_tauri_without_app_manifest();
-    } else {
-        tauri_build::build()
+        attributes = attributes.windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
     }
+    // On an error report and stop, as the plain build function of tauri_build does.
+    if let Err(error) = tauri_build::try_build(attributes) {
+        println!("{error:#}");
+        std::process::exit(1);
+    }
+}
+
+/// The ACL manifest of the app's own commands (see `src/app_acl.rs`).
+///
+/// The one permission it holds is generated into `OUT_DIR` from the handler
+/// list in `src/lib.rs`, never into the repository, so it cannot go stale.
+/// The capabilities grant it to the app's own windows on the app's origin.
+fn app_acl_manifest() -> tauri_build::AppManifest {
+    println!("cargo:rerun-if-changed=src/lib.rs");
+    println!("cargo:rerun-if-changed=src/app_acl.rs");
+    let lib_rs = std::fs::read_to_string("src/lib.rs").unwrap_or_else(|e| panic!("could not read src/lib.rs: {e}"));
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let feature_on = |name: &str| {
+        let var = format!("CARGO_FEATURE_{}", name.to_ascii_uppercase().replace('-', "_"));
+        std::env::var_os(var).is_some()
+    };
+    let commands = app_acl::commands_for(&lib_rs, &target_os, &feature_on)
+        .unwrap_or_else(|e| panic!("app ACL: {e}"));
+    let out_dir = std::env::var_os("OUT_DIR").expect("cargo did not set OUT_DIR");
+    let dir = std::path::Path::new(&out_dir).join("app-acl");
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        panic!("could not create {}: {e}", dir.display());
+    }
+    let file = dir.join("app-commands.toml");
+    if let Err(e) = std::fs::write(&file, app_acl::permission_file(&commands)) {
+        panic!("could not write {}: {e}", file.display());
+    }
+    // `tauri_build` takes the pattern as a `&'static str`; the build script
+    // runs once, so leaking this one string is the plain way to give it one.
+    let pattern: &'static str = Box::leak(file.display().to_string().into_boxed_str());
+    tauri_build::AppManifest::new().permissions_path_pattern(pattern)
 }
 
 /// Windows (MSVC): the application manifest goes into every program the crate
@@ -50,8 +88,8 @@ fn main() {
 /// CVT1100 (duplicate resource). `/MANIFESTUAC:NO` keeps the content what
 /// `tauri_build` embedded before (it adds no UAC section either).
 ///
-/// Every other target, macOS, Linux, Android and iOS, takes the `else` above,
-/// the same `tauri_build::build()` call as before, and prints nothing here.
+/// Every other target, macOS, Linux, Android and iOS, keeps the default
+/// resource of `tauri_build` and prints nothing here.
 /// `CARGO_CFG_TARGET_*` describe the target of the build, not the host.
 fn windows_msvc_target() -> bool {
     std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
@@ -84,16 +122,6 @@ fn emit_windows_app_manifest() {
     println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", path.display());
     println!("cargo:rustc-link-arg=/MANIFESTUAC:NO");
-}
-
-/// `tauri_build::build()` with the manifest left out of its resource; on an
-/// error it reports and stops the way `build()` does.
-fn build_tauri_without_app_manifest() {
-    let windows = tauri_build::WindowsAttributes::new_without_app_manifest();
-    if let Err(error) = tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows)) {
-        println!("{error:#}");
-        std::process::exit(1);
-    }
 }
 
 /// The version of the package, as `LU_PHONE_VERSION` (see `src/phone_version.rs`).
