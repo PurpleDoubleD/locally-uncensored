@@ -11,11 +11,12 @@
 //! (`Webview::is_local_url`), so a frame on one would carry the app's ACL.
 //! `http://127.0.0.1:<port>` matches neither the app URL nor a registered
 //! scheme, so Tauri treats the frame as REMOTE, and no capability of this app
-//! names a remote URL (tested in `html-preview-b29.test.tsx`). What stays the
-//! one lock for the app's own commands is Tauri's invoke key: this app has no
-//! app ACL manifest, and Tauri checks the ACL for plugin commands only then.
-//! The key is injected into the main frame only on macOS and Linux; for
-//! Windows see [`GUARD`].
+//! names a remote URL (tested in `html-preview-b29.test.tsx`). The app's own
+//! commands are under the same ACL as the plugins' (src/app_acl.rs): Tauri
+//! decides in Rust, from the address the web view reports for a call, and
+//! the preview's address is not the app's. The invoke key is injected into
+//! the main frame only on macOS and Linux; for Windows see [`GUARD`], one
+//! more layer in front of the ACL.
 //!
 //! What keeps the preview away from the app, in layers:
 //!
@@ -66,7 +67,7 @@ fn doctype_end(doc: &str) -> Option<usize> {
             i += 1;
         }
         if doc[i..].starts_with("<!--") {
-            i += doc[i..].find("-->")? + 3;
+            i += 4 + comment_len(&doc[i + 4..])?;
             continue;
         }
         break;
@@ -76,6 +77,20 @@ fn doctype_end(doc: &str) -> Option<usize> {
         return None;
     }
     Some(i + doc[i..].find('>')? + 1)
+}
+
+/// How far a comment reaches past its `<!--`, the way the HTML tokenizer
+/// reads it: `>` and `->` right after the opening end it at once, else the
+/// first `-->` or `--!>` does. None while it is still open.
+fn comment_len(rest: &str) -> Option<usize> {
+    if rest.starts_with('>') {
+        return Some(1);
+    }
+    if rest.starts_with("->") {
+        return Some(2);
+    }
+    // The one that starts first also ends first: both begin with `--`.
+    [rest.find("-->").map(|at| at + 3), rest.find("--!>").map(|at| at + 4)].into_iter().flatten().min()
 }
 
 /// How many previews stay servable. A reload asks for a new page, so this only
@@ -440,6 +455,12 @@ mod tests {
             ("<script>evil()</script><!DOCTYPE html>", ""),
             ("<p>no doctype</p><script>evil()</script>", ""),
             ("<!-- open comment <script>evil()</script>", ""),
+            ("<!-- a --!><script>evil()</script><!-- b --><!doctype html>", ""),
+            ("<!-- a --!> <!doctype html><script>evil()</script>", "<!-- a --!> <!doctype html>"),
+            ("<!--><script>evil()</script><!-- --><!doctype html>", ""),
+            ("<!---><script>evil()</script><!-- --><!doctype html>", ""),
+            ("<!--> <!doctype html><script>evil()</script>", "<!--> <!doctype html>"),
+            ("<!-- x --!> -->  <script>evil()</script><!doctype html>", ""),
             ("", ""),
         ] {
             let out = with_guard(doc);

@@ -205,8 +205,11 @@ describe('Falle E: unter Windows startet auch das Testprogramm der Bibliothek', 
   })
 
   it('genau ein Manifest in der App: tauri_build laesst seins dann weg, alle anderen Ziele bauen wie vorher', () => {
-    expect(mainBody).toMatch(/if windows_msvc_target\(\) \{\s*emit_windows_app_manifest\(\);\s*build_tauri_without_app_manifest\(\);\s*\} else \{\s*tauri_build::build\(\)\s*\}/)
-    expect(buildRs).toContain('tauri_build::WindowsAttributes::new_without_app_manifest()')
+    // Ein Aufruf von tauri_build fuer alle Ziele; nur unter Windows (MSVC)
+    // ohne das Manifest in der Ressource.
+    expect(mainBody).toMatch(/if windows_msvc_target\(\) \{\s*emit_windows_app_manifest\(\);\s*attributes = attributes\.windows_attributes\(tauri_build::WindowsAttributes::new_without_app_manifest\(\)\);\s*\}/)
+    expect(mainBody).toContain('tauri_build::try_build(attributes)')
+    expect(mainBody.match(/tauri_build::(try_)?build\(/g)).toHaveLength(1)
   })
 
   it('die Paketpruefung des Release faehrt die 16-KB-Pruefung', () => {

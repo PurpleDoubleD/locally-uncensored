@@ -12,8 +12,9 @@
 //! What keeps a page in its place:
 //!
 //! - The window has NO Tauri capability. Every file in `capabilities/` names
-//!   its windows, none names `lu-browser`, and none has a `remote` scope, so a
-//!   page in here cannot call a single command of the app.
+//!   its windows, none names `lu-browser`, and none has a `remote` scope. The
+//!   app's own commands are under that ACL as well (src/app_acl.rs), so a
+//!   page in here cannot call a single command of the app or of a plugin.
 //! - Its own data store, gone when it closes (`incognito`): no cookie, no
 //!   login and no storage of the user's other sessions is in it.
 //! - Every navigation is checked (`nav_allowed`): http(s) only, no local or
