@@ -187,6 +187,13 @@ export interface TauriMockOptions {
   /** Gap between streamed frames. Default 0 (same macrotask burst). */
   replyChunkDelayMs?: number
   /**
+   * The streaming chat command returns only once its stream has ended, the
+   * way the Rust command does. Default: it returns at once. The app closes a
+   * stream 15 s after the command returned (api/backend.ts), so a mocked
+   * stream that runs longer than that needs this (GH #334, a long thought).
+   */
+  streamCommandWaitsForEof?: boolean
+  /**
    * Canned HuggingFace file tree served to `fetch_external` for exactly one
    * repo (the URL resolveHfGgufFiles queries). Lets the sharded-download flow
    * run against a byte-accurate snapshot of the real API with no network.
@@ -253,6 +260,9 @@ export interface TauriMockOptions {
   agentTurns?: Array<{
     /** Reasoning for this turn, streamed as `reasoning_content` deltas before the prose. */
     thinking?: string
+    /** Characters per reasoning delta. Default: the reasoning in eight parts.
+     *  A small value streams it token by token, the way llama-server does. */
+    thinkingChunkChars?: number
     /** Prose for this turn, streamed as content deltas. */
     text?: string
     /** Tool calls for this turn, streamed as tool_call deltas. */
@@ -879,7 +889,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
    * and it is the accumulator in openai-provider that the agent specs need to
    * exercise, not a pre-assembled call.
    */
-  function agentTurnSse(turn: { thinking?: string; text?: string; toolCalls?: Array<{ name: string; args: any }> }): string[] {
+  function agentTurnSse(turn: { thinking?: string; thinkingChunkChars?: number; text?: string; toolCalls?: Array<{ name: string; args: any }> }): string[] {
     const frame = (delta: Record<string, unknown>, finish: string | null) =>
       `data: ${JSON.stringify({
         id: 'chatcmpl-e2e',
@@ -889,7 +899,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
       })}\n\n`
     const parts = [frame({ role: 'assistant' }, null)]
     const thinking = turn.thinking || ''
-    const thinkSize = Math.max(1, Math.ceil(thinking.length / 8))
+    const thinkSize = turn.thinkingChunkChars || Math.max(1, Math.ceil(thinking.length / 8))
     for (let i = 0; i < thinking.length; i += thinkSize) {
       parts.push(frame({ reasoning_content: thinking.slice(i, i + thinkSize) }, null))
     }
@@ -1925,7 +1935,9 @@ export function tauriMockInit(opts: TauriMockOptions) {
         const first = opts.firstChunkDelayMs ?? 0
         // Deliver on a macrotask so the app's `settled` promise is already
         // being awaited, mirroring the async Rust→WebView channel delivery.
-        const eof = () => { try { channel?.onmessage?.([]) } catch { /* reader gone */ } } // empty chunk = EOF
+        let returned: (() => void) | null = null
+        const commandDone = new Promise<null>((resolve) => { returned = () => resolve(null) })
+        const eof = () => { try { channel?.onmessage?.([]) } catch { /* reader gone */ } finally { returned?.() } } // empty chunk = EOF
         const stream = { timers: [] as ReturnType<typeof setTimeout>[], eof }
         openStreams.add(stream)
         parts.forEach((part, i) => {
@@ -1937,7 +1949,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
           openStreams.delete(stream)
           eof()
         }, first + parts.length * gap))
-        return Promise.resolve(null)
+        return opts.streamCommandWaitsForEof ? commandDone : Promise.resolve(null)
       }
       case 'proxy_localhost_stream':
         ;(w.__E2E_CHAT_BODIES__ = w.__E2E_CHAT_BODIES__ || []).push(args?.body ?? '')

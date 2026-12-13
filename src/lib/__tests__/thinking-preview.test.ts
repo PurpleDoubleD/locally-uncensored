@@ -58,7 +58,10 @@ describe('the streaming peek', () => {
 
   it('NEGATIVE CONTROL: expanding still yields the full unbounded text', () => {
     const expanded = block.slice(block.indexOf('<AnimatePresence>'))
-    expect(expanded).toContain('<MarkdownRenderer content={cleaned} />')
+    // GH #334: the open block renders the whole thought at low priority
+    // (useDeferredValue), still every character of it.
+    expect(block).toContain('const full = useDeferredValue(cleaned)')
+    expect(expanded).toContain('<MarkdownRenderer content={full} />')
     expect(expanded).not.toContain('max-h-')
   })
 
