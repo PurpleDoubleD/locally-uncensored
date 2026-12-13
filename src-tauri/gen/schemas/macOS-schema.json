@@ -387,6 +387,12 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Every command the app registers. Granted to the app's own windows on the app's own origin only.",
+          "type": "string",
+          "const": "app-commands",
+          "markdownDescription": "Every command the app registers. Granted to the app's own windows on the app's own origin only."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",

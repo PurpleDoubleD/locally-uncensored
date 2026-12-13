@@ -53,9 +53,48 @@ function measuringCopy(): HTMLTextAreaElement {
 }
 
 /**
- * Size `el` to its text, capped at `maxPx`. Same answer as the old
- * `height = 'auto'; height = min(scrollHeight, max)`, without ever resizing
- * the live field on the way there.
+ * A field that cannot scroll must follow its width: when the panel gets
+ * narrower the text wraps into more lines than the height was measured for.
+ * Each fitted field is watched for a change of WIDTH (its own height writes
+ * do not count) and measured again with the cap it was last given.
+ */
+const fitted = new WeakMap<HTMLTextAreaElement, { width: number | null; maxPx: number }>()
+let widthWatch: ResizeObserver | null = null
+
+function watchWidth(el: HTMLTextAreaElement, maxPx: number): void {
+  if (typeof ResizeObserver === 'undefined') return
+  const known = fitted.get(el)
+  if (known) { known.maxPx = maxPx; return }
+  // The first report of the observer only says where the width starts.
+  fitted.set(el, { width: null, maxPx })
+  widthWatch ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const field = entry.target as HTMLTextAreaElement
+      const last = fitted.get(field)
+      if (!last || !field.isConnected) { widthWatch?.unobserve(field); fitted.delete(field); continue }
+      const width = entry.contentRect.width
+      const moved = last.width !== null && Math.abs(width - last.width) >= 0.5
+      last.width = width
+      if (moved) fitTextarea(field, last.maxPx)
+    }
+  })
+  widthWatch.observe(el)
+}
+
+/**
+ * Size `el` to its text, capped at `maxPx` and at its own CSS max-height,
+ * without ever resizing the live field on the way there.
+ *
+ * GH #336 (LU 3.1.6, macOS 27, dark mode): every empty multi-line field
+ * showed a white scrollbar over its placeholder. The fields are one row of
+ * 12 px text at leading-relaxed, a line of 19.5 px, and scrollHeight is a
+ * whole number. The old code wrote that whole number as the border-box
+ * height, so a line rounded down, a zoom that made the line fractional, or a
+ * border left the field a fraction of a pixel shorter than its text, and an
+ * engine that shows a bar for that fraction (overflow-y auto) shows one on an
+ * empty field. Now the height holds the whole content box plus borders,
+ * rounded UP, and the field can scroll only when its text really is taller
+ * than the cap: overflow-y is `hidden` until then, `auto` after.
  */
 export function fitTextarea(el: HTMLTextAreaElement, maxPx = Infinity): void {
   const style = getComputedStyle(el)
@@ -68,7 +107,37 @@ export function fitTextarea(el: HTMLTextAreaElement, maxPx = Infinity): void {
   }
   if (copy.rows !== el.rows) copy.rows = el.rows
   if (copy.placeholder !== el.placeholder) copy.placeholder = el.placeholder
+  // The field's own cap goes on the copy, so a cap written as min() or
+  // calc() is resolved by the engine, not parsed here.
+  const cssMax = style.maxHeight || 'none'
+  if (copy.style.maxHeight !== cssMax) copy.style.maxHeight = cssMax
   copy.value = el.value
-  const next = `${Math.min(copy.scrollHeight, maxPx)}px`
+  const px = (prop: string) => parseFloat(style.getPropertyValue(prop)) || 0
+  // A border without a style has no width, whatever the width property says.
+  const edge = (side: 'top' | 'bottom') => /^(none|hidden)?$/.test(style.getPropertyValue(`border-${side}-style`)) ? 0 : px(`border-${side}-width`)
+  const borders = edge('top') + edge('bottom')
+  const padding = px('padding-top') + px('padding-bottom')
+  const borderBox = style.boxSizing === 'border-box'
+  // Text plus padding, and the room the CSS cap leaves for it (both without
+  // borders, the way scrollHeight and clientHeight count).
+  const text = copy.scrollHeight
+  // The CSS cap, resolved: the copy stretched far past any cap and read back.
+  // A textarea's auto height is its rows, not its text, so this needs the
+  // stretch; the copy goes back to auto right after.
+  let cssRoom = Infinity
+  if (cssMax !== 'none') {
+    copy.style.height = '100000px'
+    cssRoom = copy.clientHeight || Infinity
+    copy.style.height = 'auto'
+  }
+  const room = Math.min(cssRoom, borderBox ? maxPx - borders : maxPx + padding)
+  // One pixel of slack: scrollHeight and clientHeight are rounded, and a
+  // rounding is not overflow.
+  const overflows = text > room + 1
+  const inner = overflows ? room : text
+  const next = `${Math.ceil(borderBox ? inner + borders : inner - padding)}px`
   if (el.style.height !== next) el.style.height = next
+  const overflowY = overflows ? 'auto' : 'hidden'
+  if (el.style.overflowY !== overflowY) el.style.overflowY = overflowY
+  watchWidth(el, maxPx)
 }

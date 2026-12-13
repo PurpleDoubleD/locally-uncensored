@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, memo, Suspense, useMemo, useState } from 'react'
 // PrismLight, NOT the `Prism` barrel. The barrel pulls refractor's ~300
 // grammars into the boot chunk (~570 kB of a 2.61 MB App chunk) for a
 // highlighter that realistically sees a dozen languages. PrismLight ships the
@@ -198,7 +198,16 @@ export const CODE_THEME_LIGHT = a11yOneLight
 /** The ground each theme is read on, over the pane. */
 export const CODE_GROUND = { light: 'rgba(15, 23, 42, 0.035)', dark: 'rgba(0, 0, 0, 0.3)' } as const
 
-export function CodeBlock({ code, language }: Props) {
+/**
+ * Memoised on its two props (GH #334). react-markdown builds a fresh element
+ * for every block on every render, so while a long answer or thought streams
+ * in, each frame used to highlight EVERY code block above the one that is
+ * still growing. Profiled on a 3,000 token thought with a code block every
+ * few lines: three quarters of the main thread went into the highlighter, and
+ * at 17,000 tokens the window stopped answering. A finished block now keeps
+ * its highlighted tree; only the block whose text changed is done again.
+ */
+export const CodeBlock = memo(function CodeBlock({ code, language }: Props) {
   const light = useSettingsStore((s) => s.settings.theme === 'light')
   const [copied, setCopied] = useState(false)
   const lineCount = code.split('\n').length
@@ -216,6 +225,28 @@ export function CodeBlock({ code, language }: Props) {
   }
 
   const displayCode = expanded ? code : code.split('\n').slice(0, COLLAPSE_THRESHOLD).join('\n')
+  // The highlighted tree, kept across renders that do not change the code
+  // (Copy, the preview toggle): highlighting is the expensive part.
+  const highlighted = useMemo(() => (
+    <SyntaxHighlighter
+      // The RAW tag stays in the header label above; only the highlighter
+      // gets the normalised one, so an unknown fence still shows what the
+      // model called it while rendering as plain text.
+      language={highlightLanguageFor(language)}
+      style={light ? CODE_THEME_LIGHT : CODE_THEME_DARK}
+      customStyle={{
+        margin: 0,
+        padding: '0.75rem',
+        background: light ? CODE_GROUND.light : CODE_GROUND.dark,
+        fontSize: '0.75rem',
+      }}
+      // The theme gives the inner <code> its own background. It is an
+      // inline element, so that colour showed as a band behind every line.
+      codeTagProps={{ style: { background: 'transparent' } }}
+    >
+      {displayCode}
+    </SyntaxHighlighter>
+  ), [displayCode, language, light])
 
   return (
     <div className="relative group rounded-lg overflow-hidden my-1.5 border border-gray-200 dark:border-white/5">
@@ -266,24 +297,7 @@ export function CodeBlock({ code, language }: Props) {
       )}
       {preview === 'off' && (
         <>
-          <SyntaxHighlighter
-            // The RAW tag stays in the header label above; only the highlighter
-            // gets the normalised one, so an unknown fence still shows what the
-            // model called it while rendering as plain text.
-            language={highlightLanguageFor(language)}
-            style={light ? CODE_THEME_LIGHT : CODE_THEME_DARK}
-            customStyle={{
-              margin: 0,
-              padding: '0.75rem',
-              background: light ? CODE_GROUND.light : CODE_GROUND.dark,
-              fontSize: '0.75rem',
-            }}
-            // The theme gives the inner <code> its own background. It is an
-            // inline element, so that colour showed as a band behind every line.
-            codeTagProps={{ style: { background: 'transparent' } }}
-          >
-            {displayCode}
-          </SyntaxHighlighter>
+          {highlighted}
           {isLong && (
             <button
               onClick={() => setExpanded(!expanded)}
@@ -297,4 +311,4 @@ export function CodeBlock({ code, language }: Props) {
       )}
     </div>
   )
-}
+})
