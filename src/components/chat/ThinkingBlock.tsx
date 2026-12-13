@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, Brain } from 'lucide-react'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { stripModelNoise } from '../../lib/strip-model-noise'
+import { thinkingPeekTail } from '../../lib/thinking-peek'
 import { MOTION_S } from '../ui/motion'
 
 interface Props {
@@ -40,6 +41,11 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
     // the CLEANED text so a thought that was nothing but a tag does not leave
     // an empty "Thinking" header behind.
     const cleaned = useMemo(() => stripModelNoise(thinking || ''), [thinking])
+    // GH #334: the folded peek renders only the end it can show, and the
+    // open block renders at low priority, so a long thought streaming in
+    // never holds up a click. The thought itself stays whole.
+    const peek = useMemo(() => (streaming && !open ? thinkingPeekTail(cleaned) : ''), [cleaned, streaming, open])
+    const full = useDeferredValue(cleaned)
     if (!cleaned) return null
 
     return (
@@ -66,7 +72,7 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
                     className={`pl-4 pb-1 pt-0.5 ${PREVIEW_MAX_H} overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,transparent,#000_20px)]`}
                 >
                     <div className="t-micro leading-relaxed italic text-blue-200/60">
-                        <MarkdownRenderer content={cleaned} />
+                        <MarkdownRenderer content={peek} />
                     </div>
                 </div>
             )}
@@ -82,7 +88,7 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
                     >
                         <div className="pl-4 pb-1 pt-0.5">
                             <div className="t-micro leading-relaxed italic text-blue-200/60">
-                                <MarkdownRenderer content={cleaned} />
+                                <MarkdownRenderer content={full} />
                             </div>
                         </div>
                     </motion.div>

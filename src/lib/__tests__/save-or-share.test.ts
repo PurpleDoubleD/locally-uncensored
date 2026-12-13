@@ -194,7 +194,7 @@ describe('on a desktop, the packaged app', () => {
     expect(page.downloads).toEqual([{ name: 'a.txt', href: 'blob:x' }])
   })
 
-  it("via 'anchor' never asks the dialog, which is what Memory and Benchmark always did", async () => {
+  it("via 'anchor' never asks the dialog, which is what Memory always did", async () => {
     const page = pageWithAnchors()
     expect(await saveOrShare({ filename: 'memory.md', mime: 'text/markdown', text: 'm' }, { via: 'anchor' })).toEqual({ status: 'downloaded' })
     expect(page.downloads).toEqual([{ name: 'memory.md', href: 'blob:x' }])
@@ -285,7 +285,9 @@ describe('every caller goes through the one door', () => {
     }
     expect(src('lib/chat-export.ts')).not.toContain("'save_text_file_dialog'")
     expect(src('components/settings/MemorySettings.tsx')).toContain("{ via: 'anchor' }")
-    expect(src('components/models/BenchmarkView.tsx')).toContain("{ via: 'anchor' }")
+    // GH #334: Benchmark's Export did nothing in the Mac app. It asks the
+    // native Save As now, with the download as the way out if that fails.
+    expect(src('components/models/BenchmarkView.tsx')).toContain('{ anchorOnDialogFailure: true }')
   })
 
   it('the attachment keeps its native dialog on the desktop and shares the original on a phone', () => {

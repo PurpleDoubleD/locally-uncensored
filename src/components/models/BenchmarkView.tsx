@@ -51,8 +51,9 @@ export function BenchmarkView() {
 
   const exportReport = () => {
     const md = toMarkdownReport(results, new Date().toISOString().slice(0, 16).replace('T', ' '))
-    // Desktop and browser: a download, as before. Phone: the share sheet.
-    void saveOrShare({ filename: 'lu-benchmark.md', mime: 'text/markdown', text: md }, { via: 'anchor' }).then((outcome) => {
+    // App: the native Save As (GH #334: the WebView on the Mac ignores a blob
+    // download, so Export did nothing). Browser: a download. Phone: the share sheet.
+    void saveOrShare({ filename: 'lu-benchmark.md', mime: 'text/markdown', text: md }, { anchorOnDialogFailure: true }).then((outcome) => {
       if (outcome.status === 'error') useBenchmarkStore.getState().setError(`Export failed. ${outcome.error}`)
     })
   }

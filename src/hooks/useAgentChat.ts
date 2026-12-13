@@ -3824,8 +3824,12 @@ export function useAgentChat() {
         // nothing, so a run of them is a stall the call-shape detectors above
         // cannot see (they only look at what was asked for, and they skip
         // shell on purpose).
+        // GH #334: a step of the plan done is progress, and the output goes
+        // along, so the guard can tell the same check with the same answer
+        // from work that moves on (detector 10).
+        if (convId) loopGuard.planProgress(useTodoStore.getState().getTodos(convId!).filter((t) => t.status === 'completed').length)
         const failVerdict = loopGuard.recordResults(
-          results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs })),
+          results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs, output: r.result })),
         )
         if (failVerdict.action === 'halt') {
           addBlock(runState, convId!, assistantMessage.id, {

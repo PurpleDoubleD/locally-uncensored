@@ -1704,7 +1704,17 @@ export function useCodex() {
           prefix: () => fullContent,
           paint: (text) => useChatStore.getState().updateMessageContent(convId!, assistantMsg.id, text),
         })
-        const settleLivePaint = livePaint.settle
+        // GH #334: the thought goes through the same one-write-per-frame
+        // buffer. It was written on every token, and a 17,000 token thought
+        // with code in it re-rendered the whole transcript per token until
+        // the window stopped answering. Settled together with the answer, so
+        // no late frame paints over the final thought either.
+        const thinkPaint = createLivePaint({
+          suppress: () => false,
+          prefix: () => thinkingContent,
+          paint: (text) => useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, text),
+        })
+        const settleLivePaint = () => { livePaint.settle(); thinkPaint.settle() }
         const liveContent = livePaint.feed
 
         // The three transports, in one try for the context refusal below.
@@ -1878,12 +1888,7 @@ export function useCodex() {
                     modelToUse, sendMessages, tools,
                     { temperature: 0.1, thinking: chatOptions.thinking, maxTokens: chatOptions.maxTokens, window: chatOptions.window, signal: abort.signal },
                     liveContent,
-                    (t) => {
-                      if (keepThinking) {
-                        const combined = thinkingContent ? thinkingContent + '\n\n' + t : t
-                        useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, combined)
-                      }
-                    },
+                    (t) => { if (keepThinking) thinkPaint.feed(t) },
                   )
                   diagLog('streamWithTools-ok', { iter: i, contentLen: turn.content?.length || 0, toolCallsCount: turn.toolCalls?.length || 0 })
                 } catch (thinkErr) {
@@ -1968,12 +1973,7 @@ export function useCodex() {
             // the built-in engine (2026-07-31).
             let turn: StreamedProviderTurn
             const streamOpts = { ...chatOptions, tools }
-            const liveThinking = (t: string) => {
-              if (keepThinking) {
-                const combined = thinkingContent ? thinkingContent + '\n\n' + t : t
-                useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, combined)
-              }
-            }
+            const liveThinking = (t: string) => { if (keepThinking) thinkPaint.feed(t) }
             // A call still being written names itself on the run anchor
             // (stores/runActivityStore, realtime pass R1).
             const onToolProgress = (p: ToolCallProgress) => {
@@ -2072,9 +2072,7 @@ export function useCodex() {
             if (!keepThinking) return
             const live = thinkSink.live()
             if (!live) return
-            useChatStore.getState().updateMessageThinking(
-              convId!, assistantMsg.id, thinkingContent ? thinkingContent + '\n\n' + live : live,
-            )
+            thinkPaint.feed(live)
           }
           const feedUI = (part: { prose: string; thinking: string }) => {
             if (part.thinking) {
@@ -2994,8 +2992,12 @@ export function useCodex() {
           readPicturesThisRound++
         }
 
+        // GH #334: a step of the plan done is progress, and the output goes
+        // along, so the guard can tell the same check with the same answer
+        // from work that moves on (detector 10).
+        if (convId) loopGuard.planProgress(useTodoStore.getState().getTodos(convId).filter((t) => t.status === 'completed').length)
         const failVerdict = loopGuard.recordResults(
-          results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs })),
+          results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs, output: r.result })),
         )
         if (failVerdict.action === 'halt') {
           const msg = `\n\n_(halted: ${failVerdict.reason}. The model is looping. Try a stronger model for multi-step code tasks, or rephrase the instruction.)_`
