@@ -1645,8 +1645,12 @@ pub fn run() {
             // GH #204: on Linux the tray needs libayatana-appindicator, and
             // building it without that library aborts the whole app. Without
             // it LU starts with no tray, and the close button quits.
+            // 3.1.7 Linux run: a tray that cannot be built (the icon folder
+            // belongs to another user) ended setup with an error and the app
+            // never opened. Now LU starts without a tray and says so in the
+            // log, and the close button quits like with no library.
             #[cfg(desktop)]
-            let tray_present = system_tray::system_tray_available();
+            let mut tray_present = system_tray::system_tray_available();
 
             #[cfg(desktop)]
             if tray_present {
@@ -1668,7 +1672,14 @@ pub fn run() {
                     .tooltip("LU");
                 #[cfg(target_os = "macos")]
                 let tray = tray.icon_as_template(true);
-                tray
+                // Linux without a session folder: the icon file goes to this
+                // user's own cache, not the shared /tmp/tray-icon.
+                #[cfg(target_os = "linux")]
+                let tray = match system_tray::tray_icon_dir(true, dirs::runtime_dir(), app.path().app_cache_dir().ok()) {
+                    Some(dir) => tray.temp_dir_path(dir),
+                    None => tray,
+                };
+                let built = tray
                     .menu(&menu)
                     .on_menu_event(|app, event| {
                         let id = event.id().as_ref();
@@ -1709,8 +1720,14 @@ pub fn run() {
                             _ => {}
                         }
                     })
-                    .build(app)?;
-                tray_menu::remember(app.handle(), tray_menu::TrayStatus::default(), menu_items);
+                    .build(app);
+                match built {
+                    Ok(_) => tray_menu::remember(app.handle(), tray_menu::TrayStatus::default(), menu_items),
+                    Err(e) => {
+                        system_tray::report_tray_build_failed(&e.to_string());
+                        tray_present = false;
+                    }
+                }
             }
 
             // ─── Close → hide to tray instead of quit ───
@@ -2123,7 +2140,7 @@ mod tests {
         // behind it and the close button knows there may be no tray.
         let src = include_str!("lib.rs");
         let builder = src
-            .find("let tray = TrayIconBuilder::new()")
+            .find(concat!("let tray = TrayIconBuilder::", "with_id("))
             .expect("tray builder should exist");
         let gate = src[..builder]
             .rfind("if tray_present {")
@@ -2140,6 +2157,29 @@ mod tests {
             src[close..hide].contains("system_tray::close_hides_to_tray(tray_present)"),
             "without a tray the close button must not hide the window"
         );
+    }
+
+    #[test]
+    fn a_tray_that_cannot_be_built_never_ends_the_app() {
+        // 3.1.7 Linux run: `.build(app)?` turned "Permission denied" on the
+        // icon folder into a failed setup, and the app quit before its
+        // window. The build result must be matched, and a failure must clear
+        // `tray_present` so the close button quits instead of hiding.
+        let src = include_str!("lib.rs");
+        let builder = src
+            .find(concat!("let tray = TrayIconBuilder::", "with_id("))
+            .expect("tray builder should exist");
+        let close = src
+            .find("if let tauri::WindowEvent::CloseRequested { api, .. } = event {")
+            .expect("close handler should exist");
+        let section = &src[builder..close];
+        assert!(!section.contains(concat!(".build(app)", "?")), "a tray error must not end setup");
+        let matched = section.find("match built {").expect("the build result must be matched");
+        let err = section[matched..].find("Err(e) =>").expect("the error arm must exist");
+        let arm = &section[matched + err..];
+        assert!(arm.contains("system_tray::report_tray_build_failed"));
+        assert!(arm.contains("tray_present = false;"));
+        assert!(section.contains("system_tray::tray_icon_dir(true, dirs::runtime_dir()"));
     }
 
     #[test]
