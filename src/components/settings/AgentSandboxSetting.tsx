@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { InlineToggle } from './InlineToggle'
+import { BetaMark } from '../ui/BetaMark'
 import { readShellSandbox, setShellSandbox, type ShellSandboxStatus } from '../../lib/agent-core/shell-sandbox'
 import { noteSandboxStatus } from '../../lib/agent-reach-live'
 
@@ -85,6 +86,8 @@ export function AgentSandboxSetting() {
         label={SANDBOX_LABEL}
         enabled={on}
         onChange={() => change(on ? 'off' : 'workspace', status.blockNetwork)}
+        // 3.1.8: Beta on Windows only, as the changelog says (lib/beta.ts).
+        after={windows ? <BetaMark feature="windows-sandbox" /> : undefined}
       />
       {windows ? (
         <div className={HINT}>{WINDOWS_HINT}</div>

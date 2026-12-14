@@ -246,5 +246,19 @@ test('C: Windows names the downgrade at the switch', async ({ page }) => {
   const hint = page.getByText(/After a crash or a power cut they stay sealed/)
   await expect(hint).toBeVisible()
   await hint.scrollIntoViewIfNeeded()
+  // Beta behind the label, on Windows only (lib/beta.ts).
+  await expect(page.locator('[data-beta="windows-sandbox"]')).toHaveText('Beta')
   await shot(page, 'abc-C-downgrade-hinweis-windows')
+})
+
+test('C2: no Beta at the switch on macOS', async ({ page }) => {
+  await boot(page, { mode: 'workspace', support: 'seatbelt', platform: 'mac' })
+  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+  const row = page.getByText('Agent works only in its folder (sandbox)', { exact: true })
+  if (!(await row.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
+  }
+  await expect(row).toBeVisible()
+  await expect(page.locator('[data-beta="windows-sandbox"]')).toHaveCount(0)
 })

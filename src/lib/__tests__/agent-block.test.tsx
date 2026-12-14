@@ -15,7 +15,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const backend = vi.hoisted(() => ({ backendCall: vi.fn(), isTauri: vi.fn(() => true) }))
 const where = vi.hoisted(() => ({ tauri: true, mobile: false }))
 const caps = vi.hoisted(() => ({ turn: undefined as Record<string, string> | undefined }))
-const box = vi.hoisted(() => ({ mode: 'workspace' as 'off' | 'workspace', declineLoosen: false }))
+const box = vi.hoisted(() => ({ mode: 'workspace' as 'off' | 'workspace', declineLoosen: false, support: 'seatbelt' as string }))
 
 vi.mock('../../api/backend', () => backend)
 vi.mock('../../api/in-tauri', () => ({ isTauri: () => where.tauri }))
@@ -23,7 +23,7 @@ vi.mock('../device-kind', () => ({ isMobile: () => where.mobile }))
 vi.mock('../remote-turn-caps', () => ({ turnCaps: () => caps.turn, isPhoneTurn: () => !!caps.turn }))
 vi.mock('../agent-core/shell-sandbox', () => ({
   DEFAULT_SHELL_SANDBOX: 'off',
-  readShellSandbox: async () => (backend.isTauri() ? { mode: box.mode, blockNetwork: false, support: 'seatbelt', note: null } : null),
+  readShellSandbox: async () => (backend.isTauri() ? { mode: box.mode, blockNetwork: false, support: box.support, note: null } : null),
   setShellSandbox: vi.fn(async (mode: 'off' | 'workspace') => {
     // Loosening asks in the window of the system; "Cancel" keeps it on.
     if (!(mode === 'off' && box.declineLoosen)) box.mode = mode
@@ -43,7 +43,7 @@ import { useChatNoticeStore } from '../../stores/chatNoticeStore'
 import { useChatStore } from '../../stores/chatStore'
 import { AgentBlockNote } from '../../components/chat/AgentBlockNote'
 import { AgentWorkspaceBadge, REACH_COMPUTER, REACH_FOLDER } from '../../components/chat/AgentWorkspaceBadge'
-import { DOWNGRADE_NOTE, SANDBOX_LABEL, WINDOWS_HINT } from '../../components/settings/AgentSandboxSetting'
+import { AgentSandboxSetting, DOWNGRADE_NOTE, SANDBOX_LABEL, WINDOWS_HINT } from '../../components/settings/AgentSandboxSetting'
 import { guardSecrets } from '../../api/mcp/builtin-tools'
 import type { AgentRunContext } from '../../api/agent-context'
 
@@ -360,5 +360,16 @@ describe('the settings row', () => {
     expect(DOWNGRADE_NOTE).toContain('start this version once and quit it')
     expect(WINDOWS_HINT).toContain(`sealed while it is on. ${DOWNGRADE_NOTE}`)
     expect(DOWNGRADE_NOTE).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  it('carries the Beta mark on Windows only', async () => {
+    for (const [support, beta] of [['windows', true], ['seatbelt', false], ['bubblewrap', false]] as const) {
+      box.support = support
+      render(<AgentSandboxSetting />)
+      await screen.findByRole('switch', { name: SANDBOX_LABEL })
+      expect(document.querySelector('[data-beta="windows-sandbox"]') !== null).toBe(beta)
+      cleanup()
+    }
+    box.support = 'seatbelt'
   })
 })
