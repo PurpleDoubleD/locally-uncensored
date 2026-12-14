@@ -2,9 +2,21 @@
 
 All notable changes to Locally Uncensored are documented here.
 
-## [Unreleased]
+## [3.1.7] - 2026-12-14
+
+The agent works on your whole computer, the window no longer freezes on
+Windows, and the character trainer finds the NVIDIA card again.
+LU Cloud keeps its open models: seventeen video models and eight image models
+in the cloud catalogue.
 
 ### Added
+- **Credits left in the prompt window.** With an LU Cloud model, Chat, Agent
+  and Code show the credits you have left right after the Cloud mark under the
+  text field, in red when they run low or will not cover the next request, and
+  "Out of credits" when they are gone. A click opens your account. The number
+  updates after each answer and agent step, never while idle. The phone shows
+  it at the end of the settings button under the field. Local models and your
+  own provider keys show nothing.
 - **Bypass never asks.** In Bypass (Agent chat switch, Code tab preset) the
   agent no longer stops at the card before an unknown web address or before a
   risky action in the LU browser (sending a form, a login, a consent box).
@@ -49,6 +61,26 @@ All notable changes to Locally Uncensored are documented here.
   phones show RAM only.
 
 ### Fixed
+- **A long thought no longer freezes the Code tab
+  ([#334](https://github.com/PurpleDoubleD/locally-uncensored/issues/334)).**
+  With Think on High, a thought of 15,000 tokens or more with code in it made
+  the Code tab stop responding while it streamed. The thought is now written
+  once per frame like the answer, a finished code block is not highlighted
+  again, and the folded preview shows only the end it has room for. Nothing is
+  cut from the thought.
+- **The loop guard sees the same check repeated (#334).** The agent could run
+  the same command with the same output round after round, with a line of text
+  in between, and no guard stopped it. It now gets a nudge on the third
+  identical round and stops on the fifth. A change in between, a plan step
+  done or output that moves on starts the count over.
+- **Benchmark Export saves the report.** In the app it opens the system's Save
+  dialog; on the Mac the button did nothing before.
+- **An empty text field shows no scrollbar
+  ([#336](https://github.com/PurpleDoubleD/locally-uncensored/issues/336)).**
+  On macOS an empty multi-line field (Chat, Code, Create image and video) showed
+  a scrollbar over its placeholder. The field is now sized to hold its text
+  exactly and only scrolls when the text is really taller than the field may
+  grow.
 - **The agent no longer stops in the middle of a task (#314).** A round that
   only announced the next step ("STAGE 1 CONTINUED: CSS styling", "Now let me
   write style.css:") called no tool and ended the run without a word, with the
@@ -188,6 +220,13 @@ All notable changes to Locally Uncensored are documented here.
   the connection dropped while LU Cloud was already working, the page said the
   upload stopped and offered "Try again", which booked and charged a second
   run. It now says the run goes on and points to the shelf or the gallery.
+
+### Security
+- Hardened isolation of the preview and browser windows from the rest of
+  the app.
+- Keys, tokens, password stores, browser profiles and LU's own data stay
+  closed to the agent in every approval mode, Bypass included. A call on such
+  a place gets no card to approve; the tool refuses it.
 
 ## [3.1.6] - 2026-12-08
 
