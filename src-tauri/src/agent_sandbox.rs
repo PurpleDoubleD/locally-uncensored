@@ -949,13 +949,14 @@ pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status,
             return tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string());
         }
     }
+    #[cfg(windows)]
+    let off = next.mode == Mode::Off;
     store(next)?;
     // Windows: LU's saved keys are sealed while the sandbox is on and plain
     // again when it is off (commands/secret.rs, vault_seal). A failure here
     // is logged; the next sandboxed command seals again or refuses to run.
     #[cfg(windows)]
     {
-        let off = next.mode == Mode::Off;
         let done = tokio::task::spawn_blocking(move || {
             if off {
                 crate::commands::secret::vault_seal::unseal_all()
