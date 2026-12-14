@@ -841,6 +841,58 @@ fn apply_trainer_cache_env(cmd: &mut Command, root: &Path, customized: bool) {
     }
 }
 
+/// pip's download cache for the trainer SETUP, always inside the trainer's own
+/// folder: `<root>/cache/pip`, the same folder [`trainer_cache_env`] names.
+///
+/// Unlike the Hugging Face and torch caches, pip's cache is worth nothing once
+/// the setup is through: it holds the wheels that are now installed in the
+/// venv, torch alone about 2.5 GB. Left at pip's OS default it stayed behind
+/// in the user's profile for good, even after LU was removed (purple test
+/// 3.1.7, F3: 2.8 GB in `%LOCALAPPDATA%\pip\cache`). So the two setup pip
+/// calls write here, whatever the root, and [`clear_setup_pip_cache`] empties
+/// it once the setup has been proven to load. A failed setup keeps it, so the
+/// next try does not fetch torch a second time.
+fn setup_pip_cache(root: &Path) -> PathBuf {
+    root.join("cache").join("pip")
+}
+
+/// [`apply_trainer_cache_env`] plus the setup's own pip cache (see
+/// [`setup_pip_cache`]). Only pip's variable is set beyond the migration rule;
+/// the model caches keep their place.
+fn apply_setup_cache_env(cmd: &mut Command, root: &Path, customized: bool) {
+    apply_trainer_cache_env(cmd, root, customized);
+    cmd.env("PIP_CACHE_DIR", setup_pip_cache(root));
+}
+
+/// Empties the trainer's own pip cache after a setup that loads, and says so in
+/// the log. Touches nothing but [`setup_pip_cache`]: never pip's global cache,
+/// never the model caches, never a folder a link points to. Returns the bytes
+/// freed.
+fn clear_setup_pip_cache(root: &Path) -> Option<(PathBuf, u64)> {
+    let dir = setup_pip_cache(root);
+    let meta = fs::symlink_metadata(&dir).ok()?;
+    if !meta.is_dir() {
+        return None;
+    }
+    let bytes = crate::install_state::dir_size(&dir);
+    fs::remove_dir_all(&dir).ok()?;
+    Some((dir, bytes))
+}
+
+/// The log line for [`clear_setup_pip_cache`].
+fn log_setup_pip_cache_cleared(root: &Path, state: &Arc<Mutex<crate::state::InstallState>>) {
+    if let Some((dir, bytes)) = clear_setup_pip_cache(root) {
+        push_log(
+            state,
+            &format!(
+                "Removed the trainer's own pip download cache ({:.1} GB) at {}, the packages are installed.",
+                bytes as f64 / 1_000_000_000.0,
+                dir.display(),
+            ),
+        );
+    }
+}
+
 fn venv_python(root: &Path) -> PathBuf {
     #[cfg(target_os = "windows")]
     { root.join("venv").join("Scripts").join("python.exe") }
@@ -3384,7 +3436,7 @@ fn provision_trainer_env(
         || {
             let mut torch = foreign_system_command(&vpy_for_torch);
             torch.args(&torch_args);
-            apply_trainer_cache_env(&mut torch, root, trainer_root_is_customized());
+            apply_setup_cache_env(&mut torch, root, trainer_root_is_customized());
             torch
         },
         "torch install",
@@ -3416,7 +3468,7 @@ fn provision_trainer_env(
             let mut pkg = foreign_system_command(&vpy_for_pkg);
             pkg.args(["-m", "pip", "install", "--progress-bar", "off", "--no-input", "-c", &constraints_arg, "-e", "."])
                 .current_dir(repo_dir(root));
-            apply_trainer_cache_env(&mut pkg, root, trainer_root_is_customized());
+            apply_setup_cache_env(&mut pkg, root, trainer_root_is_customized());
             pkg
         },
         "musubi install",
@@ -3448,11 +3500,15 @@ fn provision_trainer_env(
             }
             match probe_trainer_env(root, &venv_exe, gpu, device, "after the runtime install").verdict {
                 Preflight::TorchBroken(again) => tail = again,
-                _ => return Ok(()),
+                _ => {
+                    log_setup_pip_cache_cleared(root, state);
+                    return Ok(());
+                }
             }
         }
         return Err(format!("PyTorch does not load in the trainer environment.\n{tail}"));
     }
+    log_setup_pip_cache_cleared(root, state);
     Ok(())
 }
 
@@ -7545,5 +7601,86 @@ mod setup_tests {
         assert_eq!(all.len(), 4);
         let bytes: u64 = all.iter().map(|(_, b)| b).sum();
         assert!((3_000_000_000..3_200_000_000).contains(&bytes), "the screen says about 3 GB: {bytes}");
+    }
+}
+
+/// purple test 3.1.7, F3: the setup left about 2.8 GB of pip downloads in the
+/// global pip cache of the user's profile, and they stayed there after LU was
+/// removed. The setup now keeps pip's cache in the trainer folder and empties
+/// that one folder once the environment loads.
+#[cfg(test)]
+mod f3_the_setup_cleans_its_own_pip_cache {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("lu-trainer-f3-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn the_setup_pip_calls_write_into_the_trainer_folder_even_on_the_default_root() {
+        let root = Path::new("/data/musubi");
+        let mut cmd = Command::new("python");
+        apply_setup_cache_env(&mut cmd, root, false);
+        let envs: Vec<(String, Option<String>)> = cmd
+            .get_envs()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
+            .collect();
+        assert_eq!(
+            envs,
+            vec![("PIP_CACHE_DIR".to_string(), Some(root.join("cache").join("pip").to_string_lossy().into_owned()))],
+            "only pip moves on the default root, the model caches stay where they were",
+        );
+        assert_eq!(setup_pip_cache(root), trainer_cache_env(root)[0].1, "the same folder the customized root uses");
+    }
+
+    #[test]
+    fn clearing_removes_only_the_trainer_pip_cache() {
+        let root = scratch("only");
+        let pip = root.join("cache").join("pip").join("http-v2");
+        fs::create_dir_all(&pip).unwrap();
+        fs::write(pip.join("torch.whl"), vec![0u8; 4096]).unwrap();
+        let hf = root.join("cache").join("huggingface");
+        fs::create_dir_all(&hf).unwrap();
+        fs::write(hf.join("model.safetensors"), b"keep").unwrap();
+        fs::create_dir_all(root.join("venv")).unwrap();
+
+        let (dir, bytes) = clear_setup_pip_cache(&root).expect("there was a cache to clear");
+        assert_eq!(dir, root.join("cache").join("pip"));
+        assert_eq!(bytes, 4096);
+        assert!(!dir.exists());
+        assert!(hf.join("model.safetensors").exists(), "the model cache is not the setup's to clear");
+        assert!(root.join("venv").exists());
+        assert!(clear_setup_pip_cache(&root).is_none(), "nothing left, nothing to say");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_its_place_is_not_followed() {
+        let root = scratch("link");
+        let elsewhere = root.join("someone-elses-cache");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join("wheel"), b"x").unwrap();
+        fs::create_dir_all(root.join("cache")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root.join("cache").join("pip")).unwrap();
+        assert!(clear_setup_pip_cache(&root).is_none());
+        assert!(elsewhere.join("wheel").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_setup_uses_it_and_clears_it_only_after_the_environment_loads() {
+        let src = include_str!("trainer.rs");
+        let start = src.find("fn provision_trainer_env(").expect("provision");
+        let body = &src[start..start + src[start..].find("\n}\n").expect("end")];
+        assert_eq!(body.matches("apply_setup_cache_env(&mut").count(), 2, "torch and the package step");
+        assert!(!body.contains("apply_trainer_cache_env(&mut"), "no setup pip call left on the old cache rule");
+        let probe = body.find("\"after setup\")").expect("probe");
+        let cleared: Vec<usize> = body.match_indices("log_setup_pip_cache_cleared(root, state)").map(|(i, _)| i).collect();
+        assert_eq!(cleared.len(), 2, "both ways out that end in a loading environment");
+        assert!(cleared.iter().all(|&i| i > probe), "never before the environment was proven to load");
     }
 }
