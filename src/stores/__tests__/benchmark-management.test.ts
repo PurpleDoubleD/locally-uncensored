@@ -9,8 +9,10 @@
  * Run: npx vitest run src/stores/__tests__/benchmark-management.test.ts
  */
 import { describe, it, expect, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
-  useBenchmarkStore, toMarkdownReport, unbenchmarked, staleModels, getLeaderboard,
+  useBenchmarkStore, toMarkdownReport, exportTimestamp, unbenchmarked, staleModels, getLeaderboard,
 } from '../benchmarkStore'
 import type { BenchmarkResult } from '../../lib/benchmark-prompts'
 
@@ -100,6 +102,16 @@ describe('markdown export', () => {
     // rather than a wrong number.
     expect(md).toMatch(/\| 1 \| fast:3b \| \d+ \| 41 \| 41 \| - \| - \| - \| 2 \|/)
     expect(md).toContain('3 runs across 2 models.')
+  })
+
+  it('the Generated time is the local clock, not UTC', () => {
+    // Local 14:51 on 14.12., whatever the time zone of the machine.
+    const d = new Date(2026, 11, 14, 14, 51, 30)
+    expect(exportTimestamp(d)).toBe('2026-12-14 14:51')
+    expect(exportTimestamp(new Date(2026, 0, 2, 3, 4))).toBe('2026-01-02 03:04')
+    const src = readFileSync(join(__dirname, '../../components/models/BenchmarkView.tsx'), 'utf8')
+    expect(src).toContain('toMarkdownReport(results, exportTimestamp(new Date()))')
+    expect(src).not.toContain('toISOString().slice(0, 16)')
   })
 
   it('says so plainly when there is nothing to export', () => {
