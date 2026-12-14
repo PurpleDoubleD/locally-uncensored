@@ -19,7 +19,7 @@ import { FILE_ONLY_TEXT } from '../../lib/chat-files'
 import { ToolCallBlock } from './ToolCallBlock'
 import { ToolCallBand } from './ToolCallBand'
 import { groupAgentBlocks } from '../../lib/tool-call-groups'
-import { liveThoughtBeforeId } from '../../lib/code-thought-place'
+import { liveThoughtBeforeId, roundHasAnswerText } from '../../lib/code-thought-place'
 import type { AgentBlock } from '../../types/agent-mode'
 import { ThinkingBlock } from './ThinkingBlock'
 import { MarkdownRenderer } from './MarkdownRenderer'
@@ -516,7 +516,7 @@ export function CodexView() {
                         const liveThought = msg.role === 'assistant' && msg.thinking ? (
                           <ThinkingBlock
                             thinking={msg.thinking}
-                            streaming={running && !cleanContent.trim()}
+                            streaming={running && !roundHasAnswerText(msg.content, msg.agentBlocks)}
                           />
                         ) : null
                         // While this message streams, an open ` or ** is closed

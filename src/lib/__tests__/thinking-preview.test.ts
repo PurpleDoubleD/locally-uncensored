@@ -34,8 +34,9 @@ describe('collapsed by default, everywhere', () => {
 
 describe('the streaming peek', () => {
   it('is bounded to a few lines and clips the rest', () => {
-    expect(block).toMatch(/PREVIEW_MAX_H = 'max-h-\[\d+px\]'/)
-    const px = Number(block.match(/max-h-\[(\d+)px\]/)![1])
+    // A fixed height (David 14.12.2026): nothing jumps while it fills.
+    expect(block).toMatch(/PREVIEW_H = 'h-\[\d+px\]'/)
+    const px = Number(block.match(/PREVIEW_H = 'h-\[(\d+)px\]'/)![1])
     // 3-4 lines of 0.65rem leading-relaxed text, not a full transcript
     expect(px).toBeGreaterThanOrEqual(48)
     expect(px).toBeLessThanOrEqual(80)

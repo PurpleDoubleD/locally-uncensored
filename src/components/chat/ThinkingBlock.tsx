@@ -20,8 +20,10 @@ interface Props {
     label?: string
 }
 
-// Four lines of the 0.65rem / leading-relaxed reasoning text.
-const PREVIEW_MAX_H = 'max-h-[68px]'
+// Four lines of the 0.65rem / leading-relaxed reasoning text. A fixed
+// height, not a cap (David 14.12.2026): the window does not grow line by line
+// while the thought starts, nothing below it jumps.
+const PREVIEW_H = 'h-[68px]'
 
 export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props) {
     const [open, setOpen] = useState(false)
@@ -77,7 +79,8 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
                 // to the header toggle.
                 <div
                     ref={previewRef}
-                    className={`pl-4 pb-1 pt-0.5 ${PREVIEW_MAX_H} overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,transparent,#000_20px)]`}
+                    data-testid="thinking-peek"
+                    className={`pl-4 pb-1 pt-0.5 ${PREVIEW_H} overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,transparent,#000_20px)]`}
                 >
                     <div className="t-micro leading-relaxed italic text-blue-200/60">
                         <MarkdownRenderer content={peek} />

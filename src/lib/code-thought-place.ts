@@ -20,3 +20,19 @@ export function liveThoughtBeforeId(ordered: AgentBlock[]): string | null {
   }
   return first
 }
+
+/**
+ * Has the round that runs now written answer text yet? The message content
+ * is the answers of the finished rounds, joined by a blank line (useCodex
+ * `fullContent`), plus whatever the running round streams. Only while the
+ * running round has none is its thought live, and the folded thought shows
+ * its last lines (David 14.12.2026). Comparing against `content` alone hid
+ * that window from the second round on, because the first round's answer
+ * was already in it.
+ */
+export function roundHasAnswerText(content: string | undefined, blocks: AgentBlock[] | undefined): boolean {
+  const text = content ?? ''
+  if (!text.trim()) return false
+  const done = (blocks ?? []).filter((b) => b.phase === 'answer' && b.content).map((b) => b.content).join('\n\n')
+  return text.length > done.length
+}
