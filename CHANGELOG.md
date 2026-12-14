@@ -91,7 +91,7 @@ and macOS these changes arrive with 3.1.8.
 
 The agent works on your whole computer, the window no longer freezes on
 Windows, and the character trainer finds the NVIDIA card again.
-LU Cloud keeps its open models: seventeen video models and eight image models
+LU Cloud keeps its open models: thirty-four video models and thirteen image models
 in the cloud catalogue.
 
 ### Added
@@ -370,7 +370,7 @@ video models and eight image models in the cloud catalogue.
 
 Changes on top of 3.1.4, which came out as a prerelease only. Everything
 listed under 3.1.4 is part of this version.
-LU Cloud keeps its open models: seventeen video models and eight image models
+LU Cloud keeps its open models: thirty-four video models and thirteen image models
 in the cloud catalogue.
 
 ### Changed
@@ -406,7 +406,7 @@ in the cloud catalogue.
 
 Two or three of your trained characters in one picture, long videos from
 scenes, and LU makes room on the graphics card by itself.
-LU Cloud keeps its open models: seventeen video models and eight image models
+LU Cloud keeps its open models: thirty-four video models and thirteen image models
 in the cloud catalogue.
 
 ### Added
@@ -626,7 +626,7 @@ in the cloud catalogue.
 
 Scene to Video comes to the desktop app, and Agent mode asks in the chat where
 it works.
-LU Cloud keeps its open models: seventeen video models and eight image models
+LU Cloud keeps its open models: thirty-four video models and thirteen image models
 in the cloud catalogue.
 
 ### Added

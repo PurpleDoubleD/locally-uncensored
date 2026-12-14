@@ -44,10 +44,12 @@ import {
 const ERWARTET = {
   chatModels: 41,
   measuredChatModels: 34,
-  flashModels: 12,
+  flashModels: 14,
   flashDailyTokens: 500_000,
-  imageModels: 17,
-  videoModels: 32,
+  // 14.12.2026: dazu Qwen Edit, Lustify v8 und WAI Illustrious im Bild, 13
+  // MiniMax-H3-Stufen, drei Wan 3.0 Pro und Seedance 2.5 Flash im Video.
+  imageModels: 22,
+  videoModels: 49,
   // 13.09.2026, Verkaufs-Panel: die zwei Teilmengen ohne eingebaute
   // Inhaltsschranke (`adult: true` im Medienkatalog des Web-Repos) und die
   // zwei Zahlen des Einstiegsabos, die der Kaufknopf und der Abo-Satz nennen.
@@ -68,8 +70,13 @@ const ERWARTET = {
   //
   // Ein Baum, der den Katalogumbau vom 13.09.2026 nicht hat, zaehlt sechs;
   // einer ohne den Create-Studio-Katalog zehn.
-  openImageModels: 8,
-  openVideoModels: 17,
+  //
+  // 14.12.2026: drei klassische plus zehn Studio-Bildmodelle (nucleus-image
+  // ausgemustert; dazu Seedream 5.5 und Edit, krea-2-turbo, moss-image, Qwen
+  // Edit, Lustify v8, WAI Illustrious) sind dreizehn; elf klassische plus 23
+  // Studio-Videomodelle sind 34.
+  openImageModels: 13,
+  openVideoModels: 34,
   hostedMonthlyEUR: 19,
   hostedCredits: 900_000,
 } as const

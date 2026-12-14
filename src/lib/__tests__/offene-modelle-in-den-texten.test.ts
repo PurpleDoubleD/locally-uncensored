@@ -52,7 +52,7 @@ const neuesterAbschnitt = () => {
   const ende = text.indexOf('\n## [', start + 1)
   return ende === -1 ? text.slice(start) : text.slice(start, ende)
 }
-const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 17: 'seventeen', 8: 'eight' }
+const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 17: 'seventeen', 8: 'eight', 13: 'thirteen', 34: 'thirty-four' }
 
 /**
  * Die alte Aussage, an ihrer Form erkannt statt an einem festen Satz: ein
@@ -85,7 +85,15 @@ const alsText = (html: string) =>
  * Die Bildtabelle hatte diese Regel nie: `chroma`, `prefect-pony` und
  * `neta-lumina` heissen seit jeher ohne Zusatz.
  */
-const OFFEN_OHNE_SPICY_IM_NAMEN = new Set(['open-video', 'open-video-lora', 'minimax-h3-singularity', 'minimax-h3-singularity-ref'])
+// 14.12.2026: die offenen MiniMax-H3-Stufen (Max, Max Turbo, Enhanced, Hyper,
+// Chili) und Wan 3.0 Pro heissen im Studio-Katalog nach Stufe und Weg, ohne
+// spicy; offen sind sie ueber `adult: true` wie die Singularity.
+const OFFEN_OHNE_SPICY_IM_NAMEN = new Set([
+  'open-video', 'open-video-lora', 'minimax-h3-singularity', 'minimax-h3-singularity-ref',
+  'minimax-h3-max-t2v', 'minimax-h3-max-i2v', 'minimax-h3-max-ref', 'minimax-h3-max-turbo-t2v', 'minimax-h3-max-turbo-i2v',
+  'minimax-h3-enhanced-t2v', 'minimax-h3-enhanced-ref', 'minimax-h3-hyper-t2v', 'minimax-h3-hyper-i2v', 'minimax-h3-hyper-ref',
+  'minimax-h3-chili-t2v', 'minimax-h3-chili-i2v', 'minimax-h3-chili-ref', 'wan-3.0-pro-t2v', 'wan-3.0-pro-i2v', 'wan-3.0-pro-ref',
+])
 
 const blatt = () => new DOMParser().parseFromString(lies('docs/pricing/index.html'), 'text/html')
 
@@ -199,10 +207,12 @@ describe('die Zahl der offenen Modelle', () => {
     }
 
     // Die Herleitung aus dem Kommentar in cloud-pitch.ts, Zahl fuer Zahl.
-    expect(teile('[data-open-video-row]', 'clipCredits')).toEqual({ klassisch: 11, ausDemStudio: 6 })
-    expect(teile('[data-open-image-row]', 'imageCredits')).toEqual({ klassisch: 3, ausDemStudio: 5 })
-    expect(CLOUD_PITCH.openVideoModels).toBe(11 + 6)
-    expect(CLOUD_PITCH.openImageModels).toBe(3 + 5)
+    // 14.12.2026: dazu 13 MiniMax H3, 3 Wan 3.0 Pro und Seedance 2.5 Flash im Video,
+    // Seedream 5.5 (Bild und Edit), Qwen Edit, Lustify v8 und WAI Illustrious im Bild.
+    expect(teile('[data-open-video-row]', 'clipCredits')).toEqual({ klassisch: 11, ausDemStudio: 23 })
+    expect(teile('[data-open-image-row]', 'imageCredits')).toEqual({ klassisch: 3, ausDemStudio: 10 })
+    expect(CLOUD_PITCH.openVideoModels).toBe(11 + 23)
+    expect(CLOUD_PITCH.openImageModels).toBe(3 + 10)
   })
 
   it('und das Blatt liest die Zahl, statt sie zu tippen', () => {

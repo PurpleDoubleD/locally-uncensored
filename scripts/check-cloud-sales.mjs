@@ -1,6 +1,31 @@
 // Cross-repository release guard. No network, credentials or output artifacts.
 // Usage: node scripts/check-cloud-sales.mjs /absolute/path/to/web
-import assert from 'node:assert/strict'
+import strict from 'node:assert/strict'
+// Collect every drift, then fail once (14.12.2026). The guard used to stop at
+// the first one, so a site with 26 drifts showed one and hid 25. Each failed
+// check is written down and the run goes on; a check whose answer later code
+// needs still throws its own error, after the list. The exit code is 1 when
+// anything was written down. "... guard passed" lines below then only say the
+// section ran to its end.
+const failures = []
+const assert = new Proxy(strict, {
+  get(target, key) {
+    const check = target[key]
+    if (typeof check !== 'function') return check
+    return (...args) => {
+      try { return check(...args) } catch (error) {
+        if (error?.code !== 'ERR_ASSERTION') throw error
+        failures.push(error.message.split('\n')[0] + (error.message.includes('\n') ? ` (${error.message.split('\n').filter(Boolean).slice(1, 3).join(' ').trim()})` : ''))
+      }
+    }
+  },
+})
+process.on('exit', (code) => {
+  if (!failures.length) return
+  console.error(`\nCloud sales guard: ${failures.length} drift(s)`)
+  failures.forEach((f, i) => console.error(`${String(i + 1).padStart(3)}. ${f}`))
+  process.exitCode = 1
+})
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -231,7 +256,10 @@ const zahlenseiten = [['docs/pricing/index.html', pricing], ['docs/cloud/index.h
 // Id ein anderes Modell geliefert. Sie stehen im Web unter RETIRED_MODELS und
 // sind aus Katalog und Messtabelle heraus, seither 13. An der Messung der
 // uebrigen hat sich nichts geaendert.
-const MARKED_MODELS = 13
+// 01.12.2026: Lunaris 8B (gemessen `full`) hat das Angebot verlassen
+// (SCHEDULED_RETIREMENTS, Web 89a202d8d), seither 12. Auch hier hat sich an
+// der Messung der uebrigen nichts geaendert.
+const MARKED_MODELS = 12
 // Strenger lesen kann die Menge nur verkleinern: ein Modell, das die lockere
 // Regel schon durchfallen liess, kommt unter der strengen nicht dazu. Sinkt
 // `unfiltered: 'full'` im Katalog unter die Entscheidzahl, ist der Entscheid
@@ -476,9 +504,21 @@ adultRows.forEach((row, index) => {
     // Ein Studio-Modell rechnet je Sekunde Ausgabe und je Aufloesung
     // (studio-contract.ts, studioCredits). Die Seite nennt den Clip von fuenf
     // Sekunden in der kleinsten Aufloesung, die das Modell anbietet.
-    assert.equal(model.studio.price?.mode, 'output', `${model.id}: the studio price is no longer per second of output`)
-    const perSecond = Math.min(...Object.values(model.studio.price.rates))
-    credits = Math.ceil((perSecond * 5) / creditUsd - 1e-9)
+    // Seit 14.12.2026 (MiniMax H3 Max/Turbo/Enhanced/Hyper/Chili, Wan 3.0 Pro)
+    // gibt es offene Modelle mit festem Preis je Zelle aus Aufloesung und
+    // Laenge (mode 'flat', qualityField 'duration', Schluessel '480p/5'). Fuer
+    // sie ist der Clip von fuenf Sekunden die billigste Zelle mit der Laenge 5,
+    // nicht die billigste Zelle mal fuenf.
+    const price = model.studio.price
+    if (price?.mode === 'flat' && price.qualityField === 'duration') {
+      const five = Object.entries(price.rates).filter(([cell]) => cell.endsWith('/5')).map(([, usd]) => usd)
+      assert.ok(five.length > 0, `${model.id}: no five second cell in the studio price`)
+      credits = Math.ceil(Math.min(...five) / creditUsd - 1e-9)
+    } else {
+      assert.equal(price?.mode, 'output', `${model.id}: the studio price is neither per second of output nor per five second cell`)
+      const perSecond = Math.min(...Object.values(price.rates))
+      credits = Math.ceil((perSecond * 5) / creditUsd - 1e-9)
+    }
   } else {
     const price = clipPrice(model.id)
     credits = Math.ceil(price.base / creditUsd)
