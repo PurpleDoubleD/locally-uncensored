@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, Brain } from 'lucide-react'
-import { MarkdownRenderer } from './MarkdownRenderer'
+import { MarkdownRenderer, ChunkedMarkdownRenderer } from './MarkdownRenderer'
 import { stripModelNoise } from '../../lib/strip-model-noise'
 import { thinkingPeekTail } from '../../lib/thinking-peek'
+import { createThinkingChunker } from '../../lib/thinking-chunks'
 import { MOTION_S } from '../ui/motion'
 
 interface Props {
@@ -46,6 +47,13 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
     // never holds up a click. The thought itself stays whole.
     const peek = useMemo(() => (streaming && !open ? thinkingPeekTail(cleaned) : ''), [cleaned, streaming, open])
     const full = useDeferredValue(cleaned)
+    // 3.1.7 purple follow-up (B1): the open block is rendered in pieces, so a
+    // long thought streaming in parses only its growing end per frame, not
+    // all of it. The pieces joined are the whole thought (thinking-chunks.ts).
+    const [chunker] = useState(createThinkingChunker)
+    // Also while folded: the scan picks up at its last cut and costs little,
+    // and the closing animation still has the text to show.
+    const chunks = useMemo(() => chunker(full), [chunker, full])
     if (!cleaned) return null
 
     return (
@@ -88,7 +96,7 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
                     >
                         <div className="pl-4 pb-1 pt-0.5">
                             <div className="t-micro leading-relaxed italic text-blue-200/60">
-                                <MarkdownRenderer content={full} />
+                                <ChunkedMarkdownRenderer chunks={chunks} />
                             </div>
                         </div>
                     </motion.div>

@@ -59,9 +59,11 @@ describe('the streaming peek', () => {
   it('NEGATIVE CONTROL: expanding still yields the full unbounded text', () => {
     const expanded = block.slice(block.indexOf('<AnimatePresence>'))
     // GH #334: the open block renders the whole thought at low priority
-    // (useDeferredValue), still every character of it.
+    // (useDeferredValue), still every character of it. 3.1.7 B1: in pieces
+    // of that whole thought, joined they are all of it (thinking-chunks).
     expect(block).toContain('const full = useDeferredValue(cleaned)')
-    expect(expanded).toContain('<MarkdownRenderer content={full} />')
+    expect(block).toContain('const chunks = useMemo(() => chunker(full), [chunker, full])')
+    expect(expanded).toContain('<ChunkedMarkdownRenderer chunks={chunks} />')
     expect(expanded).not.toContain('max-h-')
   })
 
