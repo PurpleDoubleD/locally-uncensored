@@ -25,6 +25,11 @@ const FAMILY_MATCHERS: Array<{ family: string; test: RegExp }> = [
   { family: 'Llama',      test: /^llama|^meta[-_]?llama/ },
   { family: 'Gemma',      test: /^gemma/ },
   { family: 'MiniMax',    test: /^minimax/ },
+  // LU Cloud since 14.12.2026: MiMo V2.6 Flash (Xiaomi), Hy4 and Hy4 flash
+  // (Tencent). Hy also covers the earlier Hunyuan text models, never the
+  // HunyuanVideo and HunyuanImage pictures of Create.
+  { family: 'MiMo',       test: /^mimo/ },
+  { family: 'Hy',         test: /^hy[-_.]?\d|^hunyuan(?!-?(?:video|image|3d|dit))/ },
   { family: 'Hermes',     test: /^hermes|^nous-/ },
   { family: 'gpt-oss',    test: /^gpt-oss/ },
   { family: 'Mistral',    test: /^mistral|^mixtral/ },

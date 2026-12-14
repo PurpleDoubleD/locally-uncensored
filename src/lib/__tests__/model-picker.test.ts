@@ -208,6 +208,22 @@ describe('families', () => {
     expect(modelFamily('lu-cloud::Gryphe/MythoMax-L2-13b')).toBe(OTHER_FAMILY)
   })
 
+  // LU Cloud since 14.12.2026: MiMo V2.6 Flash, Hy4 and Hy4 flash.
+  it('knows MiMo and Hy', () => {
+    expect(modelFamily('lu-cloud::XiaomiMiMo/MiMo-V2.6-Flash')).toBe('MiMo')
+    expect(modelFamily('lu-cloud::mimo-v2.6-pro')).toBe('MiMo')
+    expect(modelFamily('lu-cloud::tencent/Hy4')).toBe('Hy')
+    expect(modelFamily('lu-cloud::tencent/Hy4-flash')).toBe('Hy')
+    expect(modelFamily('openai::hy-4-flash')).toBe('Hy')
+    expect(modelFamily('tencent/Hunyuan-A13B-Instruct')).toBe('Hy')
+    // Pictures and video of Create are no chat family, and "hy" alone is no model.
+    expect(modelFamily('hunyuanvideo-1.5')).toBe(OTHER_FAMILY)
+    expect(modelFamily('HunyuanImage-2.1')).toBe(OTHER_FAMILY)
+    expect(modelFamily('hydra-7b')).toBe(OTHER_FAMILY)
+    const families = assignFamilies(['lu-cloud::tencent/Hy4', 'lu-cloud::tencent/Hy4-flash', 'lu-cloud::XiaomiMiMo/MiMo-V2.6-Flash'])
+    expect(families.get('lu-cloud::tencent/Hy4-flash')).toBe('Hy')
+  })
+
   it('gives a family with a single model no head of its own', () => {
     const families = assignFamilies(MODELS.map((m) => m.name))
     expect(families.get('lu-cloud::moonshotai/Kimi-K3')).toBe(OTHER_FAMILY)
