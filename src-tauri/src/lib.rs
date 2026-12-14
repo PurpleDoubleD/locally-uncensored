@@ -17,6 +17,9 @@
 mod android_entry;
 #[cfg(target_os = "linux")]
 mod linux_media;
+// Linux: the app's commands only through the ipc: protocol (linux_ipc.rs).
+#[cfg(target_os = "linux")]
+mod linux_ipc;
 mod app_identity;
 // The app's own commands under Tauri's ACL. build.rs uses the file to write
 // the app manifest; the crate only needs it for its tests.
@@ -674,6 +677,11 @@ pub fn run() {
     // phone), before the page runs. The page decides by it which interface
     // loads, instead of guessing from the navigator (host_kind.rs).
     let builder = builder.plugin(host_kind::plugin());
+    // Linux: removes the script message handler from every web view, so
+    // calls reach the app only through the ipc: protocol, which carries the
+    // calling frame's origin for the ACL (linux_ipc.rs).
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(linux_ipc::plugin());
     // The native layer of the phones (plugins/lu-native).
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_lu_native::init());
