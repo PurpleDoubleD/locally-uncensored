@@ -65,7 +65,9 @@ in the cloud catalogue.
 - **A failed step says so.** A failed tool call read "Wrote ..." or "Opened
   ...". It now reads "Could not write ...", and a call you turned down on its
   card reads "Declined: open ...". A command that ran and ended with an error
-  code still reads "Ran", with the code beside it.
+  code still reads "Ran", with the code beside it. A step LU stopped at the
+  edge of the agent's folders reads "Stopped: ...", and a note under it says
+  why and offers the way on.
 - A declined link asks again.
 - **The Code tab names the real sandbox folder** instead of a fixed
   `~/agent-workspace`.
