@@ -11,6 +11,7 @@ import { rememberedFolderRefusal } from '../../api/agents/workspace-validate'
 import type { AgentWorkspace } from '../../types/agent-workspace'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
 import { pathKey } from '../../lib/dev-fs-jail'
+import { AGENT_WORKSPACE_DIR } from '../../lib/app-identity'
 
 interface Props {
   open: boolean
@@ -260,7 +261,7 @@ export function AgentWorkspaceDialog({
             <WorkspaceOption
               icon={<Shield size={16} className="text-emerald-500" />}
               title="Sandbox"
-              body="Separate folder under ~/agent-workspace/, protected by the file tool path jail."
+              body={`Separate folder under ~/${AGENT_WORKSPACE_DIR}/, protected by the file tool path jail.`}
               onClick={handleSandbox}
               disabled={picking}
             />

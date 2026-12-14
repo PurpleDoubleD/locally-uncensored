@@ -13,6 +13,7 @@
  * Rechnung gruen aussehen liessen, ohne sie anzufassen (R2-42).
  */
 import { isActiveCodexStatus, type CodexThreadStatus } from '../types/codex'
+import { AGENT_WORKSPACE_DIR } from './app-identity'
 
 /**
  * What the agent falls back to when the picker is empty, in the words the user
@@ -20,8 +21,17 @@ import { isActiveCodexStatus, type CodexThreadStatus } from '../types/codex'
  * a lie for anybody who set a default workspace in Settings or pinned a folder
  * on this chat: those win over an empty picker (see the precedence above).
  */
-export function codexFallbackLabel(workspacePath: string | null | undefined): string {
-  return workspacePath || '~/agent-workspace'
+export function codexFallbackLabel(
+  workspacePath: string | null | undefined,
+  sandboxSlug?: string | null,
+): string {
+  if (workspacePath) return workspacePath
+  // The sandbox root comes from the one place that names it, and the chat's
+  // own folder in it once that is pinned. The literal "~/agent-workspace"
+  // stood here and was wrong in every build whose root has another name
+  // (Mac test 3.1.7, finding 5), and it never said which folder in it.
+  const root = `~/${AGENT_WORKSPACE_DIR}`
+  return sandboxSlug ? `${root}/${sandboxSlug}` : root
 }
 
 /**

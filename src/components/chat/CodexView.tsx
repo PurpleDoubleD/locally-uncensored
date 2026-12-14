@@ -214,8 +214,12 @@ export function CodexView() {
     activeConversationId ? s.workspaces[activeConversationId] : undefined,
   )
   const defaultWorkspace = useSettingsStore((s) => s.settings.defaultWorkspace)
+  const sandboxSlug = useAgentModeStore((s) =>
+    activeConversationId ? s.workspaceSlugs[activeConversationId] : undefined,
+  )
   const fallbackLabel = codexFallbackLabel(
     resolveWorkspacePath({ perChat: perChatWorkspace, defaultWorkspace }),
+    sandboxSlug,
   )
 
   // Git availability for the Codex view (v2.5.0). Codex shells out to git for

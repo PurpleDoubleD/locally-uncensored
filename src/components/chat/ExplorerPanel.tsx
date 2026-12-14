@@ -128,8 +128,12 @@ export function ExplorerPanel({ onApprovePlan }: Props) {
     activeConversationId ? s.workspaces[activeConversationId] : undefined,
   )
   const defaultWorkspace = useSettingsStore((s) => s.settings.defaultWorkspace)
+  const sandboxSlug = useAgentModeStore((s) =>
+    activeConversationId ? s.workspaceSlugs[activeConversationId] : undefined,
+  )
   const fallbackLabel = codexFallbackLabel(
     resolveWorkspacePath({ perChat: perChatWorkspace, defaultWorkspace }),
+    sandboxSlug,
   )
 
   const [listings, setListings] = useState<Record<string, ExplorerListing>>({})
