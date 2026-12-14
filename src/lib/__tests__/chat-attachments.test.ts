@@ -6,7 +6,7 @@ const prepare = vi.hoisted(() => vi.fn())
 vi.mock('../../api/backend', () => ({ isTauri: () => true, backendCall: backend }))
 vi.mock('../chat-image-input', () => ({ prepareChatImage: prepare }))
 import {
-  __resetAttachmentBackoff, CONTEXT_IMAGE_BUDGET, externalizeConversations, hasInlineImages, OMITTED_IMAGE_NOTE,
+  __resetAttachmentBackoff, CONTEXT_IMAGE_BUDGET, externalizeConversations, hasInlineImages, modelReadable, OMITTED_IMAGE_NOTE,
   originalAttachment, resolveMessageAttachments, storeAttachment,
 } from '../chat-attachments'
 import { coalescedJSONStorage } from '../coalescedStorage'
@@ -104,6 +104,30 @@ describe('separate durable chat attachments', () => {
     const wire = await resolveMessageAttachments([{ role: 'user', content: 'x', images: [original] }])
     expect(wire[0].images![0].data).toBe('YWJj')
     expect(prepare).toHaveBeenCalledOnce()
+  })
+
+  it('A93: an inline HEIC kept in a chat is redrawn before it is sent, or left out with a note, never sent as it is', async () => {
+    // The first bytes of an iPhone HEIC: ftyp heic, mif1 MiPr miaf MiHB.
+    const heic = { data: 'AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAAHLW1ldGEAAAAA', mimeType: 'image/heic', name: 'IMG_0001.HEIC' }
+    const wire = await resolveMessageAttachments([{ role: 'user', content: 'x', images: [heic] }])
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(wire[0].images![0]).toMatchObject({ data: 'YWJj', mimeType: 'image/png' })
+    prepare.mockRejectedValueOnce(new Error('This HEIC photo cannot be opened here.'))
+    const later = await resolveMessageAttachments([
+      { role: 'user', content: 'x', images: [heic] },
+      { role: 'assistant', content: 'error' },
+      { role: 'user', content: 'hello again' },
+    ])
+    expect(later[0].images).toBeUndefined()
+    expect(later[0].content).toBe(`x\n\n${OMITTED_IMAGE_NOTE}`)
+    expect(JSON.stringify(later)).not.toContain('image/heic')
+  })
+
+  it('A93: a PNG or JPEG the composer made goes as it is, a label that does not match its bytes does not', () => {
+    expect(modelReadable({ data: 'iVBORw0KGgoAAAANSUhEUg==', mimeType: 'image/png' })).toBe(true)
+    expect(modelReadable({ data: '/9j/4AAQSkZJRg==', mimeType: 'image/jpeg' })).toBe(true)
+    expect(modelReadable({ data: '/9j/4AAQSkZJRg==', mimeType: 'image/heic' })).toBe(false)
+    expect(modelReadable({ data: 'AAAAJGZ0eXBoZWljAAAAAG1pZjE=', mimeType: 'image/png' })).toBe(false)
   })
 
   it('JSON export on desktop hands references to the native writer, never the image bytes', async () => {
