@@ -1376,6 +1376,11 @@ mod tests {
         let (ok, err) = run(&format!("touch {}/nope.txt", outside.display()));
         assert!(!ok && err.contains("Operation not permitted"), "{err}");
         assert!(!outside.join("nope.txt").exists());
+        // 3.1.8: this real refusal is what sets `sandboxBlocked` on the
+        // command's answer (shell.rs, agent.rs), the flag the step card
+        // shows its line for (lib/agent-block.ts, source "os").
+        println!("seatbelt refused a write outside the folder: {}", err.trim());
+        assert_eq!(block_note(true, 1, "", &err), Some(this_block_note()));
         assert!(!run(&format!("ls {}", closed.display())).0, "a closed folder is not listed");
         assert!(run("cat /etc/hosts > /dev/null").0, "the rest of the disk stays readable");
     }

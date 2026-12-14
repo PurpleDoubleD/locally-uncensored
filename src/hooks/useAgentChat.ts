@@ -3335,8 +3335,10 @@ export function useAgentChat() {
         }
         // C59: a call on a secret path is refused by the tool itself
         // (builtin-tools guardSecrets); the user sees it here, not only the model.
+        // 3.1.8: an app tool's step card says it, so only an MCP tool's call
+        // gets this line (toolRegistry.secretNoticeOf).
         for (const tc of toolCalls) {
-          const hit = toolRegistry.secretHitOf(tc.function?.name ?? '', tc.function?.arguments as Record<string, unknown>)
+          const hit = toolRegistry.secretNoticeOf(tc.function?.name ?? '', tc.function?.arguments as Record<string, unknown>)
           if (hit) {
             addBlock(runState, convId!, assistantMessage.id, {
               id: uuid(), phase: 'reflection', content: secretNotice(toolRegistry.displayName(tc.function.name), hit), timestamp: Date.now(),

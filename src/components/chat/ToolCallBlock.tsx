@@ -17,6 +17,7 @@ import { ScreenTaskSteps } from './ScreenTaskSteps'
 import { ScreenShotStrip } from '../computer/ScreenShotStrip'
 import { ComputerChatPermission, useComputerChatAsk } from '../computer/ComputerChatPermission'
 import { AgentBlockNote } from './AgentBlockNote'
+import { useAgentBlockStore } from '../../stores/agentBlockStore'
 import { SettingChangeAsk, SettingChangeDone, SelfControlDone } from './SettingChangeCard'
 import { WebSourceCards, WebUrlAsk } from './WebSourceCards'
 import { BrowserControls, BrowserShot } from './BrowserControls'
@@ -342,7 +343,10 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
     isRunning && !!st.pending && st.pending.toolName === toolCall.toolName
     && JSON.stringify(st.pending.args ?? {}) === JSON.stringify(toolCall.args ?? {}),
   )
-  const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName))
+  // 3.1.8: a step the folder limit or a closed place stopped never ran, so
+  // the row does not say "Ran" (AgentBlockNote below says why).
+  const stopped = useAgentBlockStore((st) => !!st.entries[toolCall.id])
+  const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName), stopped)
   const stat = diffStat(toolCall.diff)
   const isShell = toolCall.toolName === 'shell_execute'
   const exitCode = isShell ? shellExitCode(toolCall.result) : null

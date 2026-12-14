@@ -130,6 +130,8 @@ export function toolCallTitle(
   args: Record<string, unknown> | undefined,
   status: ToolCallStatus,
   displayName?: string,
+  /** 3.1.8: LU's folder limit or a closed place stopped the call (lib/agent-block.ts): it did not run. */
+  stopped?: boolean,
 ): ToolCallTitle {
   // A workflow step carries its own label as its name ("Step 2 of 6: …").
   if (name.startsWith('Step ') || name.startsWith('Workflow')) return { verb: name }
@@ -140,7 +142,9 @@ export function toolCallTitle(
     const label = displayName && displayName !== name ? displayName : humanName(name)
     return { verb: status === 'pending_approval' ? `Wants to use ${label}` : label }
   }
-  const verb = status === 'pending_approval'
+  const verb = stopped
+    ? `Stopped: ${verbs.ask.replace(/^Wants to /, '')}`
+    : status === 'pending_approval'
     ? verbs.ask
     : status === 'running'
       ? verbs.now

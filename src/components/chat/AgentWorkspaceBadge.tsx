@@ -9,9 +9,15 @@ import type { AgentWorkspace } from '../../types/agent-workspace'
 import { readShellSandbox, setShellSandbox, type ShellSandboxStatus } from '../../lib/agent-core/shell-sandbox'
 import { noteSandboxStatus, watchSandbox } from '../../lib/agent-reach-live'
 
-/** The pill's words for the agent sandbox switch (3.1.8). */
+/**
+ * The pill's words for the agent sandbox switch (3.1.8). "Works on: whole
+ * computer" was the first wording; it was 32 px wider than "Only in this
+ * folder" and pushed the last icon of the strip onto a line of its own (seen
+ * on the handover pictures with the small model chip). "Whole computer" says
+ * the same next to the folder, and the title spells it out.
+ */
 export const REACH_FOLDER = 'Only in this folder'
-export const REACH_COMPUTER = 'Works on: whole computer'
+export const REACH_COMPUTER = 'Whole computer'
 
 /**
  * The agent sandbox switch, as the pill shows it (3.1.8, David). The value
@@ -209,7 +215,7 @@ export function AgentWorkspaceBadge() {
           title={
             sandbox.mode === 'workspace'
               ? 'Agent works only in its folder (sandbox) is on: it reads, writes and runs commands only in the folders of this chat. Click to let it work on the whole computer; LU asks first.'
-              : 'The agent may read, write and run commands on the whole computer, as your approval settings allow. Click to keep it in its folder (sandbox).'
+              : 'Works on: whole computer. The agent may read, write and run commands on the whole computer, as your approval settings allow. Click to keep it in its folder (sandbox).'
           }
           className="px-1.5 py-0.5 border-l border-inherit bg-transparent hover:bg-white/5 disabled:opacity-50"
         >
