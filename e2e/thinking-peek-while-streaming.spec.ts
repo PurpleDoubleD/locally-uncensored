@@ -66,6 +66,9 @@ for (const surface of ['code', 'chat', 'agent'] as const) test(`the folded thoug
   await expect(peek).toBeVisible({ timeout: 20_000 })
   // Wait until the thought is longer than the window, then measure twice.
   await expect(peek).toContainText('Line 20 ', { timeout: 20_000 })
+  // One display: the run line under the thought steps aside while the
+  // thought shows (its header counts the seconds, see the unit test).
+  await expect(page.getByTestId('working-anchor')).toHaveClass(/sr-only/)
   const h1 = (await peek.boundingBox())!.height
   await expect(peek).toContainText('Line 40 ', { timeout: 20_000 })
   const h2 = (await peek.boundingBox())!.height

@@ -49,7 +49,9 @@ describe('the streaming peek', () => {
   })
 
   it('fades the top so old lines scroll out of view, like SlashStepsBlock', () => {
-    expect(block).toContain('[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]')
+    // The fade runs over half the window, so the line leaving at the top
+    // never shows cut hard (David 14.12.2026).
+    expect(block).toContain('[mask-image:linear-gradient(to_bottom,transparent,transparent_6px,#000_34px)]')
     expect(read('../../components/chat/SlashStepsBlock.tsx')).toContain('mask-image:linear-gradient(to_bottom,transparent')
   })
 
