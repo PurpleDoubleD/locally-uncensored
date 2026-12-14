@@ -111,6 +111,9 @@ const ITEMS_317: readonly NoteItem[] = [
 ]
 
 export const MOBILE_RELEASE_NOTES: readonly MobileReleaseNote[] = [
+  // 3.1.8: nothing of it is written for the phone. 3.1.7 was a pre-release
+  // package only, so most phones come from 3.1.6 and get the 3.1.7 page here.
+  note('3.1.8', 'The keyboard stays open in Create, and your credits are under the prompt.', [...ITEMS_317, ...ITEMS_315]),
   // 3.1.7: the lines that reach the phone first, then the 3.1.5 page for whoever skipped it.
   note('3.1.7', 'The keyboard stays open in Create, and your credits are under the prompt.', [...ITEMS_317, ...ITEMS_315]),
   // 3.1.6 (fix release): nothing in it reaches the phone. The phone package
