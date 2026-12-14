@@ -171,6 +171,7 @@ import { useToolAuditStore } from '../stores/toolAuditStore'
 import { makeInTurnCacheLookup } from '../api/agents/in-turn-cache'
 import { explainError as explainToolError } from '../api/agents/error-hints'
 import { hasUnrecoveredOutsideRefusal, OUTSIDE_WORKSPACE_NOTICE } from '../lib/workspace-refusal'
+import { hasAgentBlock } from '../stores/agentBlockStore'
 import { useChatNoticeStore, CHAT_NOTICE_MS } from '../stores/chatNoticeStore'
 import { copyFailedMessage, fileMessageFields, filesWithoutWorkspace, placeChatFiles, toolRoutingText, type ChatFileInput } from '../lib/chat-files'
 import { fitFilesForSend, requestTextOf } from './chat-file-room'
@@ -4146,7 +4147,7 @@ export function useAgentChat() {
       const steps = runState.blocks.flatMap((b) => (b.phase === 'tool_call' && b.toolCall ? [b.toolCall] : []))
       // Only over the conversation it is about: a run that ends after the user
       // moved on does not put its line over another chat.
-      if (hasUnrecoveredOutsideRefusal(steps) && useChatStore.getState().activeConversationId === convId) {
+      if (hasUnrecoveredOutsideRefusal(steps, hasAgentBlock) && useChatStore.getState().activeConversationId === convId) {
         useChatNoticeStore.getState().show('agent-outside-workspace', OUTSIDE_WORKSPACE_NOTICE)
       }
       if (abort.signal.aborted || isRunStopped(convId)) noteStoppedIfEmpty(convId, assistantMessage.id)

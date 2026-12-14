@@ -646,6 +646,10 @@ export async function backendCall<T = unknown>(
     // dev server keeps the agent in its folder and answers 501.
     fs_agent_reach: { path: "/local-api/fs-agent-reach", method: "POST" },
     fs_reach_info: { path: "/local-api/fs-reach-info", method: "POST" },
+    // 3.1.8: "Allow this folder for this chat" on a stopped step
+    // (lib/agent-block-live.ts). The dev server has no folder to grant.
+    agent_folder_offer: { path: "/local-api/agent-folder-offer", method: "POST" },
+    agent_folder_grant: { path: "/local-api/agent-folder-grant", method: "POST" },
     voice_loop_uninstall: { path: "/local-api/voice-loop-uninstall", method: "POST" },
     // REA, the reverse engineering plugin of the agents: the pinned package
     // is fetched and checked by the Rust process only (commands/plugin_rea.rs).

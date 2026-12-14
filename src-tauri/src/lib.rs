@@ -978,6 +978,10 @@ pub fn run() {
             commands::filesystem::fs_agent_reach,
             #[cfg(desktop)]
             commands::filesystem::fs_reach_info,
+            #[cfg(desktop)]
+            commands::filesystem::agent_folder_offer,
+            #[cfg(desktop)]
+            commands::filesystem::agent_folder_grant,
             // System
             commands::system::system_info,
             commands::system::process_list,

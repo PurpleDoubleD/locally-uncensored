@@ -885,7 +885,9 @@ async function executeImageRead(args: ToolArgs, run?: AgentRunContext): Promise<
     const msg = e instanceof Error ? e.message : String(e)
     const size = /too large to preview: (\d+) bytes/i.exec(msg)
     if (size) return tooLargeText(path, Number(size[1]))
-    return `Error: ${msg}`
+    const { jailRefusalReply } = await import('../../lib/agent-block-live')
+    const jail = await jailRefusalReply(IMAGE_READ_TOOL, args as Record<string, unknown>, run, e)
+    return `Error: ${jail ?? msg}`
   }
   if (!data?.base64) return `Error: ${path} could not be read.`
   const name = path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || 'image'
@@ -1020,6 +1022,10 @@ async function executeFileEdit(args: ToolArgs, run?: AgentRunContext): Promise<s
   try {
     data = await backendCall<FsReadResult>('fs_read', { path, ...chatCtx(run, path) })
   } catch (e) {
+    // 3.1.8: a path outside the folders gets the block of the step card.
+    const { jailRefusalReply } = await import('../../lib/agent-block-live')
+    const jail = await jailRefusalReply('file_edit', args as Record<string, unknown>, run, e)
+    if (jail) return `Error: ${jail}`
     return `Error: file_edit could not read ${path}: ${e instanceof Error ? e.message : String(e)}. To create a new file use file_write.`
   }
   if (data.encoding === 'binary' || data.encoding === 'base64') return `Error: file_edit cannot edit a binary file (${path}).`
@@ -1135,12 +1141,16 @@ async function executeFileSearch(args: ToolArgs, run?: AgentRunContext): Promise
 async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRunContext, stdin?: unknown): Promise<string | null> {
   const { reachModeFor, judgeFor } = await import('../../lib/agent-reach-live')
   const here = typeof cwd === 'string' && cwd.trim() ? cwd : undefined
+  const { noteBlock } = await import('../../lib/agent-block-live')
   if (await reachModeFor(run) === 'computer') {
     const { assessReach, closedRefusal } = await import('../../lib/agent-reach')
     const facts = await assessReach('shell_execute', { command, cwd: here, stdin }, judgeFor(run, here))
-    return facts.secret ? closedRefusal(facts.secret) : null
+    if (!facts.secret) return null
+    // 3.1.8: the step card says it too (lib/agent-block.ts), without a button.
+    await noteBlock(run, { source: 'closed', action: 'run', path: facts.secret.path, holds: facts.secret.why })
+    return closedRefusal(facts.secret)
   }
-  const { shellReachOutside, outsideRefusal } = await import('../../lib/shell-scope')
+  const { shellReachOutside } = await import('../../lib/shell-scope')
   const reach = await shellReachOutside(command, async (path) => {
     try {
       await backendCall('fs_info', { path, ...chatCtx(run, path) })
@@ -1149,7 +1159,11 @@ async function outsideFolderRefusal(command: string, cwd: unknown, run?: AgentRu
       return /escapes the allowed workspace/i.test(e instanceof Error ? e.message : String(e))
     }
   }, here)
-  return reach ? outsideRefusal(reach) : null
+  if (!reach) return null
+  // 3.1.8 (lib/agent-block.ts): the same words on the step card and for the
+  // model, with "Allow this folder" and "Work on whole computer" on the card.
+  const where = reach.why === 'outside' ? undefined : reach.why
+  return (await noteBlock(run, { source: 'gate', action: 'run', ...(where ? { where } : { path: reach.path }) }, here)).text
 }
 
 async function executeShellExecute(
@@ -1265,6 +1279,13 @@ async function executeShellExecute(
     return renderHandedOver({ taskId, timeoutMs: data.timeoutMs ?? timeout, stdout: rawOut, stderr: rawErr })
   }
   if (data.timedOut) return `Timed out.\n${err}`
+  // 3.1.8: the system sandbox stopped it. Said on the step card with "Work on
+  // whole computer", and to the model in the same words (lib/agent-block.ts).
+  if (data.sandboxBlocked === true && data.exitCode) {
+    const { noteBlock } = await import('../../lib/agent-block-live')
+    const { text } = await noteBlock(run, { source: 'os', action: 'run' })
+    return `${text}\n\nError (${data.exitCode}):\n${err || output}`
+  }
 
   const kind = commandKind(command)
   // Parsed summaries (plan E4 point 4): they used to hang on the typed tool
@@ -1345,14 +1366,21 @@ async function executeCodeExecute(
     // Same gate as the shell (outsideFolderRefusal): closed places always, the
     // rest only while the agent is kept in its folder.
     const { reachModeFor, judgeFor } = await import('../../lib/agent-reach-live')
+    const { noteBlock } = await import('../../lib/agent-block-live')
     if (await reachModeFor(run) === 'computer') {
       const { assessReach, closedRefusal } = await import('../../lib/agent-reach')
       const facts = await assessReach('code_execute', { code: argString(args, 'code') }, judgeFor(run))
-      if (facts.secret) return closedRefusal(facts.secret)
+      if (facts.secret) {
+        await noteBlock(run, { source: 'closed', action: 'code', path: facts.secret.path, holds: facts.secret.why })
+        return closedRefusal(facts.secret)
+      }
     } else {
-      const { scanCodePaths, outsideRefusal } = await import('../../lib/shell-scope')
+      const { scanCodePaths } = await import('../../lib/shell-scope')
       const reach = scanCodePaths(argString(args, 'code'))
-      if (reach) return outsideRefusal(reach)
+      if (reach) {
+        const where = reach.why === 'outside' ? undefined : reach.why
+        return (await noteBlock(run, { source: 'gate', action: 'code', ...(where ? { where } : { path: reach.path }) })).text
+      }
     }
   }
   const data = await invokeCode({ code: argString(args, 'code'), timeout: 30000, ...chatCtx(run) }, abort, { tool: 'code_execute', run, args })
@@ -1362,6 +1390,11 @@ async function executeCodeExecute(
   // genauere Auskunft.
   if (data.cancelled) return 'Cancelled: the user stopped the run.'
   if (data.timedOut) return `Timed out.\n${err}`
+  if (data.sandboxBlocked === true && data.exitCode) {
+    const { noteBlock } = await import('../../lib/agent-block-live')
+    const { text } = await noteBlock(run, { source: 'os', action: 'code' })
+    return `${text}\n\nError (${data.exitCode}):\n${err || output}`
+  }
   if (data.exitCode && data.exitCode !== 0) return `Error (${data.exitCode}):\n${err || output}`
   return output || (err ? `stderr: ${err}` : 'Done.')
 }
@@ -2897,11 +2930,28 @@ type Executor = (args: ToolArgs, run?: AgentRunContext, signal?: AbortSignal) =>
 export function guardSecrets(name: string, executor: Executor): Executor {
   return async (args, run, signal) => {
     const hit = secretAccessOf(name, args as Record<string, unknown>)
-    if (hit) return secretRefusal(hit)
+    if (hit) {
+      // 3.1.8: the step card says it too (lib/agent-block.ts), never with a button.
+      const { noteBlock } = await import('../../lib/agent-block-live')
+      const { actionOf } = await import('../../lib/agent-block')
+      await noteBlock(run, { source: 'closed', action: actionOf(name), path: hit.path, holds: hit.why })
+      return secretRefusal(hit)
+    }
     // 3.1.7 (lib/agent-reach-live.ts): before a file tool runs, Rust knows
     // whether this chat may leave its folder. Asked once per chat and change.
     if (WORKSPACE_PATH_TOOLS.has(name) && reachPossible(name)) await reachModeFor(run)
-    const out = await executor(args, run, signal)
+    let out: string
+    try {
+      out = await executor(args, run, signal)
+    } catch (e) {
+      // 3.1.8: the Rust jail refused the path. Its error, never the tool's
+      // output, makes the block on the step card (lib/agent-block-live.ts).
+      if (!WORKSPACE_PATH_TOOLS.has(name)) throw e
+      const { jailRefusalReply } = await import('../../lib/agent-block-live')
+      const reply = await jailRefusalReply(name, args as Record<string, unknown>, run, e)
+      if (reply) throw new Error(reply)
+      throw e
+    }
     return name === 'file_search' ? dropSecretLines(out) : out
   }
 }

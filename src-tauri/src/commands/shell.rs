@@ -1259,7 +1259,8 @@ pub(crate) fn shell_execute_sync(
                 let exit_code = status.code().unwrap_or(-1);
                 let stdout_text = captured_full(&out_buf);
                 let mut stderr_text = captured_full(&err_buf);
-                if let Some(note) = crate::agent_sandbox::block_note(sandboxed, exit_code, &stdout_text, &stderr_text) {
+                let blocked = crate::agent_sandbox::block_note(sandboxed, exit_code, &stdout_text, &stderr_text);
+                if let Some(note) = blocked {
                     if !stderr_text.is_empty() {
                         stderr_text.push('\n');
                     }
@@ -1270,6 +1271,9 @@ pub(crate) fn shell_execute_sync(
                     "stderr": stderr_text,
                     "exitCode": exit_code,
                     "timedOut": false,
+                    // 3.1.8: the step card names the block from this flag,
+                    // never from the words in the output (lib/agent-block.ts).
+                    "sandboxBlocked": blocked.is_some(),
                 });
                 // A long result gets cut in the tool reply; what was cut stays
                 // readable under this id (`shell_task_status`). Only the agent

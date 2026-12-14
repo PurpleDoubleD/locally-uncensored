@@ -4,8 +4,16 @@ import { readShellSandbox, setShellSandbox, type ShellSandboxStatus } from '../.
 import { noteSandboxStatus } from '../../lib/agent-reach-live'
 
 /** The row title. The Rust note on a blocked command names it (agent_sandbox.rs, BLOCK_NOTE). */
-export const SANDBOX_LABEL = 'Run agent commands in a sandbox'
+export const SANDBOX_LABEL = 'Agent works only in its folder (sandbox)'
 export const SANDBOX_NETWORK_LABEL = 'Block the internet for agent commands'
+
+/**
+ * 3.1.8: on Windows LU's saved keys are sealed while the sandbox is on
+ * (commands/secret.rs, vault_seal). An older LU cannot open them, so after a
+ * downgrade with the sandbox on the user had to sign in to LU Cloud again
+ * (verified on a real downgrade on Windows). Only there, so only said there.
+ */
+export const DOWNGRADE_NOTE = 'Turn this off before going back to an older LU version, or you will have to sign in to LU Cloud again.'
 
 /**
  * What the sandbox does on Windows and what it cannot do there
@@ -13,7 +21,7 @@ export const SANDBOX_NETWORK_LABEL = 'Block the internet for agent commands'
  * wall that is not there.
  */
 export const WINDOWS_HINT =
-  "Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run at low integrity in a Windows job: they write only there, not in your other folders or the registry, and your key and token folders stay closed. LU's own saved keys and sign-in are sealed while it is on. Browser profiles and the passwords other programs keep in the Windows Credential Manager stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
+  `Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run at low integrity in a Windows job: they write only there, not in your other folders or the registry, and your key and token folders stay closed. LU's own saved keys and sign-in are sealed while it is on. ${DOWNGRADE_NOTE} Browser profiles and the passwords other programs keep in the Windows Credential Manager stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output.`
 
 const HINT = 't-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5'
 

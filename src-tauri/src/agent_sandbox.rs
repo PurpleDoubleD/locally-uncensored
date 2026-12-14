@@ -851,11 +851,11 @@ pub(crate) fn looks_blocked(text: &str) -> bool {
     .any(|w| t.contains(w))
 }
 
-pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Run agent commands in a sandbox.";
+pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).";
 
 /// The same for Windows, where browser profiles stay readable and the
 /// registry and the user's other programs are closed too.
-pub const WINDOWS_BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox at low integrity: it may write only in the agent's folder and the sandbox's temp folder, not in the registry or other folders of yours, and key and token folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Run agent commands in a sandbox.";
+pub const WINDOWS_BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox at low integrity: it may write only in the agent's folder and the sandbox's temp folder, not in the registry or other folders of yours, and key and token folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).";
 
 /// The note for this system.
 pub fn this_block_note() -> &'static str {
@@ -1257,7 +1257,7 @@ mod tests {
         assert_eq!(block_note(true, 1, "", "Set-Content : Der Zugriff auf den Pfad \"C:\\x.txt\" wurde verweigert.\r\n + FullyQualifiedErrorId : System.UnauthorizedAccessException"), note);
         assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Zugriff verweigert: 'C:\\x'", ""), note);
         for n in [BLOCK_NOTE, WINDOWS_BLOCK_NOTE] {
-            assert!(n.contains("Settings > Agent > Agent Permissions > Run agent commands in a sandbox"), "{n}");
+            assert!(n.contains("Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox)"), "{n}");
         }
         assert!(!WINDOWS_BLOCK_NOTE.contains("browser"), "browser profiles stay readable on Windows");
     }
