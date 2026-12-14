@@ -760,7 +760,7 @@ mod imp {
                 if let Some(key) = std::env::var_os(KEY_PROBE_ENV) {
                     match std::fs::read(&key) {
                         Ok(_) => println!("key-read"),
-                        Err(e) => println!("key-denied:{e}"),
+                        Err(e) => println!("key-denied:{}", crate::os_error::english(&e)),
                     }
                 }
                 std::process::exit(0);
@@ -1050,13 +1050,13 @@ mod imp {
             let s = scratch("seal");
             let key_file = s.secret.join("seal.key");
             let k = new_key().unwrap();
-            std::fs::write(&key_file, k).unwrap();
             let user = format!("seal-{}", std::process::id());
             let entry = keyring::Entry::new(CRED_PROBE_SERVICE, &user).unwrap();
             if let Err(e) = entry.set_password(&seal(&k, "cred-secret").unwrap()) {
                 println!("no Credential Manager on this machine, nothing to prove: {e}");
                 return;
             }
+            std::fs::write(&key_file, k).expect("the key file");
             let exe = std::env::current_exe().unwrap();
             let mut inner = crate::process_util::hidden_command(&exe);
             inner
