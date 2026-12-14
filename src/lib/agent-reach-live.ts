@@ -15,10 +15,11 @@ import { backendCall } from '../api/backend'
 import { isTauri } from '../api/in-tauri'
 import { getActiveChatId, getActiveConversationId, getActiveWorkspace, type AgentRunContext } from '../api/agent-context'
 import { isMobile } from './device-kind'
+import { secretAccessOf, secretRefusal } from './secret-paths'
 import { turnCaps } from './remote-turn-caps'
 import { readShellSandbox, type ShellSandboxStatus } from './agent-core/shell-sandbox'
 import type { PermissionLevel } from '../api/mcp/types'
-import { assessReach, reachAsks, reachStage, touchesPaths, type PathFacts, type PathJudge, type ReachAsk, type ReachMode } from './agent-reach'
+import { assessReach, closedRefusal, reachAsks, reachStage, touchesPaths, type PathFacts, type PathJudge, type ReachAsk, type ReachMode } from './agent-reach'
 
 // ── Sandbox ──
 
@@ -119,6 +120,32 @@ export function reachAllowedForChat(conversationId: string | null | undefined): 
 }
 
 // ── Die Frage vor einem Aufruf ──
+
+/**
+ * Die Ablehnung, die ein Aufruf sicher bekommt, weil er einen geheimen Ort
+ * nennt (Schluessel, Browser-Profile, Passwortspeicher, LUs eigene Daten).
+ * Dann braucht er keine Karte: ein Ja wuerde nichts oeffnen. Nur am ganzen
+ * Rechner fragt es dafuer auch Rust; im Ordner lehnt das Werkzeug alles
+ * draussen ohnehin ab, dort gilt nur die Liste in lib/secret-paths.ts.
+ */
+export async function secretRefusalFor(
+  toolName: string,
+  args: Record<string, unknown> | undefined,
+  run: AgentRunContext | null | undefined,
+): Promise<string | null> {
+  const a = args ?? {}
+  const floor = secretAccessOf(toolName, a)
+  if (floor) return secretRefusal(floor)
+  if (!reachPossible(toolName)) return null
+  if ((await reachModeFor(run)) !== 'computer') return null
+  const cwd = typeof a.cwd === 'string' && a.cwd.trim() ? a.cwd : undefined
+  try {
+    const facts = await assessReach(toolName, a, judgeFor(run, cwd))
+    return facts.secret ? closedRefusal(facts.secret) : null
+  } catch {
+    return null
+  }
+}
 
 const RANK: Record<PermissionLevel, number> = { auto: 0, confirm: 1, blocked: 2 }
 

@@ -74,6 +74,19 @@
  *     such batches in a row, halt at NEAR_HALT_AT. A read that only pages
  *     on (the arguments differ in numbers alone) is not counted, and any
  *     new text, a different tool or clearly different arguments start over.
+ *
+ * 10. The same command with the same output (GH #334, 13.12.2026): the Code
+ *     tab killed a server, deleted its test database, started it again and
+ *     asked it with curl for 25 minutes, the plan at step 1 of 3. Every
+ *     round succeeded (5 and 6 count failures), the command killed a new
+ *     process number each time (1 needs byte-identical calls), and the model
+ *     wrote a few new words before each one (8 counts only silent rounds).
+ *     This one looks at what came BACK: the same command, numbers aside, with
+ *     the same output, numbers aside, round after round, and nothing changed
+ *     in between. A write or edit in between starts over, so does a step of
+ *     the plan marked done, and so does output that moves on (a build being
+ *     polled). Reads in between neither count nor reset. Steer at
+ *     SAME_RUN_STEER_AT, halt at SAME_RUN_HALT_AT.
  */
 
 /*
@@ -197,6 +210,24 @@ const NEAR_HALT_AT = 8
 /** Detector 8: a step's text at least this alike to the step before is no news. */
 const NARRATION_NEWS_BELOW = 0.8
 
+/**
+ * Detector 10 (GH #334). Three rounds of the same command with the same
+ * output get one word, five end the run. In the incident that is five rounds
+ * instead of about 25 minutes.
+ */
+const SAME_RUN_STEER_AT = 3
+const SAME_RUN_HALT_AT = 5
+/** Outputs at least this alike, numbers aside, count as the same output. */
+const SAME_OUTPUT_SIMILARITY = 0.9
+/** How much of a long output is compared, from each end. */
+const OUTPUT_SAMPLE_CHARS = 1_500
+
+/** Numbers folded, whitespace folded, long text sampled from both ends. */
+function runShape(s: string): string {
+  const t = s.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim()
+  return t.length > 2 * OUTPUT_SAMPLE_CHARS ? `${t.slice(0, OUTPUT_SAMPLE_CHARS)} ${t.slice(-OUTPUT_SAMPLE_CHARS)}` : t
+}
+
 /** Lower-cased, whitespace folded: the form two near-copies are compared in. */
 function normArgs(args: string): string {
   return args.toLowerCase().replace(/\s+/g, ' ').trim()
@@ -265,6 +296,9 @@ const READ_ONLY_TOOLS = new Set<string>([
   'git_log',
   'git_diff',
 ])
+
+/** Tools that only look: they neither count for detector 10 nor reset it. */
+const LOOK_ONLY_TOOLS = new Set<string>([...READ_ONLY_TOOLS, ...HUNT_TOOLS, ...HUNT_NEUTRAL, ...SEARCH_TOOLS, 'web_fetch'])
 
 /**
  * A shell command that only looks (CA, 14.11.2026). Measured in a real run
@@ -355,6 +389,12 @@ export class AgentLoopGuard {
 
   /** Reads whose capped result was already forgiven once (detector 3). */
   private trimForgiven = new Set<string>()
+  /** Detector 10: the last round's commands with their outputs, and the streak. */
+  private sameRunPrev: Array<{ command: string; output: string }> | null = null
+  private sameRunStreak = 0
+  private sameRunSteered = false
+  /** Plan steps done, as last reported (planProgress). */
+  private planDone = 0
   /** Detector 9: lookups since the last call that changed or ran something. */
   private huntCount = 0
   private huntSteered = false
@@ -618,7 +658,7 @@ export class AgentLoopGuard {
    * neither is a model that fixes its command on the second or third try.
    */
   recordResults(
-    results: Array<{ name: string; failed: boolean; rejected?: boolean; error?: string; args?: Record<string, unknown> }>,
+    results: Array<{ name: string; failed: boolean; rejected?: boolean; error?: string; args?: Record<string, unknown>; output?: string }>,
   ): LoopGuardVerdict {
     if (!this.enabled || results.length === 0) return { action: 'ok' }
 
@@ -651,6 +691,10 @@ export class AgentLoopGuard {
       }
     }
     const ran = results.filter((r) => !r.rejected)
+
+    const sameRun = this.recordSameRun(ran)
+    if (sameRun.action === 'halt') return sameRun
+    const sameRunSteer = sameRun.action === 'steer' ? sameRun : null
 
     // ── Detector 6: per-executable failure streaks ──
     // The reset runs BEFORE this round's failures are counted, so a retry
@@ -690,7 +734,7 @@ export class AgentLoopGuard {
     if (ran.some((r) => !r.failed)) {
       this.failingRounds = 0
       this.failSteered = false
-      return execSteer ?? declinedSteer ?? { action: 'ok' }
+      return execSteer ?? declinedSteer ?? sameRunSteer ?? { action: 'ok' }
     }
 
     // Nothing ran to a good end: every call failed or the user declined it.
@@ -705,6 +749,7 @@ export class AgentLoopGuard {
     }
     if (execSteer) return execSteer
     if (declinedSteer) return declinedSteer
+    if (sameRunSteer) return sameRunSteer
     // A round of nothing but a no has no error to quote; detector 7 speaks for it.
     if (ran.length === 0) return { action: 'ok' }
     if (this.failingRounds >= FAIL_STEER_AT && !this.failSteered) {
@@ -723,6 +768,75 @@ export class AgentLoopGuard {
   }
 
   /**
+   * Detector 10 (GH #334): the same command with the same output, round after
+   * round, with nothing changed in between. `ran` holds the calls that ran
+   * (declined ones are out). A round of reads leaves the count alone.
+   */
+  private recordSameRun(
+    ran: Array<{ name: string; failed: boolean; args?: Record<string, unknown>; output?: string }>,
+  ): LoopGuardVerdict {
+    const changed = ran.some((r) => !r.failed && !EXEC_TOOLS.has(r.name) && !LOOK_ONLY_TOOLS.has(r.name))
+    if (changed) {
+      this.resetSameRun()
+      return { action: 'ok' }
+    }
+    const runs = ran.filter((r) => EXEC_TOOLS.has(r.name))
+    if (runs.length === 0) return { action: 'ok' }
+    // Without the command or its output there is nothing to compare: a new start.
+    const cur = runs.map((r) => ({
+      command: typeof r.args?.command === 'string' ? runShape(r.args.command) : '',
+      output: typeof r.output === 'string' ? runShape(r.output) : null,
+    }))
+    const prev = this.sameRunPrev
+    const known = cur.every((c) => c.command !== '' && c.output !== null)
+    const alike =
+      known &&
+      prev !== null &&
+      cur.every((c) => prev.some((p) =>
+        argSimilarity(p.command, c.command) >= NEAR_SIMILARITY &&
+        argSimilarity(p.output, c.output ?? '') >= SAME_OUTPUT_SIMILARITY))
+    this.sameRunPrev = known ? cur.map((c) => ({ command: c.command, output: c.output ?? '' })) : null
+    if (!alike) {
+      this.sameRunStreak = 1
+      this.sameRunSteered = false
+      return { action: 'ok' }
+    }
+    this.sameRunStreak++
+    const n = this.sameRunStreak
+    if (n >= SAME_RUN_HALT_AT) {
+      return { action: 'halt', reason: `the same command ran ${n} times in a row with the same output and nothing changed in between` }
+    }
+    if (n >= SAME_RUN_STEER_AT && !this.sameRunSteered) {
+      this.sameRunSteered = true
+      const command = runs.map((r) => String(r.args?.command ?? '')).join(' ; ').replace(/\s+/g, ' ').trim()
+      const quote = command.length > 120 ? `${command.slice(0, 120)}…` : command
+      return {
+        action: 'steer',
+        message:
+          `You have now run the same command ${n} times in a row ("${quote}") and got the same output each time, with nothing changed in between. ` +
+          'Running it again will show the same thing. Take the next step of your plan with what it already showed, ' +
+          'or, if it shows a problem, change the code that causes it first. The same command once more without a change ends the run.',
+      }
+    }
+    return { action: 'ok' }
+  }
+
+  private resetSameRun(): void {
+    this.sameRunPrev = null
+    this.sameRunStreak = 0
+    this.sameRunSteered = false
+  }
+
+  /**
+   * How many steps of the plan are done (GH #334). A step done is progress,
+   * so detector 10 starts over; the same command after it is a new check.
+   */
+  planProgress(done: number): void {
+    if (done > this.planDone) this.resetSameRun()
+    this.planDone = Math.max(this.planDone, done)
+  }
+
+  /**
    * The user moved the run to another folder (A136 Punkt 8). Reads in the new
    * place are new reads, exactly as after a mutation: the read epoch starts
    * over. Steers already given stay given.
@@ -735,6 +849,7 @@ export class AgentLoopGuard {
     this.consecutive = 0
     this.prevBatch = null
     this.nearStreak = 0
+    this.resetSameRun()
   }
 
   /** Record the assistant text of one iteration (before its tools run). */

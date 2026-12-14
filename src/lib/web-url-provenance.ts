@@ -22,6 +22,7 @@
 import type { AgentRunContext } from '../api/agent-context'
 import { isMobile } from './device-kind'
 import { isPhoneTurn } from './remote-turn-caps'
+import { bypassFor } from './bypass-stage'
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]}]+/gi
 /** Tools whose results are web content (their links were chosen by a page). */
@@ -211,6 +212,12 @@ export async function guardWebUrl(
   for (const h of allowedHosts.get(convId || '_') ?? []) p.userHosts.add(h)
   const verdict = judgeUrl(url, p)
   if (verdict.ok) return null
+  // Bypass: never ask, this card included (lib/bypass-stage.ts). Not for a
+  // phone turn, which the check below answers as before.
+  if (await bypassFor(run)) {
+    rememberUrls(convId, [url])
+    return null
+  }
   // No card can be drawn on the phone (its tool rows have none) or for a call
   // outside a chat run (a workflow step): there the model is told to ask, and
   // nothing waits for a click that cannot come.

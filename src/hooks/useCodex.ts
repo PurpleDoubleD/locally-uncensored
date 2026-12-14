@@ -49,7 +49,7 @@ import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { noteStoppedIfEmpty } from '../lib/stopped-note'
 import { renderApprovalPreview } from './codexShellGate'
 import { codexAsksBefore } from '../lib/agent-approval-policy'
-import { reachCardFor, reachModeFor, reachPossible } from '../lib/agent-reach-live'
+import { reachCardFor, reachModeFor, reachPossible, secretRefusalFor } from '../lib/agent-reach-live'
 import { reachPromptLine } from '../lib/agent-reach'
 import { buildHermesToolPrompt, buildHermesToolResult, buildHermesToolCall, parseHermesToolCalls, stripToolCallTags, hasToolCallTags } from '../api/hermes-tool-calling'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
@@ -100,6 +100,7 @@ import { explainError as explainToolError } from '../api/agents/error-hints'
 import { budgetFromSettings } from '../api/agents/budget'
 import { settleThinking } from '../lib/thinking-stripper'
 import { openPlanGap, planReconcileSteer, PLAN_RECONCILE_BUDGET } from '../lib/plan-reconcile'
+import { announcesMoreWork, ANNOUNCEMENT_CONTINUE_BUDGET, ANNOUNCEMENT_CONTINUE_STEER } from '../lib/unfinished-announcement'
 import { planResumeAnchor } from '../lib/plan-resume'
 import { useTodoStore } from '../stores/todoStore'
 import { httpStatusOf, isTerminalModelError, retryDelayMs } from '../lib/http-status'
@@ -244,6 +245,9 @@ Rules:
 function withReachCard(inner: ApprovalGate, codexMode: string, convId: string | undefined, fallbackRun: AgentRunContext): ApprovalGate {
   return async (req, tool) => {
     if (!reachPossible(req.toolName)) return inner(req, tool)
+    // A call on a secret place gets no card: the tool refuses it with a clear
+    // sentence, and a yes would open nothing (3.1.7 Nachtrag).
+    if (await secretRefusalFor(req.toolName, req.args, req.run ?? fallbackRun)) return true
     const reach = await reachCardFor(req.toolName, req.args, req.run ?? fallbackRun, { codexMode, categoryLevel: 'confirm' })
     if (!reach) return inner(req, tool)
     const a = req.args || {}
@@ -1416,6 +1420,11 @@ export function useCodex() {
       // stopping. Capped so a model that simply refuses to act can't loop
       // forever (budget + loop-detector are the other backstops).
       let continueNudgesRemaining = 3
+      // A135 (#314), as in the Agent tab: a round that only announces its next
+      // step gets a push, at most ANNOUNCEMENT_CONTINUE_BUDGET per run and
+      // never twice without a tool call in between (A122).
+      let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET
+      let callsAtAnnouncementPush = -1
       // G16: corrective steers when the model ends its turn while its own todo
       // list still has open items (the R31 false completion). Separate budget
       // from the nudges above, because a nudge fires on an EMPTY turn while
@@ -1695,7 +1704,17 @@ export function useCodex() {
           prefix: () => fullContent,
           paint: (text) => useChatStore.getState().updateMessageContent(convId!, assistantMsg.id, text),
         })
-        const settleLivePaint = livePaint.settle
+        // GH #334: the thought goes through the same one-write-per-frame
+        // buffer. It was written on every token, and a 17,000 token thought
+        // with code in it re-rendered the whole transcript per token until
+        // the window stopped answering. Settled together with the answer, so
+        // no late frame paints over the final thought either.
+        const thinkPaint = createLivePaint({
+          suppress: () => false,
+          prefix: () => thinkingContent,
+          paint: (text) => useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, text),
+        })
+        const settleLivePaint = () => { livePaint.settle(); thinkPaint.settle() }
         const liveContent = livePaint.feed
 
         // The three transports, in one try for the context refusal below.
@@ -1869,12 +1888,7 @@ export function useCodex() {
                     modelToUse, sendMessages, tools,
                     { temperature: 0.1, thinking: chatOptions.thinking, maxTokens: chatOptions.maxTokens, window: chatOptions.window, signal: abort.signal },
                     liveContent,
-                    (t) => {
-                      if (keepThinking) {
-                        const combined = thinkingContent ? thinkingContent + '\n\n' + t : t
-                        useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, combined)
-                      }
-                    },
+                    (t) => { if (keepThinking) thinkPaint.feed(t) },
                   )
                   diagLog('streamWithTools-ok', { iter: i, contentLen: turn.content?.length || 0, toolCallsCount: turn.toolCalls?.length || 0 })
                 } catch (thinkErr) {
@@ -1959,12 +1973,7 @@ export function useCodex() {
             // the built-in engine (2026-07-31).
             let turn: StreamedProviderTurn
             const streamOpts = { ...chatOptions, tools }
-            const liveThinking = (t: string) => {
-              if (keepThinking) {
-                const combined = thinkingContent ? thinkingContent + '\n\n' + t : t
-                useChatStore.getState().updateMessageThinking(convId!, assistantMsg.id, combined)
-              }
-            }
+            const liveThinking = (t: string) => { if (keepThinking) thinkPaint.feed(t) }
             // A call still being written names itself on the run anchor
             // (stores/runActivityStore, realtime pass R1).
             const onToolProgress = (p: ToolCallProgress) => {
@@ -2063,9 +2072,7 @@ export function useCodex() {
             if (!keepThinking) return
             const live = thinkSink.live()
             if (!live) return
-            useChatStore.getState().updateMessageThinking(
-              convId!, assistantMsg.id, thinkingContent ? thinkingContent + '\n\n' + live : live,
-            )
+            thinkPaint.feed(live)
           }
           const feedUI = (part: { prose: string; thinking: string }) => {
             if (part.thinking) {
@@ -2379,6 +2386,28 @@ export function useCodex() {
               planReconcilesRemaining--
               diagLog('plan-reconcile-steer', { iter: i, done: gap.done, total: gap.total, remaining: planReconcilesRemaining })
               messages.push({ role: 'user', content: planReconcileSteer(gap) })
+              continue
+            }
+          }
+          // A135 (#314): the narration nudge and the plan check above did not catch it (its
+          // patterns, or its budget), but the round ends by announcing the
+          // next step ("STAGE 1 CONTINUED: CSS styling", "Now let me write
+          // style.css:"). Ending here leaves the task half done without a
+          // word. Same rule as the Agent tab (lib/unfinished-announcement.ts);
+          // the announcement stays visible in the answer text (fullContent).
+          {
+            const callsSoFar = messages.filter((m) => m.role === 'tool').length
+            if (
+              !readOnlyTurn &&
+              announcementContinuesRemaining > 0 &&
+              callsSoFar !== callsAtAnnouncementPush &&
+              announcesMoreWork(turnContent)
+            ) {
+              announcementContinuesRemaining--
+              callsAtAnnouncementPush = callsSoFar
+              diagLog('announcement-continue', { iter: i, left: announcementContinuesRemaining })
+              messages.push({ role: 'assistant', content: turnContent })
+              messages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })
               continue
             }
           }
@@ -2963,8 +2992,12 @@ export function useCodex() {
           readPicturesThisRound++
         }
 
+        // GH #334: a step of the plan done is progress, and the output goes
+        // along, so the guard can tell the same check with the same answer
+        // from work that moves on (detector 10).
+        if (convId) loopGuard.planProgress(useTodoStore.getState().getTodos(convId).filter((t) => t.status === 'completed').length)
         const failVerdict = loopGuard.recordResults(
-          results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs })),
+          results.map((r) => ({ name: r.toolName, failed: resultFailed(r), rejected: r.status === 'rejected', error: r.error ?? (resultFailed(r) ? r.result?.split('\n')[0].slice(0, 300) : undefined), args: r.dispatchedArgs, output: r.result })),
         )
         if (failVerdict.action === 'halt') {
           const msg = `\n\n_(halted: ${failVerdict.reason}. The model is looping. Try a stronger model for multi-step code tasks, or rephrase the instruction.)_`

@@ -1059,7 +1059,55 @@ const NOTE_316: ReleaseNote = {
   ],
 }
 
+// 3.1.7 (14.12.2026). Wer von 3.1.6 kommt, sieht vorn die Aenderungen von
+// 3.1.7, darunter das Blatt von 3.1.6 fuer alle, die es uebersprungen haben.
+const NOTE_317: ReleaseNote = {
+  ...NOTE_316,
+  version: '3.1.7',
+  headline: 'The agent works on your whole computer, and the window no longer freezes on Windows.',
+  lines: [
+    {
+      title: 'The agent works on your whole computer.',
+      detail: 'Agent and Code start in the chat\'s folder but read, write and run commands anywhere by full path. The approval mode decides when it asks: Ask before commands, changes and anything outside the folders, Auto only before risky steps such as deleting outside the folders, system folders, the registry or admin rights, Bypass never. Keys, tokens, password stores and browser profiles stay closed in every mode. The agent sandbox in Settings, Agent keeps it in its folder.',
+    },
+    {
+      title: 'Windows: the main window no longer freezes after setup.',
+      detail: 'On a PC without ComfyUI, LU searched the whole disk for it at every start, on the thread that draws the window. That search and the other startup checks now run in the background, and a window whose page does not load after a minute gets a frame and a notice with the steps that help.',
+    },
+    {
+      title: 'The agent no longer stops in the middle of a task.',
+      detail: 'A round that only announced the next step ended the run without a word. The agent is now told to do that step, in the Agent chat and in the Code tab, at most twice per run.',
+    },
+    {
+      title: 'The character trainer keeps your NVIDIA card.',
+      detail: 'A new bitsandbytes swapped the trainer\'s PyTorch for one that cannot see the card. Setup now holds PyTorch at the build it installed, and Set up or Repair bring a broken trainer back without a full rebuild.',
+    },
+    {
+      title: 'Credits left in the prompt window.',
+      detail: 'With an LU Cloud model, Chat, Agent and Code show the credits you have left after the Cloud mark under the text field, in red when they run low, and a click opens your account.',
+    },
+    {
+      title: 'Live memory meters in the Model Manager.',
+      detail: 'The foot of the left rail shows how full graphics memory (VRAM) and working memory (RAM) are, updated every second, so loading and unloading a model can be seen.',
+    },
+    {
+      title: 'Opening web pages asks far less often.',
+      detail: 'A site you called by its name counts as named, and one yes counts for the whole site in that chat. In Bypass the agent does not ask at all.',
+    },
+    {
+      title: 'Image fixes: FLUX 2 Klein, own workflows and AMD cards.',
+      detail: 'FLUX 2 Klein 4B runs next to Qwen-Image 2.1, an own workflow with KSamplerAdvanced takes the seed of the run, and ComfyUI computes on a Radeon card instead of the graphics inside the processor.',
+    },
+    {
+      title: 'Agent chats keep their place.',
+      detail: 'Thoughts stand in the order they happened, calls after an interim answer stand under it, a follow-up reads only the new part, a chat model stays loaded 30 minutes, and a failed auto-compaction no longer holds up the turn.',
+    },
+    ...NOTE_316.lines,
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  NOTE_317,
   NOTE_316,
   NOTE_315,
   NOTE_314,

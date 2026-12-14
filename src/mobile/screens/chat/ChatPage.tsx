@@ -39,7 +39,7 @@ import { useAppLifecycle } from '../../platform'
 import { EngineNotices } from '../../resilience/EngineNotices'
 import { useCloudOnline } from '../../resilience/useOnline'
 import { CHAT_STRINGS } from '../../strings/chat'
-import { Banner, Button, caretToEnd, Composer, EmptyState, Icon, IconButton, Page, Progress, SkeletonRows, Spinner, toast, tuneSummary } from '../../ui'
+import { Banner, Button, caretToEnd, Chip, Composer, EmptyState, Icon, IconButton, Page, Progress, SkeletonRows, Spinner, toast, tuneSummary } from '../../ui'
 import { ChatNoticeSlot } from '../agent/ChatNoticeSlot'
 import { AgentToolGuard, ComposerAlerts, useComposerStatusParts } from '../agent/ComposerStatus'
 import { chatKey as agentChatKey } from '../agent/parts/chat-ref'
@@ -56,6 +56,8 @@ import { chatModelDirect, chatModelLabel } from './parts/model-name'
 import { DIRECT_MARK } from '../../policy/unfiltered'
 import { useReadingNames } from './parts/logic/reading'
 import { AttachmentChips, CommandList, ContextChip, DictationMeter, useClock } from './parts/ComposerParts'
+import { useComposerCredits } from '../../../hooks/useComposerCredits'
+import { formatCount } from '../../../lib/formatters'
 import { cloudAllowed, isCloudModel } from './parts/consent'
 import { ensureAiConsent } from './parts/policy'
 import { registerChatController, takePendingContinue } from './parts/controller'
@@ -182,6 +184,8 @@ function ChatScreen({ chatId, conversation }: { chatId: string | null; conversat
   const modelName = activeModel ? chatModelLabel(models, activeModel) : null
   // Prompt v2: the grey summary next to the settings button (model, then what is on in this chat).
   const status = useComposerStatusParts(chatId ?? null, agentChatKey(chatId))
+  // LU Cloud credits left (3.1.7): at the end of the settings button, red when short; null outside LU Cloud.
+  const credits = useComposerCredits()
   const tuneRest = tuneSummary([...status.parts, inCloud ? S.chat.cloudPart : null, chatModelDirect(models, activeModel) ? DIRECT_MARK : null])
   const hasLocalModel = useMemo(() => models.some((m) => m.type === 'text' && m.provider !== 'lu-cloud'), [models])
   // From the tap on: a send first searches documents, picks memories and waits for the model, and only
@@ -948,6 +952,12 @@ function ChatScreen({ chatId, conversation }: { chatId: string | null; conversat
             {/* Prompt v2: only warnings stand above the field. The state is the summary of the settings button. */}
             <ComposerAlerts chatKey={agentChatKey(chatId)} />
             {chatId ? <ContextChip chatId={chatId} busy={running} onCompact={() => send('/compact', false)} warnOnly /> : null}
+            {/* Nothing left: a warning that wants a tap, so it stands here, with the way to the account. */}
+            {credits?.tone === 'empty' ? (
+              <Chip mini kind="action" tone="warn" label={S.chat.creditsEmptyName} onPress={() => nav.push('/settings/account')} testid="m-chat-credits-empty" el="C2.14">
+                {S.chat.creditsEmptyChip}
+              </Chip>
+            ) : null}
           </>
         }
         attachments={
@@ -971,7 +981,9 @@ function ChatScreen({ chatId, conversation }: { chatId: string | null; conversat
               {tuneRest ? ` · ${tuneRest}` : null}
             </>
           ),
-          label: S.chat.settingsName(tuneSummary([modelName ?? S.chat.chooseModel, tuneRest])),
+          label: S.chat.settingsName(tuneSummary([modelName ?? S.chat.chooseModel, tuneRest, credits ? (credits.tone === 'empty' ? S.chat.creditsNone : S.chat.creditsName(formatCount(credits.total))) : null])),
+          trail: credits ? (credits.tone === 'empty' ? S.chat.creditsNone : S.chat.creditsTrail(credits.short)) : undefined,
+          trailTone: credits && credits.tone !== 'normal' ? 'warn' : 'default',
           changed: status.changed,
           place: inCloud ? 'cloud' : 'local',
           onPress: () => nav.openSheet('chat-options', { chatId: draftKey }),

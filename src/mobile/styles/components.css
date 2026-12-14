@@ -1485,6 +1485,16 @@ html[data-shell='mobile'].light .m-app .m-btn--apple {
   font-size: var(--m-text-caption);
   line-height: 1.2;
 }
+.m-composer-tune-trail {
+  flex: none;
+  font-size: var(--m-text-caption);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.m-composer-tune-trail[data-m-tone='warn'] {
+  color: var(--m-warn);
+}
 .m-composer-tune-text b {
   font-weight: 500;
   color: var(--m-t1);
