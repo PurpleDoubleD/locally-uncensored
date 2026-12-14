@@ -143,8 +143,10 @@ const components: Components = {
   ul({ children }) {
     return <ul className="list-disc list-inside mb-3 space-y-1">{children}</ul>
   },
-  ol({ children }) {
-    return <ol className="list-decimal list-inside mb-3 space-y-1">{children}</ol>
+  // The start number has to come along: a list that begins at 391 used to be
+  // drawn from 1, so an answer of just "391." read as "1." (purple test F1).
+  ol({ children, start }) {
+    return <ol start={start} className="list-decimal list-inside mb-3 space-y-1">{children}</ol>
   },
   blockquote({ children }) {
     return (
