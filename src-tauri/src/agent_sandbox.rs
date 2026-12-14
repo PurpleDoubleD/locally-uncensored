@@ -830,6 +830,13 @@ pub(crate) fn looks_blocked(text: &str) -> bool {
         "access to the path",
         "unauthorizedaccess",
         "requested registry access is not allowed",
+        // The same on a Windows in another language (3.1.8, purple, German):
+        // the message is translated, these parts of it are not.
+        "permissiondenied",
+        "securityexception",
+        "permissionerror",
+        "[winerror 5]",
+        "0x80070005",
         "sandbox",
         "could not resolve host",
         "network is unreachable",
@@ -1242,6 +1249,13 @@ mod tests {
         assert_eq!(block_note(true, 1, "Out-File : Access to the path 'C:\\x.txt' is denied.", ""), note);
         assert_eq!(block_note(true, 1, "", "ERROR: Access is denied."), note);
         assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Access is denied: 'C:\\x'", ""), note);
+        // A German Windows: PowerShell and Python keep their English ids.
+        assert_eq!(
+            block_note(true, 1, "", "New-Item : Der angeforderte Registrierungszugriff ist unzulässig.\r\n    + CategoryInfo          : PermissionDenied: (HKEY_CURRENT_USER\\Software:String) [New-Item], SecurityException"),
+            note
+        );
+        assert_eq!(block_note(true, 1, "", "Set-Content : Der Zugriff auf den Pfad \"C:\\x.txt\" wurde verweigert.\r\n + FullyQualifiedErrorId : System.UnauthorizedAccessException"), note);
+        assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Zugriff verweigert: 'C:\\x'", ""), note);
         for n in [BLOCK_NOTE, WINDOWS_BLOCK_NOTE] {
             assert!(n.contains("Settings > Agent > Agent Permissions > Run agent commands in a sandbox"), "{n}");
         }
