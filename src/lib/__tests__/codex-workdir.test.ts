@@ -29,6 +29,20 @@ describe('what the empty state is allowed to promise', () => {
     expect(codexFallbackLabel(null)).toBe('~/agent-workspace')
     expect(codexFallbackLabel('')).toBe('~/agent-workspace')
   })
+
+  // Mac test 3.1.7, finding 5: the label said "~/agent-workspace" whatever the
+  // folder was really called.
+  it('names the chat folder in the sandbox once it is pinned', () => {
+    expect(codexFallbackLabel(null, 'new-chat-5e61db')).toBe('~/agent-workspace/new-chat-5e61db')
+    expect(codexFallbackLabel('/home/alex/repo', 'new-chat-5e61db')).toBe('/home/alex/repo')
+  })
+
+  it('takes the sandbox root from app-identity, not from a literal', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../codex-workdir.ts', import.meta.url), 'utf8')
+    expect(src).toContain('AGENT_WORKSPACE_DIR')
+    expect(src).not.toMatch(/['`]~\/agent-workspace/)
+  })
 })
 
 describe('when the working directory is held', () => {

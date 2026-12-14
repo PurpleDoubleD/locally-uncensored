@@ -6,6 +6,7 @@
  * Ctrl+L       — Focus chat input
  * Ctrl+E       — Export chat
  * Ctrl+/       — Show shortcuts help
+ * Ctrl+,       — Settings (Cmd+, on a Mac, as in every Mac app)
  * Ctrl+Shift+D — Toggle dark/light mode
  * Escape       — Close any open panel/modal
  *
@@ -88,6 +89,7 @@ export type ShortcutId =
   | 'export-chat'
   | 'toggle-theme'
   | 'show-shortcuts'
+  | 'open-settings'
 
 /** Ein Tastendruck, soweit die Zuordnung ihn liest. */
 export interface ShortcutChord extends ShortcutKeyEvent {
@@ -120,6 +122,9 @@ export function shortcutCommandFor(e: ShortcutChord, inInput: boolean, isMac: bo
     // deshalb nicht hinter einer `!shiftKey`-Sperre liegen, sonst wäre Ctrl+/
     // dort tot — und die Tastatur dieses Hauses ist deutsch.
     case '/': return 'show-shortcuts'
+    // Cmd+, on a Mac opens the settings in every app there (GH #342); Ctrl+,
+    // on Windows and Linux. The settings view in this window, no own window.
+    case ',': return 'open-settings'
     default: return null
   }
 }
@@ -171,6 +176,10 @@ export const SHORTCUT_ACTIONS: Readonly<Record<ShortcutId, () => void>> = {
 
   'show-shortcuts': () => {
     window.dispatchEvent(new CustomEvent('lu-show-shortcuts'))
+  },
+
+  'open-settings': () => {
+    useUIStore.getState().setView('settings')
   },
 }
 
@@ -262,6 +271,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: 'export-chat', keys: 'Ctrl+E', description: 'Export chat as Markdown' },
   { id: 'toggle-theme', keys: 'Ctrl+Shift+D', description: 'Toggle dark/light mode' },
   { id: 'show-shortcuts', keys: 'Ctrl+/', description: 'Show keyboard shortcuts' },
+  { id: 'open-settings', keys: 'Ctrl+,', description: 'Open settings' },
   { id: null, keys: 'Escape', description: 'Close panel or modal' },
 ]
 
