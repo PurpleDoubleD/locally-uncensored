@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Save, Check, Loader2, Settings2, X } from 'lucide-react'
 import { useModelPickStore, MODEL_PICK_TIMEOUT_MS, type ModelPickKind, type ModelPickRequest } from '../../stores/modelPickStore'
+import { useI18n } from '../../i18n'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { getImageModels, getVideoModels, isI2VModel, isT2VCapable } from '../../api/comfyui'
 import type { AgentToolCall } from '../../types/agent-mode'
@@ -80,6 +81,7 @@ function ModelList({ models, selected, onPick }: { models: string[]; selected: s
 // ── Blocking pick (pre-VRAM-swap) ─────────────────────────────────
 
 export function ModelPickerCard({ request }: { request: ModelPickRequest }) {
+  const { t: tr } = useI18n()
   const choose = useModelPickStore((s) => s.choose)
   const [selected, setSelected] = useState(request.current)
   const [save, setSave] = useState(false)
@@ -111,8 +113,8 @@ export function ModelPickerCard({ request }: { request: ModelPickRequest }) {
   return (
     <div className="mt-1 ml-5 rounded-md border border-blue-400/25 bg-blue-500/[0.04] px-2.5 py-2 space-y-1.5" data-testid="model-picker-card">
       <div className="t-micro font-medium text-gray-700 dark:text-gray-300">
-        Pick the {PICK_KIND_LABEL[request.kind]}
-        <span className="ml-1 font-normal text-gray-500 dark:text-gray-500">runs before the VRAM swap</span>
+        {request.kind === 'image' ? tr('chat.pickImageModel') : tr('chat.pickVideoModel')}
+        <span className="ml-1 font-normal text-gray-500 dark:text-gray-500">{tr('chat.runsBeforeSwap')}</span>
       </div>
       <ModelList models={request.models} selected={selected} onPick={setSelected} />
       <div className="flex items-center gap-2 pt-0.5">
@@ -121,19 +123,19 @@ export function ModelPickerCard({ request }: { request: ModelPickRequest }) {
           onClick={(e) => { e.stopPropagation(); choose({ model: selected, save }) }}
           className="flex items-center gap-1 px-2.5 py-1 rounded t-micro font-medium text-blue-700 dark:text-blue-300 bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/25 transition-colors"
         >
-          <Check size={10} /> Continue
+          <Check size={10} /> {tr('chat.continue')}
         </button>
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); setSave(!save) }}
-          title="Remember this model for future prompts"
+          title={tr('chat.rememberModel')}
           className={`flex items-center gap-1 px-2 py-1 rounded text-[0.55rem] border transition-colors ${
             save
               ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
               : 'text-gray-500 dark:text-gray-500 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20'
           }`}
         >
-          <Save size={10} /> {save ? 'Will remember' : 'Remember'}
+          <Save size={10} /> {save ? tr('chat.willRemember') : tr('chat.remember')}
         </button>
         <span className="ml-auto text-[0.5rem] text-gray-400 dark:text-gray-600">
           auto-continues with {shortName(selected)} in {secondsLeft}s

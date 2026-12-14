@@ -6,6 +6,7 @@
 // gallery (galleryDownload.ts, saveBytes).
 import { extFor, saveBytes } from '../../create/experimental/galleryDownload'
 import { useChatNoticeStore, CHAT_NOTICE_MS } from '../../../stores/chatNoticeStore'
+import { translate } from '../../../i18n'
 
 const KIND: Record<string, 'image' | 'video' | 'audio'> = { png: 'image', mp4: 'video', mp3: 'audio' }
 
@@ -23,7 +24,7 @@ export async function saveChatMedia(url: string, name: string): Promise<void> {
   } catch (err) {
     useChatNoticeStore.getState().show(
       'create-save',
-      `Download failed: ${err instanceof Error ? err.message : String(err)}`,
+      `${translate('notice.downloadFailed', 'Download failed')}: ${err instanceof Error ? err.message : String(err)}`,
       'fehler',
       CHAT_NOTICE_MS,
     )

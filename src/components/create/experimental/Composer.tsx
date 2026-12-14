@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useI18n } from '../../../i18n'
 import { soundWayShown } from '../../../lib/local-speech'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles, X, SlidersHorizontal, Square, Upload, Workflow } from 'lucide-react'
@@ -93,6 +94,7 @@ const NEGATIVE_FIELD_MAX = 'min(120px, calc(9vh / var(--ui-scale, 1)))'
 const MAC_EDIT_PLACEHOLDER = 'Describe what to change in this image. Paint a mask to change only that area…'
 
 export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props) {
+  const { t: tr } = useI18n()
   const intent = useCreateStore((s) => s.intent())
   const meta = INTENT_MAP[intent]
   const prompt = useCreateStore((s) => s.prompt)
@@ -646,7 +648,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                   <PromptField
                     value={negativePrompt}
                     onChange={setNegativePrompt}
-                    placeholder="What to avoid…"
+                    placeholder={tr('create.avoid')}
                     maxHeight={NEGATIVE_FIELD_MAX}
                   />
                 </div>
@@ -693,7 +695,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                 aria-expanded={showNegative}
                 aria-controls="negative-prompt-field"
                 className={cn('t-control px-2 h-[var(--control-h-sm)] rounded-md transition-colors', showNegative ? 'bg-white/10 text-gray-200' : 'text-gray-500 hover:text-gray-300 hover:bg-white/[0.05]')}
-                title="Say what the render should avoid"
+                title={tr('create.avoidTitle')}
               >
                 Negative
               </button>
@@ -752,9 +754,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
               <Tooltip content="Your own ComfyUI workflows, and the tags that pair them with models.">
                 <div className="relative">
                   {OWN_WORKFLOW_INTENTS.has(meta.id) ? (
-                    <Button variant="ghost" size="sm" icon={Workflow} onClick={onOpenWorkflows} title="Workflows and tags" ariaLabel="Use your own ComfyUI workflow">Use your own ComfyUI workflow</Button>
+                    <Button variant="ghost" size="sm" icon={Workflow} onClick={onOpenWorkflows} title={tr('create.workflows')} ariaLabel={tr('create.useWorkflow')}>{tr('create.useWorkflow')}</Button>
                   ) : (
-                    <Button variant="ghost" size="sm" icon={Workflow} iconOnly onClick={onOpenWorkflows} title="Workflows and tags" />
+                    <Button variant="ghost" size="sm" icon={Workflow} iconOnly onClick={onOpenWorkflows} title={tr('create.workflows')} />
                   )}
                   {shouldShowManagerNotice(backend, managerNoticeSeen) && (
                     <span
@@ -769,7 +771,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
               // The one settings icon of the window: the model, the size and
               // everything else of the tab (AdvancedDrawer).
               <Tooltip content="Model, size and all other settings.">
-                <Button variant="ghost" size="sm" icon={SlidersHorizontal} iconOnly onClick={onOpenAdvanced} title="Advanced settings" />
+                <Button variant="ghost" size="sm" icon={SlidersHorizontal} iconOnly onClick={onOpenAdvanced} title={tr('create.advanced')} />
               </Tooltip>
             )}
             {!isUtility && !hub && !soundTab && (
@@ -778,17 +780,17 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                 <ModelChip />
                 <ImageCountChip />
                 <Tooltip content="All advanced settings. Sampler, seed, LoRA, VAE and more.">
-                  <Button variant="ghost" size="sm" icon={SlidersHorizontal} iconOnly onClick={onOpenAdvanced} title="Advanced settings" />
+                  <Button variant="ghost" size="sm" icon={SlidersHorizontal} iconOnly onClick={onOpenAdvanced} title={tr('create.advanced')} />
                 </Tooltip>
               </>
             )}
             {hubRun?.running ? (
-              <Button variant="danger" size="md" icon={X} onClick={hubRun.cancel} disabled={hubRun.cancelDisabled}>Cancel</Button>
+              <Button variant="danger" size="md" icon={X} onClick={hubRun.cancel} disabled={hubRun.cancelDisabled}>{tr('create.cancel')}</Button>
             ) : isGenerating ? (
-              <Button variant="danger" size="md" icon={X} onClick={guardedCancel}>Cancel</Button>
+              <Button variant="danger" size="md" icon={X} onClick={guardedCancel}>{tr('create.cancel')}</Button>
             ) : otherTabRun ? (
               <span className="inline-flex" title={foreignRunLine(otherTabRun)} data-testid="create-waits-for-other-tab">
-                <Button variant="primary" size="lg" icon={Sparkles} disabled>Create</Button>
+                <Button variant="primary" size="lg" icon={Sparkles} disabled>{tr('create.create')}</Button>
               </span>
             ) : hubRun ? (
               <span className="inline-flex" title={hubRun.ready ? undefined : hubRun.hint}>

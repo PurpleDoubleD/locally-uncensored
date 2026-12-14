@@ -45,6 +45,7 @@
 // and keeps a folded "Plan" row at its answer (PlanHistoryRow, lib/plan-pin.ts).
 
 import { useMemo, useState, type ReactNode } from 'react'
+import { useI18n } from '../../i18n'
 import { AlertCircle, Check, Circle, ChevronDown, ChevronRight, Loader2, X } from 'lucide-react'
 import { useTodoStore, type TodoItem } from '../../stores/todoStore'
 import { useCodexStore } from '../../stores/codexStore'
@@ -149,6 +150,7 @@ interface Props {
 }
 
 export function PlanBar({ conversationId, onContinue }: Props) {
+  const { t: tr } = useI18n()
   const todos = useTodoStore((s) => (conversationId ? s.byConversation[conversationId] : undefined))
   // Ticking off every step is not the same as the work being on disk. In
   // Stage-and-Approve the writes wait in the queue, and Morgan read "every step
@@ -210,7 +212,7 @@ export function PlanBar({ conversationId, onContinue }: Props) {
             type="button"
             onClick={() => setPlanOpen(conversationId, collapsed)}
             aria-expanded={!collapsed}
-            title={collapsed ? 'Show every step' : 'Collapse the plan'}
+            title={collapsed ? tr('plan.showSteps') : tr('plan.collapse')}
             className="group flex items-center gap-2 min-w-0 flex-1 text-left"
           >
             <Fold size={ICON_SM} className={`shrink-0 ${GLYPH_QUIET} group-hover:text-gray-900 dark:group-hover:text-gray-50 transition-colors`} />
@@ -239,8 +241,8 @@ export function PlanBar({ conversationId, onContinue }: Props) {
           <button
             type="button"
             onClick={() => clearTodos(conversationId)}
-            title="Clear the plan"
-            aria-label="Clear the plan"
+            title={tr('plan.clear')}
+            aria-label={tr('plan.clear')}
             className={`flex items-center justify-center w-5 h-5 rounded ${GLYPH_QUIET} hover:text-gray-900 dark:hover:text-gray-50 transition-colors shrink-0`}
           >
             <X size={ICON_SM} />
@@ -325,6 +327,7 @@ function PlanSteps({ todos, states, runActive }: { todos: TodoItem[]; states: Pl
  * because that run is over.
  */
 export function PlanHistoryRow({ todos, className = '' }: { todos: TodoItem[]; className?: string }) {
+  const { t: tr } = useI18n()
   const [open, setOpen] = useState(false)
   const Fold = open ? ChevronDown : ChevronRight
   return (
@@ -333,7 +336,7 @@ export function PlanHistoryRow({ todos, className = '' }: { todos: TodoItem[]; c
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title={open ? 'Fold the plan' : 'Show the plan'}
+        title={open ? tr('plan.fold') : tr('plan.show')}
         className="group flex items-center gap-2 text-left"
       >
         <Fold size={ICON_SM} className={`shrink-0 ${GLYPH_QUIET} group-hover:text-gray-900 dark:group-hover:text-gray-50 transition-colors`} />

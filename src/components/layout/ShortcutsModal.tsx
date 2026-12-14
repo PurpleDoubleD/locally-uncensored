@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import { SHORTCUTS, platformKeys } from '../../hooks/useKeyboardShortcuts'
 import { Modal } from '../ui/Modal'
+import { useI18n } from '../../i18n'
 
 export function ShortcutsModal() {
   const [open, setOpen] = useState(false)
+  const { t } = useI18n()
 
   useEffect(() => {
     const handler = () => setOpen(true)
@@ -12,7 +14,7 @@ export function ShortcutsModal() {
   }, [])
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title="Keyboard Shortcuts">
+    <Modal open={open} onClose={() => setOpen(false)} title={t('shortcuts.title', 'Keyboard Shortcuts')}>
       <div className="space-y-1.5">
         {SHORTCUTS.map(s => (
           <div key={s.keys} className="flex items-center justify-between py-1.5">

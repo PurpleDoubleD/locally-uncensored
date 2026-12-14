@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useI18n } from '../../i18n'
 import { motion } from 'framer-motion'
 import { MessageSquarePlus, Bot } from 'lucide-react'
 import { Modal } from '../ui/Modal'
@@ -25,6 +26,7 @@ import { MOTION_S } from '../ui/motion'
 export const TOOLBAR_LABEL_TEXT = 'text-[0.55rem]'
 
 export function AgentModeToggle() {
+  const { t: tr } = useI18n()
   const [showNewChatModal, setShowNewChatModal] = useState(false)
   const [neverShowChecked, setNeverShowChecked] = useState(false)
   const activeConversationId = useChatStore((s) => s.activeConversationId)
@@ -122,8 +124,8 @@ export function AgentModeToggle() {
           !isCompatible
             ? 'This model is not agent-compatible'
             : isActive
-              ? 'Agent Mode is on. Click to turn off'
-              : 'Agent Mode is off. Click to turn on'
+              ? tr('agent.toggleOn')
+              : tr('agent.toggleOff')
         }
         className={
           `flex items-center gap-1 px-2 py-0.5 rounded border transition-colors ${TOOLBAR_LABEL_TEXT} ` +
@@ -139,7 +141,7 @@ export function AgentModeToggle() {
       </button>
 
       {/* New Chat Required Modal */}
-      <Modal open={showNewChatModal} onClose={() => { setShowNewChatModal(false); setNeverShowChecked(false) }} title="New Chat Required" ariaLabel="New chat required">
+      <Modal open={showNewChatModal} onClose={() => { setShowNewChatModal(false); setNeverShowChecked(false) }} title={tr('agent.newChatRequired')} ariaLabel={tr('agent.newChatRequired')}>
         <div className="space-y-4">
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -152,7 +154,7 @@ export function AgentModeToggle() {
                 „dieser Dialog ist offen" ist keins davon. Der Titel darunter
                 sagt dasselbe in Worten (`lib/hinweis.ts`). */}
             <p className="text-[12px] text-gray-400 leading-relaxed">
-              Agent Mode needs to be active from the start of a conversation to work properly. Start a new chat with Agent Mode enabled.
+              {tr('agent.newChatBody')}
             </p>
           </motion.div>
 

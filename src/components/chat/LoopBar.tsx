@@ -5,6 +5,7 @@
 // from stopping. An endless job you cannot see is not a feature, it is a bill.
 
 import { useEffect, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { RefreshCw, Square } from 'lucide-react'
 import { useConversationLoop } from '../../stores/agentLoopStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -29,6 +30,7 @@ export function loopCountdownSecs(loop: { nextAt: number; intervalMs: number }, 
 }
 
 export function LoopBar({ onStop }: Props) {
+  const { t: tr } = useI18n()
   const activeConversationId = useChatStore((s) => s.activeConversationId)
   // Only the ACTIVE conversation's own loop, never a foreign one (B2): the
   // store now holds one per conversation, and a loop running elsewhere must
@@ -65,7 +67,7 @@ export function LoopBar({ onStop }: Props) {
         <button
           // Called bare: the click event is not an argument of Stop (GH #140).
           onClick={() => onStop()}
-          title="Stop the loop"
+          title={tr('loop.stop')}
           className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.55rem] text-gray-600 dark:text-gray-300 hover:bg-gray-200/60 dark:hover:bg-white/10 transition-colors shrink-0"
         >
           <Square size={8} /> stop

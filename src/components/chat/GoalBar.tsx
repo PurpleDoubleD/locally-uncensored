@@ -6,11 +6,13 @@
 // gone.
 
 import { X, Target } from 'lucide-react'
+import { useI18n } from '../../i18n'
 import { useAgentGoalStore } from '../../stores/agentGoalStore'
 import { useChatStore } from '../../stores/chatStore'
 import { COMPOSER_MAX_W } from './composer-width'
 
 export function GoalBar() {
+  const { t: tr } = useI18n()
   const activeConversationId = useChatStore((s) => s.activeConversationId)
   const goal = useAgentGoalStore((s) => (activeConversationId ? s.goals[activeConversationId] : undefined))
   const clearGoal = useAgentGoalStore((s) => s.clearGoal)
@@ -30,7 +32,7 @@ export function GoalBar() {
         </span>
         <button
           onClick={() => clearGoal(activeConversationId)}
-          title="Clear the goal for this session"
+          title={tr('goal.clear')}
           className="flex items-center justify-center w-4 h-4 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors shrink-0"
         >
           <X size={10} />

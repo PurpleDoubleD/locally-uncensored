@@ -7,6 +7,7 @@ import { mountFatalError } from './lib/fatal-error'
 import { installMcpShutdown } from './api/mcp/shutdown'
 import { installBackgroundShutdown } from './lib/background-shutdown'
 import { isMobileHost } from './lib/mobile-host'
+import { I18nProvider } from './i18n'
 
 const rootEl = document.getElementById('root')!
 
@@ -134,7 +135,7 @@ async function boot() {
     <StrictMode>
       <ErrorBoundary root>
         <LucideProvider absoluteStrokeWidth strokeWidth={ICON_STROKE_PX}>
-          {tree}
+          <I18nProvider>{tree}</I18nProvider>
           {/* W33: no web view menu on a right click in a release build, in
               both windows (the onboarding assistant is the first one a new
               user sees). Not on a phone: a long press there is its own. */}

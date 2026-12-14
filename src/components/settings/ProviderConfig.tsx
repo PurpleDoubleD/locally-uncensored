@@ -31,6 +31,7 @@ import { HINWEIS_TEXT, HINWEIS_ZEILE, PUNKT_FARBE } from '../../lib/hinweis'
 import { parkApiKeyForBackend, restoreParkedApiKeyForBackend } from '../../lib/parked-key'
 import { isBuiltinEngineMissing } from '../../lib/builtin-engine-presence'
 import { providerBadgeClass } from '../../lib/provider-badge'
+import { useI18n } from '../../i18n'
 import { engineNoticeDismissed as engineNoticeDismissedThisSession, dismissEngineNoticeForSession, resetEngineNoticeDismissal } from '../../lib/engine-notice-session'
 
 const isTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__
@@ -115,6 +116,7 @@ export function providerSlotView(id: ProviderId, config: ProviderConfig): SlotVi
 type LmStudioServerInfo = { lms_present: boolean; running: boolean }
 
 export function ProviderSettings() {
+  const { t: tr } = useI18n()
   const {
     providers, setProviderConfig, setProviderApiKey, getProviderApiKey, engineOptedOut,
     openaiEntries, addOpenAIEntry, updateOpenAIEntry, setOpenAIEntryApiKey,
@@ -646,20 +648,20 @@ export function ProviderSettings() {
                 <button
                   onClick={() => toggleProvider(id)}
                   className="group flex items-center"
-                  title="Enable provider"
+                  title={tr('provider.enable')}
                 >
                   <Power size={10} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
                 </button>
                 <div className="flex-1 flex items-center gap-2 min-w-0">
                   <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-gray-600" />
                   <span className="text-[0.65rem] text-gray-500 font-medium truncate">{view.label}</span>
-                  <span className="t-micro px-1 py-0.5 rounded bg-white/5 text-gray-500 shrink-0">DISABLED</span>
+                  <span className="t-micro px-1 py-0.5 rounded bg-white/5 text-gray-500 shrink-0">{tr('provider.disabled')}</span>
                 </div>
                 <button
                   onClick={() => toggleProvider(id)}
                   className="shrink-0 px-2 py-0.5 rounded bg-green-500/10 border border-green-500/20 text-[0.6rem] text-green-300 hover:text-green-200 hover:bg-green-500/15 transition-colors"
                 >
-                  Enable
+                  {tr('provider.enableShort')}
                 </button>
               </div>
               <p className="px-2 pb-1.5 text-[0.55rem] text-gray-600 leading-snug">
@@ -685,7 +687,7 @@ export function ProviderSettings() {
               <button
                 onClick={() => toggleProvider(id)}
                 className="group flex items-center"
-                title={config.enabled ? 'Disable provider' : 'Enable provider'}
+                title={config.enabled ? tr('provider.disable') : tr('provider.enable')}
               >
                 <Power size={10} className="text-green-600 dark:text-green-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />
               </button>
@@ -703,8 +705,8 @@ export function ProviderSettings() {
                       die beiden koennen nicht mehr zwei Dinge behaupten. */}
                   <Zustandspunkt status={status} />
                   <span className="text-[0.65rem] text-gray-300 font-medium truncate">{view.label}</span>
-                  {config.managed && <span className={providerBadgeClass('default')}>DEFAULT</span>}
-                  {config.isLocal && <span className={providerBadgeClass('local')}>LOCAL</span>}
+                  {config.managed && <span className={providerBadgeClass('default')}>{tr('provider.default')}</span>}
+                  {config.isLocal && <span className={providerBadgeClass('local')}>{tr('provider.local')}</span>}
                   {!config.isLocal && <span className={providerBadgeClass('cloud')}>CLOUD</span>}
                   <Zustandssymbol status={status} />
                 </div>
@@ -741,7 +743,7 @@ export function ProviderSettings() {
                 {/* API Key (cloud only) */}
                 {needsKey && (
                   <div>
-                    <label className="text-[0.6rem] text-gray-500 mb-0.5 block" htmlFor={`provider-key-${id}`}>API Key</label>
+                    <label className="text-[0.6rem] text-gray-500 mb-0.5 block" htmlFor={`provider-key-${id}`}>{tr('provider.apiKey')}</label>
                     <div className="relative">
                       <input
                         id={`provider-key-${id}`}
@@ -753,7 +755,7 @@ export function ProviderSettings() {
                       />
                       <button
                         onClick={() => setShowKey(prev => ({ ...prev, [id]: !isKeyVisible }))}
-                        aria-label={isKeyVisible ? 'Hide API key' : 'Show API key'}
+                        aria-label={isKeyVisible ? tr('provider.hideKey') : tr('provider.showKey')}
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
                       >
                         {isKeyVisible ? <EyeOff size={10} /> : <Eye size={10} />}
@@ -774,13 +776,13 @@ export function ProviderSettings() {
                     disabled={isTesting}
                     className="px-2 py-0.5 rounded bg-white/5 border border-white/8 text-[0.6rem] text-gray-400 hover:text-gray-200 hover:bg-white/8 transition-colors disabled:opacity-50"
                   >
-                    {isTesting ? <Loader2 size={10} className="animate-spin" /> : 'Test'}
+                    {isTesting ? <Loader2 size={10} className="animate-spin" /> : tr('provider.test')}
                   </button>
                   <button
                     onClick={() => toggleProvider(id)}
                     className="px-2 py-0.5 rounded bg-red-500/5 border border-red-500/10 text-[0.6rem] text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
                   >
-                    Disable
+                    {tr('provider.disableShort')}
                   </button>
                   {/* Remove, for a backend the user put into the shared local
                       slot on top of another one. The slot goes back to what it
@@ -798,7 +800,7 @@ export function ProviderSettings() {
                       }`}
                     >
                       <Trash2 size={10} />
-                      {armedRemove === 'occupant' ? 'Click again to remove' : 'Remove'}
+                      {armedRemove === 'occupant' ? tr('provider.removeAgain') : tr('provider.remove')}
                     </button>
                   )}
                   {/* Bug (g): only render when this is the LM Studio provider AND
@@ -895,7 +897,7 @@ export function ProviderSettings() {
                 }`}
               >
                 <Trash2 size={10} />
-                {armedRemove === 'standby' ? 'Click again to remove' : 'Remove'}
+                {armedRemove === 'standby' ? tr('provider.removeAgain') : tr('provider.remove')}
               </button>
             )}
             {(!standby.managed || occupantIsRemovable(providers.openai)) && (
@@ -949,8 +951,8 @@ export function ProviderSettings() {
       {noBackend && (
         <p className="text-[0.6rem] text-red-400">
           {rowIds.length > 0
-            ? 'No backend is enabled. Press Enable on one above, or add one below, to start chatting.'
-            : 'No backend configured. Add one below to start chatting.'}
+            ? tr('provider.noBackendEnabled')
+            : tr('provider.noBackend')}
         </p>
       )}
 
@@ -961,7 +963,7 @@ export function ProviderSettings() {
           className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-500 hover:text-gray-300 hover:border-white/15 transition-colors"
         >
           <Plus size={10} />
-          <span>Add Provider</span>
+          <span>{tr('provider.add')}</span>
         </button>
         {/* Hellmodus-Luecke aus Welle 2, in f336b91e gemeldet statt
             geaendert. Die Flaeche war fest auf #363636 gesetzt, OHNE `dark:`, blieb im

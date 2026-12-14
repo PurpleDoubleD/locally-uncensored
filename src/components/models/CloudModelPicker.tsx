@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useI18n } from '../../i18n'
 import { createPortal } from 'react-dom'
 import { Eye, Lightbulb, LockOpen, Search, X } from 'lucide-react'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
@@ -179,6 +180,7 @@ function RateControl({ row, open, tabbable, popId, onToggle }: {
 export function CloudModelPicker({
   models, activeModel, loading, notes, hiddenForCode, empty, listRef, onPick, onTookFocus,
 }: CloudModelPickerProps) {
+  const { t: tr } = useI18n()
   const paidPlan = useFlashEntitlement()
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<ReadonlySet<PickerFilter>>(new Set())
@@ -304,7 +306,7 @@ export function CloudModelPicker({
           aria-autocomplete="list"
           aria-controls={`${uid}-list`}
           aria-activedescendant={visible[cursor] ? optionId(cursor) : undefined}
-          aria-label="Search models"
+          aria-label={tr('cloud.search')}
           placeholder="Search models"
           spellCheck={false}
           autoComplete="off"
@@ -336,8 +338,8 @@ export function CloudModelPicker({
               type="button"
               className="lu-picker-text-btn"
               onClick={note.onDismiss}
-              aria-label="Dismiss"
-              title="Dismiss"
+              aria-label={tr('cloud.dismiss')}
+              title={tr('cloud.dismiss')}
             >
               <X size={10} />
             </button>
@@ -346,7 +348,7 @@ export function CloudModelPicker({
       ))}
 
       {chips.length > 0 && (
-        <div className="lu-picker-chips" role="group" aria-label="Narrow the list">
+        <div className="lu-picker-chips" role="group" aria-label={tr('cloud.narrow')}>
           {chips.map((f) => {
             const Icon = FILTER_ICON[f]
             return (
@@ -377,7 +379,7 @@ export function CloudModelPicker({
         ref={listRef}
         id={`${uid}-list`}
         role="listbox"
-        aria-label="Models"
+        aria-label={tr('cloud.models')}
         className="lu-picker-list"
         onScroll={(e) => {
           // The rates follow their question mark while the list scrolls, and
@@ -394,7 +396,7 @@ export function CloudModelPicker({
         {!loading && rows.length === 0 && empty}
         {rows.length > 0 && visible.length === 0 && (
           <p className="lu-picker-empty" data-testid="model-picker-no-match">
-            No models match. Clear the search or a tag.
+            {tr('cloud.noMatch')}
           </p>
         )}
 

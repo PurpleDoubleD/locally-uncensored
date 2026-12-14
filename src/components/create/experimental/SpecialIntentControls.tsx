@@ -7,6 +7,7 @@
 // genuinely differ (extend's source pick, the cloud voice maker).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useI18n } from '../../../i18n'
 import { usePopoverPlatz } from '../../../hooks/usePopoverPlatz'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -120,6 +121,7 @@ export function SpecialControls({ intent }: { intent: CreateIntent }) {
  *  picked and the file comes in, a second button cancels it: the backend drops
  *  the connection and removes the unfinished file, and the row says so. */
 export function CharacterDownload({ lora }: { lora: CloudLora }) {
+  const { t: tr } = useI18n()
   const [progress, setProgress] = useState<LoraDownloadProgress | null>(null)
   // Set while the backend is downloading, which is when there is something to cancel.
   const [running, setRunning] = useState<AbortController | null>(null)
@@ -143,8 +145,8 @@ export function CharacterDownload({ lora }: { lora: CloudLora }) {
         onClick={start}
         disabled={busy}
         className={cn('flex items-center gap-1 p-1', busy ? 'text-gray-400' : 'text-gray-600 hover:text-gray-200')}
-        title={busy ? `Saving the .safetensors file${percent === null ? '…' : `, ${percent}%`}` : 'Download the .safetensors file'}
-        aria-label="Download character"
+        title={busy ? `Saving the .safetensors file${percent === null ? '…' : `, ${percent}%`}` : tr('create.downloadSafetensors')}
+        aria-label={tr('create.downloadCharacter')}
         data-testid="character-download"
       >
         {busy ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
@@ -155,8 +157,8 @@ export function CharacterDownload({ lora }: { lora: CloudLora }) {
           onClick={() => { setCancelling(true); running.abort() }}
           disabled={cancelling}
           className={cn('p-1', cancelling ? 'text-gray-500' : 'text-gray-600 hover:text-red-400')}
-          title={cancelling ? 'Cancelling the download…' : 'Cancel the download'}
-          aria-label="Cancel download"
+          title={cancelling ? 'Cancelling the download…' : tr('create.cancelDownload')}
+          aria-label={tr('create.cancelDownload')}
           data-testid="character-download-cancel"
         >
           <X size={11} />
@@ -172,6 +174,7 @@ export function CharacterDownload({ lora }: { lora: CloudLora }) {
 }
 
 function CharacterPanel() {
+  const { t: tr } = useI18n()
   const backend = useCreateStore((s) => s.backend)
   const characterTab = useCreateStore((s) => s.characterTab)
   const triggerWord = useCreateStore((s) => s.triggerWord)
@@ -195,14 +198,14 @@ function CharacterPanel() {
         <div className="hub-train">
           <TrainHead
             now="train"
-            title={trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
+            title={trainImages.length < MIN_TRAIN_IMAGES ? `${MIN_TRAIN_IMAGES - trainImages.length} ${tr('train.missingPhotos')}` : !triggerWord.trim() ? tr('train.typeTrigger') : tr('train.ready')}
             line={<>{trainImages.length}/{maxTrainImages(backend)} photos added{trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}</>}
           />
           <TrainWord
             value={triggerWord}
             onChange={setTriggerWord}
             label="Trigger word"
-            placeholder="Trigger word, e.g. davechar"
+            placeholder={tr('train.triggerPlaceholder')}
             help="You type this word in a prompt to get this face."
             after={<TriggerWordNote />}
           />
@@ -297,8 +300,9 @@ function TrainerReinstallModal({
   status: TrainerStatus
   onConfirm: () => void
 }) {
+  const { t: tr } = useI18n()
   return (
-    <Modal open={open} onClose={onClose} title="Reinstall the trainer?">
+    <Modal open={open} onClose={onClose} title={tr('train.reinstallTitle')}>
       <div className="space-y-4 text-sm text-gray-200">
         <p className="t-body leading-relaxed text-gray-300">
           This sets up the trainer's Python environment again: PyTorch and musubi-tuner get reinstalled. Your training photos and downloaded base models are not touched. Setup needs about 3 GB of downloads, same as the first install.
@@ -364,6 +368,7 @@ function TrainKindPicker() {
 }
 
 function LocalTrainControls() {
+  const { t: tr } = useI18n()
   const triggerWord = useCreateStore((s) => s.triggerWord)
   const setTriggerWord = useCreateStore((s) => s.setTriggerWord)
   const trainImages = useCreateStore((s) => s.trainImages)
@@ -585,7 +590,7 @@ function LocalTrainControls() {
   if (!status.envReady || (busy === 'install' && status.install.status === 'installing')) {
     return (
       <div className="hub-train">
-        <TrainHead now="trainer" title="Set up the trainer" line="A one-time setup. Training then runs on your graphics card." />
+        <TrainHead now="trainer" title={tr('train.setupTitle')} line="A one-time setup. Training then runs on your graphics card." />
         <TrainerDownloadLine />
         <Button size="lg" variant="primary" icon={Download} loading={busy === 'install'} disabled={busy === 'install'} onClick={startInstall}>
           {busy === 'install' ? 'Setting up…' : 'Set up trainer'}
@@ -617,7 +622,7 @@ function LocalTrainControls() {
   if (!status.basesReady) {
     return (
       <div className="hub-train">
-        <TrainHead now="bases" title={`Download the ${base.label} base model`} line={missingBasesLine(missingBases, trainBaseId)} />
+        <TrainHead now="bases" title={`${tr('train.downloadBase')} ${base.label}`} line={missingBasesLine(missingBases, trainBaseId)} />
         <Button size="lg" variant="primary" icon={Download} loading={busy === 'bases'} disabled={busy === 'bases'} onClick={startBases}>
           {busy === 'bases' ? 'Downloading…' : 'Download base files'}
         </Button>
@@ -652,7 +657,7 @@ function LocalTrainControls() {
         value={triggerWord}
         onChange={setTriggerWord}
         label={trainKind === 'style' ? 'Style name' : 'Trigger word'}
-        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : 'Trigger word, e.g. davechar'}
+        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : tr('train.triggerPlaceholder')}
         help={trainKind === 'style' ? 'The name this style has in your LoRA list.' : 'You type this word in a prompt to get this face.'}
         after={<TriggerWordNote />}
       />
@@ -733,6 +738,7 @@ function LocalTrainControls() {
 // the ones of the Windows trainer; the gates are the Mac's: the Z-Image pack
 // and enough memory. The run itself is the Create button, like on Windows.
 function MacTrainControls() {
+  const { t: tr } = useI18n()
   const triggerWord = useCreateStore((s) => s.triggerWord)
   const setTriggerWord = useCreateStore((s) => s.setTriggerWord)
   const trainImages = useCreateStore((s) => s.trainImages)
@@ -785,7 +791,7 @@ function MacTrainControls() {
     <div className="hub-train" data-testid="mac-train-controls">
       <TrainHead
         now={missing ? 'bases' : 'train'}
-        title={missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
+        title={missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `${MIN_TRAIN_IMAGES - trainImages.length} ${tr('train.missingPhotos')}` : !triggerWord.trim() ? tr('train.typeTrigger') : tr('train.ready')}
         line={`${trainImages.length} of ${maxTrainImages('local')} ${trainKind === 'style' ? 'pictures' : 'photos'}${trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}.`}
       />
       {missing && (
@@ -800,7 +806,7 @@ function MacTrainControls() {
         value={triggerWord}
         onChange={setTriggerWord}
         label={trainKind === 'style' ? 'Style name' : 'Trigger word'}
-        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : 'Trigger word, e.g. davechar'}
+        placeholder={trainKind === 'style' ? STYLE_NAME_PLACEHOLDER : tr('train.triggerPlaceholder')}
         help={trainKind === 'style' ? 'The name this style has in your LoRA list.' : 'You type this word in a prompt to get this face.'}
         after={<TriggerWordNote />}
       />
@@ -890,6 +896,7 @@ function LocalCharacterNotes() {
 /** Deletes a local character file (More options of Image). The file moves to
  *  the Trash or the Recycle Bin, after a question. */
 export function LocalCharacterDelete({ file, trigger }: { file: string; trigger: string }) {
+  const { t: tr } = useI18n()
   const [asking, setAsking] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -922,13 +929,13 @@ export function LocalCharacterDelete({ file, trigger }: { file: string; trigger:
       <button
         onClick={() => setAsking(true)}
         className="flex items-center gap-1 p-1 text-gray-600 hover:text-red-400"
-        title="Delete character"
-        aria-label={`Delete character ${trigger}`}
+        title={tr('create.deleteCharacter')}
+        aria-label={`${tr('create.deleteCharacter')} ${trigger}`}
         data-testid="local-character-delete"
       >
         <Trash2 size={11} /> Delete
       </button>
-      <Modal open={asking} onClose={() => { if (!deleting) setAsking(false) }} title="Delete character">
+      <Modal open={asking} onClose={() => { if (!deleting) setAsking(false) }} title={tr('create.deleteCharacter')}>
         <p className="text-[0.7rem] text-gray-600 dark:text-gray-300 mb-3">
           Delete the character <span className="text-gray-900 dark:text-white font-mono">{trigger}</span>?
           Its file moves to the {isMacOS() ? 'Trash' : 'Recycle Bin'}, so you can put it back from there.
@@ -947,7 +954,7 @@ export function LocalCharacterDelete({ file, trigger }: { file: string; trigger:
           </ModalButton>
         </ModalActions>
       </Modal>
-      <Modal open={!!deleteError} onClose={() => setDeleteError(null)} title="Delete failed">
+      <Modal open={!!deleteError} onClose={() => setDeleteError(null)} title={tr('create.deleteFailed')}>
         <p className="text-[0.7rem] text-red-500 dark:text-red-400 mb-3">{deleteError}</p>
         <ModalActions>
           <ModalButton onClick={() => setDeleteError(null)}>
@@ -1008,6 +1015,7 @@ function LipsyncControls() {
  *  follow the words (lib/mac-talking macTalkingPrompt); left empty the run
  *  goes on the voice alone. */
 function MacTalkingWords() {
+  const { t: tr } = useI18n()
   const words = useCreateStore((s) => s.talkingWords)
   const setWords = useCreateStore((s) => s.setTalkingWords)
   return (
@@ -1015,8 +1023,8 @@ function MacTalkingWords() {
       value={words}
       onChange={(e) => setWords(e.target.value)}
       maxLength={600}
-      aria-label="What the voice says"
-      placeholder="What does the voice say? Optional, the lips follow the words better with it"
+      aria-label={tr('create.voiceSays')}
+      placeholder={tr('create.voiceSaysPlaceholder')}
       className="t-control w-full max-w-[520px] px-2.5 h-[var(--control-h-sm)] rounded-md bg-white/[0.03] border border-white/[0.06] text-gray-200 placeholder-gray-600 focus:outline-none focus:border-white/15"
     />
   )
@@ -1289,6 +1297,7 @@ function VoiceChip({
 // ── Music ───────────────────────────────────────────────────────────────────
 
 function MusicControls() {
+  const { t: tr } = useI18n()
   const musicDuration = useCreateStore((s) => s.musicDuration)
   const setMusicDuration = useCreateStore((s) => s.setMusicDuration)
   const musicLyrics = useCreateStore((s) => s.musicLyrics)
@@ -1385,7 +1394,7 @@ function MusicControls() {
           <button
             onClick={() => setGuideOpen((o) => !o)}
             aria-expanded={guideOpen}
-            title="Lead the track with one you have: follow it, take its style, or make seconds of it again"
+            title={tr('music.leadTitle')}
             className={cn(
               't-control flex items-center gap-1.5 px-2.5 h-[var(--control-h-sm)] rounded-md border transition-colors',
               guideOpen || musicGuide
@@ -1459,7 +1468,7 @@ function MusicControls() {
             <textarea
               value={secondValue}
               onChange={(e) => setSecondValue(e.target.value)}
-              aria-label={second.is === 'lyrics' ? 'Lyrics' : 'Style'}
+              aria-label={second.is === 'lyrics' ? tr('music.lyrics') : tr('music.style')}
               placeholder={second.is === 'lyrics'
                 ? 'Your lyrics. [Verse] and [Chorus] markers make them sing best…'
                 : 'Genre, mood, tempo, voice…'}
@@ -1924,6 +1933,7 @@ export function SwapControls({ oneClick, local }: {
    *  pose), no first-frame step, no sound step, no cloud check. */
   local?: boolean
 } = {}) {
+  const { t: tr } = useI18n()
   const videoInput = useCreateStore((s) => s.videoInput)
   const setVideoInput = useCreateStore((s) => s.setVideoInput)
   const figures = useCreateStore((s) => s.swapFigures)
@@ -2041,7 +2051,7 @@ export function SwapControls({ oneClick, local }: {
               {figures.length > 1 && (
                 <button
                   type="button"
-                  aria-label={`Remove person ${i + 1}`}
+                  aria-label={`${tr('swap.removePerson')} ${i + 1}`}
                   disabled={isGenerating}
                   onClick={() => setFigures(figures.filter((_, j) => j !== i))}
                   className="hub-dim rounded p-1"

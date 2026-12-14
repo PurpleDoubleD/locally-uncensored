@@ -1,4 +1,5 @@
 import { WorkspaceAskCard } from './WorkspaceAskCard'
+import { translate } from '../../i18n'
 import type { Resend } from '../../lib/agent-workspace-ask'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PlanBar, PlanHistoryRow, usePlanHistory } from './PlanBar'
@@ -209,8 +210,8 @@ export function MessageList({ isGenerating, isThisChatGenerating, isLoadingModel
     // like the old one, so without a word the click seemed to do nothing.
     const id = useChatStore.getState().duplicateConversation(c.id, { endAt: messageId })
     const title = useChatStore.getState().conversations.find((x) => x.id === id)?.title
-    if (id) useChatNoticeStore.getState().show('chat-branched', `New chat opened: ${title}. The original stays as it was.`, 'ruhig', CHAT_NOTICE_MS)
-    else useChatNoticeStore.getState().show('chat-branched', 'This message could not be branched.', 'fehler', CHAT_NOTICE_MS)
+    if (id) useChatNoticeStore.getState().show('chat-branched', `${translate('notice.branched')} ${title}. ${translate('notice.branchOriginal')}`, 'ruhig', CHAT_NOTICE_MS)
+    else useChatNoticeStore.getState().show('chat-branched', translate('notice.branchFailed'), 'fehler', CHAT_NOTICE_MS)
   }, [])
 
   // Which message carries the switch of which kept version. Recomputed only

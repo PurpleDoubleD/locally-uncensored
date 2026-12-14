@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
 import { Plug, ChevronDown, ChevronUp, Bone, User, Users, Sparkles, X, GripVertical } from 'lucide-react'
@@ -67,6 +68,7 @@ export function PluginsDropdown({
   iconOnly = false,
   agentTools = false,
 }: { openUpward?: boolean; iconOnly?: boolean; agentTools?: boolean } = {}) {
+  const { t: tr } = useI18n()
   const [open, setOpen] = useState(false)
   // Group chat on with nobody picked yet: the switch is on, the list open,
   // and the conversation is not a group until a model is ticked. Closing the
@@ -185,8 +187,8 @@ export function PluginsDropdown({
       {iconOnly ? (
         <button
           onClick={() => setMenuOpen(!open)}
-          title={anyPluginActive ? 'Plugins (active)' : 'Plugins'}
-          aria-label="Plugins"
+          title={anyPluginActive ? tr('plugins.active') : tr('plugins.title')}
+          aria-label={tr('plugins.title')}
           data-testid="plugins-trigger-icon"
           // Nur `aria-expanded`, KEIN `aria-haspopup`: das Menue selbst
           // traegt (noch) kein `role="menu"`, und eine Rolle zu behaupten,
@@ -211,7 +213,7 @@ export function PluginsDropdown({
         >
           {triggerDot}
           <Plug size={10} />
-          <span className="@max-[26rem]:sr-only">Plugins</span>
+          <span className="@max-[26rem]:sr-only">{tr('plugins.title')}</span>
           {anyPluginActive && (
             <div className="flex gap-0.5">
               {createOn && <div data-testid="plugins-dot-create" className="w-1 h-1 rounded-full bg-lu-accent" />}
@@ -416,7 +418,7 @@ export function PluginsDropdown({
                               disabled={i === 0}
                               onClick={() => setGroupModels(activeConvId, moveMember(groupModels, i, i - 1))}
                               aria-label={`Move ${label} up`}
-                              title="Speak earlier"
+                              title={tr('plugins.speakEarlier')}
                               data-testid="group-order-up"
                               className="shrink-0 p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-500/10 disabled:opacity-30 disabled:pointer-events-none"
                             >
@@ -426,7 +428,7 @@ export function PluginsDropdown({
                               disabled={i === groupModels.length - 1}
                               onClick={() => setGroupModels(activeConvId, moveMember(groupModels, i, i + 1))}
                               aria-label={`Move ${label} down`}
-                              title="Speak later"
+                              title={tr('plugins.speakLater')}
                               data-testid="group-order-down"
                               className="shrink-0 p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-500/10 disabled:opacity-30 disabled:pointer-events-none"
                             >

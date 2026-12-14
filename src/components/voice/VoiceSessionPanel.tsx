@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { motion } from 'framer-motion'
 import { AlertTriangle, Mic, MicOff, Square } from 'lucide-react'
 import { ApprovalDialog } from '../chat/ApprovalDialog'
@@ -83,6 +84,7 @@ function useSecondsSince(key: string | null): number {
 
 /** The session itself: start, what is happening, what was said, stop. */
 export function VoiceSessionPanel() {
+  const { t: tr } = useI18n()
   const phase = useVoiceSessionStore((s) => s.phase)
   const startStep = useVoiceSessionStore((s) => s.startStep)
   const coldStart = useVoiceSessionStore((s) => s.coldStart)
@@ -242,7 +244,7 @@ export function VoiceSessionPanel() {
       {/* Always mounted, so the scroll position is watched from the first line on. */}
       <div ref={scroller} data-testid="voice-transcript" className={`lu-voice-transcript flex-1 overflow-y-auto scrollbar-thin ${empty ? 'hidden' : ''}`}>
         <div ref={transcript}>
-          <ol className="max-w-2xl mx-auto px-4 py-4 space-y-2" aria-label="Transcript" aria-live="polite">
+          <ol className="max-w-2xl mx-auto px-4 py-4 space-y-2" aria-label={tr('voice.transcript')} aria-live="polite">
             {timeline.map((item) => item.kind === 'line' && item.line.role === 'thought' ? (
               // The chat's own block: folded, with how long the thought took.
               <li key={item.key} data-role="thought" className="px-1">
@@ -273,7 +275,7 @@ export function VoiceSessionPanel() {
               // The chat's own band and blocks, fed with the calls of the
               // session. "Tools" names the calls of the latest turn.
               <li key={item.key}>
-                <div role="group" aria-label={item.key === lastTools ? 'Tools' : 'Earlier tools'} className="px-1">
+                <div role="group" aria-label={item.key === lastTools ? tr('voice.tools') : tr('voice.earlierTools')} className="px-1">
                   <ToolCallBand calls={item.calls} pendingApprovalId={approval?.id ?? null} onApprove={approve} onReject={deny} />
                 </div>
               </li>
@@ -286,7 +288,7 @@ export function VoiceSessionPanel() {
         {/* The approval strip of the chat. Here it says who asks, in a whole
             sentence: nobody typed anything, and "Yes" and "No" answer it too. */}
         {approval && waiting && (
-          <div role="group" aria-label="Approval" data-testid="voice-approval">
+          <div role="group" aria-label={tr('voice.approval')} data-testid="voice-approval">
             <ApprovalDialog
               toolCall={voiceToolCall(waiting)}
               onApprove={approve}
@@ -353,8 +355,8 @@ export function VoiceSessionPanel() {
               onLostPointerCapture={() => holdVoiceTalk(false)}
               onContextMenu={(event) => event.preventDefault()}
               aria-pressed={talkHeld}
-              aria-label="Hold to talk"
-              title="Hold to talk, or hold Space"
+              aria-label={tr('voice.holdToTalk')}
+              title={tr('voice.holdToTalkTitle')}
             >
               <Mic size={15} />
             </button>
@@ -365,15 +367,15 @@ export function VoiceSessionPanel() {
               className={`${sideCls} ${muted ? 'bg-gray-100 dark:bg-white/[0.08] text-gray-900 dark:text-white' : ''}`}
               onClick={() => setVoiceMuted(!muted)}
               aria-pressed={muted}
-              aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
-              title={muted ? 'Unmute microphone' : 'Mute microphone'}
+              aria-label={muted ? tr('voice.unmute') : tr('voice.mute')}
+              title={muted ? tr('voice.unmute') : tr('voice.mute')}
             >
               {muted ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
           ) : (
             // The click is the user gesture the microphone and the audio
             // output need, so the session starts directly in the handler.
-            <button key="start" type="button" className={startCls} onClick={() => { void startVoiceSession() }} aria-label={again ? 'Start again' : 'Start voice'}>
+            <button key="start" type="button" className={startCls} onClick={() => { void startVoiceSession() }} aria-label={again ? tr('voice.startAgain') : tr('voice.startVoice')}>
               <Mic size={14} /> {again ? 'Start again' : 'Start'}
             </button>
           )}
@@ -397,7 +399,7 @@ export function VoiceSessionPanel() {
           )}
 
           {running && (
-            <button type="button" className={sideCls} onClick={() => stopVoiceSession()} aria-label="Stop voice" title="Stop">
+            <button type="button" className={sideCls} onClick={() => stopVoiceSession()} aria-label={tr('voice.stopVoice')} title={tr('voice.stop')}>
               <Square size={13} className="fill-current" />
             </button>
           )}
@@ -420,7 +422,7 @@ export function VoiceSessionPanel() {
           )}
           {live && notice ? <span data-testid="voice-notice">{notice}</span> : null}
           {live && notice && latency ? ' · ' : null}
-          {live && latency ? <span data-testid="voice-latency" title="From the end of your sentence to the first sound of the answer">Answered in {latency}</span> : null}
+          {live && latency ? <span data-testid="voice-latency" title="From the end of your sentence to the first sound of the answer">{tr('voice.answeredIn')} {latency}</span> : null}
         </div>
       </div>
     </div>

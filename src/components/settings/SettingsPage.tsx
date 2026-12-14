@@ -40,6 +40,7 @@ import { downloadSuffix } from '../../lib/formatters'
 import { comfyStartupError, comfyCrashAdvice, comfyStartThrowText, comfyDeviceLine, COMFY_START_FAILED } from '../create/experimental/comfyError'
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
+import { useI18n } from '../../i18n'
 
 // AS-09: PIPER_VOICES und CLOUD_TTS_VOICES sind mit dem Abschnitt, der sie
 // benutzt, nach ./SpeechSettings.tsx gezogen.
@@ -1791,6 +1792,7 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
 }
 
 export function SettingsPage() {
+  const { t: tr } = useI18n()
   const { settings, updateSettings } = useSettingsStore()
   // ENG-2, the expert panel only exists when the openai slot IS the
   // app-managed built-in engine (same gate as the send-path self-heal).
@@ -1902,17 +1904,17 @@ export function SettingsPage() {
           verteilen koennte, und die Zeile bricht nicht nach links aus. */}
       <div className="flex justify-center gap-6 px-4 py-4 lg:px-8">
         <nav
-          aria-label="Settings sections"
+          aria-label={tr('settings.sections')}
           className="hidden lg:flex w-[200px] shrink-0 flex-col gap-4 sticky top-4 self-start max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin"
         >
           <div className="flex items-center gap-2">
-            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label="Back to chat">
+            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
               <ArrowLeft size={16} />
             </button>
             {/* D-S28: die Spitze der Leiter. 1.15rem = 21,2px bei 18,4px
                 Wurzelmass, eine Stufe der 12/13/15/17/21/28-Skala des
                 Audits, und endlich groesser als ein Sektionskopf. */}
-            <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">Settings</h1>
+            <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
           </div>
 
           <div className="flex flex-col gap-0.5">
@@ -1934,7 +1936,7 @@ export function SettingsPage() {
                   }`}
                 >
                   {t.icon}
-                  {t.label}
+                  {tr('settings.tab.' + t.id, t.label)}
                 </button>
                 {tab === t.id && (
                   <ul className="mt-1 mb-1 ml-[0.6rem] border-l border-gray-200 dark:border-white/[0.08]">
@@ -1962,7 +1964,7 @@ export function SettingsPage() {
           <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
             <ArrowLeft size={16} />
           </button>
-          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">Settings</h1>
+          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
         </div>
 
         {/* P5: top-level tabs. Sticky so the user can switch tabs from
@@ -1984,7 +1986,7 @@ export function SettingsPage() {
                 }`}
               >
                 {t.icon}
-                {t.label}
+                {tr('settings.tab.' + t.id, t.label)}
               </button>
             ))}
           </div>
@@ -2042,7 +2044,7 @@ export function SettingsPage() {
               <KeyRound size={11} /> Generate API key on lu-labs.ai
             </button>
           </Section>
-          <Section title="Appearance">
+          <Section title="Aspetto">
             {/* D-S30, zweite Haelfte des Befundes: „Dark" (ein ZUSTAND) und
                 „Upload" in AvatarSetting (eine AKTION) trugen beide
                 `bg-gray-200 dark:bg-white/10`. Zustand spricht ab hier
@@ -2050,7 +2052,7 @@ export function SettingsPage() {
                 mit Akzentkante, und die neutrale graue Flaeche bleibt den
                 Aktionen. */}
             <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Theme</span>
+              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">{tr('settings.theme')}</span>
               <div className="flex gap-1">
                 <button
                   onClick={() => updateSettings({ theme: 'light' })}
@@ -2058,7 +2060,7 @@ export function SettingsPage() {
                     settings.theme === 'light' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 >
-                  <Sun size={11} /> Light
+                  <Sun size={11} /> {tr('settings.light')}
                 </button>
                 <button
                   onClick={() => updateSettings({ theme: 'dark' })}
@@ -2066,21 +2068,21 @@ export function SettingsPage() {
                     settings.theme === 'dark' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 >
-                  <Moon size={11} /> Dark
+                  <Moon size={11} /> {tr('settings.dark')}
                 </button>
               </div>
             </div>
             <AvatarSetting />
             <InlineToggle
-              label="Turn :) into 🙂 while typing"
+              label={tr('settings.emoji')}
               enabled={settings.emojiAutoReplace}
               onChange={() => updateSettings({ emojiAutoReplace: !settings.emojiAutoReplace })}
             />
             {/* GH #202: what Enter does in the chat box and in an edit. */}
             <div className="flex items-center justify-between gap-2" data-testid="enter-key-setting">
-              <span className="t-control text-gray-700 dark:text-gray-400" title="In the chat box and when you edit an earlier message.">Enter key</span>
-              <div className="flex gap-1" role="radiogroup" aria-label="Enter key">
-                {([['send', 'Sends'], ['newline', 'New line']] as const).map(([mode, text]) => (
+              <span className="t-control text-gray-700 dark:text-gray-400" title={tr('settings.enterKeyHelp')}>{tr('settings.enterKey')}</span>
+              <div className="flex gap-1" role="radiogroup" aria-label={tr('settings.enterKey')}>
+                {(['send', 'newline'] as const).map((mode) => (
                   <button
                     key={mode}
                     role="radio"
@@ -2090,7 +2092,7 @@ export function SettingsPage() {
                       enterKeyMode(settings.enterKey) === mode ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                     }`}
                   >
-                    {text}
+                    {mode === 'send' ? tr('settings.sends') : tr('settings.newLine')}
                   </button>
                 ))}
               </div>
@@ -2098,8 +2100,8 @@ export function SettingsPage() {
             <p className="t-micro text-gray-500 -mt-1" data-testid="enter-key-hint">{composerHint(enterKeyMode(settings.enterKey), isMacOS())}{enterKeyMode(settings.enterKey) === 'newline' ? '. In an edit, add Shift to save and resend.' : '.'}</p>
           </Section>
 
-          <Section title="Generation">
-            <SliderControl label="Temperature" help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={settings.temperature} min={0} max={TEMPERATURE_MAX} step={0.1} onChange={(v) => updateSettings({ temperature: v })} />
+          <Section title="Generazione">
+            <SliderControl label={tr('settings.temperature')} help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={settings.temperature} min={0} max={TEMPERATURE_MAX} step={0.1} onChange={(v) => updateSettings({ temperature: v })} />
             {/* A33: every chat that never moved its own slider follows this
                 one, so a high value here turns all of them into noise. */}
             <HighTemperatureWarning
@@ -2116,9 +2118,9 @@ export function SettingsPage() {
                 `.t-mono` ihr Rezept fuer eine Zahl (Ziffernbreite fest, damit
                 die Werte untereinander nicht wandern). */}
             <div className="flex items-center justify-between">
-              <span className="t-micro text-gray-700 dark:text-gray-400">Max Tokens</span>
+              <span className="t-micro text-gray-700 dark:text-gray-400">{tr('settings.maxTokens')}</span>
               <BoundedNumberInput
-                ariaLabel="Max Tokens"
+                ariaLabel={tr('settings.maxTokens')}
                 value={settings.maxTokens}
                 max={MAX_TOKENS_MAX}
                 onCommit={(v) => updateSettings({ maxTokens: v })}
@@ -2132,9 +2134,9 @@ export function SettingsPage() {
               <span
                 className="t-micro text-gray-700 dark:text-gray-400"
                 title="Most tokens a model may spend thinking while Think is on. 0 = auto. Used by the LU Engine and Anthropic; Ollama, LM Studio, other OpenAI-compatible servers and LU Cloud have no token budget and ignore it."
-              >Think budget</span>
+              >{tr('settings.thinkBudget')}</span>
               <input
-                aria-label="Think budget"
+                aria-label={tr('settings.thinkBudget')}
                 type="number"
                 value={normalizeThinkBudget(settings.thinkingBudget)}
                 onChange={(e) => updateSettings({ thinkingBudget: normalizeThinkBudget(parseInt(e.target.value) || 0) })}
@@ -2145,23 +2147,23 @@ export function SettingsPage() {
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = auto. Only the LU Engine and Anthropic take a thinking budget; other backends do not support one.
+              {tr('settings.thinkBudgetShort')}
             </div>
             {/* Bug AA v2.5.0, Ollama num_ctx override. 0 = use the provider
                 default (Ollama default = 2048 on most builds, which silently
                 clips RAG / long chats). Bump up to use the model's full
                 context window. Ignored by Anthropic / OpenAI providers. */}
             <div className="flex items-center justify-between">
-              <span className="t-micro text-gray-700 dark:text-gray-400" title="Forwarded as Ollama num_ctx. 0 = provider default (Ollama defaults to 2048, which clips RAG and long chats). Bump up to use the model's full context. Ignored by cloud providers: for an API model whose server reports no window, set it from the context button in the chat.">Context window (Ollama)</span>
+              <span className="t-micro text-gray-700 dark:text-gray-400" title="Forwarded as Ollama num_ctx. 0 = provider default (Ollama defaults to 2048, which clips RAG and long chats). Bump up to use the model's full context. Ignored by cloud providers: for an API model whose server reports no window, set it from the context button in the chat.">{tr('settings.contextWindow')}</span>
               <BoundedNumberInput
-                ariaLabel="Context window (Ollama)"
+                ariaLabel={tr('settings.contextWindow')}
                 value={settings.contextWindowOverride ?? 0}
                 max={CONTEXT_WINDOW_MAX}
                 onCommit={(v) => updateSettings({ contextWindowOverride: v })}
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = let Ollama decide (defaults to 2048). Set to e.g. 8192 or 16384 if RAG / long chats get clipped, at most 1,048,576. Cloud providers ignore this. Max Tokens goes up to 1,000,000.
+              {tr('settings.contextWindowShort')}
             </div>
             {/* Auto-compact (2.6.8, on by default since 3.0.7). The switch is
                 its own row; the threshold is shown as a percentage and stored
@@ -2170,7 +2172,7 @@ export function SettingsPage() {
                 shape as the context window row above, whose 0 also hands the
                 choice to the model. */}
             <InlineToggle
-              label="Auto-compact"
+              label={tr('settings.autoCompact')}
               enabled={settings.autoCompact !== false}
               onChange={() => updateSettings({ autoCompact: settings.autoCompact === false })}
             />
@@ -2178,14 +2180,14 @@ export function SettingsPage() {
               <span
                 className="t-micro text-gray-700 dark:text-gray-400"
                 title="When the conversation or a running tool chain fills this much of the window, the model writes a summary of the older part and that part stops being sent. 0 = fit the model's context window, from 32K up. The full history stays in the chat either way; only what is sent changes."
-              >Compact at</span>
+              >{tr('settings.compactAt')}</span>
               <div className="flex items-center gap-1">
                 <CompactThresholdInput />
                 <span className="t-mono text-gray-500 w-3">%</span>
               </div>
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = fit the model: runs from a 32K context window up, and compacts earlier on smaller windows than on large ones, because the summary and the answer need room too. Below 32K older turns are only shortened. Set 30 to 95 for a fixed point that runs on every window. Works before a message and in the middle of long tool runs, and the chat says each time it happened. Costs one extra model call each time it fires. You can always run it yourself with <span className="font-mono">/compact</span>.
+              {tr('settings.compactShort')}
             </div>
             <ChatRecallToggle />
             {/* GH #171: how much of an attached text file one message may
@@ -2195,9 +2197,9 @@ export function SettingsPage() {
               <span
                 className="t-micro text-gray-700 dark:text-gray-400"
                 title="The most an attached text file may take of one message, in tokens. 0 = as much as the model's context window allows next to the conversation and room for the answer. When a file is cut, the chat says how much was sent and why."
-              >Attached file limit</span>
+              >{tr('settings.attachedFileLimit')}</span>
               <input
-                aria-label="Attached file limit"
+                aria-label={tr('settings.attachedFileLimit')}
                 type="number"
                 value={settings.attachmentTokenLimit ?? 0}
                 onChange={(e) => updateSettings({ attachmentTokenLimit: Math.max(0, parseInt(e.target.value) || 0) })}
@@ -2208,7 +2210,7 @@ export function SettingsPage() {
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = no limit of its own: an attached text file goes out whole when it fits the model's context, and as far as it fits otherwise. Set a number of tokens to send less. Either way the chat says when a file was cut.
+              {tr('settings.attachedFileShort')}
             </div>
 
           </Section>
@@ -2314,15 +2316,15 @@ export function SettingsPage() {
                 <div className="flex items-start gap-2">
                   <Lock size={12} className="mt-0.5 shrink-0 text-sky-500" />
                   <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Cloud mode is active.</p>
-                    <p>Chat, Create renders and voice run on lu-labs.ai against your LU account and are metered against your credits; generated media and job records are stored with your account. Switch to Local in the header to run everything on your machine. What local mode still sends is listed in this section once you are there.</p>
+                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">{tr('settings.privacyCloudActive')}</p>
+                    <p>{tr('settings.privacyCloudActiveBody')}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2 pt-1.5">
                   <Shield size={12} className="mt-0.5 shrink-0 text-emerald-500" />
                   <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Local mode runs on your machine.</p>
-                    <p>In local mode chat, agent runs, and image &amp; video generation all execute on your machine. LU has no analytics kit and sends no crash reports. In both modes it checks GitHub Releases for updates and counts each press of the Cloud switch. Your local data lives in <DataFolderWhere />.</p>
+                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">{tr('settings.privacyLocalRuns')}</p>
+                    <p>{tr('settings.privacyLocalModeBody')} <DataFolderWhere />.</p>
                   </div>
                 </div>
               </div>
@@ -2331,18 +2333,18 @@ export function SettingsPage() {
                 <div className="flex items-start gap-2">
                   <Lock size={12} className="mt-0.5 shrink-0 text-emerald-500" />
                   <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Local by default.</p>
-                    <p>Chat, agent runs, image &amp; video generation all execute on your machine. LU has no analytics kit and sends no crash reports.</p>
-                    <p className="mt-1">On its own LU uses the network for two things. It asks GitHub Releases for a new version a few seconds after start and at most every six hours after that; a new version is downloaded in the background unless you switch that off under Updates, and installing always needs your click. And it counts each press of the Cloud switch with LU Labs: which way it was pressed, platform and app version, no identifier. A click on a way into LU Cloud counts the same way (a model, a plan, a pack, the sign in, or hiding the Cloud features), never which model.</p>
-                    <p className="mt-1">While you are signed in to LU Cloud, the app also checks your account at lu-labs.ai every five minutes, and a press of the Cloud switch is counted for your account as well.</p>
-                    <p className="mt-1">Everything else that goes online you start yourself: model and engine downloads, cloud providers you set up with your own API keys, web search in agent runs, and Remote Access.</p>
+                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">{tr('settings.privacyLocal')}</p>
+                    <p>{tr('settings.privacyLocalBody')}</p>
+                    <p className="mt-1">{tr('settings.privacyOnItsOwn')}</p>
+                    <p className="mt-1">{tr('settings.privacySignedIn')}</p>
+                    <p className="mt-1">{tr('settings.privacyEverythingElse')}</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2 pt-1.5">
                   <Shield size={12} className="mt-0.5 shrink-0 text-emerald-500" />
                   <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">You own your data.</p>
-                    <p>Conversations, memories, and generated media live in <DataFolderWhere />. <DataFolderAfterword /></p>
+                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">{tr('settings.privacyOwn')}</p>
+                    <p>{tr('settings.privacyOwnBody')} <DataFolderWhere />. <DataFolderAfterword /></p>
                   </div>
                 </div>
               </div>
@@ -2391,7 +2393,7 @@ export function SettingsPage() {
 
         {/* ── AI Backends tab ──────────────────────────── */}
         {tab === 'backends' && (<>
-          <Section title="Providers" defaultOpen>
+          <Section title="Provider" defaultOpen>
             <ProviderSettings />
           </Section>
 

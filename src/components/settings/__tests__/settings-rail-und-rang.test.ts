@@ -124,7 +124,7 @@ describe('D-S27 / D-S48: die Inhaltsspalte schwebt nicht mehr frei', () => {
 
   it('die Rail ist eine benannte Navigation und klebt beim Scrollen', () => {
     const rail = SRC.match(/<nav[\s\S]*?>/)?.[0] ?? ''
-    expect(rail).toContain('aria-label="Settings sections"')
+    expect(rail).toMatch(/aria-label=(\{tr\('settings\.sections'\)\}|"Settings sections")/)
     expect(rail).toContain('sticky')
   })
 

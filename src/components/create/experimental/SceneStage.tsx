@@ -10,6 +10,7 @@
 // only and says that generating a frame is a cloud step. No silent switch.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useI18n } from '../../../i18n'
 import { Film, ImagePlus, Wand2, X } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
 import {
@@ -51,6 +52,7 @@ function OwnFrame({ videoUrl, first, model }: {
   first: { videoUrl: string; url: string; width: number; height: number } | null
   model: string | null
 }) {
+  const { t: tr } = useI18n()
   const { refreshQuota } = useCreateExp()
   const backend = useCreateStore((s) => s.backend)
   const setScene = useCreateStore((s) => s.setScene)
@@ -151,7 +153,7 @@ function OwnFrame({ videoUrl, first, model }: {
         ? <p className="t-body flex items-center gap-2 text-gray-500" data-scene-own-pending>
             <img src={own.url} alt="Your first frame" className="h-8 w-auto rounded-sm" />
             Goes with your scene.
-            <button type="button" onClick={() => setScene({ frame: null })} className="underline underline-offset-[5px] hover:text-gray-200" data-scene-own-remove>Remove</button>
+            <button type="button" onClick={() => setScene({ frame: null })} className="underline underline-offset-[5px] hover:text-gray-200" data-scene-own-remove>{tr('scene.remove')}</button>
           </p>
         : <p className="t-body text-gray-500" data-scene-own-hint>{cloud ? 'Add your scene to generate one.' : 'Optional. Your PC starts the clip from it.'}</p>)}
       {!busy && videoUrl && cloud && noPrompt && <p className="t-body text-gray-500" data-scene-own-hint>Write a prompt to generate.</p>}
@@ -163,6 +165,7 @@ function OwnFrame({ videoUrl, first, model }: {
 }
 
 export function SceneStage() {
+  const { t: tr } = useI18n()
   const videoInput = useCreateStore((s) => s.videoInput)
   const setVideoInput = useCreateStore((s) => s.setVideoInput)
   const setError = useCreateStore((s) => s.setError)
@@ -250,7 +253,7 @@ export function SceneStage() {
             )}
             {frame && (
               <button type="button" disabled={isGenerating} onClick={() => setScene({ frame: null })}
-                aria-label="Back to the first frame of the scene" title="Back to the first frame of the scene"
+                aria-label={tr('scene.backFirstFrame')} title={tr('scene.backFirstFrame')}
                 className="absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-[#1e1e1e] text-gray-100 hover:bg-[#2a2a2a] disabled:opacity-40"
                 data-scene-own-remove>
                 <X size={14} />

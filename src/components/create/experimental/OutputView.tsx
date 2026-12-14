@@ -1,4 +1,5 @@
 import { itemHasAlpha } from '../../../lib/transparent-image'
+import { useI18n } from '../../../i18n'
 import { useRenderPreviewStore } from '../../../stores/renderPreviewStore'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
@@ -202,6 +203,7 @@ function reconcileDims(item: GalleryItem, w: number, h: number) {
 }
 
 export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, onAnimate, onSaveCharacter, side }: ResultProps) {
+  const { t: tr } = useI18n()
   const { src: url, onError } = useComfyMedia(item)
   const download = () => void downloadGalleryItem(item)
   const isVideo = item.type === 'video'
@@ -276,23 +278,23 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
         )}
         <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           {onSendToEditor && item.type === 'image' && !item.unavailable && (
-            <IconBtn title="Edit with mask" onClick={onSendToEditor}><Wand2 size={14} /></IconBtn>
+            <IconBtn title={tr('create.editMask')} onClick={onSendToEditor}><Wand2 size={14} /></IconBtn>
           )}
           {onAnimate && item.type === 'image' && !item.unavailable && (
-            <IconBtn title="Animate this image" onClick={onAnimate}><Film size={14} /></IconBtn>
+            <IconBtn title={tr('create.animateImage')} onClick={onAnimate}><Film size={14} /></IconBtn>
           )}
           {onSaveCharacter && isVideo && !item.unavailable && (
-            <IconBtn title="Use frames of this video for a character" onClick={onSaveCharacter}><UserRoundPlus size={14} /></IconBtn>
+            <IconBtn title={tr('create.framesCharacter')} onClick={onSaveCharacter}><UserRoundPlus size={14} /></IconBtn>
           )}
           <IconBtn
-            title={item.unavailable ? 'Download needs the local engine' : 'Download'}
+            title={item.unavailable ? 'Download needs the local engine' : tr('create.download')}
             disabled={item.unavailable}
             onClick={download}
           >
             <Download size={14} />
           </IconBtn>
           {!isAudio && (
-            <IconBtn title="Fullscreen" onClick={onFullscreen}><Maximize2 size={14} /></IconBtn>
+            <IconBtn title={tr('create.fullscreen')} onClick={onFullscreen}><Maximize2 size={14} /></IconBtn>
           )}
           {/* Discord 2026-09-28 (#feature-requests "DELETE BUTTON"):
               delete from the big view too, not only from the tile's corner.
@@ -324,7 +326,7 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
             <button
               type="button"
               onClick={onShowPrompt ?? onFullscreen}
-              title="Show the prompt and settings of this result"
+              title={tr('create.showPrompt')}
               className="shrink-0 underline underline-offset-2 hover:text-gray-300"
               data-testid="result-prompt-open"
             >
