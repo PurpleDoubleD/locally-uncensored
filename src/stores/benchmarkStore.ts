@@ -98,6 +98,16 @@ export function staleModels(results: Record<string, BenchmarkResult[]>, installe
 }
 
 /**
+ * The "Generated" time of the export in the user's own clock, as
+ * `YYYY-MM-DD HH:MM`. It used to be the UTC time of `toISOString`, an hour
+ * off in Germany in winter (3.1.7 purple follow-up).
+ */
+export function exportTimestamp(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/**
  * The whole benchmark table as Markdown, so it can be pasted into a report or
  * handed to a model (M0j0Risin, D#21: "it's possible to screen scrape it and
  * get a useful report but it would be cool to be able to export from the app").

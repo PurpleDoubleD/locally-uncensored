@@ -166,7 +166,7 @@ describe('it takes no room and stays out of the prompt window', () => {
   })
 
   it('it lives in the transcript, next to the status line, not in the composer', () => {
-    expect(read('WorkingAnchor.tsx')).toMatch(/<WorkingBeacon anchor=\{line\} kind=\{status\.kind\} \/>/)
+    expect(read('WorkingAnchor.tsx')).toMatch(/<WorkingBeacon anchor=\{thoughtShows \? null : line\} kind=\{status\.kind\} \/>/)
     expect(read('ChatInput.tsx')).not.toMatch(/WorkingBeacon|working-beacon/)
   })
 })

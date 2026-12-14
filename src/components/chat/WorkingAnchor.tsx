@@ -80,6 +80,12 @@ export function WorkingAnchor({ isRunning, conversationId, awaitingApproval, loa
   if (!isRunning) return null
 
   const status = deriveRunStatus({ awaitingApproval: waiting, loadingModel, activity, message })
+  // A thought streams in its own block, with its header, its clock and its
+  // last lines. A second "Thinking" line under it says the same thing twice
+  // (David 14.12.2026): while the thought shows, the line is kept only for
+  // screen readers. Waits without a thought block (a tool, the first wait)
+  // keep the line.
+  const thoughtShows = status.kind === 'thinking' && !!message?.thinking?.trim()
 
   return (
     <>
@@ -87,7 +93,7 @@ export function WorkingAnchor({ isRunning, conversationId, awaitingApproval, loa
           assistive technology, otherwise a screen reader would speak every second. */}
       <div
         ref={setLine}
-        className="flex items-center pl-11 pr-3 py-1.5"
+        className={thoughtShows ? 'sr-only' : 'flex items-center pl-11 pr-3 py-1.5'}
         data-testid="working-anchor"
         data-status={status.kind}
         role="status"
@@ -105,7 +111,7 @@ export function WorkingAnchor({ isRunning, conversationId, awaitingApproval, loa
         </p>
       )}
       {/* Scrolled away from the line above, the run still shows: the mark alone, above the composer. */}
-      <WorkingBeacon anchor={line} kind={status.kind} />
+      <WorkingBeacon anchor={thoughtShows ? null : line} kind={status.kind} />
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { getBlockToolCalls } from '../../api/agents/block-helpers'
 import type { AgentBlock } from '../../types/agent-mode'
 import type { StatusKind } from './glyph-motifs'
+import { roundHasAnswerText } from '../../lib/code-thought-place'
 
 /** What a surface knows about a run right now. Everything is optional: a surface passes what it has. */
 export interface RunSignals {
@@ -107,7 +108,9 @@ export function deriveRunStatus(signals: RunSignals): RunStatus {
 
   const message = signals.message
   const tool = runningTool(message?.agentBlocks)
-  const hasContent = !!message?.content?.trim()
+  // Text of the round that runs now. The answers of finished rounds stay in
+  // `content` (Code tab), and they do not make a new thought a "response".
+  const hasContent = roundHasAnswerText(message?.content, message?.agentBlocks)
   const hasThinking = !!message?.thinking?.trim()
   // The first wait of a turn (A7) gives way as soon as the model shows
   // anything: its text, a thought or a call outrank "Reading the

@@ -34,8 +34,9 @@ describe('collapsed by default, everywhere', () => {
 
 describe('the streaming peek', () => {
   it('is bounded to a few lines and clips the rest', () => {
-    expect(block).toMatch(/PREVIEW_MAX_H = 'max-h-\[\d+px\]'/)
-    const px = Number(block.match(/max-h-\[(\d+)px\]/)![1])
+    // A fixed height (David 14.12.2026): nothing jumps while it fills.
+    expect(block).toMatch(/PREVIEW_H = 'h-\[\d+px\]'/)
+    const px = Number(block.match(/PREVIEW_H = 'h-\[(\d+)px\]'/)![1])
     // 3-4 lines of 0.65rem leading-relaxed text, not a full transcript
     expect(px).toBeGreaterThanOrEqual(48)
     expect(px).toBeLessThanOrEqual(80)
@@ -48,7 +49,9 @@ describe('the streaming peek', () => {
   })
 
   it('fades the top so old lines scroll out of view, like SlashStepsBlock', () => {
-    expect(block).toContain('[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]')
+    // The fade runs over half the window, so the line leaving at the top
+    // never shows cut hard (David 14.12.2026).
+    expect(block).toContain('[mask-image:linear-gradient(to_bottom,transparent,transparent_6px,#000_34px)]')
     expect(read('../../components/chat/SlashStepsBlock.tsx')).toContain('mask-image:linear-gradient(to_bottom,transparent')
   })
 
@@ -59,9 +62,11 @@ describe('the streaming peek', () => {
   it('NEGATIVE CONTROL: expanding still yields the full unbounded text', () => {
     const expanded = block.slice(block.indexOf('<AnimatePresence>'))
     // GH #334: the open block renders the whole thought at low priority
-    // (useDeferredValue), still every character of it.
+    // (useDeferredValue), still every character of it. 3.1.7 B1: in pieces
+    // of that whole thought, joined they are all of it (thinking-chunks).
     expect(block).toContain('const full = useDeferredValue(cleaned)')
-    expect(expanded).toContain('<MarkdownRenderer content={full} />')
+    expect(block).toContain('const chunks = useMemo(() => chunker(full), [chunker, full])')
+    expect(expanded).toContain('<ChunkedMarkdownRenderer chunks={chunks} />')
     expect(expanded).not.toContain('max-h-')
   })
 

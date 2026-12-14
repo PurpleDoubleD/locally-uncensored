@@ -6,7 +6,7 @@ import { useUIStore } from '../../stores/uiStore'
 import { useModels } from '../../hooks/useModels'
 import {
   useBenchmarkStore, getLatestSpeed, getLeaderboard,
-  toMarkdownReport, unbenchmarked, staleModels,
+  toMarkdownReport, exportTimestamp, unbenchmarked, staleModels,
 } from '../../stores/benchmarkStore'
 import { displayModelName } from '../../api/providers/registry'
 import { useBenchmark } from '../../hooks/useBenchmark'
@@ -50,7 +50,7 @@ export function BenchmarkView() {
   }
 
   const exportReport = () => {
-    const md = toMarkdownReport(results, new Date().toISOString().slice(0, 16).replace('T', ' '))
+    const md = toMarkdownReport(results, exportTimestamp(new Date()))
     // App: the native Save As (GH #334: the WebView on the Mac ignores a blob
     // download, so Export did nothing). Browser: a download. Phone: the share sheet.
     void saveOrShare({ filename: 'lu-benchmark.md', mime: 'text/markdown', text: md }, { anchorOnDialogFailure: true }).then((outcome) => {
