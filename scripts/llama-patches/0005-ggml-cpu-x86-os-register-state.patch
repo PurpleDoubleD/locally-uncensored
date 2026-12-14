@@ -1,0 +1,81 @@
+diff --git a/ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp b/ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp
+index d775a03..d331f07 100644
+--- a/ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp
++++ b/ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp
+@@ -6,6 +6,7 @@
+ #include <intrin.h>
+ #endif
+ 
++#include <cstdint>
+ #include <cstring>
+ #include <vector>
+ #include <bitset>
+@@ -87,6 +88,10 @@ struct cpuid_x86 {
+     bool AMX_FP16(void) { return f_7_1_eax[21]; }
+     bool AMX_BF16(void) { return f_7_edx[22]; }
+ 
++    // XCR0 says which register state the OS saves on a context switch; without it these instructions fault
++    bool OS_AVX(void) { return OSXSAVE() && (xcr0 & 0x6) == 0x6; }
++    bool OS_AVX512(void) { return OS_AVX() && (xcr0 & 0xe0) == 0xe0; }
++
+ #ifdef _MSC_VER
+     static void cpuid(int cpu_info[4], int eax) {
+         __cpuid(cpu_info, eax);
+@@ -109,6 +114,18 @@ struct cpuid_x86 {
+     }
+ #endif
+ 
++#if defined(_MSC_VER) && !defined(__clang__)
++    static uint64_t xgetbv0() {
++        return _xgetbv(0);
++    }
++#else
++    static uint64_t xgetbv0() {
++        uint32_t eax, edx;
++        __asm__ __volatile__("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
++        return ((uint64_t) edx << 32) | eax;
++    }
++#endif
++
+     cpuid_x86() {
+         std::array<int, 4> cpui;
+         std::vector<std::array<int, 4>> data;
+@@ -141,6 +158,11 @@ struct cpuid_x86 {
+             f_1_edx = data[1][3];
+         }
+ 
++        // xgetbv itself faults unless the OS has set CR4.OSXSAVE
++        if (OSXSAVE()) {
++            xcr0 = xgetbv0();
++        }
++
+         // load bitset with flags for function 0x00000007
+         if (n_ids >= 7) {
+             f_7_ebx = data[7][1];
+@@ -189,6 +211,7 @@ struct cpuid_x86 {
+     std::bitset<32> f_7_1_eax;
+     std::bitset<32> f_81_ecx;
+     std::bitset<32> f_81_edx;
++    uint64_t xcr0 = 0;
+ };
+ 
+ #if 0
+@@ -261,11 +284,16 @@ void test_x86_is() {
+ #endif
+ 
+ static int ggml_backend_cpu_x86_score() {
+-    // FIXME: this does not check for OS support
+-
+     int score = 1;
+     cpuid_x86 is;
+ 
++#if defined(GGML_FMA) || defined(GGML_F16C) || defined(GGML_AVX) || defined(GGML_AVX2) || defined(GGML_AVX_VNNI) || defined(GGML_AVX512)
++    if (!is.OS_AVX()) { return 0; }
++#endif
++#ifdef GGML_AVX512
++    if (!is.OS_AVX512()) { return 0; }
++#endif
++
+ #ifdef GGML_FMA
+     if (!is.FMA()) { return 0; }
+     score += 1;
