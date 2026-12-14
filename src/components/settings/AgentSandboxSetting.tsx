@@ -13,7 +13,7 @@ export const SANDBOX_NETWORK_LABEL = 'Block the internet for agent commands'
  * wall that is not there.
  */
 export const WINDOWS_HINT =
-  "Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run at low integrity in a Windows job: they write only there, not in your other folders or the registry, and your key and token folders stay closed. Browser profiles and passwords saved in the Windows Credential Manager (your provider keys among them) stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
+  "Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run at low integrity in a Windows job: they write only there, not in your other folders or the registry, and your key and token folders stay closed. LU's own saved keys and sign-in are sealed while it is on. Browser profiles and the passwords other programs keep in the Windows Credential Manager stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output."
 
 const HINT = 't-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5'
 

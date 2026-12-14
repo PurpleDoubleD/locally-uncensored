@@ -265,7 +265,26 @@ mod chunked {
         chunks
     }
 
+    /// Store `value` under `account`; sealed while the sandbox wants it
+    /// (Windows, see `vault_seal`).
     pub fn set(account: &str, value: &str) -> Result<(), String> {
+        #[cfg(target_os = "windows")]
+        if super::vault_seal::wanted() {
+            return set_raw(account, &super::vault_seal::seal_value(value)?);
+        }
+        set_raw(account, value)
+    }
+
+    /// The value under `account`, a sealed one opened (Windows).
+    pub fn get(account: &str) -> Result<Option<String>, String> {
+        let raw = get_raw(account)?;
+        #[cfg(target_os = "windows")]
+        let raw = raw.and_then(|v| super::vault_seal::open_value(account, v));
+        Ok(raw)
+    }
+
+    /// Store `value` as it is.
+    pub fn set_raw(account: &str, value: &str) -> Result<(), String> {
         // Only Windows carries a budget, and the bound sits next to the
         // platform that needs it. No budget means the value always fits in the
         // head; with a budget, measure before deciding to chunk.
@@ -291,7 +310,8 @@ mod chunked {
         Ok(())
     }
 
-    pub fn get(account: &str) -> Result<Option<String>, String> {
+    /// The stored value as it is, chunks joined.
+    pub fn get_raw(account: &str) -> Result<Option<String>, String> {
         let head = match entry(account)?.get_password() {
             Ok(v) => v,
             Err(keyring::Error::NoEntry) => return Ok(None),
@@ -486,6 +506,208 @@ pub(crate) fn remote_channel_key_set(value: &str) -> Result<(), String> {
     }
     let _serialized = KEYCHAIN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     chunked::set(REMOTE_CHANNEL_ACCOUNT, value)
+}
+
+// ── The seal while the agent sandbox is on (Windows, 3.1.8) ──────────────
+//
+// A command in the Windows sandbox runs at Low integrity, and the Credential
+// Manager answers by user, not by integrity: without this it read every
+// value above. While the sandbox is on, LU's entries hold a sealed box
+// (secret_seal.rs) whose key lies in a file a Low process cannot read. Off
+// again, the entries are opened back to what 3.1.7 wrote, so a user who never
+// turns the sandbox on keeps the vault as it was, and so does an older LU.
+
+#[cfg(target_os = "windows")]
+pub(crate) mod vault_seal {
+    use super::{chunked, ALLOWED_ACCOUNTS, KEYCHAIN_LOCK, PARKED_PREFIX, REMOTE_CHANNEL_ACCOUNT, SERVICE};
+    use crate::agent_sandbox::win::{has_label, label_of, set_label, CLOSED_DIR, CLOSED_FILE};
+    use crate::commands::secret_seal as s;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    /// The key once read or made in this run.
+    static KEY: Mutex<Option<[u8; s::KEY_LEN]>> = Mutex::new(None);
+
+    /// Every entry was sealed in this run: LU writes sealed from here on, so
+    /// the next sandboxed command need not look again.
+    static SEALED_THIS_RUN: AtomicBool = AtomicBool::new(false);
+
+    /// Whether a value written now is sealed: while the sandbox is on.
+    pub fn wanted() -> bool {
+        crate::agent_sandbox::current().mode != crate::agent_sandbox::Mode::Off
+    }
+
+    fn key_dir() -> PathBuf {
+        crate::os_paths::data_dir().join(s::KEY_DIR)
+    }
+
+    /// Medium with "no read up" on `path`, unless it has it already.
+    fn close(path: &Path, sddl: &str, inherit: bool) -> Result<(), String> {
+        if label_of(path).is_some_and(|l| has_label(&l, &["NR"], "ME", inherit)) {
+            return Ok(());
+        }
+        set_label(path, sddl).map_err(|e| format!("cannot close {} to the sandbox: {e}", path.display()))
+    }
+
+    /// The key from its file, or with `create` a new one. Folder and file are
+    /// closed to Low processes before the key is written, and checked again
+    /// every time it is read from disk.
+    fn key(create: bool) -> Result<Option<[u8; s::KEY_LEN]>, String> {
+        let mut slot = KEY.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(k) = *slot {
+            return Ok(Some(k));
+        }
+        let dir = key_dir();
+        let file = dir.join(s::KEY_FILE);
+        match std::fs::read(&file) {
+            Ok(bytes) => {
+                let k = s::key_from(&bytes).ok_or_else(|| format!("{} is not a vault key", file.display()))?;
+                close(&dir, CLOSED_DIR, true)?;
+                close(&file, CLOSED_FILE, false)?;
+                *slot = Some(k);
+                return Ok(Some(k));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot read {}: {}", file.display(), crate::os_error::english(&e))),
+        }
+        if !create {
+            return Ok(None);
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {}", dir.display(), crate::os_error::english(&e)))?;
+        close(&dir, CLOSED_DIR, true)?;
+        let k = s::new_key()?;
+        // create_new: a key that sealed values need is never overwritten.
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .map_err(|e| format!("cannot create {}: {}", file.display(), crate::os_error::english(&e)))?;
+        close(&file, CLOSED_FILE, false)?;
+        f.write_all(&k).and_then(|_| f.sync_all()).map_err(|e| format!("cannot write {}: {}", file.display(), crate::os_error::english(&e)))?;
+        *slot = Some(k);
+        Ok(Some(k))
+    }
+
+    /// `value` sealed for the vault.
+    pub fn seal_value(value: &str) -> Result<String, String> {
+        let k = key(true)?.ok_or("no vault key")?;
+        s::seal(&k, value)
+    }
+
+    /// A value read from the vault, opened when it is sealed. One that does
+    /// not open (key file gone or changed) reads as absent: the user signs in
+    /// or enters the key again. Never an error, which the frontend could take
+    /// for "no vault here" and fall back to plain localStorage.
+    pub fn open_value(account: &str, value: String) -> Option<String> {
+        if !s::is_sealed(&value) {
+            return Some(value);
+        }
+        let opened = match key(false) {
+            Ok(Some(k)) => s::unseal(&k, &value),
+            Ok(None) => None,
+            Err(e) => {
+                tracing::warn!(error = %e, "the vault key could not be read");
+                None
+            }
+        };
+        if opened.is_none() {
+            tracing::warn!(account = %account, "a sealed vault entry does not open with this machine's key, read as empty");
+        }
+        opened
+    }
+
+    /// The parked keys in the vault (their backend ids are not known up front).
+    fn parked_accounts() -> Vec<String> {
+        use windows_sys::Win32::Security::Credentials::{CredEnumerateW, CredFree, CREDENTIALW};
+        let filter: Vec<u16> = format!("{PARKED_PREFIX}*").encode_utf16().chain(std::iter::once(0)).collect();
+        let mut count: u32 = 0;
+        let mut list: *mut *mut CREDENTIALW = std::ptr::null_mut();
+        let mut out = Vec::new();
+        // SAFETY: the filter is NUL terminated; the list and the strings in
+        // it belong to the API until CredFree, and are read before that.
+        unsafe {
+            if CredEnumerateW(filter.as_ptr(), 0, &mut count, &mut list) == 0 || list.is_null() {
+                return out;
+            }
+            for i in 0..count as usize {
+                let c = *list.add(i);
+                if c.is_null() || (*c).TargetName.is_null() {
+                    continue;
+                }
+                let name = (*c).TargetName;
+                let mut n = 0usize;
+                while *name.add(n) != 0 {
+                    n += 1;
+                }
+                let target = String::from_utf16_lossy(std::slice::from_raw_parts(name, n));
+                if let Some(a) = s::account_of_target(&target, SERVICE) {
+                    out.push(a);
+                }
+            }
+            CredFree(list as *const _);
+        }
+        out
+    }
+
+    fn accounts() -> Vec<String> {
+        let mut out: Vec<String> = ALLOWED_ACCOUNTS.iter().map(|a| a.to_string()).collect();
+        out.push(REMOTE_CHANNEL_ACCOUNT.to_string());
+        out.extend(parked_accounts());
+        out
+    }
+
+    /// Seal every plain entry of LU's. Before the first sandboxed command of
+    /// a run and when the sandbox is switched on. An error stops the command:
+    /// a sandbox that leaves the keys readable would only look like one.
+    pub fn seal_all() -> Result<(), String> {
+        // Never the vault of the machine that runs the tests.
+        if cfg!(test) || SEALED_THIS_RUN.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let _serialized = KEYCHAIN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let k = key(true)?.ok_or("no vault key")?;
+        let mut sealed = 0usize;
+        for a in accounts() {
+            if let Some(v) = chunked::get_raw(&a)? {
+                if !s::is_sealed(&v) {
+                    chunked::set_raw(&a, &s::seal(&k, &v)?)?;
+                    sealed += 1;
+                }
+            }
+        }
+        tracing::info!(sealed, "agent sandbox: LU's saved keys are sealed");
+        SEALED_THIS_RUN.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// Open every sealed entry again (the sandbox was switched off).
+    pub fn unseal_all() -> Result<(), String> {
+        if cfg!(test) {
+            return Ok(());
+        }
+        let _serialized = KEYCHAIN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        SEALED_THIS_RUN.store(false, Ordering::SeqCst);
+        // No key file: nothing was ever sealed on this machine.
+        let Some(k) = key(false)? else { return Ok(()) };
+        let mut opened = 0usize;
+        for a in accounts() {
+            if let Some(v) = chunked::get_raw(&a)? {
+                if s::is_sealed(&v) {
+                    match s::unseal(&k, &v) {
+                        Some(plain) => {
+                            chunked::set_raw(&a, &plain)?;
+                            opened += 1;
+                        }
+                        None => tracing::warn!(account = %a, "a sealed vault entry does not open with this machine's key, left as it is"),
+                    }
+                }
+            }
+        }
+        tracing::info!(opened, "agent sandbox off: LU's saved keys are plain again");
+        Ok(())
+    }
 }
 
 // ── Android and iOS ──────────────────────────────────────────────────────

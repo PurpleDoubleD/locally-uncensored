@@ -258,6 +258,8 @@ pub(crate) fn lu_secret_dirs() -> Vec<PathBuf> {
         data.join("stores"),
         // The Linux fallback store of the keychain commands (commands/secret_file.rs).
         data.join("secrets.json"),
+        // The key of the sealed vault entries (Windows, commands/secret_seal.rs).
+        data.join(crate::commands::secret_seal::KEY_DIR),
     ];
     out.extend(APP_DIRS.lock().unwrap_or_else(|p| p.into_inner()).iter().cloned());
     out
@@ -948,6 +950,26 @@ pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status,
         }
     }
     store(next)?;
+    // Windows: LU's saved keys are sealed while the sandbox is on and plain
+    // again when it is off (commands/secret.rs, vault_seal). A failure here
+    // is logged; the next sandboxed command seals again or refuses to run.
+    #[cfg(windows)]
+    {
+        let off = next.mode == Mode::Off;
+        let done = tokio::task::spawn_blocking(move || {
+            if off {
+                crate::commands::secret::vault_seal::unseal_all()
+            } else {
+                crate::commands::secret::vault_seal::seal_all()
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+        if let Err(e) = done {
+            tracing::warn!(error = %e, off, "agent sandbox: the saved keys could not be switched");
+        }
+    }
     tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string())
 }
 

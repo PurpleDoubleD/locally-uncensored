@@ -36,8 +36,10 @@
 //!   shares have no integrity labels: a Low process can write there.
 //! * The Windows Credential Manager answers by user, not by integrity level
 //!   (a restricted token did not change that either): a command can read
-//!   what LU and other programs keep there (provider keys, the cloud
-//!   session, Git passwords).
+//!   what other programs keep there (Git passwords, for one). LU's own
+//!   entries (provider keys, the cloud session) are sealed while the sandbox
+//!   is on, with the key in a file a Low process cannot read
+//!   (commands/secret_seal.rs, 3.1.8).
 //! * The folders Windows keeps for Low programs (`AppData\LocalLow`, the
 //!   `Software\AppDataLow` registry key) are writable, as for every Low
 //!   process.
@@ -440,6 +442,10 @@ mod imp {
                 return Err("The agent sandbox cannot pass an argument that is not valid Unicode.".into());
             }
         }
+        // LU's own entries in the Credential Manager, which the command
+        // could read otherwise (commands/secret.rs, vault_seal).
+        crate::commands::secret::vault_seal::seal_all()
+            .map_err(|why| refusal(&fence.workspace, &format!("LU's saved keys could not be sealed: {why}")))?;
         let p = plan(fence, &reopen, &exists, &holds_webview).map_err(|why| refusal(&fence.workspace, &why))?;
         apply(&p).map_err(|why| refusal(&fence.workspace, &why))?;
         let out = launcher_command(&cmd, fence, std::process::id())?;
@@ -751,12 +757,19 @@ mod imp {
                     Err(e) => format!("failed:{e}"),
                 };
                 println!("probe-{}", read());
+                if let Some(key) = std::env::var_os(KEY_PROBE_ENV) {
+                    match std::fs::read(&key) {
+                        Ok(_) => println!("key-read"),
+                        Err(e) => println!("key-denied:{e}"),
+                    }
+                }
                 std::process::exit(0);
             }
         }
 
         const CRED_PROBE_ENV: &str = "LU_SANDBOX_CRED_PROBE";
         const CRED_PROBE_SERVICE: &str = "lu-agent-sandbox-test";
+        const KEY_PROBE_ENV: &str = "LU_SANDBOX_KEY_PROBE";
 
         struct Scratch {
             root: PathBuf,
@@ -1001,7 +1014,8 @@ mod imp {
 
         // A Low process (and a restricted token too, tried in 3.1.7) still
         // reads the Credential Manager: it answers by user, not by integrity.
-        // The settings text says so. This shows the answer in the CI log, so
+        // The settings text says so for other programs' passwords; LU's own
+        // are sealed (the next test). This shows the answer in the CI log, so
         // a Windows that closes it someday is noticed.
         #[test]
         fn what_the_credential_manager_answers_the_sandbox() {
@@ -1024,6 +1038,46 @@ mod imp {
                 println!("credential manager from the sandbox: {l}");
             }
             assert!(text.contains("probe-"), "the probe did not run: {text}\n{}", String::from_utf8_lossy(&out.stderr));
+        }
+
+        // What 3.1.8 does about the answer above: LU's entries are sealed
+        // while the sandbox is on, and the key lies where a Low process
+        // cannot read (commands/secret_seal.rs). The sandbox gets the box,
+        // not the value, and not the key.
+        #[test]
+        fn a_sealed_entry_stays_closed_to_the_sandbox() {
+            use crate::commands::secret_seal::{new_key, seal, unseal, PREFIX};
+            let s = scratch("seal");
+            let key_file = s.secret.join("seal.key");
+            let k = new_key().unwrap();
+            std::fs::write(&key_file, k).unwrap();
+            let user = format!("seal-{}", std::process::id());
+            let entry = keyring::Entry::new(CRED_PROBE_SERVICE, &user).unwrap();
+            if let Err(e) = entry.set_password(&seal(&k, "cred-secret").unwrap()) {
+                println!("no Credential Manager on this machine, nothing to prove: {e}");
+                return;
+            }
+            let exe = std::env::current_exe().unwrap();
+            let mut inner = crate::process_util::hidden_command(&exe);
+            inner
+                .args(["cred_probe_entry", "--nocapture", "--test-threads=1", "-q"])
+                .env(CRED_PROBE_ENV, &user)
+                .env(KEY_PROBE_ENV, &key_file);
+            inner.current_dir(&s.fence.workspace);
+            let c = confine_fenced(inner, &s.fence, &[]).unwrap();
+            let out = { let mut c = c.cmd; c.stdin(Stdio::null()).output().unwrap() };
+            let stored = entry.get_password().unwrap();
+            let _ = entry.delete_credential();
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            for l in text.lines().filter(|l| l.starts_with("probe-") || l.starts_with("key-")) {
+                println!("sealed entry from the sandbox: {}", l.chars().take(60).collect::<String>());
+            }
+            assert!(text.contains(&format!("probe-read:{PREFIX}")), "the sandbox sees the box only: {text}\n{}", String::from_utf8_lossy(&out.stderr));
+            assert!(!text.contains("cred-secret"), "{text}");
+            assert!(text.contains("key-denied"), "the key stays closed: {text}");
+            let key = std::fs::read(&key_file).expect("LU itself reads the key");
+            let key = crate::commands::secret_seal::key_from(&key).unwrap();
+            assert_eq!(unseal(&key, &stored).as_deref(), Some("cred-secret"), "and opens the entry");
         }
 
         #[test]
