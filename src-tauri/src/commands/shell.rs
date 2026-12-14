@@ -1191,8 +1191,12 @@ pub(crate) fn shell_execute_sync(
     // in bg_tasks is not armed there). At spawn and not at the handover,
     // because a job only catches the children created after the assignment,
     // and by the timeout the shell has long started its worker.
+    //
+    // Not for the Windows sandbox's launcher: it ends its own job when LU
+    // ends, and a launcher already inside LU's job could not set the UI
+    // restrictions of its own (clipboard, other windows), agent_sandbox_win.rs.
     #[cfg(target_os = "windows")]
-    if background_on_timeout {
+    if background_on_timeout && !sandboxed {
         crate::commands::process::assign_pid_to_kill_on_close_job(child.id());
     }
 

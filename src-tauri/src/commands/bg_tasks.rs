@@ -419,11 +419,15 @@ pub(crate) async fn shell_task_start_impl(args: &Value) -> CmdResult {
     // 314: the same OS sandbox as the foreground twin, from the Rust-side
     // setting. Only rebuilt when it is active, so everything else keeps the
     // tokio command exactly as it was.
-    if crate::agent_sandbox::current().mode != crate::agent_sandbox::Mode::Off {
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    let sandboxed = if crate::agent_sandbox::current().mode != crate::agent_sandbox::Mode::Off {
         let std_cmd = std::mem::replace(cmd.as_std_mut(), crate::process_util::hidden_command(""));
         let confined = crate::agent_sandbox::confine(std_cmd, &root).map_err(bad_request)?;
         cmd = tokio::process::Command::from(confined.cmd);
-    }
+        confined.active
+    } else {
+        false
+    };
     cmd.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .stdin(std::process::Stdio::null());
@@ -441,8 +445,12 @@ pub(crate) async fn shell_task_start_impl(args: &Value) -> CmdResult {
     // (state.rs) only knows the AppState-held PIDs, never this static REGISTRY,
     // so without this a `shell_execute_background` task (e.g. a long build) would
     // be orphaned on Windows after Quit. (v2.5.0 audit fix.)
+    //
+    // Not for the Windows sandbox's launcher: it ends its own job when LU
+    // ends (it watches LU), and inside LU's job it could not set the UI
+    // restrictions of its own (agent_sandbox_win.rs).
     #[cfg(target_os = "windows")]
-    if let Some(pid) = child.id() {
+    if let Some(pid) = child.id().filter(|_| !sandboxed) {
         crate::commands::process::assign_pid_to_kill_on_close_job(pid);
     }
 
