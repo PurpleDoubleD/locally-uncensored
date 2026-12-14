@@ -1087,6 +1087,116 @@ pub fn fs_reach_info(path: String, chatId: Option<String>, roots: Option<Vec<Str
     reach_info(&path, chatId.as_deref(), roots.as_deref().unwrap_or(&[]), cwd.as_deref())
 }
 
+/// AGENT FOLDER GRANT (3.1.8): "Allow this folder for this chat" on the step
+/// card of a call the folder limit refused.
+///
+/// The folder is the one the refused path names: the path itself when it is a
+/// folder, else its parent. It has to pass what a pick in the folder dialog
+/// passes (`may_be_a_picked_root`, for the path as written and for where a
+/// link leads), and it may not lie in a place that stays closed in every mode
+/// (`whole_computer_secret`). Nothing here records anything; that is
+/// `agent_folder_grant`, after a window of the system.
+#[cfg_attr(not(desktop), allow(dead_code))]
+pub(crate) fn folder_offer(path: &str, chat_id: Option<&str>, roots: &[String], cwd: Option<&str>) -> Result<PathBuf, String> {
+    let cleaned = normalize_duplicate_drive_prefix(path);
+    if cleaned.trim().is_empty() {
+        return Err("No folder was named.".to_string());
+    }
+    let mut roots: Vec<PathBuf> = roots.iter().map(|r| r.trim()).filter(|r| !r.is_empty()).map(PathBuf::from).collect();
+    if roots.is_empty() {
+        roots.push(workspace_root(chat_id, None));
+    }
+    let base = match cwd.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(c) => expand_home(c).unwrap_or_else(|| roots[0].join(c)),
+        None => roots[0].clone(),
+    };
+    let candidate = lexical_normalize(&expand_home(&cleaned).unwrap_or_else(|| base.join(&cleaned)));
+    let folder = if candidate.is_dir() {
+        candidate
+    } else {
+        match candidate.parent() {
+            Some(parent) => parent.to_path_buf(),
+            None => return Err(format!("{} has no folder around it.", shown(&candidate))),
+        }
+    };
+    if !folder.is_dir() {
+        return Err(format!("The folder {} does not exist.", shown(&folder)));
+    }
+    let real = resolve_existing_prefix(&folder);
+    if within_any(&whole_computer_secret(), &folder, &real) {
+        return Err(format!(
+            "{} holds keys, tokens, passwords, browser data or LU's own data. It stays closed in every mode.",
+            shown(&folder)
+        ));
+    }
+    may_be_a_picked_root(&folder)?;
+    may_be_a_picked_root(&lexical_normalize(&real))?;
+    Ok(folder)
+}
+
+/// What the step card offers for a refused path: the folder, or why not.
+#[cfg_attr(not(desktop), allow(dead_code))]
+#[derive(Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderOffer {
+    pub folder: Option<String>,
+    pub refused: Option<String>,
+}
+
+/// Ask, without doing anything, which folder a refused path would open.
+#[cfg(desktop)]
+#[tauri::command]
+#[allow(non_snake_case)]
+pub fn agent_folder_offer(path: String, chatId: Option<String>, roots: Option<Vec<String>>, cwd: Option<String>) -> FolderOffer {
+    match folder_offer(&path, chatId.as_deref(), roots.as_deref().unwrap_or(&[]), cwd.as_deref()) {
+        Ok(folder) => FolderOffer { folder: Some(folder.to_string_lossy().to_string()), refused: None },
+        Err(why) => FolderOffer { folder: None, refused: Some(why) },
+    }
+}
+
+/// Make one folder a workspace root after the user said yes in a window of
+/// the system. Returns the folder, or None when the user said no.
+///
+/// The allowlist above is fed by windows of the system only, because a script
+/// in the page cannot click in them (`check_workspace_root`). The folder
+/// dialog is one such window; this question is the other. A folder that is on
+/// the list already (picked earlier) needs no second question. The page then
+/// adds the folder to the chat's extra folders, which it could do before as
+/// well: every call still goes through `check_workspace_root`.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn agent_folder_grant(path: String) -> Result<Option<String>, String> {
+    if !Path::new(path.trim()).is_absolute() {
+        return Err("Only a full folder path can be allowed.".to_string());
+    }
+    let folder = folder_offer(&path, None, &[], None)?;
+    let text = folder.to_string_lossy().to_string();
+    if check_workspace_root(&folder).is_ok() {
+        return Ok(Some(text));
+    }
+    if let Some(why) = crate::agent_sandbox::ask_window_missing() {
+        return Err(why);
+    }
+    let answer = rfd::AsyncMessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
+        .set_title("Allow this folder for the agent?")
+        .set_description(format!(
+            "In this chat the agent may read and change the files in this folder:\n\n{}\n\n\
+             Folders that hold keys, tokens and passwords stay closed.",
+            text
+        ))
+        .set_buttons(rfd::MessageButtons::OkCancelCustom("Allow".to_string(), "Cancel".to_string()))
+        .show()
+        .await;
+    let allowed = matches!(&answer, rfd::MessageDialogResult::Ok)
+        || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Allow");
+    if !allowed {
+        return Ok(None);
+    }
+    remember_picked_root(&folder)?;
+    Ok(Some(text))
+}
+
 /// Resolve + CONTAIN a tool-call path. A relative path resolves against the
 /// workspace root (folder workspace #62, else the per-chat sandbox); an
 /// absolute path is accepted only when it falls inside that root.
@@ -3858,6 +3968,37 @@ mod agent_reach_tests {
         for d in [app, lib, out] {
             let _ = fs::remove_dir_all(d);
         }
+    }
+
+    /// 3.1.8: "Allow this folder for this chat" names the folder of the
+    /// refused path, and never one a pick in the dialog could not make.
+    #[test]
+    fn the_folder_offered_for_a_refused_path() {
+        let out = temp("offer");
+        fs::create_dir_all(out.join("sub")).unwrap();
+        fs::write(out.join("note.txt"), "x").unwrap();
+        let roots: Vec<String> = Vec::new();
+        let offer = |p: &Path| folder_offer(&p.to_string_lossy(), Some("offer-chat"), &roots, None);
+        // A file: its folder. A folder: itself. A new file in a folder: that folder.
+        assert_eq!(offer(&out.join("note.txt")).unwrap(), lexical_normalize(&out));
+        assert_eq!(offer(&out.join("sub")).unwrap(), lexical_normalize(&out.join("sub")));
+        assert_eq!(offer(&out.join("sub").join("new.txt")).unwrap(), lexical_normalize(&out.join("sub")));
+        // A folder that is not there is no offer.
+        assert!(offer(&out.join("gone").join("x.txt")).unwrap_err().contains("does not exist"));
+        // The home folder, the disk and the key folders: never.
+        let home = dirs::home_dir().expect("home");
+        assert!(offer(&home).is_err(), "the home folder is no workspace");
+        assert!(folder_offer("~", Some("offer-chat"), &roots, None).is_err());
+        assert!(offer(&home.join(".ssh").join("id_rsa")).is_err(), "key folders stay closed");
+        #[cfg(not(windows))]
+        assert!(folder_offer("/etc/hosts", Some("offer-chat"), &roots, None).is_err());
+        #[cfg(windows)]
+        {
+            let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+            assert!(folder_offer(&format!("{drive}\\Windows\\win.ini"), Some("offer-chat"), &roots, None).is_err());
+        }
+        assert!(folder_offer("", Some("offer-chat"), &roots, None).is_err());
+        let _ = fs::remove_dir_all(out);
     }
 
     #[test]

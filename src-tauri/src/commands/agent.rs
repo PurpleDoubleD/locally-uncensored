@@ -684,7 +684,8 @@ pub(crate) fn execute_code_blocking(
                 let exit_code = status.code().unwrap_or(-1);
                 let stdout_text = super::shell::captured_text(&out_buf);
                 let mut stderr_text = super::shell::captured_text(&err_buf);
-                if let Some(note) = crate::agent_sandbox::block_note(sandboxed, exit_code, &stdout_text, &stderr_text) {
+                let blocked = crate::agent_sandbox::block_note(sandboxed, exit_code, &stdout_text, &stderr_text);
+                if let Some(note) = blocked {
                     if !stderr_text.is_empty() {
                         stderr_text.push('\n');
                     }
@@ -695,6 +696,9 @@ pub(crate) fn execute_code_blocking(
                     "stderr": stderr_text,
                     "exitCode": exit_code,
                     "timedOut": false,
+                    // 3.1.8: the step card names the block from this flag,
+                    // never from the words in the output (lib/agent-block.ts).
+                    "sandboxBlocked": blocked.is_some(),
                 }));
             }
             Ok(None) => {

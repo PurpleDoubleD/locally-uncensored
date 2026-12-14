@@ -64,3 +64,12 @@ describe('what a tool row says (CA U1)', () => {
     expect(hasToolTitle('some_mcp_tool')).toBe(false)
   })
 })
+
+describe('3.1.8: a step the folder limit stopped', () => {
+  it('says Stopped, not Ran, and keeps its target', () => {
+    expect(toolCallTitle('shell_execute', { command: 'echo hi > /x' }, 'failed', undefined, undefined, true)).toMatchObject({ verb: 'Stopped: run', target: 'echo hi > /x' })
+    expect(toolCallTitle('file_write', { path: '/x/a.txt' }, 'completed', undefined, undefined, true).verb).toBe('Stopped: write')
+    // Without the stop the same command that ran and failed reads Ran (exit code beside it, #347).
+    expect(toolCallTitle('shell_execute', { command: 'ls' }, 'failed', undefined, 'Error (1): ls: x: No such file').verb).toBe('Ran')
+  })
+})

@@ -75,13 +75,13 @@ describe('the refusal reaches the user whatever the model says', () => {
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
     const src = readFileSync(join(__dirname, '..', '..', '..', 'hooks', 'useAgentChat.ts'), 'utf8')
-    expect(src).toContain('hasUnrecoveredOutsideRefusal(steps)')
+    expect(src).toContain('hasUnrecoveredOutsideRefusal(steps, hasAgentBlock)')
     expect(src).toContain("show('agent-outside-workspace', OUTSIDE_WORKSPACE_NOTICE)")
     // In the finally, after every applyResultToToolCall, which is what turns
     // file_edit's text into a failure.
-    expect(src.indexOf('hasUnrecoveredOutsideRefusal(steps)'))
+    expect(src.indexOf('hasUnrecoveredOutsideRefusal(steps, hasAgentBlock)'))
       .toBeGreaterThan(src.lastIndexOf('applyResultToToolCall(entry.ac, result)'))
-    expect(src.indexOf('hasUnrecoveredOutsideRefusal(steps)'))
+    expect(src.indexOf('hasUnrecoveredOutsideRefusal(steps, hasAgentBlock)'))
       .toBeGreaterThan(src.indexOf('    } finally {', src.indexOf('// ── Agent Loop ──')))
   })
 })

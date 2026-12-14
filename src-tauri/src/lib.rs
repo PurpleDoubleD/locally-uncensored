@@ -28,8 +28,18 @@ mod app_acl;
 mod appimage_gio;
 mod secret_paths;
 mod shell_scope;
-// The agent's commands in an OS sandbox (Seatbelt, bubblewrap), 314.
+// The agent's commands in an OS sandbox (Seatbelt, bubblewrap, 314; Windows
+// low integrity with a Job Object, 3.1.7).
 mod agent_sandbox;
+
+/// LU.exe started as the agent sandbox's launcher on Windows (3.1.7,
+/// agent_sandbox_win.rs): `Some(exit code)` after the one confined command,
+/// None for a normal start. `main` asks before anything else runs.
+#[cfg(windows)]
+pub fn agent_sandbox_launcher() -> Option<i32> {
+    agent_sandbox::win::launcher_main()
+}
+
 // The chat's HTML preview server. A phone starts no server (mobile_guard.rs).
 #[cfg(desktop)]
 mod html_preview;
@@ -956,6 +966,10 @@ pub fn run() {
             agent_sandbox::agent_sandbox_status,
             #[cfg(desktop)]
             agent_sandbox::agent_sandbox_set,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_before_update,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_update_failed,
             // Filesystem
             commands::filesystem::fs_read,
             commands::filesystem::fs_read_bytes,
@@ -976,6 +990,10 @@ pub fn run() {
             commands::filesystem::fs_agent_reach,
             #[cfg(desktop)]
             commands::filesystem::fs_reach_info,
+            #[cfg(desktop)]
+            commands::filesystem::agent_folder_offer,
+            #[cfg(desktop)]
+            commands::filesystem::agent_folder_grant,
             // System
             commands::system::system_info,
             commands::system::process_list,
@@ -1548,6 +1566,11 @@ pub fn run() {
                     .collect();
                 dirs.extend(agent_sandbox::webview_dirs(&os_paths::home(), &app.config().identifier));
                 agent_sandbox::remember_app_dirs(dirs);
+                // Windows: a stage a crash left goes back, and with the
+                // sandbox on LU's saved keys are sealed again (they were
+                // opened when LU last quit).
+                #[cfg(windows)]
+                std::thread::spawn(commands::secret::vault_seal::at_start);
             }
 
             // DevTools for debug builds used to open HERE, on the still

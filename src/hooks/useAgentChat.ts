@@ -171,6 +171,7 @@ import { useToolAuditStore } from '../stores/toolAuditStore'
 import { makeInTurnCacheLookup } from '../api/agents/in-turn-cache'
 import { explainError as explainToolError } from '../api/agents/error-hints'
 import { hasUnrecoveredOutsideRefusal, OUTSIDE_WORKSPACE_NOTICE } from '../lib/workspace-refusal'
+import { hasAgentBlock } from '../stores/agentBlockStore'
 import { useChatNoticeStore, CHAT_NOTICE_MS } from '../stores/chatNoticeStore'
 import { copyFailedMessage, fileMessageFields, filesWithoutWorkspace, placeChatFiles, toolRoutingText, type ChatFileInput } from '../lib/chat-files'
 import { fitFilesForSend, requestTextOf } from './chat-file-room'
@@ -3334,8 +3335,10 @@ export function useAgentChat() {
         }
         // C59: a call on a secret path is refused by the tool itself
         // (builtin-tools guardSecrets); the user sees it here, not only the model.
+        // 3.1.8: an app tool's step card says it, so only an MCP tool's call
+        // gets this line (toolRegistry.secretNoticeOf).
         for (const tc of toolCalls) {
-          const hit = toolRegistry.secretHitOf(tc.function?.name ?? '', tc.function?.arguments as Record<string, unknown>)
+          const hit = toolRegistry.secretNoticeOf(tc.function?.name ?? '', tc.function?.arguments as Record<string, unknown>)
           if (hit) {
             addBlock(runState, convId!, assistantMessage.id, {
               id: uuid(), phase: 'reflection', content: secretNotice(toolRegistry.displayName(tc.function.name), hit), timestamp: Date.now(),
@@ -4146,7 +4149,7 @@ export function useAgentChat() {
       const steps = runState.blocks.flatMap((b) => (b.phase === 'tool_call' && b.toolCall ? [b.toolCall] : []))
       // Only over the conversation it is about: a run that ends after the user
       // moved on does not put its line over another chat.
-      if (hasUnrecoveredOutsideRefusal(steps) && useChatStore.getState().activeConversationId === convId) {
+      if (hasUnrecoveredOutsideRefusal(steps, hasAgentBlock) && useChatStore.getState().activeConversationId === convId) {
         useChatNoticeStore.getState().show('agent-outside-workspace', OUTSIDE_WORKSPACE_NOTICE)
       }
       if (abort.signal.aborted || isRunStopped(convId)) noteStoppedIfEmpty(convId, assistantMessage.id)

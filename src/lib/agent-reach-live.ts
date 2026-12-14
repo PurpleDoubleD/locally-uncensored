@@ -26,9 +26,19 @@ import { assessReach, closedRefusal, reachAsks, reachStage, touchesPaths, type P
 let sandbox: { on: boolean; at: number } | null = null
 const SANDBOX_TTL_MS = 10_000
 
+const sandboxWatchers = new Set<(on: boolean) => void>()
+
 /** Die Einstellungsseite meldet einen Wechsel sofort, ohne auf den Ablauf zu warten. */
 export function noteSandboxStatus(status: ShellSandboxStatus | null): void {
   sandbox = { on: status?.mode === 'workspace', at: Date.now() }
+  // 3.1.8: die Plakette am Ordner und die Einstellung zeigen denselben Stand.
+  for (const w of sandboxWatchers) w(sandbox.on)
+}
+
+/** Meldet jeden Wechsel, den noteSandboxStatus erfaehrt. Gibt das Abmelden zurueck. */
+export function watchSandbox(fn: (on: boolean) => void): () => void {
+  sandboxWatchers.add(fn)
+  return () => { sandboxWatchers.delete(fn) }
 }
 
 export async function sandboxOn(): Promise<boolean> {

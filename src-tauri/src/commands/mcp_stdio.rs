@@ -548,7 +548,8 @@ fn arm_exit_sweep() {
     });
 }
 
-/// Windows has no sandbox, so this module never starts anything there.
+/// Windows needs no sweep: the sandbox's launcher ends itself, and with its
+/// Job Object the server, when LU ends (agent_sandbox_win.rs).
 #[cfg(not(unix))]
 fn arm_exit_sweep() {}
 
@@ -789,7 +790,7 @@ mod tests {
         let on = Setting { mode: Mode::Workspace, block_network: false };
         assert_eq!(route_for(&off, Support::Seatbelt, false), Route::Shell, "sandbox off: the old way");
         assert_eq!(route_for(&off, Support::None, false), Route::Shell);
-        assert_eq!(route_for(&on, Support::None, false), Route::Shell, "no sandbox on this machine (Windows)");
+        assert_eq!(route_for(&on, Support::None, false), Route::Shell, "no sandbox on this machine (Linux without bwrap)");
         assert_eq!(route_for(&on, Support::Seatbelt, true), Route::Shell, "the user let it out");
         assert_eq!(route_for(&on, Support::Seatbelt, false), Route::Sandbox);
         assert_eq!(route_for(&on, Support::Bubblewrap, false), Route::Sandbox);

@@ -16,6 +16,8 @@ import { DiffView } from './DiffView'
 import { ScreenTaskSteps } from './ScreenTaskSteps'
 import { ScreenShotStrip } from '../computer/ScreenShotStrip'
 import { ComputerChatPermission, useComputerChatAsk } from '../computer/ComputerChatPermission'
+import { AgentBlockNote } from './AgentBlockNote'
+import { useAgentBlockStore } from '../../stores/agentBlockStore'
 import { SettingChangeAsk, SettingChangeDone, SelfControlDone } from './SettingChangeCard'
 import { WebSourceCards, WebUrlAsk } from './WebSourceCards'
 import { BrowserControls, BrowserShot } from './BrowserControls'
@@ -341,7 +343,10 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
     isRunning && !!st.pending && st.pending.toolName === toolCall.toolName
     && JSON.stringify(st.pending.args ?? {}) === JSON.stringify(toolCall.args ?? {}),
   )
-  const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName), toolCall.result ?? toolCall.error)
+  // 3.1.8: a step the folder limit or a closed place stopped never ran, so
+  // the row does not say "Ran" (AgentBlockNote below says why).
+  const stopped = useAgentBlockStore((st) => !!st.entries[toolCall.id])
+  const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName), toolCall.result ?? toolCall.error, stopped)
   const stat = diffStat(toolCall.diff)
   const isShell = toolCall.toolName === 'shell_execute'
   const exitCode = isShell ? shellExitCode(toolCall.result) : null
@@ -566,6 +571,9 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
           {SYSTEM_DIALOG_WAIT_LINE}
         </div>
       )}
+      {/* 3.1.8: a step the folder limit stopped says so here, with its two
+          ways on (lib/agent-block.ts). Nothing when the step has no block. */}
+      <AgentBlockNote toolCallId={toolCall.id} />
       {chatAsk && <div className="ml-3.5 pl-2"><ComputerChatPermission ask={chatAsk} /></div>}
       {settingAsk && <div className="ml-3.5 pl-2"><SettingChangeAsk req={settingAsk} /></div>}
       {settingChanges.map((c) => <div key={c.key} className="ml-3.5 pl-2"><SettingChangeDone change={c} /></div>)}

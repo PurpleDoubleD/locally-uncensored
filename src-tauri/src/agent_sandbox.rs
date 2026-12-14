@@ -8,13 +8,15 @@
 //! * Linux: under bubblewrap (`bwrap`), when a probe run shows that it works
 //!   here (missing binary, AppArmor rules for unprivileged user namespaces on
 //!   Ubuntu 24.04 and later, a container without namespaces all fail it),
-//! * Windows: not at all. There is no sandbox in this build and nothing says
-//!   there is one (`support` is `none`).
+//! * Windows: at Low integrity in a Job Object, started by LU's own
+//!   executable (3.1.7, `agent_sandbox_win.rs`, which also says what Windows
+//!   cannot close this way).
 //!
 //! Inside the sandbox the command writes only in its workspace and in a temp
 //! and cache folder of its own, reads the rest of the disk except the places
 //! that hold keys, tokens and browser profiles (and LU's own stores), and keeps
-//! the network unless the user blocked it.
+//! the network unless the user blocked it. On Windows browser profiles stay
+//! readable and the network cannot be blocked.
 //!
 //! THE SETTING LIVES HERE, NOT IN THE CALL. No command parameter turns the
 //! sandbox off: `confine` reads [`current`], which comes from a file in LU's
@@ -25,13 +27,15 @@
 //! The default stays OFF until the sandbox is proven on all three systems
 //! (Zentrale, 26.11.2026).
 
-// Windows has no sandbox in this build: the fence and both profile builders
-// are compiled there for the tests and nothing else. CI runs clippy with
-// -D warnings on Windows too.
+// On Windows the Seatbelt and bubblewrap builders are compiled for the tests
+// and nothing else. CI runs clippy with -D warnings on Windows too.
 #![cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+#[path = "agent_sandbox_win.rs"]
+pub(crate) mod win;
 use std::process::Command;
 use std::sync::Mutex;
 
@@ -98,6 +102,27 @@ pub fn current() -> Setting {
     slot.get_or_insert_with(|| load_from(&setting_path())).clone()
 }
 
+/// LU is quitting: the sandbox takes no new command (Windows, where the
+/// vault opens at quit, commands/secret.rs `open_for_quit`).
+#[cfg_attr(not(windows), allow(dead_code))]
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn begin_quit() {
+    QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// An update that did not happen after all: LU goes on.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn cancel_quit() {
+    QUITTING.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn quitting() -> bool {
+    QUITTING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 fn store(s: Setting) -> Result<(), String> {
     save_to(&setting_path(), &s)?;
     *SETTING.lock().unwrap_or_else(|p| p.into_inner()) = Some(s);
@@ -113,6 +138,9 @@ pub enum Support {
     Seatbelt,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Bubblewrap,
+    /// Low integrity and a Job Object (agent_sandbox_win.rs).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Windows,
     None,
 }
 
@@ -135,10 +163,7 @@ pub fn support() -> (Support, Option<String>) {
     }
     #[cfg(windows)]
     {
-        (
-            Support::None,
-            Some("Windows has no agent sandbox in LU yet. Agent commands run with your rights; Stop and timeouts end the whole process tree.".to_string()),
-        )
+        (Support::Windows, None)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
@@ -254,6 +279,8 @@ pub(crate) fn lu_secret_dirs() -> Vec<PathBuf> {
         data.join("stores"),
         // The Linux fallback store of the keychain commands (commands/secret_file.rs).
         data.join("secrets.json"),
+        // The key of the sealed vault entries (Windows, commands/secret_seal.rs).
+        data.join(crate::commands::secret_seal::KEY_DIR),
     ];
     out.extend(APP_DIRS.lock().unwrap_or_else(|p| p.into_inner()).iter().cloned());
     out
@@ -753,7 +780,11 @@ pub fn confine_with(cmd: Command, workspace: &Path, setting: &Setting) -> Result
     {
         linux::confine(cmd, workspace, setting)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        win::confine(cmd, workspace, setting)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = workspace;
         Ok(Confined { cmd, active: false })
@@ -794,7 +825,11 @@ pub fn confine_in(cmd: Command, fence: &Fence, reopen: &[PathBuf]) -> Result<Con
     {
         linux::confine_fenced(cmd, fence, reopen)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        win::confine_fenced(cmd, fence, reopen)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         let _ = (fence, reopen);
         Ok(Confined { cmd, active: false })
@@ -811,6 +846,20 @@ pub(crate) fn looks_blocked(text: &str) -> bool {
         "eperm",
         "eacces",
         "erofs",
+        // Windows: cmd, the Win32 error text, .NET and PowerShell.
+        "access is denied",
+        "access to the path",
+        // The exception, not the bare FullyQualifiedErrorId "UnauthorizedAccess":
+        // that one is also what PowerShell says when its execution policy
+        // refuses a script (npm.ps1), with or without the sandbox.
+        "unauthorizedaccessexception",
+        "requested registry access is not allowed",
+        // The same on a Windows in another language (3.1.8, purple, German):
+        // the message is translated, these parts of it are not.
+        "permissiondenied",
+        "permissionerror",
+        "[winerror 5]",
+        "0x80070005",
         "sandbox",
         "could not resolve host",
         "network is unreachable",
@@ -825,12 +874,25 @@ pub(crate) fn looks_blocked(text: &str) -> bool {
     .any(|w| t.contains(w))
 }
 
-pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Run agent commands in a sandbox.";
+pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).";
+
+/// The same for Windows, where browser profiles stay readable and the
+/// registry and the user's other programs are closed too.
+pub const WINDOWS_BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox at low integrity: it may write only in the agent's folder and the sandbox's temp folder, not in the registry or other folders of yours, and key and token folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).";
+
+/// The note for this system.
+pub fn this_block_note() -> &'static str {
+    if cfg!(windows) {
+        WINDOWS_BLOCK_NOTE
+    } else {
+        BLOCK_NOTE
+    }
+}
 
 /// The note for a failed command that ran in the sandbox and printed what a
 /// blocked access prints, or None.
 pub fn block_note(active: bool, exit_code: i32, stdout: &str, stderr: &str) -> Option<&'static str> {
-    (active && exit_code != 0 && (looks_blocked(stderr) || looks_blocked(stdout))).then_some(BLOCK_NOTE)
+    (active && exit_code != 0 && (looks_blocked(stderr) || looks_blocked(stdout))).then(this_block_note)
 }
 
 // ─── Commands ───
@@ -859,6 +921,29 @@ pub async fn agent_sandbox_status() -> Status {
         support: Support::None,
         note: Some("The sandbox check did not finish.".into()),
     })
+}
+
+/// An update is about to replace LU. On Windows the updater ends the process
+/// itself, past the quit path, so the vault opens here: every sandboxed
+/// process ends first (commands/secret.rs `open_for_quit`). Nothing to do
+/// on the other systems, whose vault is never sealed.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn agent_sandbox_before_update() {
+    #[cfg(windows)]
+    let _ = tokio::task::spawn_blocking(crate::commands::secret::vault_seal::open_for_quit).await;
+}
+
+/// The update did not happen after all: LU goes on, and with the sandbox on
+/// its vault is sealed again before the next sandboxed command.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn agent_sandbox_update_failed() -> Result<(), String> {
+    #[cfg(windows)]
+    tokio::task::spawn_blocking(crate::commands::secret::vault_seal::quit_cancelled)
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(())
 }
 
 /// What the page shows when the system window cannot come up.
@@ -891,6 +976,9 @@ pub fn ask_window_missing() -> Option<String> {
 #[allow(non_snake_case)]
 pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status, String> {
     let next = Setting { mode, block_network: blockNetwork };
+    if cfg!(windows) && next.block_network {
+        return Err(win::NO_NETWORK_BLOCK.to_string());
+    }
     let now = current();
     if now.loosened_by(&next) {
         let what = if next.mode == Mode::Off {
@@ -914,7 +1002,28 @@ pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status,
             return tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string());
         }
     }
+    #[cfg(windows)]
+    let off = next.mode == Mode::Off;
     store(next)?;
+    // Windows: LU's saved keys are sealed while the sandbox is on and plain
+    // again when it is off (commands/secret.rs, vault_seal). A failure here
+    // is logged; the next sandboxed command seals again or refuses to run.
+    #[cfg(windows)]
+    {
+        let done = tokio::task::spawn_blocking(move || {
+            if off {
+                crate::commands::secret::vault_seal::unseal_all()
+            } else {
+                crate::commands::secret::vault_seal::seal_all()
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+        if let Err(e) = done {
+            tracing::warn!(error = %e, off, "agent sandbox: the saved keys could not be switched");
+        }
+    }
     tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string())
 }
 
@@ -1091,8 +1200,8 @@ mod tests {
         // XDG_RUNTIME_DIR to be there and theirs.
         assert!(a.contains("--tmpfs /run/user/1000") && !a.contains("--perms 000 --tmpfs /run/user/1000"), "{a}");
         // What the closed covers print is what the note listens for.
-        assert_eq!(block_note(true, 2, "", "ls: cannot open directory '/home/u/.ssh': Permission denied"), Some(BLOCK_NOTE));
-        assert_eq!(block_note(true, 1, "", "cat: /home/u/.netrc: Permission denied"), Some(BLOCK_NOTE));
+        assert_eq!(block_note(true, 2, "", "ls: cannot open directory '/home/u/.ssh': Permission denied"), Some(this_block_note()));
+        assert_eq!(block_note(true, 1, "", "cat: /home/u/.netrc: Permission denied"), Some(this_block_note()));
     }
 
     #[cfg(unix)]
@@ -1175,12 +1284,36 @@ mod tests {
 
     #[test]
     fn a_blocked_write_gets_the_note_and_nothing_else_does() {
-        assert_eq!(block_note(true, 1, "", "touch: /Users/u/Desktop/x: Operation not permitted"), Some(BLOCK_NOTE));
-        assert_eq!(block_note(true, 1, "", "cannot create x: Read-only file system"), Some(BLOCK_NOTE));
+        let note = Some(this_block_note());
+        assert_eq!(block_note(true, 1, "", "touch: /Users/u/Desktop/x: Operation not permitted"), note);
+        assert_eq!(block_note(true, 1, "", "cannot create x: Read-only file system"), note);
         assert_eq!(block_note(false, 1, "", "Operation not permitted"), None);
         assert_eq!(block_note(true, 0, "", "Operation not permitted"), None);
         assert_eq!(block_note(true, 1, "", "error[E0425]: cannot find value"), None);
-        assert!(BLOCK_NOTE.contains("Settings > Agent > Agent Permissions"));
+        // What Windows prints for a blocked file and registry write.
+        assert_eq!(block_note(true, 1, "", "Access is denied."), note);
+        assert_eq!(block_note(true, 1, "Out-File : Access to the path 'C:\\x.txt' is denied.", ""), note);
+        assert_eq!(block_note(true, 1, "", "ERROR: Access is denied."), note);
+        assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Access is denied: 'C:\\x'", ""), note);
+        // A German Windows: PowerShell and Python keep their English ids.
+        assert_eq!(
+            block_note(true, 1, "", "New-Item : Der angeforderte Registrierungszugriff ist unzulässig.\r\n    + CategoryInfo          : PermissionDenied: (HKEY_CURRENT_USER\\Software:String) [New-Item], SecurityException"),
+            note
+        );
+        assert_eq!(block_note(true, 1, "", "Set-Content : Der Zugriff auf den Pfad \"C:\\x.txt\" wurde verweigert.\r\n + FullyQualifiedErrorId : System.UnauthorizedAccessException"), note);
+        // 3.1.8: a script PowerShell's execution policy refuses (npm.ps1) fails
+        // the same without the sandbox, so it gets no sandbox note.
+        for refused in [
+            "npm : File C:\\Program Files\\nodejs\\npm.ps1 cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.\r\nAt line:1 char:1\r\n+ npm install\r\n+ ~~~\r\n    + CategoryInfo          : SecurityError: (:) [], PSSecurityException\r\n    + FullyQualifiedErrorId : UnauthorizedAccess",
+            "npm : Die Datei \"C:\\Program Files\\nodejs\\npm.ps1\" kann nicht geladen werden, da die Ausführung von Skripts auf diesem System deaktiviert ist.\r\n    + CategoryInfo          : Sicherheitsfehler: (:) [], PSSecurityException\r\n    + FullyQualifiedErrorId : UnauthorizedAccess",
+        ] {
+            assert_eq!(block_note(true, 1, "", refused), None, "{refused}");
+        }
+        assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Zugriff verweigert: 'C:\\x'", ""), note);
+        for n in [BLOCK_NOTE, WINDOWS_BLOCK_NOTE] {
+            assert!(n.contains("Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox)"), "{n}");
+        }
+        assert!(!WINDOWS_BLOCK_NOTE.contains("browser"), "browser profiles stay readable on Windows");
     }
 
     #[test]
@@ -1243,6 +1376,11 @@ mod tests {
         let (ok, err) = run(&format!("touch {}/nope.txt", outside.display()));
         assert!(!ok && err.contains("Operation not permitted"), "{err}");
         assert!(!outside.join("nope.txt").exists());
+        // 3.1.8: this real refusal is what sets `sandboxBlocked` on the
+        // command's answer (shell.rs, agent.rs), the flag the step card
+        // shows its line for (lib/agent-block.ts, source "os").
+        println!("seatbelt refused a write outside the folder: {}", err.trim());
+        assert_eq!(block_note(true, 1, "", &err), Some(this_block_note()));
         assert!(!run(&format!("ls {}", closed.display())).0, "a closed folder is not listed");
         assert!(run("cat /etc/hosts > /dev/null").0, "the rest of the disk stays readable");
     }

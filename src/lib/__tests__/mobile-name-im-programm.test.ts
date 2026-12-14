@@ -99,6 +99,12 @@ const ALLOWED: Allowed[] = [
     grund: 'Name der Rust-Bibliothek, ein Bezeichner. main.rs ist das Programm des Rechners und wird fuer kein Handy gebaut.',
   },
   {
+    file: 'src-tauri/src/main.rs',
+    has: 'locally_uncensored_lib::agent_sandbox_launcher()',
+    klasse: 'c',
+    grund: 'Name der Rust-Bibliothek, ein Bezeichner: der Start der Agent-Sandbox unter Windows (3.1.7). main.rs wird fuer kein Handy gebaut.',
+  },
+  {
     file: WORDING_FILE,
     has: 'pub const APP_CONFIG_DIR: &str = "locally-uncensored";',
     klasse: 'c',

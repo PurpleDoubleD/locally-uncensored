@@ -233,6 +233,18 @@ export class ToolRegistry {
   }
 
   /**
+   * The secret path for the extra line in the run, only where nothing else
+   * says it. Since 3.1.8 the step card of an app tool names a closed place
+   * itself (builtin-tools guardSecrets, lib/agent-block.ts), and the same
+   * words twice were one line too many. An MCP server's tool has no such
+   * card, so its line stays.
+   */
+  secretNoticeOf(name: string, args: Record<string, unknown> | undefined): SecretHit | null {
+    if (this.tools.get(name)?.definition.source !== 'external') return null
+    return this.secretHitOf(name, args)
+  }
+
+  /**
    * Resolve a name to something the step executor may run: registered tools
    * by their definition, retired names (2.6.6 merge) as a schema-less stub so
    * the executor reaches execute(), where runRetiredTool redirects them.

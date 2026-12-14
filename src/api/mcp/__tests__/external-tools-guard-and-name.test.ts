@@ -62,6 +62,13 @@ describe('the secret floor for external tools', () => {
     expect(secretNotice(registry.displayName('read_any'), { path: '~/.ssh/config', why: 'SSH keys' }))
       .toContain('the model tried Files: read_any on ~/.ssh/config')
   })
+
+  it('3.1.8: only an MCP tool gets the extra line, an app tool says it on its step card', () => {
+    const { registry } = setup()
+    expect(registry.secretNoticeOf('read_any', { anything: '~/.ssh/config' })?.why).toBe('SSH keys')
+    expect(registry.secretNoticeOf('read_any', { anything: '/tmp/x' })).toBeNull()
+    expect(registry.secretNoticeOf('not_external', { path: '~/.ssh/id_rsa' })).toBeNull()
+  })
 })
 
 describe('approval and name of an external tool', () => {

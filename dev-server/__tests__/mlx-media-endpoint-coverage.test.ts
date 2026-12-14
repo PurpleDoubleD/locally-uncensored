@@ -262,6 +262,9 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
     // The agent sandbox (314, lib/agent-core/shell-sandbox.ts): read and set
     // only behind isTauri(); the browser build runs no agent commands of its own.
     'agent_sandbox_set', 'agent_sandbox_status',
+    // 3.1.8: the update opens the sandbox's sealed vault before it hands
+    // over (stores/updateStore.ts). Updates only exist in the desktop app.
+    'agent_sandbox_before_update', 'agent_sandbox_update_failed',
     // What the trainer setup would load (TrainerDownloadLine). The same
     // install has no dev route either (install_character_trainer below), and
     // without an answer the line stays away.
