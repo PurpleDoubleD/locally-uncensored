@@ -143,6 +143,27 @@ export const CONTEXT_IMAGE_BUDGET = 16 * 1024 * 1024
  *  it (512 KiB of bytes is about 700k characters). */
 const INLINE_READY_LIMIT = 1_000_000
 
+const READABLE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+/**
+ * Does an inline image go to a model as it is? Not when its label names a
+ * format no model reads, and not when its first bytes are positively one
+ * (HEIC, AVIF, BMP, TIFF). A93 (14.12.2026): an iPhone HEIC kept in a chat
+ * went out as it was, the upstream refused it, and with it every further
+ * turn of that chat. Such an image is redrawn first, or left out with the
+ * note. Bytes this check does not know keep their way, as before.
+ */
+export function modelReadable(image: { data: string; mimeType: string }): boolean {
+  const type = image.mimeType.toLowerCase() === 'image/jpg' ? 'image/jpeg' : image.mimeType.toLowerCase()
+  if (!READABLE_TYPES.has(type)) return false
+  let head: string
+  try { head = atob(image.data.slice(0, 16)) } catch { return true }
+  const isoImage = head.slice(4, 8) === 'ftyp'
+  const bitmap = head.startsWith('BM')
+  const tiff = head.startsWith('II*\x00') || head.startsWith('MM\x00*')
+  return !isoImage && !bitmap && !tiff
+}
+
 export const OMITTED_IMAGE_NOTE = '[An image attached here was left out of this request.]'
 
 /**
@@ -165,7 +186,7 @@ export async function resolveMessageAttachments<T extends { content?: string; im
         // The composer already hands over optimized images. Anything else
         // (a reference, or an original that stayed inline because its
         // write failed) goes through the same bounded preparation.
-        const resolved = isAttachmentReference(image.data) || image.data.length > INLINE_READY_LIMIT
+        const resolved = isAttachmentReference(image.data) || image.data.length > INLINE_READY_LIMIT || !modelReadable(image)
           ? await boundedAttachment(image)
           : image
         if (bytes + resolved.data.length > CONTEXT_IMAGE_BUDGET) { omitted++; continue }
