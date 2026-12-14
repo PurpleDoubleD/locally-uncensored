@@ -102,6 +102,27 @@ pub fn current() -> Setting {
     slot.get_or_insert_with(|| load_from(&setting_path())).clone()
 }
 
+/// LU is quitting: the sandbox takes no new command (Windows, where the
+/// vault opens at quit, commands/secret.rs `open_for_quit`).
+#[cfg_attr(not(windows), allow(dead_code))]
+static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn begin_quit() {
+    QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// An update that did not happen after all: LU goes on.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn cancel_quit() {
+    QUITTING.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn quitting() -> bool {
+    QUITTING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 fn store(s: Setting) -> Result<(), String> {
     save_to(&setting_path(), &s)?;
     *SETTING.lock().unwrap_or_else(|p| p.into_inner()) = Some(s);
@@ -828,12 +849,14 @@ pub(crate) fn looks_blocked(text: &str) -> bool {
         // Windows: cmd, the Win32 error text, .NET and PowerShell.
         "access is denied",
         "access to the path",
-        "unauthorizedaccess",
+        // The exception, not the bare FullyQualifiedErrorId "UnauthorizedAccess":
+        // that one is also what PowerShell says when its execution policy
+        // refuses a script (npm.ps1), with or without the sandbox.
+        "unauthorizedaccessexception",
         "requested registry access is not allowed",
         // The same on a Windows in another language (3.1.8, purple, German):
         // the message is translated, these parts of it are not.
         "permissiondenied",
-        "securityexception",
         "permissionerror",
         "[winerror 5]",
         "0x80070005",
@@ -898,6 +921,29 @@ pub async fn agent_sandbox_status() -> Status {
         support: Support::None,
         note: Some("The sandbox check did not finish.".into()),
     })
+}
+
+/// An update is about to replace LU. On Windows the updater ends the process
+/// itself, past the quit path, so the vault opens here: every sandboxed
+/// process ends first (commands/secret.rs `open_for_quit`). Nothing to do
+/// on the other systems, whose vault is never sealed.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn agent_sandbox_before_update() {
+    #[cfg(windows)]
+    let _ = tokio::task::spawn_blocking(crate::commands::secret::vault_seal::open_for_quit).await;
+}
+
+/// The update did not happen after all: LU goes on, and with the sandbox on
+/// its vault is sealed again before the next sandboxed command.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn agent_sandbox_update_failed() -> Result<(), String> {
+    #[cfg(windows)]
+    tokio::task::spawn_blocking(crate::commands::secret::vault_seal::quit_cancelled)
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(())
 }
 
 /// What the page shows when the system window cannot come up.
@@ -1255,6 +1301,14 @@ mod tests {
             note
         );
         assert_eq!(block_note(true, 1, "", "Set-Content : Der Zugriff auf den Pfad \"C:\\x.txt\" wurde verweigert.\r\n + FullyQualifiedErrorId : System.UnauthorizedAccessException"), note);
+        // 3.1.8: a script PowerShell's execution policy refuses (npm.ps1) fails
+        // the same without the sandbox, so it gets no sandbox note.
+        for refused in [
+            "npm : File C:\\Program Files\\nodejs\\npm.ps1 cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.\r\nAt line:1 char:1\r\n+ npm install\r\n+ ~~~\r\n    + CategoryInfo          : SecurityError: (:) [], PSSecurityException\r\n    + FullyQualifiedErrorId : UnauthorizedAccess",
+            "npm : Die Datei \"C:\\Program Files\\nodejs\\npm.ps1\" kann nicht geladen werden, da die Ausführung von Skripts auf diesem System deaktiviert ist.\r\n    + CategoryInfo          : Sicherheitsfehler: (:) [], PSSecurityException\r\n    + FullyQualifiedErrorId : UnauthorizedAccess",
+        ] {
+            assert_eq!(block_note(true, 1, "", refused), None, "{refused}");
+        }
         assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Zugriff verweigert: 'C:\\x'", ""), note);
         for n in [BLOCK_NOTE, WINDOWS_BLOCK_NOTE] {
             assert!(n.contains("Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox)"), "{n}");

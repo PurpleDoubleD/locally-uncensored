@@ -354,8 +354,11 @@ describe('the settings row', () => {
     expect(rs).not.toContain('Run agent commands in a sandbox')
   })
 
-  it('Windows says to turn it off before going back to an older LU', () => {
-    expect(DOWNGRADE_NOTE).toBe('Turn this off before going back to an older LU version, or you will have to sign in to LU Cloud again.')
-    expect(WINDOWS_HINT).toContain(DOWNGRADE_NOTE)
+  it('Windows names the one case a downgrade still loses the sign in: a quit LU never saw', () => {
+    expect(DOWNGRADE_NOTE).toContain('opens them again when it quits')
+    expect(DOWNGRADE_NOTE).toContain('After a crash or a power cut they stay sealed')
+    expect(DOWNGRADE_NOTE).toContain('start this version once and quit it')
+    expect(WINDOWS_HINT).toContain(`sealed while it is on. ${DOWNGRADE_NOTE}`)
+    expect(DOWNGRADE_NOTE).not.toMatch(/[\u2013\u2014]/)
   })
 })

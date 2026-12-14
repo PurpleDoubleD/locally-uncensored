@@ -203,8 +203,12 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # locallyuncensored://open-model, Hugging Face's "Use this model" (hf_link.rs).
 # The same pinned version the phones use below, so no crate enters the lock.
 tauri-plugin-deep-link = "=2.4.10"
-# Native open and save dialogs.
-rfd = "0.15"
+# Native open and save dialogs. "common-controls-v6" (no further crate, a
+# feature of the windows-sys rfd already uses) makes a message box on Windows
+# a task dialog that shows our own button texts ("Allow", "Loosen") instead of
+# OK and Cancel; the Common Controls v6 manifest it needs is in every program
+# (build.rs).
+rfd = { version = "0.15", features = ["common-controls-v6"] }
 # Gallery delete moves the render to the Recycle Bin / Trash instead of
 # erasing it (Discord 2026-09-25: deleted renders stayed in ComfyUI/output).
 trash = "5"
@@ -328,7 +332,7 @@ windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", 
 # Windows (agent_sandbox_win.rs, 3.1.7). Win32_Security_Credentials: the
 # parked keys the vault seal finds by name (commands/secret.rs, 3.1.8).
 # Features of the crate, no new crate.
-windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
+windows-sys = { version = "0.59", features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Diagnostics_ToolHelp"] }
 # The accessibility tree for computer use (Apache-2.0). "input" is the one
 # feature its core module does not compile without.
 uiautomation = { version = "0.25", default-features = false, features = ["input"] }

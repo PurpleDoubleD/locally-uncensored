@@ -536,7 +536,7 @@ pub(crate) mod vault_seal {
 
     /// Whether a value written now is sealed: while the sandbox is on.
     pub fn wanted() -> bool {
-        crate::agent_sandbox::current().mode != crate::agent_sandbox::Mode::Off
+        !crate::agent_sandbox::quitting() && crate::agent_sandbox::current().mode != crate::agent_sandbox::Mode::Off
     }
 
     fn key_dir() -> PathBuf {
@@ -642,7 +642,7 @@ pub(crate) mod vault_seal {
                     n += 1;
                 }
                 let target = String::from_utf16_lossy(std::slice::from_raw_parts(name, n));
-                if let Some(a) = s::account_of_target(&target, SERVICE) {
+                if let Some(a) = s::account_of_target(&target, SERVICE).filter(|a| !s::is_stage(a)) {
                     out.push(a);
                 }
             }
@@ -658,31 +658,43 @@ pub(crate) mod vault_seal {
         out
     }
 
-    /// Seal every plain entry of LU's. Before the first sandboxed command of
-    /// a run and when the sandbox is switched on. An error stops the command:
-    /// a sandbox that leaves the keys readable would only look like one.
+    /// The Credential Manager as the pure part of the seal sees it.
+    struct Vault;
+
+    impl s::Raw for Vault {
+        fn get(&self, account: &str) -> Result<Option<String>, String> {
+            chunked::get_raw(account)
+        }
+        fn set(&self, account: &str, value: &str) -> Result<(), String> {
+            chunked::set_raw(account, value)
+        }
+        fn delete(&self, account: &str) -> Result<(), String> {
+            chunked::delete(account)
+        }
+    }
+
+    /// Seal every plain entry of LU's. At the start of LU with the sandbox
+    /// on, before the first sandboxed command of a run and when the sandbox
+    /// is switched on. An error stops the command: a sandbox that leaves the
+    /// keys readable would only look like one.
     pub fn seal_all() -> Result<(), String> {
         // Never the vault of the machine that runs the tests.
         if cfg!(test) || SEALED_THIS_RUN.load(Ordering::SeqCst) {
             return Ok(());
         }
+        if crate::agent_sandbox::quitting() {
+            return Err("LU is quitting".into());
+        }
         let _serialized = KEYCHAIN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let k = key(true)?.ok_or("no vault key")?;
-        let mut sealed = 0usize;
-        for a in accounts() {
-            if let Some(v) = chunked::get_raw(&a)? {
-                if !s::is_sealed(&v) {
-                    chunked::set_raw(&a, &s::seal(&k, &v)?)?;
-                    sealed += 1;
-                }
-            }
-        }
+        let sealed = s::seal_entries(&Vault, &k, &accounts())?;
         tracing::info!(sealed, "agent sandbox: LU's saved keys are sealed");
         SEALED_THIS_RUN.store(true, Ordering::SeqCst);
         Ok(())
     }
 
-    /// Open every sealed entry again (the sandbox was switched off).
+    /// Open every sealed entry again: the sandbox was switched off, or LU
+    /// quits (see `open_for_quit`).
     pub fn unseal_all() -> Result<(), String> {
         if cfg!(test) {
             return Ok(());
@@ -691,22 +703,62 @@ pub(crate) mod vault_seal {
         SEALED_THIS_RUN.store(false, Ordering::SeqCst);
         // No key file: nothing was ever sealed on this machine.
         let Some(k) = key(false)? else { return Ok(()) };
-        let mut opened = 0usize;
+        let (opened, left) = s::unseal_entries(&Vault, Some(&k), &accounts())?;
+        if left > 0 {
+            tracing::warn!(left, "sealed vault entries do not open with this machine's key, left as they are");
+        }
+        tracing::info!(opened, "LU's saved keys are plain again");
+        Ok(())
+    }
+
+    /// LU quits (the close button, the tray's Quit, Windows logging off or
+    /// shutting down, an update): the sandbox takes no new command, every
+    /// sandboxed process ends, and then the entries open, so the next start
+    /// of an older LU reads them. The next start of this LU with the sandbox
+    /// on seals them again before its first sandboxed command. A crash skips
+    /// this: the entries stay sealed until this LU starts and quits once.
+    pub fn open_for_quit() {
+        let done = s::open_for_quit(
+            crate::agent_sandbox::begin_quit,
+            || crate::agent_sandbox::win::end_all_sandboxed(std::time::Duration::from_secs(5)),
+            unseal_all,
+        );
+        match done {
+            Ok(()) => tracing::info!("LU quits: its saved keys are open for the next start"),
+            Err(e) => tracing::warn!(error = %e, "LU quits with its saved keys sealed"),
+        }
+    }
+
+    /// An update that did not happen after all (`open_for_quit` ran for it):
+    /// sandboxed commands may run again, and with the sandbox on the entries
+    /// are sealed again first.
+    pub fn quit_cancelled() -> Result<(), String> {
+        crate::agent_sandbox::cancel_quit();
+        if wanted() {
+            seal_all()?;
+        }
+        Ok(())
+    }
+
+    /// The start of LU: a stage a crash left goes back, and with the sandbox
+    /// on everything is sealed before a sandboxed command can start (that
+    /// command seals first itself too, so this only moves it forward).
+    pub fn at_start() {
+        if cfg!(test) {
+            return;
+        }
+        if wanted() {
+            if let Err(e) = seal_all() {
+                tracing::warn!(error = %e, "agent sandbox: LU's saved keys could not be sealed at the start");
+            }
+            return;
+        }
+        let _serialized = KEYCHAIN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         for a in accounts() {
-            if let Some(v) = chunked::get_raw(&a)? {
-                if s::is_sealed(&v) {
-                    match s::unseal(&k, &v) {
-                        Some(plain) => {
-                            chunked::set_raw(&a, &plain)?;
-                            opened += 1;
-                        }
-                        None => tracing::warn!(account = %a, "a sealed vault entry does not open with this machine's key, left as it is"),
-                    }
-                }
+            if let Err(e) = s::recover(&Vault, &a) {
+                tracing::warn!(account = %a, error = %e, "a vault entry could not be put back");
             }
         }
-        tracing::info!(opened, "agent sandbox off: LU's saved keys are plain again");
-        Ok(())
     }
 }
 

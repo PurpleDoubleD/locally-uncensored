@@ -958,6 +958,10 @@ pub fn run() {
             agent_sandbox::agent_sandbox_status,
             #[cfg(desktop)]
             agent_sandbox::agent_sandbox_set,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_before_update,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_update_failed,
             // Filesystem
             commands::filesystem::fs_read,
             commands::filesystem::fs_read_bytes,
@@ -1554,6 +1558,11 @@ pub fn run() {
                     .collect();
                 dirs.extend(agent_sandbox::webview_dirs(&os_paths::home(), &app.config().identifier));
                 agent_sandbox::remember_app_dirs(dirs);
+                // Windows: a stage a crash left goes back, and with the
+                // sandbox on LU's saved keys are sealed again (they were
+                // opened when LU last quit).
+                #[cfg(windows)]
+                std::thread::spawn(commands::secret::vault_seal::at_start);
             }
 
             // DevTools for debug builds used to open HERE, on the still

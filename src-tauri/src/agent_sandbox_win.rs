@@ -196,6 +196,19 @@ pub fn parse_launch_args(args: &[std::ffi::OsString]) -> Option<(u32, Vec<std::f
     Some((parent, args[3..].to_vec()))
 }
 
+/// The event LU sets when it quits: every launcher of it ends its job, and a
+/// launcher that starts after that runs nothing (`end_all_sandboxed`).
+pub fn stop_event_name(parent: u32) -> String {
+    format!("Local\\lu-agent-sandbox-stop-{parent}")
+}
+
+/// A process counts as started by `parent` only if it is not older than it:
+/// a process id is reused, and an older process whose parent id happens to
+/// match was started by somebody else.
+pub fn started_by(parent_created: u64, child_created: u64) -> bool {
+    child_created >= parent_created
+}
+
 #[cfg(windows)]
 pub use imp::*;
 
@@ -230,8 +243,14 @@ mod imp {
         JOB_OBJECT_UILIMIT_NONE, JOB_OBJECT_UILIMIT_READCLIPBOARD, JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS,
         JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
     };
+    use windows_sys::Win32::Foundation::{FILETIME, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, OpenProcessToken, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE,
+        CreateEventW, GetCurrentProcess, GetProcessTimes, OpenEventW, OpenProcess, OpenProcessToken, SetEvent,
+        TerminateProcess, WaitForMultipleObjects, WaitForSingleObject, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
     };
 
     /// `SE_GROUP_INTEGRITY` (winnt.h), here so no further windows-sys
@@ -432,6 +451,10 @@ mod imp {
 
     /// `cmd` behind the launcher, with the fence labeled.
     pub fn wrap(cmd: Command, fence: &Fence, reopen: &[PathBuf]) -> Result<Confined, String> {
+        if crate::agent_sandbox::quitting() {
+            return Err("LU is quitting: the agent sandbox starts no new command.".into());
+        }
+        stop_event()?;
         let fence = &plain_fence(fence);
         let reopen: Vec<PathBuf> = reopen.iter().map(|p| plain(p)).collect();
         if fence.block_network {
@@ -464,6 +487,163 @@ mod imp {
     /// [`crate::agent_sandbox::confine_in`] on Windows.
     pub fn confine_fenced(cmd: Command, fence: &Fence, reopen: &[PathBuf]) -> Result<Confined, String> {
         wrap(cmd, fence, reopen)
+    }
+
+    // ─── Quit: every sandboxed process ends before LU opens its vault ───
+
+    /// LU's stop event, made before its first launcher starts.
+    static STOP_EVENT: Mutex<Option<usize>> = Mutex::new(None);
+
+    fn stop_event() -> Result<(), String> {
+        let mut slot = STOP_EVENT.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.is_none() {
+            let name = wide(OsStr::new(&super::stop_event_name(std::process::id())));
+            // SAFETY: the name is NUL terminated; the handle stays open for
+            // the life of LU, which is what keeps the event alive.
+            let h = unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) };
+            if h.is_null() {
+                return Err(format!("Agent sandbox: cannot make its stop event: {}", last_error()));
+            }
+            *slot = Some(h as usize);
+        }
+        Ok(())
+    }
+
+    /// The handle stays in its slot: a launcher that starts late still finds
+    /// the event set.
+    fn set_stop_event() {
+        if let Some(h) = *STOP_EVENT.lock().unwrap_or_else(|p| p.into_inner()) {
+            // SAFETY: the handle is LU's own and never closed.
+            unsafe { SetEvent(h as HANDLE) };
+        }
+    }
+
+    struct Proc {
+        pid: u32,
+        parent: u32,
+        exe: String,
+    }
+
+    /// Every process of the system, with its parent and file name.
+    fn processes() -> Vec<Proc> {
+        let mut out = Vec::new();
+        // SAFETY: the snapshot handle is owned and closed; the entry is a
+        // plain struct with its size set as the API wants.
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+                return out;
+            }
+            let mut e: PROCESSENTRY32W = std::mem::zeroed();
+            e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut more = Process32FirstW(snap, &mut e) != 0;
+            while more {
+                let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                out.push(Proc {
+                    pid: e.th32ProcessID,
+                    parent: e.th32ParentProcessID,
+                    exe: String::from_utf16_lossy(&e.szExeFile[..n]),
+                });
+                more = Process32NextW(snap, &mut e) != 0;
+            }
+            CloseHandle(snap);
+        }
+        out
+    }
+
+    /// An open process and when it started.
+    struct Held {
+        pid: u32,
+        handle: HANDLE,
+        created: u64,
+    }
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            // SAFETY: the handle is owned.
+            unsafe { CloseHandle(self.handle) };
+        }
+    }
+
+    fn hold(pid: u32, rights: u32) -> Option<Held> {
+        // SAFETY: the handle is owned by `Held`; the times are plain structs.
+        unsafe {
+            let handle = OpenProcess(rights | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return None;
+            }
+            let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let (mut c, mut x, mut k, mut u) = (zero, zero, zero, zero);
+            let created = if GetProcessTimes(handle, &mut c, &mut x, &mut k, &mut u) != 0 {
+                (u64::from(c.dwHighDateTime) << 32) | u64::from(c.dwLowDateTime)
+            } else {
+                0
+            };
+            Some(Held { pid, handle, created })
+        }
+    }
+
+    /// The launchers of LU: its children that are LU's own program.
+    fn own_launchers(all: &[Proc]) -> Vec<u32> {
+        let me = std::process::id();
+        let own = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
+            .unwrap_or_default();
+        all.iter()
+            .filter(|p| p.parent == me && !own.is_empty() && p.exe.eq_ignore_ascii_case(&own))
+            .map(|p| p.pid)
+            .collect()
+    }
+
+    /// End the launchers `pids` and wait, up to `timeout`, until they and
+    /// everything they started are gone. Every process of the trees is
+    /// opened before anything ends, so none of them can be missed while it
+    /// goes. True when all of them are gone.
+    fn end_launchers(pids: &[u32], all: &[Proc], timeout: std::time::Duration) -> bool {
+        let mut held: Vec<Held> = pids.iter().filter_map(|&p| hold(p, PROCESS_TERMINATE)).collect();
+        let mut i = 0;
+        while i < held.len() {
+            let (parent, parent_created) = (held[i].pid, held[i].created);
+            for c in all.iter().filter(|c| c.parent == parent) {
+                if held.iter().any(|h| h.pid == c.pid) {
+                    continue;
+                }
+                if let Some(h) = hold(c.pid, 0) {
+                    if super::started_by(parent_created, h.created) {
+                        held.push(h);
+                    }
+                }
+            }
+            i += 1;
+        }
+        for h in held.iter().filter(|h| pids.contains(&h.pid)) {
+            // SAFETY: the handle carries PROCESS_TERMINATE. Ending the
+            // launcher closes its job, and the job ends the rest.
+            unsafe { TerminateProcess(h.handle, 1) };
+        }
+        let until = std::time::Instant::now() + timeout;
+        for chunk in held.chunks(64) {
+            let handles: Vec<HANDLE> = chunk.iter().map(|h| h.handle).collect();
+            let left = until.saturating_duration_since(std::time::Instant::now()).as_millis().min(u128::from(u32::MAX - 1)) as u32;
+            // SAFETY: at most 64 owned handles, all with SYNCHRONIZE.
+            let r = unsafe { WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 1, left) };
+            if r == WAIT_TIMEOUT || r >= WAIT_OBJECT_0 + handles.len() as u32 {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// LU quits: the stop event goes up (a launcher starting now runs
+    /// nothing), every launcher ends with its job, and this waits up to
+    /// `timeout` until all of them and their children are gone. True when
+    /// no sandboxed process is left.
+    pub fn end_all_sandboxed(timeout: std::time::Duration) -> bool {
+        set_stop_event();
+        let all = processes();
+        let launchers = own_launchers(&all);
+        end_launchers(&launchers, &all, timeout)
     }
 
     // ─── The launcher (its own process) ───
@@ -646,19 +826,32 @@ mod imp {
         }
     }
 
-    /// End this launcher (and with it the job) when `parent` ends: the
-    /// command must not outlive LU.
+    /// End this launcher (and with it the job) when `parent` ends or sets
+    /// its stop event (LU quits): the command must not outlive LU, and none
+    /// may run while LU opens its vault. Runs before the token is lowered,
+    /// so the event opens.
     fn watch_parent(parent: u32) -> Result<(), String> {
-        // SAFETY: the handle is owned by the thread, which waits on it.
+        // SAFETY: the handles are owned by the thread, which waits on them.
         let h = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, parent) };
         if h.is_null() {
             return Err(format!("cannot watch LU (process {parent}): {}", last_error()));
         }
-        let h = h as usize;
+        let name = wide(OsStr::new(&super::stop_event_name(parent)));
+        // SAFETY: the name is NUL terminated. No event: an LU without one.
+        let ev = unsafe { OpenEventW(windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE, 0, name.as_ptr()) };
+        if !ev.is_null() && unsafe { WaitForSingleObject(ev, 0) } == WAIT_OBJECT_0 {
+            return Err("LU is quitting".into());
+        }
+        let (h, ev) = (h as usize, ev as usize);
         std::thread::spawn(move || {
             // SAFETY: see above.
             unsafe {
-                WaitForSingleObject(h as HANDLE, INFINITE);
+                if ev == 0 {
+                    WaitForSingleObject(h as HANDLE, INFINITE);
+                } else {
+                    let both = [h as HANDLE, ev as HANDLE];
+                    WaitForMultipleObjects(2, both.as_ptr(), 0, INFINITE);
+                }
             }
             std::process::exit(1);
         });
@@ -1080,6 +1273,69 @@ mod imp {
             assert_eq!(unseal(&key, &stored).as_deref(), Some("cred-secret"), "and opens the entry");
         }
 
+        /// 3.1.8, the downgrade fix: LU opens its vault at quit only after
+        /// `end_launchers` came back true, and by then the launcher and
+        /// everything it started are gone, without any wait after it. So no
+        /// sandboxed process is left to read the open vault.
+        #[test]
+        fn at_quit_every_sandboxed_process_is_gone_before_the_vault_opens() {
+            let s = scratch("quit");
+            let mut launcher = confined(&s, "ping -n 120 127.0.0.1 >NUL").stdin(Stdio::null()).spawn().unwrap();
+            let pid = launcher.id();
+            assert!(wait_until(20, || !pings_below(pid).is_empty()), "the command did not start");
+            let pings = pings_below(pid);
+            let all = processes();
+            assert!(own_launchers(&all).contains(&pid), "LU does not find its own launcher");
+            assert!(end_launchers(&[pid], &all, Duration::from_secs(10)), "the sandboxed processes did not end");
+            // Right after: nothing left, no sleep in between.
+            let left = alive(&pings.iter().copied().chain([pid]).collect::<Vec<_>>());
+            assert!(left.is_empty(), "still running when the vault would open: {left:?}");
+            let _ = launcher.wait();
+        }
+
+        /// The stop event: a running launcher ends with its command when LU
+        /// sets it, and one that starts after it runs nothing.
+        #[test]
+        fn the_stop_event_ends_a_launcher_and_a_late_one_runs_nothing() {
+            let s = scratch("stop");
+            // A stand in for LU: the launchers watch it and its event, and
+            // the other tests' launchers (which watch this test binary) are
+            // not touched.
+            let mut stand_in = crate::process_util::hidden_command("ping");
+            let mut lu = stand_in.args(["-n", "120", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
+            let name = wide(OsStr::new(&super::super::stop_event_name(lu.id())));
+            // SAFETY: the name is NUL terminated; the handle is closed below.
+            let ev = unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) };
+            assert!(!ev.is_null());
+            // The fence labeled as for a real command, then a launcher of the
+            // stand in.
+            let _ = confined(&s, "echo labels");
+            let launcher_of = |line: &str| {
+                let mut inner = crate::process_util::hidden_command("cmd");
+                inner.args(["/C", line]).current_dir(&s.fence.workspace);
+                launcher_command(&inner, &s.fence, lu.id()).unwrap()
+            };
+            let mut running = launcher_of("ping -n 120 127.0.0.1 >NUL").stdin(Stdio::null()).spawn().unwrap();
+            let pid = running.id();
+            assert!(wait_until(20, || !pings_below(pid).is_empty()), "the command did not start");
+            let pings = pings_below(pid);
+            // SAFETY: the event is ours.
+            unsafe { SetEvent(ev) };
+            assert!(wait_until(10, || alive(&pings.iter().copied().chain([pid]).collect::<Vec<_>>()).is_empty()), "the launcher went on after the stop event");
+            assert_eq!(running.wait().unwrap().code(), Some(1));
+
+            let marker = s.fence.workspace.join("late.txt");
+            let late = launcher_of("echo late> late.txt").stdin(Stdio::null()).output().unwrap();
+            assert_eq!(late.status.code(), Some(1), "{}", String::from_utf8_lossy(&late.stderr));
+            assert!(String::from_utf8_lossy(&late.stderr).contains("LU is quitting"));
+            assert!(!marker.exists(), "a launcher started after the stop event ran its command");
+
+            // SAFETY: owned handle.
+            unsafe { CloseHandle(ev) };
+            let _ = lu.kill();
+            let _ = lu.wait();
+        }
+
         #[test]
         fn blocking_the_network_is_refused_and_says_why() {
             let mut s = scratch("net");
@@ -1095,6 +1351,14 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stop_event_belongs_to_one_lu_and_older_processes_are_not_its_children() {
+        assert_eq!(stop_event_name(4242), "Local\\lu-agent-sandbox-stop-4242");
+        assert!(started_by(100, 100));
+        assert!(started_by(100, 101));
+        assert!(!started_by(100, 99), "a process older than its parent id got that id from somebody else");
+    }
 
     fn fence() -> Fence {
         let home = PathBuf::from("C:/Users/u");
