@@ -9,6 +9,8 @@
 // can stop it: the only way to start without a tray is to not build one.
 // This module asks the dynamic loader the same question first.
 
+use std::path::PathBuf;
+
 /// The names `libappindicator-sys` 0.9.0 tries, in its order (src/lib.rs, the
 /// `LIB` static; the `.so` fallbacks sit behind its `backcompat` feature,
 /// which `tray-icon` 0.21 does not turn on). If none of these loads here, the
@@ -54,6 +56,45 @@ pub(crate) fn probe_outcome(linux: bool, probed: Vec<(&str, Option<String>)>) ->
 /// the button quits instead, through the same shutdown as the tray's Quit.
 pub(crate) fn close_hides_to_tray(tray_present: bool) -> bool {
     tray_present
+}
+
+/// Where the tray icon file goes. On Linux the tray is an AppIndicator, and
+/// the crate writes the icon as a PNG into `$XDG_RUNTIME_DIR/tray-icon`, or
+/// into the shared `/tmp/tray-icon` when that variable is missing. On a
+/// computer with several users the first one to start LU owns `/tmp/tray-icon`,
+/// and every other user without a session folder got "Permission denied"
+/// (3.1.7 Linux run, finding 3). With a session folder nothing changes: `None`
+/// keeps the crate's own choice. Without one the icon goes into this user's
+/// own cache folder. Mac and Windows keep the icon in memory, so `None` there.
+/// Called on Linux only; the tests run it everywhere.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn tray_icon_dir(
+    linux: bool,
+    runtime_dir: Option<PathBuf>,
+    cache_dir: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if !linux || runtime_dir.is_some() {
+        return None;
+    }
+    cache_dir.map(|dir| dir.join("tray-icon"))
+}
+
+/// The line written when the tray could not be built although its library
+/// loaded (a folder that cannot be written, a broken icon). LU goes on
+/// without a tray, like with a missing library.
+pub(crate) fn tray_build_failed_log(error: &str) -> String {
+    format!(
+        "[Tray] The tray icon could not be created: {error}. LU runs without a tray icon, \
+         and closing the window quits LU."
+    )
+}
+
+/// Log that the tray build failed, in the terminal and in the app log.
+#[cfg(desktop)]
+pub(crate) fn report_tray_build_failed(error: &str) {
+    let line = tray_build_failed_log(error);
+    println!("{line}");
+    tracing::warn!(target: "tray", "{line}");
 }
 
 /// The real loader, the same call `libloading` makes for the crate (dlopen
@@ -169,6 +210,40 @@ mod tests {
         let err = dlopen_error("liblu-p10-does-not-exist.so.1").expect("must not load");
         assert!(err.contains("liblu-p10-does-not-exist.so.1"), "{err}");
         assert_eq!(dlopen_error("libc.so.6"), None);
+    }
+
+    #[test]
+    fn with_a_session_folder_the_crate_keeps_its_own_place() {
+        let run = Some(PathBuf::from("/run/user/1001"));
+        let cache = Some(PathBuf::from("/home/lu2/.cache/app"));
+        assert_eq!(tray_icon_dir(true, run, cache), None);
+    }
+
+    #[test]
+    fn without_a_session_folder_the_icon_goes_to_the_users_own_cache() {
+        // Not the shared /tmp/tray-icon another user may own.
+        let cache = Some(PathBuf::from("/home/lu2/.cache/app"));
+        assert_eq!(
+            tray_icon_dir(true, None, cache),
+            Some(PathBuf::from("/home/lu2/.cache/app/tray-icon"))
+        );
+        // No cache folder either: the crate's default, and a failure there
+        // is caught by the build (see lib.rs).
+        assert_eq!(tray_icon_dir(true, None, None), None);
+    }
+
+    #[test]
+    fn mac_and_windows_never_get_an_icon_folder() {
+        assert_eq!(tray_icon_dir(false, None, Some(PathBuf::from("/x"))), None);
+        assert_eq!(tray_icon_dir(false, Some(PathBuf::from("/r")), Some(PathBuf::from("/x"))), None);
+    }
+
+    #[test]
+    fn a_failed_tray_build_is_a_log_line_that_says_lu_goes_on() {
+        let line = tray_build_failed_log("tray icon error: Permission denied (os error 13)");
+        assert!(line.starts_with("[Tray] The tray icon could not be created: tray icon error: Permission denied"));
+        assert!(line.contains("LU runs without a tray icon"));
+        assert!(line.contains("closing the window quits LU"));
     }
 
     #[test]
