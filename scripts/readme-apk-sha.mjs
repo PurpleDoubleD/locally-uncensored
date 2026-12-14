@@ -51,14 +51,14 @@ export function setApk(readme, version, sha) {
   const { versions } = readApkLines(readme)
   if (versions.length !== 1) throw new Error(`the README links APKs of ${versions.length} versions`)
   const old = versions[0]
-  const esc = old.replace(/\./g, '\\.')
   // Only the APK lines move. The desktop rows follow with the site commit
-  // once the installers are on the release.
+  // once the installers are on the release. Plain text replacements, no
+  // pattern built from input.
   const next = readme
-    .replace(new RegExp(`LU-${esc}-Android\\.apk`, 'g'), apkName(version))
-    .replace(new RegExp(`releases/download/v${esc}/${apkName(version).replace(/\./g, '\\.')}`, 'g'), `releases/download/v${version}/${apkName(version)}`)
-    .replace(new RegExp(`\\[${esc} release\\]\\(https://github\\.com/${REPO}/releases/tag/v${esc}\\)`, 'g'), `[${version} release](https://github.com/${REPO}/releases/tag/v${version})`)
-    .replace(new RegExp(`The current APK comes from the ${esc} release\\.`, 'g'), `The current APK comes from the ${version} release.`)
+    .replaceAll(apkName(old), apkName(version))
+    .replaceAll(`releases/download/v${old}/${apkName(version)}`, `releases/download/v${version}/${apkName(version)}`)
+    .replaceAll(`[${old} release](https://github.com/${REPO}/releases/tag/v${old})`, `[${version} release](https://github.com/${REPO}/releases/tag/v${version})`)
+    .replaceAll(`The current APK comes from the ${old} release.`, `The current APK comes from the ${version} release.`)
     .replace(SLOT, `<!-- apk-sha256 -->\`${sha}\`<!-- /apk-sha256 -->`)
   const problems = shapeProblems(next)
   if (problems.length) throw new Error(problems.join('; '))
