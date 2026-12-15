@@ -161,9 +161,13 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
     && (!isLast || !!message.usage)
   // The live thought of the round that runs now. Once earlier rounds sit in
   // the block sequence (tool calls, their thoughts), it renders after them.
+  // Live while the turn streams and no answer text is there yet. Plain chat
+  // also stops at the token numbers (they come with the end of the turn);
+  // the agent writes them at the start of a round, so there they would hide
+  // the folded peek for the whole thought (David 14.12.2026).
   const hasAgentBlocks = !isUser && !!message.agentBlocks && message.agentBlocks.length > 0
   const liveThought = message.thinking ? (
-    <ThinkingBlock thinking={message.thinking} streaming={!!isStreaming && !message.content?.trim() && !message.usage} />
+    <ThinkingBlock thinking={message.thinking} streaming={!!isStreaming && !message.content?.trim() && (isAgentActive || !message.usage)} />
   ) : null
 
   // Orchestration strip for everything this bubble renders (2.5.9), from the

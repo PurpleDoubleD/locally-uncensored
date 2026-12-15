@@ -1106,7 +1106,40 @@ const NOTE_317: ReleaseNote = {
   ],
 }
 
+// 3.1.8. 3.1.7 kam fuer den Computer nie als Download (nur das Handy-Paket),
+// darum sehen alle, die von 3.1.6 kommen, vorn die Aenderungen von 3.1.8 und
+// darunter das Blatt von 3.1.7 (das wieder 3.1.6 traegt).
+const NOTE_318: ReleaseNote = {
+  ...NOTE_317,
+  version: '3.1.8',
+  headline: 'The agent works on your whole computer, a long thought stays light, and HEIC photos work in the chat.',
+  lines: [
+    {
+      title: 'A long open thought no longer slows the window.',
+      detail: 'The open thinking block renders in pieces and only reads the growing last one. While a thought runs, the folded block shows its last lines, and in the Code tab the thought stands before its answer.',
+    },
+    {
+      title: 'HEIC photos in the chat.',
+      detail: 'An iPhone photo is redrawn as JPEG or PNG before it is sent. Where the system cannot open HEIC, one sentence asks you to save it as JPG or PNG. Old chats that held one answer again.',
+    },
+    {
+      title: 'Agent sandbox on Windows (beta, off by default).',
+      detail: 'Settings, Agent: switched on, the agent stays in its folders and its commands run at low integrity in a Windows job. The settings text says what Windows does not allow.',
+    },
+    {
+      title: 'Cmd+, opens the settings.',
+      detail: 'Cmd+, on a Mac and Ctrl+, on Windows and Linux. The shortcut help lists it.',
+    },
+    {
+      title: 'Small fixes.',
+      detail: 'The large HTML preview covers the whole window, a numbered line keeps its number, a failed step says so, a declined link asks again, the Code tab names the real sandbox folder, the trainer clears its own pip cache, MiMo and Hy have their own family, and Linux starts without a tray when none can be made.',
+    },
+    ...NOTE_317.lines,
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  NOTE_318,
   NOTE_317,
   NOTE_316,
   NOTE_315,

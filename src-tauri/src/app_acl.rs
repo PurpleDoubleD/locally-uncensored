@@ -251,4 +251,63 @@ mod tests {
             assert!(auth.resolve_access(&cmd, "main", "main", &Origin::Local).is_some(), "{cmd} is not granted");
         }
     }
+
+    /// The page policy of a config file, directive by directive.
+    fn csp_of(conf: &str) -> Option<BTreeMap<String, Vec<String>>> {
+        let v: serde_json::Value = serde_json::from_str(conf).expect("config is JSON");
+        let csp = v.pointer("/app/security/csp")?.as_str().expect("csp is a string");
+        Some(
+            csp.split(';')
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(|d| {
+                    let mut parts = d.split_whitespace().map(String::from);
+                    (parts.next().unwrap(), parts.collect())
+                })
+                .collect(),
+        )
+    }
+
+    // Linux reaches the app only through the ipc: protocol (linux_ipc.rs).
+    // Its page policy is the shared one plus `ipc:` in connect-src, nothing
+    // else, and only Linux has it: macOS keeps its way in unchanged.
+    #[test]
+    fn the_linux_page_policy_adds_only_the_ipc_protocol() {
+        let base = csp_of(include_str!("../tauri.conf.json")).expect("shared policy");
+        let linux = csp_of(include_str!("../tauri.linux.conf.json")).expect("linux policy");
+        assert_eq!(base.keys().collect::<Vec<_>>(), linux.keys().collect::<Vec<_>>());
+        for (name, sources) in &base {
+            if name == "connect-src" {
+                assert!(!sources.iter().any(|s| s == "ipc:"), "the shared policy must not name ipc:");
+                let mut expected = sources.clone();
+                expected.push("ipc:".into());
+                expected.sort();
+                let mut got = linux[name].clone();
+                got.sort();
+                assert_eq!(got, expected, "connect-src on Linux");
+            } else {
+                assert_eq!(&linux[name], sources, "{name} on Linux");
+            }
+        }
+        for (file, conf) in [
+            ("tauri.macos.conf.json", include_str!("../tauri.macos.conf.json")),
+            ("tauri.windows.conf.json", include_str!("../tauri.windows.conf.json")),
+            ("tauri.linux-aarch64.conf.json", include_str!("../tauri.linux-aarch64.conf.json")),
+            ("tauri.release.conf.json", include_str!("../tauri.release.conf.json")),
+        ] {
+            assert!(csp_of(conf).is_none(), "{file} must not set its own page policy");
+        }
+    }
+
+    #[test]
+    fn the_linux_build_closes_the_message_handler() {
+        assert!(
+            LIB_RS.contains("#[cfg(target_os = \"linux\")]\n    let builder = builder.plugin(linux_ipc::plugin());"),
+            "lib.rs no longer registers linux_ipc::plugin on Linux"
+        );
+        let file = include_str!("linux_ipc.rs");
+        assert!(file.contains("const HANDLER: &str = \"ipc\";"));
+        assert!(file.contains("unregister_script_message_handler(HANDLER)"));
+        assert!(file.contains(".on_webview_ready("));
+    }
 }

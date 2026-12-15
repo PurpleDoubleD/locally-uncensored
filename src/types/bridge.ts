@@ -30,6 +30,12 @@ export interface ShellExecResult {
    */
   cancelled?: boolean
   /**
+   * 3.1.8: the system sandbox stopped the command (agent_sandbox.rs
+   * `block_note`). A flag of Rust, so the step card never reads it from the
+   * output (lib/agent-block.ts).
+   */
+  sandboxBlocked?: boolean
+  /**
    * T1: the command was still running at its timeout and moved into the
    * background-task registry under this id (`shell_task_*`). Only set when
    * the call asked for it with `backgroundOnTimeout: true`.

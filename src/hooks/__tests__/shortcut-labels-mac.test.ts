@@ -48,7 +48,7 @@ describe('the label of a shortcut', () => {
   it('WINDOWS CONTROL: every label is the one in the list, unchanged', () => {
     for (const s of SHORTCUTS) expect(platformKeys(s.keys, PC)).toBe(s.keys)
     expect(SHORTCUTS.map((s) => s.keys)).toEqual([
-      'Ctrl+K', 'Ctrl+N', 'Ctrl+L', 'Ctrl+E', 'Ctrl+Shift+D', 'Ctrl+/', 'Escape',
+      'Ctrl+K', 'Ctrl+N', 'Ctrl+L', 'Ctrl+E', 'Ctrl+Shift+D', 'Ctrl+/', 'Ctrl+,', 'Escape',
     ])
   })
 
@@ -69,6 +69,7 @@ describe('the shortcut itself', () => {
     'export-chat': { key: 'e', shiftKey: false },
     'toggle-theme': { key: 'D', shiftKey: true },
     'show-shortcuts': { key: '/', shiftKey: false },
+    'open-settings': { key: ',', shiftKey: false },
   }
   const ids = SHORTCUTS.map((s) => s.id).filter((id): id is ShortcutId => id !== null)
 

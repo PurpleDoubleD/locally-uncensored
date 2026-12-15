@@ -2,7 +2,92 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [3.1.8] - unreleased
+
+On the computer this is the first release after 3.1.6: 3.1.7 came out only as
+a phone package. 3.1.8 brings everything listed under 3.1.7 below to Windows,
+Linux and macOS as well, among it the agent that works on your whole computer,
+a main window that no longer freezes on Windows after setup, a character
+trainer that keeps the NVIDIA card, and the credits left in the prompt window.
+On top of that, a long open thought stays light, HEIC photos work in the chat,
+Linux starts without a tray, and Windows gets an agent sandbox as a beta.
+LU Cloud keeps its open models: seventeen video models and eight image models
+in the cloud catalogue.
+
+### Added
+- **Agent sandbox on Windows (beta, off by default).** Settings, Agent, "Run
+  agent commands in a sandbox" now works on Windows too. Switched on, the
+  agent stays in its folders and its commands and code run at low integrity
+  in a Windows job: they write only in the chat's folder and the sandbox's
+  temp folder, not in your other folders or the registry, and your key and
+  token folders stay closed. LU's own saved keys and sign-in are sealed while
+  it is on. The settings text says what Windows does not allow: browser
+  profiles and the passwords in the Windows Credential Manager stay readable,
+  USB sticks and network drives are not covered, and the internet cannot be
+  blocked. Stop ends everything a command started.
+- **Cmd+, opens the settings (#342).** Cmd+, on a Mac and Ctrl+, on Windows
+  and Linux open the settings in this window. The shortcut help and the
+  palette's Settings entry list the keys. A comma typed in a text field stays
+  in the field.
+- **The folded thinking block shows the last lines while it thinks.** While a
+  thought runs, the folded block shows its last three to four lines under the
+  header, in Chat, Agent and the Code tab, at a fixed height. It goes away
+  when the thought is over. The seconds stand small behind "Thinking" in the
+  block header instead of in a second line under the chat.
+- **MiMo and Hy get their own model family.** MiMo V2.6 Flash, Hy4 and Hy4
+  flash on LU Cloud no longer stand under Other. Hy also takes the older
+  Hunyuan text models.
+
+### Fixed
+- **A long open thought no longer slows the window.** A thought of about
+  100,000 characters streaming with the thinking block open made frames and
+  clicks slow. The open block now renders in pieces and only parses the
+  growing last one. Same look, in Chat, Agent and the Code tab.
+- **The Code tab shows the thought before the answer.** While the answer
+  streamed, the live thought of that round stood under it. It now stands
+  before the answer it belongs to.
+- **HEIC photos in the chat.** An iPhone HEIC photo was refused with "Use a
+  valid PNG, JPEG, WebP or GIF image.", and an older chat that held one could
+  fail on every further turn. LU now redraws a HEIC photo as JPEG or PNG
+  before it is sent. Where the system cannot open HEIC (Windows and Linux
+  without a HEIC decoder), one short sentence asks you to save it as JPG or
+  PNG; nothing is sent. A picture in the history that no model reads is
+  redrawn or left out, so old chats answer again.
+- **Linux: no tray, no crash.** On a computer with several users, LU quit at
+  start for the second user when the tray icon could not be written. The icon
+  now goes into the user's own cache folder, and a tray that cannot be built
+  is one line in the log: LU starts without it and the close button quits.
+- **The large HTML preview lies over the whole app.** "Open large" was drawn
+  inside the chat column, so the sidebar cut it on the left and the text field
+  lay over its bottom. It now covers the window, and Esc closes it at once.
+- **A numbered line keeps its number.** A line such as "391." in an answer
+  read "1.".
+- **A failed step says so.** A failed tool call read "Wrote ..." or "Opened
+  ...". It now reads "Could not write ...", and a call you turned down on its
+  card reads "Declined: open ...". A command that ran and ended with an error
+  code still reads "Ran", with the code beside it. A step LU stopped at the
+  edge of the agent's folders reads "Stopped: ...", and a note under it says
+  why and offers the way on. A step you stopped with Stop reads "Stopped: ..."
+  too, no longer "Declined".
+- A declined link asks again.
+- **The Code tab names the real sandbox folder** instead of a fixed
+  `~/agent-workspace`.
+- **The character trainer clears its own pip cache.** After a setup that
+  loads, the download cache in the trainer's folder is removed. A failed setup
+  keeps it for the retry. pip's global cache and the model caches are never
+  touched.
+- **Voice installs keep pip's downloads to themselves.** Installing voice
+  input or Piper left about 50 MB in your global pip cache. pip now loads into
+  a folder of LU's own, which is removed when the install ends.
+- **Benchmark Export writes its time in your local time** instead of UTC.
+
+### Security
+- Harden preview isolation on Linux.
+
 ## [3.1.7] - 2026-12-14
+
+Released only as a phone package (an Android pre-release). On Windows, Linux
+and macOS these changes arrive with 3.1.8.
 
 The agent works on your whole computer, the window no longer freezes on
 Windows, and the character trainer finds the NVIDIA card again.

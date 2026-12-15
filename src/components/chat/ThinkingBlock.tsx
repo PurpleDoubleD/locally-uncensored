@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, Brain } from 'lucide-react'
-import { MarkdownRenderer } from './MarkdownRenderer'
+import { MarkdownRenderer, ChunkedMarkdownRenderer } from './MarkdownRenderer'
 import { stripModelNoise } from '../../lib/strip-model-noise'
 import { thinkingPeekTail } from '../../lib/thinking-peek'
+import { createThinkingChunker } from '../../lib/thinking-chunks'
 import { MOTION_S } from '../ui/motion'
 
 interface Props {
@@ -19,12 +20,18 @@ interface Props {
     label?: string
 }
 
-// Four lines of the 0.65rem / leading-relaxed reasoning text.
-const PREVIEW_MAX_H = 'max-h-[68px]'
+// Four lines of the 0.65rem / leading-relaxed reasoning text. A fixed
+// height, not a cap (David 14.12.2026): the window does not grow line by line
+// while the thought starts, nothing below it jumps.
+const PREVIEW_H = 'h-[68px]'
 
 export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props) {
     const [open, setOpen] = useState(false)
     const previewRef = useRef<HTMLDivElement>(null)
+    // How long this thought has run, shown small behind "Thinking" while it
+    // streams. The run line under the transcript steps aside while a thought
+    // shows (WorkingAnchor), so the seconds live here (David 14.12.2026).
+    const seconds = useThoughtSeconds(!!streaming)
 
     // Keep the live peek pinned to the newest reasoning. No dep array on
     // purpose: the text grows every streaming frame, so this runs each render
@@ -46,6 +53,13 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
     // never holds up a click. The thought itself stays whole.
     const peek = useMemo(() => (streaming && !open ? thinkingPeekTail(cleaned) : ''), [cleaned, streaming, open])
     const full = useDeferredValue(cleaned)
+    // 3.1.7 purple follow-up (B1): the open block is rendered in pieces, so a
+    // long thought streaming in parses only its growing end per frame, not
+    // all of it. The pieces joined are the whole thought (thinking-chunks.ts).
+    const [chunker] = useState(createThinkingChunker)
+    // Also while folded: the scan picks up at its last cut and costs little,
+    // and the closing animation still has the text to show.
+    const chunks = useMemo(() => chunker(full), [chunker, full])
     if (!cleaned) return null
 
     return (
@@ -57,6 +71,9 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
             >
                 <Brain size={10} className="text-blue-400/70 shrink-0" />
                 <span className={`t-micro italic pr-0.5 text-blue-400 ${streaming ? 'lu-tool-shimmer' : ''}`}>{streaming ? 'Thinking' : label}</span>
+                {streaming && seconds > 0 && (
+                    <span className="t-micro tabular-nums text-blue-400/50" aria-hidden="true" data-testid="thinking-seconds">{seconds}s</span>
+                )}
                 <ChevronDown
                     size={9}
                     className={`text-blue-400/50 transition-transform duration-[var(--motion-base)] ${open ? 'rotate-180' : ''}`}
@@ -64,12 +81,14 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
             </button>
 
             {!open && streaming && (
-                // Collapsed + streaming: bounded live peek. The top fades so
-                // older reasoning scrolls up out of view; clicks fall through
+                // Collapsed + streaming: bounded live peek. The top fades out
+                // over half the window, so the line leaving at the top is never
+                // cut hard (paragraph gaps keep lines off a fixed grid); clicks fall through
                 // to the header toggle.
                 <div
                     ref={previewRef}
-                    className={`pl-4 pb-1 pt-0.5 ${PREVIEW_MAX_H} overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,transparent,#000_20px)]`}
+                    data-testid="thinking-peek"
+                    className={`pl-4 pb-1 pt-0.5 ${PREVIEW_H} overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,transparent,transparent_6px,#000_34px)]`}
                 >
                     <div className="t-micro leading-relaxed italic text-blue-200/60">
                         <MarkdownRenderer content={peek} />
@@ -88,7 +107,7 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
                     >
                         <div className="pl-4 pb-1 pt-0.5">
                             <div className="t-micro leading-relaxed italic text-blue-200/60">
-                                <MarkdownRenderer content={full} />
+                                <ChunkedMarkdownRenderer chunks={chunks} />
                             </div>
                         </div>
                     </motion.div>
@@ -96,4 +115,27 @@ export function ThinkingBlock({ thinking, streaming, label = 'Thinking' }: Props
             </AnimatePresence>
         </div>
     )
+}
+
+/** Whole seconds since `running` turned on, one update per second; 0 while off. */
+function useThoughtSeconds(running: boolean): number {
+    const [seconds, setSeconds] = useState(0)
+    const [was, setWas] = useState(running)
+    if (was !== running) {
+        setWas(running)
+        setSeconds(0)
+    }
+    useEffect(() => {
+        if (!running) return
+        const start = Date.now()
+        let timer: ReturnType<typeof setTimeout>
+        const tick = () => {
+            const ms = Date.now() - start
+            setSeconds(Math.floor(ms / 1000))
+            timer = setTimeout(tick, 1000 - (ms % 1000))
+        }
+        timer = setTimeout(tick, 1000)
+        return () => clearTimeout(timer)
+    }, [running])
+    return seconds
 }

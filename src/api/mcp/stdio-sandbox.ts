@@ -1,14 +1,14 @@
 /**
  * External MCP servers in the agent sandbox (314, 27.11.2026).
  *
- * With the agent sandbox off, or on a machine without one (Windows), a stdio
- * server starts exactly as before: through `@tauri-apps/plugin-shell`, from
- * `external-client.ts`. With it on, Rust starts the server behind a fence of
- * its own (src-tauri/src/commands/mcp_stdio.rs): it writes only in its own
- * folder, key and token folders stay closed, and the network follows the
- * sandbox's switch. A user can let one server out ("Run outside the
- * sandbox"); that exception lives in Rust and is bound to the server's
- * command, arguments and folder.
+ * With the agent sandbox off, or on a machine without one (a Linux without
+ * bubblewrap), a stdio server starts exactly as before: through
+ * `@tauri-apps/plugin-shell`, from `external-client.ts`. With it on, Rust
+ * starts the server behind a fence of its own (src-tauri/src/commands/
+ * mcp_stdio.rs): it writes only in its own folder, key and token folders
+ * stay closed, and the network follows the sandbox's switch. A user can let
+ * one server out ("Run outside the sandbox"); that exception lives in Rust
+ * and is bound to the server's command, arguments and folder.
  *
  * Which way a server starts is Rust's answer (`mcp_stdio_route`), never the
  * caller's choice.

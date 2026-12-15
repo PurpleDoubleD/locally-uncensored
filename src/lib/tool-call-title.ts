@@ -125,11 +125,35 @@ function targetOf(name: string, args: Record<string, unknown>): { target?: strin
   }
 }
 
+/**
+ * The two sentences a web tool answers with when the user said no on its card
+ * (web-url-provenance.ts guardWebUrl, browser-tools.ts). Only the start counts,
+ * like everywhere else that reads a tool answer.
+ */
+const USER_SAID_NO = /^\s*(?:Error:\s*)?The user (?:did not allow|said no to)\b/i
+
+/**
+ * What the executor writes when Stop ends a call (api/agents/tool-executor.ts):
+ * the call is marked rejected like a declined card, but nobody said no on a
+ * card. The head says the user stopped it (purple test 3.1.8, B1: Stop during
+ * `ping -t` read "Declined: run").
+ */
+const STOPPED_BY_USER = /^\s*(?:Error:\s*)?Aborted (?:while running|before dispatch)\b/i
+
+/**
+ * `outcome` is the call's answer or error text. A failed call used to keep the
+ * past tense ("Wrote C:\Program Files\x.txt", "Opened lu-probe-eins.com")
+ * although nothing was written or opened; only the unfolded row said so
+ * (purple test 3.1.7, F2). Now the head says what happened.
+ */
 export function toolCallTitle(
   name: string,
   args: Record<string, unknown> | undefined,
   status: ToolCallStatus,
   displayName?: string,
+  outcome?: string,
+  /** 3.1.8: LU's folder limit or a closed place stopped the call (lib/agent-block.ts): it did not run. */
+  stopped?: boolean,
 ): ToolCallTitle {
   // A workflow step carries its own label as its name ("Step 2 of 6: …").
   if (name.startsWith('Step ') || name.startsWith('Workflow')) return { verb: name }
@@ -140,13 +164,20 @@ export function toolCallTitle(
     const label = displayName && displayName !== name ? displayName : humanName(name)
     return { verb: status === 'pending_approval' ? `Wants to use ${label}` : label }
   }
-  const verb = status === 'pending_approval'
+  const action = verbs.ask.replace(/^Wants to /, '')
+  const verb = stopped || status === 'stopped' || ((status === 'rejected' || status === 'failed') && STOPPED_BY_USER.test(outcome ?? ''))
+    ? `Stopped: ${action}`
+    : status === 'pending_approval'
     ? verbs.ask
     : status === 'running'
       ? verbs.now
-      : status === 'rejected'
-        ? `Declined: ${verbs.ask.replace(/^Wants to /, '')}`
-        : verbs.past
+      : status === 'rejected' || (status === 'failed' && USER_SAID_NO.test(outcome ?? ''))
+        ? `Declined: ${action}`
+        // A command that ran and ended with an exit code did run; the row
+        // shows that code next to the head.
+        : status === 'failed' && !(name === 'shell_execute' && shellExitCode(outcome) !== null)
+          ? `Could not ${action}`
+          : verbs.past
   return { verb, ...targetOf(name, a) }
 }
 

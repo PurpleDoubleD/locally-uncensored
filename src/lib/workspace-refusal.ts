@@ -31,9 +31,12 @@ export function isOutsideWorkspaceRefusal(toolName: string, error: string | null
  *  tool on the same file name succeeded). Only then is the line worth
  *  showing; see lib/recovered-failure.ts. */
 export function hasUnrecoveredOutsideRefusal(
-  steps: readonly { toolName: string; status: string; error?: string | null; args?: unknown }[],
+  steps: readonly { id?: string; toolName: string; status: string; error?: string | null; args?: unknown }[],
+  saidOnItsCard: (id: string | undefined) => boolean = () => false,
 ): boolean {
-  return steps.some((c, i) => c.status === 'failed' && isOutsideWorkspaceRefusal(c.toolName, c.error) && !isRecovered(steps, i))
+  // 3.1.8: a step whose card already says it, with its buttons
+  // (lib/agent-block.ts), needs no second line above the chat.
+  return steps.some((c, i) => c.status === 'failed' && isOutsideWorkspaceRefusal(c.toolName, c.error) && !isRecovered(steps, i) && !saidOnItsCard(c.id))
 }
 
 /** The line above the chat, in the words of the buttons the user sees. */

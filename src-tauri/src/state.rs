@@ -691,6 +691,14 @@ impl AppState {
         // `remote::shutdown_tunnel`.
         crate::commands::remote::shutdown_tunnel(&self.remote);
 
+        // Windows: every sandboxed process ends, then LU's saved keys open,
+        // so an older LU reads them after a downgrade (commands/secret.rs,
+        // `open_for_quit`). The next start seals them again. Runs on every
+        // quit path: this method, and `RunEvent::Exit`, which Windows also
+        // reaches when the user logs off or shuts down (WM_ENDSESSION).
+        #[cfg(windows)]
+        crate::commands::secret::vault_seal::open_for_quit();
+
         if let Ok(mut proc) = self.ollama_process.lock() {
             // take(), not a borrow: leaving the pid in the slot let the Drop
             // pass below fire a second taskkill at it.

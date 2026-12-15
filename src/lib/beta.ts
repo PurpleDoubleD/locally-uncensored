@@ -14,7 +14,7 @@
  * The sentence is the hover text of the mark. It says what Beta means for
  * this feature, in plain words, and what the customer should do about it.
  */
-export type BetaFeature = 'computer-control' | 'voice' | 'create-in-chat' | 'direct-models' | 'style-training'
+export type BetaFeature = 'computer-control' | 'voice' | 'create-in-chat' | 'direct-models' | 'style-training' | 'windows-sandbox'
 
 export const BETA_LABEL = 'Beta'
 
@@ -31,6 +31,10 @@ export const BETA_FEATURES: Partial<Record<BetaFeature, string>> = {
   // not learn a clear style in our test. More steps are not measured yet.
   'style-training':
     'Beta: style training is new. A short run may change the look only a little, so try Standard or Thorough and compare with the LoRA off.',
+  // 3.1.8: the agent sandbox on Windows is new and off by default, as the
+  // changelog says. Marked on Windows only; macOS and Linux are not Beta.
+  'windows-sandbox':
+    'Beta: the agent sandbox on Windows is new and off by default. Check what a command did, and turn it off if a program you need stops working.',
 }
 
 /** The hover sentence of a feature that is still Beta, null once it is not. */

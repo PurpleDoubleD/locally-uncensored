@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -143,8 +143,10 @@ const components: Components = {
   ul({ children }) {
     return <ul className="list-disc list-inside mb-3 space-y-1">{children}</ul>
   },
-  ol({ children }) {
-    return <ol className="list-decimal list-inside mb-3 space-y-1">{children}</ol>
+  // The start number has to come along: a list that begins at 391 used to be
+  // drawn from 1, so an answer of just "391." read as "1." (purple test F1).
+  ol({ children, start }) {
+    return <ol start={start} className="list-decimal list-inside mb-3 space-y-1">{children}</ol>
   },
   blockquote({ children }) {
     return (
@@ -194,19 +196,46 @@ const components: Components = {
   },
 }
 
-export function MarkdownRenderer({ content }: Props) {
+/** The Markdown of one text, without the wrapper. */
+function MarkdownBody({ content }: Props) {
   const math = useRehypePlugins(content)
   // Quoted speech in its own colour, only where the chat look asks for it
   // (ChatLookScope, 3.1.0 C58). After KaTeX, so a formula is never split.
   const { quotes } = useChatHighlight()
   const rehypePlugins = useMemo(() => (quotes ? [...math, rehypeQuoteHighlight] : math), [quotes, math])
   return (
+    <ReactMarkdown remarkPlugins={[remarkGfm, [remarkMath, MATH_OPTIONS]]} rehypePlugins={rehypePlugins} components={components}>
+      {content}
+    </ReactMarkdown>
+  )
+}
+
+/** A finished piece is parsed once: same text, no new render. */
+const MarkdownPiece = memo(MarkdownBody)
+
+export function MarkdownRenderer({ content }: Props) {
+  return (
     // wrap-anywhere: a URL, hash or base64 run without a space used to run out
     // of the bubble and get cut at the window edge (T1 night test 3.0.9, A5).
     <div className="markdown-content text-gray-800 dark:text-gray-200 wrap-anywhere">
-      <ReactMarkdown remarkPlugins={[remarkGfm, [remarkMath, MATH_OPTIONS]]} rehypePlugins={rehypePlugins} components={components}>
-        {content}
-      </ReactMarkdown>
+      <MarkdownBody content={content} />
+    </div>
+  )
+}
+
+/**
+ * The same output for a long text that keeps growing, rendered in pieces
+ * (lib/thinking-chunks.ts): every finished piece keeps its text and is not
+ * parsed again, only the last one is. The pieces sit side by side in the one
+ * wrapper, so spacing and the last-child rules are those of a single render.
+ */
+export function ChunkedMarkdownRenderer({ chunks }: { chunks: string[] }) {
+  return (
+    <div className="markdown-content text-gray-800 dark:text-gray-200 wrap-anywhere">
+      {chunks.map((chunk, i) => (
+        // The index is the identity: a piece never moves, only the last grows.
+        <MarkdownPiece key={i} content={chunk} />
+      ))}
     </div>
   )
 }

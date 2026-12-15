@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Folder, FolderOpen, Shield, X } from 'lucide-react'
 import { useAgentModeStore } from '../../stores/agentModeStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -6,6 +6,39 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatNoticeStore } from '../../stores/chatNoticeStore'
 import { AgentWorkspaceDialog } from './AgentWorkspaceDialog'
 import type { AgentWorkspace } from '../../types/agent-workspace'
+import { readShellSandbox, setShellSandbox, type ShellSandboxStatus } from '../../lib/agent-core/shell-sandbox'
+import { noteSandboxStatus, watchSandbox } from '../../lib/agent-reach-live'
+
+/**
+ * The pill's words for the agent sandbox switch (3.1.8). "Works on: whole
+ * computer" was the first wording; it was 32 px wider than "Only in this
+ * folder" and pushed the last icon of the strip onto a line of its own (seen
+ * on the handover pictures with the small model chip). "Whole computer" says
+ * the same next to the folder, and the title spells it out.
+ */
+export const REACH_FOLDER = 'Only in this folder'
+export const REACH_COMPUTER = 'Whole computer'
+
+/**
+ * The agent sandbox switch, as the pill shows it (3.1.8, David). The value
+ * lives in Rust (agent_sandbox.rs); null where there is none to show (the
+ * web build, a phone).
+ */
+function useAgentSandbox(): [ShellSandboxStatus | null, (s: ShellSandboxStatus | null) => void] {
+  const [status, setStatus] = useState<ShellSandboxStatus | null>(null)
+  useEffect(() => {
+    let live = true
+    readShellSandbox()
+      .then((s) => { if (live) { noteSandboxStatus(s); setStatus(s) } })
+      .catch(() => {})
+    // A change in Settings or on a step card shows here at once.
+    const stop = watchSandbox((on) => {
+      setStatus((prev) => (prev ? { ...prev, mode: on ? 'workspace' : 'off' } : prev))
+    })
+    return () => { live = false; stop() }
+  }, [])
+  return [status, setStatus]
+}
 
 /**
  * Tiny pill next to the agent toggle that shows where the active chat
@@ -32,8 +65,20 @@ export function AgentWorkspaceBadge() {
     activeId ? s.workspaces[activeId] : undefined,
   )
   const defaultWorkspace = useSettingsStore((s) => s.settings.defaultWorkspace)
+  const [sandbox, setSandbox] = useAgentSandbox()
+  const [switching, setSwitching] = useState(false)
 
   if (!activeId) return null
+
+  // On is immediate; off asks in the window of the system (agent_sandbox_set).
+  const flipSandbox = () => {
+    if (!sandbox || switching) return
+    setSwitching(true)
+    setShellSandbox(sandbox.mode === 'workspace' ? 'off' : 'workspace', sandbox.blockNetwork)
+      .then((s) => { noteSandboxStatus(s); setSandbox(s) })
+      .catch(() => {})
+      .finally(() => setSwitching(false))
+  }
 
   const handleChoose = (next: AgentWorkspace) => {
     useAgentModeStore.getState().setWorkspace(activeId, next)
@@ -157,6 +202,24 @@ export function AgentWorkspaceBadge() {
           className="px-1 py-0.5 bg-transparent hover:bg-white/5"
         >
           <X size={9} />
+        </button>
+      )}
+      {/* 3.1.8: where the agent may work, the agent sandbox switch. Not the
+          "Sandbox" on the left: that is the chat's own folder. */}
+      {sandbox && (
+        <button
+          onClick={flipSandbox}
+          disabled={switching}
+          data-testid="agent-reach-pill"
+          data-reach={sandbox.mode === 'workspace' ? 'folder' : 'computer'}
+          title={
+            sandbox.mode === 'workspace'
+              ? 'Agent works only in its folder (sandbox) is on: it reads, writes and runs commands only in the folders of this chat. Click to let it work on the whole computer; LU asks first.'
+              : 'Works on: whole computer. The agent may read, write and run commands on the whole computer, as your approval settings allow. Click to keep it in its folder (sandbox).'
+          }
+          className="px-1.5 py-0.5 border-l border-inherit bg-transparent hover:bg-white/5 disabled:opacity-50"
+        >
+          {sandbox.mode === 'workspace' ? REACH_FOLDER : REACH_COMPUTER}
         </button>
       )}
       </span>

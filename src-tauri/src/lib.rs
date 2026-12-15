@@ -17,6 +17,9 @@
 mod android_entry;
 #[cfg(target_os = "linux")]
 mod linux_media;
+// Linux: the app's commands only through the ipc: protocol (linux_ipc.rs).
+#[cfg(target_os = "linux")]
+mod linux_ipc;
 mod app_identity;
 // The app's own commands under Tauri's ACL. build.rs uses the file to write
 // the app manifest; the crate only needs it for its tests.
@@ -25,8 +28,18 @@ mod app_acl;
 mod appimage_gio;
 mod secret_paths;
 mod shell_scope;
-// The agent's commands in an OS sandbox (Seatbelt, bubblewrap), 314.
+// The agent's commands in an OS sandbox (Seatbelt, bubblewrap, 314; Windows
+// low integrity with a Job Object, 3.1.7).
 mod agent_sandbox;
+
+/// LU.exe started as the agent sandbox's launcher on Windows (3.1.7,
+/// agent_sandbox_win.rs): `Some(exit code)` after the one confined command,
+/// None for a normal start. `main` asks before anything else runs.
+#[cfg(windows)]
+pub fn agent_sandbox_launcher() -> Option<i32> {
+    agent_sandbox::win::launcher_main()
+}
+
 // The chat's HTML preview server. A phone starts no server (mobile_guard.rs).
 #[cfg(desktop)]
 mod html_preview;
@@ -674,6 +687,11 @@ pub fn run() {
     // phone), before the page runs. The page decides by it which interface
     // loads, instead of guessing from the navigator (host_kind.rs).
     let builder = builder.plugin(host_kind::plugin());
+    // Linux: removes the script message handler from every web view, so
+    // calls reach the app only through the ipc: protocol, which carries the
+    // calling frame's origin for the ACL (linux_ipc.rs).
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(linux_ipc::plugin());
     // The native layer of the phones (plugins/lu-native).
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_lu_native::init());
@@ -948,6 +966,10 @@ pub fn run() {
             agent_sandbox::agent_sandbox_status,
             #[cfg(desktop)]
             agent_sandbox::agent_sandbox_set,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_before_update,
+            #[cfg(desktop)]
+            agent_sandbox::agent_sandbox_update_failed,
             // Filesystem
             commands::filesystem::fs_read,
             commands::filesystem::fs_read_bytes,
@@ -968,6 +990,10 @@ pub fn run() {
             commands::filesystem::fs_agent_reach,
             #[cfg(desktop)]
             commands::filesystem::fs_reach_info,
+            #[cfg(desktop)]
+            commands::filesystem::agent_folder_offer,
+            #[cfg(desktop)]
+            commands::filesystem::agent_folder_grant,
             // System
             commands::system::system_info,
             commands::system::process_list,
@@ -1540,6 +1566,11 @@ pub fn run() {
                     .collect();
                 dirs.extend(agent_sandbox::webview_dirs(&os_paths::home(), &app.config().identifier));
                 agent_sandbox::remember_app_dirs(dirs);
+                // Windows: a stage a crash left goes back, and with the
+                // sandbox on LU's saved keys are sealed again (they were
+                // opened when LU last quit).
+                #[cfg(windows)]
+                std::thread::spawn(commands::secret::vault_seal::at_start);
             }
 
             // DevTools for debug builds used to open HERE, on the still
@@ -1645,8 +1676,12 @@ pub fn run() {
             // GH #204: on Linux the tray needs libayatana-appindicator, and
             // building it without that library aborts the whole app. Without
             // it LU starts with no tray, and the close button quits.
+            // 3.1.7 Linux run: a tray that cannot be built (the icon folder
+            // belongs to another user) ended setup with an error and the app
+            // never opened. Now LU starts without a tray and says so in the
+            // log, and the close button quits like with no library.
             #[cfg(desktop)]
-            let tray_present = system_tray::system_tray_available();
+            let mut tray_present = system_tray::system_tray_available();
 
             #[cfg(desktop)]
             if tray_present {
@@ -1668,7 +1703,14 @@ pub fn run() {
                     .tooltip("LU");
                 #[cfg(target_os = "macos")]
                 let tray = tray.icon_as_template(true);
-                tray
+                // Linux without a session folder: the icon file goes to this
+                // user's own cache, not the shared /tmp/tray-icon.
+                #[cfg(target_os = "linux")]
+                let tray = match system_tray::tray_icon_dir(true, dirs::runtime_dir(), app.path().app_cache_dir().ok()) {
+                    Some(dir) => tray.temp_dir_path(dir),
+                    None => tray,
+                };
+                let built = tray
                     .menu(&menu)
                     .on_menu_event(|app, event| {
                         let id = event.id().as_ref();
@@ -1709,8 +1751,14 @@ pub fn run() {
                             _ => {}
                         }
                     })
-                    .build(app)?;
-                tray_menu::remember(app.handle(), tray_menu::TrayStatus::default(), menu_items);
+                    .build(app);
+                match built {
+                    Ok(_) => tray_menu::remember(app.handle(), tray_menu::TrayStatus::default(), menu_items),
+                    Err(e) => {
+                        system_tray::report_tray_build_failed(&e.to_string());
+                        tray_present = false;
+                    }
+                }
             }
 
             // ─── Close → hide to tray instead of quit ───
@@ -2123,7 +2171,7 @@ mod tests {
         // behind it and the close button knows there may be no tray.
         let src = include_str!("lib.rs");
         let builder = src
-            .find("let tray = TrayIconBuilder::new()")
+            .find(concat!("let tray = TrayIconBuilder::", "with_id("))
             .expect("tray builder should exist");
         let gate = src[..builder]
             .rfind("if tray_present {")
@@ -2140,6 +2188,29 @@ mod tests {
             src[close..hide].contains("system_tray::close_hides_to_tray(tray_present)"),
             "without a tray the close button must not hide the window"
         );
+    }
+
+    #[test]
+    fn a_tray_that_cannot_be_built_never_ends_the_app() {
+        // 3.1.7 Linux run: `.build(app)?` turned "Permission denied" on the
+        // icon folder into a failed setup, and the app quit before its
+        // window. The build result must be matched, and a failure must clear
+        // `tray_present` so the close button quits instead of hiding.
+        let src = include_str!("lib.rs");
+        let builder = src
+            .find(concat!("let tray = TrayIconBuilder::", "with_id("))
+            .expect("tray builder should exist");
+        let close = src
+            .find("if let tauri::WindowEvent::CloseRequested { api, .. } = event {")
+            .expect("close handler should exist");
+        let section = &src[builder..close];
+        assert!(!section.contains(concat!(".build(app)", "?")), "a tray error must not end setup");
+        let matched = section.find("match built {").expect("the build result must be matched");
+        let err = section[matched..].find("Err(e) =>").expect("the error arm must exist");
+        let arm = &section[matched + err..];
+        assert!(arm.contains("system_tray::report_tray_build_failed"));
+        assert!(arm.contains("tray_present = false;"));
+        assert!(section.contains("system_tray::tray_icon_dir(true, dirs::runtime_dir()"));
     }
 
     #[test]

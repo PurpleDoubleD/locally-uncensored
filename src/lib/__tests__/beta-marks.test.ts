@@ -45,6 +45,10 @@ const PLACES: Record<BetaFeature, string[]> = {
     // Next to the Character | Style / concept switch of the local trainer.
     'components/create/experimental/SpecialIntentControls.tsx',
   ],
+  'windows-sandbox': [
+    // Behind the switch "Agent works only in its folder (sandbox)", Windows only.
+    'components/settings/AgentSandboxSetting.tsx',
+  ],
 }
 
 function sources(dir: string, out: string[] = []): string[] {
@@ -61,7 +65,7 @@ const FILES = sources(SRC).map((path) => ({ file: relative(SRC, path).split('\\'
 
 describe('the Beta list', () => {
   it('names exactly the features that ship as Beta', () => {
-    expect(Object.keys(BETA_FEATURES).sort()).toEqual(['computer-control', 'create-in-chat', 'direct-models', 'style-training', 'voice'])
+    expect(Object.keys(BETA_FEATURES).sort()).toEqual(['computer-control', 'create-in-chat', 'direct-models', 'style-training', 'voice', 'windows-sandbox'])
   })
 
   it('says one word, and every sentence starts with it', () => {

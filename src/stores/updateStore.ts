@@ -558,7 +558,19 @@ export const useUpdateStore = create<UpdateState>()(
             // new files in place, and all that used to follow was a plain
             // exit. The button says "Restart Now", so the app closed and the
             // user was left to find the icon again (GitHub discussion 150).
-            await handle.install()
+            // Windows: the plugin ends this process itself, past the quit
+            // path, so the agent sandbox ends its commands and opens LU's
+            // saved keys here, for an older LU after a downgrade too. The new
+            // version seals them again when it starts with the sandbox on.
+            await backendCall('agent_sandbox_before_update').catch(() => {})
+            try {
+              await handle.install()
+            } catch (e) {
+              // No update after all: the sandbox runs commands again, and its
+              // keys are sealed again first.
+              await backendCall('agent_sandbox_update_failed').catch(() => {})
+              throw e
+            }
             try {
               await backendCall('restart_after_update')
             } catch (e) {

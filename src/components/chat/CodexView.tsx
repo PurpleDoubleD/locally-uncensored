@@ -19,6 +19,8 @@ import { FILE_ONLY_TEXT } from '../../lib/chat-files'
 import { ToolCallBlock } from './ToolCallBlock'
 import { ToolCallBand } from './ToolCallBand'
 import { groupAgentBlocks } from '../../lib/tool-call-groups'
+import { liveThoughtBeforeId, roundHasAnswerText } from '../../lib/code-thought-place'
+import type { AgentBlock } from '../../types/agent-mode'
 import { ThinkingBlock } from './ThinkingBlock'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { ChatLookScope } from './ChatLookScope'
@@ -59,7 +61,7 @@ import { SlashStepsBlock } from './SlashStepsBlock'
 import { CompactBlock } from './CompactBlock'
 import { CompactLayerBanner, CompactLayerRail, useCompactLayers } from './CompactLayerRail'
 import { User, Code, Eye, GitBranch, RefreshCw, RotateCcw, Folder, FolderX, Check, AlertTriangle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { checkGitInstalled, type GitStatus } from '../../api/backend'
 import { GitInstallButton } from '../ui/GitInstallButton'
 import { CodexConfirmDialog } from './CodexConfirmDialog'
@@ -214,8 +216,12 @@ export function CodexView() {
     activeConversationId ? s.workspaces[activeConversationId] : undefined,
   )
   const defaultWorkspace = useSettingsStore((s) => s.settings.defaultWorkspace)
+  const sandboxSlug = useAgentModeStore((s) =>
+    activeConversationId ? s.workspaceSlugs[activeConversationId] : undefined,
+  )
   const fallbackLabel = codexFallbackLabel(
     resolveWorkspacePath({ perChat: perChatWorkspace, defaultWorkspace }),
+    sandboxSlug,
   )
 
   // Git availability for the Codex view (v2.5.0). Codex shells out to git for
@@ -514,7 +520,7 @@ export function CodexView() {
                         const liveThought = msg.role === 'assistant' && msg.thinking ? (
                           <ThinkingBlock
                             thinking={msg.thinking}
-                            streaming={running && !cleanContent.trim()}
+                            streaming={running && !roundHasAnswerText(msg.content, msg.agentBlocks)}
                           />
                         ) : null
                         // While this message streams, an open ` or ** is closed
@@ -525,6 +531,9 @@ export function CodexView() {
                         // A message the user wrote during the run (CA U2) needs
                         // the chronological layout to sit where it was read.
                         const hasAnswerBlock = !!(msg.agentBlocks && msg.agentBlocks.some((b) => (b.phase === 'answer' && b.content.trim()) || b.steer))
+                        // Set while the transcript is built: the live thought
+                        // already sits before the closing answer.
+                        let thoughtPlaced = false
 
                         // Reflection blocks (Architect plan, RepoMap context) ,
                         // shown above the tool calls so the user sees what context
@@ -566,6 +575,11 @@ export function CodexView() {
                                       (b.phase === 'thinking' && b.content.trim()),
                                   )
                                   .sort((a, b) => a.timestamp - b.timestamp)
+                                // The live thought comes before the closing
+                                // answer of its round, like in the chat
+                                // (David 14.12.2026), not under it.
+                                const thoughtBefore = liveThought ? liveThoughtBeforeId(ordered) : null
+                                if (thoughtBefore) thoughtPlaced = true
                                 // Render EVERY answer normally + visible
                                 // (2026-06-04: "kein Collapse, ganz
                                 // normal wie eine Antwort"). Skip only a
@@ -578,6 +592,26 @@ export function CodexView() {
                                   if (!a) continue
                                   if (a === lastAnswer) skippedAnswers.add(b.id)
                                   else lastAnswer = a
+                                }
+                                const renderSingle = (block: AgentBlock) => {
+                                  if (block.steer) return <SteerNote key={block.id} text={block.content} />
+                                  if (block.phase === 'thinking') {
+                                    // Trailing thought before the final
+                                    // answer, in its collapsed G14-7 bubble.
+                                    return <ThinkingBlock key={block.id} thinking={block.content} />
+                                  }
+                                  if (block.phase === 'answer') {
+                                    const answer = stripChannelTags(block.content)
+                                    if (!answer || skippedAnswers.has(block.id)) return null
+                                    return (
+                                      <div key={block.id} className="px-1 py-0.5">
+                                        <div className="text-[12px] leading-relaxed">
+                                          <MarkdownRenderer content={shown(answer)} />
+                                        </div>
+                                      </div>
+                                    )
+                                  }
+                                  return null
                                 }
                                 return (
                                   <div className="space-y-1">
@@ -608,24 +642,10 @@ export function CodexView() {
                                         )
                                       }
                                       const block = group.block
-                                      if (block.steer) return <SteerNote key={block.id} text={block.content} />
-                                      if (block.phase === 'thinking') {
-                                        // Trailing thought before the final
-                                        // answer, in its collapsed G14-7 bubble.
-                                        return <ThinkingBlock key={block.id} thinking={block.content} />
+                                      if (block.id === thoughtBefore) {
+                                        return <Fragment key={block.id}>{liveThought}{renderSingle(block)}</Fragment>
                                       }
-                                      if (block.phase === 'answer') {
-                                        const answer = stripChannelTags(block.content)
-                                        if (!answer || skippedAnswers.has(block.id)) return null
-                                        return (
-                                          <div key={block.id} className="px-1 py-0.5">
-                                            <div className="text-[12px] leading-relaxed">
-                                              <MarkdownRenderer content={shown(answer)} />
-                                            </div>
-                                          </div>
-                                        )
-                                      }
-                                      return null
+                                      return renderSingle(block)
                                     })}
                                   </div>
                                 )
@@ -745,7 +765,7 @@ export function CodexView() {
                             {!hasBlocks && liveThought}
                             {reflection}
                             {transcript}
-                            {hasBlocks && liveThought}
+                            {hasBlocks && !thoughtPlaced && liveThought}
                             {fileChips}
                             {textContent}
                           </>

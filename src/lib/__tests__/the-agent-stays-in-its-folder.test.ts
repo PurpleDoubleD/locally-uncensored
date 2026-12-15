@@ -65,6 +65,18 @@ describe('the shell gate', () => {
     expect(scanShellPaths("grep x '/Users/a/b'").check).toEqual(['/Users/a/b'])
   })
 
+  it('3.1.8, purple: a switch of a Windows program is no path there, a real path still is', async () => {
+    for (const c of ['whoami /groups | findstr Mandatory', 'dir /s /b', 'reg add HKCU\\Software\\X /f', 'robocopy a b /MIR', 'ipconfig /all', 'tasklist /FI "IMAGENAME eq x.exe"', 'findstr /i:x y', 'cmd /c echo hi']) {
+      expect(scanShellPaths(c, true).check, c).toEqual([])
+      expect(await shellReachOutside(c, jail, undefined, true), c).toBeNull()
+    }
+    expect(scanShellPaths('type C:\\Users\\a\\x.txt /a', true).check).toEqual(['C:\\Users\\a\\x.txt'])
+    expect(scanShellPaths('dir /Windows/System32', true).check).toEqual(['/Windows/System32'])
+    expect(scanShellPaths('dir \\\\server\\share', true).check).toEqual(['\\\\server\\share'])
+    // On a Mac or Linux `/groups` stays a path.
+    expect(scanShellPaths('ls /groups').check).toEqual(['/groups'])
+  })
+
   it('the refusal tells the model to stop looking, and where to allow more', () => {
     const text = outsideRefusal({ path: '/', why: 'root' })
     expect(text).toMatch(/^Refused:/)

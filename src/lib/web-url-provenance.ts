@@ -16,6 +16,14 @@
 // model, so it cannot carry anything out of the conversation. Every other
 // address gets a card. Settings → "Ask before unknown web addresses"
 // (`webStrictUrls`) turns the card off.
+//
+// A no never becomes a yes (3.1.8). Only a web tool's SUCCESSFUL answer counts
+// as "stood in a result". The gate's own refusal names the address it refused,
+// and an error of a tool names the address it could not reach; counted as a
+// result, both made that very address pass on the next try. And a no on the
+// card holds for the site until the user's next message, as a no in the LU
+// browser holds for the run (C53, lib/browser-said-no.ts): the model is not
+// to ask the same site again in the same turn.
 
 // The stores are loaded when the gate runs, not with this module: the tool
 // catalog imports it, and the chat store pulls half the app in behind it.
@@ -23,10 +31,46 @@ import type { AgentRunContext } from '../api/agent-context'
 import { isMobile } from './device-kind'
 import { isPhoneTurn } from './remote-turn-caps'
 import { bypassFor } from './bypass-stage'
+import { toolResultIsFailure } from './tool-result-failure'
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]}]+/gi
 /** Tools whose results are web content (their links were chosen by a page). */
 const WEB_TOOLS = new Set(['web_search', 'web_fetch', 'web_research', 'browser_open', 'browser_snapshot', 'browser_scroll', 'browser_click_link', 'browser_back', 'browser_click', 'browser_type', 'browser_select', 'browser_submit'])
+
+/** The answer of a declined action in the LU browser (lib/browser-tools.ts). */
+const SAID_NO = /^\s*The user said no to\b/i
+
+/**
+ * True when a stored web tool call is a successful answer, whose addresses
+ * were chosen by a page. A declined, refused or failed call is never one, nor
+ * a call still waiting or running.
+ */
+export function webResultCounts(tc: { status?: string; result?: unknown }): boolean {
+  if (tc.status !== 'completed' && tc.status !== 'cached') return false
+  if (typeof tc.result !== 'string') return false
+  return !toolResultIsFailure(tc.result) && !SAID_NO.test(tc.result)
+}
+
+/** Sites the user said no to on the card, per run (the user's next message starts without them). */
+const declinedInRun = new Map<string, Set<string>>()
+const MAX_RUNS = 200
+
+function declineHost(runToken: string | undefined, url: string): void {
+  const host = hostOf(url)
+  if (!runToken || !host) return
+  let set = declinedInRun.get(runToken)
+  if (!set) {
+    if (declinedInRun.size >= MAX_RUNS) declinedInRun.delete(declinedInRun.keys().next().value as string)
+    set = new Set()
+    declinedInRun.set(runToken, set)
+  }
+  set.add(host)
+}
+
+function declinedHere(runToken: string | undefined, url: string): boolean {
+  const host = hostOf(url)
+  return !!runToken && !!host && !!declinedInRun.get(runToken)?.has(host)
+}
 
 /** Lower-case host, no fragment, no trailing slash, `www.` kept apart from nothing. */
 export function normalizeUrl(raw: string): string | null {
@@ -181,7 +225,7 @@ async function conversationTexts(conversationId: string | null): Promise<{ user:
       }
       for (const b of m.agentBlocks ?? []) {
         for (const tc of b.toolCalls ?? (b.toolCall ? [b.toolCall] : [])) {
-          if (WEB_TOOLS.has(tc.toolName) && typeof tc.result === 'string') web.push(tc.result)
+          if (WEB_TOOLS.has(tc.toolName) && webResultCounts(tc)) web.push(tc.result as string)
         }
       }
     }
@@ -206,6 +250,10 @@ export async function guardWebUrl(
   const strict = useSettingsStore.getState().settings.webStrictUrls !== false
   if (!strict) return null
   const convId = run?.conversationId ?? null
+  // The site the user said no to on the card in this turn stays refused, no
+  // second card. Only a turn that can show the card can hold such a no; Bypass
+  // asks nothing and stays as it was.
+  if (declinedHere(run?.token, url) && !isMobile() && !isPhoneTurn(convId) && !(await bypassFor(run))) return declinedAnswer(url)
   const { user, web } = await conversationTexts(convId)
   if (latestUserText) user.push(latestUserText)
   const p = provenanceFrom(user, web, [...(remembered.get(convId || '_') ?? []), ...(remembered.get('_') ?? [])])
@@ -243,5 +291,10 @@ export async function guardWebUrl(
     allowHost(convId, url)
     return null
   }
+  declineHost(run?.token, url)
+  return declinedAnswer(url)
+}
+
+function declinedAnswer(url: string): string {
   return `Error: The user did not allow opening ${url}. Only open addresses the user gave or that appeared in web results of this conversation.`
 }

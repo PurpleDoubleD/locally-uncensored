@@ -2,7 +2,8 @@
  * The agent's commands in an OS sandbox (314, 26.11.2026).
  *
  * The sandbox itself lives in Rust (src-tauri/src/agent_sandbox.rs): Seatbelt
- * on macOS, bubblewrap on Linux, nothing on Windows yet. `shell_execute`,
+ * on macOS, bubblewrap on Linux, low integrity with a Job Object on Windows
+ * (3.1.7, agent_sandbox_win.rs). `shell_execute`,
  * background tasks and `execute_code` read the setting from the Rust side,
  * never from the call, so this module only shows and changes it.
  *
@@ -21,8 +22,8 @@ export const DEFAULT_SHELL_SANDBOX: ShellSandboxMode = 'off'
 export interface ShellSandboxStatus {
   mode: ShellSandboxMode
   blockNetwork: boolean
-  /** What this machine can run: Seatbelt, bubblewrap, or nothing. */
-  support: 'seatbelt' | 'bubblewrap' | 'none'
+  /** What this machine can run: Seatbelt, bubblewrap, the Windows sandbox, or nothing. */
+  support: 'seatbelt' | 'bubblewrap' | 'windows' | 'none'
   /** Why there is no sandbox here, when there is none. */
   note: string | null
 }

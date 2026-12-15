@@ -160,9 +160,12 @@ describe('the update waits for the chats to be written, but not forever', () => 
     // install_method is the one backend call that legitimately runs before
     // install(): it asks which package manager owns the running binary and
     // calls the update off on a copy LU must not replace in place (Zen, Arch).
-    // It reads, it never writes.
+    // It reads, it never writes. agent_sandbox_before_update (3.1.8) ends the
+    // sandboxed commands and opens the vault for an older LU; it writes no
+    // file either.
+    const allowed = ['backend:install_method', 'backend:agent_sandbox_before_update']
     expect(
-      before.filter((c) => c.startsWith('backend:') && c !== 'backend:install_method'),
+      before.filter((c) => c.startsWith('backend:') && !allowed.includes(c)),
     ).toHaveLength(0)
   })
 

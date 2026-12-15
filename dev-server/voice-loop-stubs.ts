@@ -41,6 +41,9 @@ export function registerVoiceLoopStubs(routes: RouteMount): void {
     // surface keeps the agent in its folder and never asks these two.
     '/local-api/fs-agent-reach',
     '/local-api/fs-reach-info',
+    // 3.1.8: the folder of a stopped step (lib/agent-block-live.ts).
+    '/local-api/agent-folder-offer',
+    '/local-api/agent-folder-grant',
   ]
   const voiceLoopDevModeStub: Connect.SimpleHandleFunction = (_req, res) => {
     res.writeHead(501, { 'Content-Type': 'application/json' })
