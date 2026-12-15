@@ -133,6 +133,14 @@ function targetOf(name: string, args: Record<string, unknown>): { target?: strin
 const USER_SAID_NO = /^\s*(?:Error:\s*)?The user (?:did not allow|said no to)\b/i
 
 /**
+ * What the executor writes when Stop ends a call (api/agents/tool-executor.ts):
+ * the call is marked rejected like a declined card, but nobody said no on a
+ * card. The head says the user stopped it (purple test 3.1.8, B1: Stop during
+ * `ping -t` read "Declined: run").
+ */
+const STOPPED_BY_USER = /^\s*(?:Error:\s*)?Aborted (?:while running|before dispatch)\b/i
+
+/**
  * `outcome` is the call's answer or error text. A failed call used to keep the
  * past tense ("Wrote C:\Program Files\x.txt", "Opened lu-probe-eins.com")
  * although nothing was written or opened; only the unfolded row said so
@@ -157,7 +165,7 @@ export function toolCallTitle(
     return { verb: status === 'pending_approval' ? `Wants to use ${label}` : label }
   }
   const action = verbs.ask.replace(/^Wants to /, '')
-  const verb = stopped
+  const verb = stopped || status === 'stopped' || ((status === 'rejected' || status === 'failed') && STOPPED_BY_USER.test(outcome ?? ''))
     ? `Stopped: ${action}`
     : status === 'pending_approval'
     ? verbs.ask

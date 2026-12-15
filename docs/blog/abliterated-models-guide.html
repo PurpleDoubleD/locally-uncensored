@@ -38,6 +38,14 @@
 <link rel="stylesheet" href="/assets/lu.css">
 <script defer src="/assets/lu.js"></script>
   <script data-goatcounter="https://purple47.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<style>
+.lu-load{border-left:2px solid var(--accent);padding:2px 0 2px 14px;margin:20px 0 24px}
+.lu-load p{margin:0;font-size:.93rem;line-height:1.65}
+.lu-load code{font-family:var(--mono);font-size:.82rem;overflow-wrap:anywhere}
+.lu-load .lu-load-note{font-size:.84rem;opacity:.8;margin-top:4px}
+.lu-load-mob{display:none}
+@media (max-width:700px),(hover:none) and (pointer:coarse){.lu-load-desk{display:none}.lu-load-mob{display:block}}
+</style>
 </head>
 <body>
 <nav class="lu-nav">
@@ -81,6 +89,14 @@
       <span class="lu-cloud-kicker">Want one without downloading it?</span>
       <p>The <a href="/uncensored-ai-chat-online/">uncensored AI chat online</a> runs <span data-catalog-count="41">41</span> hosted chat models in your browser, and we add no moderation layer of our own to text. Credit packs from 15 EUR with no subscription. <a href="https://lu-labs.ai/pricing?tab=credits&amp;src=luc-door-abliterated" target="_blank" rel="noopener">See plans and packs</a>.</p>
     </aside>
+
+    <div class="lu-load" id="load-in-lu">
+      <div class="lu-load-desk">
+        <p><strong>Load it in LU with one click:</strong> Qwen 3.8 27B Abliterated by huihui-ai, file <code>Huihui-Qwen3.8-27B-abliterated-Q4_K.gguf</code>, 16.8 GB, for a 24 GB card. <a href="locallyuncensored://open-model?repo=huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF&amp;file=Huihui-Qwen3.8-27B-abliterated-Q4_K.gguf">Open in LU</a> &middot; <a href="https://github.com/PurpleDoubleD/locally-uncensored/releases/latest">No LU yet? Download 3.1.6</a></p>
+        <p class="lu-load-note">The link opens Locally Uncensored 3.1.6 on Windows, Linux or a Mac with Apple Silicon. If LU is in Cloud mode, it first offers to switch to Local. It asks before it downloads anything and lists the other files of the same repository, Q2_K at 10.9 GB for a 12 GB card among them.</p>
+      </div>
+      <p class="lu-load-mob"><strong>On a phone?</strong> <a href="/android/">The Android app</a> downloads a small model once and chats offline, or open the <a href="/uncensored-ai-chat-online/">chat in your browser</a>.</p>
+    </div>
 
     <p>If you&rsquo;ve looked at the Discover tab in any local-AI app and wondered why some Llama variants have <em>abliterated</em> in the name, or why people on r/LocalLLaMA argue about Heretic vs Dolphin vs straight-finetune, this is the post that explains it. Plus the curated download list of the variants that actually work in 2026. Abliterated weights are the engine behind <a href="run-uncensored-ai-locally.html">uncensored AI</a> you run yourself, with no cloud and no filters.</p>
 

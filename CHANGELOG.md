@@ -67,7 +67,8 @@ in the cloud catalogue.
   card reads "Declined: open ...". A command that ran and ended with an error
   code still reads "Ran", with the code beside it. A step LU stopped at the
   edge of the agent's folders reads "Stopped: ...", and a note under it says
-  why and offers the way on.
+  why and offers the way on. A step you stopped with Stop reads "Stopped: ..."
+  too, no longer "Declined".
 - A declined link asks again.
 - **The Code tab names the real sandbox folder** instead of a fixed
   `~/agent-workspace`.
@@ -75,6 +76,9 @@ in the cloud catalogue.
   loads, the download cache in the trainer's folder is removed. A failed setup
   keeps it for the retry. pip's global cache and the model caches are never
   touched.
+- **Voice installs keep pip's downloads to themselves.** Installing voice
+  input or Piper left about 50 MB in your global pip cache. pip now loads into
+  a folder of LU's own, which is removed when the install ends.
 - **Benchmark Export writes its time in your local time** instead of UTC.
 
 ### Security

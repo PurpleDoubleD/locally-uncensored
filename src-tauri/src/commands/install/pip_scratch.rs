@@ -86,11 +86,84 @@ fn active_root() -> Option<PathBuf> {
     ACTIVE.with(|active| active.borrow().clone())
 }
 
-/// Points one pip process at this thread's scratch folder, if it has one.
+/// Points one pip process at this thread's scratch folder, if it has one,
+/// else at the install's own download cache ([`OwnPipCache`]), if it has one.
 pub(super) fn apply_pip_scratch(cmd: &mut Command) {
     if let Some(root) = active_root() {
         cmd.env("TMPDIR", root.join("tmp")).env("PIP_CACHE_DIR", root.join("cache"));
+    } else if let Some(cache) = OWN_CACHE.with(|own| own.borrow().clone()) {
+        cmd.env("PIP_CACHE_DIR", cache);
     }
+}
+
+thread_local! {
+    static OWN_CACHE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// The pip download cache of one voice install (faster-whisper, Piper), in
+/// LU's own data folder, on every system.
+///
+/// Without it pip kept its wheels in the user's global pip cache, about 51 MB
+/// for voice input and Piper on Windows (3.1.8 test on purple), and nothing
+/// ever took them away again. Same answer as the trainer setup (F3): pip gets
+/// its own folder, and the folder goes when the install is over. The guard
+/// removes it on every way out, so a stopped or failed install leaves nothing
+/// either; a retry inside the same run still finds what it already loaded.
+pub(crate) struct OwnPipCache {
+    dir: Option<PathBuf>,
+}
+
+impl OwnPipCache {
+    /// `name` keeps two installs that run at once apart.
+    pub(crate) fn enter(name: &str) -> Self {
+        Self::enter_at(crate::os_paths::data_dir().join(".lu-pip-cache").join(name))
+    }
+
+    fn enter_at(dir: PathBuf) -> Self {
+        // A leftover of a killed run goes first. Anything that is not a plain
+        // folder is not ours: pip then keeps its own default, as before.
+        if remove_real_dir(&dir).is_err() || std::fs::create_dir_all(&dir).is_err() {
+            return OwnPipCache { dir: None };
+        }
+        OWN_CACHE.with(|own| *own.borrow_mut() = Some(dir.clone()));
+        OwnPipCache { dir: Some(dir) }
+    }
+
+    /// Removes the cache now and says how much it held, for the install log.
+    pub(crate) fn clear(mut self) -> Option<(PathBuf, u64)> {
+        let dir = self.dir.take()?;
+        OWN_CACHE.with(|own| *own.borrow_mut() = None);
+        let bytes = crate::install_state::dir_size(&dir);
+        remove_real_dir(&dir).ok()?;
+        remove_parent_if_empty(&dir);
+        Some((dir, bytes))
+    }
+}
+
+impl Drop for OwnPipCache {
+    fn drop(&mut self) {
+        if let Some(dir) = self.dir.take() {
+            OWN_CACHE.with(|own| *own.borrow_mut() = None);
+            let _ = remove_real_dir(&dir);
+            remove_parent_if_empty(&dir);
+        }
+    }
+}
+
+/// `.lu-pip-cache` itself goes once the last install in it is done.
+fn remove_parent_if_empty(dir: &Path) {
+    if let Some(parent) = dir.parent() {
+        let _ = std::fs::remove_dir(parent);
+    }
+}
+
+/// The line the install log gets once the cache is gone.
+pub(crate) fn own_cache_cleared_line(dir: &Path, bytes: u64) -> String {
+    format!(
+        "Removed the install's own pip download cache ({:.1} MB) at {}, the packages are installed.",
+        bytes as f64 / 1_000_000.0,
+        dir.display(),
+    )
 }
 
 /// The path pip names in `No space left on device: '<path>'`, if it does.
@@ -222,6 +295,89 @@ mod tests {
             Some(Path::new("/data/ComfyUI/.lu-pip-scratch")),
         );
         assert!(from_scratch.contains("/data/ComfyUI/.lu-pip-scratch/tmp"), "{from_scratch}");
+    }
+
+    /// Stands in for pip: writes one wheel into whatever cache it is given,
+    /// the way pip fills `http-v2` and `wheels`.
+    #[cfg(unix)]
+    fn run_caching_pip(dir: &Path, global: &Path) -> std::process::Output {
+        let script = dir.join("caching-pip.sh");
+        crate::test_support::write_script(
+            &script,
+            "#!/bin/sh\nmkdir -p \"$PIP_CACHE_DIR/wheels\" && printf wheel > \"$PIP_CACHE_DIR/wheels/piper_tts.whl\"\n",
+        );
+        let mut cmd = Command::new(&script);
+        cmd.env("PIP_CACHE_DIR", global);
+        apply_pip_scratch(&mut cmd);
+        cmd.output().expect("fake pip runs")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn b2_a_voice_install_leaves_nothing_in_the_global_pip_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("global-pip-cache");
+        let own = dir.path().join("data").join(".lu-pip-cache").join("tts");
+
+        // Without the guard: the wheel lands in the global cache (the purple finding).
+        assert!(run_caching_pip(dir.path(), &global).status.success());
+        assert!(global.join("wheels/piper_tts.whl").exists(), "the stand in must reproduce the finding");
+        std::fs::remove_dir_all(&global).unwrap();
+
+        let cache = OwnPipCache::enter_at(own.clone());
+        assert!(run_caching_pip(dir.path(), &global).status.success());
+        assert!(!global.exists(), "pip must not touch the global cache inside the guard");
+        assert!(own.join("wheels/piper_tts.whl").exists());
+
+        let (gone, bytes) = cache.clear().expect("the cache is cleared after a good install");
+        assert_eq!(gone, own);
+        assert_eq!(bytes, 5);
+        assert!(!own.exists());
+        assert!(!own.parent().unwrap().exists(), "the empty .lu-pip-cache goes too");
+
+        let mut after = Command::new("true");
+        apply_pip_scratch(&mut after);
+        assert_eq!(after.get_envs().count(), 0, "the next pip call of this thread is untouched");
+    }
+
+    #[test]
+    fn b2_a_stopped_or_failed_voice_install_leaves_nothing_either() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join(".lu-pip-cache").join("whisper");
+        let cache = OwnPipCache::enter_at(own.clone());
+        std::fs::create_dir_all(own.join("http-v2")).unwrap();
+        std::fs::write(own.join("http-v2/part"), "x").unwrap();
+        drop(cache);
+        assert!(!own.exists());
+        assert!(OWN_CACHE.with(|o| o.borrow().is_none()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn b2_a_foreign_link_in_the_cache_place_is_never_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let keep = elsewhere.path().join("keep");
+        std::fs::write(&keep, "x").unwrap();
+        let own = dir.path().join("tts");
+        std::os::unix::fs::symlink(elsewhere.path(), &own).unwrap();
+        let cache = OwnPipCache::enter_at(own.clone());
+        assert!(OWN_CACHE.with(|o| o.borrow().is_none()), "a link is not ours, pip keeps its default");
+        drop(cache);
+        assert!(keep.exists());
+    }
+
+    #[test]
+    fn b2_both_voice_installs_run_pip_inside_their_own_cache() {
+        let voice = include_str!("voice.rs");
+        for (name, guard, pip) in [
+            ("whisper", "OwnPipCache::enter(\"whisper\")", "pip_install_streaming_with_retry_cancellable(&args, &target_python"),
+            ("piper", "OwnPipCache::enter(\"tts\")", "venv_pip_install_streaming_with_retry_cancellable(&args, &venv_python"),
+        ] {
+            let at_guard = voice.find(guard).unwrap_or_else(|| panic!("{name} has no own pip cache"));
+            let at_pip = voice.find(pip).unwrap_or_else(|| panic!("{name}: pip call moved"));
+            assert!(at_guard < at_pip, "{name}: the guard must stand before pip runs");
+        }
     }
 
     #[test]

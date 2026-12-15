@@ -35,6 +35,14 @@
 <link rel="stylesheet" href="/assets/lu.css">
 <script defer src="/assets/lu.js"></script>
   <script data-goatcounter="https://purple47.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<style>
+.lu-load{border-left:2px solid var(--accent);padding:2px 0 2px 14px;margin:20px 0 24px}
+.lu-load p{margin:0;font-size:.93rem;line-height:1.65}
+.lu-load code{font-family:var(--mono);font-size:.82rem;overflow-wrap:anywhere}
+.lu-load .lu-load-note{font-size:.84rem;opacity:.8;margin-top:4px}
+.lu-load-mob{display:none}
+@media (max-width:700px),(hover:none) and (pointer:coarse){.lu-load-desk{display:none}.lu-load-mob{display:block}}
+</style>
 </head>
 <body>
 <nav class="lu-nav">
@@ -71,6 +79,12 @@
       <span class="lu-cloud-kicker">No card for 16 GB? Draw online</span>
       <p>Qwen Image 2.1 is in the hosted catalogue too, and it opens in a browser on any machine. The <a href="/uncensored-ai-image-generator-online/">uncensored AI image generator online</a> page lists the open image models and what an image costs. Credit packs from 15 EUR with no subscription. <a href="https://lu-labs.ai/pricing?tab=credits&amp;src=luc-door-qwenimage" target="_blank" rel="noopener">See plans and packs</a>.</p>
     </aside>
+<div class="lu-load" id="load-in-lu">
+  <div class="lu-load-desk">
+    <p><strong>Load it in LU with one click:</strong> in the Models tab, install the bundle <strong>Qwen-Image 2.1 (Generate and Edit)</strong>. It fetches three files from Comfy-Org/Qwen-Image-2.1: <code>qwen_image_2.1_int8_convrot.safetensors</code> (7.26 GB), <code>qwen3vl_8b_int8_convrot.safetensors</code> (9.35 GB) and <code>qwen_image_2.1_vae_bf16.safetensors</code> (676 MB), which the app shows as 16.1 GB. Windows or Linux with an NVIDIA card, 12 GB best. <a href="https://github.com/PurpleDoubleD/locally-uncensored/releases/latest">No LU yet? Download 3.1.6</a></p>
+  </div>
+  <p class="lu-load-mob"><strong>On a phone?</strong> The model needs a desktop card. In a browser, the <a href="/uncensored-ai-image-generator-online/">image generator online</a> runs Qwen Image 2.1 hosted.</p>
+</div>
 
     <div class="callout info" id="real-uncensored">
     <div class="callout-title">Is there a real uncensored Qwen-Image 2.1?</div>
