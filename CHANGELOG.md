@@ -2,7 +2,7 @@
 
 All notable changes to Locally Uncensored are documented here.
 
-## [3.1.8] - unreleased
+## [3.1.8] - 2026-12-15
 
 On the computer this is the first release after 3.1.6: 3.1.7 came out only as
 a phone package. 3.1.8 brings everything listed under 3.1.7 below to Windows,
