@@ -226,9 +226,27 @@ The macOS row of the [Download](#download) table says whether the current releas
 
 ## Roadmap
 
-Updated 8 December 2026. Everything up to 3.1.6 has shipped; [Releases](https://github.com/PurpleDoubleD/locally-uncensored/releases) has the history.
+Updated 15 December 2026. Everything up to 3.1.8 has shipped; [Releases](https://github.com/PurpleDoubleD/locally-uncensored/releases) has the history.
 
-**Just out: 3.1.6**
+**Just out: 3.1.8**
+
+- Everything from 3.1.7 on Windows, Linux and macOS
+- HEIC photos from an iPhone work in the chat
+- A long open thought no longer slows the window, and the folded thinking block shows its last lines
+- Linux starts without a tray when the tray cannot be built
+- An agent sandbox on Windows (Beta, off by default)
+- Cmd+, or Ctrl+, opens the settings
+- A declined link asks again
+
+**3.1.7** (an Android package only; Windows, Linux and macOS get these changes with 3.1.8)
+
+- The agent works on your whole computer, and the approval mode decides when it asks
+- The prompt window shows the credits you have left on LU Cloud
+- The main window no longer freezes on Windows after setup
+- The character trainer keeps the NVIDIA card
+- FLUX.2 Klein picks its own text model, so its pictures come out right ([#299](https://github.com/PurpleDoubleD/locally-uncensored/issues/299))
+
+**3.1.6**
 
 - Qwen 4 in the model list, plain and uncensored, and Qwen 4 models load
 - Auto compact in LU Cloud goes through
@@ -286,7 +304,6 @@ Updated 8 December 2026. Everything up to 3.1.6 has shipped; [Releases](https://
 
 **Soon**
 
-- 3.1.7: FLUX.2 Klein picks its own text model, so its pictures come out right ([#299](https://github.com/PurpleDoubleD/locally-uncensored/issues/299))
 - LU Sync: your chats, memory and characters on all your devices
 - Partner program
 - Complete remote access via the mobile app: Chat, Agent, Code and all of Create from your phone, running on your PC
