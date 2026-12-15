@@ -27,6 +27,7 @@ use crate::python::python_command;
 use super::base_python::machine_or_own;
 use super::piper_env;
 use super::pip::{pip_install_streaming_with_retry_cancellable, venv_pip_install_streaming_with_retry_cancellable};
+use super::pip_scratch::{own_cache_cleared_line, OwnPipCache};
 use super::venv::{pip_escape_args_for, resolve_lu_python};
 
 // ── Whisper (faster-whisper) installer (§24.9 — STT install affordance) ──────
@@ -128,9 +129,14 @@ fn install_whisper_blocking(app: tauri::AppHandle, state: &AppState) -> Result<s
         // with the escape hatch so STT installs there too (Arch). No-op
         // on Windows/macOS and in any venv, which pip refuses `--user` for.
         args.extend(pip_escape_args_for(&target_python));
+        // B2: pip loads into LU's own folder, not the user's global pip cache.
+        let pip_cache = OwnPipCache::enter("whisper");
         // Stopped from the Downloads tray (install_jobs).
         match pip_install_streaming_with_retry_cancellable(&args, &target_python, 3, &install_state, Some(&cancel)) {
             Ok(()) => {
+                if let Some((dir, bytes)) = pip_cache.clear() {
+                    update("installing", &own_cache_cleared_line(&dir, bytes));
+                }
                 update("installing", "faster-whisper installed. Starting the speech-to-text server…");
                 // Start the persistent server with the SAME Python we installed
                 // into, so the import check passes and whisper_status flips to
@@ -369,12 +375,17 @@ fn build_piper_env(
 
     update("installing", &format!("Installing {} (this can take a few minutes)…", piper_env::PIPER_TTS));
     let args = piper_env::pip_args(std::env::consts::OS);
+    // B2: pip loads into LU's own folder, not the user's global pip cache.
+    let pip_cache = OwnPipCache::enter("tts");
     if let Err(diagnosis) = venv_pip_install_streaming_with_retry_cancellable(&args, &venv_python, 3, install_state, Some(cancel)) {
         if diagnosis == "cancelled" {
             return Err(diagnosis);
         }
         let log = install_state.lock().map(|s| s.logs.clone()).unwrap_or_default();
         return Err(piper_env::failure_message(&diagnosis, &log, &base, &version));
+    }
+    if let Some((dir, bytes)) = pip_cache.clear() {
+        update("installing", &own_cache_cleared_line(&dir, bytes));
     }
     if !imports(&venv_python) {
         return Err(format!("Piper was installed with Python {version}, but `import piper` fails in its environment. Press Download & Install again; if it stays, send the log from Settings, Troubleshooting."));
