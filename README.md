@@ -48,7 +48,7 @@ Take the latest build from [Releases](https://github.com/PurpleDoubleD/locally-u
 | Windows 10 and 11 | [`Locally.Uncensored_3.1.8_x64-setup.exe`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/Locally.Uncensored_3.1.8_x64-setup.exe) (NSIS, recommended) or [`Locally.Uncensored_3.1.8_x64_en-US.msi`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/Locally.Uncensored_3.1.8_x64_en-US.msi) | Tested every release, signed auto update channel |
 | Linux | [`Locally.Uncensored_3.1.8_amd64.AppImage`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/Locally.Uncensored_3.1.8_amd64.AppImage), [`Locally.Uncensored_3.1.8_amd64.deb`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/Locally.Uncensored_3.1.8_amd64.deb) or [`Locally.Uncensored-3.1.8-1.x86_64.rpm`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/Locally.Uncensored-3.1.8-1.x86_64.rpm) | Built on every release |
 | macOS 14 or newer, Apple Silicon (Beta) | [`LU_3.1.8_aarch64.dmg`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/LU_3.1.8_aarch64.dmg) | Signed with an Apple Developer ID and notarized by Apple. Intel Macs are not supported. The app has run on one Mac so far. Voice has been tried by hand in the app on a Mac and works. Computer control is in the Mac app but not fully tested yet on macOS. Remote Access and the automatic update are not confirmed on macOS |
-| Android 7.0 or newer (arm64) | [`LU-3.1.6-Android.apk`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.6/LU-3.1.6-Android.apk) | The phone app. Not in the Play Store yet: install the file from this page. SHA-256 <!-- apk-sha256 -->`96848327c922ccb6c6c27ed2bfbfe373299650eef41d8efb9d8cdc5b877cb97c`<!-- /apk-sha256 --> |
+| Android 7.0 or newer (arm64) | [`LU-3.1.8-Android.apk`](https://github.com/PurpleDoubleD/locally-uncensored/releases/download/v3.1.8/LU-3.1.8-Android.apk) | The phone app. Not in the Play Store yet: install the file from this page. SHA-256 <!-- apk-sha256 -->`e2f4995c9ee55cceb84979e08f68637143cd0d76080711a74b4c5674422b7907`<!-- /apk-sha256 --> |
 
 <!-- APK: the two SHA-256 values between the apk-sha256 marks (Android row above, Mobile app section below) belong to the APK the links name. They are filled from the GitHub digest of that release file, never typed: `node scripts/readme-apk-sha.mjs write <version>` after the APK is on the release, then `node scripts/readme-apk-sha.mjs check`. -->
 
@@ -70,9 +70,9 @@ Current release: **v3.1.8** (December 2026). Every change since 1.0.0 is in [CHA
 
 ## Mobile app (Android, iPhone)
 
-LU is also available as an app for your phone. The current APK comes from the 3.1.6 release.
+LU is also available as an app for your phone. The current APK comes from the 3.1.8 release.
 
-- **Android:** download `LU-3.1.6-Android.apk` from the [3.1.6 release](https://github.com/PurpleDoubleD/locally-uncensored/releases/tag/v3.1.6). Needs Android 7.0 or newer on a 64-bit (arm64) phone. Allow installing apps from your browser or file app when Android asks. SHA-256: <!-- apk-sha256 -->`96848327c922ccb6c6c27ed2bfbfe373299650eef41d8efb9d8cdc5b877cb97c`<!-- /apk-sha256 -->
+- **Android:** download `LU-3.1.8-Android.apk` from the [3.1.8 release](https://github.com/PurpleDoubleD/locally-uncensored/releases/tag/v3.1.8). Needs Android 7.0 or newer on a 64-bit (arm64) phone. Allow installing apps from your browser or file app when Android asks. SHA-256: <!-- apk-sha256 -->`e2f4995c9ee55cceb84979e08f68637143cd0d76080711a74b4c5674422b7907`<!-- /apk-sha256 -->
 - **iPhone:** in review at the App Store.
 - **Google Play:** coming later.
 
