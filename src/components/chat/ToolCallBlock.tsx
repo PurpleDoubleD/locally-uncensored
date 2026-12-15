@@ -341,7 +341,7 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
     isRunning && !!st.pending && st.pending.toolName === toolCall.toolName
     && JSON.stringify(st.pending.args ?? {}) === JSON.stringify(toolCall.args ?? {}),
   )
-  const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName))
+  const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName), toolCall.result ?? toolCall.error)
   const stat = diffStat(toolCall.diff)
   const isShell = toolCall.toolName === 'shell_execute'
   const exitCode = isShell ? shellExitCode(toolCall.result) : null

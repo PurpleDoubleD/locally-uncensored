@@ -125,11 +125,21 @@ function targetOf(name: string, args: Record<string, unknown>): { target?: strin
   }
 }
 
+/**
+ * What the executor writes when Stop ends a call (api/agents/tool-executor.ts):
+ * the call is marked rejected like a declined card, but nobody said no on a
+ * card. The head says the user stopped it (purple test 3.1.8, B1: Stop during
+ * `ping -t` read "Declined: run").
+ */
+const STOPPED_BY_USER = /^\s*(?:Error:\s*)?Aborted (?:while running|before dispatch)\b/i
+
+/** `outcome` is the call's answer or error text. */
 export function toolCallTitle(
   name: string,
   args: Record<string, unknown> | undefined,
   status: ToolCallStatus,
   displayName?: string,
+  outcome?: string,
 ): ToolCallTitle {
   // A workflow step carries its own label as its name ("Step 2 of 6: …").
   if (name.startsWith('Step ') || name.startsWith('Workflow')) return { verb: name }
@@ -140,13 +150,16 @@ export function toolCallTitle(
     const label = displayName && displayName !== name ? displayName : humanName(name)
     return { verb: status === 'pending_approval' ? `Wants to use ${label}` : label }
   }
-  const verb = status === 'pending_approval'
-    ? verbs.ask
-    : status === 'running'
-      ? verbs.now
-      : status === 'rejected'
-        ? `Declined: ${verbs.ask.replace(/^Wants to /, '')}`
-        : verbs.past
+  const action = verbs.ask.replace(/^Wants to /, '')
+  const verb = status === 'stopped' || ((status === 'rejected' || status === 'failed') && STOPPED_BY_USER.test(outcome ?? ''))
+    ? `Stopped: ${action}`
+    : status === 'pending_approval'
+      ? verbs.ask
+      : status === 'running'
+        ? verbs.now
+        : status === 'rejected'
+          ? `Declined: ${action}`
+          : verbs.past
   return { verb, ...targetOf(name, a) }
 }
 
