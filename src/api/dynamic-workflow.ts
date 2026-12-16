@@ -79,6 +79,7 @@ import { addAudioStitch, addContextWindows, addContinueSource, addStitch, CONTIN
 export type WorkflowStrategy =
   | 'unet_flux'       // FLUX 1: UNETLoader + CLIPLoader + VAELoader + EmptySD3LatentImage
   | 'unet_flux2'      // FLUX 2: UNETLoader + CLIPLoader + VAELoader + EmptyFlux2LatentImage
+  | 'unet_flux3'      // FLUX.3: UNETLoader + CLIPLoader(type="flux3") + VAELoader + EmptyFlux2LatentImage
   | 'unet_krea2'      // Krea 2: UNETLoader + CLIPLoader(type="krea2") + VAELoader + EmptyLatentImage (GH #136)
   | 'unet_zimage'     // Z-Image: UNETLoader + CLIPLoader(qwen_image) + VAELoader + EmptySD3LatentImage
   | 'unet_ernie_image' // ERNIE-Image: UNETLoader + CLIPLoader(flux2) + VAELoader + EmptyFlux2LatentImage + ConditioningZeroOut
@@ -227,6 +228,15 @@ export function determineStrategy(
       return { strategy: 'unet_flux2', reason: 'FLUX 2 model → UNETLoader + EmptyFlux2LatentImage' }
     }
     return { strategy: 'unavailable', reason: 'FLUX 2 requires UNETLoader + CLIPLoader + VAELoader nodes' }
+  }
+
+  // FLUX.3 → UNET + CLIPLoader(flux3, Qwen3-VL 4B) + FLUX 2 VAE + Flux2LatentImage
+  // (official templates image_flux3_klein_t2i / _distilled_t2i)
+  if (modelType === 'flux3') {
+    if (hasUNET && hasCLIPLoader && hasVAELoader) {
+      return { strategy: 'unet_flux3', reason: 'FLUX.3 model → UNETLoader + CLIPLoader(flux3) + EmptyFlux2LatentImage' }
+    }
+    return { strategy: 'unavailable', reason: 'FLUX.3 requires UNETLoader + CLIPLoader + VAELoader nodes' }
   }
 
   // FLUX 1 → UNET + SD3LatentImage
@@ -913,7 +923,7 @@ export async function buildDynamicWorkflow(
     modelNodeId = modelId
     samplerModelId = modelId
 
-  } else if (strategy === 'unet_flux' || strategy === 'unet_flux2' || strategy === 'unet_krea2' || strategy === 'unet_zimage' || strategy === 'unet_ernie_image' || strategy === 'unet_qwenimage' || strategy === 'unet_video' || strategy === 'unet_ltx'
+  } else if (strategy === 'unet_flux' || strategy === 'unet_flux2' || strategy === 'unet_flux3' || strategy === 'unet_krea2' || strategy === 'unet_zimage' || strategy === 'unet_ernie_image' || strategy === 'unet_qwenimage' || strategy === 'unet_video' || strategy === 'unet_ltx'
     || strategy === 'unet_mochi' || strategy === 'unet_cosmos') {
     // Separate loaders
     const unetId = String(n++)
@@ -925,6 +935,7 @@ export async function buildDynamicWorkflow(
       : type === 'qwenimage' ? 'qwen_image'
       : type === 'ernie_image' ? 'flux2'
       : type === 'flux2' ? 'flux2'
+      : type === 'flux3' ? 'flux3'
       : type === 'krea2' ? 'krea2'
       : type === 'flux' ? 'flux'
       : type === 'ltx' ? 'ltxv'
@@ -1532,8 +1543,8 @@ export async function buildDynamicWorkflow(
       class_type: 'EmptyLTXVLatentVideo',
       inputs: { width: params.width, height: params.height, length: videoParams.frames, batch_size: 1 },
     }
-  } else if (strategy === 'unet_flux2' || strategy === 'unet_ernie_image') {
-    // FLUX 2 / ERNIE-Image use Flux2 latent node
+  } else if (strategy === 'unet_flux2' || strategy === 'unet_flux3' || strategy === 'unet_ernie_image') {
+    // FLUX 2 / FLUX.3 / ERNIE-Image use Flux2 latent node
     const latentNode = nodes.latentInit.includes('EmptyFlux2LatentImage')
       ? 'EmptyFlux2LatentImage'
       : 'EmptySD3LatentImage'

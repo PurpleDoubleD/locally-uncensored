@@ -205,7 +205,7 @@ export function galleryTypeForFile(
 // 2.5.8: ace / wans2v / wananimate / wanvace are the specialized local-lane
 // architectures (music, talking character, motion control). They are neither
 // image nor video picker material — each lane has its own model list.
-export type ModelType = 'flux' | 'flux2' | 'krea2' | 'zimage' | 'ernie_image' | 'qwenimage' | 'qwenimage1' | 'chroma' | 'hidream' | 'sd3' | 'lumina2' | 'sdxl' | 'sd15' | 'wan' | 'wan22' | 'hunyuan' | 'ltx' | 'ltx25' | 'mochi' | 'cosmos' | 'cogvideo' | 'svd' | 'framepack' | 'pyramidflow' | 'allegro' | 'ace' | 'yue2' | 'wans2v' | 'wananimate' | 'wanvace' | 'animatediff' | 'minimaxh3' | 'minimaxh3image' | 'mossimage' | 'unknown'
+export type ModelType = 'flux' | 'flux2' | 'flux3' | 'krea2' | 'zimage' | 'ernie_image' | 'qwenimage' | 'qwenimage1' | 'chroma' | 'hidream' | 'sd3' | 'lumina2' | 'sdxl' | 'sd15' | 'wan' | 'wan22' | 'hunyuan' | 'ltx' | 'ltx25' | 'mochi' | 'cosmos' | 'cogvideo' | 'svd' | 'framepack' | 'pyramidflow' | 'allegro' | 'ace' | 'yue2' | 'wans2v' | 'wananimate' | 'wanvace' | 'animatediff' | 'minimaxh3' | 'minimaxh3image' | 'mossimage' | 'unknown'
 export type VideoBackend = 'wan' | 'animatediff' | 'none'
 
 export interface ClassifiedModel {
@@ -482,6 +482,11 @@ export function classifyModel(name: string | null | undefined): ModelType {
   // Z-Image (uses qwen_image CLIP type, NOT flux2 — different embedding dimensions)
   if (lower.includes('z_image') || lower.includes('z-image') || lower.includes('zimage')) return 'zimage'
   if (lower.includes('flux-2') || lower.includes('flux2')) return 'flux2'
+  // FLUX.3 Image (black-forest-labs/flux-3-image-klein-comfy): its own
+  // architecture with Qwen3-VL 4B and the FLUX 2 VAE. Before this it fell
+  // through to 'flux' and ran the FLUX.1 graph (T5 + CLIP-L), which ComfyUI
+  // stops at the KSampler with "256x4096 and 20480x3072".
+  if (/flux[._-]?3/.test(lower)) return 'flux3'
   if (lower.includes('flux')) return 'flux'
 
   // Krea 2 (K9, GH #136): CivitAI ships these as a single checkpoint
@@ -524,8 +529,17 @@ export function hidreamSampling(model: string): { steps: number; cfg: number; sa
   return { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler }
 }
 
+/** FLUX.3 Image Klein ships distilled (the type default) and as a base
+ *  model, which samples longer and with real CFG (official templates
+ *  image_flux3_klein_distilled_t2i and image_flux3_klein_t2i). */
+export function flux3Sampling(model: string): { steps: number; cfg: number; sampler: string; scheduler: string } {
+  if (/(^|[^a-z])base([^a-z]|$)/.test(model.toLowerCase())) return { steps: 50, cfg: 3.5, sampler: 'euler', scheduler: 'simple' }
+  const d = MODEL_TYPE_DEFAULTS.flux3
+  return { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler }
+}
+
 export function isImageModelType(type: ModelType): boolean {
-  return type === 'flux' || type === 'flux2' || type === 'krea2' || type === 'zimage' || type === 'ernie_image' || type === 'qwenimage'
+  return type === 'flux' || type === 'flux2' || type === 'flux3' || type === 'krea2' || type === 'zimage' || type === 'ernie_image' || type === 'qwenimage'
     || type === 'qwenimage1' || type === 'chroma' || type === 'hidream' || type === 'sd3' || type === 'lumina2'
     || type === 'sdxl' || type === 'sd15' || type === 'minimaxh3image' || type === 'mossimage' || type === 'unknown'
 }
@@ -772,6 +786,10 @@ export const MODEL_TYPE_DEFAULTS: Record<string, ModelTypeDefaults> = {
   sdxl:   { steps: 25, cfg: 7.0, sampler: 'dpmpp_2m',        scheduler: 'karras', width: 1024, height: 1024, frames: 1, fps: 1 },
   flux:   { steps: 20, cfg: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
   flux2:  { steps: 20, cfg: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
+  // FLUX.3 Image Klein, distilled (official template
+  // image_flux3_klein_distilled_t2i): 16 steps, KSampler CFG 1, euler /
+  // simple, 1024x1024. The base model's numbers are in flux3Sampling().
+  flux3:  { steps: 16, cfg: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
   // Krea 2 (GH #136, corrected Runde 3): the issue documents two author
   // recipes that share nothing but euler / CFG 1 / 8 steps / 1024x1024 -
   // FinePorn v4 NVFP4 (the reporter's only PROVEN successful run) uses
@@ -1331,7 +1349,7 @@ export function isStrayAddonFile(name: string): boolean {
 
 /** Header families that map straight onto a ModelType. */
 const SNIFF_TYPES: Record<string, ModelType> = {
-  flux: 'flux', flux2: 'flux2', krea2: 'krea2', zimage: 'zimage', ernie_image: 'ernie_image',
+  flux: 'flux', flux2: 'flux2', flux3: 'flux3', krea2: 'krea2', zimage: 'zimage', ernie_image: 'ernie_image',
   qwenimage: 'qwenimage', qwenimage1: 'qwenimage1', chroma: 'chroma', hidream: 'hidream',
   sd3: 'sd3', lumina2: 'lumina2', sdxl: 'sdxl', sd15: 'sd15', wan: 'wan', minimaxh3: 'minimaxh3',
   minimaxh3image: 'minimaxh3image',
@@ -2014,6 +2032,14 @@ export async function findMatchingVAE(modelType: ModelType): Promise<string> {
     if (match) return match
     throw new Error(`No FLUX.1 VAE found. Download "ae.safetensors" from the Model Manager.`)
   }
+  if (modelType === 'flux3') {
+    // FLUX.3 decodes with the FLUX 2 autoencoder (32 channels). FLUX.1's
+    // 16-channel ae.safetensors would load and fail at the decode, so no
+    // fallback to it.
+    const match = vaes.find(v => lower(v).includes('flux2'))
+    if (match) return match
+    throw new Error(`No FLUX.3 VAE found. Download "flux2-vae.safetensors" from the Model Manager.`)
+  }
   if (modelType === 'flux2' || modelType === 'ernie_image') {
     const match = vaes.find(v => lower(v).includes('flux2'))
       || vaes.find(v => lower(v).includes('flux'))
@@ -2288,6 +2314,14 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     const match = pickQwenEncoder(clips, qwenTextEncoder)
     if (match) return match.file
     throw new Error(`No Qwen-Image 2.1 text encoder found. Download "qwen3vl_8b_int8_convrot.safetensors" from the Model Manager.`)
+  }
+  if (modelType === 'flux3') {
+    // FLUX.3 reads Qwen3-VL 4B (CLIPLoader type flux3). The 8B sibling
+    // belongs to Qwen-Image 2.1 and the plain Qwen3 4B to FLUX 2 / Z-Image;
+    // both are other widths, so neither may answer here.
+    const match = clips.find(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)) && !isMinimaxEncoder(c))
+    if (match) return match
+    throw new Error(`No FLUX.3 text encoder found. Put "qwen3vl_4b_int8_convrot.safetensors" (black-forest-labs/flux-3-image-klein-comfy) into ComfyUI's text_encoders folder.`)
   }
   if (modelType === 'krea2') {
     // Krea 2 uses Qwen3-VL 4B, shipped under different quant-tier filenames
