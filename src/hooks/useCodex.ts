@@ -1425,6 +1425,9 @@ export function useCodex() {
       // never twice without a tool call in between (A122).
       let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET
       let callsAtAnnouncementPush = -1
+      // Monotonic count of non-rejected tool calls executed in this run (covers
+      // both native `role: 'tool'` and Hermes prompt-transport `role: 'user'`).
+      let totalCallsExecuted = 0
       // G16: corrective steers when the model ends its turn while its own todo
       // list still has open items (the R31 false completion). Separate budget
       // from the nudges above, because a nudge fires on an EMPTY turn while
@@ -2395,21 +2398,18 @@ export function useCodex() {
           // style.css:"). Ending here leaves the task half done without a
           // word. Same rule as the Agent tab (lib/unfinished-announcement.ts);
           // the announcement stays visible in the answer text (fullContent).
-          {
-            const callsSoFar = messages.filter((m) => m.role === 'tool').length
-            if (
-              !readOnlyTurn &&
-              announcementContinuesRemaining > 0 &&
-              callsSoFar !== callsAtAnnouncementPush &&
-              announcesMoreWork(turnContent)
-            ) {
-              announcementContinuesRemaining--
-              callsAtAnnouncementPush = callsSoFar
-              diagLog('announcement-continue', { iter: i, left: announcementContinuesRemaining })
-              messages.push({ role: 'assistant', content: turnContent })
-              messages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })
-              continue
-            }
+          if (
+            !readOnlyTurn &&
+            announcementContinuesRemaining > 0 &&
+            totalCallsExecuted !== callsAtAnnouncementPush &&
+            announcesMoreWork(turnContent)
+          ) {
+            announcementContinuesRemaining--
+            callsAtAnnouncementPush = totalCallsExecuted
+            diagLog('announcement-continue', { iter: i, left: announcementContinuesRemaining })
+            messages.push({ role: 'assistant', content: turnContent })
+            messages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })
+            continue
           }
           // C59 A5: it changed files and checked nothing; once, before it ends.
           if (verifyNudgeDue(verifyState, { readOnly: readOnlyTurn, reviewMode })) {
@@ -2833,6 +2833,7 @@ export function useCodex() {
           const result = results.find((r) => r.id === entry.ac.id)
           if (!result) continue
           applyResultToToolCall(entry.ac, result)
+          if (result.status !== 'rejected') totalCallsExecuted++
           const isError = result.status === 'failed'
 
           // Unified diff for the write tools — computed BEFORE the block
