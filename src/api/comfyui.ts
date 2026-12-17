@@ -1130,6 +1130,13 @@ export async function getCLIPModels(): Promise<string[]> {
   return (await folderOptions('text_encoders')) ?? []
 }
 
+/** The GGUF text encoders, which only ComfyUI-GGUF's CLIPLoaderGGUF lists
+ *  (its list also repeats the .safetensors files CLIPLoader has). Empty
+ *  without the pack. */
+export async function getGgufCLIPModels(): Promise<string[]> {
+  return ((await nodeOptionsOrNull('CLIPLoaderGGUF', 'clip_name')) ?? []).filter((c) => c.toLowerCase().endsWith('.gguf'))
+}
+
 /**
  * F2 (GH#4): list LoRA files ComfyUI knows about. Pulls the same
  * enum LoraLoader's `lora_name` dropdown shows, which is anything the user
@@ -2219,7 +2226,8 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
   // this they answer the loose "qwen" searches below (HunyuanVideo, FramePack,
   // FLUX 2) before the real encoder does.
   const clips = (await getCLIPModels()).filter((c) => !isQwenEnhancerFile(c))
-  if (clips.length === 0) throw nothingInstalled('text encoder', [COMPONENT_REGISTRY[modelType]?.clip])
+  // LTX 2.5 also reads a GGUF encoder, which this list does not carry.
+  if (clips.length === 0 && modelType !== 'ltx25') throw nothingInstalled('text encoder', [COMPONENT_REGISTRY[modelType]?.clip])
   const lower = (s: string) => s.toLowerCase()
   const modelLc = activeModelName ? lower(activeModelName) : ''
   const modelIsFp4 = /fp4|nf4/.test(modelLc)
@@ -2331,8 +2339,15 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
   if (modelType === 'ltx25') {
     // Lightricks' own Gemma 4 12B with the projection LTX 2.5 needs. A plain
     // Gemma 4 file (no "ltx") is a different encoder and is not accepted.
-    const match = clips.find(c => lower(c).includes('gemma4') && isLtx25File(c))
+    const isLtx25Encoder = (c: string) => lower(c).includes('gemma4') && isLtx25File(c)
+    const match = clips.find(isLtx25Encoder)
     if (match) return match
+    // Its GGUF quant (gemma4-12b-with-proj-ltx-2.5-Q4_K_M.gguf, 8.4 GB),
+    // which only CLIPLoaderGGUF lists: with the GGUF transformer it is the
+    // pair that fits a 24 GB card and 28 GB of RAM, where the int8 encoder
+    // does not. The safetensors file goes first when both are there.
+    const gguf = (await getGgufCLIPModels()).find(isLtx25Encoder)
+    if (gguf) return gguf
     throw new Error(`No LTX 2.5 text encoder found. Download "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors" from the Model Manager.`)
   }
   if (modelType === 'minimaxh3' || modelType === 'minimaxh3image') {
