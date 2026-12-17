@@ -26,6 +26,9 @@ mod app_identity;
 #[cfg(test)]
 mod app_acl;
 mod appimage_gio;
+// GH #342: "Settings…" (Cmd+,) in the Mac app menu.
+#[cfg(any(target_os = "macos", test))]
+mod app_menu;
 mod secret_paths;
 mod shell_scope;
 // The agent's commands in an OS sandbox (Seatbelt, bubblewrap, 314; Windows
@@ -710,6 +713,11 @@ pub fn run() {
     // (watchers::watchers_notify), so no capability names it.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    // GH #342: the Mac menu bar with "Settings…" (Cmd+,) under the app name.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(app_menu::build)
+        .on_menu_event(|app, event| app_menu::on_event(app, event.id().as_ref()));
 
     use commands::mobile_guard::GuardExt as _;
     builder
