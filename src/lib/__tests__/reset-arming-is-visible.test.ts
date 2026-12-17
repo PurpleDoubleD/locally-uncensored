@@ -21,22 +21,27 @@
  */
 import { describe, it, expect } from 'vitest'
 import { armedScopeFor } from '../reset-arming'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../test-support/english-source'
+import { en } from '../../i18n/en'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '../../..')
-const read = (rel: string) => readFileSync(resolve(repo, rel), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (rel: string) => readEnglishSource(resolve(repo, rel))
 
 const settingsPage = read('src/components/settings/SettingsPage.tsx')
 const cloudSwitch = read('src/components/cloud/CloudSwitch.tsx')
 
 describe('the reset button is armed visibly, which is why it stays as it is', () => {
   it('the label says what the next click will do', () => {
+    // GH #288: the two texts are en.ts's, with the tab's name in their slot.
     expect(settingsPage).toMatch(
-      /armed === 'section' \? `Click again to reset \$\{tabLabel\}` : `Reset \$\{tabLabel\} to defaults`/,
+      /armed === 'section' \? tr\('settings\.reset\.tabArmed', \{ tab: tabLabel \}\) : tr\('settings\.reset\.tab', \{ tab: tabLabel \}\)/,
     )
+    expect(en['settings.reset.tabArmed']).toBe('Click again to reset {tab}')
+    expect(en['settings.reset.tab']).toBe('Reset {tab} to defaults')
   })
 
   it('the reset-everything button relabels too', () => {

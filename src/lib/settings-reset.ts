@@ -20,7 +20,7 @@ export type SettingsTab = 'general' | 'backends' | 'agent' | 'voice-remote'
 // SettingsPage.tsx and checks them against this map.
 export const SETTINGS_TAB_RESET_KEYS: Record<SettingsTab, (keyof Settings)[]> = {
   general: [
-    'theme', 'userAvatarDataUrl',
+    'theme', 'language', 'userAvatarDataUrl',
     'temperature', 'topP', 'topK', 'maxTokens', 'thinkingBudget', 'contextWindowOverride',
     'emojiAutoReplace', 'enterKey', 'backgroundMediaTools', 'cloudTeasersEnabled',
     'autoCompact', 'autoCompactThreshold', 'attachmentTokenLimit',

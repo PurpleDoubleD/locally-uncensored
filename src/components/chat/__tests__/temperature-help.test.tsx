@@ -10,7 +10,7 @@
  * word for word.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../../test-support/english-source'
 import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useChatStore } from '../../../stores/chatStore'
@@ -60,7 +60,7 @@ describe('what temperature does, next to the slider', () => {
     render(<SliderControl label="Temperature" help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={0.7} min={0} max={1.5} step={0.1} onChange={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: TEMPERATURE_HELP_LABEL }))
     expect(screen.getByText(TEMPERATURE_HELP)).toBeTruthy()
-    const page = readFileSync(resolve(__dirname, '../../settings/SettingsPage.tsx'), 'utf8')
+    const page = readEnglishSource(resolve(__dirname, '../../settings/SettingsPage.tsx'))
     expect(page).toMatch(/<SliderControl label="Temperature" help=\{\{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL \}\}/)
   })
 

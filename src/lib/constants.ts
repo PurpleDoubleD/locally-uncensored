@@ -30,6 +30,8 @@ export const DEFAULT_SETTINGS: Settings = {
   emojiAutoReplace: true,
   // GH #202: Enter sends, as it always did, until the user picks "new line".
   enterKey: 'send',
+  // GH #288: English until the user picks another language in Settings.
+  language: 'en',
   // REA plugin (3.0.7): a local MCP server, off until the user turns it on.
   reaPluginEnabled: false,
   neuronsPluginEnabled: false,

@@ -20,6 +20,7 @@
  * keeps thinking and only stops separating the thought, so the monologue lands
  * in the customer's chat window and costs more tokens than sending nothing.
  */
+import { t, type MessageKey } from '../i18n'
 
 /**
  * Ascending, cheapest first, and it holds the rungs and NOTHING else.
@@ -116,7 +117,12 @@ export function nextEffort(
   return choices[(at + 1) % choices.length]
 }
 
-/** Short label for the composer button. */
+const EFFORT_LABEL_KEYS: Record<EffortLevel, MessageKey> = {
+  low: 'effort.low', medium: 'effort.medium', high: 'effort.high', max: 'effort.max',
+}
+
+/** Short label for the composer button, in the language of the app (GH #288). */
 export function effortLabel(level: string): string {
+  if (isEffortLevel(level)) return t(EFFORT_LABEL_KEYS[level])
   return level.charAt(0).toUpperCase() + level.slice(1)
 }

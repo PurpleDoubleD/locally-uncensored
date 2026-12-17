@@ -28,14 +28,15 @@
  * Run: npx vitest run src/components/chat/__tests__/nichts-im-promptfenster.test.tsx
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../../test-support/english-source'
 import { resolve } from 'node:path'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ChatNotices } from '../ChatNotices'
 import { useChatNoticeStore } from '../../../stores/chatNoticeStore'
 
 const CHAT = resolve(__dirname, '..')
-const lies = (name: string) => readFileSync(resolve(CHAT, name), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const lies = (name: string) => readEnglishSource(resolve(CHAT, name))
 
 /** Quelltext ohne Kommentare: diese Dateien ERKLAEREN den Umzug und nennen
  *  die Bauteile dabei beim Namen. Ein Test, der „ist das weg" fragt, faende

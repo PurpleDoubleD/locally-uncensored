@@ -22,6 +22,8 @@
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../../test-support/english-source'
+import { en } from '../../../i18n/en'
 import { resolve } from 'node:path'
 import { contrast, over, rgbToHex } from '../../__tests__/wcag-contrast'
 import { sectionAnchorId, sectionsFor, type SettingsSectionFlags } from '../settings-nav'
@@ -37,7 +39,8 @@ import type { SettingsTab } from '../../../lib/settings-reset'
 const codeOnly = (src: string) =>
   src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
-const SRC = codeOnly(readFileSync(resolve(__dirname, '..', 'SettingsPage.tsx'), 'utf8'))
+// GH #288: labels read back in English from i18n/en.ts.
+const SRC = codeOnly(readEnglishSource(resolve(__dirname, '..', 'SettingsPage.tsx')))
 const CSS = readFileSync(resolve(__dirname, '..', '..', '..', 'index.css'), 'utf8')
 
 /** Die Palettenwerte, die in den Klassen unten wirklich stehen. */
@@ -273,7 +276,8 @@ describe('die Rail und der Inhalt koennen nicht auseinanderlaufen', () => {
 describe('D-S28: die Sektionskoepfe haben einen Rang bekommen', () => {
   it('die Versalien-plus-Sperrung-Behandlung ist weg', () => {
     expect(SRC).not.toContain('tracking-[0.15em]')
-    const head = SRC.match(/<span className="text-\[0\.82rem\][^"]*">\s*\{title\}/)?.[0] ?? ''
+    // GH #288: the heading shows the title through its key (settings-nav.ts).
+    const head = SRC.match(/<span className="text-\[0\.82rem\][^"]*">\s*\{sectionLabel\(title, tr\)\}/)?.[0] ?? ''
     expect(head, 'Der Sektionskopf traegt nicht mehr die 0.82rem-Stufe').not.toBe('')
     expect(head).not.toContain('uppercase')
   })
@@ -336,7 +340,9 @@ describe('D-S29: die gefaehrlichere Reset-Aktion sieht anders aus', () => {
   })
 
   it('und sie sagt, was „alle" bedeutet', () => {
-    expect(resetBlock()).toContain('Every tab, not just {tabLabel}.')
+    // GH #288: the sentence is en.ts's, with the tab's name in its slot.
+    expect(resetBlock()).toContain("tr('settings.reset.everyTab', { tab: tabLabel })")
+    expect(en['settings.reset.everyTab']).toBe('Every tab, not just {tab}.')
   })
 
   it('die beiden Knoepfe tragen NICHT mehr dieselben Klassen', () => {

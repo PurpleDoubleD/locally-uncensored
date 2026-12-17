@@ -11,7 +11,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { type SettingsTab } from '../../lib/settings-reset'
 import { runSettingsReset } from '../../lib/run-settings-reset'
 import { armedScopeFor, type ResetArm, type ResetArmScope } from '../../lib/reset-arming'
-import { sectionAnchorId, sectionsFor, type SettingsSectionFlags } from './settings-nav'
+import { sectionAnchorId, sectionLabel, sectionsFor, type SettingsSectionFlags } from './settings-nav'
+import { useT, t as translateNow, UI_LANGUAGES, UI_LANGUAGE_NAMES, uiLanguage, type MessageKey } from '../../i18n'
 import { AgentChangeLog } from './AgentChangeLog'
 import { WatcherSettings } from './WatcherSettings'
 import { ChatReplyTimeoutSettings } from './ChatReplyTimeoutSettings'
@@ -190,6 +191,7 @@ function HowtoRow({ topic }: { topic: string }) {
 }
 
 function Section({ title, children, defaultOpen = false }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+  const tr = useT()
   // C22: a section the user opened or closed stays so on the next visit of
   // this session, instead of folding back each time Chat was looked at.
   const [open, setOpenState] = useState(() => usePageMemoryStore.getState().settingsSections[title] ?? defaultOpen)
@@ -219,7 +221,7 @@ function Section({ title, children, defaultOpen = false }: { title: string; chil
             15,1px bei 18,4px Wurzelmass, Satzstellung statt Versalien,
             17.74:1 hell / 13.16:1 dunkel. Den Rang traegt die Rail. */}
         <span className="text-[0.82rem] font-semibold text-gray-900 dark:text-gray-200 group-hover:text-black dark:group-hover:text-white transition-colors">
-          {title}
+          {sectionLabel(title, tr)}
         </span>
         <ChevronRight size={12} className={`text-gray-400 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
       </button>
@@ -1651,11 +1653,12 @@ function CodexAgentSettings() {
 // Tab choice is persisted in localStorage so the user's last-used view
 // survives reloads.
 const SETTINGS_TAB_KEY = 'lu-settings-tab'
-const SETTINGS_TABS: { id: SettingsTab; label: string; icon: ReactNode }[] = [
-  { id: 'general',      label: 'General',      icon: <Sliders size={11} /> },
-  { id: 'backends',     label: 'AI Backends',  icon: <Plug size={11} /> },
-  { id: 'agent',        label: 'Agent',        icon: <Bot size={11} /> },
-  { id: 'voice-remote', label: 'Voice & Remote', icon: <Phone size={11} /> },
+// GH #288: `label` is the key of the tab's name (i18n/en.ts).
+const SETTINGS_TABS: { id: SettingsTab; label: MessageKey; icon: ReactNode }[] = [
+  { id: 'general',      label: 'settings.tab.general',      icon: <Sliders size={11} /> },
+  { id: 'backends',     label: 'settings.tab.backends',     icon: <Plug size={11} /> },
+  { id: 'agent',        label: 'settings.tab.agent',        icon: <Bot size={11} /> },
+  { id: 'voice-remote', label: 'settings.tab.voiceRemote',  icon: <Phone size={11} /> },
 ]
 
 // GitHub #59, the old single "Reset to Defaults" button fired silently with
@@ -1685,7 +1688,9 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
   const armTimer = useRef<number | null>(null)
   const doneTimer = useRef<number | null>(null)
 
-  const tabLabel = SETTINGS_TABS.find((t) => t.id === tab)?.label ?? 'section'
+  const tr = useT()
+  const tabKey = SETTINGS_TABS.find((t) => t.id === tab)?.label
+  const tabLabel = tabKey ? tr(tabKey) : tab
 
   useEffect(() => () => {
     if (armTimer.current) window.clearTimeout(armTimer.current)
@@ -1702,7 +1707,7 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
     if (armTimer.current) window.clearTimeout(armTimer.current)
     setArmed(null)
     runSettingsReset(which, tab)
-    setDone(which === 'all' ? 'All settings restored to defaults' : `${tabLabel} settings restored to defaults`)
+    setDone(which === 'all' ? translateNow('settings.reset.allDone') : translateNow('settings.reset.tabDone', { tab: tabLabel }))
     if (doneTimer.current) window.clearTimeout(doneTimer.current)
     doneTimer.current = window.setTimeout(() => setDone(null), 3000)
   }
@@ -1760,7 +1765,7 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
         }`}
       >
         <RotateCcw size={11} />
-        {armed === 'section' ? `Click again to reset ${tabLabel}` : `Reset ${tabLabel} to defaults`}
+        {armed === 'section' ? tr('settings.reset.tabArmed', { tab: tabLabel }) : tr('settings.reset.tab', { tab: tabLabel })}
       </button>
       <div className="flex items-start gap-2.5">
         <button
@@ -1772,10 +1777,10 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
           }`}
         >
           <AlertTriangle size={11} />
-          {armed === 'all' ? 'Click again to reset everything' : 'Reset all settings'}
+          {armed === 'all' ? tr('settings.reset.allArmed') : tr('settings.reset.all')}
         </button>
         <p className="text-[0.55rem] text-gray-500 dark:text-gray-400 leading-snug pt-1">
-          Every tab, not just {tabLabel}.
+          {tr('settings.reset.everyTab', { tab: tabLabel })}
         </p>
       </div>
       {done && (
@@ -1784,7 +1789,7 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
         </div>
       )}
       <div className="text-[0.55rem] text-gray-500 dark:text-gray-600 leading-snug">
-        Personas, memories, conversations, workflows and MCP servers are kept.
+        {tr('settings.reset.kept')}
       </div>
     </div>
   )
@@ -1792,6 +1797,7 @@ function ResetSection({ tab }: { tab: SettingsTab }) {
 
 export function SettingsPage() {
   const { settings, updateSettings } = useSettingsStore()
+  const tr = useT()
   // ENG-2, the expert panel only exists when the openai slot IS the
   // app-managed built-in engine (same gate as the send-path self-heal).
   const builtinManaged = useProviderStore((s) => !!s.providers.openai?.enabled && s.providers.openai?.managed === true)
@@ -1902,17 +1908,17 @@ export function SettingsPage() {
           verteilen koennte, und die Zeile bricht nicht nach links aus. */}
       <div className="flex justify-center gap-6 px-4 py-4 lg:px-8">
         <nav
-          aria-label="Settings sections"
+          aria-label={tr('settings.sections')}
           className="hidden lg:flex w-[200px] shrink-0 flex-col gap-4 sticky top-4 self-start max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin"
         >
           <div className="flex items-center gap-2">
-            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label="Back to chat">
+            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
               <ArrowLeft size={16} />
             </button>
             {/* D-S28: die Spitze der Leiter. 1.15rem = 21,2px bei 18,4px
                 Wurzelmass, eine Stufe der 12/13/15/17/21/28-Skala des
                 Audits, und endlich groesser als ein Sektionskopf. */}
-            <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">Settings</h1>
+            <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
           </div>
 
           <div className="flex flex-col gap-0.5">
@@ -1934,7 +1940,7 @@ export function SettingsPage() {
                   }`}
                 >
                   {t.icon}
-                  {t.label}
+                  {tr(t.label)}
                 </button>
                 {tab === t.id && (
                   <ul className="mt-1 mb-1 ml-[0.6rem] border-l border-gray-200 dark:border-white/[0.08]">
@@ -1944,7 +1950,7 @@ export function SettingsPage() {
                           href={`#${sectionAnchorId(title)}`}
                           className="block pl-3 pr-1 py-[3px] text-[0.62rem] leading-snug text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
                         >
-                          {title}
+                          {sectionLabel(title, tr)}
                         </a>
                       </li>
                     ))}
@@ -1959,10 +1965,10 @@ export function SettingsPage() {
         {/* Header, nur unterhalb von `lg`; ab da traegt die Rail Titel und
             Zurueck-Knopf. */}
         <div className="lg:hidden flex items-center gap-2 mb-4">
-          <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
+          <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
             <ArrowLeft size={16} />
           </button>
-          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">Settings</h1>
+          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
         </div>
 
         {/* P5: top-level tabs. Sticky so the user can switch tabs from
@@ -1984,7 +1990,7 @@ export function SettingsPage() {
                 }`}
               >
                 {t.icon}
-                {t.label}
+                {tr(t.label)}
               </button>
             ))}
           </div>
@@ -2049,8 +2055,30 @@ export function SettingsPage() {
                 ueberall dieselbe Sprache wie der aktive Tab, Akzentflaeche
                 mit Akzentkante, und die neutrale graue Flaeche bleibt den
                 Aktionen. */}
+            {/* GH #288: the language of the app. Here and nowhere else; each
+                language in its own words, so it can be found from either. */}
+            <div className="flex items-center justify-between gap-2" data-testid="language-setting">
+              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">{tr('settings.language')}</span>
+              <div className="flex gap-1" role="radiogroup" aria-label={tr('settings.language')}>
+                {UI_LANGUAGES.map((lang) => (
+                  <button
+                    key={lang}
+                    role="radio"
+                    lang={lang}
+                    aria-checked={uiLanguage(settings.language) === lang}
+                    onClick={() => updateSettings({ language: lang })}
+                    className={`px-2 py-1 rounded text-[0.65rem] transition-colors ${
+                      uiLanguage(settings.language) === lang ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                    }`}
+                  >
+                    {UI_LANGUAGE_NAMES[lang]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="t-micro text-gray-500 -mt-1">{tr('settings.languageHint')}</p>
             <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Theme</span>
+              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">{tr('settings.theme')}</span>
               <div className="flex gap-1">
                 <button
                   onClick={() => updateSettings({ theme: 'light' })}
@@ -2058,7 +2086,7 @@ export function SettingsPage() {
                     settings.theme === 'light' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 >
-                  <Sun size={11} /> Light
+                  <Sun size={11} /> {tr('settings.light')}
                 </button>
                 <button
                   onClick={() => updateSettings({ theme: 'dark' })}
@@ -2066,21 +2094,21 @@ export function SettingsPage() {
                     settings.theme === 'dark' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
                   }`}
                 >
-                  <Moon size={11} /> Dark
+                  <Moon size={11} /> {tr('settings.dark')}
                 </button>
               </div>
             </div>
             <AvatarSetting />
             <InlineToggle
-              label="Turn :) into 🙂 while typing"
+              label={tr('settings.emoji')}
               enabled={settings.emojiAutoReplace}
               onChange={() => updateSettings({ emojiAutoReplace: !settings.emojiAutoReplace })}
             />
             {/* GH #202: what Enter does in the chat box and in an edit. */}
             <div className="flex items-center justify-between gap-2" data-testid="enter-key-setting">
-              <span className="t-control text-gray-700 dark:text-gray-400" title="In the chat box and when you edit an earlier message.">Enter key</span>
-              <div className="flex gap-1" role="radiogroup" aria-label="Enter key">
-                {([['send', 'Sends'], ['newline', 'New line']] as const).map(([mode, text]) => (
+              <span className="t-control text-gray-700 dark:text-gray-400" title={tr('settings.enterKeyTitle')}>{tr('settings.enterKey')}</span>
+              <div className="flex gap-1" role="radiogroup" aria-label={tr('settings.enterKey')}>
+                {([['send', tr('settings.enterSends')], ['newline', tr('settings.enterNewLine')]] as const).map(([mode, text]) => (
                   <button
                     key={mode}
                     role="radio"
@@ -2095,11 +2123,11 @@ export function SettingsPage() {
                 ))}
               </div>
             </div>
-            <p className="t-micro text-gray-500 -mt-1" data-testid="enter-key-hint">{composerHint(enterKeyMode(settings.enterKey), isMacOS())}{enterKeyMode(settings.enterKey) === 'newline' ? '. In an edit, add Shift to save and resend.' : '.'}</p>
+            <p className="t-micro text-gray-500 -mt-1" data-testid="enter-key-hint">{composerHint(enterKeyMode(settings.enterKey), isMacOS())}{enterKeyMode(settings.enterKey) === 'newline' ? tr('settings.enterEditResend') : '.'}</p>
           </Section>
 
           <Section title="Generation">
-            <SliderControl label="Temperature" help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={settings.temperature} min={0} max={TEMPERATURE_MAX} step={0.1} onChange={(v) => updateSettings({ temperature: v })} />
+            <SliderControl label={tr('settings.temperature')} help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={settings.temperature} min={0} max={TEMPERATURE_MAX} step={0.1} onChange={(v) => updateSettings({ temperature: v })} />
             {/* A33: every chat that never moved its own slider follows this
                 one, so a high value here turns all of them into noise. */}
             <HighTemperatureWarning
@@ -2116,9 +2144,9 @@ export function SettingsPage() {
                 `.t-mono` ihr Rezept fuer eine Zahl (Ziffernbreite fest, damit
                 die Werte untereinander nicht wandern). */}
             <div className="flex items-center justify-between">
-              <span className="t-micro text-gray-700 dark:text-gray-400">Max Tokens</span>
+              <span className="t-micro text-gray-700 dark:text-gray-400">{tr('settings.maxTokens')}</span>
               <BoundedNumberInput
-                ariaLabel="Max Tokens"
+                ariaLabel={tr('settings.maxTokens')}
                 value={settings.maxTokens}
                 max={MAX_TOKENS_MAX}
                 onCommit={(v) => updateSettings({ maxTokens: v })}
@@ -2131,10 +2159,10 @@ export function SettingsPage() {
             <div className="flex items-center justify-between">
               <span
                 className="t-micro text-gray-700 dark:text-gray-400"
-                title="Most tokens a model may spend thinking while Think is on. 0 = auto. Used by the LU Engine and Anthropic; Ollama, LM Studio, other OpenAI-compatible servers and LU Cloud have no token budget and ignore it."
-              >Think budget</span>
+                title={tr('settings.thinkBudgetTitle')}
+              >{tr('settings.thinkBudget')}</span>
               <input
-                aria-label="Think budget"
+                aria-label={tr('settings.thinkBudget')}
                 type="number"
                 value={normalizeThinkBudget(settings.thinkingBudget)}
                 onChange={(e) => updateSettings({ thinkingBudget: normalizeThinkBudget(parseInt(e.target.value) || 0) })}
@@ -2145,23 +2173,23 @@ export function SettingsPage() {
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = auto. Only the LU Engine and Anthropic take a thinking budget; other backends do not support one.
+              {tr('settings.thinkBudgetNote')}
             </div>
             {/* Bug AA v2.5.0, Ollama num_ctx override. 0 = use the provider
                 default (Ollama default = 2048 on most builds, which silently
                 clips RAG / long chats). Bump up to use the model's full
                 context window. Ignored by Anthropic / OpenAI providers. */}
             <div className="flex items-center justify-between">
-              <span className="t-micro text-gray-700 dark:text-gray-400" title="Forwarded as Ollama num_ctx. 0 = provider default (Ollama defaults to 2048, which clips RAG and long chats). Bump up to use the model's full context. Ignored by cloud providers: for an API model whose server reports no window, set it from the context button in the chat.">Context window (Ollama)</span>
+              <span className="t-micro text-gray-700 dark:text-gray-400" title={tr('settings.contextWindowTitle')}>{tr('settings.contextWindow')}</span>
               <BoundedNumberInput
-                ariaLabel="Context window (Ollama)"
+                ariaLabel={tr('settings.contextWindow')}
                 value={settings.contextWindowOverride ?? 0}
                 max={CONTEXT_WINDOW_MAX}
                 onCommit={(v) => updateSettings({ contextWindowOverride: v })}
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = let Ollama decide (defaults to 2048). Set to e.g. 8192 or 16384 if RAG / long chats get clipped, at most 1,048,576. Cloud providers ignore this. Max Tokens goes up to 1,000,000.
+              {tr('settings.contextWindowNote')}
             </div>
             {/* Auto-compact (2.6.8, on by default since 3.0.7). The switch is
                 its own row; the threshold is shown as a percentage and stored
@@ -2170,22 +2198,22 @@ export function SettingsPage() {
                 shape as the context window row above, whose 0 also hands the
                 choice to the model. */}
             <InlineToggle
-              label="Auto-compact"
+              label={tr('settings.autoCompact')}
               enabled={settings.autoCompact !== false}
               onChange={() => updateSettings({ autoCompact: settings.autoCompact === false })}
             />
             <div className="flex items-center justify-between">
               <span
                 className="t-micro text-gray-700 dark:text-gray-400"
-                title="When the conversation or a running tool chain fills this much of the window, the model writes a summary of the older part and that part stops being sent. 0 = fit the model's context window, from 32K up. The full history stays in the chat either way; only what is sent changes."
-              >Compact at</span>
+                title={tr('settings.compactAtTitle')}
+              >{tr('settings.compactAt')}</span>
               <div className="flex items-center gap-1">
                 <CompactThresholdInput />
                 <span className="t-mono text-gray-500 w-3">%</span>
               </div>
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = fit the model: runs from a 32K context window up, and compacts earlier on smaller windows than on large ones, because the summary and the answer need room too. Below 32K older turns are only shortened. Set 30 to 95 for a fixed point that runs on every window. Works before a message and in the middle of long tool runs, and the chat says each time it happened. Costs one extra model call each time it fires. You can always run it yourself with <span className="font-mono">/compact</span>.
+              {tr('settings.compactNote')} <span className="font-mono">/compact</span>.
             </div>
             <ChatRecallToggle />
             {/* GH #171: how much of an attached text file one message may
@@ -2194,10 +2222,10 @@ export function SettingsPage() {
             <div className="flex items-center justify-between">
               <span
                 className="t-micro text-gray-700 dark:text-gray-400"
-                title="The most an attached text file may take of one message, in tokens. 0 = as much as the model's context window allows next to the conversation and room for the answer. When a file is cut, the chat says how much was sent and why."
-              >Attached file limit</span>
+                title={tr('settings.attachedFileLimitTitle')}
+              >{tr('settings.attachedFileLimit')}</span>
               <input
-                aria-label="Attached file limit"
+                aria-label={tr('settings.attachedFileLimit')}
                 type="number"
                 value={settings.attachmentTokenLimit ?? 0}
                 onChange={(e) => updateSettings({ attachmentTokenLimit: Math.max(0, parseInt(e.target.value) || 0) })}
@@ -2208,7 +2236,7 @@ export function SettingsPage() {
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = no limit of its own: an attached text file goes out whole when it fits the model's context, and as far as it fits otherwise. Set a number of tokens to send less. Either way the chat says when a file was cut.
+              {tr('settings.attachedFileNote')}
             </div>
 
           </Section>
@@ -2354,7 +2382,7 @@ export function SettingsPage() {
               <div className="flex items-start gap-2">
                 <GraduationCap size={12} className="mt-0.5 shrink-0 text-gray-500" />
                 <div className="text-[0.65rem] text-gray-600 dark:text-gray-400 leading-relaxed">
-                  Run the first-launch setup wizard again (hardware scan, recommended models, tool-calling tour).
+                  {tr('settings.onboardingRerunText')}
                   <HowtoRow topic="beginners" />
                 </div>
               </div>
@@ -2362,7 +2390,7 @@ export function SettingsPage() {
                 onClick={() => { void rerunOnboarding() }}
                 className="ml-3 shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
               >
-                Re-run onboarding
+                {tr('settings.onboardingRerun')}
               </button>
             </div>
             {/* W70 (3.1.4): the handbook, for everyone who wants the whole picture. */}
@@ -2370,14 +2398,14 @@ export function SettingsPage() {
               <div className="flex items-start gap-2">
                 <BookOpen size={12} className="mt-0.5 shrink-0 text-gray-500" />
                 <div className="text-[0.65rem] text-gray-600 dark:text-gray-400 leading-relaxed">
-                  The handbook on locallyuncensored.com: short chapters from installing to chat, agent and create.
+                  {tr('settings.handbookText')}
                 </div>
               </div>
               <button
                 onClick={() => { void openExternal(handbookUrl(HANDBOOK_START)) }}
                 className="ml-3 shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
               >
-                Open handbook
+                {tr('settings.handbookOpen')}
               </button>
             </div>
           </Section>
