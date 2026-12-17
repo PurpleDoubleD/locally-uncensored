@@ -933,6 +933,21 @@ pub fn run() {
             commands::parakeet::parakeet_stop,
             #[cfg(desktop)]
             commands::parakeet::parakeet_transcribe,
+            // Audio editing (#308), desktop only
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_ready,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_transcribe,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_render,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_job,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_cancel,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_pick,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_reveal,
             commands::tts::download_voice,
             commands::tts::installed_piper_voices,
             // Agent tools (legacy)

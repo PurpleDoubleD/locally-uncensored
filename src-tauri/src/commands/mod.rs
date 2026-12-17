@@ -173,6 +173,10 @@ pub mod whisper;
 // phone has neither the runtime nor the room for the model.
 #[cfg(desktop)]
 pub mod parakeet;
+// Audio editing (#308): transcript, the parts to keep, a cut and cleaned copy.
+// Runs on dictation's Python and a model in the data folder; desktop only.
+#[cfg(desktop)]
+pub mod audio_edit;
 
 // ── the web app-compat error helpers ────────────────────────────────────────
 //
