@@ -140,6 +140,8 @@ Locally Uncensored is a free, open-source (AGPL-3.0) local AI studio for the des
   - Handbook chapter, Settings and troubleshooting: https://locallyuncensored.com/guide/settings-and-troubleshooting/
   - Handbook chapter, FAQ and glossary: https://locallyuncensored.com/guide/faq-and-glossary/
 - Blog (guides, comparisons, release notes): https://locallyuncensored.com/blog/
+- DeepSeek V4.1 Flash 1214: What Changed, and the Uncensored Build in LU Cloud (DeepSeek's December 14 2026 update replaced 1017 in LU Cloud as DeepSeek V4.1 Flash 1214; DeepSeek V4.1 Flash 1214 Abliterated is the same weights with refusals removed; 1M context, tool calls, DeepSeek's scores and our side by side checks): https://locallyuncensored.com/blog/deepseek-v4-1-flash-1214.html
+- DeepSeek V4.1 Flash 1214 uncensored (DeepSeek V4.1 Flash 1214 Abliterated online now in LU Cloud; 1M context, native tools; too large for a home PC): https://locallyuncensored.com/deepseek-v4-1-flash-1214-uncensored/
 - GLM 5.3 Dealigned in LU Cloud: Uncensored GLM 5.3 With Tools and a 1M Context: https://locallyuncensored.com/blog/glm-5-3-dealigned.html
 - GLM 5.3 uncensored (GLM 5.3 Dealigned online now in LU Cloud; text only, thinking always on, native tools; too large for a home PC): https://locallyuncensored.com/glm-5-3-uncensored/
 - Qwen 4 35B A3B Dealigned in LU Cloud: Uncensored Qwen 4, 1024K Context, Images and Tools: https://locallyuncensored.com/blog/qwen-4-35b-a3b-dealigned.html
