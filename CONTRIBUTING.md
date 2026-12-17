@@ -6,7 +6,7 @@ Thanks for your interest in contributing! This project thrives on community inpu
 
 ### Prerequisites
 
-- **Node.js** 18+ ([download](https://nodejs.org/))
+- **Node.js** ([download](https://nodejs.org/)). Use the latest 22.x release to match [`.nvmrc`](.nvmrc) and the project’s automated checks.
 - **Rust** 1.95 or newer ([rustup](https://rustup.rs/), then `rustup update stable`). Older compilers stop with "rustc … is not supported": sysinfo 0.39 needs 1.95.
 - **Ollama** ([download](https://ollama.com/)) — for text model testing
 - **ComfyUI** (optional) — only needed for image/video gen features
@@ -169,7 +169,7 @@ Use the [Feature Request template](https://github.com/PurpleDoubleD/locally-unce
 2. Create a feature branch from `master`: `git checkout -b feature/your-feature`
 3. Make your changes
 4. Test locally with `npm run dev`
-5. Run type checking: `npx tsc --noEmit`
+5. Run `npm run typecheck` to check the app, build configuration, and end-to-end tests.
 6. Run the tests: `npm test`, and `cargo test` in `src-tauri` if you touched Rust
 7. Commit with a descriptive message
 8. Push and open a PR against `master`
