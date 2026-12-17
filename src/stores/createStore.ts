@@ -367,6 +367,10 @@ export interface GalleryItem {
   /** What the run left out of the request, e.g. "Skipping LoRA no longer in
    *  models/loras: style". Shown under the result. */
   runNote?: string
+  /** W122: how long the run took, from Create to this result, in ms. Shown
+   *  under the result and in its details. Unset for entries from before
+   *  3.1.9, from the phone and from the output folder. */
+  renderMs?: number
   /** B40 (3.0.9): the LoRAs the run took, with their strengths. Shown in the
    *  settings of the result (lib/render/run-settings). Unset where none ran. */
   loras?: { name: string; strength: number }[]
@@ -772,6 +776,9 @@ export interface CreateState {
   caps: Record<CreateCapability, boolean>
 
   isGenerating: boolean
+  /** W122: when the running render started, or its last result came in
+   *  (renderTimeFor). Not persisted. */
+  runMark: { at: number; lastMs?: number } | null
   /** The tab a run was started in, while it runs (29.11.2026). Every other
    *  tab shows only a plain line about it, without its progress and without
    *  a Cancel that would end it (src/lib/foreign-run.ts). Not persisted. */
@@ -1059,6 +1066,25 @@ export const GALLERY_TRIMMED_NOTICE =
  * folder is never dropped now; the cap counts unsorted entries only, the
  * oldest go first. The caller frees the dropped ones' media and says so.
  */
+/**
+ * W122: the render time of a result that comes in while a render runs. The
+ * clock starts with the run; each result restarts it, so a Mac batch (one
+ * run per image) names each image's own time. Results that come in together
+ * (a ComfyUI batch, written out in one go) share the time of the first.
+ * An entry that names its time already, or comes in with no render running
+ * (the phone's, one found on disk), is left as it is.
+ */
+export function renderTimeFor(
+  item: GalleryItem,
+  mark: { at: number; lastMs?: number } | null,
+  now: number,
+): { item: GalleryItem; mark: { at: number; lastMs?: number } | null } {
+  if (!mark || item.renderMs !== undefined || !(now >= mark.at)) return { item, mark: null }
+  const since = now - mark.at
+  const renderMs = mark.lastMs !== undefined && since < 1000 ? mark.lastMs : since
+  return { item: { ...item, renderMs }, mark: { at: now, lastMs: renderMs } }
+}
+
 export function capGallery(items: readonly GalleryItem[]): { kept: GalleryItem[]; dropped: GalleryItem[] } {
   if (galleryUncapped) return { kept: items as GalleryItem[], dropped: [] }
   const kept: GalleryItem[] = []
@@ -1528,6 +1554,7 @@ export const useCreateStore = create<CreateState>()(
       caps: { rmbg: false, 'inpaint-nodes': false, dwpose: false, depth: false } as Record<CreateCapability, boolean>,
 
       isGenerating: false,
+      runMark: null,
       runIntent: null as CreateIntent | null,
       comfyCorsBlocked: false,
       progress: 0,
@@ -2220,6 +2247,9 @@ export const useCreateStore = create<CreateState>()(
 
       setIsGenerating: (generating) => set((s) => ({
         isGenerating: generating,
+        // W122: the clock of a run starts with it; a second call while it
+        // runs (a chain's next step) keeps it.
+        runMark: generating ? (s.isGenerating && s.runMark ? s.runMark : { at: Date.now() }) : null,
         // A run keeps the tab it started in; a second call while it runs
         // (a chain's next step) does not move it.
         runIntent: generating ? (s.isGenerating && s.runIntent ? s.runIntent : s.intent()) : null,
@@ -2244,16 +2274,19 @@ export const useCreateStore = create<CreateState>()(
       // und ein lokaler Lauf darf den Cloud-Waehler nie umstellen (Portplan
       // Abschnitt 3e).
       addToGallery: (item) => set((s) => {
+        // W122: a result of the running render keeps how long it took.
+        const timed = renderTimeFor(item, s.isGenerating ? s.runMark : null, Date.now())
         // A new result lands in the folder the gallery has open.
-        const filed = !item.folderId && s.galleryFolderOpen && s.galleryFolders.some((f) => f.id === s.galleryFolderOpen)
-          ? { ...item, folderId: s.galleryFolderOpen }
-          : item
+        const filed = !timed.item.folderId && s.galleryFolderOpen && s.galleryFolders.some((f) => f.id === s.galleryFolderOpen)
+          ? { ...timed.item, folderId: s.galleryFolderOpen }
+          : timed.item
+        const marked = timed.mark ? { runMark: timed.mark } : {}
         // The cap used to drop the oldest renders silently, taking the only
         // reference to their blob: URLs with them — the bytes stayed pinned
         // for the rest of the session with nothing left to revoke them by.
         const { kept: gallery, dropped } = capGallery([filed, ...s.gallery])
         for (const g of dropped) releaseItemMedia(g)
-        const said = dropped.length > 0 ? { galleryNotice: GALLERY_TRIMMED_NOTICE } : {}
+        const said = { ...marked, ...(dropped.length > 0 ? { galleryNotice: GALLERY_TRIMMED_NOTICE } : {}) }
         if (s.backend !== 'cloud') return { gallery, ...said }
         const id = STUDIO_MODELS[item.model]?.sourceModel ?? item.model
         if (cloudModelsFor('image').some((m) => m.id === id)) return withOwnStudioOptions(s, { gallery, cloudImageModel: id, ...said })
