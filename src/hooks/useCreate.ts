@@ -63,6 +63,7 @@ import {
 } from '../api/vram-handoff'
 import { cpuCauseSuffix } from '../lib/render-budget'
 import { backendCall, isWindows } from '../api/backend'
+import { comfyStoppedError, type ComfyAfterCrash } from '../lib/comfy-crash'
 import {
   ensureComfyForRender, comfyGuardMessage, type ComfyGuardStatus,
 } from '../lib/comfy-restart-guard'
@@ -294,6 +295,9 @@ async function runLocalThreeD(state: CreateState, seed: number, abortRef: { curr
  * would have thrown out of the render-polling loop and left the Create tab
  * stuck on "Generating…" with no error.
  */
+/** GH #368: how LU's ComfyUI ended, and a restart of it (process.rs). */
+const askAfterCrash = () => backendCall<ComfyAfterCrash>('comfyui_after_crash')
+
 function historyMessages(entry: ComfyHistoryEntry | null): [string, ComfyExecutionMessage][] {
   const raw = entry?.status?.messages
   return Array.isArray(raw) ? raw : []
@@ -2826,7 +2830,12 @@ export function useCreate() {
               // graphics card while a large run holds it.
               const alive = await checkComfyConnection(COMFY_PROBE_LIMIT_MS, 'queue')
               if (completionHandled) return
-              if (!alive && Date.now() - asked < COMFY_PROBE_LIMIT_MS * 0.8) { cleanup(); reject(new Error('ComfyUI stopped responding during generation')); return }
+              if (!alive && Date.now() - asked < COMFY_PROBE_LIMIT_MS * 0.8) {
+                // GH #368: say how it ended, and the backend starts it again.
+                cleanup()
+                reject(await comfyStoppedError(askAfterCrash))
+                return
+              }
               if (!alive) {
                 silentSince ??= asked
                 line.setLabel(comfyBusyLabel(Date.now() - silentSince))
@@ -3004,7 +3013,7 @@ export function useCreate() {
               const alive = await checkComfyConnection(undefined, 'queue')
               if (!alive) {
                 if (pollRef.current) clearInterval(pollRef.current)
-                reject(new Error('ComfyUI stopped responding during generation'))
+                reject(await comfyStoppedError(askAfterCrash))
                 return
               }
             }
