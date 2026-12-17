@@ -66,6 +66,7 @@ import { CommandPalette } from '../ui/CommandPalette'
 import { CreditsExhaustedModal } from './CreditsExhaustedModal'
 import { Titlebar } from './Titlebar'
 import { ChatRescueHint } from './ChatRescueHint'
+import { ChatsNotSavedHint } from './ChatsNotSavedHint'
 import { HfLinkInbox } from '../models/HfLinkInbox'
 import { useNeuronFollowsPersona } from '../../hooks/useNeuronFollowsPersona'
 import { startGalleryStore } from '../../lib/gallery-persist-wiring'
@@ -1204,6 +1205,8 @@ export function AppShell() {
         )}
         {/* 3.0.10: the backup files hold chats the list does not (lib/chat-rescue.ts). */}
         <ChatRescueHint />
+        {/* B10: the chat store cannot be read, so nothing new is kept. */}
+        <ChatsNotSavedHint />
         <StorageQuotaToast />
         <div className="flex-1 flex overflow-hidden gap-2 p-2">
           {!isComparing && <Sidebar />}

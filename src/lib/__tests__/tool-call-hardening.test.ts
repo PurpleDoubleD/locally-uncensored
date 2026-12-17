@@ -83,7 +83,9 @@ describe('a call stranded in the reasoning channel', () => {
     const src = (p: string) => readFileSync(resolve(__dirname, '..', '..', p), 'utf8')
     // CA K2: both loops run the one chain (lib/agent-core/recover.ts), which
     // ends with the reasoning step, and hand it the turn's thinking.
-    expect(src('hooks/useAgentChat.ts')).toMatch(/recoverTurnCalls\(\{[\s\S]{0,120}thinking: turnThinking/)
+    // With Think off the thought is read all the same (A135, PR #362).
+    expect(src('hooks/useAgentChat.ts')).toMatch(/recoverTurnCalls\(\{[\s\S]{0,120}thinking: recoveryThinking/)
+    expect(src('hooks/useAgentChat.ts')).toContain('const recoveryThinking = keepThinking ? turnThinking : rawReasoning')
     expect(src('hooks/useCodex.ts').match(/recoverTurnCalls\(\{ toolCalls, content: turnContent, thinking: turn\.thinking/g)?.length).toBe(2)
     expect(src('lib/agent-core/recover.ts')).toContain('toolCallsFromReasoning(')
   })

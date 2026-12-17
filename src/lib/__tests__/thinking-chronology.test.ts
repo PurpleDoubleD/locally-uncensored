@@ -32,7 +32,7 @@ describe('the Agent loop emits per-round thinking blocks', () => {
   })
 
   it('the closing thought after tool activity lands in the sequence too', () => {
-    expect(agent).toContain('executedCallKeys.size > 0 && turnThinking.trim()')
+    expect(agent).toContain('totalCallsExecuted > 0 && turnThinking.trim()')
   })
 
   it('NEGATIVE CONTROL: a run with no tool activity keeps the classic bubble', () => {

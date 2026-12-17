@@ -175,7 +175,7 @@ describe('on a desktop the loop is as it was', () => {
   it('the first answer is remembered and put back only on a phone', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/hooks/useAgentChat.ts'), 'utf8')
     expect(source).toMatch(/if \(isMobile\(\)\) steeredAnswer = \{/)
-    expect(source).toMatch(/if \(isMobile\(\) && steeredAnswer && executedCallKeys\.size === steeredAnswer\.calls && steerReplyIsNoAnswer\(turnContent, steeredAnswer\.text\)\)/)
+    expect(source).toMatch(/if \(isMobile\(\) && steeredAnswer && totalCallsExecuted === steeredAnswer\.calls && steerReplyIsNoAnswer\(turnContent, steeredAnswer\.text\)\)/)
     // Nothing else writes it: set at the steer, cleared at the end of the round after it.
     expect(source.match(/steeredAnswer = /g)).toHaveLength(2)
   })

@@ -150,6 +150,34 @@ impl Drop for OwnPipCache {
     }
 }
 
+/// Points every pip process of this thread at `dir` through `PIP_CACHE_DIR`,
+/// and leaves the folder where it is when dropped. For Voice mode, which keeps
+/// finished downloads across a failed run in its own `pip-cache` and clears
+/// it itself after a good install.
+///
+/// B7 (3.1.8, purple): Voice mode gives pip `--cache-dir`, and still three
+/// entries of the user's global pip cache were written again. pip builds the
+/// one package without a wheel (docopt) in an isolated build environment and
+/// installs setuptools there with a second pip process. That process gets the
+/// index options, but not `--cache-dir` (pip's build_env.py), so it used the
+/// global cache. An environment variable reaches it.
+pub(crate) struct PipCacheEnv {
+    _private: (),
+}
+
+impl PipCacheEnv {
+    pub(crate) fn enter(dir: &Path) -> Self {
+        OWN_CACHE.with(|own| *own.borrow_mut() = Some(dir.to_path_buf()));
+        PipCacheEnv { _private: () }
+    }
+}
+
+impl Drop for PipCacheEnv {
+    fn drop(&mut self) {
+        OWN_CACHE.with(|own| *own.borrow_mut() = None);
+    }
+}
+
 /// `.lu-pip-cache` itself goes once the last install in it is done.
 fn remove_parent_if_empty(dir: &Path) {
     if let Some(parent) = dir.parent() {
@@ -338,6 +366,64 @@ mod tests {
         let mut after = Command::new("true");
         apply_pip_scratch(&mut after);
         assert_eq!(after.get_envs().count(), 0, "the next pip call of this thread is untouched");
+    }
+
+    /// Stands in for pip with an sdist to build: the outer run has a cache
+    /// option, the build environment's own pip run does not and falls back
+    /// to `PIP_CACHE_DIR`, as pip's build_env.py starts it.
+    #[cfg(unix)]
+    fn run_pip_with_build_env(dir: &Path, global: &Path, own: &Path) -> std::process::Output {
+        let inner = dir.join("build-env-pip.sh");
+        crate::test_support::write_script(
+            &inner,
+            "#!/bin/sh\nmkdir -p \"$PIP_CACHE_DIR/http-v2\" && printf setuptools > \"$PIP_CACHE_DIR/http-v2/setuptools\"\n",
+        );
+        let outer = dir.join("voice-pip.sh");
+        crate::test_support::write_script(
+            &outer,
+            format!(
+                "#!/bin/sh\nmkdir -p \"$2/wheels\" && printf torch > \"$2/wheels/torch.whl\" && exec '{}'\n",
+                inner.display()
+            ),
+        );
+        let mut cmd = Command::new(&outer);
+        cmd.args(["--cache-dir".as_ref(), own.as_os_str()]).env("PIP_CACHE_DIR", global);
+        apply_pip_scratch(&mut cmd);
+        cmd.output().expect("fake pip runs")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn b7_the_build_environment_of_voice_mode_stays_out_of_the_global_pip_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("global-pip-cache");
+        let own = dir.path().join("voice").join("pip-cache");
+
+        // Without the variable: --cache-dir alone, the purple finding.
+        assert!(run_pip_with_build_env(dir.path(), &global, &own).status.success());
+        assert!(own.join("wheels/torch.whl").exists());
+        assert!(global.join("http-v2/setuptools").exists(), "the stand in must reproduce the finding");
+        std::fs::remove_dir_all(&global).unwrap();
+
+        {
+            let _env = PipCacheEnv::enter(&own);
+            assert!(run_pip_with_build_env(dir.path(), &global, &own).status.success());
+        }
+        assert!(!global.exists(), "the build environment's pip must not touch the global cache");
+        assert!(own.join("http-v2/setuptools").exists());
+        // The folder stays: Voice mode keeps finished downloads after a failed run.
+        assert!(own.join("wheels/torch.whl").exists());
+        let mut after = Command::new("true");
+        apply_pip_scratch(&mut after);
+        assert_eq!(after.get_envs().count(), 0, "the next pip call of this thread is untouched");
+    }
+
+    #[test]
+    fn b7_voice_mode_runs_pip_with_its_cache_in_the_environment() {
+        let voice = include_str!("../voice_loop/install.rs");
+        let guard = voice.find("PipCacheEnv::enter(&dirs.pip_cache())").expect("Voice mode sets no PIP_CACHE_DIR");
+        let pip = voice.find("pip_install_streaming_with_retry_cancellable(&arg_refs").expect("the pip call moved");
+        assert!(guard < pip, "the guard must stand before pip runs");
     }
 
     #[test]

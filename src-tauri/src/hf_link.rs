@@ -235,6 +235,31 @@ pub fn accept(app: &tauri::AppHandle, raw: &str) {
     crate::onboarding_window::bring_to_front(app);
 }
 
+/// B12 (Linux check of 3.1.8, as in 3.1.7): the plugin needs
+/// `update-desktop-database` to register the link scheme of an AppImage, and
+/// a system without a desktop (Ubuntu Server) has none. The plugin then
+/// logged an ERROR at every start, and LU a warning after it, for something
+/// that cannot work there and changes nothing. Without the tool the attempt
+/// is left out and one quiet line says why.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub enum SchemeRegistration {
+    /// Not an AppImage: the package manager wrote the handler.
+    NotNeeded,
+    Register,
+    /// No `update-desktop-database` on this system.
+    NoDesktopTools,
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn scheme_registration(appimage: bool, has_update_desktop_database: bool) -> SchemeRegistration {
+    match (appimage, has_update_desktop_database) {
+        (false, _) => SchemeRegistration::NotNeeded,
+        (true, true) => SchemeRegistration::Register,
+        (true, false) => SchemeRegistration::NoDesktopTools,
+    }
+}
+
 /// Wire the plugin to the inbox: the link that started the app (Windows and
 /// Linux read it from the command line) and every later one (a second start
 /// on Windows and Linux, handed over by single-instance; the Opened event on
@@ -248,9 +273,18 @@ pub fn setup(app: &tauri::AppHandle) {
     // scheme's handler. The plugin writes the .desktop entry the bundler
     // writes for .deb and .rpm.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("APPIMAGE").is_some() {
-        if let Err(e) = app.deep_link().register_all() {
-            tracing::warn!(error = %e, "could not register the link scheme of this app");
+    match scheme_registration(
+        std::env::var_os("APPIMAGE").is_some(),
+        crate::commands::install_method::on_path("update-desktop-database"),
+    ) {
+        SchemeRegistration::NotNeeded => {}
+        SchemeRegistration::Register => {
+            if let Err(e) = app.deep_link().register_all() {
+                tracing::warn!(error = %e, "could not register the link scheme of this app");
+            }
+        }
+        SchemeRegistration::NoDesktopTools => {
+            tracing::info!("no update-desktop-database on this system, so links to the app are not registered");
         }
     }
     let handle = app.clone();
@@ -278,6 +312,27 @@ mod tests {
 
     fn ok(raw: &str) -> HfModelLink {
         parse(raw).unwrap_or_else(|e| panic!("{raw}: {e}"))
+    }
+
+    /// B12: Ubuntu Server has no update-desktop-database. The plugin is not
+    /// asked there, so its ERROR line does not come at every start.
+    #[test]
+    fn b12_without_desktop_tools_the_scheme_is_not_registered() {
+        assert_eq!(scheme_registration(true, false), SchemeRegistration::NoDesktopTools);
+        assert_eq!(scheme_registration(true, true), SchemeRegistration::Register);
+        assert_eq!(scheme_registration(false, false), SchemeRegistration::NotNeeded);
+        assert_eq!(scheme_registration(false, true), SchemeRegistration::NotNeeded);
+    }
+
+    #[test]
+    fn b12_the_plugin_is_only_asked_after_the_tool_check() {
+        let src = include_str!("hf_link.rs");
+        let setup = &src[src.find("pub fn setup(app: &tauri::AppHandle)").unwrap()..];
+        let check = setup.find("on_path(\"update-desktop-database\")").expect("setup checks for the tool");
+        let register = setup.find(".register_all()").unwrap();
+        assert!(check < register);
+        let arm = &setup[setup.find("SchemeRegistration::Register =>").unwrap()..];
+        assert!(arm.find(".register_all()").unwrap() < arm.find("SchemeRegistration::NoDesktopTools").unwrap());
     }
 
     #[test]
