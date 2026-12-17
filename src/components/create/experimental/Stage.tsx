@@ -86,9 +86,12 @@ interface Props {
   onSaveCharacter?: (item: GalleryItem) => void
   /** ComfyUI is coming up: no setup card in that window (./stageGate). */
   comfyStarting?: boolean | null
+  /** W120: put the result away; the stage shows what the next run starts
+   *  from again (the source and its references, or the empty tab). */
+  onCloseResult?: () => void
 }
 
-export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, onAnimateResult, onFullscreen, onShowPrompt, onSaveCharacter, comfyStarting }: Props) {
+export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, onAnimateResult, onFullscreen, onShowPrompt, onSaveCharacter, comfyStarting, onCloseResult }: Props) {
   const intent = useCreateStore((s) => s.intent())
   const meta = INTENT_MAP[intent]
   const threeDWay = useCreateStore((s) => s.threeDWay)
@@ -308,6 +311,7 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
         onSendToEditor={displayed.type === 'image' && onEditResult ? () => onEditResult(displayed) : undefined}
         onAnimate={displayed.type === 'image' && onAnimateResult ? () => onAnimateResult(displayed) : undefined}
         onSaveCharacter={displayed.type === 'video' && onSaveCharacter ? () => onSaveCharacter(displayed) : undefined}
+        onClose={onCloseResult}
         // The source and its references stay on screen beside the result
         // (FitStage), so the next run shows what it starts from.
         side={needsSource && source ? <ResultInputs /> : imageRefSide ? <ImageReferenceStrip /> : undefined}

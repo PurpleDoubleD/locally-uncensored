@@ -545,6 +545,7 @@ function CreateExperimentalInner() {
               onShowPrompt: (it) => { setLightboxPrompt(true); setLightbox(it) },
               onSaveCharacter: setCharacterFrom,
               comfyStarting,
+              onCloseResult: () => setShownId(null),
             }}
             onOpenGallery={() => setPanelOpen(true)}
           />
@@ -558,6 +559,7 @@ function CreateExperimentalInner() {
             onShowPrompt={(it) => { setLightboxPrompt(true); setLightbox(it) }}
             onSaveCharacter={setCharacterFrom}
             comfyStarting={comfyStarting}
+            onCloseResult={() => setShownId(null)}
           />
         )}
         {/* On a phone-wide window the Character area takes the whole width
