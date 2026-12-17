@@ -1138,7 +1138,42 @@ const NOTE_318: ReleaseNote = {
   ],
 }
 
+// 3.1.9: the new things first, then the 3.1.8 sheet for whoever skipped it.
+const NOTE_319: ReleaseNote = {
+  ...NOTE_318,
+  version: '3.1.9',
+  headline: 'Voice calls see your camera or screen, recordings get cut to what you ask for, and LU speaks Italian.',
+  lines: [
+    {
+      title: 'Camera and screen in a voice call.',
+      detail: 'Two buttons next to mute switch them on. Each time you speak the model gets one fresh still. A red dot shows while either is on, and both stop with the call.',
+    },
+    {
+      title: 'Edit Audio in Create, Sound.',
+      detail: 'Say what should stay. LU writes down the recording, your local chat model picks the parts, and you check them before a new, quieter file is saved next to the original.',
+    },
+    {
+      title: 'Italian.',
+      detail: 'Settings, Appearance, Language. The top bar, the sidebar, the settings, the chat box and the error screens so far. English stays the default.',
+    },
+    {
+      title: 'The agent keeps going with local models.',
+      detail: 'A run no longer forgets its steps after writing a file and no longer stops at its next announcement, in Agent and in the Code tab.',
+    },
+    {
+      title: 'More control.',
+      detail: 'MCP servers on and off from the Plugins menu and at start, threads and batch size for the LU Engine, recall depth and piece size, two more output shapes for edits, and the render time under every result.',
+    },
+    {
+      title: 'Models.',
+      detail: 'FLUX.3 Image Klein and Wan 2.2 A14B from QuantStack run with their own parts, and big image models load smaller on cards they do not fit.',
+    },
+    ...NOTE_318.lines,
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  NOTE_319,
   NOTE_318,
   NOTE_317,
   NOTE_316,

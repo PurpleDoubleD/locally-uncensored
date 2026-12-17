@@ -2,6 +2,106 @@
 
 All notable changes to Locally Uncensored are documented here.
 
+## [3.1.9] - unreleased
+
+3.1.9 closes almost every open issue. Voice calls can see your camera or
+screen, recordings can be cut down by telling LU what to keep, the app speaks
+Italian in its main places, and a long chat brings back older details by
+meaning. Big image models load smaller on cards they do not fit, FLUX.3 Image
+Klein and Wan 2.2 A14B from QuantStack run with their own parts, and the agent
+keeps going with local models instead of stopping halfway. LU Cloud keeps
+its open models: seventeen video models and eight image models in the cloud
+catalogue.
+
+### Added
+- **Camera and screen in a voice call (#237).** Two buttons next to mute and
+  stop switch on the camera or share the screen. Each time you speak, the chat
+  model gets one fresh still of what you show. A small preview with a red dot
+  stays visible while either is on, and both stop with the call. Only models
+  that can see pictures get the buttons; with a local model the pictures stay
+  on your computer.
+- **Edit Audio in Create, Sound (#308).** Pick a recording and say in your own
+  words what should stay. LU writes down what is said with a local Whisper
+  model, your local chat model picks the parts, and a list lets you check or
+  uncheck each part before saving. The result is a new file with less
+  background noise next to the original, which stays untouched.
+- **Italian (#288).** Settings, Appearance, Language. The top bar, the sidebar,
+  the settings, the chat box and the error screens are in Italian, the rest
+  follows. English stays the default and the app never switches by itself.
+  Built on the proposal and the texts of CRIPTOGAME66 (#289).
+- **Recall settings (#205).** Under "Recall older messages" you pick how many
+  older pieces come back, how long one piece is and, with Ollama, the
+  embedding model. Long messages are split instead of cut, and recall works
+  without a compaction too.
+- **MCP in the chat (#363) and at start (#293).** The Plugins menu turns all or
+  single MCP servers on and off. Each saved server has "Connect when LU
+  starts"; one that cannot connect stays off and says why in Settings, MCP.
+- **Threads and batch size for the LU Engine (#292).** Settings, LU Engine
+  (expert). Both stay on Auto unless you pick a value. The line under an
+  answer shows tokens per second when the server measures them.
+- **Load the chat model at start** can be switched off (Settings, AI Backends).
+- **Two more output shapes for edits (#313).** "Same as input" keeps the size
+  and only shrinks a bigger picture; "Scale up to fit" grows it until one side
+  meets your width or height.
+- **A mask for Qwen-Image 2.1 edits.** A painted mask now works through
+  ComfyUI, only the painted area changes.
+- **Render time** under every finished picture and clip.
+- **Close a result** without deleting it, and reference pictures stay with
+  their order when you switch tabs.
+- **Clip length from the phone (#287).** Creating on your computer from the
+  phone has a Length slider for video models, with each model's limits.
+- **Memory (#255).** Nomic embedding models get their task words, the memory
+  embedding model can be chosen, and several memories move into a project at
+  once.
+- **Settings… in the macOS app menu (#342)** with Cmd+,.
+
+### Fixed
+- **The agent stops halfway with local models (#314).** After writing a file
+  the run forgot its earlier steps and ended at the next announcement; with
+  thinking off part of the answer was lost. The Code tab had the same gap.
+  Thanks to mr-codastic (#362).
+- **FLUX.3 Image Klein (#359)** runs its own graph instead of the FLUX.1 one,
+  is recognised from the file itself, and its two companion files are in the
+  Model Manager. Thanks to patmansk (#360).
+- **Wan 2.2 A14B in QuantStack's folders (#365)** finds its low noise half;
+  without one the run stops and names the missing file instead of rendering
+  with half a model. Thanks to patmansk (#366).
+- **Big image models on a 24 GB card (#361).** A 16 bit model that does not
+  fit loads as fp8 where the card supports it, and GGUF text encoders for
+  FLUX.1 and Qwen-Image are used when present.
+- **Web search (#294).** Questions whose answer changes over time search the
+  web, and "search the web" always searches, on every device.
+- **A pasted Hugging Face link** in the model search finds its repo and says
+  when it has no GGUF file, on the computer and the phone.
+- **LU Engine on AMD Zen 5 (#282).** Engine parts the system cannot run are
+  skipped, and after an illegal instruction the next simpler part is tried.
+  Thanks to PohpeDJH (#348).
+- **Video on Linux (#286).** When the window cannot play a clip, LU reads the
+  frame it needs itself.
+- **Own workflows with a custom sampler** take the run's seed. Thanks to
+  HEOJUNFO (#352).
+- **Ollama vision** comes from what Ollama reports, not from the name. Thanks
+  to Paxadazic (#262).
+- **Image 1** is shown on the picture an edit starts from (#310).
+- **Custom size** shows the size that really comes out (#313).
+- **Deleting many files fast** while a video renders no longer risks a crash
+  on Windows: moving to the Trash runs on its own thread.
+- **The system prompt view** shows the note with date and time (#257).
+- **No scrollbar** over fixed size text boxes either (#336).
+- Sound checkpoints no longer show up in the image picker.
+- "Enable scripts" in the file preview runs the page's scripts.
+- A main window closed right after the onboarding stays closed.
+- Voice mode and the trainer setup leave no pip files in shared folders.
+- Linux: a missing desktop database tool is one quiet line, and an AppImage
+  that cannot open the chats of the deb package says so instead of losing
+  new chats silently.
+
+### Changed
+- Pinned GitHub Actions moved to verified release tags; checked npm updates
+  (vite 8.4, three r187, mammoth 1.13.1, playwright 1.65 and others).
+- Contributor guide uses the project type check and Node 22 (thanks to
+  breitbarth, #309).
+
 ## [3.1.8] - 2026-12-15
 
 On the computer this is the first release after 3.1.6: 3.1.7 came out only as
