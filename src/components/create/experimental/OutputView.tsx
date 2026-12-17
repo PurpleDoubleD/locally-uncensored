@@ -2,7 +2,7 @@ import { itemHasAlpha } from '../../../lib/transparent-image'
 import { useRenderPreviewStore } from '../../../stores/renderPreviewStore'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import { Cpu, Sparkles, ImageDown, Maximize2, Download, Wand2, MonitorOff, AudioLines, Film, Trash2, UserRoundPlus } from 'lucide-react'
+import { Cpu, Sparkles, ImageDown, Maximize2, Download, Wand2, MonitorOff, AudioLines, Film, Trash2, UserRoundPlus, X } from 'lucide-react'
 import { coldLoadHint } from '../../../lib/cold-load-notice'
 import { slowLoadHint } from '../../../lib/vram-fit'
 import { useLocalModelFits } from '../../../hooks/useLocalModelFit'
@@ -185,6 +185,9 @@ interface ResultProps {
    *  the result in a wide stage and under it in a narrow one, with the result
    *  given the height that is left (FitStage). */
   side?: ReactNode
+  /** W120: put the result away without deleting it (it stays in the
+   *  gallery); the stage goes back to what the next run starts from. */
+  onClose?: () => void
 }
 
 
@@ -201,7 +204,7 @@ function reconcileDims(item: GalleryItem, w: number, h: number) {
   }
 }
 
-export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, onAnimate, onSaveCharacter, side }: ResultProps) {
+export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, onAnimate, onSaveCharacter, side, onClose }: ResultProps) {
   const { src: url, onError } = useComfyMedia(item)
   const download = () => void downloadGalleryItem(item)
   const isVideo = item.type === 'video'
@@ -301,6 +304,11 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
           <IconBtn title={deleteTitle(isMlxImageHost(), fate)} onClick={() => useCreateStore.getState().removeFromGallery(item.id)}>
             <Trash2 size={14} />
           </IconBtn>
+          {onClose && (
+            <IconBtn title="Close, it stays in the gallery" onClick={onClose}>
+              <X size={14} />
+            </IconBtn>
+          )}
         </div>
       </div>
   )

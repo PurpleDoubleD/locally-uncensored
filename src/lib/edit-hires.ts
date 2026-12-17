@@ -1,5 +1,6 @@
 import { qwenEditResolution } from '../api/dynamic-workflow'
 import { isQwenImageEditModel } from './edit-references'
+import { boxedEditCanvas, customEditCanvas, type EditShape } from './edit-shape'
 import { editCanvas } from './image-engines'
 import type { ImageRef } from './image-ref'
 
@@ -22,17 +23,22 @@ export function editHiresBase(opts: {
   height: number
   modelType?: string
   modelName?: string
-  /** C75: a Qwen-Image 2.1 edit in the shape of the size fields. */
-  editShape?: 'source' | 'canvas'
+  /** C75, GH #313: the output shape the user picked (lib/edit-shape). */
+  editShape?: EditShape
 }): { width: number; height: number } | null {
   const { source, width, height, modelType, modelName } = opts
   if (!source || !(source.width > 0) || !(source.height > 0)) return null
   // MiniMax H3 Image edits the same way (3.1.3): the pixels of the fields in
   // the shape of the source, or ("Custom size") the fields' shape.
   if (modelType === 'qwenimage' || modelType === 'minimaxh3image') {
-    // "Custom size": the canvas has the fields' shape; the whole source is
-    // the reference, nothing of it is cropped (3.1.3).
-    return editCanvas(qwenEditResolution(width, height), opts.editShape === 'canvas' ? { width, height } : source)
+    // "Custom size": the canvas is the fields on the node's grid, as the
+    // graph builds it; the whole source is the reference (3.1.3). GH #313:
+    // until 3.1.9 this line ran the fields through the pixel budget of
+    // "Like the picture" and named 1376x768 for a 1360x768 canvas.
+    if (opts.editShape === 'canvas') return customEditCanvas(width, height, modelType)
+    const boxed = boxedEditCanvas(opts.editShape ?? 'source', source, width, height, modelType)
+    if (boxed) return boxed
+    return editCanvas(qwenEditResolution(width, height), source)
   }
   if (modelType === 'qwenimage1' && modelName && isQwenImageEditModel(modelName)) return editCanvas(1024, source)
   return { width: source.width, height: source.height }

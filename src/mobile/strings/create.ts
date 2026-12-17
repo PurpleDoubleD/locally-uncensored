@@ -1111,6 +1111,9 @@ export const COMPUTER_STRINGS = {
   lorasNoMatch: 'No LoRA matches.',
   lorasFull: (max: number) => `At most ${max} LoRAs in one picture.`,
   loraStrength: (name: string) => `Strength of ${name}`,
+  // GH #287: how long a clip on the computer runs.
+  length: 'Length',
+  lengthValue: (frames: number, seconds: string) => `${seconds}, ${frames} frames`,
   fieldTitle: (key: string, title: string) =>
     ({ width: 'Width', height: 'Height', steps: 'Steps', seed: 'Seed', count: 'How many', duration: 'Length in seconds', factor: 'How much larger' } as Record<string, string>)[key] ?? title,
   // A17: the whole tool row on the computer.

@@ -21,10 +21,13 @@ vi.mock('../../api/mlx-image', () => ({
   mlxDisplayName: (m: { name: string }) => `MLX ${m.name}`,
   mlxModelType: () => 'qwenimage',
 }))
-vi.mock('../../api/mlx-video', () => ({
-  listVideoModels: async () => [],
-  mlxVideoStartImage: () => 'none',
+const macVideo = { models: [] as Record<string, unknown>[] }
+vi.mock('../../api/mlx-video', async (orig) => ({
+  ...((await orig()) as object),
+  listVideoModels: async () => macVideo.models,
+  mlxVideoStartImage: (m: { requiresImage?: boolean }) => (m.requiresImage ? 'required' : 'none'),
 }))
+vi.mock('../mac-memory', () => ({ macMemoryGb: async () => 48 }))
 const music = { installed: false, run: vi.fn() }
 vi.mock('../../api/mlx-music', () => ({
   getMusicStatus: async () => ({ installed: music.installed }),
@@ -42,22 +45,33 @@ vi.mock('../../api/vram-handoff', () => ({
 vi.mock('../characters', () => ({
   listLocalCharacters: async () => [{ id: 'mlx:char_mia_zimage.safetensors', name: 'mia', triggerWord: 'mia', family: 'zimage' }],
 }))
-const comfy = { up: false, loras: null as string[] | null }
+const comfy = { up: false, loras: null as string[] | null, videos: [] as { name: string }[], i2v: [] as string[] }
 vi.mock('../../api/comfyui', async (orig) => ({
   // The family defaults are the Create tab's own.
   classifyModel: ((await orig()) as { classifyModel: unknown }).classifyModel,
   MODEL_TYPE_DEFAULTS: ((await orig()) as { MODEL_TYPE_DEFAULTS: unknown }).MODEL_TYPE_DEFAULTS,
   getImageModels: async () => { if (!comfy.up) throw new Error('offline'); return [{ name: 'flux.safetensors', type: 'flux' }, { name: 'v1-5-pruned-emaonly-fp16.safetensors', type: 'sd15' }] },
-  getVideoModels: async () => [],
+  getVideoModels: async () => comfy.videos,
   getUpscaleModels: async () => [],
   getAudioModels: async () => [{ name: 'ace_step.safetensors' }],
   isT2VCapable: () => true,
-  isI2VModel: () => false,
+  isI2VModel: (n: string) => comfy.i2v.includes(n),
   listedLoras: async () => comfy.loras,
 }))
 const macLoras = { names: [] as string[] }
 vi.mock('../../api/mlx-loras', () => ({ listMlxLoras: async () => ({ loras: macLoras.names.map((name) => ({ name })) }) }))
-vi.mock('../../api/comfyui-nodes', () => ({ getAllNodeInfo: async () => ({ RMBG: {} }) }))
+// The frame cap of a family as getModelCapabilities derives it (defaults x 2, at least 161).
+const FRAME_CAPS: Record<string, number> = { ltx25: 242, wan: 161 }
+vi.mock('../../api/comfyui-nodes', async () => {
+  const { classifyModel } = await vi.importActual<typeof import('../../api/comfyui')>('../../api/comfyui')
+  return {
+    getAllNodeInfo: async () => ({ RMBG: {} }),
+    getModelCapabilities: async (m: string) => {
+      const cap = FRAME_CAPS[classifyModel(m)]
+      return cap ? { frameRange: { min: 1, max: cap } } : {}
+    },
+  }
+})
 
 import { lorasForJob, comfyCapabilities, galleryForRemote, macCapabilities, runLaneOnMac, imageModelEntry, MAC_REASONS, COMFY_REASONS, FROM_YOUR_PHONE, SD15_NOTE, SD15_RECOMMENDED_MAX } from '../remote-create-lanes'
 import { classifyModel as realClassify, MODEL_TYPE_DEFAULTS as REAL_DEFAULTS } from '../../api/comfyui'
@@ -74,6 +88,9 @@ beforeEach(() => {
   music.run.mockReset()
   comfy.up = false
   comfy.loras = null
+  comfy.videos = []
+  comfy.i2v = []
+  macVideo.models = []
   macLoras.names = []
 })
 
@@ -223,5 +240,33 @@ describe('A76 (GH #272): the LoRAs the phone can pick, and the check before a ru
     expect(caps.kinds.image?.models.find((m) => m.id === 'FLUX.1 schnell')).not.toHaveProperty('loras')
     expect(await lorasForJob('mlx', 'Z-Image Turbo', [{ name: 'char_mia_zimage.safetensors', strength: 0.9 }])).toEqual([{ name: 'char_mia_zimage.safetensors', strength: 0.9 }])
     expect(await lorasForJob('mlx', 'FLUX.1 schnell', [{ name: 'char_mia_zimage.safetensors', strength: 0.9 }])).toEqual([])
+  })
+})
+
+describe('GH #287: each video model tells the phone how long a clip may be', () => {
+  it('ComfyUI: the desktop slider, cut to what the run takes, with the length it makes by default', async () => {
+    comfy.up = true
+    comfy.videos = [{ name: 'minimax_h3_fp8.safetensors' }, { name: 'ltx-2.5-distilled.safetensors' }, { name: 'wan2.1_t2v_14B.safetensors' }]
+    comfy.i2v = ['minimax_h3_fp8.safetensors']
+    const caps = await comfyCapabilities()
+    const of = (kind: 'video' | 'image-to-video', id: string) => caps.kinds[kind]?.models.find((m) => m.id === id)
+    expect(of('video', 'minimax_h3_fp8.safetensors')?.frames).toEqual({ min: 5, max: 362, step: 17, default: 124, fps: 24 })
+    expect(of('image-to-video', 'minimax_h3_fp8.safetensors')?.frames).toMatchObject({ max: 362, default: 124 })
+    // LTX 2.5: the slider ends at 257, a run past 242 is refused.
+    expect(of('video', 'ltx-2.5-distilled.safetensors')?.frames).toMatchObject({ min: 9, max: 241, step: 8, default: 121 })
+    expect(of('video', 'wan2.1_t2v_14B.safetensors')?.frames).toMatchObject({ min: 1, max: 81, step: 4, default: 81, fps: 16 })
+    // A picture model has no length.
+    expect(caps.kinds.image?.models[0]).not.toHaveProperty('frames')
+  })
+
+  it('Mac: the Length slider of the model, as long as this Mac allows', async () => {
+    mlx.catalog = []
+    macVideo.models = [
+      { id: 'ltx-2', name: 'LTX-2 distilled', family: 'ltx_2', installed: true, fps: 24, defaultFrames: 121 },
+      { id: 'wan-2', name: 'Wan 2.2 5B', family: 'wan_2', installed: true, fps: 24, defaultFrames: 121, requiresImage: true },
+    ]
+    const caps = await macCapabilities()
+    expect(caps.kinds.video?.models[0]).toEqual({ id: 'LTX-2 distilled', name: 'LTX-2 distilled', frames: { min: 9, max: 241, step: 8, default: 121, fps: 24 } })
+    expect(caps.kinds['image-to-video']?.models.find((m) => m.id === 'Wan 2.2 5B')?.frames).toEqual({ min: 9, max: 117, step: 4, default: 117, fps: 24 })
   })
 })

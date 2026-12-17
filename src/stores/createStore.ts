@@ -28,6 +28,8 @@ import { downgradeMirror, sanitizeEntries } from '../lib/gallery-persist'
 const RUNTIME_ONLY_KEYS: readonly string[] = [
   'hubPhotoImage', 'hubNewDraft',
   'backend', 'source', 'mask', 'references', 'endImage', 'imageReferences', 'caps', 'isGenerating', 'comfyCorsBlocked',
+  // W120: what a tab switch put aside is of this session, like the source.
+  'inputsKept',
   // A queue of source images from yesterday must never start a run today.
   'batchSources', 'batchRun', 'batchOriginal',
   // The further sides of a 3D model are pictures of this session only.
@@ -214,6 +216,7 @@ import { MUSIC_GUIDE_DEFAULTS, type MusicGuide, type MusicGuideSettings } from '
 import type { SoundWay } from '../lib/local-speech'
 import type { SoundClip } from '../lib/add-sound'
 import type { ImageRef } from '../lib/image-ref'
+import { asEditShape, type EditShape } from '../lib/edit-shape'
 import { isHubIntent, type HubCharacter, type HubStep } from '../lib/create/character-hub'
 // CreateIntent and CloudOp live in lib/create/create-intent.ts (3.1.0), so
 // character-hub.ts can name them without an import cycle with this store.
@@ -273,8 +276,8 @@ export type VideoBackendKind = 'comfy' | 'mlx'
 
 // ─── Optimal defaults per model type (research-backed: Draw Things, Fooocus, ComfyUI) ───
 
-/** C75: see `qwenEditShape`. */
-export type QwenEditShape = 'source' | 'canvas'
+/** C75, GH #313: see `qwenEditShape` and lib/edit-shape. */
+export type QwenEditShape = EditShape
 
 export const MODEL_TYPE_DEFAULTS: Record<ModelType, {
   steps: number; cfgScale: number; sampler: string; scheduler: string
@@ -376,6 +379,10 @@ export interface GalleryItem {
   /** What the run left out of the request, e.g. "Skipping LoRA no longer in
    *  models/loras: style". Shown under the result. */
   runNote?: string
+  /** W122: how long the run took, from Create to this result, in ms. Shown
+   *  under the result and in its details. Unset for entries from before
+   *  3.1.9, from the phone and from the output folder. */
+  renderMs?: number
   /** B40 (3.0.9): the LoRAs the run took, with their strengths. Shown in the
    *  settings of the result (lib/render/run-settings). Unset where none ran. */
   loras?: { name: string; strength: number }[]
@@ -508,7 +515,9 @@ export interface CreateState {
    *  'source', the default: the shape of the picture, at the pixel budget of
    *  the size fields. 'canvas': the width and height set below; the whole
    *  picture is the reference (3.1.3; on the Mac a masked edit is still cut
-   *  to the shape, so the mask lines up). */
+   *  to the shape, so the mask lines up). GH #313, ComfyUI only: 'input',
+   *  the picture's own size inside the fields, and 'fit', the picture's
+   *  shape as large as the fields hold (lib/edit-shape). */
   qwenEditShape: QwenEditShape
   /** Native text-to-image latent upscale + refinement pass (local ComfyUI). */
   hiresFixEnabled: boolean
@@ -681,6 +690,10 @@ export interface CreateState {
    *  one (lib/frame-refs, studioReadsEndImage). Runtime-only like `source`;
    *  cleared with it. */
   endImage: ImageRef | null
+  /** W120: the source, its mask, the references and the end picture a tab
+   *  switch put aside, so the way back finds them in the same order
+   *  (carryInputs). Runtime-only like `source`. */
+  inputsKept: KeptInputs | null
   /** Image (text to image): reference images for style, pose and camera
    *  angle (B45), for a model that reads them (lib/frame-refs). Runtime-only,
    *  kept apart from the Edit references. */
@@ -779,6 +792,9 @@ export interface CreateState {
   caps: Record<CreateCapability, boolean>
 
   isGenerating: boolean
+  /** W122: when the running render started, or its last result came in
+   *  (renderTimeFor). Not persisted. */
+  runMark: { at: number; lastMs?: number } | null
   /** The tab a run was started in, while it runs (29.11.2026). Every other
    *  tab shows only a plain line about it, without its progress and without
    *  a Cancel that would end it (src/lib/foreign-run.ts). Not persisted. */
@@ -1066,6 +1082,86 @@ export const GALLERY_TRIMMED_NOTICE =
  * folder is never dropped now; the cap counts unsorted entries only, the
  * oldest go first. The caller frees the dropped ones' media and says so.
  */
+/** W120: see `inputsKept`. */
+export interface KeptInputs {
+  source: ImageRef | null
+  sourceSetAt: number
+  mask: ImageRef | null
+  references: ImageRef[]
+  endImage: ImageRef | null
+}
+
+/**
+ * W120 (Discord feature-requests, 15.12.2026): eight reference pictures in a
+ * set order were gone after one click on another tab, because a tab that
+ * reads no picture (Image, Video, Music, Extend) cleared the source, the
+ * references and the end picture. The tab still does not use them, but they
+ * are put aside: going to a tab that empties them keeps a copy, and a tab
+ * that reads them and has none gets the copy back, in the same order. What
+ * the new tab has of its own stays. Taking the source away (setSource(null))
+ * drops the copy too.
+ */
+export function carryInputs(
+  s: Pick<CreateState, 'source' | 'sourceSetAt' | 'mask' | 'references' | 'endImage' | 'inputsKept'>,
+  patch: Partial<CreateState>,
+): Partial<CreateState> {
+  const kept = s.inputsKept
+  const empties = (s.source !== null && 'source' in patch && patch.source === null)
+    || (s.references.length > 0 && Array.isArray(patch.references) && patch.references.length === 0)
+    || (s.endImage !== null && 'endImage' in patch && patch.endImage === null)
+  if (empties) {
+    const hasSource = s.source !== null
+    return {
+      inputsKept: {
+        source: hasSource ? s.source : kept?.source ?? null,
+        sourceSetAt: hasSource ? s.sourceSetAt : kept?.sourceSetAt ?? 0,
+        mask: hasSource ? s.mask : kept?.mask ?? null,
+        references: s.references.length > 0 ? s.references : kept?.references ?? [],
+        endImage: s.endImage ?? kept?.endImage ?? null,
+      },
+    }
+  }
+  if (!kept) return {}
+  const back: Partial<CreateState> = {}
+  const rest: KeptInputs = { ...kept }
+  if (!('source' in patch) && s.source === null && kept.source) {
+    back.source = kept.source
+    back.sourceSetAt = kept.sourceSetAt
+    if (!('mask' in patch) && s.mask === null) back.mask = kept.mask
+    rest.source = null
+    rest.mask = null
+  }
+  if (!('references' in patch) && s.references.length === 0 && kept.references.length > 0) {
+    back.references = kept.references
+    rest.references = []
+  }
+  if (!('endImage' in patch) && s.endImage === null && kept.endImage) {
+    back.endImage = kept.endImage
+    rest.endImage = null
+  }
+  const left = rest.source !== null || rest.references.length > 0 || rest.endImage !== null
+  return { ...back, inputsKept: left ? rest : null }
+}
+
+/**
+ * W122: the render time of a result that comes in while a render runs. The
+ * clock starts with the run; each result restarts it, so a Mac batch (one
+ * run per image) names each image's own time. Results that come in together
+ * (a ComfyUI batch, written out in one go) share the time of the first.
+ * An entry that names its time already, or comes in with no render running
+ * (the phone's, one found on disk), is left as it is.
+ */
+export function renderTimeFor(
+  item: GalleryItem,
+  mark: { at: number; lastMs?: number } | null,
+  now: number,
+): { item: GalleryItem; mark: { at: number; lastMs?: number } | null } {
+  if (!mark || item.renderMs !== undefined || !(now >= mark.at)) return { item, mark: null }
+  const since = now - mark.at
+  const renderMs = mark.lastMs !== undefined && since < 1000 ? mark.lastMs : since
+  return { item: { ...item, renderMs }, mark: { at: now, lastMs: renderMs } }
+}
+
 export function capGallery(items: readonly GalleryItem[]): { kept: GalleryItem[]; dropped: GalleryItem[] } {
   if (galleryUncapped) return { kept: items as GalleryItem[], dropped: [] }
   const kept: GalleryItem[] = []
@@ -1504,6 +1600,7 @@ export const useCreateStore = create<CreateState>()(
       growMaskBy: 6,
       source: null as ImageRef | null,
       references: [] as ImageRef[],
+      inputsKept: null as KeptInputs | null,
       endImage: null as ImageRef | null,
       imageReferences: [] as ImageRef[],
       batchSources: [] as MediaRef[],
@@ -1537,6 +1634,7 @@ export const useCreateStore = create<CreateState>()(
       caps: { rmbg: false, 'inpaint-nodes': false, dwpose: false, depth: false } as Record<CreateCapability, boolean>,
 
       isGenerating: false,
+      runMark: null,
       runIntent: null as CreateIntent | null,
       comfyCorsBlocked: false,
       progress: 0,
@@ -1631,7 +1729,7 @@ export const useCreateStore = create<CreateState>()(
       setCloudFrames: (frames) => set({ cloudFrames: Math.max(1, Math.min(3600, Math.floor(frames))) }),
       setCloudFps: (fps) => set({ cloudFps: Math.max(1, Math.min(60, Math.floor(fps))) }),
       setDenoise: (denoise) => set({ denoise: Math.max(0, Math.min(1, denoise)) }),
-      setQwenEditShape: (qwenEditShape) => set({ qwenEditShape: qwenEditShape === 'canvas' ? 'canvas' : 'source' }),
+      setQwenEditShape: (qwenEditShape) => set({ qwenEditShape: asEditShape(qwenEditShape) }),
       setEditStrength: (strength) => set({ editStrength: Number.isFinite(strength) ? Math.max(0.05, Math.min(1, strength)) : 1 }),
       setHiresFixEnabled: (hiresFixEnabled) => set({ hiresFixEnabled }),
       setHiresScale: (hiresScale) => set({
@@ -1666,7 +1764,7 @@ export const useCreateStore = create<CreateState>()(
         // Any tab picked by name leaves Image with a photo character.
         if (get().hubPhotoImage) set({ hubPhotoImage: null })
         set((s) => withOwnStudioOptions(s, withMacEditCanvas(s, ((): Partial<CreateState> => {
-        const patch = ((): Partial<CreateState> => {
+        const asked = ((): Partial<CreateState> => {
         // Clear intent-incompatible inputs: intents without a source drop both;
         // removebg/animate keep the source but drop a stale mask. Video/animate
         // mirror setMode's reset so image resolution never leaks into video.
@@ -1776,6 +1874,9 @@ export const useCreateStore = create<CreateState>()(
               ...videoModelParams(s.videoModel, s.videoModelList, 'animate', s.videoSpeed) }
         }
         })()
+        // W120: what this tab cannot use is put aside, not thrown away, and
+        // comes back on a tab that reads it.
+        const patch = { ...asked, ...carryInputs(s, asked) }
         // Leaving the image lane, its values are put aside under the model
         // they were tuned for, so the way back finds the user's own choice.
         const next = { ...s, ...patch }
@@ -2073,7 +2174,8 @@ export const useCreateStore = create<CreateState>()(
       setSource: (source) => {
         // The list of further source images goes with the image it belongs to.
         if (!source) get().setBatchSources([])
-        set({ source, sourceSetAt: source ? Date.now() : 0, ...(source ? {} : { mask: null, references: [], endImage: null }) })
+        // Taking the picture away takes what was put aside with it (W120).
+        set({ source, sourceSetAt: source ? Date.now() : 0, ...(source ? {} : { mask: null, references: [], endImage: null, inputsKept: null }) })
       },
       // Capped at the most any model takes, local or cloud (lib/edit-references);
       // the UI offers fewer for a model with fewer slots and the builder slices.
@@ -2229,6 +2331,9 @@ export const useCreateStore = create<CreateState>()(
 
       setIsGenerating: (generating) => set((s) => ({
         isGenerating: generating,
+        // W122: the clock of a run starts with it; a second call while it
+        // runs (a chain's next step) keeps it.
+        runMark: generating ? (s.isGenerating && s.runMark ? s.runMark : { at: Date.now() }) : null,
         // A run keeps the tab it started in; a second call while it runs
         // (a chain's next step) does not move it.
         runIntent: generating ? (s.isGenerating && s.runIntent ? s.runIntent : s.intent()) : null,
@@ -2253,16 +2358,19 @@ export const useCreateStore = create<CreateState>()(
       // und ein lokaler Lauf darf den Cloud-Waehler nie umstellen (Portplan
       // Abschnitt 3e).
       addToGallery: (item) => set((s) => {
+        // W122: a result of the running render keeps how long it took.
+        const timed = renderTimeFor(item, s.isGenerating ? s.runMark : null, Date.now())
         // A new result lands in the folder the gallery has open.
-        const filed = !item.folderId && s.galleryFolderOpen && s.galleryFolders.some((f) => f.id === s.galleryFolderOpen)
-          ? { ...item, folderId: s.galleryFolderOpen }
-          : item
+        const filed = !timed.item.folderId && s.galleryFolderOpen && s.galleryFolders.some((f) => f.id === s.galleryFolderOpen)
+          ? { ...timed.item, folderId: s.galleryFolderOpen }
+          : timed.item
+        const marked = timed.mark ? { runMark: timed.mark } : {}
         // The cap used to drop the oldest renders silently, taking the only
         // reference to their blob: URLs with them — the bytes stayed pinned
         // for the rest of the session with nothing left to revoke them by.
         const { kept: gallery, dropped } = capGallery([filed, ...s.gallery])
         for (const g of dropped) releaseItemMedia(g)
-        const said = dropped.length > 0 ? { galleryNotice: GALLERY_TRIMMED_NOTICE } : {}
+        const said = { ...marked, ...(dropped.length > 0 ? { galleryNotice: GALLERY_TRIMMED_NOTICE } : {}) }
         if (s.backend !== 'cloud') return { gallery, ...said }
         const id = STUDIO_MODELS[item.model]?.sourceModel ?? item.model
         if (cloudModelsFor('image').some((m) => m.id === id)) return withOwnStudioOptions(s, { gallery, cloudImageModel: id, ...said })
@@ -2630,8 +2738,8 @@ export const useCreateStore = create<CreateState>()(
         // 3.0.9 P8: same for the mode, it picks the LoRA's file name.
         if ('trainKind' in safe && !isTrainKind(safe.trainKind)) safe.trainKind = TRAIN_KIND_DEFAULT
         if ('trainStyleTrigger' in safe && typeof safe.trainStyleTrigger !== 'boolean') safe.trainStyleTrigger = true
-        // 3.1.0 C75: anything but the one other shape is the source's.
-        if ('qwenEditShape' in safe && safe.qwenEditShape !== 'canvas') safe.qwenEditShape = 'source'
+        // 3.1.0 C75, GH #313: anything but a known shape is the source's.
+        if ('qwenEditShape' in safe) safe.qwenEditShape = asEditShape(safe.qwenEditShape)
         // 3.1.0 3D: a damaged way or detail falls back to the default.
         if ('threeDWay' in safe && !['text', 'image', 'video'].includes(safe.threeDWay as string)) safe.threeDWay = 'image'
         if ('threeDDetail' in safe && !['draft', 'standard', 'fine'].includes(safe.threeDDetail as string)) safe.threeDDetail = 'standard'

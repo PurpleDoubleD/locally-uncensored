@@ -31,6 +31,34 @@ import { cn } from '../ui/cn'
 
 const TILE = 'w-16 h-16 rounded-lg shrink-0'
 
+/**
+ * GH #310: the name of the picture Create works on, on the picture itself.
+ * The line under the strip said "The image above is image 1", but after a
+ * run the image above is the result and the source sits small beside it, so
+ * the numbers read as one off. The source carries "Image 1" in both layouts,
+ * as the references carry theirs; the numbers stay the ones the model and
+ * every prompt written so far use (Qwen-Image 2.1 names the source <image1>).
+ * Only while there are references to tell apart.
+ */
+export function SourceImageTag() {
+  const setPrompt = useCreateStore((s) => s.setPrompt)
+  const references = useCreateStore((s) => s.references)
+  const modelSlots = useReferenceSlots()
+  if (modelSlots === 0 || references.length === 0) return null
+  return (
+    <button
+      type="button"
+      onClick={() => setPrompt(withImageRef(useCreateStore.getState().prompt, 1))}
+      className="lu-on-dark absolute bottom-1 left-1 t-micro text-gray-200 bg-black/60 hover:bg-black/80 hover:text-white px-1 rounded"
+      title={`Refer to it as ${imageRefWords(1)} in your prompt. Click to add it.`}
+      aria-label={`Add ${imageRefWords(1)} to the prompt`}
+      data-testid="source-image-tag"
+    >
+      Image 1
+    </button>
+  )
+}
+
 export function ReferenceStrip() {
   const references = useCreateStore((s) => s.references)
   const addReference = useCreateStore((s) => s.addReference)
