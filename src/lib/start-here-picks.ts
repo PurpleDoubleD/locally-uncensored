@@ -84,3 +84,21 @@ export function runsPartlyOnCard(
   if (footprintGb <= cardGb * 1.15) return false
   return footprintGb <= cardGb * PARTLY_CARD_MAX && footprintGb <= (cardGb + ramGb) * EXTRA_PICK_RAM_SHARE
 }
+
+/**
+ * A120 (Discussion #356): the mainstream Qwen 4 refuses what its uncensored
+ * build answers, and "Start here" on the Mainstream tab showed only the first.
+ * A user who pasted the link of the uncensored repo into the search found
+ * nothing and did not know the build was one tab away. Mainstream pick group
+ * to its build without filters under Unfiltered.
+ */
+export const UNFILTERED_TWIN: Readonly<Record<string, string>> = {
+  'Qwen 4 35B-A3B': 'Qwen 4 35B-A3B Uncensored',
+}
+
+/** A pick on the Mainstream tab with its unfiltered build, to name under "Start here", or null. */
+export function unfilteredTwinOf(tab: 'mainstream' | 'uncensored', pickGroups: readonly string[]): { pick: string; twin: string } | null {
+  if (tab !== 'mainstream') return null
+  for (const g of pickGroups) if (UNFILTERED_TWIN[g]) return { pick: g, twin: UNFILTERED_TWIN[g] }
+  return null
+}
