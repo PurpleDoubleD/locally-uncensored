@@ -42,6 +42,7 @@ import { comfyVideoGrid, comfyVideoGridLine } from '../../../lib/comfy-video-gri
 import { LongVideoControls } from './LongVideoControls'
 import { useMacMemoryGb } from '../../../lib/mac-memory'
 import { useLoraNotesStore, applyLoraNotes } from '../../../stores/loraNotesStore'
+import { TextArea } from '../../ui/TextArea'
 
 // Video families whose dynamic-workflow strategy actually wires a LoRA node:
 // the generic UNET path (wan/hunyuan/ltx/mochi/cosmos) plus Wan 2.2's dedicated
@@ -521,7 +522,7 @@ export function ParamGroups() {
             {s.videoShots.map((text, i) => (
               <label key={i} className="block space-y-1">
                 <span className="t-control text-gray-400">Shot {i + 2}</span>
-                <textarea
+                <TextArea
                   rows={2}
                   maxLength={MAX_SHOT_CHARS}
                   value={text}
@@ -564,7 +565,7 @@ export function ParamGroups() {
               <div key={i} className="space-y-1" data-testid={`video-scene-${i + 2}`}>
               <label className="block space-y-1">
                 <span className="t-control text-gray-400">Scene {i + 2}</span>
-                <textarea
+                <TextArea
                   rows={2}
                   maxLength={MAX_SCENE_CHARS}
                   value={text}

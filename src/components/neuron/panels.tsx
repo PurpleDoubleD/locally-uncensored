@@ -17,6 +17,7 @@ import {
 } from '../../lib/neuron-recipe'
 import { SliderRow, signedValue } from './parts'
 import type { BuiltinEngineTuning } from '../../types/settings'
+import { TextArea } from '../ui/TextArea'
 
 const fieldBase = 't-body rounded-md border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.04] px-2.5 py-1.5 text-gray-900 dark:text-white placeholder:text-gray-400'
 const field = `w-full ${fieldBase}`
@@ -50,10 +51,10 @@ export function OwnSliderForm({ disabled, onCompute, startOpen = false }: { disa
         <p className="t-body font-medium text-gray-200 mb-1">2. Write a few lines for each side</p>
         <div className="grid grid-cols-1 @lg:grid-cols-2 gap-3">
           <label className="block t-micro text-gray-300">More like this (one per line)
-            <textarea rows={4} className={`${field} mt-1`} placeholder={'Talk like a pirate.\nSay arr and matey.'} value={more} onChange={(e) => setMore(e.target.value)} data-testid="neuron-own-more" />
+            <TextArea rows={4} className={`${field} mt-1`} placeholder={'Talk like a pirate.\nSay arr and matey.'} value={more} onChange={(e) => setMore(e.target.value)} data-testid="neuron-own-more" />
           </label>
           <label className="block t-micro text-gray-300">Less like this (one per line)
-            <textarea rows={4} className={`${field} mt-1`} placeholder={'Talk in plain modern English.'} value={less} onChange={(e) => setLess(e.target.value)} data-testid="neuron-own-less" />
+            <TextArea rows={4} className={`${field} mt-1`} placeholder={'Talk in plain modern English.'} value={less} onChange={(e) => setLess(e.target.value)} data-testid="neuron-own-less" />
           </label>
         </div>
         <p className={`t-micro ${HINWEIS_TEXT.ruhig} mt-1`}>Tip: keep both sides alike except for the trait. Three to ten lines each are plenty.</p>
@@ -223,7 +224,7 @@ export function CoordinatesPanel({ presets, modelNames, states, onUse, disabled 
     <div className="space-y-3" data-testid="neuron-coords">
       <label className="block t-body text-gray-200">
         <span className="block mb-1 font-medium">Paste coordinates or an LU link</span>
-        <textarea
+        <TextArea
           rows={3}
           value={text}
           onChange={(e) => { setText(e.target.value); setAnyway(false) }}

@@ -10,6 +10,7 @@ import { forgetMcpSandboxExempt, mcpRoute, setMcpSandboxExempt, staleRouteNote, 
 import {
   connectMcpServer, disconnectMcpServer, mcpConnectPending, mcpStartedRoute, reconnectMcpServer,
 } from '../../lib/mcp-connections'
+import { TextArea } from '../ui/TextArea'
 // Connecting, disconnecting and the clients themselves live in
 // lib/mcp-connections.ts since 3.1.9, shared with the MCP row of the Plugins
 // menu and the connect at start. This panel shows the store and calls them.
@@ -402,7 +403,7 @@ export function MCPServerSettings() {
                 placeholder={editingHasAuth && !forgetAuth ? 'Token saved. Type a new one to replace it.' : 'Token (optional)'}
                 className={`${inputClass} font-mono`}
               />
-              <textarea
+              <TextArea
                 value={formHeaders}
                 onChange={(e) => setFormHeaders(e.target.value)}
                 rows={2}

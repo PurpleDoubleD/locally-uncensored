@@ -12,6 +12,7 @@ import {
 import { Button } from '../ui/Button'
 import { cn } from '../ui/cn'
 import { useClickAway } from '../ui/useClickAway'
+import { TextArea } from '../../ui/TextArea'
 
 /**
  * The prompt assistant (B43): a few keywords and a template for the model's
@@ -99,7 +100,7 @@ export function PromptAssistant({ onUse, align = 'left' }: {
               <span className="t-label text-gray-400">Prompt assistant</span>
               <span className="t-micro text-gray-500" title={runModel || undefined}>{FAMILY_LABEL[family]}</span>
             </div>
-            <textarea
+            <TextArea
               value={keywords}
               onChange={(e) => { setKeywords(e.target.value); setRefined(null); setNote('') }}
               placeholder="A few keywords, separated by commas: red fox, snowy forest, dusk"
