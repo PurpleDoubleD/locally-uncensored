@@ -196,6 +196,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // may stay empty, the picture decides then.
   const soundWay = useCreateStore((s) => s.soundWay)
   const addSound = intent === 'sound' && soundWayShown(soundWay, isMlxImageHost()) === 'video'
+  const soundEdit = intent === 'sound' && soundWayShown(soundWay, isMlxImageHost()) === 'edit'
   const soundClip = useCreateStore((s) => s.soundClip)
   const soundAddReady = useCreateStore((s) => s.soundAddReady)
   const optionalPrompt = intentTakesOptionalPrompt(intent, backend) || addSound
@@ -532,6 +533,18 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // new character is saved there is nothing to run. On both, no row and no
   // window under the page (David, 21.11.2026).
   if (hubTraining || (hub && hubStep === 'new')) return null
+
+  // Edit Audio (#308) has its own field and buttons (AudioEditPanel). No
+  // prompt window and no Generate under it: they would run nothing.
+  if (soundEdit) {
+    return (
+      <div className="shrink-0 flex flex-col justify-end px-4 pb-4 pt-2 min-h-[192px]" data-prompt-window-area>
+        <div className="mx-auto w-full max-w-[660px] space-y-2.5">
+          <SpecialControls intent={intent} />
+        </div>
+      </div>
+    )
+  }
 
   return (
     // A stable min-height (bottom-anchored) so the prompt window occupies the

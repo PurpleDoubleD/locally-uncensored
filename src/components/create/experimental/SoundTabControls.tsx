@@ -16,10 +16,12 @@ import { galleryLabelShort } from '../../../lib/render/gallery-label'
 import { Segmented } from '../ui/Segmented'
 import { Select, type SelectOption } from '../ui/Select'
 import { Button } from '../ui/Button'
+import { AudioEditPanel } from './AudioEditPanel'
 
 const WAYS: { value: SoundWay; label: string; title: string }[] = [
   { value: 'speech', label: 'Speech', title: 'Your words, spoken in the voice you chose in Voice' },
   { value: 'video', label: 'Add Sound', title: 'Sound for a silent clip, from what the clip shows' },
+  { value: 'edit', label: 'Edit Audio', title: 'A recording cut down to what you ask for, with less noise' },
 ]
 
 export function SoundTabControls() {
@@ -40,6 +42,8 @@ export function SoundTabControls() {
       )}
       {shown === 'speech' ? (
         <p className="t-control text-gray-500 text-center">{SPEECH_LANGUAGES_LINE}</p>
+      ) : shown === 'edit' ? (
+        <AudioEditPanel />
       ) : (
         <AddSoundPart />
       )}

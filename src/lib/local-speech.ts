@@ -3,10 +3,18 @@
 // what it cannot do is said in one sentence with where to fix it.
 
 import { languageLabel, type PocketMiss } from './read-aloud'
+import { isTauri } from '../api/in-tauri'
+import { isMobile } from './device-kind'
 
-/** The two ways of the Sound tab: speech from the prompt, or sound for a
- *  silent clip (Add Sound). */
-export type SoundWay = 'speech' | 'video'
+/** The ways of the Sound tab: speech from the prompt, sound for a silent
+ *  clip (Add Sound), or a recording cut down to what the user asked for
+ *  (Edit Audio, GitHub #308). */
+export type SoundWay = 'speech' | 'video' | 'edit'
+
+/** Edit Audio runs in the desktop app on every system (commands/audio_edit.rs). */
+export function audioEditOffered(): boolean {
+  return isTauri() && !isMobile()
+}
 
 /**
  * Speech in Create is not part of 3.1.4 (David, 28.11.2026: not fitting, not
@@ -18,14 +26,14 @@ export const CREATE_SPEECH: boolean = false
 
 /** The ways the Sound tab has on this computer, in the order it shows them.
  *  Add Sound runs on the Mac's own video engine. None means no Sound tab. */
-export function soundWays(mac: boolean, speech: boolean = CREATE_SPEECH): SoundWay[] {
-  return [...(speech ? ['speech' as const] : []), ...(mac ? ['video' as const] : [])]
+export function soundWays(mac: boolean, speech: boolean = CREATE_SPEECH, edit: boolean = audioEditOffered()): SoundWay[] {
+  return [...(speech ? ['speech' as const] : []), ...(mac ? ['video' as const] : []), ...(edit ? ['edit' as const] : [])]
 }
 
 /** The way that is showing: the stored one where this computer has it, else
  *  the first it has, else none. */
-export function soundWayShown(stored: SoundWay, mac: boolean, speech: boolean = CREATE_SPEECH): SoundWay | null {
-  const ways = soundWays(mac, speech)
+export function soundWayShown(stored: SoundWay, mac: boolean, speech: boolean = CREATE_SPEECH, edit: boolean = audioEditOffered()): SoundWay | null {
+  const ways = soundWays(mac, speech, edit)
   return ways.includes(stored) ? stored : (ways[0] ?? null)
 }
 
