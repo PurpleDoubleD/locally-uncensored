@@ -36,7 +36,7 @@ vi.mock('../../../../api/backend', async (orig) => ({
 vi.mock('../../../../hooks/useGraphicsMemory', () => ({ useGraphicsCardGb: () => null }))
 
 import { Composer } from '../Composer'
-import { ReferenceStrip } from '../ReferenceStrip'
+import { ReferenceStrip, SourceImageTag } from '../ReferenceStrip'
 import { useCreateStore } from '../../../../stores/createStore'
 import { readsEditStrength } from '../../../../lib/edit-references'
 
@@ -68,7 +68,7 @@ describe('each reference tile names itself', () => {
     expect(two.textContent).toBe('Image 2')
     expect(two.getAttribute('title')).toBe('Refer to it as image 2 in your prompt. Click to add it.')
     expect(screen.getByRole('button', { name: 'Add image 3 to the prompt' }).textContent).toBe('Image 3')
-    expect(screen.getByText('Name them in the prompt as image 2, image 3. The image above is image 1.')).toBeTruthy()
+    expect(screen.getByText('Name them in the prompt as image 2, image 3. Your starting picture is image 1.')).toBeTruthy()
   })
 
   it('a click adds the name to the end of the prompt, a space between', () => {
@@ -146,6 +146,34 @@ describe('the line under the strip', () => {
     const line = screen.getByTestId('reference-strip-names')
     // t-label sets text-transform: uppercase (index.css).
     expect(line.className).not.toMatch(/\bt-label\b/)
-    expect(line.textContent).toBe('Name them in the prompt as image 2. The image above is image 1.')
+    expect(line.textContent).toBe('Name them in the prompt as image 2. Your starting picture is image 1.')
+  })
+})
+
+describe('GH #310: the source carries its name, in both layouts', () => {
+  afterEach(() => cleanup())
+
+  it('with a reference, the source says Image 1 and a click adds it; the numbers stay the model\'s', () => {
+    editWith(QWEN21, 'qwenimage', 1)
+    render(<><SourceImageTag /><ReferenceStrip /></>)
+    const tag = screen.getByTestId('source-image-tag')
+    expect(tag.textContent).toBe('Image 1')
+    expect(screen.getByRole('button', { name: 'Add image 2 to the prompt' }).textContent).toBe('Image 2')
+    // Not "the image above": after a run the image above is the result.
+    expect(screen.getByTestId('reference-strip-names').textContent).toBe('Name them in the prompt as image 2. Your starting picture is image 1.')
+    useCreateStore.setState({ prompt: 'put the hat from image 2 on' })
+    fireEvent.click(tag)
+    expect(useCreateStore.getState().prompt).toBe('put the hat from image 2 on image 1')
+  })
+
+  it('COUNTER-CHECK: no tag without references, or on a model that takes none', () => {
+    editWith(QWEN21, 'qwenimage', 0)
+    render(<SourceImageTag />)
+    expect(screen.queryByTestId('source-image-tag')).toBeNull()
+    cleanup()
+    editWith(SDXL, 'sdxl', 0)
+    useCreateStore.setState({ references: refs(1) })
+    render(<SourceImageTag />)
+    expect(screen.queryByTestId('source-image-tag')).toBeNull()
   })
 })

@@ -40,7 +40,7 @@ import { getVideoBundles, checkBundlesOnDisk } from '../../../api/discover'
 import { starterBundleFor, type StarterKind } from '../../../lib/starter-bundle'
 import { lipsyncFitLine } from './lipsyncFit'
 import { useGraphicsCardGb } from '../../../hooks/useGraphicsMemory'
-import { ReferenceStrip } from './ReferenceStrip'
+import { ReferenceStrip, SourceImageTag } from './ReferenceStrip'
 import { EndImageSlot, ImageReferenceStrip, useImageReferenceSupport } from './FrameRefs'
 import { FitStage, FIT_SIDE_FROM } from './FitStage'
 import { BatchStrip, UseOriginalButton, useBatchPickers } from './BatchStrip'
@@ -703,6 +703,7 @@ function SourcePreview({ onOpenMaskEditor }: { onOpenMaskEditor: () => void }) {
           {mask && !noMask && (
             <div className="lu-on-dark absolute top-2 left-2 t-label text-gray-300 bg-black/50 px-2 py-1 rounded-md">mask painted</div>
           )}
+          <SourceImageTag />
           <button
             onClick={() => { setSource(null); setMask(null) }}
             className="lu-on-dark absolute top-2 right-2 w-7 h-7 flex items-center justify-center rounded-lg bg-black/50 text-gray-300 hover:text-white"
@@ -778,11 +779,14 @@ function ResultInputs() {
   return (
     <div className="flex flex-col items-center mt-3" data-testid="result-source-actions">
       <div className="flex items-center gap-3">
-        <img
-          src={source.url}
-          alt="source"
-          className="w-16 h-16 shrink-0 rounded-lg object-cover border border-white/[0.06]"
-        />
+        <div className="relative w-16 h-16 shrink-0">
+          <img
+            src={source.url}
+            alt="source"
+            className="w-16 h-16 rounded-lg object-cover border border-white/[0.06]"
+          />
+          <SourceImageTag />
+        </div>
         <div className="flex flex-col items-start gap-1">
           <p className="t-body text-gray-500 max-w-[12rem]">
             {intent === 'edit' ? 'Create edits this image again.'
