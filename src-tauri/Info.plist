@@ -10,6 +10,10 @@
      sentence in the prompt. LU does that when Ollama or ComfyUI is set to an
      address on another machine (Settings), and it serves Remote Access and
      the local API to devices on the network when the user switches them on.
+
+     NSCameraUsageDescription: Voice can show the camera to the chat model
+     (GitHub #237), only after a click in a running session. Without the key
+     macOS refuses getUserMedia for video without asking.
      Everything on 127.0.0.1 (the built-in engine, the media engines) never
      triggers the prompt. scripts/verify-mac-bundle.sh requires both keys in
      the built bundle. -->
@@ -17,6 +21,8 @@
 <dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>Voice chat and dictation transcribe your speech locally on this device.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Voice can look through your camera when you switch it on in a voice session. The picture stays on this device unless you talk to a cloud model.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>LU connects to AI engines you run on other devices on your network, and to phones and apps you pair with it.</string>
 </dict>
