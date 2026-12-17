@@ -2,8 +2,8 @@
  * GH #287: a clip made from the phone over LU Remote had no length control.
  * The desktop now tells the phone, per video model, the Frames range of the
  * desktop slider (lib/video-length), cut to what a run from the phone can
- * make: the generation cap of the family (LTX 2.5 stops at 242 while the
- * slider goes to 257) and, for Wan, the 81 frames it holds steady in one
+ * make: the generation cap of the family (a cap below the slider ends the
+ * range at the grid point under it) and, for Wan, the 81 frames it holds steady in one
  * piece (longer Wan clips are made in sections on the desktop only).
  */
 import { describe, it, expect } from 'vitest'

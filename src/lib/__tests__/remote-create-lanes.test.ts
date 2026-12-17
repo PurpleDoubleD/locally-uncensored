@@ -61,7 +61,7 @@ vi.mock('../../api/comfyui', async (orig) => ({
 const macLoras = { names: [] as string[] }
 vi.mock('../../api/mlx-loras', () => ({ listMlxLoras: async () => ({ loras: macLoras.names.map((name) => ({ name })) }) }))
 // The frame cap of a family as getModelCapabilities derives it (defaults x 2, at least 161).
-const FRAME_CAPS: Record<string, number> = { ltx25: 242, wan: 161 }
+const FRAME_CAPS: Record<string, number> = { ltx25: 241, wan: 161 }
 vi.mock('../../api/comfyui-nodes', async () => {
   const { classifyModel } = await vi.importActual<typeof import('../../api/comfyui')>('../../api/comfyui')
   return {
@@ -252,7 +252,7 @@ describe('GH #287: each video model tells the phone how long a clip may be', () 
     const of = (kind: 'video' | 'image-to-video', id: string) => caps.kinds[kind]?.models.find((m) => m.id === id)
     expect(of('video', 'minimax_h3_fp8.safetensors')?.frames).toEqual({ min: 5, max: 362, step: 17, default: 124, fps: 24 })
     expect(of('image-to-video', 'minimax_h3_fp8.safetensors')?.frames).toMatchObject({ max: 362, default: 124 })
-    // LTX 2.5: the slider ends at 257, a run past 242 is refused.
+    // LTX 2.5: the run and the desktop slider end at 241 (lib/video-length).
     expect(of('video', 'ltx-2.5-distilled.safetensors')?.frames).toMatchObject({ min: 9, max: 241, step: 8, default: 121 })
     expect(of('video', 'wan2.1_t2v_14B.safetensors')?.frames).toMatchObject({ min: 1, max: 81, step: 4, default: 81, fps: 16 })
     // A picture model has no length.
