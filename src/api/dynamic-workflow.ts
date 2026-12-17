@@ -1,7 +1,7 @@
 import { onComfyVideoGrid } from '../lib/comfy-video-grid'
 import { transparentPrompt } from '../lib/transparent-image'
 import {
-  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner,
+  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner, isWan22HighNoise, wan22LowNoiseName,
   findMatchingAudioEncoder, findMatchingClipVision, findFramePackCLIPPair, getSystemVRAM,
 } from './comfyui'
 import { isMacOS } from './backend'
@@ -1935,13 +1935,24 @@ export async function buildDynamicWorkflow(
 
   // Wan 2.2 A14B (GH #193): the high noise half lays out the clip, the low
   // noise half finishes it, the split ComfyUI's own template runs (two
-  // KSamplerAdvanced, the first returns its leftover noise). Only when the
-  // picked file is the high half and its partner sits in the same loader
-  // list; otherwise the one file runs alone as before. LoRAs stay on the
-  // picked half.
+  // KSamplerAdvanced, the first returns its leftover noise). A picked low
+  // half runs alone. LoRAs stay on the picked half.
+  // GH #365: a high half whose partner LU cannot find used to run all steps
+  // alone and gave a clip the low half never finished, without a word. It
+  // stops now and names the file it needs.
   const lowNoisePartner = isVideo && type === 'wan' && !fromCheckpoint && !!allNodes['KSamplerAdvanced']
     ? wan22LowNoisePartner(params.model, listedUnets)
     : null
+  if (isVideo && type === 'wan' && !fromCheckpoint && !lowNoisePartner && isWan22HighNoise(params.model)) {
+    throw new WorkflowUnavailableError(
+      allNodes['KSamplerAdvanced']
+        ? `${params.model.split(/[\\/]/).pop()} is the first half of Wan 2.2 A14B and needs its second half, ${wan22LowNoiseName(params.model)}, to finish the clip. Put it in ComfyUI/models/diffusion_models, or install a Wan 2.2 A14B bundle in the Model Manager.`
+        : 'Wan 2.2 A14B runs in two halves, and this ComfyUI is too old for that. Update ComfyUI and try again.',
+      strategy,
+      undefined,
+      allNodes['KSamplerAdvanced'] ? undefined : { needsComfyUpdate: true },
+    )
+  }
   let highNoiseStage: { id: string; lowId: string; split: number } | null = null
   let lowModelRef: [string, number] | null = null
   if (lowNoisePartner) {

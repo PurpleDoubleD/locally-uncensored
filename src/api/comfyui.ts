@@ -361,17 +361,62 @@ export function isWan22A14B(name: string): boolean {
     || /(^|[^a-z])[it]2v([^a-z]|$)/.test(lower)
 }
 
+/** "high" as the A14B halves spell it: before "noise" or a separator, in a
+ *  folder or a file name (HighNoise/, high_noise, -HIGH_, high/). */
+const WAN22_HIGH = /high(?=[._-]?noise|[._\-/\\])/
+
+/** True for the high noise half of the Wan 2.2 A14B pair. */
+export function isWan22HighNoise(name: string): boolean {
+  return isWan22A14B(name) && WAN22_HIGH.test(name.toLowerCase())
+}
+
+/** The low noise file name this high noise half pairs with: every "high"
+ *  in the name turned into "low", without the folder. For the message when
+ *  it is missing. */
+export function wan22LowNoiseName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? name
+  return base.replace(new RegExp(WAN22_HIGH.source, 'gi'), (m) => (m === 'HIGH' ? 'LOW' : m[0] === 'H' ? 'Low' : 'low'))
+}
+
+const wan22Task = (lower: string): 'i2v' | 't2v' | null =>
+  /(^|[^a-z])i2v([^a-z]|$)/.test(lower) ? 'i2v' : /(^|[^a-z])t2v([^a-z]|$)/.test(lower) ? 't2v' : null
+
 /** The low noise half that finishes what this high noise A14B file starts,
- *  from the names the loader lists, or null. Same name with the one "high"
+ *  from the names the loader lists, or null. The same name with "high"
  *  turned into "low": high_noise → low_noise (Comfy-Org), HighNoise →
- *  LowNoise (QuantStack GGUF), HIGH → LOW (Kijai). */
+ *  LowNoise (QuantStack GGUF), HIGH → LOW (Kijai).
+ *
+ *  GH #365: QuantStack's repo keeps each half in its own folder
+ *  (HighNoise/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf), and only the first
+ *  "high", the folder, used to turn. In order:
+ *    1. every "high" in folder and name turned (QuantStack folders);
+ *    2. only the first one turned (the flat names, as before);
+ *    3. the turned file name in any folder (the halves in different places);
+ *    4. a low half of the same task in another quant (fp16 high, fp8 low),
+ *       the one listed first by name. Mixed precisions sample together fine;
+ *       the high half alone does not finish the clip. */
 export function wan22LowNoisePartner(name: string, listed: string[]): string | null {
-  if (!isWan22A14B(name)) return null
+  if (!isWan22HighNoise(name)) return null
   const lower = name.toLowerCase()
-  const at = lower.search(/high(?=[._-]?noise|[._-])/)
-  if (at < 0) return null
-  const want = lower.slice(0, at) + 'low' + lower.slice(at + 4)
-  return listed.find((n) => n.toLowerCase() === want) ?? null
+  const all = lower.replace(new RegExp(WAN22_HIGH.source, 'g'), 'low')
+  const first = lower.replace(WAN22_HIGH, 'low')
+  for (const want of [all, first]) {
+    const found = listed.find((n) => n.toLowerCase() === want)
+    if (found) return found
+  }
+  const base = (n: string) => n.toLowerCase().split(/[\\/]/).pop() ?? ''
+  const wantBase = wan22LowNoiseName(name).toLowerCase()
+  const sameBase = listed.filter((n) => base(n) === wantBase)
+  if (sameBase.length > 0) return sameBase[0]
+  const task = wan22Task(lower)
+  if (!task) return null
+  const lows = listed
+    .filter((n) => isWan22A14B(n) && !WAN22_HIGH.test(n.toLowerCase()) && /low(?=[._-]?noise|[._\-/\\])/.test(n.toLowerCase()))
+    .filter((n) => wan22Task(n.toLowerCase()) === task)
+  // Same file kind first (a GGUF high half with a GGUF low half), then by name.
+  const ext = (n: string) => n.toLowerCase().split('.').pop()
+  lows.sort((a, b) => Number(ext(b) === ext(lower)) - Number(ext(a) === ext(lower)) || a.localeCompare(b))
+  return lows[0] ?? null
 }
 
 export function classifyModel(name: string | null | undefined): ModelType {
