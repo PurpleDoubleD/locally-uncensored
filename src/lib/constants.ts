@@ -107,6 +107,10 @@ export const DEFAULT_SETTINGS: Settings = {
   // downgrade (lib/persist-version.ts, DOWNGRADE-KONTRAKT).
   autoCompact: true,
   chatRecall: false,
+  // GH #205: the defaults recall had before they could be set.
+  chatRecallEmbeddingModel: '',
+  chatRecallDepth: 4,
+  chatRecallPieceChars: 1200,
   autoCompactThreshold: 0,
   // GH #171: 0 = an attached file takes what the model's context allows.
   // Additive like the key above, no version bump.

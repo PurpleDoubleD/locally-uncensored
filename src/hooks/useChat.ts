@@ -81,6 +81,7 @@ import { emptyAnswerExplanation } from "../lib/answer-notes"
 import { beginModelSwitchWatch, cutByModelSwitch, finishReasonAfterSwitch, MODEL_SWITCH_FINISH } from "../lib/model-switch-stop"
 import { log } from "../lib/logger"
 import { recallForTurn } from "../lib/chat-recall-run"
+import { sentMessageIds } from "../lib/chat-recall"
 import { CREDITS_EXHAUSTED_MESSAGE } from '../lib/credits-exhausted'
 import { messageErrorFor } from '../lib/message-error'
 import { thinkingClock } from '../lib/thinking-clock'
@@ -1594,20 +1595,6 @@ export function useChat() {
     // see it. The binding above was taken before the turn started.
     const convNow = useChatStore.getState().conversations.find((c) => c.id === convId) ?? conv
 
-    // 3.0.9 (B33, GH #205): the messages the compaction keeps out of the
-    // payload, recalled by meaning and sent word for word in the turn note.
-    // After the auto-compact above, so a summary written this turn already
-    // counts. Off unless switched on, local embedder only (lib/chat-recall-run).
-    const recallNote = settings.chatRecall === true && !phoneSystemNote
-      ? await recallForTurn({
-          conversationId: convId,
-          messages: convNow.messages,
-          compactions: convNow.compactions,
-          query: content,
-          embeddingModel: useRAGStore.getState().embeddingModel,
-        })
-      : ''
-
     // GH #180: a thread that has been a group keeps who said what. The other
     // speakers' turns go out as tagged user turns, as in the group itself,
     // instead of as this model's own.
@@ -1632,7 +1619,7 @@ export function useChat() {
     // never the lenient guess that calls every unknown model sighted.
     const historyImagesToModel = declaredVision(useModelStore.getState().models.find((x) => x.name === activeModel)) ?? modelNameSuggestsVision(activeModel)
     const lastUserMessage = [...convNow.messages].reverse().find((x) => x.role === 'user')
-    const candidate = capMessageCount(withTurnContext([
+    const candidateWith = (note: string) => capMessageCount(withTurnContext([
         ...(systemPrompt ? [{ role: "system" as const, content: systemPrompt }] : []),
         // Bug B3: a stored role:'system' message is an APP notice, never a
         // model turn. MessageList hides it, useCodex and useAgentChat both
@@ -1673,7 +1660,44 @@ export function useChat() {
             ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}),
             ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
           })),
-      ], [turnContext, recallNote].filter(Boolean).join('\n\n')))
+      ], note))
+    const phoneOwnsFit = isMobile() && phoneFitApplies(modelWindowTokens)
+    const budgetInput = {
+      note: personaNote,
+      providerId,
+      modelWindow: modelWindowTokens,
+      sendWindowTokens: sendWindowFor(settings, activeModel),
+      contextDecay: settings.contextDecay,
+      // R2-3: der Hauptpfad des einfachen Chats liess dieses Feld weg, also
+      // galt hier die Deckelung fuer bezahlte Anbieter und der eigene
+      // LAN-Server wurde bei 64000 gekappt statt bei 209715. Ein Server im
+      // eigenen Netz stellt keine Rechnung; jeder andere Sendepfad gibt es
+      // schon mit (useAgentChat, useCodex, useABCompare, run-compact-command).
+      localBackend: sendsToALanBackend(providerId, activeModel),
+      answerTokens: settings.maxTokens,
+      notice: 'chat' as const,
+    }
+
+    // 3.0.9 (B33, GH #205): the messages this turn does not send in full,
+    // recalled by meaning and sent word for word in the turn note. After the
+    // auto-compact above, so a summary written this turn already counts. Off
+    // unless switched on, local embedder only (lib/chat-recall-run). Since
+    // 3.1.9 also what the send budget leaves out of a chat that was never
+    // compacted: a dry run of the same budget says which messages go out, and
+    // the rest are candidates. Depth, piece size and model come from Settings.
+    const recallNote = settings.chatRecall === true && !phoneSystemNote
+      ? await recallForTurn({
+          conversationId: convId,
+          messages: convNow.messages,
+          compactions: convNow.compactions,
+          query: content,
+          embeddingModel: settings.chatRecallEmbeddingModel?.trim() || useRAGStore.getState().embeddingModel,
+          depth: settings.chatRecallDepth,
+          pieceChars: settings.chatRecallPieceChars,
+          sentIds: sentMessageIds(convNow.messages, applyChatSendBudget(candidateWith(turnContext), budgetInput).messages),
+        })
+      : ''
+    const candidate = candidateWith([turnContext, recallNote].filter(Boolean).join('\n\n'))
     // Phone only, and only for the small window of its own engine: ONE rule decides what a request leaves out,
     // the one below (fitChatForPhone), which is also the rule the context chip runs over the chat. The send
     // budget of the desktop ran in front of it and had its own idea: it cut the first long message of a chat
@@ -1681,23 +1705,10 @@ export function useChat() {
     // went out without its long note once and with a third of it the next time, and the chip said "9%, older
     // left out", then "63%" without a word (check 4 on Android, F7). On a desktop and for a cloud model
     // nothing changes: the budget runs as before.
-    const phoneOwnsFit = isMobile() && phoneFitApplies(modelWindowTokens)
     const budgetedBySendWindow = phoneOwnsFit ? candidate : applyChatSendBudget(
       candidate,
       {
-        note: personaNote,
-        providerId,
-        modelWindow: modelWindowTokens,
-        sendWindowTokens: sendWindowFor(settings, activeModel),
-        contextDecay: settings.contextDecay,
-        // R2-3: der Hauptpfad des einfachen Chats liess dieses Feld weg, also
-        // galt hier die Deckelung fuer bezahlte Anbieter und der eigene
-        // LAN-Server wurde bei 64000 gekappt statt bei 209715. Ein Server im
-        // eigenen Netz stellt keine Rechnung; jeder andere Sendepfad gibt es
-        // schon mit (useAgentChat, useCodex, useABCompare, run-compact-command).
-        localBackend: sendsToALanBackend(providerId, activeModel),
-        answerTokens: settings.maxTokens,
-        notice: 'chat',
+        ...budgetInput,
         // GH #201: older turns that did not go out are said next to the answer.
         onTrimmed: (dropped) => useChatStore.getState().updateMessageHistoryTrim(convId, assistantMessage.id, {
           dropped,

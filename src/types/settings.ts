@@ -338,6 +338,16 @@ export interface Settings {
    * it only runs on a local embedder (bundled server or Ollama on loopback).
    */
   chatRecall?: boolean
+  /** GH #205: the embedding model recall uses on an Ollama on this computer,
+   *  '' or absent for the one Document Chat uses. The LU Engine embeds with
+   *  its own server model whatever this says. */
+  chatRecallEmbeddingModel?: string
+  /** GH #205: how many pieces one turn may bring back (lib/chat-recall.ts,
+   *  RECALL_DEPTH_CHOICES). Absent = 4. */
+  chatRecallDepth?: number
+  /** GH #205: how long one recalled piece is, in characters
+   *  (RECALL_PIECE_CHOICES). Absent = 1200. */
+  chatRecallPieceChars?: number
   /**
    * Auto-compact trigger, as a fraction of the send window. 2.6.8.
    *

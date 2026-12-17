@@ -139,7 +139,7 @@ describe('B33: wired into the chat turn', () => {
   it('the plain chat asks for recall only when the switch is on, after the auto-compact', () => {
     expect(useChat).toMatch(/const recallNote = settings\.chatRecall === true && !phoneSystemNote\s*\? await recallForTurn\(/)
     expect(useChat.indexOf('const recallNote')).toBeGreaterThan(useChat.indexOf('await maybeAutoCompact('))
-    expect(useChat).toMatch(/\], \[turnContext, recallNote\]\.filter\(Boolean\)\.join\('\\n\\n'\)\)\)/)
+    expect(useChat).toMatch(/const candidate = candidateWith\(\[turnContext, recallNote\]\.filter\(Boolean\)\.join\('\\n\\n'\)\)/)
   })
 
   it('a deleted chat takes its vectors with it', () => {

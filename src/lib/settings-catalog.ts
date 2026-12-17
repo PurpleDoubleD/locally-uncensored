@@ -15,6 +15,7 @@
 // none of the three, so a new setting cannot slip through unclassified.
 
 import { ENGINE_BATCH_SIZES, engineBatchSize } from './engine-batch'
+import { RECALL_DEPTH_CHOICES, RECALL_PIECE_CHOICES } from './chat-recall-choices'
 import type { Settings } from '../types/settings'
 import type { SettingsTab } from './settings-reset'
 import { EFFORT_STEPS } from './effort'
@@ -134,6 +135,18 @@ const engineBatch: Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> = {
     return { ok: false, error: `expects 0 (auto) or one of ${ENGINE_BATCH_SIZES.join(', ')}` }
   },
   show: (s) => (engineBatchSize(s) ? `${String(s)} tokens` : '0 (auto)'),
+}
+
+/** GH #205: one of the offered numbers. */
+function recallChoice(values: readonly number[], unit: string): Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> {
+  return {
+    allowed: `${values.join(', ')} ${unit}`,
+    parse: (v) => {
+      const n = num(v)
+      return n !== null && values.includes(n) ? { ok: true, value: n } : { ok: false, error: `expects one of ${values.join(', ')}` }
+    },
+    show: (s) => `${String(s)} ${unit}`,
+  }
 }
 
 function real(min: number, max: number): Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> {
@@ -268,7 +281,10 @@ const e = (
 export const CATALOG: readonly CatalogEntry[] = [
   // Context. Three different knobs, the help says which is which.
   e('autoCompact', 'Auto-compact', 'general', 'Summarise older turns automatically when the chat nears the context window.', bool()),
-  e('chatRecall', 'Recall older messages', 'general', 'After a compaction, send the older messages that relate to the new one along, found by a local embedding model.', bool()),
+  e('chatRecall', 'Recall older messages', 'general', 'Send the older messages a compaction or the context limit left out along when they relate to the new one, found by a local embedding model.', bool()),
+  e('chatRecallDepth', 'Recall depth', 'general', 'How many older pieces one message may bring back.', recallChoice(RECALL_DEPTH_CHOICES, 'pieces')),
+  e('chatRecallPieceChars', 'Recall piece size', 'general', 'How long one recalled piece is, in characters.', recallChoice(RECALL_PIECE_CHOICES, 'characters')),
+  e('chatRecallEmbeddingModel', 'Recall embedding model', 'general', 'The Ollama embedding model recall uses, empty for the one Document Chat uses.', text(100)),
   e('autoCompactThreshold', 'Auto-compact at', 'general', 'How full the context window gets before auto-compact runs.', compactThreshold),
   e('contextWindowOverride', 'Context window (Ollama)', 'general', 'num_ctx sent to Ollama, in tokens. Other backends ignore it; an API model whose server reports no window gets its own from the context button in the chat.', int(0, CONTEXT_WINDOW_MAX, 'tokens', 'auto')),
   e('engineIdleUnloadMinutes', 'Unload the chat model when unused', 'backends', 'Minutes without use before LU Engine, Ollama or LM Studio frees the model.', int(0, 1_440, 'min', 'never')),
@@ -569,7 +585,7 @@ export const SETTINGS_AREAS: Record<SettingsArea, { label: string; words: readon
 
 /** Area of the entries written before C60, by key; the rest by tab. */
 const AREA_BY_KEY: Record<string, SettingsArea> = {
-  autoCompact: 'context', chatRecall: 'context', autoCompactThreshold: 'context', contextWindowOverride: 'context',
+  autoCompact: 'context', chatRecall: 'context', chatRecallDepth: 'context', chatRecallPieceChars: 'context', chatRecallEmbeddingModel: 'context', autoCompactThreshold: 'context', contextWindowOverride: 'context',
   'builtinEngine.ctx': 'context', attachmentTokenLimit: 'context', contextDecay: 'context', codexSendWindowTokens: 'context',
   temperature: 'sampling', topP: 'sampling', topK: 'sampling', maxTokens: 'sampling',
   thinkingEnabled: 'thinking', reasoningEffort: 'thinking', thinkingBudget: 'thinking',
