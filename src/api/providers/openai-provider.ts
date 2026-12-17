@@ -1339,6 +1339,8 @@ export class OpenAIProvider implements ProviderClient {
     let promptTokens = 0
     let completionTokens = 0
     let cachedTokens = 0
+    // GH #292: how long the server took to write the answer, when it says.
+    let writeMs = 0
     let finishReason: string | undefined
     const billing = chatBilling(res)
     const doneChunk = (fallbackReason: string): ChatStreamChunk => {
@@ -1351,6 +1353,7 @@ export class OpenAIProvider implements ProviderClient {
         promptEvalCount: promptTokens || undefined,
         evalCount: completionTokens || undefined,
         cachedPromptCount: cachedTokens || undefined,
+        evalDurationMs: writeMs > 0 ? writeMs : undefined,
         billing,
       }
     }
@@ -1400,6 +1403,12 @@ export class OpenAIProvider implements ProviderClient {
 
         // Real token usage, the include_usage final chunk carries `usage` with
         // an empty choices[], so capture it BEFORE the choice guard below.
+        const timed = chunk.timings
+        if (timed?.predicted_ms && timed.predicted_ms > 0) {
+          writeMs = timed.predicted_ms
+          // A server that times but sends no usage still says how many it wrote.
+          if (!completionTokens && timed.predicted_n) completionTokens = timed.predicted_n
+        }
         const u = chunk.usage
         if (u) {
           promptTokens = u.prompt_tokens || promptTokens

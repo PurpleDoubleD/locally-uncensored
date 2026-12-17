@@ -14,6 +14,7 @@
 // lib/__tests__/settings-catalog.test.ts fails when a key of Settings is in
 // none of the three, so a new setting cannot slip through unclassified.
 
+import { ENGINE_BATCH_SIZES, engineBatchSize } from './engine-batch'
 import type { Settings } from '../types/settings'
 import type { SettingsTab } from './settings-reset'
 import { EFFORT_STEPS } from './effort'
@@ -120,6 +121,19 @@ function int(min: number, max: number, unit = '', zero?: string): Pick<CatalogEn
     },
     show: (s) => (zero && s === 0 ? `0 (${zero})` : `${String(s)}${u}`),
   }
+}
+
+/** GH #292: the batch size of the LU Engine, auto or one of the offered sizes. */
+const engineBatch: Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> = {
+  allowed: `0 (auto) or ${ENGINE_BATCH_SIZES.join(', ')} tokens`,
+  parse: (v) => {
+    if (typeof v === 'string' && /^auto/i.test(v.trim())) return { ok: true, value: 0 }
+    const n = num(v)
+    if (n === 0) return { ok: true, value: 0 }
+    if (n !== null && engineBatchSize(n) === n) return { ok: true, value: n }
+    return { ok: false, error: `expects 0 (auto) or one of ${ENGINE_BATCH_SIZES.join(', ')}` }
+  },
+  show: (s) => (engineBatchSize(s) ? `${String(s)} tokens` : '0 (auto)'),
 }
 
 function real(min: number, max: number): Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> {
@@ -309,6 +323,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   // Hardware
   e('builtinEngine.gpuLayers', 'GPU layers (LU Engine)', 'backends', 'Layers offloaded to the GPU, -1 = all. Applies on the next engine start.', int(-1, 999)),
   e('builtinEngine.threads', 'CPU threads (LU Engine)', 'backends', 'CPU threads, -1 = auto. Applies on the next engine start.', int(-1, 256)),
+  e('builtinEngine.batchSize', 'Batch size (LU Engine)', 'backends', 'Prompt tokens read per step. Bigger reads long prompts faster and takes more memory. Applies on the next engine start.', engineBatch),
   e('builtinEngine.flashAttn', 'Flash attention (LU Engine)', 'backends', 'Applies on the next engine start.', oneOf(['auto', 'on', 'off'])),
   e('builtinEngine.cacheTypeK', 'KV cache K (LU Engine)', 'backends', 'K cache type, f16 = unquantized.', oneOf(['f16', 'bf16', 'q8_0', 'q4_0'])),
   e('builtinEngine.cacheTypeV', 'KV cache V (LU Engine)', 'backends', 'V cache type; quantized needs flash attention.', oneOf(['f16', 'bf16', 'q8_0', 'q4_0'])),

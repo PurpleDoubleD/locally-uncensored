@@ -51,6 +51,8 @@ export interface BuiltinEngineTuning {
   cacheTypeV: 'f16' | 'bf16' | 'q8_0' | 'q4_0'
   /** CPU threads for generation. <=0 = auto. */
   threads: number
+  /** GH #292: prompt tokens read per step (`-b`/`-ub`). 0 or absent = auto. */
+  batchSize?: number
   /** GPU layers to offload. -1 = all layers, 0 = CPU-only. */
   gpuLayers: number
   /** Pin the model in RAM (`--mlock`). */

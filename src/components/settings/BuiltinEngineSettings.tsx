@@ -18,6 +18,12 @@ import { FitActionButtons } from '../ui/FitActionButtons'
 import type { BuiltinEngineTuning } from '../../types/settings'
 import { isMacOS, isWindows } from '../../api/backend'
 import { engineOffloadWords, gpuLayersHint, gpuLayersLabel, gpuLayersTitle } from '../../lib/mac-pc-words'
+import { ENGINE_BATCH_SIZES, engineBatchSize, engineThreadChoices } from '../../lib/engine-batch'
+
+/** The threads this processor offers, as the web view reports them. */
+function processorThreads(): number {
+  return typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 ? navigator.hardwareConcurrency : 8
+}
 
 type KvType = BuiltinEngineTuning['cacheTypeK']
 
@@ -233,17 +239,37 @@ export function BuiltinEngineSettings() {
         </Hinweis>
       )}
 
-      {/* Threads */}
+      {/* Threads and batch size (GH #292). Auto leaves llama.cpp its own
+          choice, which is right for most machines. */}
       <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="CPU threads for generation. -1 = auto (llama.cpp picks).">CPU threads</span>
-        <input
-          type="number"
-          value={tuning.threads}
-          onChange={(e) => { const n = parseInt(e.target.value); patch({ threads: Number.isNaN(n) ? -1 : Math.max(-1, n) }) }}
-          min={-1}
-          placeholder="-1"
-          className={numberInputCls}
-        />
+        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="How many processor threads write each word. Auto lets llama.cpp pick.">CPU threads</span>
+        <select
+          value={tuning.threads > 0 ? tuning.threads : -1}
+          onChange={(e) => patch({ threads: Number(e.target.value) })}
+          className={selectCls}
+          data-testid="engine-threads"
+        >
+          {engineThreadChoices(processorThreads(), tuning.threads).map((n) => (
+            <option key={n} value={n}>{n > 0 ? String(n) : 'Auto'}</option>
+          ))}
+        </select>
+      </div>
+      <div className="flex items-center justify-between">
+        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="How many prompt tokens are read in one step.">Batch size</span>
+        <select
+          value={engineBatchSize(tuning.batchSize)}
+          onChange={(e) => patch({ batchSize: Number(e.target.value) })}
+          className={selectCls}
+          data-testid="engine-batch-size"
+        >
+          <option value={0}>Auto</option>
+          {ENGINE_BATCH_SIZES.map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </select>
+      </div>
+      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
+        A bigger batch reads a long message faster before the first word and takes more memory. Threads matter most when the model runs on the processor.
       </div>
 
       {/* GPU layers. A Mac reads its own words (lib/mac-pc-words). */}

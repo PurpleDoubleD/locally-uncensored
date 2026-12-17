@@ -32,6 +32,8 @@ export interface StreamedProviderTurn {
   evalCount?: number
   /** Of promptEvalCount, served from the upstream's prompt cache. */
   cachedPromptCount?: number
+  /** How long the backend took to write this turn, when it says (GH #292). */
+  evalDurationMs?: number
   finishReason?: string
   billing?: ChatBilling
 }
@@ -74,6 +76,7 @@ export async function streamProviderTurn(
       turn.promptEvalCount = chunk.promptEvalCount
       turn.evalCount = chunk.evalCount
       turn.cachedPromptCount = chunk.cachedPromptCount
+      turn.evalDurationMs = chunk.evalDurationMs
       turn.finishReason = chunk.finishReason
       turn.billing = chunk.billing
     }
