@@ -2,18 +2,19 @@
 // an object goes by painting over it in Edit and pressing Create without a
 // prompt.
 //
-// ComfyUI wires a mask into the SD 1.5 and SDXL checkpoint graph only
-// (api/dynamic-workflow.ts, sdCheckpointFamily). Every other family refuses
-// it at build time, so the tab says so before the click. On a Mac every model
-// of the Edit lane is Qwen-Image 2.1, which reads the mask (mflux
-// `--mask-image`, commands/image_mflux.rs).
+// ComfyUI wires a mask into the SD 1.5 and SDXL checkpoint graph and, since
+// 3.1.9 (W36), into the Qwen-Image 2.1 edit (api/dynamic-workflow.ts,
+// addQwenMaskedLatent). Every other family refuses it at build time, so the
+// tab says so before the click. On a Mac every model of the Edit lane is
+// Qwen-Image 2.1, which reads the mask (mflux `--mask-image`,
+// commands/image_mflux.rs).
 
-/** The model types that reach the checkpoint graph. 'unknown' does too: the
- *  builder falls through to CheckpointLoaderSimple for it. */
-const COMFY_MASK_TYPES: ReadonlySet<string> = new Set(['sd15', 'sdxl', 'unknown'])
+/** The model types whose graph takes a mask. 'unknown' does too: the builder
+ *  falls through to CheckpointLoaderSimple for it. */
+const COMFY_MASK_TYPES: ReadonlySet<string> = new Set(['sd15', 'sdxl', 'unknown', 'qwenimage'])
 
 export const MASK_NEEDS_CHECKPOINT =
-  'This model cannot use a mask. Pick an SDXL or SD 1.5 checkpoint, or clear the mask to edit the whole image.'
+  'This model cannot use a mask. Pick Qwen-Image 2.1, an SDXL or an SD 1.5 checkpoint, or clear the mask to edit the whole image.'
 
 export const MASK_PROMPT_PLACEHOLDER = 'Describe what goes there, or leave this empty to repaint the area from its surroundings…'
 

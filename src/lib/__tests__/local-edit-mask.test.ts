@@ -36,16 +36,20 @@ const MODELS = { motionModels: [] } as unknown as AvailableModels
 const base = { intent: 'edit', backend: 'local' as const, mac: false, hasMask: true, modelType: 'flux' }
 
 describe('which local models read a mask', () => {
-  it('is exactly the types the builder sends down the checkpoint graph', () => {
+  it('is exactly the types the builder sends down the checkpoint graph, and Qwen-Image 2.1 (W36)', () => {
     for (const type of IMAGE_TYPES) {
-      expect(comfyModelTakesMask(type), type).toBe(determineStrategy(type, false, NODES, MODELS).strategy === 'checkpoint')
+      const strategy = determineStrategy(type, false, NODES, MODELS).strategy
+      expect(comfyModelTakesMask(type), type).toBe(strategy === 'checkpoint' || type === 'qwenimage')
     }
+    expect(comfyModelTakesMask('qwenimage')).toBe(true)
   })
 
   it('a model that cannot is named before the click', () => {
     expect(localEditMaskBlock(base)).toBe(MASK_NEEDS_CHECKPOINT)
     expect(localEditMaskBlock({ ...base, modelType: 'sdxl' })).toBeNull()
     expect(localEditMaskBlock({ ...base, modelType: 'sd15' })).toBeNull()
+    expect(localEditMaskBlock({ ...base, modelType: 'qwenimage' })).toBeNull()
+    expect(localEditMaskBlock({ ...base, modelType: 'qwenimage1' })).toBe(MASK_NEEDS_CHECKPOINT)
   })
 
   it('says nothing without a mask, on a Mac, in the cloud or on another tab', () => {

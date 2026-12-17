@@ -765,17 +765,17 @@ export async function buildDynamicWorkflow(
   // the pre-2.5.7 behavior was exactly that: a masked edit fell through to
   // plain img2img and repainted the WHOLE image.
   //
-  // Qwen-Image 2.1 stays behind this gate on purpose, although the model
-  // itself can do local edits. TextEncodeQwenImage21 takes no mask input at
-  // all (see its schema: clip, prompt, negative_prompt, vae, resolution and
-  // the image slots), so a painted mask would be dropped exactly the way this
-  // check exists to prevent. The model's own route for a local change is a
-  // marking drawn into the picture plus a prompt that names it, which is a
-  // different surface from the mask editor and is not built in this cut.
+  // W36 (3.1.9): a Qwen-Image 2.1 edit takes the mask too. Its encode node
+  // (TextEncodeQwenImage21) has no mask input, so the mask does not go there:
+  // the source is VAE-encoded at the canvas and SetLatentNoiseMask lets the
+  // sampler change only the painted area, with the instruction and the whole
+  // picture as the reference. ImageCompositeMasked puts the unpainted pixels
+  // back untouched after the decode (see qwenMaskedEdit below).
   const sdCheckpointFamily = strategy === 'checkpoint' || strategy === 'unet_sdxl' || strategy === 'unet_sd15'
-  if (!isVideo && gp.inputImage && gp.maskImage && !sdCheckpointFamily) {
+  const qwenMaskEdit = !isVideo && strategy === 'unet_qwenimage' && !!gp.inputImage && !!gp.maskImage
+  if (!isVideo && gp.inputImage && gp.maskImage && !sdCheckpointFamily && !qwenMaskEdit) {
     throw new WorkflowUnavailableError(
-      'Local image editing needs an SD 1.5 / SDXL checkpoint. Pick a checkpoint model for Edit. FLUX and video models are not wired for local inpaint.',
+      'Local image editing with a mask needs Qwen-Image 2.1 or an SD 1.5 / SDXL checkpoint. Pick one of them for Edit. FLUX and video models are not wired for local inpaint.',
       strategy,
     )
   }
@@ -1609,6 +1609,21 @@ export async function buildDynamicWorkflow(
     // drawn on the picture are still there to follow.
   }
 
+  // W36: a masked Qwen-Image 2.1 edit. The source and the mask are scaled to
+  // the canvas the same way (cropped from the centre where the shape
+  // differs), so the painted area stays where it was painted.
+  let qwenMaskComposite: { destination: [string, number]; mask: [string, number] } | null = null
+  if (qwenMaskEdit) {
+    const masked = addQwenMaskedLatent(workflow, n, allNodes, {
+      image: gp.inputImage!, mask: gp.maskImage!, vae: [vaeSourceId, vaeOutputSlot],
+      width: params.width, height: params.height, growBy: gp.growMaskBy ?? 6,
+    })
+    n = masked.n
+    latentRef = masked.latent
+    qwenMaskComposite = { destination: masked.pixels, mask: masked.mask }
+    delete workflow[latentId]
+  }
+
   if (isQwen1Edit && qwen1EditImageRef) {
     const encId = String(n++)
     workflow[encId] = { class_type: 'VAEEncode', inputs: { pixels: qwen1EditImageRef, vae: [vaeSourceId, vaeOutputSlot] } }
@@ -2140,10 +2155,30 @@ export async function buildDynamicWorkflow(
     // Video output: core SaveVideo (mp4) > VHS > SaveAnimatedWEBP > SaveImage (A19)
     addVideoSave(workflow, n, frames, videoParams.fps, promptFilenamePrefix(params.prompt, true), (c) => nodes.videoSavers.includes(c))
   } else {
+    let images: [string, number] = [decodeId, 0]
+    if (qwenMaskComposite) {
+      // W36: outside the mask the source as it was, not its VAE round trip.
+      // The node keeps the batch of its destination, so a batch run gets
+      // the source once per picture.
+      let destination = qwenMaskComposite.destination
+      const batch = Math.max(1, Math.min(8, Math.floor(params.batchSize) || 1))
+      if (batch > 1) {
+        const repeatId = String(n++)
+        workflow[repeatId] = { class_type: 'RepeatImageBatch', inputs: { image: destination, amount: batch } }
+        destination = [repeatId, 0]
+      }
+      const compositeId = String(n++)
+      workflow[compositeId] = {
+        class_type: 'ImageCompositeMasked',
+        inputs: { destination, source: images, x: 0, y: 0, resize_source: false, mask: qwenMaskComposite.mask },
+        _meta: { title: 'Masked edit: the rest as it was' },
+      }
+      images = [compositeId, 0]
+    }
     workflow[String(n)] = {
       class_type: 'SaveImage',
       inputs: {
-        images: [decodeId, 0],
+        images,
         filename_prefix: promptFilenamePrefix(params.prompt, false),
       },
     }
@@ -3253,6 +3288,54 @@ const UPDATE_COMFY_HINT =
 /** The core video nodes a continued section is built from (B18). */
 function requireContinueNodes(allNodes: NodePresence, strategy: WorkflowStrategy): void {
   requireRelease(allNodes, ['LoadVideo', 'GetVideoComponents', 'ImageFromBatch'], CONTINUE_NEEDS_UPDATE, strategy)
+}
+
+/**
+ * W36: the starting latent of a masked Qwen-Image 2.1 edit, in core nodes
+ * only (checked against nodes.py and comfy_extras of ComfyUI): LoadImage and
+ * LoadImageMask (red channel, the mask editor paints white on black), both
+ * scaled by ImageScale to the canvas on the model's 16 px grid (the mask
+ * through MaskToImage and back with ImageToMask), GrowMask for a softer
+ * seam, VAEEncode, SetLatentNoiseMask. Returns the latent, the scaled source
+ * and the grown mask for the composite after the decode.
+ */
+function addQwenMaskedLatent(
+  workflow: ComfyApiGraph,
+  start: number,
+  allNodes: NodePresence,
+  o: { image: string; mask: string; vae: [string, number]; width: number; height: number; growBy: number },
+): { n: number; latent: [string, number]; pixels: [string, number]; mask: [string, number] } {
+  const needed = ['LoadImageMask', 'ImageScale', 'MaskToImage', 'ImageToMask', 'VAEEncode', 'SetLatentNoiseMask', 'ImageCompositeMasked']
+  const grow = Math.max(0, Math.round(o.growBy))
+  requireNodes(allNodes, grow > 0 ? [...needed, 'GrowMask'] : needed, 'Qwen-Image 2.1 edit with a mask')
+  let n = start
+  const id = () => String(n++)
+  const side = (v: number) => Math.max(16, Math.round((Number.isFinite(v) && v > 0 ? v : 1024) / 16) * 16)
+  const width = side(o.width)
+  const height = side(o.height)
+  const loadId = id()
+  workflow[loadId] = { class_type: 'LoadImage', inputs: { image: o.image } }
+  const scaleId = id()
+  workflow[scaleId] = { class_type: 'ImageScale', inputs: { image: [loadId, 0], upscale_method: 'lanczos', width, height, crop: 'center' } }
+  const maskLoadId = id()
+  workflow[maskLoadId] = { class_type: 'LoadImageMask', inputs: { image: o.mask, channel: 'red' } }
+  const maskImageId = id()
+  workflow[maskImageId] = { class_type: 'MaskToImage', inputs: { mask: [maskLoadId, 0] } }
+  const maskScaleId = id()
+  workflow[maskScaleId] = { class_type: 'ImageScale', inputs: { image: [maskImageId, 0], upscale_method: 'bilinear', width, height, crop: 'center' } }
+  const maskId = id()
+  workflow[maskId] = { class_type: 'ImageToMask', inputs: { image: [maskScaleId, 0], channel: 'red' } }
+  let mask: [string, number] = [maskId, 0]
+  if (grow > 0) {
+    const growId = id()
+    workflow[growId] = { class_type: 'GrowMask', inputs: { mask, expand: grow, tapered_corners: true } }
+    mask = [growId, 0]
+  }
+  const encodeId = id()
+  workflow[encodeId] = { class_type: 'VAEEncode', inputs: { pixels: [scaleId, 0], vae: o.vae } }
+  const noiseMaskId = id()
+  workflow[noiseMaskId] = { class_type: 'SetLatentNoiseMask', inputs: { samples: [encodeId, 0], mask }, _meta: { title: 'Masked edit: only the painted area' } }
+  return { n, latent: [noiseMaskId, 0], pixels: [scaleId, 0], mask }
 }
 
 function requireNodes(allNodes: NodePresence, needed: string[], lane: string): void {
