@@ -34,7 +34,7 @@ const NEXT_ACTION = new RegExp(
   [
     // English. "let me know" and "let me explain" are no work, the verb list keeps them out.
     "\\b(now|next|then|first)?,?\\s*(let me|let's|i'll|i will|(?:i am|i'm)(?: now)? going to|time to)\\s+(now\\s+)?(also\\s+)?" +
-      '(create|write|add|build|implement|continue|finish|complete|fix|update|edit|run|test|check|read|make|start|begin|move on|proceed|set up|style|save|generate|install|open|search|look|prepare|verify|inspect|examine|review|refactor|design|do)\\b',
+      '(create|write|add|build|implement|continue|finish|complete|fix|update|edit|run|test|check|read|make|start|begin|move on|proceed|set up|style|save|generate|install|open|search|look|prepare|verify|inspect|examine|review|refactor|design|try|retry|list|confirm|double-check|re-?check|rewrite|redo|re-?run|do)\\b',
     '\\b(moving on|proceeding|continuing|next up|up next)\\b',
     '^(now|next)\\s*(,|:)?\\s*(the|for the|on to)\\s+\\w+',
     '^(now|next)\\s+step\\s*:',

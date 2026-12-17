@@ -36,6 +36,13 @@ describe('the #314 shape: the round says what comes next and stops', () => {
     "I'm now going to create script.js.",
     'Next step: create script.js.',
     'Let me inspect index.html first.',
+    // 3.1.9 drive with Qwen3-4B on llama.cpp: the candidate ended the run on this last line.
+    'The folder should contain the three files, but the listing is empty. Let me try listing with a pattern to confirm their existence.',
+    'Let me list the folder again.',
+    "I'll retry the write with the full content.",
+    'Let me double-check the file names.',
+    'Let me confirm that game.js is there.',
+    "I'll rewrite game.js with the missing pieces.",
   ])('%s', (text) => {
     expect(announcesMoreWork(text)).toBe(true)
   })
