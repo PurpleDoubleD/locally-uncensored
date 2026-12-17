@@ -28,6 +28,8 @@ import { downgradeMirror, sanitizeEntries } from '../lib/gallery-persist'
 const RUNTIME_ONLY_KEYS: readonly string[] = [
   'hubPhotoImage', 'hubNewDraft',
   'backend', 'source', 'mask', 'references', 'endImage', 'imageReferences', 'caps', 'isGenerating', 'comfyCorsBlocked',
+  // W120: what a tab switch put aside is of this session, like the source.
+  'inputsKept',
   // A queue of source images from yesterday must never start a run today.
   'batchSources', 'batchRun', 'batchOriginal',
   // The further sides of a 3D model are pictures of this session only.
@@ -678,6 +680,10 @@ export interface CreateState {
    *  one (lib/frame-refs, studioReadsEndImage). Runtime-only like `source`;
    *  cleared with it. */
   endImage: ImageRef | null
+  /** W120: the source, its mask, the references and the end picture a tab
+   *  switch put aside, so the way back finds them in the same order
+   *  (carryInputs). Runtime-only like `source`. */
+  inputsKept: KeptInputs | null
   /** Image (text to image): reference images for style, pose and camera
    *  angle (B45), for a model that reads them (lib/frame-refs). Runtime-only,
    *  kept apart from the Edit references. */
@@ -1066,6 +1072,67 @@ export const GALLERY_TRIMMED_NOTICE =
  * folder is never dropped now; the cap counts unsorted entries only, the
  * oldest go first. The caller frees the dropped ones' media and says so.
  */
+/** W120: see `inputsKept`. */
+export interface KeptInputs {
+  source: ImageRef | null
+  sourceSetAt: number
+  mask: ImageRef | null
+  references: ImageRef[]
+  endImage: ImageRef | null
+}
+
+/**
+ * W120 (Discord feature-requests, 15.12.2026): eight reference pictures in a
+ * set order were gone after one click on another tab, because a tab that
+ * reads no picture (Image, Video, Music, Extend) cleared the source, the
+ * references and the end picture. The tab still does not use them, but they
+ * are put aside: going to a tab that empties them keeps a copy, and a tab
+ * that reads them and has none gets the copy back, in the same order. What
+ * the new tab has of its own stays. Taking the source away (setSource(null))
+ * drops the copy too.
+ */
+export function carryInputs(
+  s: Pick<CreateState, 'source' | 'sourceSetAt' | 'mask' | 'references' | 'endImage' | 'inputsKept'>,
+  patch: Partial<CreateState>,
+): Partial<CreateState> {
+  const kept = s.inputsKept
+  const empties = (s.source !== null && 'source' in patch && patch.source === null)
+    || (s.references.length > 0 && Array.isArray(patch.references) && patch.references.length === 0)
+    || (s.endImage !== null && 'endImage' in patch && patch.endImage === null)
+  if (empties) {
+    const hasSource = s.source !== null
+    return {
+      inputsKept: {
+        source: hasSource ? s.source : kept?.source ?? null,
+        sourceSetAt: hasSource ? s.sourceSetAt : kept?.sourceSetAt ?? 0,
+        mask: hasSource ? s.mask : kept?.mask ?? null,
+        references: s.references.length > 0 ? s.references : kept?.references ?? [],
+        endImage: s.endImage ?? kept?.endImage ?? null,
+      },
+    }
+  }
+  if (!kept) return {}
+  const back: Partial<CreateState> = {}
+  const rest: KeptInputs = { ...kept }
+  if (!('source' in patch) && s.source === null && kept.source) {
+    back.source = kept.source
+    back.sourceSetAt = kept.sourceSetAt
+    if (!('mask' in patch) && s.mask === null) back.mask = kept.mask
+    rest.source = null
+    rest.mask = null
+  }
+  if (!('references' in patch) && s.references.length === 0 && kept.references.length > 0) {
+    back.references = kept.references
+    rest.references = []
+  }
+  if (!('endImage' in patch) && s.endImage === null && kept.endImage) {
+    back.endImage = kept.endImage
+    rest.endImage = null
+  }
+  const left = rest.source !== null || rest.references.length > 0 || rest.endImage !== null
+  return { ...back, inputsKept: left ? rest : null }
+}
+
 /**
  * W122: the render time of a result that comes in while a render runs. The
  * clock starts with the run; each result restarts it, so a Mac batch (one
@@ -1521,6 +1588,7 @@ export const useCreateStore = create<CreateState>()(
       growMaskBy: 6,
       source: null as ImageRef | null,
       references: [] as ImageRef[],
+      inputsKept: null as KeptInputs | null,
       endImage: null as ImageRef | null,
       imageReferences: [] as ImageRef[],
       batchSources: [] as MediaRef[],
@@ -1684,7 +1752,7 @@ export const useCreateStore = create<CreateState>()(
         // Any tab picked by name leaves Image with a photo character.
         if (get().hubPhotoImage) set({ hubPhotoImage: null })
         set((s) => withOwnStudioOptions(s, withMacEditCanvas(s, ((): Partial<CreateState> => {
-        const patch = ((): Partial<CreateState> => {
+        const asked = ((): Partial<CreateState> => {
         // Clear intent-incompatible inputs: intents without a source drop both;
         // removebg/animate keep the source but drop a stale mask. Video/animate
         // mirror setMode's reset so image resolution never leaks into video.
@@ -1794,6 +1862,9 @@ export const useCreateStore = create<CreateState>()(
               ...videoModelParams(s.videoModel, s.videoModelList, 'animate', s.videoSpeed) }
         }
         })()
+        // W120: what this tab cannot use is put aside, not thrown away, and
+        // comes back on a tab that reads it.
+        const patch = { ...asked, ...carryInputs(s, asked) }
         // Leaving the image lane, its values are put aside under the model
         // they were tuned for, so the way back finds the user's own choice.
         const next = { ...s, ...patch }
@@ -2091,7 +2162,8 @@ export const useCreateStore = create<CreateState>()(
       setSource: (source) => {
         // The list of further source images goes with the image it belongs to.
         if (!source) get().setBatchSources([])
-        set({ source, sourceSetAt: source ? Date.now() : 0, ...(source ? {} : { mask: null, references: [], endImage: null }) })
+        // Taking the picture away takes what was put aside with it (W120).
+        set({ source, sourceSetAt: source ? Date.now() : 0, ...(source ? {} : { mask: null, references: [], endImage: null, inputsKept: null }) })
       },
       // Capped at the most any model takes, local or cloud (lib/edit-references);
       // the UI offers fewer for a model with fewer slots and the builder slices.
