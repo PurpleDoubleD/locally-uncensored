@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::install::pip::pip_install_streaming_with_retry_cancellable;
+use crate::commands::install::pip_scratch::PipCacheEnv;
 use crate::commands::install::sha256_file;
 use crate::os_error;
 use crate::state::InstallState;
@@ -1018,6 +1019,9 @@ fn ensure_packages(
     let python = dirs.venv_python().to_string_lossy().to_string();
     let args = pip_args(&requirements, &dirs.pip_cache());
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    // B7: `--cache-dir` does not reach the second pip that builds docopt's
+    // build environment, the variable does (install/pip_scratch.rs).
+    let _cache_env = PipCacheEnv::enter(&dirs.pip_cache());
     pip_install_streaming_with_retry_cancellable(&arg_refs, &python, 3, &job.pip, Some(&job.cancel)).map_err(
         |diagnosis| {
             if diagnosis == CANCELLED {
