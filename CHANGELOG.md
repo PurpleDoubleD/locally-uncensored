@@ -77,7 +77,10 @@ catalogue.
   skipped, and after an illegal instruction the next simpler part is tried.
   Thanks to PohpeDJH (#348).
 - **Video on Linux (#286).** When the window cannot play a clip, LU reads the
-  frame it needs itself.
+  frames, length and size it needs with ffmpeg: Extend, 3D from video, frames
+  for a character, Swap, Motion and Scene.
+- **The LTX 2.5 Frames slider** ends at 241, where a run stops, on the
+  computer and the phone.
 - **Own workflows with a custom sampler** take the run's seed. Thanks to
   HEOJUNFO (#352).
 - **Ollama vision** comes from what Ollama reports, not from the name. Thanks
