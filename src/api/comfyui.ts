@@ -205,7 +205,7 @@ export function galleryTypeForFile(
 // 2.5.8: ace / wans2v / wananimate / wanvace are the specialized local-lane
 // architectures (music, talking character, motion control). They are neither
 // image nor video picker material — each lane has its own model list.
-export type ModelType = 'flux' | 'flux2' | 'krea2' | 'zimage' | 'ernie_image' | 'qwenimage' | 'qwenimage1' | 'chroma' | 'hidream' | 'sd3' | 'lumina2' | 'sdxl' | 'sd15' | 'wan' | 'wan22' | 'hunyuan' | 'ltx' | 'ltx25' | 'mochi' | 'cosmos' | 'cogvideo' | 'svd' | 'framepack' | 'pyramidflow' | 'allegro' | 'ace' | 'yue2' | 'wans2v' | 'wananimate' | 'wanvace' | 'animatediff' | 'minimaxh3' | 'minimaxh3image' | 'mossimage' | 'unknown'
+export type ModelType = 'flux' | 'flux2' | 'flux3' | 'krea2' | 'zimage' | 'ernie_image' | 'qwenimage' | 'qwenimage1' | 'chroma' | 'hidream' | 'sd3' | 'lumina2' | 'sdxl' | 'sd15' | 'wan' | 'wan22' | 'hunyuan' | 'ltx' | 'ltx25' | 'mochi' | 'cosmos' | 'cogvideo' | 'svd' | 'framepack' | 'pyramidflow' | 'allegro' | 'ace' | 'yue2' | 'wans2v' | 'wananimate' | 'wanvace' | 'animatediff' | 'minimaxh3' | 'minimaxh3image' | 'mossimage' | 'unknown'
 export type VideoBackend = 'wan' | 'animatediff' | 'none'
 
 export interface ClassifiedModel {
@@ -361,17 +361,62 @@ export function isWan22A14B(name: string): boolean {
     || /(^|[^a-z])[it]2v([^a-z]|$)/.test(lower)
 }
 
+/** "high" as the A14B halves spell it: before "noise" or a separator, in a
+ *  folder or a file name (HighNoise/, high_noise, -HIGH_, high/). */
+const WAN22_HIGH = /high(?=[._-]?noise|[._\-/\\])/
+
+/** True for the high noise half of the Wan 2.2 A14B pair. */
+export function isWan22HighNoise(name: string): boolean {
+  return isWan22A14B(name) && WAN22_HIGH.test(name.toLowerCase())
+}
+
+/** The low noise file name this high noise half pairs with: every "high"
+ *  in the name turned into "low", without the folder. For the message when
+ *  it is missing. */
+export function wan22LowNoiseName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? name
+  return base.replace(new RegExp(WAN22_HIGH.source, 'gi'), (m) => (m === 'HIGH' ? 'LOW' : m[0] === 'H' ? 'Low' : 'low'))
+}
+
+const wan22Task = (lower: string): 'i2v' | 't2v' | null =>
+  /(^|[^a-z])i2v([^a-z]|$)/.test(lower) ? 'i2v' : /(^|[^a-z])t2v([^a-z]|$)/.test(lower) ? 't2v' : null
+
 /** The low noise half that finishes what this high noise A14B file starts,
- *  from the names the loader lists, or null. Same name with the one "high"
+ *  from the names the loader lists, or null. The same name with "high"
  *  turned into "low": high_noise → low_noise (Comfy-Org), HighNoise →
- *  LowNoise (QuantStack GGUF), HIGH → LOW (Kijai). */
+ *  LowNoise (QuantStack GGUF), HIGH → LOW (Kijai).
+ *
+ *  GH #365: QuantStack's repo keeps each half in its own folder
+ *  (HighNoise/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf), and only the first
+ *  "high", the folder, used to turn. In order:
+ *    1. every "high" in folder and name turned (QuantStack folders);
+ *    2. only the first one turned (the flat names, as before);
+ *    3. the turned file name in any folder (the halves in different places);
+ *    4. a low half of the same task in another quant (fp16 high, fp8 low),
+ *       the one listed first by name. Mixed precisions sample together fine;
+ *       the high half alone does not finish the clip. */
 export function wan22LowNoisePartner(name: string, listed: string[]): string | null {
-  if (!isWan22A14B(name)) return null
+  if (!isWan22HighNoise(name)) return null
   const lower = name.toLowerCase()
-  const at = lower.search(/high(?=[._-]?noise|[._-])/)
-  if (at < 0) return null
-  const want = lower.slice(0, at) + 'low' + lower.slice(at + 4)
-  return listed.find((n) => n.toLowerCase() === want) ?? null
+  const all = lower.replace(new RegExp(WAN22_HIGH.source, 'g'), 'low')
+  const first = lower.replace(WAN22_HIGH, 'low')
+  for (const want of [all, first]) {
+    const found = listed.find((n) => n.toLowerCase() === want)
+    if (found) return found
+  }
+  const base = (n: string) => n.toLowerCase().split(/[\\/]/).pop() ?? ''
+  const wantBase = wan22LowNoiseName(name).toLowerCase()
+  const sameBase = listed.filter((n) => base(n) === wantBase)
+  if (sameBase.length > 0) return sameBase[0]
+  const task = wan22Task(lower)
+  if (!task) return null
+  const lows = listed
+    .filter((n) => isWan22A14B(n) && !WAN22_HIGH.test(n.toLowerCase()) && /low(?=[._-]?noise|[._\-/\\])/.test(n.toLowerCase()))
+    .filter((n) => wan22Task(n.toLowerCase()) === task)
+  // Same file kind first (a GGUF high half with a GGUF low half), then by name.
+  const ext = (n: string) => n.toLowerCase().split('.').pop()
+  lows.sort((a, b) => Number(ext(b) === ext(lower)) - Number(ext(a) === ext(lower)) || a.localeCompare(b))
+  return lows[0] ?? null
 }
 
 export function classifyModel(name: string | null | undefined): ModelType {
@@ -482,6 +527,11 @@ export function classifyModel(name: string | null | undefined): ModelType {
   // Z-Image (uses qwen_image CLIP type, NOT flux2 — different embedding dimensions)
   if (lower.includes('z_image') || lower.includes('z-image') || lower.includes('zimage')) return 'zimage'
   if (lower.includes('flux-2') || lower.includes('flux2')) return 'flux2'
+  // FLUX.3 Image (black-forest-labs/flux-3-image-klein-comfy): its own
+  // architecture with Qwen3-VL 4B and the FLUX 2 VAE. Before this it fell
+  // through to 'flux' and ran the FLUX.1 graph (T5 + CLIP-L), which ComfyUI
+  // stops at the KSampler with "256x4096 and 20480x3072".
+  if (/flux[._-]?3/.test(lower)) return 'flux3'
   if (lower.includes('flux')) return 'flux'
 
   // Krea 2 (K9, GH #136): CivitAI ships these as a single checkpoint
@@ -524,8 +574,17 @@ export function hidreamSampling(model: string): { steps: number; cfg: number; sa
   return { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler }
 }
 
+/** FLUX.3 Image Klein ships distilled (the type default) and as a base
+ *  model, which samples longer and with real CFG (official templates
+ *  image_flux3_klein_distilled_t2i and image_flux3_klein_t2i). */
+export function flux3Sampling(model: string): { steps: number; cfg: number; sampler: string; scheduler: string } {
+  if (/(^|[^a-z])base([^a-z]|$)/.test(model.toLowerCase())) return { steps: 50, cfg: 3.5, sampler: 'euler', scheduler: 'simple' }
+  const d = MODEL_TYPE_DEFAULTS.flux3
+  return { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler }
+}
+
 export function isImageModelType(type: ModelType): boolean {
-  return type === 'flux' || type === 'flux2' || type === 'krea2' || type === 'zimage' || type === 'ernie_image' || type === 'qwenimage'
+  return type === 'flux' || type === 'flux2' || type === 'flux3' || type === 'krea2' || type === 'zimage' || type === 'ernie_image' || type === 'qwenimage'
     || type === 'qwenimage1' || type === 'chroma' || type === 'hidream' || type === 'sd3' || type === 'lumina2'
     || type === 'sdxl' || type === 'sd15' || type === 'minimaxh3image' || type === 'mossimage' || type === 'unknown'
 }
@@ -772,6 +831,10 @@ export const MODEL_TYPE_DEFAULTS: Record<string, ModelTypeDefaults> = {
   sdxl:   { steps: 25, cfg: 7.0, sampler: 'dpmpp_2m',        scheduler: 'karras', width: 1024, height: 1024, frames: 1, fps: 1 },
   flux:   { steps: 20, cfg: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
   flux2:  { steps: 20, cfg: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
+  // FLUX.3 Image Klein, distilled (official template
+  // image_flux3_klein_distilled_t2i): 16 steps, KSampler CFG 1, euler /
+  // simple, 1024x1024. The base model's numbers are in flux3Sampling().
+  flux3:  { steps: 16, cfg: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
   // Krea 2 (GH #136, corrected Runde 3): the issue documents two author
   // recipes that share nothing but euler / CFG 1 / 8 steps / 1024x1024 -
   // FinePorn v4 NVFP4 (the reporter's only PROVEN successful run) uses
@@ -913,6 +976,11 @@ export async function refreshComfyModels(maxAttempts = 3): Promise<boolean> {
 // ─── System VRAM Detection ───
 
 let cachedVRAM: number | null = null
+
+/** Forget the kept card size. Tests only. */
+export function resetVramCacheForTests(): void {
+  cachedVRAM = null
+}
 
 /**
  * Is this /system_stats entry ComfyUI's CPU pseudo-device?
@@ -1331,7 +1399,7 @@ export function isStrayAddonFile(name: string): boolean {
 
 /** Header families that map straight onto a ModelType. */
 const SNIFF_TYPES: Record<string, ModelType> = {
-  flux: 'flux', flux2: 'flux2', krea2: 'krea2', zimage: 'zimage', ernie_image: 'ernie_image',
+  flux: 'flux', flux2: 'flux2', flux3: 'flux3', krea2: 'krea2', zimage: 'zimage', ernie_image: 'ernie_image',
   qwenimage: 'qwenimage', qwenimage1: 'qwenimage1', chroma: 'chroma', hidream: 'hidream',
   sd3: 'sd3', lumina2: 'lumina2', sdxl: 'sdxl', sd15: 'sd15', wan: 'wan', minimaxh3: 'minimaxh3',
   minimaxh3image: 'minimaxh3image',
@@ -2014,6 +2082,14 @@ export async function findMatchingVAE(modelType: ModelType): Promise<string> {
     if (match) return match
     throw new Error(`No FLUX.1 VAE found. Download "ae.safetensors" from the Model Manager.`)
   }
+  if (modelType === 'flux3') {
+    // FLUX.3 decodes with the FLUX 2 autoencoder (32 channels). FLUX.1's
+    // 16-channel ae.safetensors would load and fail at the decode, so no
+    // fallback to it.
+    const match = vaes.find(v => lower(v).includes('flux2'))
+    if (match) return match
+    throw new Error(`No FLUX.3 VAE found. Download "flux2-vae.safetensors" from the Model Manager.`)
+  }
   if (modelType === 'flux2' || modelType === 'ernie_image') {
     const match = vaes.find(v => lower(v).includes('flux2'))
       || vaes.find(v => lower(v).includes('flux'))
@@ -2145,11 +2221,62 @@ export async function findMatchingVAE(modelType: ModelType): Promise<string> {
  * findMatchingCLIP so buildDynamicWorkflow surfaces a fix path per missing
  * encoder instead of a raw ComfyUI rejection.
  */
-export async function findFluxCLIPPair(): Promise<{ t5: string; clipL: string }> {
+// ─── W124 (GH #361): GGUF text encoders ───
+//
+// ComfyUI-GGUF (pinned 6ea2651e, the head of city96/ComfyUI-GGUF on
+// 17.12.2026) loads text encoders of the architectures in its loader.py
+// TXT_ARCH_LIST: t5, t5encoder, llama, qwen2vl, qwen3, qwen3vl, gemma3.
+// Only CLIPLoaderGGUF and DualCLIPLoaderGGUF list .gguf encoders; CLIPLoader
+// never does. A quant of the FLUX.1 T5-XXL (city96/t5-v1_1-xxl-encoder-gguf)
+// or of Qwen-Image's Qwen2.5-VL 7B is a third of the 9 to 10 GB safetensors
+// file, the difference between fitting next to a 20 GB model and not. When
+// one is installed LU loads it: nobody puts a GGUF encoder there for any
+// other reason. Gemma 4 (LTX 2.5) is not in that list, so a Gemma 4 GGUF is
+// never picked: the stock pack would stop in CLIPLoaderGGUF.
+
+/** The .gguf text encoders ComfyUI-GGUF's loader lists, from the node info LU
+ *  already holds. Empty without the pack. */
+export function ggufTextEncoders(allNodes: unknown): string[] {
+  return nodeComboOptions(allNodes, 'CLIPLoaderGGUF', 'clip_name').filter((c) => c.toLowerCase().endsWith('.gguf'))
+}
+
+const isMmproj = (c: string) => c.toLowerCase().includes('mmproj')
+
+/** A GGUF T5-XXL for FLUX.1 (never Wan's umt5, never a projector). */
+export function pickGgufT5(ggufs: string[]): string | undefined {
+  return ggufs.find((c) => {
+    const l = c.toLowerCase()
+    return /t5/.test(l) && !l.includes('umt5') && !l.includes('oldt5') && !isMmproj(c)
+  })
+}
+
+/** ComfyUI-GGUF's strip_quant_suffix (loader.py): the encoder name its
+ *  projector must contain. */
+function stripQuantSuffix(name: string): string {
+  return name.replace(/[-_]?(?:ud-)?i?q[0-9]_[a-z0-9_-]{1,8}$/i, '')
+}
+
+/** A GGUF Qwen2.5-VL 7B for Qwen-Image 1. An edit model reads the picture
+ *  through the encoder's vision half, which ComfyUI-GGUF takes from a
+ *  matching mmproj file in the same folder; without one it is not offered
+ *  for an edit model. */
+export function pickGgufQwen25VL(ggufs: string[], model: string): string | undefined {
+  const edit = /edit/i.test(model)
+  const dir = (c: string) => c.replace(/[^\\/]*$/, '')
+  return ggufs.find((c) => {
+    if (isMmproj(c) || !/qwen[._-]?2[._-]?5[._-]?vl/i.test(c)) return false
+    if (!edit) return true
+    const stem = stripQuantSuffix((c.split(/[\\/]/).pop() ?? c).replace(/\.gguf$/i, '')).toLowerCase()
+    return ggufs.some((m) => isMmproj(m) && dir(m) === dir(c) && (m.split(/[\\/]/).pop() ?? m).toLowerCase().includes(stem))
+  })
+}
+
+export async function findFluxCLIPPair(ggufs: string[] = []): Promise<{ t5: string; clipL: string }> {
   const clips = await getCLIPModels()
+  const ggufT5 = pickGgufT5(ggufs)
   if (clips.length === 0) throw nothingInstalled('text encoder', [COMPONENT_REGISTRY.flux?.clip, COMPONENT_REGISTRY.flux?.clipSecondary])
   const lower = (s: string) => s.toLowerCase()
-  const t5 = clips.find(c => lower(c).includes('t5') && !lower(c).includes('umt5') && !lower(c).includes('oldt5'))
+  const t5 = ggufT5 ?? clips.find(c => lower(c).includes('t5') && !lower(c).includes('umt5') && !lower(c).includes('oldt5'))
   const clipL = clips.find(c => lower(c).includes('clip_l'))
   if (!t5) throw new Error(`No FLUX text encoder (T5) found. Download "t5xxl_fp8_e4m3fn.safetensors" from the Model Manager.`)
   if (!clipL) throw new Error(`No FLUX CLIP-L text encoder found. Download "clip_l.safetensors" from the Model Manager.`)
@@ -2288,6 +2415,14 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     const match = pickQwenEncoder(clips, qwenTextEncoder)
     if (match) return match.file
     throw new Error(`No Qwen-Image 2.1 text encoder found. Download "qwen3vl_8b_int8_convrot.safetensors" from the Model Manager.`)
+  }
+  if (modelType === 'flux3') {
+    // FLUX.3 reads Qwen3-VL 4B (CLIPLoader type flux3). The 8B sibling
+    // belongs to Qwen-Image 2.1 and the plain Qwen3 4B to FLUX 2 / Z-Image;
+    // both are other widths, so neither may answer here.
+    const match = clips.find(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)) && !isMinimaxEncoder(c))
+    if (match) return match
+    throw new Error(`No FLUX.3 text encoder found. Download "qwen3vl_4b_int8_convrot.safetensors" from the Model Manager.`)
   }
   if (modelType === 'krea2') {
     // Krea 2 uses Qwen3-VL 4B, shipped under different quant-tier filenames

@@ -184,7 +184,9 @@ const CUSTOM_PACK_NODES: Record<string, Set<string>> = {
   // ckpt_name incl. depth_anything_v2_vits.pth, resolution; read 19.11.2026).
   'comfyui_controlnet_aux': new Set(['DWPreprocessor', 'DepthAnythingV2Preprocessor']),
   // city96/ComfyUI-GGUF
-  'ComfyUI-GGUF': new Set(['UnetLoaderGGUF']),
+  // CLIPLoaderGGUF / DualCLIPLoaderGGUF: GGUF text encoders (W124, GH #361;
+  // nodes.py NODE_CLASS_MAPPINGS at the pinned 6ea2651e, read 17.12.2026).
+  'ComfyUI-GGUF': new Set(['UnetLoaderGGUF', 'CLIPLoaderGGUF', 'DualCLIPLoaderGGUF']),
 }
 
 /** Names proven not to exist in any release of the pack LU pointed at. */

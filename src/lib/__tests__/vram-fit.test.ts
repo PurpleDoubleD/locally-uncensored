@@ -154,8 +154,8 @@ describe('the words', () => {
 })
 
 describe('every bundle in the catalogue carries the two numbers', () => {
-  /** The one entry whose text names no number: its need is the checkpoint's. */
-  const NO_NUMBER = ['Krea 2 Companion Files (Text Encoder + VAE)']
+  /** The entries whose text names no number: their need is the model's. */
+  const NO_NUMBER = ['Krea 2 Companion Files (Text Encoder + VAE)', 'FLUX.3 Image Klein Companion Files (Text Encoder + VAE)']
 
   it('as the rule derives them, from its own text and files', () => {
     const all = allBundles()
@@ -237,6 +237,7 @@ describe('every bundle in the catalogue carries the two numbers', () => {
   it('the add-ons name what they belong to', () => {
     expect(allBundles().filter((b) => b.addonFor).map((b) => [b.name, b.addonFor])).toEqual([
       ['Krea 2 Companion Files (Text Encoder + VAE)', 'Krea 2 checkpoints'],
+      ['FLUX.3 Image Klein Companion Files (Text Encoder + VAE)', 'FLUX.3 Image Klein'],
       ['SDXL VAE (fp16-fix) · addon', 'SDXL models'],
       ['Pixel Art XL · SDXL LoRA', 'SDXL models'],
       ['Wan 2.1 14B Speed LoRAs · 4 Steps', 'Wan 2.1 14B'],

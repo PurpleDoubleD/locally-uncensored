@@ -67,7 +67,7 @@ import { MAX_SCENES, MAX_SCENE_CHARS, type SceneRunState } from '../lib/video-sc
 import { clampLoraStrength, defaultLoraStrength } from '../lib/lora-strength'
 import { IMPROVE_WITH, type ImproveWith } from '../lib/render/qwen-enhancer'
 import { QWEN_ENCODER_CHOICES, type QwenEncoderChoice } from '../lib/render/qwen-text-encoder'
-import { classifyModel, hidreamSampling, resolveLocalOpPick } from '../api/comfyui'
+import { classifyModel, flux3Sampling, hidreamSampling, resolveLocalOpPick } from '../api/comfyui'
 import type { HiresUpscaleMethod } from '../api/hires-fix'
 import { mlxFollowsMotion, mlxTakesStartImage, mlxTalking, mlxVideoLaneEntry, releaseVideoBlobUrl } from '../api/mlx-video'
 import { isMlxImageHost, type MacUpscaleFactor } from '../api/mlx-image'
@@ -284,6 +284,9 @@ export const MODEL_TYPE_DEFAULTS: Record<ModelType, {
   sdxl:        { steps: 25, cfgScale: 7.0, sampler: 'dpmpp_2m',       scheduler: 'karras', width: 1024, height: 1024 },
   flux:        { steps: 20, cfgScale: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024 },
   flux2:       { steps: 20, cfgScale: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024 },
+  // FLUX.3 Image Klein distilled: mirrors comfyui.ts MODEL_TYPE_DEFAULTS.flux3
+  // (official template). The base model's numbers come from flux3Defaults().
+  flux3:       { steps: 16, cfgScale: 1.0, sampler: 'euler',           scheduler: 'simple', width: 1024, height: 1024 },
   // K9 (GH #136, corrected Runde 3): mirrors comfyui.ts's
   // MODEL_TYPE_DEFAULTS.krea2 - scheduler 'beta', the reporter's only
   // PROVEN successful run (FinePorn v4 NVFP4), not the unproven 'simple'
@@ -341,6 +344,13 @@ export const EDIT_MAX_DENOISE = 0.95
 export function hidreamDefaults(model: string): (typeof MODEL_TYPE_DEFAULTS)['hidream'] {
   const s = hidreamSampling(model)
   return { ...MODEL_TYPE_DEFAULTS.hidream, steps: s.steps, cfgScale: s.cfg, sampler: s.sampler, scheduler: s.scheduler }
+}
+
+/** FLUX.3 Image Klein: distilled is the type default, the base model samples
+ *  longer with real CFG (flux3Sampling). */
+export function flux3Defaults(model: string): (typeof MODEL_TYPE_DEFAULTS)['flux3'] {
+  const s = flux3Sampling(model)
+  return { ...MODEL_TYPE_DEFAULTS.flux3, steps: s.steps, cfgScale: s.cfg, sampler: s.sampler, scheduler: s.scheduler }
 }
 
 export interface GalleryItem {
@@ -1175,6 +1185,8 @@ export function distilledImageCheckpoint(model: string, type: ModelType): boolea
 export function imageModelParams(state: { imageModel: string; imageModelType: ModelType }) {
   const defaults = state.imageModelType === 'hidream'
     ? hidreamDefaults(state.imageModel)
+    : state.imageModelType === 'flux3'
+    ? flux3Defaults(state.imageModel)
     : MODEL_TYPE_DEFAULTS[state.imageModelType] || MODEL_TYPE_DEFAULTS.unknown
   const distilled = distilledImageCheckpoint(state.imageModel, state.imageModelType)
   // Qwen-Image 2.1 Turbo on ComfyUI runs its own eight step schedule at CFG 1
