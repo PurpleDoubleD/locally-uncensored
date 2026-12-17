@@ -16,6 +16,7 @@ import { log } from '../lib/logger'
 import { cloudModelRow } from '../lib/cloud-model-row'
 import { engineResumeIsOwed, spendEngineResume } from '../lib/engine-resume-policy'
 import { applyEngineThinking, preloadChatModel } from '../lib/engine-view'
+import { loadsChatModelAtStart } from '../lib/engine-load-at-start'
 import { commandIsUnavailable } from '../lib/engine-command-availability'
 import { dropDuplicateLuEngineRows, dropStandbyRowsServedByLuEngine, LU_ENGINE_GROUP, zeileZumEinklappen } from '../lib/lu-engine-rows'
 import { isLmStudioEntry, isBuiltinEngineEntry, type InstalledModelLike } from '../lib/lmstudio-match'
@@ -397,7 +398,9 @@ export function useModels() {
         // keinen solchen Anlass, und ohne ihn arbeitet Document Chat stumm
         // nicht mehr. Der Aufruf fragt erst nach dem Zustand und startet nur,
         // was nicht laeuft, kostet also nichts, wenn alles steht.
-        if (mayResume && managedBuiltin) void resumeBuiltinEngines(bundledRaw)
+        // B3 (3.1.9): "Load the chat model at start" off leaves the chat
+        // model out; the embeddings server still comes up (Document Chat).
+        if (mayResume && managedBuiltin && loadsChatModelAtStart(useSettingsStore.getState().settings)) void resumeBuiltinEngines(bundledRaw)
         else void resumeEmbedServer(bundledRaw)
       }
       // The standby backend's rows, minus the ones our engine is already

@@ -2,6 +2,8 @@
 // LU Engine, Ollama and LM Studio alike. It used to sit in the LU Engine
 // section, which only shows when LU runs its own engine.
 import { useSettingsStore } from '../../stores/settingsStore'
+import { InlineToggle } from './InlineToggle'
+import { loadsChatModelAtStart } from '../../lib/engine-load-at-start'
 import { ENGINE_IDLE_UNLOAD_CHOICES, idleUnloadLabel, idleUnloadMinutes } from '../../lib/engine-idle-unload'
 
 const selectCls =
@@ -30,6 +32,20 @@ export function IdleUnloadSetting() {
         </select>
       </div>
       <div className="t-micro text-gray-500 leading-relaxed">{IDLE_UNLOAD_NOTE}</div>
+    </div>
+  )
+}
+
+/** B3 (3.1.9): whether LU loads the LU Engine chat model when it starts. */
+export function LoadAtStartSetting() {
+  const on = useSettingsStore((s) => loadsChatModelAtStart(s.settings))
+  const updateSettings = useSettingsStore((s) => s.updateSettings)
+  return (
+    <div className="space-y-0.5" data-testid="load-chat-model-at-start">
+      <InlineToggle label="Load the chat model at start" enabled={on} onChange={() => updateSettings({ loadChatModelAtStart: !on })} />
+      <div className="t-micro text-gray-500 leading-relaxed">
+        LU loads the model you chat with when it starts, so your first message gets an answer right away. Off keeps that memory free for games and other apps until you send a message.
+      </div>
     </div>
   )
 }

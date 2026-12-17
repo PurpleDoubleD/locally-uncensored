@@ -62,7 +62,7 @@ import { GalleryRestoreSkipSetting } from './GalleryRestoreSkipSetting'
 import { ChatbotImporter } from '../import/ChatbotImporter'
 import { ProviderSettings } from './ProviderConfig'
 import { BuiltinEngineSettings } from './BuiltinEngineSettings'
-import { IdleUnloadSetting } from './IdleUnloadSetting'
+import { IdleUnloadSetting, LoadAtStartSetting } from './IdleUnloadSetting'
 import { MlxMediaSettings } from './MlxMediaSettings'
 import { CustomNodesSettings } from './CustomNodesSettings'
 import { useProviderStore } from '../../stores/providerStore'
@@ -2397,7 +2397,10 @@ export function SettingsPage() {
 
           {/* GH #235: for every local backend, so not in the LU Engine section. */}
           <Section title="Unused models">
-            <IdleUnloadSetting />
+            <div className="space-y-3">
+              {isTauri() && builtinManaged && <LoadAtStartSetting />}
+              <IdleUnloadSetting />
+            </div>
           </Section>
 
           <Section title="Storage">

@@ -77,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // A136 (7): 30 minutes, David's words: the cache of a conversation holds
   // for half an hour after the last answer. Ollama got 30 minutes before too.
   engineIdleUnloadMinutes: 30,
+  // B3 (3.1.9): on, as every version before it loaded the model at start.
+  loadChatModelAtStart: true,
   extraModelIds: {},
   // Generation timeouts (Bug P v2.4.7)
   imageGenTimeoutMinutes: 20,

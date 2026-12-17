@@ -242,6 +242,10 @@ export interface Settings {
    *  21.10.2026). Optional: an existing profile has no key and reads as never,
    *  so no store version is spent on it. */
   engineIdleUnloadMinutes?: number
+  /** B3 (3.1.9): load the chosen LU Engine chat model when LU starts, so the
+   *  first message answers at once. Absent or true = on, as it always was;
+   *  false leaves the memory free until the first message. */
+  loadChatModelAtStart?: boolean
   /** Model ids an OpenAI-compatible server serves but does not list in
    *  /models, by endpoint (lib/extra-model-ids.ts `endpointKey`). GitHub #112. */
   extraModelIds: Record<string, string[]>
