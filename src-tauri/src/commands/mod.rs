@@ -10,6 +10,8 @@ pub mod cloud_file;
 pub mod repo_map;
 // Which attention flag a ComfyUI that LU starts gets (Comfy Kitchen, flash).
 pub mod comfy_attention;
+// How a ComfyUI that LU started ended, its restart budget and its log (GH #368).
+pub mod comfy_exit;
 pub mod comfy_folders;
 pub mod comfy_user_paths;
 pub mod comfy_ws;

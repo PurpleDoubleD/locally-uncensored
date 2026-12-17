@@ -275,7 +275,9 @@ mod ollama_default_base_tests {
 }
 
 pub struct AppState {
-    pub comfy_process: Mutex<Option<Child>>,
+    /// Arc because the exit watcher of each start (process.rs) reaps the
+    /// child from its own thread (GH #368).
+    pub comfy_process: Arc<Mutex<Option<Child>>>,
     /// Child handle for an Ollama daemon LU spawned itself (a user bug, Discord
     /// 2026-05-23 #help-chat). The Drop impl below kills the tree on shutdown
     /// so `ollama.exe` doesn't linger eating ~200 MB after the tray quit.
@@ -455,6 +457,15 @@ pub struct AppState {
     /// The drain threads push here; `comfyui_last_output` reads it back.
     /// Arc because the drain threads outlive the command's State borrow.
     pub comfy_output: Arc<Mutex<std::collections::VecDeque<String>>>,
+    /// The last time a ComfyUI that LU started ended on its own, read from
+    /// its exit code and its last lines (GH #368).
+    pub comfy_last_exit: Arc<Mutex<Option<crate::commands::comfy_exit::ComfyExit>>>,
+    /// Everything ComfyUI prints, also on disk: `comfyui.log` in the log
+    /// folder, shown under Settings, Troubleshoot (GH #368).
+    pub comfy_log: Arc<crate::commands::comfy_exit::ComfyLog>,
+    /// When LU restarted ComfyUI on its own after a crash, for the budget
+    /// in `comfy_exit::take_restart`.
+    pub comfy_crash_restarts: Mutex<std::collections::VecDeque<std::time::Instant>>,
     /// When the tracked ComfyUI child was spawned. Without it "starting" was
     /// just `process_alive && !running`, so a handle that never resolved left
     /// the panel claiming a start that had been over for minutes (E16,
@@ -522,7 +533,7 @@ impl AppState {
         }
 
         Self {
-            comfy_process: Mutex::new(None),
+            comfy_process: Arc::new(Mutex::new(None)),
             ollama_process: Arc::new(Mutex::new(None)),
             bundled_engine: Mutex::new(None),
             engine_stop_requested: AtomicBool::new(false),
@@ -573,6 +584,9 @@ impl AppState {
             comfy_gpu_mode: Mutex::new("auto".to_string()),
             comfy_started_cpu: Mutex::new(None),
             comfy_output: Arc::new(Mutex::new(std::collections::VecDeque::new())),
+            comfy_last_exit: Arc::new(Mutex::new(None)),
+            comfy_log: Arc::new(crate::commands::comfy_exit::ComfyLog::in_log_dir()),
+            comfy_crash_restarts: Mutex::new(std::collections::VecDeque::new()),
             comfy_start_at: Mutex::new(None),
             install_mlx_diffusion: crate::install_state::InstallSlot::default(),
             install_mlx_image_model: crate::install_state::InstallSlot::default(),
