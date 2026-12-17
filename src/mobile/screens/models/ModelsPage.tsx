@@ -14,9 +14,8 @@
  * downloads, M1.12 storage card.
  */
 import { REMOTE_ONLY_MODEL, isRemoteOnlyModel } from '../../lib/phone-engine-limits'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { ArrowDownToLine, Cpu, Gauge, Search, Trash2 } from 'lucide-react'
-import { searchHuggingFaceModels } from '../../../api/discover'
 import type { BundledModel } from '../../../api/engine'
 import type { DiscoverModel } from '../../../api/model-bundles'
 import { formatBytes } from '../../../lib/formatters'
@@ -33,7 +32,8 @@ import { cardOfCatalogWith, cardOfFile, cardOfHit, catalogCardState, defaultVari
 import { useDevice } from './parts/device'
 import { loadAndSay, unloadModel, useEngine } from './parts/engine'
 import { anyReadsImages, deviceLine, filterCatalog, fitOfCatalogModel, type CatalogFilters } from './parts/fit'
-import { loadVariantsOf, useDebounced, useVariantStore } from './parts/hits'
+import { useDebounced, useVariantStore } from './parts/hits'
+import { useSearch } from './parts/search'
 import { chatFiles, chatModelId, fileOf, useInstalled } from './parts/installed'
 import { ModelCard } from './parts/ModelCard'
 import { hubSearchOffered, listsUnfiltered, offeredCatalog, repoOffered, storePolicy } from './parts/policy'
@@ -49,30 +49,6 @@ const FILTER_CHIPS: ReadonlyArray<{ key: keyof CatalogFilters; label: string; te
   { key: 'unfiltered', label: S.models.filterUnfiltered, testid: 'm-models-filter-unfiltered' },
   { key: 'vision', label: S.models.filterVision, testid: 'm-models-filter-vision' },
 ]
-
-type SearchState = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; hits: DiscoverModel[] }
-
-function useSearch(query: string, online: boolean): SearchState {
-  const [result, setResult] = useState<{ query: string; hits: DiscoverModel[] } | null>(null)
-  useEffect(() => {
-    if (!query || !online) return
-    let alive = true
-    void searchHuggingFaceModels(query).then((hits) => {
-      if (!alive) return
-      setResult({ query, hits })
-      loadVariantsOf(hits.map(repoOfHit))
-    }, () => {
-      // The search now throws when HuggingFace does not answer. This screen
-      // keeps its earlier behaviour: an empty list instead of a spinner forever.
-      if (alive) setResult({ query, hits: [] })
-    })
-    return () => {
-      alive = false
-    }
-  }, [query, online])
-  if (!query) return { state: 'idle' }
-  return result && result.query === query ? { state: 'ready', hits: result.hits } : { state: 'loading' }
-}
 
 interface CardActions {
   useInChat: (file: BundledModel) => void
@@ -240,7 +216,7 @@ function GetNew({ actions }: { actions: CardActions }) {
               </Button>
             }
           >
-            {S.models.searchEmpty(asked)}
+            {search.state === 'ready' && search.note ? search.note : S.models.searchEmpty(asked)}
           </EmptyState>
         ) : (
           <div data-testid="m-models-hits">
