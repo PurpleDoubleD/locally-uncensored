@@ -105,6 +105,18 @@ describe('A135 im Code-Tab', () => {
     expect(Math.max(...steers())).toBe(2)
   })
 
+  // PR #362 (mr-codastic): auf dem Prompt-Transport (Modelle ohne native
+  // Werkzeuge, oft lokal) gehen die Ergebnisse als user-Nachricht zurueck. Der
+  // alte Zaehler las nur role 'tool', sah also nie einen Aufruf, und die zweite
+  // Ankuendigung beendete den Lauf.
+  it('auch auf dem Prompt-Transport gibt es den zweiten Anstoss nach einem Aufruf', { timeout: 30_000 }, async () => {
+    useModelStore.setState({ models: [{ name: MODEL, model: MODEL, type: 'text', supportsTools: false } as never], activeModel: MODEL })
+    answerWith = (i) => (i === 2 || i === 4 ? text(`<tool_call>{"name": "file_list", "arguments": {"path": "."}}</tool_call>`) : text(ANNOUNCE))
+    await run('Build a small landing page with HTML and CSS')
+    expect(bodies[0].messages[0].content).toContain('<tool_call>')
+    expect(Math.max(...steers())).toBe(2)
+  })
+
   it('NEGATIVKONTROLLE: eine fertige Antwort bekommt keinen Anstoss', { timeout: 30_000 }, async () => {
     answerWith = () => text('The landing page is finished: index.html and style.css are written and the layout works.')
     await run('Build a small landing page with HTML and CSS')

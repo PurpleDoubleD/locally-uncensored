@@ -28,6 +28,14 @@ describe('the #314 shape: the round says what comes next and stops', () => {
     'Writing the CSS...',
     'Die Struktur steht. Jetzt erstelle ich die style.css.',
     'Als Nächstes schreibe ich die Spiellogik.',
+    // PR #362 (mr-codastic): the line in a comment, and more ways to say the next step.
+    '<!-- STAGE 1 CONTINUED: CSS styling -->',
+    '<!--\nSTAGE 1 CONTINUED: CSS styling\n-->',
+    '/*\nSTAGE 1 CONTINUED: CSS styling\n*/',
+    'I am now going to write style.css.',
+    "I'm now going to create script.js.",
+    'Next step: create script.js.',
+    'Let me inspect index.html first.',
   ])('%s', (text) => {
     expect(announcesMoreWork(text)).toBe(true)
   })
@@ -41,6 +49,8 @@ describe('NEGATIVE CONTROL: real answers stay answers', () => {
     'I created index.html, style.css and game.js. The pieces now fall faster each level.',
     'Fertig. Öffne index.html im Browser. Wenn du möchtest, baue ich noch eine Bestenliste.',
     'Here is what I changed:\n- the board\n- the scoring',
+    'Let me explain how the game loop works.',
+    'Here is an example:\n```js\nconsole.log(1)\n```',
     '',
   ])('%s', (text) => {
     expect(announcesMoreWork(text)).toBe(false)
@@ -75,7 +85,7 @@ describe('the agent loop wiring', () => {
 
   it('fires only with tools offered, with budget, and not twice without a call in between', () => {
     expect(src).toMatch(
-      /offeredTools\.length > 0 &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*executedCallKeys\.size !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
+      /offeredTools\.length > 0 &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*totalCallsExecuted !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
     )
   })
 
@@ -90,8 +100,10 @@ describe('the agent loop wiring', () => {
     expect(end).toBeGreaterThan(a135)
   })
 
-  it('remembers the call count of the push', () => {
-    expect(src).toContain('callsAtAnnouncementPush = executedCallKeys.size')
+  it('remembers the call count of the push, from a count a write does not reset', () => {
+    expect(src).toContain('callsAtAnnouncementPush = totalCallsExecuted')
+    // The repeat guard is emptied after every write; it says nothing about progress (A135, PR #362).
+    expect(src).not.toMatch(/executedCallKeys\.size/)
   })
 })
 
@@ -104,9 +116,11 @@ describe('the Code tab has the same push (3.1.7 Nachtrag)', () => {
   it('same budget, same steer, never twice without a tool call in between, not in a read-only turn', () => {
     expect(src).toContain('let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET')
     expect(src).toMatch(
-      /!readOnlyTurn &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*callsSoFar !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
+      /!readOnlyTurn &&\s*\n\s*announcementContinuesRemaining > 0 &&\s*\n\s*totalCallsExecuted !== callsAtAnnouncementPush &&\s*\n\s*announcesMoreWork\(turnContent\)/,
     )
-    expect(src).toContain('callsAtAnnouncementPush = callsSoFar')
+    expect(src).toContain('callsAtAnnouncementPush = totalCallsExecuted')
+    // Counted per answered call: the Hermes transport sends results back as user messages.
+    expect(src).not.toContain("messages.filter((m) => m.role === 'tool').length")
     expect(src).toContain("messages.push({ role: 'user', content: ANNOUNCEMENT_CONTINUE_STEER })")
   })
 

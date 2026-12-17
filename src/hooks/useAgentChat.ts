@@ -1755,7 +1755,7 @@ export function useAgentChat() {
     let steeredAnswer: { text: string; blockId: string; calls: number; links: string[] } | null = null
     // And while the round after the link steer writes (below): whether that text is an answer or a reply to
     // the steer is known only when it is whole, and an apology that flashes up and goes is still read.
-    const holdLiveText = () => (searchOrdered && !searchSynthesized && executedCallKeys.size === 0) || (steeredAnswer !== null && executedCallKeys.size === steeredAnswer.calls)
+    const holdLiveText = () => (searchOrdered && !searchSynthesized && totalCallsExecuted === 0) || (steeredAnswer !== null && totalCallsExecuted === steeredAnswer.calls)
     // The first search of an ordered run was given the words of the user (lib/explicit-search.ts, withOrderedQuery).
     let searchQueryPinned = false
     let forceNoThink = false
@@ -1777,6 +1777,12 @@ export function useAgentChat() {
     // count of tool calls at the last push: no second push before a call ran.
     let announcementContinuesRemaining = ANNOUNCEMENT_CONTINUE_BUDGET
     let callsAtAnnouncementPush = -1
+    // A135 (#314, PR #362 by mr-codastic): how many calls this run has run, and
+    // it only ever grows. `executedCallKeys` below is the repeat guard and is
+    // emptied after every writing call (the epoch reset), so its size said
+    // "nothing ran yet" right after file_write: the second announced step and
+    // a silent thinking round after a write ended the run half done.
+    let totalCallsExecuted = 0
     const executedCallKeys = new Set<string>()
     /** Size of the tool catalogue the step before sent. Zero before the first step. */
     let catalogTokens = 0
@@ -2704,11 +2710,17 @@ export function useAgentChat() {
         // turn cut off mid-thought, and the non-canonical markers. Routed
         // into the collapsible block only when the user asked for thinking:
         // reasoners emit the tags unconditionally and OFF has to mean off.
+        // With Think off the thought is not shown, but the loop still reads it
+        // (A135, PR #362): a call stuck in the reasoning channel is recovered
+        // from it, and a round that only thought is no ending (G17). Local
+        // reasoners think whatever the switch says.
+        const rawReasoning = keepThinking ? '' : settleThinking(turnContent, turnThinking, true).thinking
         {
           const settled = settleThinking(turnContent, turnThinking, keepThinking)
           turnContent = settled.content
           turnThinking = settled.thinking
         }
+        const recoveryThinking = keepThinking ? turnThinking : rawReasoning
 
         // Update UI — but DON'T overwrite contentRef during intermediate
         // turns. Previously every iteration did `runState.content =
@@ -2733,7 +2745,7 @@ export function useAgentChat() {
           const recovered = recoverTurnCalls({
             toolCalls,
             content: turnContent,
-            thinking: turnThinking,
+            thinking: recoveryThinking,
             tools: toolRegistry.getAll(),
             extraNames: compactRun ? [TOOL_SEARCH] : [],
           })
@@ -2857,11 +2869,11 @@ export function useAgentChat() {
             (wantsVideo && maxVideoGen > 0 && videoGenDone === 0))
         const emptyTurn = !turnContent.trim()
         const fakeGenProse = mediaPending && !emptyTurn && FAKE_MEDIA_GEN_RE.test(turnContent)
-        if (isFinalTurn && executedCallKeys.size === 0 && (emptyTurn || fakeGenProse)) {
+        if (isFinalTurn && totalCallsExecuted === 0 && (emptyTurn || fakeGenProse)) {
           // 1st EMPTY dud → retry once with thinking OFF (gemma4 dumps its whole
           // response into the thinking channel). Fake-gen prose is non-empty, so it
           // skips the retry and goes straight to synthesis.
-          if (emptyTurn && !dudRetried && canThinkAgent && !forceNoThink) {
+          if (emptyTurn && !dudRetried && canThinkAgent && !forceNoThink && thinkOpt !== false) {
             dudRetried = true
             forceNoThink = true
             log.info('agent.dud_turn_retry_no_think', { model: activeModel })
@@ -2949,7 +2961,7 @@ export function useAgentChat() {
           const query = searchFallbackQuery({
             userText: userContent,
             finalTurnWithoutCall: isFinalTurn,
-            callsRunSoFar: executedCallKeys.size,
+            callsRunSoFar: totalCallsExecuted,
             searchOffered: offeredTools.some((t) => t.name === 'web_search'),
             readOnly: opts?.readOnly === true,
             alreadyDone: searchSynthesized,
@@ -2993,11 +3005,15 @@ export function useAgentChat() {
           // the G16 reconcile (needs an open plan). This is layer 3: work has
           // started, there is no plan to lean on, and the round was thought
           // with no words and no call. R17 died exactly here, step 1 of 31.
+          // Before the first call too, when layer 1 cannot help: it already
+          // ran, or Think was off already, so a retry without it is the same
+          // request again (A135, PR #362). The thought is read even with Think
+          // off (recoveryThinking above).
           if (
             !opts?.readOnly &&
-            executedCallKeys.size > 0 &&
+            (totalCallsExecuted > 0 || (offeredTools.length > 0 && (dudRetried || !canThinkAgent || thinkOpt === false))) &&
             reasoningContinuesRemaining > 0 &&
-            reasoningOnlyRound(turnContent, turnThinking)
+            reasoningOnlyRound(turnContent, recoveryThinking)
           ) {
             reasoningContinuesRemaining--
             agentMessages.push({ role: 'user', content: REASONING_CONTINUE_STEER })
@@ -3017,11 +3033,11 @@ export function useAgentChat() {
             !opts?.readOnly &&
             offeredTools.length > 0 &&
             announcementContinuesRemaining > 0 &&
-            executedCallKeys.size !== callsAtAnnouncementPush &&
+            totalCallsExecuted !== callsAtAnnouncementPush &&
             announcesMoreWork(turnContent)
           ) {
             announcementContinuesRemaining--
-            callsAtAnnouncementPush = executedCallKeys.size
+            callsAtAnnouncementPush = totalCallsExecuted
             log.info('agent.announcement_continue', { left: announcementContinuesRemaining })
             agentMessages.push({ role: 'assistant', content: turnContent })
             addBlock(runState, convId!, assistantMessage.id, {
@@ -3056,7 +3072,7 @@ export function useAgentChat() {
           // confusion ... I will rephrase my answer without this link."), or nothing. That text stood in the
           // chat as the answer, and the real one sat in a folded note. The first answer stays the answer; its
           // link gets the label below, as for a model that insists. The reply to the steer is shown nowhere.
-          if (isMobile() && steeredAnswer && executedCallKeys.size === steeredAnswer.calls && steerReplyIsNoAnswer(turnContent, steeredAnswer.text)) {
+          if (isMobile() && steeredAnswer && totalCallsExecuted === steeredAnswer.calls && steerReplyIsNoAnswer(turnContent, steeredAnswer.text)) {
             log.info('agent.unbacked_links_steer_reply_dropped', { chars: turnContent.length })
             const noteId = steeredAnswer.blockId
             runState.blocks = runState.blocks.filter((b) => b.id !== noteId)
@@ -3093,7 +3109,7 @@ export function useAgentChat() {
                   content: turnContent,
                   timestamp: Date.now(),
                 })
-                if (isMobile()) steeredAnswer = { text: turnContent, blockId: noteId, calls: executedCallKeys.size, links: invented }
+                if (isMobile()) steeredAnswer = { text: turnContent, blockId: noteId, calls: totalCallsExecuted, links: invented }
                 agentMessages.push({ role: 'user', content: unbackedLinksSteer(invented) })
                 continue
               }
@@ -3107,7 +3123,7 @@ export function useAgentChat() {
           // the one top-of-bubble field. A run with NO tool activity keeps
           // the classic bubble (plain chat look, and the tool-intent hint
           // in MessageBubble reads message.thinking).
-          if (executedCallKeys.size > 0 && turnThinking.trim() && keepThinking) {
+          if (totalCallsExecuted > 0 && turnThinking.trim() && keepThinking) {
             addBlock(runState, convId!, assistantMessage.id, {
               id: uuid(),
               phase: 'thinking',
@@ -3608,6 +3624,7 @@ export function useAgentChat() {
           // (so an identical repeat is skipped) and count successful media gens
           // against the per-turn cap that stops "13× the same cat".
           executedCallKeys.add(callKey(entry.tc))
+          totalCallsExecuted++
           // D#81 (TheRealNovelist, 2026-07-21): a ComfyUI 400/500 does not reject
           // — the media tools RETURN their error as a normal result string, so
           // status is 'completed' and every consumer below used to treat a failed
