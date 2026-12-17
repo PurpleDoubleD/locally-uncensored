@@ -54,6 +54,7 @@ import { unkeptPromise, unkeptPromiseHint } from '../lib/voice/unkept-promise'
 import { voiceContextLimit, voiceToolSet } from '../lib/voice/tool-set'
 import { useComputerStore } from '../stores/computerStore'
 import { LuVoiceMediaManager, VoiceMicError } from './voice-media'
+import { modelSeesImages, sightMessage, stopSight, useVoiceSightStore } from './voice-sight'
 import { listMicrophones, onMicrophoneChosen } from './microphone'
 import { VoiceToolBridge, voiceToolLevel } from './voice-tool-bridge'
 import type { VoiceToolEvent, VoiceToolPermissions } from './voice-tool-bridge'
@@ -128,6 +129,8 @@ interface ActiveSession {
   liveAt: number | null
   /** What the switches of the surface need to act on a running session. */
   work: SessionWork | null
+  /** The chat model of the session takes pictures: camera and screen may send stills. */
+  seesImages: boolean
 }
 
 /**
@@ -259,6 +262,8 @@ function teardown(session: ActiveSession): void {
     void backendCall('fs_whole_computer', { chatId: session.work.slug, on: false }).catch(() => {})
   }
   session.work = null
+  // Camera and screen close with the session, whatever ended it.
+  stopSight()
   session.history?.finish()
   endAgentRun(session.run)
   const client = session.client
@@ -519,6 +524,7 @@ export async function startVoiceSession(): Promise<void> {
   const session: ActiveSession = {
     media, abort: new AbortController(), client: null, bridge: null, history: null, run: null,
     timer: null, secret: null, ended: false, cleanup: [], warmed: null, startedAt: Date.now(), liveAt: null, work: null,
+    seesImages: false,
   }
   active = session
   session.cleanup.push(onMicrophoneChosen((deviceId) => { void switchMic(session, deviceId) }))
@@ -560,6 +566,7 @@ export async function startVoiceSession(): Promise<void> {
     session.secret = brain.llm.api_key ?? null
     guard(session)
     log.info('voice.session_brain', describeVoiceBrain(brain))
+    session.seesImages = modelSeesImages(activeModel, useModelStore.getState().models.find((m) => m.name === activeModel))
 
     const settings = useSettingsStore.getState().settings
     const chat = useChatStore.getState()
@@ -732,6 +739,12 @@ export async function startVoiceSession(): Promise<void> {
       await applyWork(session)
       guard(session)
     }
+    // Camera and screen (voice-sight.ts): a source switched on or off is
+    // told at once, so the next turn carries the newest still or none.
+    sendSight(session, client)
+    session.cleanup.push(useVoiceSightStore.subscribe((now, before) => {
+      if (now.kind !== before.kind) sendSight(session, client)
+    }))
     // Computer control and the voice: see voice-computer.ts.
     session.cleanup.push(announceComputerControl((kind, data) => {
       if (session.ended || !client.connected) return
@@ -750,6 +763,16 @@ export async function startVoiceSession(): Promise<void> {
     if (error instanceof SessionOver || session.ended) return
     fail(session, toError(error, session.secret))
   }
+}
+
+/**
+ * The newest still of the camera or the screen to the voice loop of this
+ * session, or word that there is none. It goes nowhere else: the voice loop
+ * keeps it in memory and gives it to the session's chat model only.
+ */
+function sendSight(session: ActiveSession, client: PipecatClient): void {
+  if (session.ended || !client.connected) return
+  try { client.sendClientMessage('sight', sightMessage(session.seesImages)) } catch { /* the connection is going down; the session ends by itself */ }
 }
 
 /** How long after the answer fell silent a tool call may still arrive. */
@@ -794,11 +817,16 @@ function wire(
   client.on(RTVIEvent.UserStartedSpeaking, live(() => {
     // Whatever speech is still queued for the speaker must stop now.
     session.media.interrupt()
+    sendSight(session, client)
     gate.userStarted()
     history?.botTurnEnded()
     dispatch({ type: 'user-started' })
   }))
-  client.on(RTVIEvent.UserStoppedSpeaking, live(() => dispatch({ type: 'user-stopped' })))
+  client.on(RTVIEvent.UserStoppedSpeaking, live(() => {
+    // The still the answer looks at: taken as the user finishes speaking.
+    sendSight(session, client)
+    dispatch({ type: 'user-stopped' })
+  }))
   // A spoken command that the voice loop took out is an answer to the app.
   // It is neither a line of the transcript nor part of the record.
   const heard = new HeardUtterances(live((text: string) => {
