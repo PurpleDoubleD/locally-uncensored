@@ -1298,10 +1298,13 @@ export function useCodex() {
     // user message, as in the agent loop (A7). The note is not the run's own
     // (`notRunOwn`), so it is never stored with the chat.
     const clockLine = agentClockLine()
+    // GH #257: the note as it went out, for the System prompt view.
+    let sentTurnNote = ''
     if (phoneSystemNote) {
       if (clockLine) systemPrompt += `\n\n${clockLine}`
     } else {
       const turnNote = buildTurnContext({ memory: codexMemoryNote, clock: clockLine })
+      sentTurnNote = turnNote
       if (turnNote) {
         messages = withTurnContext(messages, turnNote)
         const noteMsg = messages.find((m) => m.role === 'user' && m.content === turnNote)
@@ -1849,7 +1852,7 @@ export function useCodex() {
           if (convId) {
             useSendSizeStore.getState().reportTools(convId, stepToolsEstimate)
             // CA U5: what this step sent, by kind, for the context breakdown.
-            publishStepBreakdown(convId, sendMessages, stepToolsEstimate)
+            publishStepBreakdown(convId, sendMessages, stepToolsEstimate, sentTurnNote)
           }
           diagLog('iter-start', {
             iter: i,

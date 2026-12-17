@@ -2,52 +2,18 @@ import { useEffect, useState } from 'react'
 import { v4 as uuid } from 'uuid'
 import { Plus, Trash2, Power, PowerOff, Pencil, RotateCw } from 'lucide-react'
 import { useMCPStore } from '../../stores/mcpStore'
-import { toolRegistry } from '../../api/mcp'
-import { isHttpServer, type MCPServerConfig, type MCPToolDefinition, type MCPTransport, type ToolArgs } from '../../api/mcp/types'
-import { deleteMcpAuth, hasMcpAuth, loadMcpAuth, parseHeaderLines, saveMcpAuth } from '../../lib/mcp-secrets'
+import { isHttpServer, type MCPServerConfig, type MCPTransport } from '../../api/mcp/types'
+import { deleteMcpAuth, hasMcpAuth, parseHeaderLines, saveMcpAuth } from '../../lib/mcp-secrets'
 import { joinArgs, parseArgs } from '../../lib/mcp-args'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
 import { forgetMcpSandboxExempt, mcpRoute, setMcpSandboxExempt, staleRouteNote, type McpRouteInfo } from '../../api/mcp/stdio-sandbox'
-// Beide Clients werden unten bewusst dynamisch geladen, damit der Tauri-Import
-// im Dev-Modus nicht mitkommt. `ServerClient` ist die Flaeche, die das Panel
-// von beiden braucht; die Klassen erfuellen sie strukturell, das prueft tsc
-// an den beiden `new`-Stellen.
-
-/**
- * What the panel needs of a client, whichever way it reaches its server:
- * the stdio one (external-client.ts) or the URL one (http-client.ts).
- */
-interface ServerClient {
-  connect(): Promise<MCPToolDefinition[]>
-  callTool(name: string, args: ToolArgs): Promise<string>
-  disconnect(): Promise<void>
-  /** The stdio client only: the way its running server was started. */
-  startedRoute?(): McpRouteInfo | null
-}
-
-// Active client instances (lazy-loaded to avoid Tauri import in dev mode)
-const clients = new Map<string, ServerClient>()
-
-/**
- * Connects still in flight, one per server. A connect takes as long as the
- * server needs for its handshake (an npx server installs first), and during
- * that time the row can be removed, disconnected or connected again. Before
- * this map the only guard was one `connecting` value for the whole panel:
- * a second Connect on the same row spawned a second process whose client
- * overwrote the first in `clients`, and a Remove found no client yet, so the
- * handshake finished afterwards and registered the tools of a server that
- * no longer existed, with its process running and no row left to stop it.
- * The entry is the attempt itself: whoever ends it (Remove, Disconnect, an
- * edit) deletes it, and the connect, once its handshake returns, sees that
- * it is no longer current and takes its own client down instead of
- * registering anything.
- */
-interface ConnectAttempt { client: ServerClient | null }
-
-/** The row's error without the "Failed to connect to MCP server "x": " the row already says. */
-export function rowErrorText(message: string): string {
-  return message.replace(/^Failed to connect to MCP server "[^"]*":\s*/, '')
-}
+import {
+  connectMcpServer, disconnectMcpServer, mcpConnectPending, mcpStartedRoute, reconnectMcpServer,
+} from '../../lib/mcp-connections'
+// Connecting, disconnecting and the clients themselves live in
+// lib/mcp-connections.ts since 3.1.9, shared with the MCP row of the Plugins
+// menu and the connect at start. This panel shows the store and calls them.
+export { rowErrorText } from '../../lib/mcp-connections'
 
 /** How often a row asks Rust again, so a change of the agent sandbox in the
  *  section above (or anywhere else) shows here without reopening Settings. */
@@ -127,23 +93,9 @@ export function SandboxLine({ server, startedWith }: {
 }
 
 const inputClass = 'w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 placeholder-gray-600 focus:border-white/20 outline-none'
-const inFlight = new Map<string, ConnectAttempt>()
-
 export function MCPServerSettings() {
-  const { servers, connectedServers, serverTools, serverErrors, addServer, updateServer, removeServer, setConnected, setServerTools, clearServerTools, setServerError } = useMCPStore()
+  const { servers, connectedServers, serverTools, serverErrors, connecting, progress, addServer, updateServer, removeServer, setServerError } = useMCPStore()
   const [showAddForm, setShowAddForm] = useState(false)
-  const [connecting, setConnecting] = useState<string[]>(() => [...inFlight.keys()])
-  const markConnecting = (id: string, on: boolean) =>
-    setConnecting((ids) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id)))
-  // What a connecting server is busy with (uvx/npx fetching it), per server.
-  const [progress, setProgress] = useState<Record<string, string>>({})
-  const markProgress = (id: string, note: string | null) =>
-    setProgress((all) => {
-      const next = { ...all }
-      if (note) next[id] = note
-      else delete next[id]
-      return next
-    })
   const [error, setError] = useState<string | null>(null)
 
   // Add form state. `editingId` entscheidet, ob Speichern anlegt oder aendert.
@@ -233,7 +185,7 @@ export function MCPServerSettings() {
       // Ein laufender Server traegt noch den alten Befehl. Ihn stehen zu
       // lassen waere die schlimmere Haelfte des Fehlers: die Zeile zeigte
       // dann den neuen Befehl, waehrend der alte Prozess weiterlaeuft.
-      if (connectedServers.includes(editingId) || inFlight.has(editingId)) await handleDisconnect(editingId)
+      if (connectedServers.includes(editingId) || mcpConnectPending(editingId)) await handleDisconnect(editingId)
       updateServer(editingId, felder)
       setServerError(editingId, null)
     } else {
@@ -243,104 +195,13 @@ export function MCPServerSettings() {
   }
 
   const handleConnect = async (server: MCPServerConfig) => {
-    // One connect per server: a second click while the first is still in its
-    // handshake would start a second process.
-    if (inFlight.has(server.id) || clients.has(server.id)) return
-    const attempt: ConnectAttempt = { client: null }
-    inFlight.set(server.id, attempt)
-    const current = () =>
-      inFlight.get(server.id) === attempt && useMCPStore.getState().servers.some((s) => s.id === server.id)
-    markConnecting(server.id, true)
     setError(null)
-    setServerError(server.id, null)
-    try {
-      // A server process can die on its own (crash, OOM kill, a bad config it
-      // quits on). Before this the panel stayed green and its tools stayed in
-      // the registry, so the model kept being offered a terminal that was not
-      // there and every call failed with "Not connected" until the app closed.
-      const onExit = (id: string) => {
-        if (!attempt.client || clients.get(id) !== attempt.client) return
-        toolRegistry.unregisterServer(id)
-        setConnected(id, false)
-        clearServerTools(id)
-        clients.delete(id)
-        setServerError(id, 'The server stopped. Reconnect to start it again.')
-      }
-      const onProgress = (note: string | null) => markProgress(server.id, note)
-      let client: ServerClient
-      if (isHttpServer(server)) {
-        // Read at connect time, so a token changed in the form applies on
-        // the next Connect without a restart. Never logged, never in state.
-        const auth = server.hasAuth ? await loadMcpAuth(server.id).catch(() => null) : null
-        const { MCPHttpClient } = await import('../../api/mcp/http-client')
-        if (!current()) return
-        client = new MCPHttpClient(server, { onExit, onProgress, auth })
-      } else {
-        const { MCPExternalClient } = await import('../../api/mcp/external-client')
-        if (!current()) return
-        client = new MCPExternalClient(server, { onExit, onProgress })
-      }
-      attempt.client = client
-      let tools: MCPToolDefinition[]
-      try {
-        tools = await client.connect()
-      } catch (err) {
-        // A connect that was called off fails on purpose; that is no error.
-        if (current()) throw err
-        return
-      }
-      // Removed, disconnected or edited while the handshake ran: this client
-      // is nobody's any more. Stop its process and register nothing.
-      if (!current()) {
-        await client.disconnect().catch(() => {})
-        return
-      }
-      clients.set(server.id, client)
-      setConnected(server.id, true)
-      setServerTools(server.id, tools)
-      // Register tools with the global registry. The two-arg executor
-      // contract lets the registry bind each tool's name into its own
-      // closure — previously a single-arg hack tried to smuggle the name
-      // via `args.__toolName`, which was never populated, so MCP calls
-      // silently dispatched with an empty tool name and failed.
-      toolRegistry.registerExternal(
-        server.id,
-        tools,
-        async (toolName, args) => client.callTool(toolName, args),
-        server.name,
-      )
-    } catch (err) {
-      setServerError(server.id, rowErrorText(err instanceof Error ? err.message : String(err)))
-    } finally {
-      if (inFlight.get(server.id) === attempt) inFlight.delete(server.id)
-      markConnecting(server.id, false)
-      markProgress(server.id, null)
-    }
+    await connectMcpServer(server)
   }
 
-  const handleDisconnect = async (id: string) => {
-    // A connect still in its handshake is called off: its process is stopped
-    // now, and the connect sees it is no longer current when it returns.
-    const attempt = inFlight.get(id)
-    if (attempt) {
-      inFlight.delete(id)
-      markConnecting(id, false)
-      await attempt.client?.disconnect().catch(() => {})
-    }
-    const client = clients.get(id)
-    if (client) {
-      clients.delete(id)
-      await client.disconnect()
-    }
-    toolRegistry.unregisterServer(id)
-    setConnected(id, false)
-    clearServerTools(id)
-  }
+  const handleDisconnect = (id: string) => disconnectMcpServer(id)
 
-  const handleReconnect = async (server: MCPServerConfig) => {
-    await handleDisconnect(server.id)
-    await handleConnect(server)
-  }
+  const handleReconnect = (server: MCPServerConfig) => reconnectMcpServer(server)
 
   const handleRemove = async (id: string) => {
     const removed = servers.find((s) => s.id === id)
@@ -456,9 +317,18 @@ export function MCPServerSettings() {
             {!viaUrl && (
               <SandboxLine
                 server={server}
-                startedWith={isConnected ? clients.get(server.id)?.startedRoute?.() ?? null : null}
+                startedWith={isConnected ? mcpStartedRoute(server.id) : null}
               />
             )}
+
+            <label className="mt-1 flex items-center gap-1.5 t-micro text-gray-500" data-testid="mcp-auto-connect">
+              <input
+                type="checkbox"
+                checked={server.autoConnect === true}
+                onChange={(e) => updateServer(server.id, { autoConnect: e.target.checked })}
+              />
+              Connect when LU starts
+            </label>
 
             {rowError && (
               <p data-testid="mcp-row-error" className="mt-1 t-micro leading-snug text-red-400">{rowError}</p>

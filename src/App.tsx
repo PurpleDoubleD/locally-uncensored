@@ -48,6 +48,11 @@ function App() {
       // while it is on (lib/agent-core/agent-approval-sync.ts).
       void import('./lib/agent-core/agent-approval-sync').then(({ startApprovalGuardSync }) => startApprovalGuardSync()).catch(() => {})
 
+      // GH #293: the MCP servers marked "Connect when LU starts". Not
+      // awaited: a server that is slow or gone stays off and its row in
+      // Settings says why, the app does not wait for it.
+      void import('./lib/mcp-connections').then(({ connectMcpServersAtStart }) => connectMcpServersAtStart()).catch(() => {})
+
       // C81: an engine that died on its own says how (lib/engine-exit-notice.ts).
       void import('./lib/engine-exit-notice').then(({ startEngineExitNotices }) => startEngineExitNotices())
 

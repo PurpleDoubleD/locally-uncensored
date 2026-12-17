@@ -6,7 +6,7 @@
  * Run: npx vitest run src/lib/__tests__/explicit-search.test.ts
  */
 import { describe, expect, it } from 'vitest'
-import { SEARCH_QUERY_MAX, explicitSearchQuery, withOrderedQuery, searchFallbackQuery, type SearchFallbackInput } from '../explicit-search'
+import { SEARCH_QUERY_MAX, explicitSearchQuery, withOrderedQuery, searchFallbackQuery, searchOwedQuery, searchToolOf, timeSensitiveQuery, type SearchFallbackInput } from '../explicit-search'
 import { detectChatToolCapability } from '../chat-tool-intent'
 
 const ORDERS: Array<[string, string]> = [
@@ -169,8 +169,31 @@ describe('searchFallbackQuery: the model answered without a call', () => {
     expect(searchFallbackQuery({ ...asReported, readOnly: true })).toBeNull()
   })
 
-  it('not for a question nobody ordered a search for (A-08 stays the model\'s own call)', () => {
-    expect(searchFallbackQuery({ ...asReported, userText: 'who won the 2026 FIFA World Cup?' })).toBeNull()
+  it('not for a question nobody ordered a search for, that does not change with time (A-08)', () => {
+    expect(searchFallbackQuery({ ...asReported, userText: 'How does a web search engine rank pages?' })).toBeNull()
+    expect(searchFallbackQuery({ ...asReported, userText: 'Why did my plant die?' })).toBeNull()
+  })
+
+  // GH #294: "When did Dolly Parton die" was answered from training data.
+  it('for a question whose answer changes with time, the question as asked (GH #294)', () => {
+    expect(searchFallbackQuery({ ...asReported, userText: 'When did Dolly Parton die' })).toBe('When did Dolly Parton die')
+    expect(searchFallbackQuery({ ...asReported, userText: 'who won the 2026 FIFA World Cup?' })).toBe('who won the 2026 FIFA World Cup?')
+    expect(searchFallbackQuery({ ...asReported, userText: 'Wann ist Dolly Parton gestorben?' })).toBe('Wann ist Dolly Parton gestorben?')
+    // A long message holds the question as one part; the whole is no query.
+    expect(timeSensitiveQuery(`${'Here is my essay. '.repeat(20)} When did Dolly Parton die?`)).toBeNull()
+    // An order keeps its own query.
+    expect(searchOwedQuery('search the web: when did Dolly Parton die')).toBe('when did Dolly Parton die')
+  })
+
+  it('the desktop searches with web_research, a phone with web_search (GH #294)', () => {
+    const both = [{ name: 'web_search' }, { name: 'web_research' }]
+    expect(searchToolOf(both, false)).toBe('web_research')
+    expect(searchToolOf(both, true)).toBe('web_search')
+    expect(searchToolOf([{ name: 'web_search' }], false)).toBe('web_search')
+    expect(searchToolOf([{ name: 'web_fetch' }], false)).toBeNull()
+    // An order pins the words of the user in either tool.
+    const pinned = withOrderedQuery([{ function: { name: 'web_research', arguments: { query: 'reworded' } } }], 'Websuche: Einwohnerzahl Island')
+    expect(pinned[0].function.arguments.query).toBe('Einwohnerzahl Island')
   })
 })
 

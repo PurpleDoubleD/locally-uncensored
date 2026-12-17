@@ -77,6 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // A136 (7): 30 minutes, David's words: the cache of a conversation holds
   // for half an hour after the last answer. Ollama got 30 minutes before too.
   engineIdleUnloadMinutes: 30,
+  // B3 (3.1.9): on, as every version before it loaded the model at start.
+  loadChatModelAtStart: true,
   extraModelIds: {},
   // Generation timeouts (Bug P v2.4.7)
   imageGenTimeoutMinutes: 20,
@@ -105,6 +107,10 @@ export const DEFAULT_SETTINGS: Settings = {
   // downgrade (lib/persist-version.ts, DOWNGRADE-KONTRAKT).
   autoCompact: true,
   chatRecall: false,
+  // GH #205: the defaults recall had before they could be set.
+  chatRecallEmbeddingModel: '',
+  chatRecallDepth: 4,
+  chatRecallPieceChars: 1200,
   autoCompactThreshold: 0,
   // GH #171: 0 = an attached file takes what the model's context allows.
   // Additive like the key above, no version bump.
@@ -134,6 +140,7 @@ export const DEFAULT_SETTINGS: Settings = {
     cacheTypeK: 'f16',
     cacheTypeV: 'f16',
     threads: -1,
+    batchSize: 0,
     gpuLayers: -1,
     mlock: false,
     noMmap: false,

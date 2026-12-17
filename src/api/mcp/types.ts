@@ -113,6 +113,9 @@ export interface MCPServerConfig {
    *  its packages are in, and that can take minutes (lib/plugins/rea.ts). */
   initializeTimeoutMs?: number
   enabled: boolean
+  /** GH #293: connect this server when LU starts. Off unless the user ticks
+   *  it; a server that fails then stays off and its row says why. */
+  autoConnect?: boolean
 }
 
 /** Is this entry reached over a URL? */

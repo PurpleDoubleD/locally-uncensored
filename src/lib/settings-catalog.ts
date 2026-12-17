@@ -14,6 +14,8 @@
 // lib/__tests__/settings-catalog.test.ts fails when a key of Settings is in
 // none of the three, so a new setting cannot slip through unclassified.
 
+import { ENGINE_BATCH_SIZES, engineBatchSize } from './engine-batch'
+import { RECALL_DEPTH_CHOICES, RECALL_PIECE_CHOICES } from './chat-recall-choices'
 import type { Settings } from '../types/settings'
 import type { SettingsTab } from './settings-reset'
 import { EFFORT_STEPS } from './effort'
@@ -119,6 +121,31 @@ function int(min: number, max: number, unit = '', zero?: string): Pick<CatalogEn
       return { ok: true, value: n }
     },
     show: (s) => (zero && s === 0 ? `0 (${zero})` : `${String(s)}${u}`),
+  }
+}
+
+/** GH #292: the batch size of the LU Engine, auto or one of the offered sizes. */
+const engineBatch: Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> = {
+  allowed: `0 (auto) or ${ENGINE_BATCH_SIZES.join(', ')} tokens`,
+  parse: (v) => {
+    if (typeof v === 'string' && /^auto/i.test(v.trim())) return { ok: true, value: 0 }
+    const n = num(v)
+    if (n === 0) return { ok: true, value: 0 }
+    if (n !== null && engineBatchSize(n) === n) return { ok: true, value: n }
+    return { ok: false, error: `expects 0 (auto) or one of ${ENGINE_BATCH_SIZES.join(', ')}` }
+  },
+  show: (s) => (engineBatchSize(s) ? `${String(s)} tokens` : '0 (auto)'),
+}
+
+/** GH #205: one of the offered numbers. */
+function recallChoice(values: readonly number[], unit: string): Pick<CatalogEntry, 'parse' | 'show' | 'allowed'> {
+  return {
+    allowed: `${values.join(', ')} ${unit}`,
+    parse: (v) => {
+      const n = num(v)
+      return n !== null && values.includes(n) ? { ok: true, value: n } : { ok: false, error: `expects one of ${values.join(', ')}` }
+    },
+    show: (s) => `${String(s)} ${unit}`,
   }
 }
 
@@ -254,10 +281,14 @@ const e = (
 export const CATALOG: readonly CatalogEntry[] = [
   // Context. Three different knobs, the help says which is which.
   e('autoCompact', 'Auto-compact', 'general', 'Summarise older turns automatically when the chat nears the context window.', bool()),
-  e('chatRecall', 'Recall older messages', 'general', 'After a compaction, send the older messages that relate to the new one along, found by a local embedding model.', bool()),
+  e('chatRecall', 'Recall older messages', 'general', 'Send the older messages a compaction or the context limit left out along when they relate to the new one, found by a local embedding model.', bool()),
+  e('chatRecallDepth', 'Recall depth', 'general', 'How many older pieces one message may bring back.', recallChoice(RECALL_DEPTH_CHOICES, 'pieces')),
+  e('chatRecallPieceChars', 'Recall piece size', 'general', 'How long one recalled piece is, in characters.', recallChoice(RECALL_PIECE_CHOICES, 'characters')),
+  e('chatRecallEmbeddingModel', 'Recall embedding model', 'general', 'The Ollama embedding model recall uses, empty for the one Document Chat uses.', text(100)),
   e('autoCompactThreshold', 'Auto-compact at', 'general', 'How full the context window gets before auto-compact runs.', compactThreshold),
   e('contextWindowOverride', 'Context window (Ollama)', 'general', 'num_ctx sent to Ollama, in tokens. Other backends ignore it; an API model whose server reports no window gets its own from the context button in the chat.', int(0, CONTEXT_WINDOW_MAX, 'tokens', 'auto')),
   e('engineIdleUnloadMinutes', 'Unload the chat model when unused', 'backends', 'Minutes without use before LU Engine, Ollama or LM Studio frees the model.', int(0, 1_440, 'min', 'never')),
+  e('loadChatModelAtStart', 'Load the chat model at start', 'backends', 'Load the chosen LU Engine model when LU starts, so the first message answers at once. Off keeps the memory free until the first message.', bool()),
   e('builtinEngine.ctx', 'Context window (LU Engine)', 'backends', 'Context size of LU Engine, in tokens. Applies on the next engine start.', int(0, 1_048_576, 'tokens', 'default 8192')),
   e('attachmentTokenLimit', 'Attachment limit', 'general', 'Most tokens one attached text file may take.', int(0, 1_048_576, 'tokens', 'no limit'), { lockOverride: 'A number of tokens, not a token.' }),
   e('contextDecay', 'Context decay', 'agent', 'Shorten old tool results in long agent runs.', bool()),
@@ -286,7 +317,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('agentMaxToolCalls', 'Agent tool call limit', 'agent', 'Most tool calls per message. Applies from the next message.', int(0, 10_000, '', 'unlimited')),
   e('agentMaxIterations', 'Agent step limit', 'agent', 'Most steps per message. Applies from the next message.', int(0, 10_000, '', 'unlimited')),
   e('agentCompactAuto', 'Short tool list for local models', 'agent', 'Local models up to about 35B see the core tools and find the rest with tool_search.', bool()),
-  e('shareClockWithModel', 'Share date and time with the model', 'agent', 'The agent is told the date and time when a run starts. Off: no date or time goes to the model.', bool()),
+  e('shareClockWithModel', 'Share date and time with the model', 'agent', 'The model is told the date and time in Agent mode, and in a chat when a message uses web search or another tool. Off: no date or time goes to the model.', bool()),
   e('agentLoopGuard', 'Loop guard', 'agent', 'Stops an agent run that repeats the same steps. Off: the run goes on until its step limit or Stop.', bool()),
   e('subAgentMaxToolCalls', 'Sub-agent tool call limit', 'agent', 'Most tool calls of one sub-agent.', int(0, SUB_AGENT_LIMIT_MAX, '', 'default')),
   e('subAgentMaxIterations', 'Sub-agent step limit', 'agent', 'Most steps of one sub-agent.', int(0, SUB_AGENT_LIMIT_MAX, '', 'default')),
@@ -308,6 +339,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   // Hardware
   e('builtinEngine.gpuLayers', 'GPU layers (LU Engine)', 'backends', 'Layers offloaded to the GPU, -1 = all. Applies on the next engine start.', int(-1, 999)),
   e('builtinEngine.threads', 'CPU threads (LU Engine)', 'backends', 'CPU threads, -1 = auto. Applies on the next engine start.', int(-1, 256)),
+  e('builtinEngine.batchSize', 'Batch size (LU Engine)', 'backends', 'Prompt tokens read per step. Bigger reads long prompts faster and takes more memory. Applies on the next engine start.', engineBatch),
   e('builtinEngine.flashAttn', 'Flash attention (LU Engine)', 'backends', 'Applies on the next engine start.', oneOf(['auto', 'on', 'off'])),
   e('builtinEngine.cacheTypeK', 'KV cache K (LU Engine)', 'backends', 'K cache type, f16 = unquantized.', oneOf(['f16', 'bf16', 'q8_0', 'q4_0'])),
   e('builtinEngine.cacheTypeV', 'KV cache V (LU Engine)', 'backends', 'V cache type; quantized needs flash attention.', oneOf(['f16', 'bf16', 'q8_0', 'q4_0'])),
@@ -553,7 +585,7 @@ export const SETTINGS_AREAS: Record<SettingsArea, { label: string; words: readon
 
 /** Area of the entries written before C60, by key; the rest by tab. */
 const AREA_BY_KEY: Record<string, SettingsArea> = {
-  autoCompact: 'context', chatRecall: 'context', autoCompactThreshold: 'context', contextWindowOverride: 'context',
+  autoCompact: 'context', chatRecall: 'context', chatRecallDepth: 'context', chatRecallPieceChars: 'context', chatRecallEmbeddingModel: 'context', autoCompactThreshold: 'context', contextWindowOverride: 'context',
   'builtinEngine.ctx': 'context', attachmentTokenLimit: 'context', contextDecay: 'context', codexSendWindowTokens: 'context',
   temperature: 'sampling', topP: 'sampling', topK: 'sampling', maxTokens: 'sampling',
   thinkingEnabled: 'thinking', reasoningEffort: 'thinking', thinkingBudget: 'thinking',

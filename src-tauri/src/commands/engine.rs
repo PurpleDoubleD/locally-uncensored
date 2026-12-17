@@ -109,6 +109,10 @@ pub struct EngineTuning {
     pub cache_type_v: String,
     /// CPU threads for generation. <=0 = auto (omitted).
     pub threads: i32,
+    /// GH #292: how many prompt tokens are read in one step (`-b` and `-ub`).
+    /// 0 = auto (omitted, llama.cpp's own 2048 / 512). Only the values in
+    /// `BATCH_SIZES` are passed; anything else is auto.
+    pub batch_size: u32,
     /// GPU layers to offload. <0 = all (999, today's behavior); >=0 explicit
     /// (0 = CPU-only is a valid expert choice on RAM-starved boxes).
     pub gpu_layers: i32,
@@ -148,6 +152,7 @@ impl Default for EngineTuning {
             cache_type_k: "f16".into(),
             cache_type_v: "f16".into(),
             threads: -1,
+            batch_size: 0,
             gpu_layers: -1,
             mlock: false,
             no_mmap: false,
@@ -162,6 +167,10 @@ impl Default for EngineTuning {
 
 /// KV cache types this build of llama-server accepts and we consider sane.
 const KV_CACHE_TYPES: &[&str] = &["f16", "bf16", "q8_0", "q4_0"];
+
+/// Batch sizes Settings offers (GH #292). Bigger reads a long prompt faster
+/// and takes more memory for its work buffers.
+pub(crate) const BATCH_SIZES: &[u32] = &[128, 256, 512, 1024, 2048, 4096];
 
 /// The context size actually passed to the server (`tuning.ctx`, with 0
 /// falling back to the 8192 default — see `EngineTuning::ctx`).
@@ -982,6 +991,14 @@ pub(crate) fn server_args(
     if tuning.threads > 0 {
         args.push("-t".into());
         args.push(tuning.threads.to_string());
+    }
+    // GH #292: one number for both batches, as Ollama's num_batch does. The
+    // logical batch (-b) may not be smaller than the physical one (-ub).
+    if BATCH_SIZES.contains(&tuning.batch_size) {
+        args.push("-b".into());
+        args.push(tuning.batch_size.to_string());
+        args.push("-ub".into());
+        args.push(tuning.batch_size.to_string());
     }
     if let Some(mode) = load_mode(tuning.mlock, no_mmap) {
         args.push("--load-mode".into());
@@ -7715,6 +7732,7 @@ mod tests {
             cache_type_k: "q8_0".into(),
             cache_type_v: "q8_0".into(),
             threads: 8,
+            batch_size: 1024,
             gpu_layers: 20,
             mlock: true,
             no_mmap: true,
@@ -7734,9 +7752,35 @@ mod tests {
                 "-ctk", "q8_0",
                 "-ctv", "q8_0",
                 "-t", "8",
+                "-b", "1024",
+                "-ub", "1024",
                 "--load-mode", "mlock",
             ]
         );
+    }
+
+    /// GH #292: auto passes no batch at all, and a number Settings does not
+    /// offer (a hand-edited settings file) is auto as well.
+    #[test]
+    fn batch_size_is_passed_only_when_chosen_from_the_list() {
+        let has_batch = |t: &EngineTuning| build_server_args("/m.gguf", t, 8127, None, None, None).iter().any(|a| a == "-b" || a == "-ub");
+        assert!(!has_batch(&EngineTuning::default()));
+        assert!(!has_batch(&EngineTuning { batch_size: 777, ..Default::default() }));
+        for &n in BATCH_SIZES {
+            let args = build_server_args("/m.gguf", &EngineTuning { batch_size: n, ..Default::default() }, 8127, None, None, None);
+            let value = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
+            assert_eq!(value("-b"), Some(n.to_string()));
+            assert_eq!(value("-ub"), Some(n.to_string()));
+        }
+    }
+
+    /// The settings file writes camelCase; an older one without the field is auto.
+    #[test]
+    fn batch_size_reads_from_settings_and_defaults_to_auto() {
+        let t: EngineTuning = serde_json::from_str(r#"{"batchSize": 2048, "threads": 6}"#).unwrap();
+        assert_eq!((t.batch_size, t.threads), (2048, 6));
+        let old: EngineTuning = serde_json::from_str(r#"{"threads": 6}"#).unwrap();
+        assert_eq!(old.batch_size, 0);
     }
 
     /// E1 (3.0.9): every option LU hands the bundled llama.cpp, checked
@@ -7763,6 +7807,7 @@ mod tests {
             cache_type_k: "q8_0".into(),
             cache_type_v: "q8_0".into(),
             threads: 8,
+            batch_size: 4096,
             gpu_layers: 20,
             mlock: true,
             no_mmap: true,
@@ -7826,6 +7871,7 @@ mod tests {
             cache_type_k: "q8_0".into(),
             cache_type_v: "q4_0".into(),
             threads: 6,
+            batch_size: 512,
             gpu_layers: 24,
             mlock: true,
             no_mmap: true,
@@ -7850,6 +7896,8 @@ mod tests {
             "-ctk q8_0",
             "-ctv q4_0",
             "-t 6",
+            "-b 512",
+            "-ub 512",
             "--load-mode mlock",
             "--slot-save-path /slots",
         ] {

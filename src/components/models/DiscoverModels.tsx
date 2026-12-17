@@ -48,7 +48,7 @@ import { ensureLuEngineIsChatProvider, announceLuEngineSwitch } from '../../api/
 import { LuEngineSwitchBar } from '../chat/LuEngineSwitchBar'
 import { chosenTextDownloadTarget, ollamaOnlyDownloadBlock, resolveTextDownloadTarget, textDownloadTargetLabel } from '../../lib/text-download-target'
 import { useUIStore } from '../../stores/uiStore'
-import { isExtraStartHerePick, mayBeStartHerePick } from '../../lib/start-here-picks'
+import { isExtraStartHerePick, mayBeStartHerePick, unfilteredTwinOf } from '../../lib/start-here-picks'
 import { modelInfoTitle } from '../../lib/model-info-title'
 import { partInputWord } from '../../lib/image-part'
 import { hfUrlToOllamaRef, hfUrlToLmStudioSubdir, parseHfUrl, isShardedOrIncompatibleGguf } from '../../lib/hf-to-provider'
@@ -1152,6 +1152,7 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
     : []
   const topPicks = showPicks ? [...scoredGroups.slice(0, 3).filter(s => s.score > 1).map(s => s.g), ...extraPicks] : []
   const pickKeys = new Set(topPicks.map(g => g[0].group ?? g[0].name))
+  const unfilteredTwin = unfilteredTwinOf(subTab, [...pickKeys])
 
   const infoRepoUrl = (m: DiscoverModel): string | null => {
     if (m.url) return m.url
@@ -1501,6 +1502,12 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
               <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {topPicks.map((g, i) => renderTile(g, i, true))}
               </div>
+              {unfilteredTwin && (
+                <p className="t-micro text-gray-500 mt-1.5" data-testid="start-here-unfiltered-twin">
+                  {unfilteredTwin.pick} keeps its filters. {unfilteredTwin.twin} is under{' '}
+                  <button type="button" onClick={() => setSubTab('uncensored')} className="underline hover:text-gray-700 dark:hover:text-gray-300">Unfiltered</button>.
+                </p>
+              )}
             </div>
           )}
 

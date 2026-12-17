@@ -200,12 +200,20 @@ export interface OpenAIStreamDelta {
   tool_calls?: OpenAIToolCallDelta[]
 }
 
+/** llama-server's own measurement, on the last chunk of a stream (LU Engine,
+ *  LM Studio's llama.cpp runtime). Only the writing half is read. */
+export interface LlamaTimings {
+  predicted_n?: number
+  predicted_ms?: number
+}
+
 export interface OpenAIStreamChunk {
   choices?: {
     delta?: OpenAIStreamDelta
     finish_reason?: string | null
   }[]
   usage?: OpenAIUsage
+  timings?: LlamaTimings
   error?: unknown
 }
 
@@ -228,6 +236,7 @@ function parseToolCallDeltas(v: unknown): OpenAIToolCallDelta[] | undefined {
 export function parseOpenAIStreamChunk(raw: unknown): OpenAIStreamChunk {
   const choices = prop(raw, 'choices')
   const usage = prop(raw, 'usage')
+  const timings = prop(raw, 'timings')
   return {
     choices: Array.isArray(choices)
       ? choices.filter(isRecord).map((c) => {
@@ -253,6 +262,9 @@ export function parseOpenAIStreamChunk(raw: unknown): OpenAIStreamChunk {
           completion_tokens: asNumber(usage.completion_tokens),
           total_tokens: asNumber(usage.total_tokens),
         }
+      : undefined,
+    timings: isRecord(timings)
+      ? { predicted_n: asNumber(timings.predicted_n), predicted_ms: asNumber(timings.predicted_ms) }
       : undefined,
     error: prop(raw, 'error'),
   }

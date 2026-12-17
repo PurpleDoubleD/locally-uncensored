@@ -136,6 +136,32 @@ const RESEARCH_ASK_RE = new RegExp([
   // German noun with an order verb: "mach eine Recherche", "starte eine Recherche"
   '\\b(mach|mache|machst|starte|start|fuehr\\w*)\\b[^.?!]{0,30}\\brecherche\\b',
 ].join('|'), 'i')
+// GH #294: "When did Dolly Parton die" matched nothing above and went out
+// without tools, so a 9B model answered from its training data, which ends
+// before the answer. Facts that change with time: whether someone is alive
+// and since when not, how old someone is, who holds an office now. The
+// English "die" only in a question about a death ("when did X die"), never
+// the German article; "is X dead" not for a thing someone owns ("is my
+// battery dead").
+const NOT_A_THING = '(?!(my|the|your|our|this|that|it|its|his|her|their|a|an|mein\\w*|dein\\w*|unser\\w*|der|die|das|den|dem|ein\\w*|es)\\b)'
+const PERSON_STATE_RE = new RegExp([
+  '\\b(when|what\\s+year)\\s+did\\s+.{1,60}?\\s+(die|pass\\s+away)\\b',
+  `\\b(how|where)\\s+did\\s+${NOT_A_THING}.{1,60}?\\s+(die|pass\\s+away)\\b`,
+  `^\\s*did\\s+${NOT_A_THING}.{1,60}?\\s+(die|pass\\s+away)\\b`,
+  `\\b(has|have)\\s+${NOT_A_THING}.{1,60}?\\s+(died|passed\\s+away)\\b`,
+  `^\\s*(is|was|are)\\s+${NOT_A_THING}.{1,60}?\\s+(still\\s+alive|still\\s+living|alive|dead)\\b`,
+  '\\b(cause\\s+of\\s+death|date\\s+of\\s+death|death\\s+date)\\b',
+  `\\bhow\\s+old\\s+is\\s+${NOT_A_THING}`,
+  // Deutsch: "wann ist X gestorben", "wann starb X", "lebt X noch", "ist X tot"
+  '\\b(wann|wie|wo|woran)\\s+(starb|verstarb)\\b',
+  '\\b(wann|wie|wo|woran)\\s+ist\\s+.{1,60}?\\b(gestorben|verstorben)\\b',
+  `^\\s*(ist|sind)\\s+${NOT_A_THING}.{1,60}?\\s+(gestorben|verstorben|tot|noch\\s+am\\s+leben)\\b`,
+  `^\\s*lebt\\s+${NOT_A_THING}.{1,60}?\\s+noch\\b`,
+  `\\bwie\\s+alt\\s+ist\\s+${NOT_A_THING}`,
+].join('|'), 'i')
+// Who holds an office now. "who was the first president" is history and stays.
+const OFFICE_HOLDER_RE = /\b(who\s+is|who'?s|who\s+are)\s+(the\s+)?(current\s+|new\s+|present\s+|sitting\s+)?(president|vice\s+president|prime\s+minister|chancellor|ceo|pope|king|queen|mayor|governor|head\s+coach|coach|world\s+champion|champions?)\b|\bwer\s+ist\s+(der\s+|die\s+)?(aktuelle\w*\s+|neue\w*\s+|derzeitige\w*\s+|jetzige\w*\s+)?(praesident\w*|bundespraesident\w*|kanzler\w*|bundeskanzler\w*|ministerpraesident\w*|papst|koenig\w*|buergermeister\w*|ceo|trainer\w*|weltmeister\w*)\b/i
+
 const LOOKUP_TOPIC_RE = /\b(weather|temperature|forecast|price\s+of|stock\s+price|exchange\s+rate|who\s+won|who\s+is\s+winning|standings|release\s+date|wetter|preis\s+von|kurs\s+von|wer\s+hat\s+gewonnen|wechselkurs)\b/i
 
 // Verbs that inherently mean "make an image" even without a media noun
@@ -216,8 +242,25 @@ export function detectChatToolCapability(text: string, hasImages = false): ChatT
   // Freshness only counts when it actually modifies a lookup-ish topic, so
   // "what is the latest python version" routes but "how are you today" does not.
   if (FRESHNESS_RE.test(t) && FRESH_TOPIC_RE.test(t)) return 'web'
+  if (PERSON_STATE_RE.test(t) || OFFICE_HOLDER_RE.test(t)) return 'web'
 
   return null
+}
+
+/**
+ * GH #294: a question whose answer changes with time, so a model cannot hold
+ * it from its training: a death or whether someone lives, an age, who holds
+ * an office now, a result, a price, the weather, the latest of something.
+ * The router sends it to the web tools; when the model answers it without a
+ * search all the same, the loop searches it (lib/explicit-search.ts).
+ */
+export function isTimeSensitiveQuestion(text: string): boolean {
+  const t = lower(text).trim()
+  if (!t) return false
+  return LOOKUP_TOPIC_RE.test(t)
+    || (FRESHNESS_RE.test(t) && FRESH_TOPIC_RE.test(t))
+    || PERSON_STATE_RE.test(t)
+    || OFFICE_HOLDER_RE.test(t)
 }
 
 // A message that talks about tools but did not route (Mac 3.1.4, 02.12.2026:

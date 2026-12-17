@@ -1,7 +1,8 @@
 /**
- * Recall for long chats (B33): the runner. Embeds the messages a compaction
- * keeps out of the payload, on this machine only, and picks the ones that
- * relate to the new message. See chat-recall.ts for the why.
+ * Recall for long chats (B33): the runner. Embeds the messages this turn does
+ * not send in full (a compaction or the send budget left them out), on this
+ * machine only, and picks the ones that relate to the new message. See
+ * chat-recall.ts for the why.
  *
  * Local means local: it asks the same lane question as Document Chat
  * (api/embed-availability.ts) and runs only on the bundled embeddings server
@@ -13,7 +14,7 @@ import { generateEmbeddings } from '../api/rag'
 import { embeddingLane, laneIsOnThisMachine } from '../api/embed-availability'
 import { log } from './logger'
 import {
-  RECALL_EMBED_PER_TURN, formatRecall, pickRecall, recallCandidates, recallHash,
+  RECALL_EMBED_PER_TURN, formatRecall, pickRecall, recallCandidates, recallDepth, recallHash, recallNoteChars, recallPieceChars,
   type RecallMessage,
 } from './chat-recall'
 import type { StoredCompaction } from './compact-summary'
@@ -26,13 +27,20 @@ export interface RecallTurn {
   /** The new user message. */
   query: string
   embeddingModel: string
+  /** GH #205, from Settings: pieces one turn may bring back, and their length. */
+  depth?: number
+  pieceChars?: number
+  /** The messages this turn's payload carries in full (lib/chat-recall.ts). */
+  sentIds?: ReadonlySet<string>
 }
 
 /** The recall note for this turn, or ''. */
 export async function recallForTurn(turn: RecallTurn): Promise<string> {
   const query = turn.query.trim()
   if (!query) return ''
-  const candidates = recallCandidates(turn.messages, turn.compactions)
+  const depth = recallDepth(turn.depth)
+  const pieceChars = recallPieceChars(turn.pieceChars)
+  const candidates = recallCandidates(turn.messages, turn.compactions, { pieceChars, sentIds: turn.sentIds })
   if (candidates.length === 0) return ''
   try {
     const { lane } = await embeddingLane(turn.embeddingModel)
@@ -59,10 +67,11 @@ export async function recallForTurn(turn: RecallTurn): Promise<string> {
     const picked = pickRecall(
       queryVec,
       candidates.map((c) => ({ ...c, vector: fresh(c.id, c.text)?.vector ?? null })),
+      depth,
     )
     // Counts only, never text: the log is for "did it run", not for content.
     log.info('[recall] turn', { lane, candidates: candidates.length, embedded: records.length, picked: picked.length })
-    return formatRecall(picked)
+    return formatRecall(picked, recallNoteChars(depth, pieceChars))
   } catch (err) {
     log.warn('[recall] skipped for this turn', { err: String(err) })
     return ''

@@ -8,8 +8,9 @@
  *
  * The turn reached the model with the search tool in its list. The model did
  * not call it, and the loop took the first answer without a call as the end.
- * On a phone the loop now runs the one search the user ordered and lets the
- * model answer from the result (lib/explicit-search.ts).
+ * The loop now runs the one search the user ordered and lets the model answer
+ * from the result (lib/explicit-search.ts); on the desktop too since GH #294,
+ * and for a question whose answer changes with time.
  *
  * Driven through the real `useAgentChat().sendAgentMessage`, as the plain
  * chat calls it for such a turn (useChat.ts, chatToolsMode). Only the network
@@ -193,8 +194,8 @@ describe('on a phone: "Search the web: ..." and a model that does not call the t
     expect(modelRequests).toHaveLength(2)
   })
 
-  it('Gegenprobe: a question nobody ordered a search for stays the model\'s own call', async () => {
-    const { answer, calls } = await ask('who won the 2026 FIFA World Cup?')
+  it('Gegenprobe: a question nobody ordered a search for, and that does not change with time, stays the model\'s own call', async () => {
+    const { answer, calls } = await ask('How does a search engine rank pages?')
     expect(searches).toHaveLength(0)
     expect(calls).toEqual([])
     expect(answer.content).toContain(INVENTED)
@@ -252,18 +253,63 @@ describe('the model calls the search itself and rewords the query', () => {
     expect(searches[0]?.query).toBe(REWORDED)
   })
 
-  it('DESKTOP UNCHANGED: the query stays as the model wrote it', async () => {
+  // GH #294: the desktop holds an order the same way now.
+  it('desktop: the first search of an ordered run asks for the words of the user too', async () => {
     host('macos')
     modelThatRewords()
     await ask('Websuche: Einwohnerzahl Island')
+    expect(searches.map((s) => s.query)).toEqual(['Einwohnerzahl Island', 'Iceland population 2026'])
+  })
+
+  it('a question that changes with time is searched, but in the model\'s words: only an order pins them', async () => {
+    host('macos')
+    modelThatRewords()
+    await ask('Who is the current president of Iceland?')
     expect(searches[0]?.query).toBe(REWORDED)
   })
 })
 
-describe('on the desktop nothing changes', () => {
-  it('the same turn ends with the answer of the model, as before', async () => {
-    host('macos')
+// GH #294 (3.1.5, Qwen3.5-9B, Agent off): "When did Dolly Parton die" was
+// answered from the model's training data, and with "search the web:" in
+// front Tavily showed no call either. The order was held on a phone only, and
+// the question matched nothing the router knew.
+describe('GH #294 on the desktop: a search that is owed runs', () => {
+  beforeEach(() => host('macos'))
+  // The desktop searches with web_research, which reads the best pages too
+  // (lib/tool-selection.ts); a phone with web_search.
+
+  it('"search the web: ..." searches when the model does not', async () => {
     const { answer, calls } = await ask(ORDER)
+    expect(searches.map((s) => s.query)).toEqual(['who won the 2026 FIFA World Cup?'])
+    expect(calls.map((c) => c.toolName)).toEqual(['web_research'])
+    expect(modelRequests).toHaveLength(2)
+    expect(answer.content).toContain(FROM_RESULT)
+    expect(answer.content).not.toContain(INVENTED)
+  })
+
+  it('"When did Dolly Parton die" searches the question as it was asked', async () => {
+    const { answer, calls } = await ask('When did Dolly Parton die')
+    expect(searches.map((s) => s.query)).toEqual(['When did Dolly Parton die'])
+    expect(calls.map((c) => c.toolName)).toEqual(['web_research'])
+    expect(answer.content).toContain(FROM_RESULT)
+  })
+
+  it('once per run, and never with the web blocked for this chat', async () => {
+    await ask('Is Dolly Parton still alive?')
+    expect(searches).toHaveLength(1)
+    searches = []
+    const convId = useChatStore.getState().createConversation(MODEL, '')
+    useChatStore.getState().setActiveConversation(convId)
+    usePermissionStore.getState().setConversationOverride(convId, 'web', 'blocked')
+    const { result } = renderHook(() => useAgentChat())
+    await act(async () => {
+      await result.current.sendAgentMessage('When did Dolly Parton die', undefined, { curatedTools: ['web_search', 'web_fetch', 'file_write'], chatToolsMode: true })
+    })
+    expect(searches).toHaveLength(0)
+  })
+
+  it('Gegenprobe: an ordinary question stays the model\'s answer', async () => {
+    const { answer, calls } = await ask('Why did my plant die?')
     expect(searches).toHaveLength(0)
     expect(calls).toEqual([])
     expect(modelRequests).toHaveLength(1)

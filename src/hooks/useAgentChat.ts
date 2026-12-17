@@ -123,7 +123,7 @@ import {
 import { WorkflowEngine, describeWorkflowCompletion, describeWorkflowStepFailure } from '../lib/workflow-engine'
 import type { AgentBlock, AgentToolCall } from '../types/agent-mode'
 import { selectRelevantToolsAsync, toolSelectionOpts, ALWAYS_INCLUDE, SMALL_MODEL_MAX_TOOLS } from '../lib/tool-selection'
-import { explicitSearchQuery, searchFallbackQuery, withOrderedQuery } from '../lib/explicit-search'
+import { SEARCH_TOOLS, searchFallbackQuery, searchOwedQuery, searchToolOf, withOrderedQuery } from '../lib/explicit-search'
 import { reaRoutingText } from '../lib/plugins/rea-tools'
 import { renderToolRoster, renderToolNames } from '../lib/tool-roster'
 import { MUTATING_TOOLS, allowedInReadOnlyTurn } from '../lib/mutating-tools'
@@ -1746,10 +1746,12 @@ export function useAgentChat() {
     let mediaSynthesized = false
     // One search made by the loop for an explicit order (lib/explicit-search.ts).
     let searchSynthesized = false
-    // Phone: while such an order is open, what the model writes is not put on the screen as it arrives. Either
-    // the model calls the search itself, or the loop does and drops that text (below). Shown while it streamed,
-    // it flashed up as an answer and vanished when the search began (small iPhone, K8: 2 of 3 runs).
-    const searchOrdered = isMobile() && opts?.readOnly !== true && explicitSearchQuery(userContent) !== null && offeredTools.some((t) => t.name === 'web_search')
+    // While such a search is owed (an order, or since GH #294 a question that changes with time), what the
+    // model writes is not put on the screen as it arrives. Either the model calls the search itself, or the
+    // loop does and drops that text (below). Shown while it streamed, it flashed up as an answer and vanished
+    // when the search began (small iPhone, K8: 2 of 3 runs). Every device since GH #294.
+    const searchTool = searchToolOf(offeredTools, isMobile())
+    const searchOrdered = opts?.readOnly !== true && searchOwedQuery(userContent) !== null && searchTool !== null
     // Phone only: the answer the link steer was about, the note it was put in, and how many calls had run by then.
     // A small model replies to the steer instead of following it; then this answer stays the answer (below).
     let steeredAnswer: { text: string; blockId: string; calls: number; links: string[] } | null = null
@@ -2291,7 +2293,7 @@ export function useAgentChat() {
           if (convId) {
             useSendSizeStore.getState().reportTools(convId, estimateTokens(JSON.stringify(tools)))
             // CA U5: what this step sent, by kind, for the context breakdown.
-            publishStepBreakdown(convId, sendMessages, estimateTokens(JSON.stringify(tools)))
+            publishStepBreakdown(convId, sendMessages, estimateTokens(JSON.stringify(tools)), turnContext)
           }
           catalogTokens = estimateTokens(JSON.stringify(tools))
 
@@ -2769,9 +2771,10 @@ export function useAgentChat() {
 
         // The user ordered a web search and the model makes the call itself: the
         // first search of the run asks for what the user wrote, not for the
-        // model's rewording of it (check on Android with 4 GB, F4). Phone only,
-        // `searchOrdered` is false on a desktop.
-        if (searchOrdered && !searchQueryPinned && toolCalls.some((tc) => tc.function.name === 'web_search')) {
+        // model's rewording of it (check on Android with 4 GB, F4). Only an
+        // order pins the words (withOrderedQuery); a question that changes with
+        // time is the model's to phrase.
+        if (searchOrdered && !searchQueryPinned && toolCalls.some((tc) => SEARCH_TOOLS.includes(tc.function.name))) {
           searchQueryPinned = true
           const pinned = withOrderedQuery(toolCalls, userContent)
           if (pinned !== toolCalls) {
@@ -2956,19 +2959,20 @@ export function useAgentChat() {
         // loop makes the one call the user asked for, through the normal path
         // (permission, approval, result to the model), and the model answers
         // from what came back. What it wrote before is dropped: it is not the
-        // result of a search. Phone only, the desktop is left as it was.
-        if (isMobile() && !searchSynthesized) {
+        // result of a search. Every device since GH #294, and for a question
+        // whose answer changes with time too ("When did Dolly Parton die").
+        if (!searchSynthesized) {
           const query = searchFallbackQuery({
             userText: userContent,
             finalTurnWithoutCall: isFinalTurn,
             callsRunSoFar: totalCallsExecuted,
-            searchOffered: offeredTools.some((t) => t.name === 'web_search'),
+            searchOffered: searchTool !== null,
             readOnly: opts?.readOnly === true,
             alreadyDone: searchSynthesized,
           })
           if (query) {
             searchSynthesized = true
-            toolCalls = [{ function: { name: 'web_search', arguments: { query } } }] as ToolCall[]
+            toolCalls = [{ function: { name: searchTool!, arguments: { query } } }] as ToolCall[]
             isFinalTurn = false
             log.info('agent.search_fallback_synthesized', { answered: !emptyTurn })
             turnContent = ''

@@ -17,7 +17,7 @@ import type { DiscoverModel, ModelBundle } from "./model-bundles"
 import { formatCount } from '../lib/formatters'
 import { BUILTIN_BACKEND_ID } from '../lib/onboarding-backend'
 import { customModelDirs } from './engine'
-import { extractGgufQuant, hfUrlToTreePath, parseHfUrl } from '../lib/hf-to-provider'
+import { extractGgufQuant, hfUrlToTreePath, parseHfRepoRef, parseHfUrl } from '../lib/hf-to-provider'
 import { IMAGE_PART } from './image-parts'
 import { kimiK3CatalogEntries } from './kimi-k3-catalog'
 import { INKLING_USAGE_POLICY, inklingCatalogEntries } from './inkling-catalog'
@@ -1694,8 +1694,9 @@ export function deriveQ4FilenameFromRepo(repoName: string): string {
  * the page can tell "nothing matches" from "nobody answered".
  */
 export class HfSearchError extends Error {
-  readonly kind: 'offline' | 'rate-limit'
-  constructor(kind: 'offline' | 'rate-limit', detail: string) {
+  /** `no-gguf`: a pasted link names a repo without a GGUF file (Discussion #356). */
+  readonly kind: 'offline' | 'rate-limit' | 'no-gguf'
+  constructor(kind: 'offline' | 'rate-limit' | 'no-gguf', detail: string) {
     super(detail)
     this.name = 'HfSearchError'
     this.kind = kind
@@ -1704,6 +1705,9 @@ export class HfSearchError extends Error {
 
 /** The sentence the user reads when the HuggingFace search failed. */
 export function hfSearchFailureText(err: unknown): string {
+  if (err instanceof HfSearchError && err.kind === 'no-gguf') {
+    return `${err.message} has no GGUF file, so LU cannot run it. Search for its name instead, a GGUF copy often exists.`
+  }
   if (err instanceof HfSearchError && err.kind === 'rate-limit') {
     return 'Hugging Face is limiting searches right now. Wait a minute and search again.'
   }
@@ -1713,13 +1717,24 @@ export function hfSearchFailureText(err: unknown): string {
 const RATE_LIMIT = /rate.?limit|too many requests|\b429\b/i
 
 export async function searchHuggingFaceModels(query: string): Promise<DiscoverModel[]> {
+  // A120 (Discussion #356): a pasted link goes to its repo, not into the
+  // search words. The file list says whether there is anything to run.
+  const ref = parseHfRepoRef(query)
+  if (ref) {
+    if (isRetiredModelName(ref.id)) return []
+    const choices = await fetchGgufChoices(ref.id)
+    if (choices && choices.length === 0) throw new HfSearchError('no-gguf', ref.id)
+    if (choices) return [repoHit(ref.id, null, choices)]
+    // The list could not be read (offline, gated, misspelled): search by its id.
+  }
   let repos: Array<{ id: string; downloads?: number; modelId?: string }>
   try {
     // Case-insensitive · HF repos almost always end in `-GGUF` (uppercase),
     // and the previous case-sensitive `includes('gguf')` missed those, so a
     // user pasting a full repo path like `bartowski/Foo-GGUF` got a search
     // string mangled to `bartowski/Foo-GGUF gguf` which matched 0 HF rows.
-    const searchQuery = /gguf/i.test(query) ? query : `${query} gguf`
+    // A repo id from a link is searched as it is.
+    const searchQuery = ref ? ref.id : /gguf/i.test(query) ? query : `${query} gguf`
     const url = `https://huggingface.co/api/models?search=${encodeURIComponent(searchQuery)}&filter=gguf&sort=downloads&direction=-1&limit=20`
 
     let json: string
@@ -1750,39 +1765,51 @@ export async function searchHuggingFaceModels(query: string): Promise<DiscoverMo
     if (typeof repo?.id !== 'string') continue
     // MiniMax H3 and its quants are not offered (lib/retired-models).
     if (isRetiredModelName(repo.id)) continue
-    const repoName = repo.id.split('/').pop() || ''
-    const q4File = deriveQ4FilenameFromRepo(repoName)
-    // D7: the repo name named no quant, so Q4_K_M is only a guess.
-    const quantGuessed = q4File !== `${repoName.replace(/-GGUF$/i, '')}.gguf`
-    const downloadUrl = `https://huggingface.co/${repo.id}/resolve/main/${q4File}`
-
-    // Display name = repo basename without the GGUF suffix. The previous
-    // version referenced an undefined `baseName` here, throwing a
-    // ReferenceError that the catch silently turned into an empty array
-    // · the user-facing P11 search was returning "No models found" for
-    // every query, even ones that match plenty of HF results.
-    const displayName = repoName.replace(/-GGUF$/i, '').replace(/-gguf$/i, '')
-
-    const downloads = repo.downloads || 0
-    const pullsStr = downloads > 1000000 ? `${(downloads / 1000000).toFixed(1)}M` :
-      downloads > 1000 ? `${Math.round(downloads / 1000)}K` : `${downloads}`
-
-    models.push({
-      name: displayName,
-      description: repo.id,
-      pulls: pullsStr,
-      // D7: a guessed quant is no promise, the download picks it by size.
-      tags: quantGuessed ? ['GGUF'] : ['Q4_K_M', 'GGUF'],
-      updated: '',
-      downloadUrl,
-      filename: q4File,
-      url: `https://huggingface.co/${repo.id}`,
-      ...(quantGuessed ? { quantGuessed: true } : {}),
-      // The maker's policy goes with the model, whoever converted it.
-      ...(/inkling[-_ ]?2/i.test(repo.id) ? { usagePolicyUrl: INKLING_USAGE_POLICY } : {}),
-    })
+    models.push(repoHit(repo.id, repo.downloads || 0))
   }
   return models
+}
+
+/**
+ * One repo as a search hit. With its file list (a pasted link) and a Q4_K_M
+ * in it, the hit names that file. Otherwise the file is guessed from the repo
+ * name (D7).
+ */
+function repoHit(repoId: string, downloads: number | null, choices?: GgufChoice[]): DiscoverModel {
+  const repoName = repoId.split('/').pop() || ''
+  const q4File = deriveQ4FilenameFromRepo(repoName)
+  // D7: the repo name named no quant, so Q4_K_M is only a guess.
+  const quantGuessed = q4File !== `${repoName.replace(/-GGUF$/i, '')}.gguf`
+  const downloadUrl = `https://huggingface.co/${repoId}/resolve/main/${q4File}`
+
+  // Display name = repo basename without the GGUF suffix. The previous
+  // version referenced an undefined `baseName` here, throwing a
+  // ReferenceError that the catch silently turned into an empty array
+  // · the user-facing P11 search was returning "No models found" for
+  // every query, even ones that match plenty of HF results.
+  const displayName = repoName.replace(/-GGUF$/i, '').replace(/-gguf$/i, '')
+
+  // A pasted link has no count (null): nothing is shown, not "0 pulls".
+  const pullsStr = downloads === null ? '' : downloads > 1000000 ? `${(downloads / 1000000).toFixed(1)}M` :
+    downloads > 1000 ? `${Math.round(downloads / 1000)}K` : `${downloads}`
+
+  const hit: DiscoverModel = {
+    name: displayName,
+    description: repoId,
+    pulls: pullsStr,
+    // D7: a guessed quant is no promise, the download picks it by size.
+    tags: quantGuessed ? ['GGUF'] : ['Q4_K_M', 'GGUF'],
+    updated: '',
+    downloadUrl,
+    filename: q4File,
+    url: `https://huggingface.co/${repoId}`,
+    ...(quantGuessed ? { quantGuessed: true } : {}),
+    // The maker's policy goes with the model, whoever converted it.
+    ...(/inkling[-_ ]?2/i.test(repoId) ? { usagePolicyUrl: INKLING_USAGE_POLICY } : {}),
+  }
+  // Without a Q4_K_M the guess stays, and the download picks a quant by size (D7).
+  const q4 = choices?.find((c) => c.quant === 'Q4_K_M' && !c.incomplete)
+  return q4 ? { ...discoverModelForChoice(hit, repoId, q4), tags: ['Q4_K_M', 'GGUF'] } : hit
 }
 
 // ─── HuggingFace file-tree resolution (sharded / multi-part GGUF) ───
