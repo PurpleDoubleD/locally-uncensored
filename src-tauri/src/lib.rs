@@ -1222,6 +1222,9 @@ pub fn run() {
             // Colour settle across the seams of a long ComfyUI video (3.0.9).
             #[cfg(desktop)]
             commands::video_settle::video_color_settle,
+            // Extend, the last frame of a clip the window cannot play (#286).
+            #[cfg(desktop)]
+            commands::video_last_frame::video_last_frame,
             // The music engine of the Mac (ACE-Step 1.5). See commands/music.rs.
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_status,
@@ -2516,6 +2519,12 @@ mod log_file_tests {
         ] {
             assert!(SRC.contains(cmd), "{cmd} is not in generate_handler!");
         }
+    }
+
+    #[test]
+    fn the_frontend_can_actually_reach_the_last_frame_of_a_clip() {
+        // Create, Extend on Linux (issue #286): src/api/video-last-frame.ts.
+        assert!(SRC.contains("commands::video_last_frame::video_last_frame"), "video_last_frame is not in generate_handler!");
     }
 
     #[test]

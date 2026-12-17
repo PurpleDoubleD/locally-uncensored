@@ -118,6 +118,10 @@ pub mod remote_chats;
 pub mod remote_create;
 pub mod remote_voice;
 pub mod video_thumb;
+// The last frame of a clip the window cannot play, by ffmpeg (issue #286).
+// Desktop only: it starts a process.
+#[cfg(desktop)]
+pub mod video_last_frame;
 // Colour settle across the seams of a long video, on ComfyUI's Python.
 // Desktop only: it starts a process.
 #[cfg(desktop)]
