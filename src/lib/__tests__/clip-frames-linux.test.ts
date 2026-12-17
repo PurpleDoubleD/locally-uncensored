@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { clipFirstFrame, clipFrameAt, clipFramesAcross, type ClipFramesDeps } from '../clip-frames'
+import { clipFacts, clipFirstFrame, clipFrameAt, clipFramesAcross, clipSeconds, type ClipFramesDeps } from '../clip-frames'
 import { framesAcrossVideo } from '../video-frames'
 
 afterEach(() => vi.restoreAllMocks())
@@ -43,6 +43,7 @@ function deps(over: Partial<ClipFramesDeps> = {}): ClipFramesDeps & { outside: R
     outside: vi.fn(async (_c: Blob, pick: { even?: number }) => Array.from({ length: pick.even ?? 1 }, (_, i) => png(i))),
     outsidePossible: () => true,
     toJpeg: vi.fn(async (p: Blob, maxSide?: number) => ({ blob: await jpegOf(p), width: maxSide ? 2048 : 1280, height: maxSide ? 1152 : 720 })),
+    probe: vi.fn(async () => ({ seconds: 6.5, width: 720, height: 1280 })),
     ...over,
   } as never
 }
@@ -143,6 +144,44 @@ describe('one frame of a clip on Linux', () => {
   })
 })
 
+describe('length and size of a clip on Linux (Scene, Swap, Motion)', () => {
+  const unreadable = () => Promise.reject(new Error('This video could not be read. Try an MP4, MOV or WebM.'))
+
+  it('Scene gets length and size from the desktop app when the window cannot read them', async () => {
+    const d = deps()
+    expect(await clipFacts('blob:clip', unreadable, d)).toEqual({ seconds: 6.5, width: 720, height: 1280 })
+    expect(d.probe).toHaveBeenCalledWith(clip)
+  })
+
+  it('a clip the window reads never goes to the desktop app', async () => {
+    const d = deps()
+    const own = { seconds: 3, width: 1920, height: 1080 }
+    expect(await clipFacts('blob:clip', async () => own, d)).toBe(own)
+    expect(d.probe).not.toHaveBeenCalled()
+  })
+
+  it('without the desktop app the window error stays, with it the app gives its own reason', async () => {
+    await expect(clipFacts('blob:clip', unreadable, deps({ outsidePossible: () => false }))).rejects.toThrow('could not be read')
+    await expect(clipFacts('blob:clip', unreadable, deps({ probe: () => Promise.reject('ffmpeg could not tell how long this video is.') })))
+      .rejects.toThrow('ffmpeg could not tell how long this video is.')
+  })
+
+  it('the length of a Swap or Motion clip comes from the app when the window says nothing', async () => {
+    const d = deps()
+    expect(await clipSeconds('blob:clip', async () => undefined, d)).toBe(6.5)
+    expect(await clipSeconds('blob:clip', async () => 4, d)).toBe(4)
+    expect(d.probe).toHaveBeenCalledTimes(1)
+  })
+
+  it('a clip on a server is never downloaded just for its length, and a failed read stays unknown', async () => {
+    const d = deps()
+    expect(await clipSeconds('https://cdn.example/clip.mp4', async () => undefined, d)).toBeUndefined()
+    expect(d.fetchClip).not.toHaveBeenCalled()
+    expect(await clipSeconds('blob:clip', async () => undefined, deps({ probe: () => Promise.reject('no ffmpeg') }))).toBeUndefined()
+    expect(await clipSeconds('blob:clip', async () => undefined, deps({ outsidePossible: () => false }))).toBeUndefined()
+  })
+})
+
 describe('every place that takes frames out of a video has the way out', () => {
   const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
     const p = join(dir, n)
@@ -164,5 +203,11 @@ describe('every place that takes frames out of a video has the way out', () => {
     expect(at('SaveCharacterModal.tsx')).toMatch(/clipFramesAcross\(/)
     expect(at('SaveCharacterModal.tsx')).toMatch(/clipFrameAt\(/)
     expect(at('SwapFrameSteps.tsx')).toMatch(/clipFirstFrame\(url, maxSide, firstFrameInWindow\)/)
+  })
+
+  it('Scene and the length of a Swap or Motion clip go through lib/clip-frames too', () => {
+    const at = (p: string) => readFileSync(join(__dirname, '../../components/create/experimental', p), 'utf8')
+    expect(at('SceneControls.tsx')).toMatch(/clipFacts\(url, readClipInWindow\)/)
+    expect(at('useStudioPrice.ts')).toMatch(/clipSeconds\(url, \(u\) => secondsInWindow\(u, kind\)\)/)
   })
 })

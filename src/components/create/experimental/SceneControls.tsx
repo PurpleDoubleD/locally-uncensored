@@ -10,6 +10,7 @@ import { Film } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
 import { SCENE_STYLES, SCENE_TEMPLATES, sceneControlOptions, sceneLookPrompt } from '../../../lib/render/scene'
 import { firstVideoFrame } from './SwapFrameSteps'
+import { clipFacts } from '../../../lib/clip-frames'
 import { mediaRefFrom } from './mediaRef'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Select'
@@ -31,8 +32,14 @@ export function sceneAspect(width: number, height: number): string {
   return `${width / g}:${height / g}`
 }
 
-/** Length and size of a clip, read in the WebView. */
+/** Length and size of a clip, read in the WebView; where it cannot play the
+ *  clip (Linux without an H.264 decoder, #286) the app reads them with
+ *  ffmpeg (lib/clip-frames). */
 function readClip(url: string): Promise<{ seconds: number; width: number; height: number }> {
+  return clipFacts(url, readClipInWindow)
+}
+
+function readClipInWindow(url: string): Promise<{ seconds: number; width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const v = document.createElement('video')
     let done = false

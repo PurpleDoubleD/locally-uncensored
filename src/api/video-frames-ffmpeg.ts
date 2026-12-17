@@ -39,3 +39,19 @@ export async function framesByFfmpeg(clip: Blob, pick: FfmpegPick): Promise<Blob
   const out = await core.invoke<ArrayBuffer | Uint8Array | number[]>('video_frames', body, { headers: { 'x-lu-frames': pickHeader(pick) } })
   return unpackFrames(out instanceof Uint8Array ? out : new Uint8Array(out instanceof ArrayBuffer ? out : Uint8Array.from(out)))
 }
+
+/** Length in seconds and size as shown, as a video element reports them. */
+export interface ClipFacts {
+  seconds: number
+  width: number
+  height: number
+}
+
+/** Length and size of a clip, read by ffmpeg (`video_probe` in Rust). */
+export async function probeByFfmpeg(clip: Blob): Promise<ClipFacts> {
+  const core = await import('@tauri-apps/api/core')
+  const body = new Uint8Array(await clip.arrayBuffer())
+  const facts = await core.invoke<ClipFacts>('video_probe', body)
+  if (!(facts?.seconds > 0) || !(facts.width > 0) || !(facts.height > 0)) throw new Error('The app could not tell how long this video is.')
+  return facts
+}

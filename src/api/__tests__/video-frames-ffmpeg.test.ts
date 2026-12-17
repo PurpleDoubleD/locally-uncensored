@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest'
 const invoke = vi.fn()
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }))
 
-import { framesByFfmpeg, pickHeader, unpackFrames } from '../video-frames-ffmpeg'
+import { framesByFfmpeg, pickHeader, probeByFfmpeg, unpackFrames } from '../video-frames-ffmpeg'
 
 const packed = (...frames: number[][]) => new Uint8Array(frames.flatMap((f) => [0, 0, 0, f.length, ...f]))
 const bytesOf = async (b: Blob) => Array.from(new Uint8Array(await b.arrayBuffer()))
@@ -43,5 +43,15 @@ describe('video_frames', () => {
   it('refuses an answer cut short or empty instead of handing on half a picture', () => {
     expect(() => unpackFrames(new Uint8Array([0, 0, 0, 5, 1, 2]))).toThrow('could not read')
     expect(() => unpackFrames(new Uint8Array([]))).toThrow('could not read')
+  })
+
+  it('video_probe: sends the clip and hands on length and size', async () => {
+    invoke.mockResolvedValueOnce({ seconds: 6.5, width: 1080, height: 1920 })
+    expect(await probeByFfmpeg(new Blob([new Uint8Array([1, 2])]))).toEqual({ seconds: 6.5, width: 1080, height: 1920 })
+    const [cmd, body] = invoke.mock.calls.at(-1)!
+    expect(cmd).toBe('video_probe')
+    expect(Array.from(body as Uint8Array)).toEqual([1, 2])
+    invoke.mockResolvedValueOnce({ seconds: 0, width: 0, height: 0 })
+    await expect(probeByFfmpeg(new Blob(['x']))).rejects.toThrow('could not tell how long')
   })
 })

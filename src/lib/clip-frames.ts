@@ -4,6 +4,8 @@
  * (lib/clip-last-frame); here the same for every other place that takes
  * frames out of a video: the 3D tab's "From video", "Use frames for a
  * character", and the first frame of a clip for Swap Character and Scene.
+ * The places that read only a clip's length and size (Scene, the length of
+ * a Swap or Motion clip) fall back the same way (clipFacts, clipSeconds).
  *
  * First the window itself: a video element, a seek, a canvas
  * (lib/video-frames). That is how it works on Windows and the Mac. On Linux
@@ -16,7 +18,7 @@
  */
 import { clampFrameCount, framesAcrossVideo } from './video-frames'
 import { blobFromUrl } from './render/data-url'
-import { framesByFfmpeg, type FfmpegPick } from '../api/video-frames-ffmpeg'
+import { framesByFfmpeg, probeByFfmpeg, type ClipFacts, type FfmpegPick } from '../api/video-frames-ffmpeg'
 import { lastFrameByFfmpegPossible } from '../api/video-last-frame'
 
 export interface JpegFrame {
@@ -34,6 +36,8 @@ export interface ClipFramesDeps {
   outsidePossible: () => boolean
   /** A PNG from the desktop app as a JPEG, at most `maxSide` on its long side. */
   toJpeg: (png: Blob, maxSide?: number) => Promise<JpegFrame>
+  /** Length and size as the desktop app reads them. */
+  probe: (clip: Blob) => Promise<ClipFacts>
 }
 
 /** A picture drawn again as a JPEG, as lib/video-frames grabFrame makes one. */
@@ -62,6 +66,7 @@ const defaults: ClipFramesDeps = {
   outside: framesByFfmpeg,
   outsidePossible: lastFrameByFfmpegPossible,
   toJpeg: pictureAsJpeg,
+  probe: probeByFfmpeg,
 }
 
 /** A rejected Tauri call answers its message as a plain string. */
@@ -144,4 +149,48 @@ function dataUrlOf(blob: Blob): Promise<string> {
     reader.onerror = () => reject(new Error('Could not read the first frame of your video.'))
     reader.readAsDataURL(blob)
   })
+}
+
+/**
+ * Length and size of the clip at `url`: the window's own reading first
+ * (`inWindow`), the desktop app's when the window cannot play the clip.
+ */
+export async function clipFacts(
+  url: string,
+  inWindow: (url: string) => Promise<ClipFacts>,
+  deps: ClipFramesDeps = defaults,
+): Promise<ClipFacts> {
+  try {
+    return await inWindow(url)
+  } catch (e) {
+    if (!deps.outsidePossible()) throw e
+  }
+  try {
+    return await deps.probe(await deps.fetchClip(url))
+  } catch (e) {
+    throw asError(e)
+  }
+}
+
+/** Only a clip the app holds itself is handed to the desktop app, never a
+ *  file on some server that would have to be downloaded just for its length. */
+const heldHere = (url: string) => url.startsWith('blob:') || url.startsWith('data:')
+
+/**
+ * The length of the clip at `url` in seconds, undefined when it cannot be
+ * told: the window's reading (`inWindow`, which answers undefined instead of
+ * failing), else the desktop app's for a clip held here.
+ */
+export async function clipSeconds(
+  url: string,
+  inWindow: (url: string) => Promise<number | undefined>,
+  deps: ClipFramesDeps = defaults,
+): Promise<number | undefined> {
+  const own = await inWindow(url)
+  if (own !== undefined || !heldHere(url) || !deps.outsidePossible()) return own
+  try {
+    return (await deps.probe(await deps.fetchClip(url))).seconds
+  } catch {
+    return undefined
+  }
 }
