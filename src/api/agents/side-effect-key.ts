@@ -8,7 +8,9 @@
  * sequence.
  *
  *   - Pure reads (file_read, web_fetch, web_search, file_list,
- *     file_search, screenshot) → no key (fully parallel-safe).
+ *     file_search, screenshot) → no key (parallel with each other; the
+ *     executor keeps a workspace read in order with file writes, see
+ *     mustFollow in tool-executor.ts).
  *
  *   - file_write, file_edit → key is `file_write:<normalized-path>`. Two
  *     mutations of the SAME path serialize; mutations of DIFFERENT paths
