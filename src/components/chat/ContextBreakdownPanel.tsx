@@ -127,6 +127,13 @@ export function ContextBreakdownPanel({
             ) : (
               <span className="block text-gray-500">The last request had no system prompt.</span>
             )}
+            {sentSystem.note && (
+              <>
+                {/* GH #257: date, time and memories ride behind the newest message, not in the system prompt. */}
+                <span className="block text-gray-400 mt-1 mb-0.5">Sent with your newest message</span>
+                <pre data-testid="context-turn-note" className="max-h-32 overflow-y-auto scrollbar-thin whitespace-pre-wrap wrap-anywhere select-text font-mono text-[0.55rem] leading-relaxed text-gray-600 dark:text-gray-300">{sentSystem.note}</pre>
+              </>
+            )}
           </li>
         )}
         <li data-testid="context-row-free" className="grid grid-cols-[1fr_3rem_3.25rem] items-center gap-2 t-micro">

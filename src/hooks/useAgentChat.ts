@@ -2287,7 +2287,7 @@ export function useAgentChat() {
           if (convId) {
             useSendSizeStore.getState().reportTools(convId, estimateTokens(JSON.stringify(tools)))
             // CA U5: what this step sent, by kind, for the context breakdown.
-            publishStepBreakdown(convId, sendMessages, estimateTokens(JSON.stringify(tools)))
+            publishStepBreakdown(convId, sendMessages, estimateTokens(JSON.stringify(tools)), turnContext)
           }
           catalogTokens = estimateTokens(JSON.stringify(tools))
 

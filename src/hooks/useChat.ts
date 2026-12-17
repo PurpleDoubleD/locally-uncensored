@@ -1860,7 +1860,7 @@ export function useChat() {
       // visible output. The conversation itself is never touched.
       // W48 (GitHub #257): the system prompt this request carries, for the
       // context list.
-      noteSentSystemPrompt(convId, messages)
+      noteSentSystemPrompt(convId, messages, [turnContext, recallNote].filter(Boolean).join('\n\n'))
       async function* createStreamWithFallback() {
         // One card and a render from the chat holds it (3.0.8, A2): wait
         // visibly here instead of inside the provider without a word.
