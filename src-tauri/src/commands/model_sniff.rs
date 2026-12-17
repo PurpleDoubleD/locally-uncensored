@@ -103,6 +103,13 @@ pub fn classify<'a>(tensors: impl IntoIterator<Item = (&'a str, Option<&'a [u64]
         // (C78, Discord feature-requests 11.11.2026). Read off the header of
         // minimax_h3_image_pruned_w4a8 on 12.11.2026.
         Some("minimaxh3image")
+    } else if has("content_mode_blocks") && has("single_stream_modulations") {
+        // FLUX.3 Image Klein (GH #359): per mode blocks for picture and text
+        // plus the shared single stream, no double_blocks. The same two stems
+        // ComfyUI keys its own detection on (comfy/model_detection.py, 0.49.2).
+        // Before this a FLUX.3 file under a name without "flux3" had no family
+        // and fell to the checkpoint loader.
+        Some("flux3")
     } else if has("double_stream_modulation_img") {
         Some("flux2")
     } else if has("distilled_guidance_layer") {
@@ -396,6 +403,11 @@ mod tests {
     fn families_from_real_key_layouts() {
         assert_eq!(arch(&["double_blocks.0.img_attn.qkv.weight", "single_blocks.0.linear1.weight", "guidance_in.in_layer.weight"]).as_deref(), Some("flux"));
         assert_eq!(arch(&["double_blocks.0.x", "single_blocks.0.x", "double_stream_modulation_img.lin.weight"]).as_deref(), Some("flux2"));
+        // FLUX.3: the keys ComfyUI 0.49.2 builds the model from (comfy/ldm/flux3/model.py).
+        assert_eq!(
+            arch(&["content_mode_blocks.image.0.attn_out.weight", "txt_mode_blocks.0.attn_out.weight", "single_blocks.0.qkv.weight", "single_stream_modulations.txt.lin.weight", "early_stream_modulations.image.lin.weight", "emb_in.image.weight", "txt_in.weight", "time_in.in_layer.weight", "final_layer.image.linear.weight"]).as_deref(),
+            Some("flux3")
+        );
         assert_eq!(arch(&["double_blocks.0.x", "single_blocks.0.x", "distilled_guidance_layer.in_proj.weight"]).as_deref(), Some("chroma"));
         assert_eq!(arch(&["blocks.0.attn.qkv.weight", "txtfusion.0.x", "tmlp.0.weight", "first.weight"]).as_deref(), Some("krea2"));
         assert_eq!(arch(&["layers.0.x", "text_proj.weight", "x_embedder.weight", "adaLN_modulation.1.weight"]).as_deref(), Some("ernie_image"));
