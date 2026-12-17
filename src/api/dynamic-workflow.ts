@@ -3129,7 +3129,12 @@ async function buildLtx25Workflow(params: VideoParams, seed: number, allNodes: N
   // The small variant is a GGUF quant (ComfyUI-GGUF), the full one a safetensors file.
   const unetId = String(n++)
   addUnetLoader(workflow, unetId, params.model, allNodes)
-  const clipId = add('CLIPLoader', { clip_name: clipName, type: 'ltxv', device: 'default' })
+  // A GGUF text encoder loads through ComfyUI-GGUF's loader, as in
+  // elix3r's ltx25-gguf-local-smoke graph; findMatchingCLIP only offers one
+  // when that loader lists it.
+  const clipId = clipName.toLowerCase().endsWith('.gguf')
+    ? add('CLIPLoaderGGUF', { clip_name: clipName, type: 'ltxv' })
+    : add('CLIPLoader', { clip_name: clipName, type: 'ltxv', device: 'default' })
   const vaeId = add('VAELoader', { vae_name: vaeName })
   const audioVaeId = add('VAELoader', { vae_name: audioVaeName })
   const upscaleLoaderId = add('LatentUpscaleModelLoader', { model_name: upscalerName })
