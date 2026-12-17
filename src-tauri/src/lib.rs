@@ -1248,6 +1248,14 @@ pub fn run() {
             // Extend, the last frame of a clip the window cannot play (#286).
             #[cfg(desktop)]
             commands::video_last_frame::video_last_frame,
+            // 3D "From video", frames for a character, the first frame of a
+            // clip for Swap and Scene, where the window cannot play it (#286).
+            #[cfg(desktop)]
+            commands::video_last_frame::video_frames,
+            // Length and size of a clip for Scene, Swap and Motion, where the
+            // window cannot play it (#286).
+            #[cfg(desktop)]
+            commands::video_last_frame::video_probe,
             // The music engine of the Mac (ACE-Step 1.5). See commands/music.rs.
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_status,
@@ -2548,6 +2556,18 @@ mod log_file_tests {
     fn the_frontend_can_actually_reach_the_last_frame_of_a_clip() {
         // Create, Extend on Linux (issue #286): src/api/video-last-frame.ts.
         assert!(SRC.contains("commands::video_last_frame::video_last_frame"), "video_last_frame is not in generate_handler!");
+    }
+
+    #[test]
+    fn the_frontend_can_actually_reach_the_frames_of_a_clip() {
+        // 3D, characters, Swap and Scene on Linux (issue #286): src/api/video-frames-ffmpeg.ts.
+        assert!(SRC.contains("commands::video_last_frame::video_frames,"), "video_frames is not in generate_handler!");
+    }
+
+    #[test]
+    fn the_frontend_can_actually_reach_the_length_of_a_clip() {
+        // Scene, Swap and Motion on Linux (issue #286): src/api/video-frames-ffmpeg.ts.
+        assert!(SRC.contains("commands::video_last_frame::video_probe,"), "video_probe is not in generate_handler!");
     }
 
     #[test]

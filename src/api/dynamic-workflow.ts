@@ -10,6 +10,7 @@ import { comfyEditFullImages, qwenEditPlusOverCard } from '../lib/comfy-edit-mem
 import type { ModelType, GenerateParams, VideoParams } from './comfyui'
 import { log } from '../lib/logger'
 import { resolveRunSeed } from '../lib/run-seed'
+import { LTX25_MAX_FRAMES } from '../lib/video-length'
 import { nodeComboOptions, readComboOptions } from './comfyui-enum'
 import { COMPONENT_REGISTRY, type ComponentSpec } from './component-registry'
 import { MissingComponentsError, resolveFamilyParts, type SniffedFamily } from './family-components'
@@ -3173,7 +3174,11 @@ async function buildLtx25Workflow(params: VideoParams, seed: number, allNodes: N
   const snap64 = (v: number | undefined, def: number) => Math.max(256, Math.round(((v && v > 0) ? v : def) / 64) * 64)
   const width = snap64(params.width, 1280)
   const height = snap64(params.height, 704)
-  const length = snapLtx25Length(params.frames || 121)
+  // One run ends at LTX25_MAX_FRAMES, the end of the slider: a length kept
+  // from when it went to 257 runs at 241. Only one pass with context windows
+  // (a long clip, lib/long-video) goes past it.
+  const asked = snapLtx25Length(params.frames || 121)
+  const length = params.contextWindows && !params.continueFrom ? asked : Math.min(LTX25_MAX_FRAMES, asked)
   const fps = params.fps || 24
 
   const [clipName, vaeName, audioVaeName] = await Promise.all([

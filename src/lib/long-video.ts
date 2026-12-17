@@ -21,6 +21,7 @@
 // the "one pass" switch; sections are the default.
 
 import type { ModelType } from '../api/comfyui'
+import { LTX25_MAX_FRAMES } from './video-length'
 
 /** The longest clip sections can make. The box run of 3.0.9 made 30 s with
  *  clean seams, so the plan itself goes this far. */
@@ -48,7 +49,7 @@ export interface SectionSpec {
 const SECTIONS: Partial<Record<ModelType, SectionSpec>> = {
   wan: { native: 81, overlap: 5, grid: 4, fps: 16 },
   wan22: { native: 121, overlap: 5, grid: 4, fps: 24 },
-  ltx25: { native: 241, overlap: 17, grid: 8, fps: 24 },
+  ltx25: { native: LTX25_MAX_FRAMES, overlap: 17, grid: 8, fps: 24 },
 }
 
 export function sectionSpec(type: ModelType | string): SectionSpec | null {

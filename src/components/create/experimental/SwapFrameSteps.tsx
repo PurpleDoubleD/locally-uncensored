@@ -9,6 +9,7 @@ import { signalCreditsExhausted } from '../../../lib/credits-exhausted'
 import { HINWEIS_TEXT } from '../../../lib/hinweis'
 import { useCreateExp } from './CreateContext'
 import { cn } from '../ui/cn'
+import { clipFirstFrame } from '../../../lib/clip-frames'
 
 // Swap Character in two steps (14.11.2026, part A of the Character Hub, port
 // of the web's SwapFrameSteps). First the customer taps each person to
@@ -17,11 +18,18 @@ import { cn } from '../ui/cn'
 // ("Does this look right?") and confirms with Continue. Only then does Create
 // arm for the video.
 
-/** The first frame of a video as a JPEG, drawn in the WebView (<video> at the
- *  start, painted onto a canvas). At most 2048 pixels on the long side. The
- *  desktop's video is a `blob:` URL of the picked file (mediaRef.ts), same
- *  origin, so the canvas stays readable. */
+/** The first frame of a video as a JPEG, at most 2048 pixels on the long
+ *  side. Drawn in the WebView where it plays the clip; where it cannot (Linux
+ *  without an H.264 decoder, #286) the app reads it with ffmpeg
+ *  (lib/clip-frames). */
 export function firstVideoFrame(url: string, maxSide = 2048): Promise<{ url: string; width: number; height: number }> {
+  return clipFirstFrame(url, maxSide, firstFrameInWindow)
+}
+
+/** The first frame drawn in the WebView (<video> at the start, painted onto
+ *  a canvas). The desktop's video is a `blob:` URL of the picked file
+ *  (mediaRef.ts), same origin, so the canvas stays readable. */
+function firstFrameInWindow(url: string, maxSide: number): Promise<{ url: string; width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video')
     let done = false
