@@ -54,6 +54,7 @@ import type { Role } from '../../types/chat'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 import { useCloudAuth } from '../../hooks/useCloudAuth'
 import { useTraySync } from '../../hooks/useTraySync'
+import { useAppMenu } from '../../hooks/useAppMenu'
 import { useCloudOutageWatch } from '../../hooks/useCloudOutageWatch'
 import { useCloudAuthStore, deriveCloudAvailable } from '../../stores/cloudAuthStore'
 import { useCreateStore } from '../../stores/createStore'
@@ -186,6 +187,8 @@ export function AppShell() {
   useCloudAuth()
   // T2: the tray menu's lines (account or engine, model, memory).
   useTraySync()
+  // GH #342: Settings… (Cmd+,) in the Mac app menu.
+  useAppMenu()
   useCloudOutageWatch()
   useNeuronFollowsPersona()
   // Neurons is a plugin (3.1.0): Rust's switch follows the Plugins row.

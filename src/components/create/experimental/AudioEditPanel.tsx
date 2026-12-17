@@ -13,6 +13,7 @@ import { etaText, formatBytes, transferLine } from '../../../lib/formatters'
 import { ProgressBar } from '../../ui/ProgressBar'
 import { Button } from '../ui/Button'
 import { useUIStore } from '../../../stores/uiStore'
+import { TextArea } from '../../ui/TextArea'
 
 const PLACEHOLDER = 'What should stay? For example: background noise out, only my questions and the chef’s answers.'
 
@@ -173,7 +174,7 @@ export function AudioEditPanel() {
       </div>
 
       {(step === 'pick' || step === 'review') && (
-        <textarea
+        <TextArea
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
           placeholder={PLACEHOLDER}

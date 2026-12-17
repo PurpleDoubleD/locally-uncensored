@@ -446,6 +446,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('memory.maxMemoryChars', 'Memory length', 'agent', 'Most characters of one memory in a prompt; a longer one is cut at a sentence and marked.', int(200, 20_000, 'chars'), { store: 'memory', area: 'memory' }),
   e('memory.memoryTokenBudget', 'Memory tokens per request', 'agent', 'Tokens all memories may take in one request, up to half the window; 0 = auto.', int(0, 200_000, 'tokens', 'auto'), { store: 'memory', area: 'memory', applies: 'next-message', lockOverride: 'A number of tokens, not a token.' }),
   e('memory.injectEnabled', 'Send memories', 'agent', 'Send memories to the model at all. Extraction has its own switches.', bool(), { store: 'memory', area: 'memory', applies: 'next-message' }),
+  e('memory.embeddingModel', 'Memory embedding model', 'agent', 'The Ollama embedding model memories are found with, empty for nomic-embed-text. A change embeds every memory again.', text(100), { store: 'memory', area: 'memory' }),
 
   // GPU per task (Card per task, 3.0.8 A2). The card list comes from the
   // hardware detection; settings-stores.ts loads it before the parse.

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Maximize2, Search } from 'lucide-react'
 import { Modal } from './Modal'
 import { estimateTokens } from '../../lib/token-estimate'
 import { findMatches, readFieldHeight, writeFieldHeight, formatCount } from '../../lib/long-text'
+import { TextArea } from './TextArea'
 
 /**
  * GH #197: a text area for long texts, the persona prompt, the reminder and a
@@ -77,7 +78,7 @@ export function LongTextField({ value, onChange, storageKey, label, placeholder,
 
   return (
     <div className="relative">
-      <textarea
+      <TextArea
         ref={ref}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -257,7 +258,7 @@ function ExpandedEditor({
               <mark data-testid="long-text-current-hit" className="rounded-sm bg-lu-accent/50 text-transparent">{value.slice(hit.start, hit.end)}</mark>
             </div>
           )}
-          <textarea
+          <TextArea
             ref={areaRef}
             value={value}
             onChange={(e) => onChange(e.target.value)}

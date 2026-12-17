@@ -91,6 +91,7 @@ import { Modal } from '../../ui/Modal'
 import { useTrainReplaceStore } from '../../../stores/trainReplaceStore'
 import { ModalActions, ModalButton } from '../../ui/ModalActions'
 import { MIN_TRAIN_IMAGES, maxTrainImages } from '../../../lib/train-image-cap'
+import { TextArea } from '../../ui/TextArea'
 
 export function SpecialControls({ intent }: { intent: CreateIntent }) {
   switch (intent) {
@@ -1226,7 +1227,7 @@ function VoiceChip({
               </>
             ) : (
               <div className="p-1.5 space-y-2">
-                <textarea
+                <TextArea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="What should the character say?"
@@ -1456,7 +1457,7 @@ function MusicControls() {
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <textarea
+            <TextArea
               value={secondValue}
               onChange={(e) => setSecondValue(e.target.value)}
               aria-label={second.is === 'lyrics' ? 'Lyrics' : 'Style'}

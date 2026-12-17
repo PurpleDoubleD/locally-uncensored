@@ -40,6 +40,7 @@ export const TYPE_LABEL: Record<ModelType, string> = {
   wananimate: 'Wan Animate',
   wanvace: 'VACE',
   animatediff: 'AnimateDiff',
+  audio: 'Audio',
   unknown: 'Model',
 }
 

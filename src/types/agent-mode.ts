@@ -250,6 +250,10 @@ export interface MemorySettings {
   // false = no memory goes into any request (GH #255). Extraction has its own
   // switches; this one only decides what is SENT. Missing = on, as before.
   injectEnabled?: boolean
+  // GH #255: the Ollama embedding model for memories. Missing or '' =
+  // nomic-embed-text, as before it could be chosen. The LU Engine embeds with
+  // the model its embeddings server runs.
+  embeddingModel?: string
 }
 
 // Migration map: old category → new type

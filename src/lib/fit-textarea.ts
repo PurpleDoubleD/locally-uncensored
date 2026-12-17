@@ -141,3 +141,19 @@ export function fitTextarea(el: HTMLTextAreaElement, maxPx = Infinity): void {
   if (el.style.overflowY !== overflowY) el.style.overflowY = overflowY
   watchWidth(el, maxPx)
 }
+
+/**
+ * GH #336 for a field that keeps its size (rows, a fixed height, or the
+ * height a person dragged it to): the same rule as fitTextarea, without the
+ * growing. It can scroll only when its text really is taller than it,
+ * overflow-y `hidden` until then and `auto` after, with one pixel of slack
+ * for the rounding of scrollHeight and clientHeight. Without it such a field
+ * showed a white scrollbar over its placeholder on macOS 27, for a fraction
+ * of a pixel (components/ui/TextArea.tsx runs it).
+ */
+export function settleScrollbar(el: HTMLTextAreaElement): void {
+  // Not laid out: nothing to measure, keep what it has.
+  if (!el.isConnected || el.clientHeight === 0) return
+  const overflowY = el.scrollHeight > el.clientHeight + 1 ? 'auto' : 'hidden'
+  if (el.style.overflowY !== overflowY) el.style.overflowY = overflowY
+}

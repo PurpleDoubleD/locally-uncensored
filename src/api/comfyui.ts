@@ -205,7 +205,7 @@ export function galleryTypeForFile(
 // 2.5.8: ace / wans2v / wananimate / wanvace are the specialized local-lane
 // architectures (music, talking character, motion control). They are neither
 // image nor video picker material — each lane has its own model list.
-export type ModelType = 'flux' | 'flux2' | 'flux3' | 'krea2' | 'zimage' | 'ernie_image' | 'qwenimage' | 'qwenimage1' | 'chroma' | 'hidream' | 'sd3' | 'lumina2' | 'sdxl' | 'sd15' | 'wan' | 'wan22' | 'hunyuan' | 'ltx' | 'ltx25' | 'mochi' | 'cosmos' | 'cogvideo' | 'svd' | 'framepack' | 'pyramidflow' | 'allegro' | 'ace' | 'yue2' | 'wans2v' | 'wananimate' | 'wanvace' | 'animatediff' | 'minimaxh3' | 'minimaxh3image' | 'mossimage' | 'unknown'
+export type ModelType = 'flux' | 'flux2' | 'flux3' | 'krea2' | 'zimage' | 'ernie_image' | 'qwenimage' | 'qwenimage1' | 'chroma' | 'hidream' | 'sd3' | 'lumina2' | 'sdxl' | 'sd15' | 'wan' | 'wan22' | 'hunyuan' | 'ltx' | 'ltx25' | 'mochi' | 'cosmos' | 'cogvideo' | 'svd' | 'framepack' | 'pyramidflow' | 'allegro' | 'ace' | 'yue2' | 'wans2v' | 'wananimate' | 'wanvace' | 'animatediff' | 'minimaxh3' | 'minimaxh3image' | 'mossimage' | 'audio' | 'unknown'
 export type VideoBackend = 'wan' | 'animatediff' | 'none'
 
 export interface ClassifiedModel {
@@ -419,6 +419,11 @@ export function wan22LowNoisePartner(name: string, listed: string[]): string | n
   return lows[0] ?? null
 }
 
+/** A sound checkpoint without a lane in LU (see classifyModel). */
+export function isOtherAudioCheckpoint(lower: string): boolean {
+  return /(^|[^a-z0-9])ace[._-]?music/.test(lower) || /stable[._-]?audio/.test(lower) || lower.includes('audioldm') || lower.includes('musicgen')
+}
+
 export function classifyModel(name: string | null | undefined): ModelType {
   // Defensive: treat empty/missing names as unknown. Older installs can persist
   // stale model strings that no longer exist; callers should not crash on those.
@@ -441,6 +446,11 @@ export function classifyModel(name: string | null | undefined): ModelType {
   // that lives in models/checkpoints next to ACE Step, so it needs its own
   // type or it would land in the image picker as 'unknown'.
   if (/(^|[^a-z0-9])yue[._-]?2/.test(lower)) return 'yue2'
+  // Other sound checkpoints that sit in models/checkpoints but have no lane
+  // in LU: ACE Music (ace_music_v1_flash_*), Stable Audio, AudioLDM,
+  // MusicGen. As 'unknown' they were offered in the image picker and failed
+  // there; 'audio' keeps them out of every picker.
+  if (isOtherAudioCheckpoint(lower)) return 'audio'
   // Merged 14B "rapid AIO" builds (e.g. wan2.2-i2v-rapid-aio) are Wan 14B
   // architecture: classic WanImageToVideo graph + wan_2.1_vae — NOT the
   // TI2V-5B path the wan2.2 tag would otherwise route them onto.

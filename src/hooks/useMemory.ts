@@ -30,7 +30,8 @@ import {
   type ExtractedMemory,
   type SimilarExisting,
 } from '../lib/memory-extraction'
-import { generateEmbeddings, cosineSimilarity } from '../api/rag'
+import { cosineSimilarity } from '../api/rag'
+import { embedForMemory, memoryEmbedModel } from '../lib/memory-embed'
 import { singleModelSlot } from '../lib/capabilities'
 import { loadVectors } from '../lib/memoryEmbedDB'
 import { isForgotten } from '../lib/memory-forget'
@@ -425,12 +426,14 @@ async function resolveAndSaveMemory(memory: ExtractedMemory, conversationId: str
 
   // Embed the new fact (title + content, mirroring the store's embedText).
   let newVec: number[] | null = null
+  // GH #255: the model from Memory settings, the one the stored vectors are from.
+  const embedModel = memoryEmbedModel(memState.settings)
   try {
     // One model slot: a phone does not load the embedder to compare two
     // memories. Without a vector the fact is simply added, as when the
     // embedding backend is unreachable.
     if (!singleModelSlot()) {
-      const [vec] = await generateEmbeddings([`${memory.title}\n${memory.content}`], 'nomic-embed-text', { purpose: 'memory' })
+      const [vec] = await embedForMemory([`${memory.title}\n${memory.content}`], 'document', embedModel)
       if (vec && vec.length > 0) newVec = vec
     }
   } catch {
@@ -453,7 +456,7 @@ async function resolveAndSaveMemory(memory: ExtractedMemory, conversationId: str
   const scored: Array<{ entry: MemoryFile; sim: number }> = []
   for (const e of sameType) {
     const rec = vecMap.get(e.id)
-    if (!rec || rec.dim !== newVec.length) continue
+    if (!rec || rec.model !== embedModel || rec.dim !== newVec.length) continue
     const sim = cosineSimilarity(newVec, rec.vector)
     scored.push({ entry: e, sim })
     if (sim > bestSim) {

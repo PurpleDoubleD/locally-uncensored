@@ -156,7 +156,7 @@ describe('late extraction writes', () => {
     memoryEntries = [{ id: 'target', type: 'user', title: 'Original', content: 'Original', description: '', tags: [], source: 'manual', createdAt: 1, updatedAt: 1 }]
     vi.mocked(generateEmbeddings).mockResolvedValue([[1]])
     vi.mocked(cosineSimilarity).mockReturnValue(0.75)
-    vi.mocked(loadVectors).mockResolvedValue(new Map([['target', { dim: 1, vector: [1], model: 'fixture', contentHash: 'fixture' }]]))
+    vi.mocked(loadVectors).mockResolvedValue(new Map([['target', { dim: 1, vector: [1], model: 'nomic-embed-text', contentHash: 'fixture' }]]))
     chatStream.mockImplementationOnce(() => (async function* () { yield { content: extracted, done: true } })())
     chatStream.mockImplementationOnce(() => (async function* () {
       memoryEntries = memoryEntries.map(entry => ({ ...entry, content: 'User correction' }))
