@@ -27,7 +27,7 @@
   "scripts": {
     "dev": "node scripts/copy-face-assets.mjs && vite",
     "build": "node scripts/copy-face-assets.mjs && vite build",
-    "dev:mobile": "VITE_LU_BUILD_TARGET=mobile vite",
+    "dev:mobile": "VITE_LU_BUILD_TARGET=mobile vite --bypass-lock",
     "build:mobile": "VITE_LU_BUILD_TARGET=mobile vite build",
     "lint": "eslint .",
     "typecheck": "tsc -b --force",

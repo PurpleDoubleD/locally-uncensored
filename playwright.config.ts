@@ -88,7 +88,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: ownPort ? `npx vite --port ${port} --strictPort` : 'npm run dev',
+      command: ownPort ? `npx vite --port ${port} --strictPort --bypass-lock` : 'npm run dev',
       url: origin,
       reuseExistingServer: !process.env.CI && !ownPort,
       timeout: 120_000,
@@ -98,7 +98,7 @@ export default defineConfig({
     ...(mobileRuns
       ? [
           {
-            command: `npx vite --port ${mobilePort} --strictPort`,
+            command: `npx vite --port ${mobilePort} --strictPort --bypass-lock`,
             env: { VITE_LU_BUILD_TARGET: 'mobile' },
             url: mobileOrigin,
             reuseExistingServer: false,
