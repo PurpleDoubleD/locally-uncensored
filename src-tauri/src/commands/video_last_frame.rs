@@ -19,6 +19,10 @@
 //! "From video", "Use frames for a character" and the first frame of a clip
 //! for Swap Character and Scene (src/lib/clip-frames.ts). It answers frames
 //! spread evenly over the clip or the one frame at a moment.
+//!
+//! `video_probe` answers how long a clip is and its size, for the places that
+//! read only that through a video element: Scene and the length of a Swap or
+//! Motion clip (src/lib/clip-frames.ts clipFacts).
 
 use crate::commands::video_thumb::ffmpeg_candidates;
 use std::path::{Path, PathBuf};
@@ -31,6 +35,8 @@ const FRAME_TIMEOUT: Duration = Duration::from_secs(60);
 /// All frames of one `video_frames` call together: up to 32 seeks into a
 /// long clip.
 const FRAMES_TIMEOUT: Duration = Duration::from_secs(180);
+/// Reading length and size needs only the head of a clip.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Largest PNG read back (an 8K frame is well below).
 const MAX_PNG_BYTES: u64 = 256 * 1024 * 1024;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -279,6 +285,82 @@ pub(crate) fn frames_png(clip: &[u8], pick: FramePick, ffmpegs: &[PathBuf], limi
     Err(if no_length && !had_length { NO_LENGTH } else { UNREADABLE }.to_string())
 }
 
+/// Length and size of a clip, as the window reports them for a video
+/// element: the size as shown, so a phone clip stored on its side with a
+/// rotation of 90 degrees counts as standing.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub(crate) struct ClipFacts {
+    pub seconds: f64,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The size of the first video stream in what ffmpeg reports on reading a
+/// clip (`Stream #0:0(und): Video: h264 ..., yuv420p, 1280x720 [SAR 1:1 ...`),
+/// turned when its side data says `rotation of -90.00 degrees` (or 90, 270).
+pub(crate) fn parse_video_size(report: &str) -> Option<(u32, u32)> {
+    let mut lines = report.lines().skip_while(|l| !(l.contains("Stream #") && l.contains(": Video: ")));
+    let stream = lines.next()?;
+    let (w, h) = stream.split(": Video: ").nth(1)?.split([',', ' ']).find_map(|tok| {
+        let (w, h) = tok.split_once('x')?;
+        let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
+        (w > 0 && h > 0).then_some((w, h))
+    })?;
+    // The side data of this stream follows it, up to the next stream.
+    let turned = lines
+        .take_while(|l| !l.contains("Stream #"))
+        .filter_map(|l| l.split("rotation of ").nth(1))
+        .filter_map(|r| r.split_whitespace().next()?.parse::<f64>().ok())
+        .any(|deg| ((deg.abs().round() as i64) % 180) == 90);
+    Some(if turned { (h, w) } else { (w, h) })
+}
+
+/// Length and size of `clip`, with the first ffmpeg that tells both.
+pub(crate) fn clip_facts(clip: &[u8], ffmpegs: &[PathBuf], limit: Duration) -> Result<ClipFacts, String> {
+    let (format, ending) = container_of(clip).ok_or_else(|| NOT_A_CLIP.to_string())?;
+    if ffmpegs.is_empty() {
+        return Err(NO_FFMPEG.to_string());
+    }
+    let dir = tempfile::tempdir().map_err(|e| format!("could not make a temporary folder: {}", crate::os_error::english(&e)))?;
+    let video = dir.path().join(format!("clip.{ending}"));
+    std::fs::write(&video, clip).map_err(|e| format!("could not write the clip to a temporary folder: {}", crate::os_error::english(&e)))?;
+    let log = dir.path().join("probe.txt");
+    let started = Instant::now();
+    let mut no_length = false;
+    for ffmpeg in ffmpegs {
+        let mut cmd = crate::process_util::foreign_system_command(ffmpeg);
+        cmd.args(probe_args(&video, format));
+        let Some(report) = run_logged(cmd, &log, limit.saturating_sub(started.elapsed())) else { continue };
+        match (parse_duration(&report), parse_video_size(&report)) {
+            (Some(seconds), Some((width, height))) => return Ok(ClipFacts { seconds, width, height }),
+            (None, Some(_)) => no_length = true,
+            _ => {}
+        }
+    }
+    Err(if no_length { NO_LENGTH } else { UNREADABLE }.to_string())
+}
+
+/// Body: the clip. Answers its length and size (ClipFacts).
+#[tauri::command]
+pub async fn video_probe(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<ClipFacts, String> {
+    use tauri::Manager;
+    let clip = match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
+        _ => return Err(NOT_A_CLIP.to_string()),
+    };
+    let comfy = app
+        .try_state::<crate::state::AppState>()
+        .and_then(|s| crate::commands::process::comfy_path_or_search(&s.comfy_path))
+        .map(PathBuf::from);
+    tokio::task::spawn_blocking(move || {
+        let path_env = std::env::var_os("PATH");
+        let ffmpegs = ffmpeg_candidates(path_env.as_deref(), &crate::os_paths::data_dir(), comfy.as_deref());
+        clip_facts(&clip, &ffmpegs, PROBE_TIMEOUT)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Body: the clip. Header `x-lu-frames`: `even:N` or `at:T` (see FramePick).
 /// Answers the PNGs, packed by `pack_frames`.
 #[tauri::command]
@@ -482,6 +564,46 @@ esac"#
         let one = frames_png(&MP4_HEAD, FramePick::At(0.0), &[good], FRAME_TIMEOUT).unwrap();
         assert_eq!(&one[0][PNG_MAGIC.len()..], b"0.000");
         assert_eq!(frames_png(&MP4_HEAD, FramePick::At(1.0), &[broken], FRAME_TIMEOUT), Err(UNREADABLE.to_string()));
+    }
+
+    #[test]
+    fn the_size_comes_from_the_first_video_stream_as_shown() {
+        let plain = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'file:/t/clip.mp4':\n  Duration: 00:00:04.00, start: 0.000000, bitrate: 42 kb/s\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1280x720 [SAR 1:1 DAR 16:9], 38 kb/s, 24 fps, 24 tbr, 12288 tbn (default)\n  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s (default)\n";
+        assert_eq!(parse_video_size(plain), Some((1280, 720)));
+        // A phone clip stored lying down, with a turn in its side data.
+        let phone = "  Stream #0:0[0x1](und): Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv, bt709), 1920x1080, 9000 kb/s, 30 fps (default)\n      Metadata:\n        handler_name    : Core Media Video\n      Side data:\n        displaymatrix: rotation of -90.00 degrees\n  Stream #0:1[0x2](und): Audio: aac\n";
+        assert_eq!(parse_video_size(phone), Some((1080, 1920)));
+        // A turn of a later stream does not count for this one.
+        let later = "  Stream #0:0: Video: vp9, yuv420p(tv), 640x360, SAR 1:1 DAR 16:9, 30 fps\n  Stream #0:1: Video: png, rgb24, 10x10\n      Side data:\n        displaymatrix: rotation of 90.00 degrees\n";
+        assert_eq!(parse_video_size(later), Some((640, 360)));
+        // The hex tag of a codec (0x31637661) is not a size.
+        assert_eq!(parse_video_size("  Stream #0:0: Video: h264 (avc1 / 0x31637661), yuv420p\n"), None);
+        assert_eq!(parse_video_size("  Stream #0:0: Audio: aac, 48000 Hz\n"), None);
+    }
+
+    #[test]
+    fn facts_without_an_ffmpeg_say_what_to_install() {
+        assert_eq!(clip_facts(&MP4_HEAD, &[], PROBE_TIMEOUT), Err(NO_FFMPEG.to_string()));
+        assert_eq!(clip_facts(b"not a video", &[], PROBE_TIMEOUT), Err(NOT_A_CLIP.to_string()));
+    }
+
+    // Scene and the length of a Swap or Motion clip on Linux (#286), with
+    // stand-ins for ffmpeg.
+    #[cfg(unix)]
+    #[test]
+    fn length_and_size_of_a_clip_the_window_cannot_play() {
+        let bin = tempfile::tempdir().unwrap();
+        let broken = script(bin.path(), "ffmpeg-broken", "exit 1");
+        let good = script(
+            bin.path(),
+            "ffmpeg",
+            r#"printf '  Duration: 00:00:06.50, start: 0.000000, bitrate: 1 kb/s\n  Stream #0:0(und): Video: h264 (High), yuv420p(progressive), 1280x720 [SAR 1:1 DAR 16:9], 24 fps\n' >&2; exit 1"#,
+        );
+        assert_eq!(clip_facts(&MP4_HEAD, &[broken.clone(), good], PROBE_TIMEOUT), Ok(ClipFacts { seconds: 6.5, width: 1280, height: 720 }));
+        assert_eq!(clip_facts(&MP4_HEAD, &[broken], PROBE_TIMEOUT), Err(UNREADABLE.to_string()));
+        let blind = ffmpeg_with_length(bin.path(), "ffmpeg-blind", "N/A");
+        // The stand-in says no size either, so this is "could not read".
+        assert_eq!(clip_facts(&MP4_HEAD, &[blind], PROBE_TIMEOUT), Err(UNREADABLE.to_string()));
     }
 
     #[cfg(unix)]
