@@ -17,6 +17,8 @@ import { isTauri } from '../../api/backend'
 import { createChatLive, createInChatOf, createSupport, servedWindowOf } from '../../lib/create/chat-switch'
 import { useCreateChatReleased } from '../../lib/create/chat-release'
 import { NeuronPluginRow } from './NeuronPluginRow'
+import { McpPluginRow, mcpInPlugins } from './McpPluginRow'
+import { useMCPStore } from '../../stores/mcpStore'
 
 /** Whether the Plugins menu carries REA: desktop app, Agent or Code only. */
 export function reaInPlugins(desktop: boolean, agentTools: boolean): boolean {
@@ -170,7 +172,12 @@ export function PluginsDropdown({
   // in every surface: Chat, Agent and Code all talk to the same engine.
   const neuronsShown = isTauri()
   const neuronsOn = useSettingsStore((s) => s.settings.neuronsPluginEnabled === true && s.settings.appMode !== 'cloud') && neuronsShown
-  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || createOn || reaOn || neuronsOn)
+  // MCP servers (GH #363): their tools reach Agent and Code, so the row
+  // stands there, and only once a server is saved in Settings.
+  const mcpServerCount = useMCPStore((s) => s.servers.length)
+  const mcpShown = mcpInPlugins(mcpServerCount, agentTools)
+  const mcpOn = useMCPStore((s) => s.connectedServers.length > 0) && mcpShown
+  const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || createOn || reaOn || neuronsOn || mcpOn)
 
   // The Neurons hint of 3.1.0 (lib/neurons-hint.ts, remove in 3.1.1).
   const neuronsAvailable = useSettingsStore((s) => s.settings.appMode !== 'cloud') && neuronsShown
@@ -217,6 +224,7 @@ export function PluginsDropdown({
               {createOn && <div data-testid="plugins-dot-create" className="w-1 h-1 rounded-full bg-lu-accent" />}
               {reaOn && <div data-testid="plugins-dot-rea" className="w-1 h-1 rounded-full bg-teal-400" />}
               {neuronsOn && <div data-testid="plugins-dot-neurons" className="w-1 h-1 rounded-full bg-sky-400" />}
+              {mcpOn && <div data-testid="plugins-dot-mcp" className="w-1 h-1 rounded-full bg-orange-400" />}
               {/* Rosa, nicht mehr Bernstein: die vier Punkte sind Kategorien,
                   keine Zustaende, und Gelb hat hier nie eine Warnung gemeint.
                   Blau, Gruen und Violett waren schon vergeben, Rot gehoert
@@ -262,6 +270,9 @@ export function PluginsDropdown({
 
             {/* ── REA, reverse engineering for the agents ────── */}
             {reaShown && <Suspense fallback={null}><ReaPluginRow /></Suspense>}
+
+            {/* ── MCP servers (GH #363) ─────────────────────── */}
+            {mcpShown && <McpPluginRow />}
 
             {/* ── Neurons, the neuron tweaker (3.1.0) ─────────── */}
             {neuronsShown && <NeuronPluginRow hint={hint.row} onOpenWindow={() => setMenuOpen(false)} />}
