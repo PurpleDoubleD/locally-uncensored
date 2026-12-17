@@ -1,7 +1,7 @@
 import { onComfyVideoGrid } from '../lib/comfy-video-grid'
 import { transparentPrompt } from '../lib/transparent-image'
 import {
-  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner, isWan22HighNoise, wan22LowNoiseName,
+  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, ggufTextEncoders, pickGgufQwen25VL, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner, isWan22HighNoise, wan22LowNoiseName,
   findMatchingAudioEncoder, findMatchingClipVision, findFramePackCLIPPair, getSystemVRAM,
 } from './comfyui'
 import { isMacOS } from './backend'
@@ -72,6 +72,7 @@ import { KREA2_STYLE_LORA, krea2ShiftCanvas, LOCAL_END_FRAME_MODELS, createRefer
 import { nativeUpscaleScale, upscaleTarget, type UpscaleFactor } from '../lib/local-upscale'
 import { TRELLIS2_FILES } from './model-bundles'
 import { WAN_FAST, findWanSpeedLora, isFastSampling, isWanSpeedLoraName, wanSamplingFor, wanSpeedKind, wanSpeedLoraNames } from '../lib/wan-speed'
+import { unetWeightDtype } from './weight-dtype'
 import { addAudioStitch, addContextWindows, addContinueSource, addStitch, CONTINUE_NEEDS_UPDATE, type ContinueSource } from './video-continue'
 
 // ─── Strategy Detection ───
@@ -838,6 +839,8 @@ export async function buildDynamicWorkflow(
   let vaeSourceId: string
   let vaeOutputSlot: number
   let samplerModelId: string
+  // W124: 'fp8_e4m3fn' when the picked file is too big for the card (weight-dtype.ts).
+  let unetWeight = 'default'
 
   if (strategy === 'checkpoint') {
     assertCheckpointListed(params.model, allNodes)
@@ -861,7 +864,7 @@ export async function buildDynamicWorkflow(
     if (fromCheckpoint) {
       workflow[modelId] = { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: params.model } }
     } else {
-      addUnetLoader(workflow, modelId, params.model, allNodes)
+      addUnetLoader(workflow, modelId, params.model, allNodes, await unetWeightDtype(params.model, allNodes))
     }
     // An all-in-one checkpoint brings its own encoder / VAE. Known from the
     // header; when the header was not readable, the separate files are tried
@@ -885,8 +888,13 @@ export async function buildDynamicWorkflow(
 
     if (!useOwnClip) {
       const [e1, e2, e3, e4] = resolved.encoders
+      // W124: Qwen-Image's Qwen2.5-VL as a GGUF quant, when one is installed.
+      const ggufQwen = family === 'qwenimage1' && allNodes['CLIPLoaderGGUF']
+        ? pickGgufQwen25VL(ggufTextEncoders(allNodes), params.model)
+        : undefined
       const clipNode: { class_type: string; inputs: ComfyNodeInputs } =
-        family === 'hidream' ? { class_type: 'QuadrupleCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, clip_name3: e3, clip_name4: e4 } }
+        ggufQwen ? { class_type: 'CLIPLoaderGGUF', inputs: { clip_name: ggufQwen, type: 'qwen_image' } }
+        : family === 'hidream' ? { class_type: 'QuadrupleCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, clip_name3: e3, clip_name4: e4 } }
         : family === 'sd3' ? { class_type: 'TripleCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, clip_name3: e3 } }
         : family === 'sdxl_unet' ? { class_type: 'DualCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, type: 'sdxl' } }
         : {
@@ -977,7 +985,8 @@ export async function buildDynamicWorkflow(
       // nothing to look up
     } else if (useDualFluxClip) {
       try {
-        fluxPair = await findFluxCLIPPair()
+        // A GGUF T5 only where DualCLIPLoaderGGUF can load it (W124).
+        fluxPair = await findFluxCLIPPair(allNodes['DualCLIPLoaderGGUF'] ? ggufTextEncoders(allNodes) : [])
       } catch (clipErr) {
         if (!carriesClip) {
           const message = clipErr instanceof Error ? clipErr.message : 'Required text encoder not found in ComfyUI.'
@@ -1019,11 +1028,12 @@ export async function buildDynamicWorkflow(
     if (fromCheckpoint) {
       workflow[unetId] = { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: params.model } }
     } else {
-      addUnetLoader(workflow, unetId, params.model, allNodes)
+      unetWeight = await unetWeightDtype(params.model, allNodes)
+      addUnetLoader(workflow, unetId, params.model, allNodes, unetWeight)
     }
     if (!clipFromFile) workflow[clipId] = useDualFluxClip && fluxPair
       ? {
-          class_type: 'DualCLIPLoader',
+          class_type: fluxPair.t5.toLowerCase().endsWith('.gguf') ? 'DualCLIPLoaderGGUF' : 'DualCLIPLoader',
           inputs: { clip_name1: fluxPair.t5, clip_name2: fluxPair.clipL, type: 'flux' },
         }
       : {
@@ -1957,7 +1967,9 @@ export async function buildDynamicWorkflow(
   let lowModelRef: [string, number] | null = null
   if (lowNoisePartner) {
     const lowLoaderId = String(n++)
-    addUnetLoader(workflow, lowLoaderId, lowNoisePartner, allNodes)
+    // The pair is one model in two halves of the same size: the low half
+    // loads the way the high half does.
+    addUnetLoader(workflow, lowLoaderId, lowNoisePartner, allNodes, unetWeight)
     lowModelRef = [lowLoaderId, 0]
   }
 
@@ -3335,7 +3347,7 @@ function assertClipTypeKnown(clipType: string, type: ModelType, strategy: Workfl
   )
 }
 
-function addUnetLoader(workflow: ComfyApiGraph, id: string, model: string, allNodes: NodePresence): void {
+function addUnetLoader(workflow: ComfyApiGraph, id: string, model: string, allNodes: NodePresence, weightDtype = 'default'): void {
   if (model.toLowerCase().endsWith('.gguf')) {
     if (!allNodes['UnetLoaderGGUF']) {
       throw new WorkflowUnavailableError(
@@ -3346,7 +3358,7 @@ function addUnetLoader(workflow: ComfyApiGraph, id: string, model: string, allNo
     }
     workflow[id] = { class_type: 'UnetLoaderGGUF', inputs: { unet_name: model } }
   } else {
-    workflow[id] = { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } }
+    workflow[id] = { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: weightDtype } }
   }
 }
 

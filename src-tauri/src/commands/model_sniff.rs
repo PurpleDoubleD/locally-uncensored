@@ -41,6 +41,13 @@ pub struct Sniff {
     pub has_text_encoder: bool,
     /// The file carries its own VAE.
     pub has_vae: bool,
+    /// Bytes of the diffusion model's own weights (text encoder and VAE of an
+    /// all-in-one file left out). 0 when not read from a file.
+    pub weight_bytes: u64,
+    /// Of those, the bytes stored at 16 or 32 bit (F16, BF16, F32). A file
+    /// that is mostly such weights can be loaded as fp8 to halve it (W124,
+    /// GH #361); an fp8, int8 or fp4 file gains nothing from that.
+    pub wide_weight_bytes: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -147,19 +154,52 @@ pub fn classify<'a>(tensors: impl IntoIterator<Item = (&'a str, Option<&'a [u64]
     } else {
         None
     };
-    Sniff { arch: arch.map(str::to_string), has_text_encoder, has_vae }
+    Sniff { arch: arch.map(str::to_string), has_text_encoder, has_vae, ..Sniff::default() }
 }
 
 /// Read and classify one file's header. None when it is not a readable
 /// safetensors file.
 pub fn sniff_file(path: &Path) -> Option<Sniff> {
-    let shapes = header_tensors(path)?;
-    Some(classify(shapes.iter().map(|(k, s)| (k.as_str(), s.as_deref()))))
+    let tensors = header_tensors(path)?;
+    let mut sniff = classify(tensors.iter().map(|t| (t.key.as_str(), t.shape.as_deref())));
+    let (all, wide) = weight_bytes(&tensors);
+    sniff.weight_bytes = all;
+    sniff.wide_weight_bytes = wide;
+    Some(sniff)
 }
 
-/// The tensor names and shapes of a safetensors header. None when the file
-/// is not one.
-fn header_tensors(path: &Path) -> Option<Vec<(String, Option<Vec<u64>>)>> {
+/// One tensor of a safetensors header.
+struct HeaderTensor {
+    key: String,
+    shape: Option<Vec<u64>>,
+    dtype: String,
+    bytes: u64,
+}
+
+/// The diffusion model's weight bytes, and the part of them at 16 or 32 bit.
+/// The text encoder and VAE of an all-in-one file do not count: they load
+/// through their own loaders.
+fn weight_bytes(tensors: &[HeaderTensor]) -> (u64, u64) {
+    let mut all = 0u64;
+    let mut wide = 0u64;
+    for t in tensors {
+        let k = t.key.as_str();
+        if k.starts_with("text_encoders.") || k.starts_with("conditioner.") || k.starts_with("cond_stage_model.")
+            || k.starts_with("vae.") || k.starts_with("first_stage_model.")
+        {
+            continue;
+        }
+        all = all.saturating_add(t.bytes);
+        if matches!(t.dtype.as_str(), "F16" | "BF16" | "F32") {
+            wide = wide.saturating_add(t.bytes);
+        }
+    }
+    (all, wide)
+}
+
+/// The tensors of a safetensors header: name, shape, dtype and size. None
+/// when the file is not one.
+fn header_tensors(path: &Path) -> Option<Vec<HeaderTensor>> {
     let mut f = File::open(path).ok()?;
     let total = f.metadata().ok()?.len();
     let mut len = [0u8; 8];
@@ -171,14 +211,20 @@ fn header_tensors(path: &Path) -> Option<Vec<(String, Option<Vec<u64>>)>> {
     let mut buf = vec![0u8; n as usize];
     f.read_exact(&mut buf).ok()?;
     let header: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(&buf).ok()?;
-    let shapes: Vec<(String, Option<Vec<u64>>)> = header
+    let tensors: Vec<HeaderTensor> = header
         .iter()
         .map(|(k, v)| {
             let shape = v.get("shape").and_then(|s| s.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64()).collect());
-            (k.clone(), shape)
+            let dtype = v.get("dtype").and_then(|d| d.as_str()).unwrap_or_default().to_string();
+            let bytes = v
+                .get("data_offsets")
+                .and_then(|o| o.as_array())
+                .and_then(|o| Some(o.get(1)?.as_u64()?.saturating_sub(o.first()?.as_u64()?)))
+                .unwrap_or(0);
+            HeaderTensor { key: k.clone(), shape, dtype, bytes }
         })
         .collect();
-    Some(shapes)
+    Some(tensors)
 }
 
 // ── A27: which models folder a file belongs in ─────────────────────────────
@@ -252,8 +298,8 @@ fn video_layout(tensors: &[(&str, Option<&[u64]>)]) -> bool {
 /// The folder for one file on disk; None as for `folder_for_tensors`, and
 /// for a file that is not safetensors (a GGUF keeps the rule it has).
 pub fn folder_for_file(path: &Path) -> Option<&'static str> {
-    let shapes = header_tensors(path)?;
-    let view: Vec<(&str, Option<&[u64]>)> = shapes.iter().map(|(k, s)| (k.as_str(), s.as_deref())).collect();
+    let tensors = header_tensors(path)?;
+    let view: Vec<(&str, Option<&[u64]>)> = tensors.iter().map(|t| (t.key.as_str(), t.shape.as_deref())).collect();
     folder_for_tensors(&view)
 }
 
@@ -451,7 +497,7 @@ mod tests {
     #[test]
     fn all_in_one_checkpoint_reports_its_parts() {
         let s = classify(["model.diffusion_model.double_blocks.0.x", "model.diffusion_model.single_blocks.0.x", "text_encoders.t5xxl.x", "vae.decoder.x"].iter().map(|k| (*k, None)));
-        assert_eq!(s, Sniff { arch: Some("flux".into()), has_text_encoder: true, has_vae: true });
+        assert_eq!(s, Sniff { arch: Some("flux".into()), has_text_encoder: true, has_vae: true, ..Sniff::default() });
     }
 
     /// Against real headers (keys + shapes as JSON, fetched by range request).
@@ -610,7 +656,9 @@ mod tests {
         bytes.extend_from_slice(&[0u8; 6]);
         let good = dir.join("renamed_by_civitai.safetensors");
         std::fs::write(&good, &bytes).unwrap();
-        assert_eq!(sniff_file(&good).unwrap().arch.as_deref(), Some("zimage"));
+        let sniffed = sniff_file(&good).unwrap();
+        assert_eq!(sniffed.arch.as_deref(), Some("zimage"));
+        assert_eq!((sniffed.weight_bytes, sniffed.wide_weight_bytes), (6, 6));
         let bad = dir.join("broken.safetensors");
         std::fs::write(&bad, u64::MAX.to_le_bytes()).unwrap();
         assert_eq!(sniff_file(&bad), None);
@@ -619,5 +667,18 @@ mod tests {
         assert_eq!(locate(std::slice::from_ref(&dir), "../renamed_by_civitai.safetensors"), None);
         assert_eq!(locate(std::slice::from_ref(&dir), "model.gguf"), None);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// W124 (GH #361): what a file weighs and how much of it is 16/32 bit,
+    /// without the encoder and VAE an all-in-one file carries.
+    #[test]
+    fn weight_bytes_count_the_model_and_its_wide_part() {
+        let t = |key: &str, dtype: &str, bytes: u64| HeaderTensor { key: key.into(), shape: None, dtype: dtype.into(), bytes };
+        let bf16 = [t("double_blocks.0.w", "BF16", 1000), t("single_blocks.0.w", "F32", 10), t("text_encoders.t5.w", "BF16", 500), t("vae.decoder.w", "F16", 50)];
+        assert_eq!(weight_bytes(&bf16), (1010, 1010));
+        let fp8 = [t("double_blocks.0.w", "F8_E4M3", 1000), t("double_blocks.0.scale", "F32", 4)];
+        assert_eq!(weight_bytes(&fp8), (1004, 4));
+        let int8 = [t("blocks.0.w", "I8", 800), t("blocks.0.norm", "BF16", 2)];
+        assert_eq!(weight_bytes(&int8), (802, 2));
     }
 }

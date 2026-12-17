@@ -977,6 +977,11 @@ export async function refreshComfyModels(maxAttempts = 3): Promise<boolean> {
 
 let cachedVRAM: number | null = null
 
+/** Forget the kept card size. Tests only. */
+export function resetVramCacheForTests(): void {
+  cachedVRAM = null
+}
+
 /**
  * Is this /system_stats entry ComfyUI's CPU pseudo-device?
  *
@@ -2216,11 +2221,62 @@ export async function findMatchingVAE(modelType: ModelType): Promise<string> {
  * findMatchingCLIP so buildDynamicWorkflow surfaces a fix path per missing
  * encoder instead of a raw ComfyUI rejection.
  */
-export async function findFluxCLIPPair(): Promise<{ t5: string; clipL: string }> {
+// ─── W124 (GH #361): GGUF text encoders ───
+//
+// ComfyUI-GGUF (pinned 6ea2651e, the head of city96/ComfyUI-GGUF on
+// 17.12.2026) loads text encoders of the architectures in its loader.py
+// TXT_ARCH_LIST: t5, t5encoder, llama, qwen2vl, qwen3, qwen3vl, gemma3.
+// Only CLIPLoaderGGUF and DualCLIPLoaderGGUF list .gguf encoders; CLIPLoader
+// never does. A quant of the FLUX.1 T5-XXL (city96/t5-v1_1-xxl-encoder-gguf)
+// or of Qwen-Image's Qwen2.5-VL 7B is a third of the 9 to 10 GB safetensors
+// file, the difference between fitting next to a 20 GB model and not. When
+// one is installed LU loads it: nobody puts a GGUF encoder there for any
+// other reason. Gemma 4 (LTX 2.5) is not in that list, so a Gemma 4 GGUF is
+// never picked: the stock pack would stop in CLIPLoaderGGUF.
+
+/** The .gguf text encoders ComfyUI-GGUF's loader lists, from the node info LU
+ *  already holds. Empty without the pack. */
+export function ggufTextEncoders(allNodes: unknown): string[] {
+  return nodeComboOptions(allNodes, 'CLIPLoaderGGUF', 'clip_name').filter((c) => c.toLowerCase().endsWith('.gguf'))
+}
+
+const isMmproj = (c: string) => c.toLowerCase().includes('mmproj')
+
+/** A GGUF T5-XXL for FLUX.1 (never Wan's umt5, never a projector). */
+export function pickGgufT5(ggufs: string[]): string | undefined {
+  return ggufs.find((c) => {
+    const l = c.toLowerCase()
+    return /t5/.test(l) && !l.includes('umt5') && !l.includes('oldt5') && !isMmproj(c)
+  })
+}
+
+/** ComfyUI-GGUF's strip_quant_suffix (loader.py): the encoder name its
+ *  projector must contain. */
+function stripQuantSuffix(name: string): string {
+  return name.replace(/[-_]?(?:ud-)?i?q[0-9]_[a-z0-9_-]{1,8}$/i, '')
+}
+
+/** A GGUF Qwen2.5-VL 7B for Qwen-Image 1. An edit model reads the picture
+ *  through the encoder's vision half, which ComfyUI-GGUF takes from a
+ *  matching mmproj file in the same folder; without one it is not offered
+ *  for an edit model. */
+export function pickGgufQwen25VL(ggufs: string[], model: string): string | undefined {
+  const edit = /edit/i.test(model)
+  const dir = (c: string) => c.replace(/[^\\/]*$/, '')
+  return ggufs.find((c) => {
+    if (isMmproj(c) || !/qwen[._-]?2[._-]?5[._-]?vl/i.test(c)) return false
+    if (!edit) return true
+    const stem = stripQuantSuffix((c.split(/[\\/]/).pop() ?? c).replace(/\.gguf$/i, '')).toLowerCase()
+    return ggufs.some((m) => isMmproj(m) && dir(m) === dir(c) && (m.split(/[\\/]/).pop() ?? m).toLowerCase().includes(stem))
+  })
+}
+
+export async function findFluxCLIPPair(ggufs: string[] = []): Promise<{ t5: string; clipL: string }> {
   const clips = await getCLIPModels()
+  const ggufT5 = pickGgufT5(ggufs)
   if (clips.length === 0) throw nothingInstalled('text encoder', [COMPONENT_REGISTRY.flux?.clip, COMPONENT_REGISTRY.flux?.clipSecondary])
   const lower = (s: string) => s.toLowerCase()
-  const t5 = clips.find(c => lower(c).includes('t5') && !lower(c).includes('umt5') && !lower(c).includes('oldt5'))
+  const t5 = ggufT5 ?? clips.find(c => lower(c).includes('t5') && !lower(c).includes('umt5') && !lower(c).includes('oldt5'))
   const clipL = clips.find(c => lower(c).includes('clip_l'))
   if (!t5) throw new Error(`No FLUX text encoder (T5) found. Download "t5xxl_fp8_e4m3fn.safetensors" from the Model Manager.`)
   if (!clipL) throw new Error(`No FLUX CLIP-L text encoder found. Download "clip_l.safetensors" from the Model Manager.`)
