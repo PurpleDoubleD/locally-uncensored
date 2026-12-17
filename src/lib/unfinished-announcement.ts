@@ -26,6 +26,9 @@ const TAIL_CHARS = 240
 /** "STAGE 1 CONTINUED", "to be continued", "Fortsetzung folgt". */
 const CONTINUED_WORD = /\b(continued|continuing|to be continued|fortsetzung folgt|weiter geht'?s)\b/i
 
+/** A short stage line with no sentence end: "STAGE 2: CSS styling", "Step 3: script.js". A dot inside a file name is no end. */
+const STAGE_LINE = /^(stage|step|phase|part|stufe|schritt|teil)\s*\d+\b(?:[^.!?]|\.(?=\S)){0,60}$/i
+
 /** An offer to the user is no announcement: "If you want, I'll add levels." */
 const OFFER = /\b(if you|would you like|want me to|let me know|wenn du|wenn sie|falls|m(ö|oe)chtest du|lass(t)? (es )?mich wissen)\b/i
 
@@ -60,6 +63,10 @@ export function announcesMoreWork(content: string): boolean {
   if (CONTINUED_WORD.test(lastLine)) return true
   // An answer does not end with a heading; a round that stops at one has more to write.
   if (/^#{1,6}\s+\S/.test(lastLine)) return true
+  // Nor on a bare stage line: "STAGE 2: CSS styling" ended real runs after
+  // index.html (Qwen3-4B on llama.cpp, 3.1.9 drive). A sentence with its full
+  // stop ("Step 3: game.js is written.") stays an answer.
+  if (STAGE_LINE.test(lastLine)) return true
   // The last sentence of the tail.
   const sentences = tail.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean)
   const last = sentences.pop() ?? ''
