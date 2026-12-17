@@ -495,6 +495,9 @@ export async function backendCall<T = unknown>(
     stop_comfyui: { path: "/local-api/stop-comfyui", method: "POST" },
     comfyui_status: { path: "/local-api/comfyui-status" },
     comfyui_last_output: { path: "/local-api/comfyui-last-output" },
+    // GH #368: how our ComfyUI ended. The dev server keeps no exit reading,
+    // so it answers "alive" or "unknown" and Create keeps its old sentence.
+    comfyui_after_crash: { path: "/local-api/comfyui-after-crash" },
     find_comfyui: { path: "/local-api/find-comfyui" },
     // K8 (GH #134): the primary auto-detect ComfyStep.tsx calls before
     // falling back to find_comfyui above, see dev-server/comfy.ts for why

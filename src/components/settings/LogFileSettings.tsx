@@ -109,10 +109,10 @@ export function LogFileSettings() {
           </div>
           {loc.comfyui && (
             <>
-              <div className="text-[0.6rem] font-mono text-gray-300 break-all leading-relaxed">
+              <div className="t-micro font-mono text-gray-300 break-all leading-relaxed">
                 {loc.comfyui.file}
               </div>
-              <div className="text-[0.55rem] text-gray-500">
+              <div className="t-micro text-gray-500">
                 {loc.comfyui.exists
                   ? `ComfyUI output: ${formatBytes(loc.comfyui.size_bytes)}`
                   : 'ComfyUI has not run yet'}
