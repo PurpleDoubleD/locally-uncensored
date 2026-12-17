@@ -69,6 +69,12 @@ catalogue.
 - **Big image models on a 24 GB card (#361).** A 16 bit model that does not
   fit loads as fp8 where the card supports it, and GGUF text encoders for
   FLUX.1 and Qwen-Image are used when present.
+- **ComfyUI that closes during a run (#368).** LU reads how it ended and
+  says it in words: out of graphics memory, out of memory, closed by the
+  system, or the crash code, with a way out. It starts ComfyUI again by
+  itself, at most twice in ten minutes; the run is not repeated on its own.
+  What ComfyUI prints now goes to comfyui.log next to the LU log, reachable
+  under Settings, General, Troubleshoot.
 - **Web search (#294).** Questions whose answer changes over time search the
   web, and "search the web" always searches, on every device.
 - **A pasted Hugging Face link** in the model search finds its repo and says
