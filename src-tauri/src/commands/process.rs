@@ -7049,8 +7049,13 @@ mod a139_tests {
 #[cfg(test)]
 mod comfy_crash_tests {
     use super::*;
-    use crate::commands::comfy_exit::{ComfyExit, ComfyExitKind, ComfyLog, COMFY_LOG_FILE};
-    use std::time::{Duration, Instant};
+    use crate::commands::comfy_exit::{ComfyLog, COMFY_LOG_FILE};
+    // Only the Unix stand-ins die on their own; Windows runs the other tests.
+    #[cfg(unix)]
+    use crate::commands::comfy_exit::{ComfyExit, ComfyExitKind};
+    #[cfg(unix)]
+    use std::time::Duration;
+    use std::time::Instant;
 
     fn state_with_log(dir: &Path) -> AppState {
         let mut state = AppState::new();
@@ -7077,6 +7082,7 @@ mod comfy_crash_tests {
         pid
     }
 
+    #[cfg(unix)]
     fn wait_for_exit(state: &AppState) -> Option<ComfyExit> {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {

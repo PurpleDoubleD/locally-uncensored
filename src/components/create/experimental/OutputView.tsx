@@ -314,11 +314,15 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
   )
   const facts = (
     <>
-      <div className="flex items-center gap-3 mt-3 t-mono text-gray-600" data-testid="result-facts">
+      {/* One line inside its column: with the render time (W122) the facts
+          outgrew the picture's column at 1024 and broke over two lines past
+          its left edge. Size, time and seed keep their width; only the model
+          name at the end gives way. */}
+      <div className="flex items-center gap-3 mt-3 max-w-full min-w-0 whitespace-nowrap t-mono text-gray-600" data-testid="result-facts">
         {resultFacts(item).map((fact, i, all) => (
           <Fragment key={fact}>
-            <span className={i === all.length - 1 ? 'truncate max-w-[280px]' : undefined}>{fact}</span>
-            {i < all.length - 1 && <span>·</span>}
+            <span className={i === all.length - 1 ? 'min-w-0 truncate max-w-[280px]' : 'shrink-0'}>{fact}</span>
+            {i < all.length - 1 && <span className="shrink-0">·</span>}
           </Fragment>
         ))}
         {/* The fitted stage (a tool that works from a source) has no height to give:
@@ -328,7 +332,7 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
             stands unfolded with its copy button. */}
         {side && hasPromptPanel(item) && !isAudio && (
           <>
-            <span>·</span>
+            <span className="shrink-0">·</span>
             <button
               type="button"
               onClick={onShowPrompt ?? onFullscreen}
