@@ -54,7 +54,7 @@ export function announcesMoreWork(content: string): boolean {
   const t = (content || '').replace(/[\u2018\u2019]/g, "'").trim()
   if (!t) return false
   const tail = t.slice(-TAIL_CHARS)
-  const lastLine = tail.split('\n').map((l) => l.trim()).filter((l) => l && !/^(-->|\*\/)$/.test(l)).pop() ?? ''
+  const lastLine = tail.split('\n').map((l) => l.trim()).filter((l) => l && !/^(--!?>|\*\/)$/.test(l)).pop() ?? ''
   if (!lastLine) return false
   if (/:$/.test(lastLine) || /(\.\.\.|…)$/.test(lastLine)) return true
   if (CONTINUED_WORD.test(lastLine)) return true

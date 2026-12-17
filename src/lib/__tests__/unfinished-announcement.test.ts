@@ -22,6 +22,7 @@ describe('announcesMoreWork (GitHub #314)', () => {
     expect(announcesMoreWork('STAGE 1 CONTINUED: CSS styling')).toBe(true)
     expect(announcesMoreWork('<!-- STAGE 1 CONTINUED: CSS styling -->')).toBe(true)
     expect(announcesMoreWork('<!--\nSTAGE 1 CONTINUED: CSS styling\n-->')).toBe(true)
+    expect(announcesMoreWork('<!--\nSTAGE 1 CONTINUED: CSS styling\n--!>')).toBe(true)
     expect(announcesMoreWork('/*\nSTAGE 1 CONTINUED: CSS styling\n*/')).toBe(true)
   })
 
