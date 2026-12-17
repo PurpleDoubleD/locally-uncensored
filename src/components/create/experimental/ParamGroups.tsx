@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Gauge, Boxes, FlaskConical, RotateCcw, HelpCircle, RectangleHorizontal, RectangleVertical, X, FolderOpen, Search, Copy, Check } from 'lucide-react'
 import { VIDEO_RES_PRESETS, ASPECT_RATIOS, applyAspect, presetForOrientation, matchesPreset } from '../../../lib/create-resolution'
-import { useCreateStore } from '../../../stores/createStore'
+import { useCreateStore, type QwenEditShape } from '../../../stores/createStore'
 import { useCreateExp } from './CreateContext'
 import { cloudModelById, defaultCloudModel } from '../../../stores/cloudCatalogStore'
 import { classifyModel } from '../../../api/comfyui'
@@ -206,6 +206,12 @@ export function ParamGroups() {
   const qwenEditShapeShown = isEdit && !isCloud && showSize
     && (laneType === 'qwenimage' || (laneType === 'minimaxh3image' && !isMlxLocal))
   const macShapeChosen = qwenEditShapeShown && isMlxLocal && s.qwenEditShape === 'canvas'
+  // GH #313: "Same as input" and "Scale up to fit" are ComfyUI's; the Mac
+  // engine lays its canvas out on its own budget and keeps the first two.
+  const editShapeOptions: [QwenEditShape, string][] = isMlxLocal
+    ? [['source', 'Like the picture'], ['canvas', 'Custom size']]
+    : [['source', 'Like the picture'], ['canvas', 'Custom size'], ['input', 'Same as input'], ['fit', 'Scale up to fit']]
+  const shownEditShape: QwenEditShape = editShapeOptions.some(([v]) => v === s.qwenEditShape) ? s.qwenEditShape : 'source'
   const hiresBase = isEdit && !macHires
     ? editHiresBase({ source: s.source, width: s.width, height: s.height, modelType: laneType, modelName: laneModel, editShape: s.qwenEditShape })
     : isEdit && macHires
@@ -335,26 +341,30 @@ export function ParamGroups() {
           <div className="space-y-1" data-testid="qwen-edit-shape">
             <span className="t-control text-gray-400">Output shape</span>
             <div role="radiogroup" aria-label="Output shape" className="grid grid-cols-2 gap-1">
-              {([['source', 'Like the picture'], ['canvas', 'Custom size']] as const).map(([value, text]) => (
+              {editShapeOptions.map(([value, text]) => (
                 <button
                   key={value}
                   type="button"
                   role="radio"
-                  aria-checked={s.qwenEditShape === value}
+                  aria-checked={shownEditShape === value}
                   onClick={() => s.setQwenEditShape(value)}
                   className={cn(
                     'px-2 py-1 rounded border t-control transition-colors',
-                    s.qwenEditShape === value
+                    shownEditShape === value
                       ? 'border-white/20 bg-white/[0.08] text-gray-200'
                       : 'border-white/[0.08] text-gray-400 hover:text-gray-200 hover:bg-white/[0.06]',
                   )}
                 >{text}</button>
               ))}
             </div>
-            <p className="t-micro text-gray-500">
-              {s.qwenEditShape === 'canvas'
+            <p className="t-micro text-gray-500" data-testid="qwen-edit-shape-line">
+              {shownEditShape === 'canvas'
                 ? `The edit comes out ${qwenEditOut?.width ?? s.width}×${qwenEditOut?.height ?? s.height} px. The whole picture is the model's reference, nothing of it is cut off.`
-                : `The edit keeps the shape of the picture${qwenEditOut ? `, at ${qwenEditOut.width}×${qwenEditOut.height} px` : ''}. The size below sets how many pixels.`}
+                : shownEditShape === 'input'
+                  ? `The edit keeps the size of the picture${qwenEditOut ? `, at ${qwenEditOut.width}×${qwenEditOut.height} px` : ''}. A bigger picture is made smaller to fit the size below.`
+                  : shownEditShape === 'fit'
+                    ? `The edit keeps the shape of the picture and grows until it fills the size below${qwenEditOut ? `, at ${qwenEditOut.width}×${qwenEditOut.height} px` : ''}.`
+                    : `The edit keeps the shape of the picture${qwenEditOut ? `, at ${qwenEditOut.width}×${qwenEditOut.height} px` : ''}. The size below sets how many pixels.`}
             </p>
           </div>
         )}

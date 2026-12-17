@@ -214,6 +214,7 @@ import { MUSIC_GUIDE_DEFAULTS, type MusicGuide, type MusicGuideSettings } from '
 import type { SoundWay } from '../lib/local-speech'
 import type { SoundClip } from '../lib/add-sound'
 import type { ImageRef } from '../lib/image-ref'
+import { asEditShape, type EditShape } from '../lib/edit-shape'
 import { isHubIntent, type HubCharacter, type HubStep } from '../lib/create/character-hub'
 // CreateIntent and CloudOp live in lib/create/create-intent.ts (3.1.0), so
 // character-hub.ts can name them without an import cycle with this store.
@@ -273,8 +274,8 @@ export type VideoBackendKind = 'comfy' | 'mlx'
 
 // ─── Optimal defaults per model type (research-backed: Draw Things, Fooocus, ComfyUI) ───
 
-/** C75: see `qwenEditShape`. */
-export type QwenEditShape = 'source' | 'canvas'
+/** C75, GH #313: see `qwenEditShape` and lib/edit-shape. */
+export type QwenEditShape = EditShape
 
 export const MODEL_TYPE_DEFAULTS: Record<ModelType, {
   steps: number; cfgScale: number; sampler: string; scheduler: string
@@ -498,7 +499,9 @@ export interface CreateState {
    *  'source', the default: the shape of the picture, at the pixel budget of
    *  the size fields. 'canvas': the width and height set below; the whole
    *  picture is the reference (3.1.3; on the Mac a masked edit is still cut
-   *  to the shape, so the mask lines up). */
+   *  to the shape, so the mask lines up). GH #313, ComfyUI only: 'input',
+   *  the picture's own size inside the fields, and 'fit', the picture's
+   *  shape as large as the fields hold (lib/edit-shape). */
   qwenEditShape: QwenEditShape
   /** Native text-to-image latent upscale + refinement pass (local ComfyUI). */
   hiresFixEnabled: boolean
@@ -1619,7 +1622,7 @@ export const useCreateStore = create<CreateState>()(
       setCloudFrames: (frames) => set({ cloudFrames: Math.max(1, Math.min(3600, Math.floor(frames))) }),
       setCloudFps: (fps) => set({ cloudFps: Math.max(1, Math.min(60, Math.floor(fps))) }),
       setDenoise: (denoise) => set({ denoise: Math.max(0, Math.min(1, denoise)) }),
-      setQwenEditShape: (qwenEditShape) => set({ qwenEditShape: qwenEditShape === 'canvas' ? 'canvas' : 'source' }),
+      setQwenEditShape: (qwenEditShape) => set({ qwenEditShape: asEditShape(qwenEditShape) }),
       setEditStrength: (strength) => set({ editStrength: Number.isFinite(strength) ? Math.max(0.05, Math.min(1, strength)) : 1 }),
       setHiresFixEnabled: (hiresFixEnabled) => set({ hiresFixEnabled }),
       setHiresScale: (hiresScale) => set({
@@ -2618,8 +2621,8 @@ export const useCreateStore = create<CreateState>()(
         // 3.0.9 P8: same for the mode, it picks the LoRA's file name.
         if ('trainKind' in safe && !isTrainKind(safe.trainKind)) safe.trainKind = TRAIN_KIND_DEFAULT
         if ('trainStyleTrigger' in safe && typeof safe.trainStyleTrigger !== 'boolean') safe.trainStyleTrigger = true
-        // 3.1.0 C75: anything but the one other shape is the source's.
-        if ('qwenEditShape' in safe && safe.qwenEditShape !== 'canvas') safe.qwenEditShape = 'source'
+        // 3.1.0 C75, GH #313: anything but a known shape is the source's.
+        if ('qwenEditShape' in safe) safe.qwenEditShape = asEditShape(safe.qwenEditShape)
         // 3.1.0 3D: a damaged way or detail falls back to the default.
         if ('threeDWay' in safe && !['text', 'image', 'video'].includes(safe.threeDWay as string)) safe.threeDWay = 'image'
         if ('threeDDetail' in safe && !['draft', 'standard', 'fine'].includes(safe.threeDDetail as string)) safe.threeDDetail = 'standard'

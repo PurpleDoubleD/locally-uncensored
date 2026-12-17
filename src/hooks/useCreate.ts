@@ -127,6 +127,7 @@ import { applyEditBatch } from '../api/edit-batch'
 import { ranLoras } from '../lib/render/run-settings'
 import { applyNativeHiresFix, latentDownscale } from '../api/hires-fix'
 import { editHiresBase } from '../lib/edit-hires'
+import { boxedEditCanvas } from '../lib/edit-shape'
 import { lorasForRun, skippedLorasLine } from '../lib/lora-stack'
 import { macNoLocalLaneLine, macNoModelLine } from '../lib/mac-create-wording'
 import {
@@ -2199,8 +2200,12 @@ export function useCreate() {
         skippedNote = line ?? undefined
         runLoras = pick.use
       }
-      let outputWidth = width
-      let outputHeight = height
+      // GH #313: "Picture size" and "Scale up" run as "Custom size" at the
+      // picture's shape inside the size fields (lib/edit-shape).
+      const shapedEdit = isI2I && !isRemoveBg && !!effInputImage && (imageModelType === 'qwenimage' || imageModelType === 'minimaxh3image')
+      const boxedCanvas = shapedEdit ? boxedEditCanvas(state.qwenEditShape, source, width, height, imageModelType) : null
+      let outputWidth = boxedCanvas?.width ?? width
+      let outputHeight = boxedCanvas?.height ?? height
       // Local Qwen-Image 2.1 text-to-image with "Transparent background": the
       // builder wraps the prompt, SaveImage keeps the alpha channel. Only the
       // dynamic builder knows the switch, so a custom workflow or a fallback
@@ -2223,7 +2228,8 @@ export function useCreate() {
         ...(isI2I && !isRemoveBg && effInputImage && state.editStrength < 1 ? { editStrength: state.editStrength } : {}),
         // C75: a Qwen-Image 2.1 edit in the shape of the size fields. Only
         // the edit graph of that model reads it (dynamic-workflow.ts).
-        ...(isI2I && !isRemoveBg && effInputImage && (imageModelType === 'qwenimage' || imageModelType === 'minimaxh3image') && state.qwenEditShape === 'canvas' ? { editShape: 'canvas' as const } : {}),
+        ...(shapedEdit && (state.qwenEditShape === 'canvas' || boxedCanvas) ? { editShape: 'canvas' as const } : {}),
+        ...(boxedCanvas ? { width: boxedCanvas.width, height: boxedCanvas.height } : {}),
         // GH #144: further references ride along; the builder keeps only as
         // many as the model's family takes (lib/edit-references).
         ...(isI2I && !isRemoveBg && effInputImage && references.some((r) => r.filename)
