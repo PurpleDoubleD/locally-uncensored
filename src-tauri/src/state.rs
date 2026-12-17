@@ -850,6 +850,9 @@ impl AppState {
         // Parakeet dictation's server (#233), when it was started.
         #[cfg(desktop)]
         crate::commands::parakeet::stop();
+        // An audio edit that still cuts or transcribes (#308).
+        #[cfg(desktop)]
+        crate::commands::audio_edit::shutdown();
 
         // The voice loop sidecar. It would leave by itself once its stdin
         // closes with this process; stopping it here means quit does not

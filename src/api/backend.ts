@@ -691,6 +691,14 @@ export async function backendCall<T = unknown>(
     parakeet_cancel: { path: "/local-api/parakeet-cancel", method: "POST" },
     parakeet_stop: { path: "/local-api/parakeet-stop", method: "POST" },
     parakeet_transcribe: { path: "/local-api/parakeet-transcribe", method: "POST" },
+    // Edit Audio (#308) is desktop only as well; the dev server answers 501.
+    audio_edit_ready: { path: "/local-api/audio-edit-ready" },
+    audio_edit_pick: { path: "/local-api/audio-edit-pick", method: "POST" },
+    audio_edit_transcribe: { path: "/local-api/audio-edit-transcribe", method: "POST" },
+    audio_edit_render: { path: "/local-api/audio-edit-render", method: "POST" },
+    audio_edit_job: { path: "/local-api/audio-edit-job", method: "POST" },
+    audio_edit_cancel: { path: "/local-api/audio-edit-cancel", method: "POST" },
+    audio_edit_reveal: { path: "/local-api/audio-edit-reveal", method: "POST" },
     execute_code: { path: "/local-api/execute-code", method: "POST" },
     // file_read / file_write: ABSICHTLICH NICHT HIER. Die beiden Dev-Endpunkte
     // sind entfernt (siehe vite.config.ts), weil sie keinen Aufrufer mehr

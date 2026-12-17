@@ -1,4 +1,4 @@
-//! The microphone in the Linux web view.
+//! The microphone, the camera and the screen share in the Linux web view.
 //!
 //! GitHub #162 (KDE Wayland, AppImage): every voice session failed at once
 //! with "LU is not allowed to use the microphone", while other apps recorded
@@ -8,10 +8,14 @@
 //! answers it). Desktop Linux has no system question for an unsandboxed app,
 //! so nobody else ever would.
 //!
-//! LU answers it here, narrowly: a request for audio alone, from LU's own page.
-//! A camera, a screen share or any page that is not LU's is still refused, as
-//! WebKitGTK would have done. Windows and macOS ask the user through their own
-//! privacy settings and never reach this file.
+//! LU answers it here, narrowly: a request from LU's own page is allowed, any
+//! other page is refused, as WebKitGTK would have done. Until 3.1.9 only a
+//! request for audio alone was allowed. Voice can now also show the camera or
+//! share the screen (GitHub #237); LU's page asks for those only after the
+//! user clicked the camera or the screen button of a running voice session,
+//! and closes them with the session. A screen share goes through the desktop
+//! portal, which shows the system's own picker. Windows and macOS ask the
+//! user through their own privacy settings and never reach this file.
 //!
 //! Proven headless, without a microphone, by scripts/linux-mic-probe (Debian
 //! 12, WebKitGTK 2.50.6, GStreamer 1.22, Xvfb, a PulseAudio sine source as
@@ -29,8 +33,7 @@
 //! pipewire-pulse, active on the reporter's machine).
 
 use webkit2gtk::{
-    PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
-    WebView, WebViewExt,
+    PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, WebView, WebViewExt,
 };
 use webkit2gtk::glib::prelude::Cast;
 
@@ -43,14 +46,14 @@ fn is_lu_page(uri: &str) -> bool {
         || uri.starts_with("http://localhost:5273/")
 }
 
-/// The decision, without GTK: allow a microphone request from LU's own page,
-/// refuse anything that also wants a camera.
-pub(crate) fn allows(uri: Option<&str>, audio: bool, video: bool) -> bool {
-    audio && !video && uri.is_some_and(is_lu_page)
+/// The decision, without GTK: allow a request for the microphone, the camera
+/// or the screen from LU's own page, refuse every other page.
+pub(crate) fn allows(uri: Option<&str>) -> bool {
+    uri.is_some_and(is_lu_page)
 }
 
-/// Switches media capture on in `view` and answers its microphone requests
-/// by the rule above.
+/// Switches media capture on in `view` and answers its microphone, camera
+/// and screen requests by the rule above.
 ///
 /// Takes the WebKitGTK view itself and nothing of Tauri, so the headless
 /// probe in scripts/linux-mic-probe runs exactly this function against a real
@@ -60,12 +63,12 @@ pub fn answer_microphone_requests(view: &WebView) {
         settings.set_enable_media_stream(true);
     }
     view.connect_permission_request(|view, request| {
-        let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() else {
+        if request.downcast_ref::<UserMediaPermissionRequest>().is_none() {
             // Not ours to decide: WebKitGTK's own answer stands.
             return false;
-        };
+        }
         let uri = view.uri();
-        if allows(uri.as_deref(), media.is_for_audio_device(), media.is_for_video_device()) {
+        if allows(uri.as_deref()) {
             request.allow();
         } else {
             request.deny();
@@ -79,15 +82,13 @@ mod tests {
     use super::allows;
 
     #[test]
-    fn lu_page_gets_the_microphone_and_nothing_else_does() {
+    fn only_lu_page_gets_microphone_camera_and_screen() {
         for page in ["tauri://localhost/", "tauri://localhost/voice", "http://tauri.localhost/", "http://localhost:5273/"] {
-            assert!(allows(Some(page), true, false), "{page}");
-            assert!(!allows(Some(page), true, true), "camera with it: {page}");
-            assert!(!allows(Some(page), false, true), "camera alone: {page}");
+            assert!(allows(Some(page)), "{page}");
         }
         for foreign in ["https://evil.example/", "http://localhost:8188/", "tauri://localhost.evil.example/", "file:///tmp/x.html"] {
-            assert!(!allows(Some(foreign), true, false), "{foreign}");
+            assert!(!allows(Some(foreign)), "{foreign}");
         }
-        assert!(!allows(None, true, false));
+        assert!(!allows(None));
     }
 }

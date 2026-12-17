@@ -45,7 +45,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 CONF_DIR="${CONF_DIR:-$ROOT/src-tauri}"
 
 SIDECAR_NAME="lu-llama-server"
-REQUIRED_PLIST_KEYS="NSMicrophoneUsageDescription NSLocalNetworkUsageDescription"
+REQUIRED_PLIST_KEYS="NSMicrophoneUsageDescription NSCameraUsageDescription NSLocalNetworkUsageDescription"
 
 failures=0
 ok() { printf 'OK:   %s\n' "$*"; }

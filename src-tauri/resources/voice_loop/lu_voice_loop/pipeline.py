@@ -53,6 +53,7 @@ from .config import MAX_PROMPT_CHARS, LlmExtra, SessionConfig, ThinkingConfig
 from .engines import Engines
 from .latency import LatencyReport
 from .log import pipeline_error_line, safe_error_text
+from .sight import Sight
 from .ollama_native import OllamaNativeTransport
 from .speech import HttpSTTService, HttpTTSService, SharedPocketTTSService, SharedWhisperSTTService
 from .thinking import (
@@ -177,6 +178,8 @@ class ChatModelService(OpenAILLMService):
         self._hold_told = False
         self._turn = ThinkingTurn()
         self._tell_app = None
+        # The still of the camera or the screen the user has switched on (sight.py).
+        self.sight = Sight()
         self.set_thinking(thinking or ThinkingConfig())
 
     def create_client(self, api_key=None, base_url=None, organization=None, project=None, default_headers=None, **kwargs):
@@ -246,6 +249,9 @@ class ChatModelService(OpenAILLMService):
             folded = fold_announcements(frame.context.get_messages())
             if folded is not None:
                 frame.context.set_messages(folded)
+            shown = self.sight.apply(frame.context.get_messages())
+            if shown is not None:
+                frame.context.set_messages(shown)
         await super().process_frame(frame, direction)
 
     # What follows keeps the thoughts of a reasoning model away from the
@@ -566,6 +572,11 @@ class SessionControl:
             set_instructions = getattr(self._llm, "set_instructions", None)
             if callable(set_instructions):
                 set_instructions(prompt)
+        elif kind == "sight":
+            # The newest still of the camera or the screen, or none (sight.py).
+            sight = getattr(self._llm, "sight", None)
+            if sight is not None:
+                sight.set(data)
         elif kind == "llm-key":
             key = data.get("api_key")
             if isinstance(key, str) and 0 < len(key) <= MAX_KEY_CHARS:

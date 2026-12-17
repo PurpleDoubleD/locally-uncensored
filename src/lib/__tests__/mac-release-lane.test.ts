@@ -862,8 +862,14 @@ describe('the bundle check and the plist agree on what macOS asks the user', () 
   const script = read('scripts/verify-mac-bundle.sh')
   const required = script.match(/^REQUIRED_PLIST_KEYS="([^"]+)"$/m)?.[1].split(/\s+/) ?? []
 
-  it('requires the microphone and the local network sentence', () => {
-    expect(required).toEqual(['NSMicrophoneUsageDescription', 'NSLocalNetworkUsageDescription'])
+  it('requires the microphone, the camera (Voice, GitHub #237) and the local network sentence', () => {
+    expect(required).toEqual(['NSMicrophoneUsageDescription', 'NSCameraUsageDescription', 'NSLocalNetworkUsageDescription'])
+  })
+
+  it('lets the Hardened Runtime open the camera the plist asks for', () => {
+    for (const file of ['src-tauri/Entitlements.plist', 'src-tauri/Entitlements.minimal.plist']) {
+      expect(read(file), file).toMatch(/<key>com\.apple\.security\.device\.camera<\/key>\s*<true\/>/)
+    }
   })
 
   it('finds each of them in Info.plist with a sentence', () => {
