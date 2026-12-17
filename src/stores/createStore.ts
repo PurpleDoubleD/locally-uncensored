@@ -332,6 +332,8 @@ export const MODEL_TYPE_DEFAULTS: Record<ModelType, {
   // these are the SD1.5 numbers with a frame count (see comfyui.ts
   // MODEL_TYPE_DEFAULTS.animatediff, which the workflow builder reads).
   animatediff: { steps: 20, cfgScale: 7.5, sampler: 'euler_ancestral', scheduler: 'normal', width: 512,  height: 512, frames: 16, fps: 8  },
+  // A sound checkpoint without a lane (comfyui.ts classifyModel): never run, in no picker.
+  audio:       { steps: 20, cfgScale: 7.0, sampler: 'euler',           scheduler: 'normal', width: 1024, height: 1024 },
   unknown:     { steps: 20, cfgScale: 7.0, sampler: 'euler',           scheduler: 'normal', width: 1024, height: 1024 },
 }
 
