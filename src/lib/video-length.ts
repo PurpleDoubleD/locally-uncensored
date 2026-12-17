@@ -50,6 +50,31 @@ export function framesOnRange(frames: number, range: FrameRange): number {
  *  made in steps with Extend Video. */
 export const WAN_STEADY_FRAMES = 81
 
+/** A Frames range as LU Remote sends it to the phone, with the length a run
+ *  makes when the phone sets none and the rate the clip plays at. */
+export interface RemoteFrames extends FrameRange {
+  default: number
+  fps: number
+}
+
+/**
+ * GH #287: the Frames range a phone may ask for with a local video model.
+ * The desktop slider's range and grid, cut to what a run from the phone can
+ * make: `cap`, the most frames the generation takes for this model (LTX 2.5
+ * stops at 242 while its slider goes to 257), and for Wan the length it
+ * holds steady in one piece, since the sections that make longer Wan clips
+ * exist only in Create on the desktop. The top is the last grid point under
+ * the cut, so every value is one the desktop slider shows too.
+ */
+export function remoteFrameRange(type: ModelType | string, o: { defaultFrames: number; fps: number; cap?: number | null }): RemoteFrames {
+  const r = frameRangeFor(type)
+  let top = r.max
+  if (type === 'wan') top = Math.min(top, WAN_STEADY_FRAMES)
+  if (typeof o.cap === 'number' && o.cap > 0) top = Math.min(top, o.cap)
+  const range = { min: r.min, max: Math.max(r.min, r.min + Math.floor((top - r.min) / r.step) * r.step), step: r.step }
+  return { ...range, default: framesOnRange(o.defaultFrames, range), fps: o.fps }
+}
+
 /** The line under the Frames slider when the length is past what the family
  *  holds steady, or null. */
 export function lengthHint(type: ModelType | string, frames: number): string | null {

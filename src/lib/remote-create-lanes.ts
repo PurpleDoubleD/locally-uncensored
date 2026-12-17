@@ -20,6 +20,7 @@
  * otherwise. Rust decides whether that file may leave the machine.
  */
 import { pathToFileUrl } from './local-media-url'
+import { remoteFrameRange, type RemoteFrames } from './video-length'
 
 export type LaneKind = 'image' | 'image-to-image' | 'video' | 'image-to-video' | 'edit' | 'upscale' | 'removebg' | 'music'
 
@@ -64,6 +65,8 @@ export interface ModelEntry {
   note?: string
   /** A76: the LoRAs on this computer that fit this model; empty when none fit. */
   loras?: string[]
+  /** GH #287: a video model's Frames range for the phone (lib/video-length remoteFrameRange). */
+  frames?: RemoteFrames
 }
 
 export interface KindCaps {
@@ -113,6 +116,18 @@ export function imageModelEntry(defaults: SizeDefaults, m: { name: string; type?
   if (d) { entry.width = d.width; entry.height = d.height }
   if (type === 'sd15') { entry.recommended_max = SD15_RECOMMENDED_MAX; entry.note = SD15_NOTE }
   return entry
+}
+
+/**
+ * GH #287: a ComfyUI video model for the phone with its Frames range. The
+ * length and rate a run makes when the phone sets none are the ones of
+ * api/vram-handoff generateVideo: SVD and FramePack have their own there.
+ */
+export function videoModelEntry(defaults: { classifyModel: (name: string) => string; MODEL_TYPE_DEFAULTS: Record<string, { frames: number; fps: number }> }, m: { name: string }, cap?: number | null): ModelEntry {
+  const type = defaults.classifyModel(m.name)
+  const d = defaults.MODEL_TYPE_DEFAULTS[type] ?? defaults.MODEL_TYPE_DEFAULTS.wan
+  const own = type === 'svd' ? { frames: 25, fps: 8 } : type === 'framepack' ? { frames: 49, fps: 16 } : { frames: d.frames, fps: d.fps }
+  return { ...pick(m), frames: remoteFrameRange(type, { defaultFrames: own.frames, fps: own.fps, cap }) }
 }
 
 export const MAC_REASONS = {
@@ -230,6 +245,13 @@ export async function macCapabilities(): Promise<LaneCaps> {
   })
   const startClips = clips.filter((m) => video.mlxVideoStartImage(m) !== 'none')
   const comfy = await import('../api/comfyui')
+  // GH #287: the Length slider of Create on this Mac (ParamGroups), for the phone.
+  const gb = clips.length ? await import('./mac-memory').then((m) => m.macMemoryGb()).catch(() => null) : null
+  const clip = (m: (typeof clips)[number]): ModelEntry => {
+    const step = video.mlxVideoFrameStep(m.family)
+    const max = video.mlxVideoMaxFrames(step, gb)
+    return { ...pick(m), frames: { min: video.MLX_VIDEO_MIN_FRAMES, max, step, default: video.mlxFramesOnGrid(m.defaultFrames, step, gb), fps: m.fps } }
+  }
   // The Mac's engine picks its own size for a model it does not name a
   // family for; only a known family gets a size here.
   const sized = (m: { name: string }) => (comfy.classifyModel(m.name) === 'unknown' ? pick(m) : imageModelEntry(comfy, m))
@@ -239,8 +261,8 @@ export async function macCapabilities(): Promise<LaneCaps> {
     kinds: {
       image: { models: await withFittingLoras('mlx', images.map(sized), (id) => images.some((m) => m.name === id && m.loras === true)), character: loras },
       // A character's clip starts from its picture on the second engine.
-      video: { models: clips.filter((m) => !m.requiresImage).map(pick), character: loras && startClips.length > 0 },
-      'image-to-video': { models: startClips.map(pick) },
+      video: { models: clips.filter((m) => !m.requiresImage).map(clip), character: loras && startClips.length > 0 },
+      'image-to-video': { models: startClips.map(clip) },
       'image-to-image': { ...editCaps(), max_inputs: 1 },
       edit: { ...editCaps(), max_inputs: maxInputs },
       upscale: upscaler
@@ -368,7 +390,7 @@ export async function comfyCapabilities(): Promise<LaneCaps> {
     const off = { models: [], available: false, reason: COMFY_REASONS.offline }
     return { engine_ready: false, kinds: { edit: off, upscale: off, removebg: off, music: off } }
   }
-  const [{ getAllNodeInfo }, { extraReferenceSlots }] = await Promise.all([import('../api/comfyui-nodes'), import('./edit-references')])
+  const [{ getAllNodeInfo, getModelCapabilities }, { extraReferenceSlots }] = await Promise.all([import('../api/comfyui-nodes'), import('./edit-references')])
   const [upscalers, audio, nodes, characters] = await Promise.all([
     comfy.getUpscaleModels().catch(() => [] as string[]),
     comfy.getAudioModels().catch(() => []),
@@ -379,6 +401,13 @@ export async function comfyCapabilities(): Promise<LaneCaps> {
   const maxInputs = Math.min(REMOTE_MAX_EDIT_INPUTS, 1 + Math.max(0, ...images.map((m) => extraReferenceSlots(m.type as never, m.name))))
   const imageCaps = images.length ? {} : { available: false, reason: COMFY_REASONS.image }
   const sized = (m: { name: string; type: string }) => imageModelEntry(comfy, m)
+  // GH #287: each clip model's length for the phone, cut to the frame cap
+  // the run checks (vram-handoff videoFrameReject), so nothing it offers is refused.
+  const clipEntries = new Map(await Promise.all(videos.map(async (m) => {
+    const caps = await getModelCapabilities(m.name).catch(() => null)
+    return [m.name, videoModelEntry(comfy, m, caps?.frameRange?.max)] as const
+  })))
+  const clip = (m: { name: string }) => clipEntries.get(m.name) ?? pick(m)
   return {
     engine_ready: true,
     characters,
@@ -386,8 +415,8 @@ export async function comfyCapabilities(): Promise<LaneCaps> {
       image: { models: await withFittingLoras('comfyui', images.map(sized), () => true), character: true },
       'image-to-image': { models: await withFittingLoras('comfyui', images.map(sized), () => true), ...imageCaps },
       edit: { models: images.map(pick), max_inputs: maxInputs, ...imageCaps },
-      video: { models: videos.filter((m) => comfy.isT2VCapable(m.name)).map(pick), character: videos.some((m) => comfy.isI2VModel(m.name)) },
-      'image-to-video': { models: videos.filter((m) => comfy.isI2VModel(m.name)).map(pick) },
+      video: { models: videos.filter((m) => comfy.isT2VCapable(m.name)).map(clip), character: videos.some((m) => comfy.isI2VModel(m.name)) },
+      'image-to-video': { models: videos.filter((m) => comfy.isI2VModel(m.name)).map(clip) },
       upscale: upscalers.length
         ? { models: upscalers.map((n) => ({ id: n, name: n })), available: true }
         : { models: [], available: false, reason: COMFY_REASONS.upscale },
