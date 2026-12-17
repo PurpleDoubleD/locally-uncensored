@@ -1179,12 +1179,12 @@ export function useChat() {
       // A phone is the same case whatever the mode: the two media tools are
       // not registered there (lib/mobile-tools.ts).
       const cloudMode = settings.appMode === 'cloud' || !localMediaToolsExist()
-      // Phone only (round 10, the rest of N2): an order to search the web that
-      // the router above does not know ("Websuche: X", lib/explicit-search.ts)
-      // goes to the tools all the same. Without it the turn was a plain chat,
-      // and the loop that holds such an order never saw it. Always false on
-      // the desktop, where the router alone decides as before.
-      const orderedSearch = !route && isMobile() && explicitSearchQuery(content) !== null
+      // Round 10, the rest of N2: an order to search the web that the router
+      // above does not know ("Websuche: X", lib/explicit-search.ts) goes to
+      // the tools all the same. Without it the turn was a plain chat, and the
+      // loop that holds such an order never saw it. On the desktop too since
+      // GH #294: an order to search always searches.
+      const orderedSearch = !route && explicitSearchQuery(content) !== null
       if ((route && !(cloudMode && route.mediaHint)) || orderedSearch) {
         return sendAgentMessage(content, images, {
           // Create on (Cloud mode only): its two tools ride along with web
