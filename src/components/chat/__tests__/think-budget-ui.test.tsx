@@ -10,7 +10,6 @@
  */
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { useChatStore } from '../../../stores/chatStore'
@@ -18,6 +17,7 @@ import { useSettingsStore } from '../../../stores/settingsStore'
 import { useModelStore } from '../../../stores/modelStore'
 import { useProviderStore } from '../../../stores/providerStore'
 import { SamplingControls, THINK_BUDGET_LABEL } from '../SamplingControls'
+import { readEnglishSource } from '../../../test-support/english-source'
 
 const conversation = {
   id: 'c1', title: 'c1', messages: [], model: 'm', systemPrompt: '', createdAt: 0, updatedAt: 0,
@@ -100,8 +100,9 @@ describe('think budget in the sampling popup', () => {
 })
 
 describe('think budget on the Settings page', () => {
-  const page = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '../../settings/SettingsPage.tsx'), 'utf8',
+  // GH #288: labels read back in English from i18n/en.ts.
+  const page = readEnglishSource(
+    join(dirname(fileURLToPath(import.meta.url)), '../../settings/SettingsPage.tsx'),
   )
   it('sits in the Generation section, right after Max Tokens', () => {
     const generation = page.indexOf('<Section title="Generation">')

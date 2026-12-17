@@ -10,6 +10,8 @@
  * A key pressed while an input method is still composing (Japanese, Chinese,
  * Korean) belongs to the input method and does nothing here.
  */
+import { t } from '../i18n'
+
 export type EnterKeyMode = 'send' | 'newline'
 
 export const DEFAULT_ENTER_KEY: EnterKeyMode = 'send'
@@ -50,22 +52,24 @@ export function editKeyAction(e: KeyLike, mode: EnterKeyMode): 'save' | 'resend'
 
 const modName = (mac: boolean) => (mac ? 'Cmd' : 'Ctrl')
 
-/** The composer's hint: how to send and how to break a line. */
+/** The composer's hint: how to send and how to break a line. In the language
+ *  of the app (GH #288); the edit field's hint below stays English for now,
+ *  like the rest of the message bubble. */
 export function composerHint(mode: EnterKeyMode, mac: boolean): string {
   return mode === 'send'
-    ? 'Enter sends, Shift+Enter adds a line'
-    : `${modName(mac)}+Enter sends, Enter adds a line`
+    ? t('enter.sendHint')
+    : t('enter.newlineHint', { mod: modName(mac) })
 }
 
 /** The same, short enough for the composer's placeholder in a narrow window. */
 export function composerShortHint(mode: EnterKeyMode, mac: boolean): string {
-  return mode === 'send' ? 'Enter to send' : `${modName(mac)}+Enter to send`
+  return mode === 'send' ? t('enter.sendShort') : t('enter.newlineShort', { mod: modName(mac) })
 }
 
 /** The composer's placeholder. In the default mode it stays the plain
  *  "Message..." everyone knows; in "new line" mode it says how to send. */
 export function composerPlaceholder(mode: EnterKeyMode, mac: boolean): string {
-  return mode === 'send' ? 'Message...' : `Message... (${composerShortHint(mode, mac)})`
+  return mode === 'send' ? t('chat.placeholder') : t('chat.placeholderWithHint', { hint: composerShortHint(mode, mac) })
 }
 
 /** The shortcuts of the edit field's two buttons, for their titles. */

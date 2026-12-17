@@ -81,13 +81,15 @@
  * Run: npx vitest run src/components/chat/__tests__/composer-grammar.test.ts
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../../test-support/english-source'
+import { en } from '../../../i18n/en'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { contrast, over, rgbToHex } from '../../__tests__/wcag-contrast'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const read = (rel: string) => readFileSync(resolve(here, rel), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (rel: string) => readEnglishSource(resolve(here, rel))
 
 /**
  * Kommentare raus. Die Begruendungen im Quelltext ZITIEREN die alten
@@ -578,7 +580,9 @@ describe('der Zustand kommt aus ARIA, nicht aus einer zweiten Klassenkette', () 
     // `max` und saehe an beiden Enden gleich aus. Die Stufe steht deshalb im
     // zugaenglichen Namen und sichtbar im Knopf; sichtbar ist er ohnehin nur,
     // solange Denken an ist, und das meldet der Think-Knopf daneben.
-    expect(EFFORT).toMatch(/aria-label=\{`Reasoning effort: \$\{effortText\}`\}/)
+    // GH #288: the name is the text of chat.effortAria with the rung in its slot.
+    expect(EFFORT).toMatch(/aria-label=\{tr\('chat\.effortAria', \{ level: effortText \}\)\}/)
+    expect(en['chat.effortAria']).toBe('Reasoning effort: {level}')
     expect(EFFORT).not.toContain('aria-pressed')
     // Visible in the button; below 26rem only for the screen reader (P2, 375 px).
     expect(INPUT).toContain('<span className="@max-[26rem]:sr-only">{effortText}</span>')

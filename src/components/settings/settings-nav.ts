@@ -28,6 +28,64 @@
  * Rail vergisst, faellt dort durch.
  */
 import type { SettingsTab } from '../../lib/settings-reset'
+import type { MessageKey } from '../../i18n'
+
+/**
+ * GH #288: the heading of each section in the language of the app. The
+ * English title stays the section's name in the code (anchor, remembered
+ * open state, the `<Section title>` literals the rail test reads); what the
+ * rail and the heading show is the text of this key. `en[key]` is the title
+ * itself (held by `i18n/__tests__/dictionaries.test.ts`), so English reads as
+ * before.
+ */
+export const SECTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  'LU Cloud Account': 'section.account',
+  'Content policy': 'section.contentPolicy',
+  'Cloud API Keys': 'section.cloudKeys',
+  'Appearance': 'section.appearance',
+  'Generation': 'section.generation',
+  'Hardware (GPU picker)': 'section.hardwarePicker',
+  'Hardware': 'section.hardware',
+  'Import from other chatbots': 'section.import',
+  'Chat Backup': 'section.backup',
+  'Chat Reply Timeout': 'section.replyTimeout',
+  'Image / Video Generation Timeouts': 'section.mediaTimeouts',
+  'Pictures and Video from the Chat': 'section.chatMedia',
+  'Privacy': 'section.privacy',
+  'Onboarding': 'section.onboarding',
+  'Updates': 'section.updates',
+  'Troubleshoot': 'section.troubleshoot',
+  'Providers': 'section.providers',
+  'Unused models': 'section.unusedModels',
+  'Storage': 'section.storage',
+  'CivitAI API key': 'section.civitai',
+  'Hugging Face token': 'section.hfToken',
+  'LU Engine (expert)': 'section.engineExpert',
+  'ComfyUI (Image & Video)': 'section.comfyui',
+  'ComfyUI node packs': 'section.comfyNodes',
+  'Local Media (Apple MLX)': 'section.mlx',
+  'Personas': 'section.personas',
+  'Memory': 'section.memory',
+  'Agent Permissions': 'section.agentPermissions',
+  'Changes by the agent': 'section.agentChanges',
+  'Watchers': 'section.watchers',
+  'Sub-agents': 'section.subAgents',
+  'Skills': 'section.skills',
+  'Allowed commands': 'section.allowedCommands',
+  'Agent Workflows': 'section.agentWorkflows',
+  'MCP Servers': 'section.mcp',
+  'Coding Agent': 'section.codingAgent',
+  'Search Provider': 'section.searchProvider',
+  'Speech': 'section.speech',
+  'Remote Access': 'section.remoteAccess',
+  'Local API': 'section.localApi',
+}
+
+/** The shown heading of a section; a title without a key shows as it is. */
+export function sectionLabel(title: string, tr: (key: MessageKey) => string): string {
+  const key = SECTION_LABEL_KEYS[title]
+  return key ? tr(key) : title
+}
 
 /**
  * Titel → DOM-`id`. Kleinbuchstaben, alles Nicht-Alphanumerische wird zu

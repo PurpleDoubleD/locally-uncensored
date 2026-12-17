@@ -21,13 +21,14 @@
  * Run: npx vitest run src/lib/__tests__/cloud-switch-guard.test.ts
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../test-support/english-source'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { cloudSwitchClick, CLOUD_ARM_TIMEOUT_MS } from '../cloud-switch-guard'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const src = (p: string) => readFileSync(resolve(here, '../..', p), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const src = (p: string) => readEnglishSource(resolve(here, '../..', p))
 
 describe('one stray click cannot move the app into cloud', () => {
   it('THE FIX: the exact frame of the re-measure, a single click arms and changes nothing', () => {

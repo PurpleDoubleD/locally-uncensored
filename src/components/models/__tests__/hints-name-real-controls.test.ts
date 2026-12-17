@@ -30,21 +30,28 @@
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readEnglishSource } from '../../../test-support/english-source'
+import { en, type MessageKey } from '../../../i18n/en'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve, join } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = resolve(here, '../../../..')
-const read = (rel: string) => readFileSync(resolve(repo, rel), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (rel: string) => readEnglishSource(resolve(repo, rel))
 
 const modelManager = read('src/components/models/ModelManager.tsx')
 const settingsPage = read('src/components/settings/SettingsPage.tsx')
 const hardware = read('src/components/settings/HardwareSettings.tsx')
 const modelSelector = read('src/components/models/ModelSelector.tsx')
 const chatInput = read('src/components/chat/ChatInput.tsx')
-/** The effort button's OWN tooltip, pulled out of the shipped markup. */
-const effortTip =
-  chatInput.match(/const effortHint = [\s\S]{0,400}?: `([^`]*)`/)?.[1] ?? ''
+/** The effort button's OWN tooltip, pulled out of the shipped markup. GH #288:
+ *  the markup names its key with the rung in the slot; the text is in en.ts,
+ *  read back here with the rung written where the markup puts it. */
+const effortTipKey = chatInput.match(/const effortHint = [\s\S]{0,400}?: tr\('([\w.]+)', \{ level: effortLabel\(effortNow\) \}\)/)?.[1]
+const effortTip = effortTipKey && effortTipKey in en
+  ? en[effortTipKey as MessageKey].replace('{level}', '${effortLabel(effortNow)}')
+  : ''
 /** And the one it shows while a local model still runs on its own default. */
 const effortWaitTip = chatInput.match(/const effortHint = effortWaits\s*\? '([^']*)'/)?.[1] ?? ''
 const remoteRs = read('src-tauri/src/commands/remote.rs')
@@ -155,7 +162,7 @@ describe('the effort control in the composer says what it is and what it costs',
   })
 
   it('its tooltip names the rung, the gesture and the price', () => {
-    expect(chatInput).toMatch(
+    expect(effortTip).toMatch(
       /Reasoning effort: \$\{effortLabel\(effortNow\)\}\. Click to cycle\. Higher effort spends more output tokens\./,
     )
     expect(chatInput).toMatch(/title=\{effortHint\}/)

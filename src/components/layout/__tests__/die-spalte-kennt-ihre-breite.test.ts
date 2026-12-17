@@ -48,9 +48,11 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readEnglishSource } from '../../../test-support/english-source'
 
 const SRC = resolve(__dirname, '..', '..', '..')
-const read = (...p: string[]) => readFileSync(resolve(SRC, ...p), 'utf-8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (...p: string[]) => readEnglishSource(resolve(SRC, ...p))
 
 const RAW = read('components', 'layout', 'Sidebar.tsx')
 /** Ohne Kommentare — die Kommentare NENNEN die alten Werte, und das sollen

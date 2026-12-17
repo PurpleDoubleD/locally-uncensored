@@ -19,6 +19,7 @@ import { RECALL_DEPTH_CHOICES, RECALL_PIECE_CHOICES } from './chat-recall-choice
 import type { Settings } from '../types/settings'
 import type { SettingsTab } from './settings-reset'
 import { EFFORT_STEPS } from './effort'
+import { UI_LANGUAGES } from '../i18n/languages'
 import { normalizeThinkBudget } from './think-budget'
 import { normalizeChatFirstReplySeconds } from './chat-reply-timeout'
 import { TEMPERATURE_MAX } from './sampling'
@@ -324,6 +325,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('loopMaxPasses', '/loop passes', 'agent', 'How many passes a /loop may run.', int(0, 10_000, '', 'unlimited')),
   // Look and feel
   e('theme', 'Theme', 'general', 'Light or dark app theme.', oneOf(['light', 'dark'])),
+  e('language', 'Language', 'general', 'Language of the app: en (English) or it (Italian). Models answer in the language the user writes in.', oneOf(UI_LANGUAGES)),
   e('emojiAutoReplace', 'Emoji replacement', 'general', 'Turn :) into an emoji while typing.', bool()),
   e('enterKey', 'Enter key', 'general', 'Enter sends the message, or adds a new line (then Ctrl/Cmd+Enter sends).', oneOf(['send', 'newline']), { lockOverride: 'The Enter key of the keyboard, not an API key.' }),
   e('backgroundMediaTools', 'Keep chatting while it renders', 'general', 'A long picture or video from the chat goes on in the background.', bool()),
@@ -592,7 +594,7 @@ const AREA_BY_KEY: Record<string, SettingsArea> = {
   chatFirstReplyTimeoutSeconds: 'timeouts', imageGenTimeoutMinutes: 'timeouts', videoGenTimeoutMinutes: 'timeouts',
   agentMaxToolCalls: 'agent', agentMaxIterations: 'agent', agentLoopGuard: 'agent', subAgentMaxToolCalls: 'agent',
   subAgentMaxIterations: 'agent', loopMaxPasses: 'agent', personasEnabled: 'agent',
-  theme: 'look', emojiAutoReplace: 'look', enterKey: 'look', backgroundMediaTools: 'look', cloudTeasersEnabled: 'cloud',
+  theme: 'look', language: 'look', emojiAutoReplace: 'look', enterKey: 'look', backgroundMediaTools: 'look', cloudTeasersEnabled: 'cloud',
   cavemanMode: 'look', smallModelMode: 'look',
   searchProvider: 'search', searchUserAgent: 'search',
   engineIdleUnloadMinutes: 'engine', 'builtinEngine.gpuLayers': 'engine', 'builtinEngine.threads': 'engine',

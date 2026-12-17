@@ -1,4 +1,5 @@
 import type { EnterKeyMode } from '../lib/enter-key'
+import type { UiLanguage } from '../i18n/languages'
 import type { CustomParam } from '../lib/custom-params'
 import type { AgentWorkspace } from './agent-workspace'
 import type { EffortLevel } from '../lib/effort'
@@ -97,6 +98,9 @@ export interface Settings {
   /** GH #202: what Enter does in the composer and in the edit field of an
    *  earlier message, 'send' (the default) or 'newline' (lib/enter-key.ts). */
   enterKey?: EnterKeyMode
+  /** GH #288: the language of the app's own text, 'en' (the default) or 'it'.
+   *  Picked in Settings only, never taken from the system (i18n/). */
+  language?: UiLanguage
   /** REA, the reverse engineering plugin of the agents (lib/plugins/rea.ts):
    *  on starts its local MCP server. Default off. */
   reaPluginEnabled: boolean
