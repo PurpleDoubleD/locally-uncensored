@@ -52,6 +52,7 @@ export function readEntry(entry: CatalogEntry): unknown {
     case 'memory': {
       const v = (useMemoryStore.getState().settings as unknown as Record<string, unknown>)[field(entry)]
       if (entry.key === 'memory.injectEnabled') return v !== false
+      if (entry.key === 'memory.embeddingModel') return v ?? ''
       return entry.key === 'memory.maxMemoriesOverride' || entry.key === 'memory.memoryTokenBudget' ? (v ?? 0) : v
     }
     case 'permission':

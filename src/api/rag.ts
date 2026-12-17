@@ -20,6 +20,7 @@ import { useSettingsStore } from "../stores/settingsStore"
 import { useGenerationStore } from "../stores/generationStore"
 import { log } from "../lib/logger"
 import { asNumber, errorText, prop } from "../types/json-guards"
+import { withTaskPrefix, type EmbedTask } from "../lib/embed-task-prefix"
 
 /**
  * One embedding row's vector, or `[]`.
@@ -251,6 +252,22 @@ export interface EmbedOptions {
    *  embedder (lib/model-slot.ts); everything else is refused there so its
    *  caller takes its keyword fallback. Ignored on a desktop. */
   purpose?: EmbedPurpose
+  /** GH #255: a question or the text it should find. nomic-embed models get
+   *  their task word in front (lib/embed-task-prefix.ts); without a task the
+   *  texts go as they are, as Document Chat has always sent them. */
+  task?: EmbedTask
+}
+
+/**
+ * The texts with the task word of the model that really embeds. On the LU
+ * Engine that is the file its embeddings server runs, whatever name the
+ * caller passed; its status says which, and without an answer the name is
+ * the best guess left.
+ */
+async function prefixedForBuiltin(texts: string[], model: string, opts?: EmbedOptions): Promise<string[]> {
+  if (!opts?.task) return texts
+  const file = await bundledEmbedStatus().then((s) => s?.model_path ?? null).catch(() => null)
+  return withTaskPrefix(texts, opts.task, file ?? model)
 }
 
 /**
@@ -369,7 +386,7 @@ async function embedOnSingleSlot(texts: string[], model: string, opts?: EmbedOpt
   try {
     await inSlotStep(loadEmbedderOnSingleSlot)
     if (borrowed) setSlotTurn("reading")
-    return await embedViaBuiltin(texts, model)
+    return await embedViaBuiltin(await prefixedForBuiltin(texts, model, opts), model)
   } catch (err) {
     // The chat model must not stay unloaded because the reading failed. But
     // not under somebody else who is still embedding: the last one out gives
@@ -449,19 +466,21 @@ export async function generateEmbeddings(
     // the next line dies on a bare transport error and the panel shows
     // `proxy_localhost: error sending request`, which names the pipe instead
     // of the missing part (measured on the Windows box, 2026-08-15).
-    if (!(await bundledEmbedStatus().then((s) => s.running).catch(() => false))) {
+    const status = await bundledEmbedStatus().catch(() => null)
+    if (!status?.running) {
       throw new Error(
         "No embedding model is installed for the LU Engine. Open Document Chat and use the install card to download it (84 MB), then drop the file again."
       )
     }
-    return embedViaBuiltin(texts, model)
+    return embedViaBuiltin(withTaskPrefix(texts, opts?.task, status.model_path ?? model), model)
   }
   try {
-    if ((await bundledEmbedStatus()).running) {
-      return embedViaBuiltin(texts, model)
+    const status = await bundledEmbedStatus()
+    if (status.running) {
+      return embedViaBuiltin(withTaskPrefix(texts, opts?.task, status.model_path ?? model), model)
     }
   } catch { /* engine command unavailable — fall through to Ollama */ }
-  return embedViaOllama(texts, model)
+  return embedViaOllama(withTaskPrefix(texts, opts?.task, model), model)
 }
 
 /** OpenAI `/v1/embeddings` against the bundled embeddings server (P5). */

@@ -32,6 +32,9 @@ export interface MemoryVectorRecord {
   vector: number[]
   /** djb2 hash of the embedded text — re-embed only when this changes. */
   contentHash: string
+  /** GH #255: lib/memory-embed.ts MEMORY_VECTOR_FORMAT. Missing on vectors
+   *  from before 3.1.9, embedded without the model's task word. */
+  format?: number
 }
 
 const DB_NAME = "locally-uncensored-memory-embeddings"
