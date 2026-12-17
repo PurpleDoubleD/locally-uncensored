@@ -8,7 +8,7 @@
  * after the next start. Now the shell says so, and on Linux why.
  *
  * Driven through the real idbStorage with an IndexedDB whose open fails the
- * way WebKit 2.50 failed on the droplet.
+ * way WebKit 2.50 failed on the Linux test machine.
  *
  * Run: npx vitest run src/lib/__tests__/chats-not-saved-b10.test.tsx
  */

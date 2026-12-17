@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * B9 (Linux check of 3.1.8, all systems): in the Explorer preview "Enable
- * scripts" did nothing. Two reasons, both seen on the droplet:
+ * scripts" did nothing. Two reasons, both seen on the Linux test machine:
  *  - the frame was not loaded again when the switch changed, and a changed
  *    sandbox only counts from the next load;
  *  - loaded again by hand, the console said "Refused to execute a script ...
