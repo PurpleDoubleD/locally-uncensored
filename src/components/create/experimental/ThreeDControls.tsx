@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Film, Plus, X } from 'lucide-react'
 import { useCreateStore, type ImageRef, type ThreeDDetail, type ThreeDWay } from '../../../stores/createStore'
-import { framesAcrossVideo } from '../../../lib/video-frames'
+import { clipFramesAcross } from '../../../lib/clip-frames'
 import { THREE_D_TEXT as T } from '../../../lib/three/three-d-text'
 import { loadImageRef } from './loadImage'
 import { Segmented } from '../ui/Segmented'
@@ -179,7 +179,8 @@ function VideoFrames({ maxViews }: { maxViews: number }) {
     setName(f.name)
     const url = URL.createObjectURL(f)
     try {
-      const blobs = await framesAcrossVideo(url, FRAME_CHOICES)
+      // Read by ffmpeg in the app where the window cannot play the clip (#286).
+      const blobs = await clipFramesAcross(url, FRAME_CHOICES)
       const refs: ImageRef[] = []
       for (const [i, b] of blobs.entries()) {
         refs.push(await loadImageRef(new File([b], `${f.name.replace(/\.[^.]+$/, '')}-frame-${i + 1}.jpg`, { type: b.type || 'image/jpeg' })))
