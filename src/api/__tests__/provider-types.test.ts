@@ -34,7 +34,7 @@ describe('PROVIDER_PRESETS', () => {
   })
 
   it('has all major cloud providers', () => {
-    const cloudNames = ['OpenRouter', 'Groq', 'Together', 'DeepSeek', 'Mistral', 'MiniMax', 'OpenAI', 'Anthropic']
+    const cloudNames = ['OpenRouter', 'Groq', 'Together', 'DeepSeek', 'Mistral', 'MiniMax', 'Morse', 'OpenAI', 'Anthropic']
     for (const name of cloudNames) {
       const preset = PROVIDER_PRESETS.find(p => p.name === name)
       expect(preset, `Missing cloud preset: ${name}`).toBeDefined()
@@ -49,6 +49,16 @@ describe('PROVIDER_PRESETS', () => {
       name: 'MiniMax',
       providerId: 'openai',
       baseUrl: 'https://api.minimax.io/v1',
+      isLocal: false,
+    })
+  })
+
+  it('uses the Morse OpenAI-compatible endpoint', () => {
+    const morse = PROVIDER_PRESETS.find(p => p.id === 'morse')
+    expect(morse).toMatchObject({
+      name: 'Morse',
+      providerId: 'openai',
+      baseUrl: 'https://inference.trymorse.ai/v1',
       isLocal: false,
     })
   })
