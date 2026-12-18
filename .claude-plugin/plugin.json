@@ -1,0 +1,23 @@
+{
+  "name": "locally-uncensored",
+  "version": "3.1.6",
+  "description": "Agent skills for Locally Uncensored: set up the Tauri/React/Rust desktop studio, connect local model backends, add ComfyUI workflows, extend the MCP agent tools, and bump release pins.",
+  "author": {
+    "name": "PurpleDoubleD",
+    "url": "https://github.com/PurpleDoubleD"
+  },
+  "homepage": "https://locallyuncensored.com",
+  "repository": "https://github.com/PurpleDoubleD/locally-uncensored",
+  "license": "AGPL-3.0-only",
+  "icon": "./logos/LU-monogram-bw.png",
+  "keywords": [
+    "locally-uncensored",
+    "tauri",
+    "ollama",
+    "comfyui",
+    "mcp",
+    "local-ai",
+    "agent-skills"
+  ],
+  "skills": "./skills/"
+}
