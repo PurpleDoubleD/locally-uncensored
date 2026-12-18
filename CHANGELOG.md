@@ -104,6 +104,10 @@ catalogue.
 - Linux: a missing desktop database tool is one quiet line, and an AppImage
   that cannot open the chats of the deb package says so instead of losing
   new chats silently.
+- Mac: an edit with Edit strength below 1.00 counts its steps again instead
+  of standing at 0/25 until it is done.
+- Mac: an image model install that fails in pip names pip's reason instead of
+  "exit code 1" alone.
 
 ### Changed
 - Pinned GitHub Actions moved to verified release tags; checked npm updates

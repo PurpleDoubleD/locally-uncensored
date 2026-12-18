@@ -3167,8 +3167,18 @@ fn python_error_line(line: &str) -> Option<&str> {
     (ok_name && !rest.trim().is_empty()).then_some(line)
 }
 
+/// The line pip ends on when it, and not the code it installs, fails:
+/// `ERROR: No matching distribution found for torch==2.12.1`, `ERROR: THESE
+/// PACKAGES DO NOT MATCH THE HASHES ...`. No exception is named in it, so
+/// after 3.1.6 an engine set up again from the hashed lock still ended in
+/// "exit code 1" and nothing more (F44, Lustify on the customer's Mac).
+fn pip_error_line(line: &str) -> Option<&str> {
+    let line = line.trim();
+    line.strip_prefix("ERROR: ").filter(|rest| !rest.trim().is_empty()).map(|_| line)
+}
+
 fn note_python_error(slot: &std::sync::Mutex<Option<String>>, line: &str) {
-    if let Some(error) = python_error_line(line) {
+    if let Some(error) = python_error_line(line).or_else(|| pip_error_line(line)) {
         *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(error.to_string());
     }
 }
@@ -3177,10 +3187,14 @@ fn note_python_error(slot: &std::sync::Mutex<Option<String>>, line: &str) {
 fn with_python_error(reason: String, said: Option<&str>) -> String {
     match said {
         Some(error) => {
+            let (who, error) = match error.trim().strip_prefix("ERROR: ") {
+                Some(rest) => ("pip", rest),
+                None => ("Python", error),
+            };
             let error = os_error::english_child_text(error);
             let short: String = error.chars().take(240).collect();
             let cut = if short.len() < error.len() { "…" } else { "" };
-            format!("{reason} Python said: {short}{cut}")
+            format!("{reason} {who} said: {short}{cut}")
         }
         None => reason,
     }
@@ -4015,6 +4029,27 @@ mod tests {
         assert!(python_error_line("INFO: Started server process").is_none());
         assert!(python_error_line("Fetching 12 files: 100%|██████████| 12/12").is_none());
         assert!(python_error_line("Error: ").is_none());
+        // pip names no exception when it fails itself (F44, Lustify after 3.1.6).
+        assert!(python_error_line("ERROR: No matching distribution found for torch==2.12.1").is_none());
+        assert_eq!(
+            pip_error_line("ERROR: No matching distribution found for torch==2.12.1"),
+            Some("ERROR: No matching distribution found for torch==2.12.1")
+        );
+        assert!(pip_error_line("ERROR: ").is_none());
+        assert!(pip_error_line("Error: no such file").is_none());
+        let seen = std::sync::Mutex::new(None);
+        for line in [
+            "Collecting torch==2.12.1 (from -r requirements.txt (line 20))",
+            "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE.",
+            "    torch==2.12.1 from https://files.pythonhosted.org/x.whl:",
+        ] {
+            note_python_error(&seen, line);
+        }
+        let said = seen.lock().unwrap().take();
+        assert_eq!(
+            with_python_error("The installer stopped with exit code 1.".into(), said.as_deref()),
+            "The installer stopped with exit code 1. pip said: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE."
+        );
         let long = format!("ValueError: {}", "x".repeat(400));
         let msg = with_python_error("The installer stopped with exit code 1.".into(), python_error_line(&long));
         assert!(msg.ends_with('…') && msg.chars().count() < 320, "{msg}");
