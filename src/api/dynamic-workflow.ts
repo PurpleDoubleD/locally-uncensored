@@ -1329,11 +1329,11 @@ export async function buildDynamicWorkflow(
       // An edit names its images the way the encoder labels them, <image2>,
       // however the user spelled them (lib/image-ref-names).
       prompt: isQwenEdit
-        ? canonicalImageRefs(params.prompt, 1 + references.length, 'qwen21')
+        ? canonicalImageRefs(params.prompt, references.length, 'qwen21', 1)
         : createRefs.length > 0 ? canonicalImageRefs(params.prompt, createRefs.length, 'qwen21')
         : gp.transparent ? transparentPrompt(params.prompt) : params.prompt,
       negative_prompt: isQwenEdit
-        ? canonicalImageRefs(params.negativePrompt || '', 1 + references.length, 'qwen21')
+        ? canonicalImageRefs(params.negativePrompt || '', references.length, 'qwen21', 1)
         : createRefs.length > 0 ? canonicalImageRefs(params.negativePrompt || '', createRefs.length, 'qwen21')
         : params.negativePrompt || '',
       // With more images in an edit than the card carries at full size
@@ -1348,7 +1348,8 @@ export async function buildDynamicWorkflow(
     }
     if (isQwenEdit) {
       // The source is image_1 and sets the output shape; the references the
-      // user added follow as image_2 and up, the names the prompt uses.
+      // user added follow as image_2 and up. The strip numbers those added
+      // images from 1, so canonicalImageRefs shifts them past the source.
       const images = [gp.inputImage!, ...references]
       for (const [i, image] of images.entries()) {
         const loadId = String(n++)
@@ -1407,8 +1408,9 @@ export async function buildDynamicWorkflow(
       clip: [clipSourceId, clipOutputSlot], prompt, vae: [vaeSourceId, vaeOutputSlot], image1: qwen1EditImageRef!, ...refInputs,
     })
     // The node labels its images "Picture 1: ", "Picture 2: ", so the prompt
-    // names them that way too (lib/image-ref-names).
-    const pictures = (text: string) => canonicalImageRefs(text, 1 + references.length, 'qwenEditPlus')
+    // names them that way too (lib/image-ref-names). The strip numbers only
+    // the images the user added from 1; the source is Picture 1.
+    const pictures = (text: string) => canonicalImageRefs(text, references.length, 'qwenEditPlus', 1)
     workflow[posId] = { class_type: 'TextEncodeQwenImageEditPlus', inputs: editInputs(pictures(params.prompt)) }
     workflow[negId] = { class_type: 'TextEncodeQwenImageEditPlus', inputs: editInputs(pictures(params.negativePrompt || '')) }
     if (qwenEditStrength < 1) {

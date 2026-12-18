@@ -2,8 +2,10 @@
 // A user, 2026-09-23 to 09-27): Edit took one image, so "put the person from
 // this photo into that scene" could not be asked. Layout picked by the owner on
 // 2026-10-01: the source stays large, the further images sit as small tiles
-// below it with a "+ Reference" tile, and the prompt names them image 2,
-// image 3. Up to nine tiles (3.0.8, Discord D7), so the row wraps. Shown for a local model that takes more than one image, and (02.10.2026,
+// below it with a "+ Reference" tile. Qwen numbers the added images from 1
+// (the source is the picture being edited); other edits count the source as
+// image 1, so theirs start at 2. Up to nine tiles (3.0.8, Discord D7), so the
+// row wraps. Shown for a local model that takes more than one image, and (02.10.2026,
 // figure from photos without training) in the cloud for the Studio models that
 // read a list of images: the multi-image editors and the reference-to-video
 // models. The photos go to the user's own storage at the start, never as a URL.
@@ -16,8 +18,9 @@ import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
 import { useMacEditReferenceRoom, useReferenceSlots } from './referenceSlots'
-import { MANY_REFERENCES, MANY_REFERENCES_LINE, referenceNames } from '../../../lib/edit-references'
+import { MANY_REFERENCES, MANY_REFERENCES_LINE, firstReferenceNumber, referenceNames } from '../../../lib/edit-references'
 import { SOURCE_IS_IMAGE_1, imageRefWords, withImageRef } from '../../../lib/image-ref-names'
+import { classifyModel } from '../../../api/comfyui'
 import { laneImageModel } from '../../../lib/image-engines'
 import { macEditNoRoomLine, macEditOverRoomLine } from '../../../lib/mac-edit-memory'
 import { comfyEditFullImages, qwenEditPlusOverCard } from '../../../lib/comfy-edit-memory'
@@ -43,11 +46,16 @@ export function ReferenceStrip() {
   // The Mac's own engine: only its catalogue rows carry `editImages`
   // (lib/image-engines), a ComfyUI list never does.
   const macEngine = useCreateStore((s) => s.imageModelList.find((m) => m.name === laneImageModel(s.imageModelList, s.imageModel, s.intent()))?.editImages !== undefined)
+  const laneModel = useCreateStore((s) => laneImageModel(s.imageModelList, s.imageModel, s.intent()))
+  const laneType = useCreateStore((s) => s.imageModelList.find((m) => m.name === laneImageModel(s.imageModelList, s.imageModel, s.intent()))?.type)
   const inputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
   const [drag, setDrag] = useState(false)
 
   const cloud = backend === 'cloud'
+  // Qwen edits number only the images the user adds; the source stays the
+  // picture being edited. Every other edit counts the source as image 1.
+  const firstRef = cloud ? 2 : firstReferenceNumber(laneType ?? classifyModel(laneModel), laneModel)
   const modelSlots = useReferenceSlots()
   const { room, memoryGb } = useMacEditReferenceRoom()
   const cardGb = useGraphicsCardGb()
@@ -130,7 +138,7 @@ export function ReferenceStrip() {
           <div key={`${ref.url.slice(-24)}-${i}`} className={cn(TILE, 'relative')} data-not-sent={i >= slots ? 'true' : undefined}>
             <img
               src={ref.url}
-              alt={imageRefWords(i + 2)}
+              alt={imageRefWords(i + firstRef)}
               className={cn(TILE, 'object-cover border border-white/[0.06]', i >= slots && 'opacity-40')}
             />
             {i >= slots
@@ -142,19 +150,19 @@ export function ReferenceStrip() {
                 // way its encoder names the image (lib/image-ref-names).
                 <button
                   type="button"
-                  onClick={() => setPrompt(withImageRef(useCreateStore.getState().prompt, i + 2))}
+                  onClick={() => setPrompt(withImageRef(useCreateStore.getState().prompt, i + firstRef))}
                   className="lu-on-dark absolute bottom-1 left-1 t-micro text-gray-200 bg-black/60 hover:bg-black/80 hover:text-white px-1 rounded"
-                  title={`Refer to it as ${imageRefWords(i + 2)} in your prompt. Click to add it.`}
-                  aria-label={`Add ${imageRefWords(i + 2)} to the prompt`}
+                  title={`Refer to it as ${imageRefWords(i + firstRef)} in your prompt. Click to add it.`}
+                  aria-label={`Add ${imageRefWords(i + firstRef)} to the prompt`}
                 >
-                  Image {i + 2}
+                  Image {i + firstRef}
                 </button>
               )}
             <button
               onClick={() => removeReference(i)}
               className="lu-on-dark absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded-md bg-black/60 text-gray-300 hover:text-white"
-              title={`Remove ${cloud ? 'photo' : 'image'} ${i + 2}`}
-              aria-label={`Remove ${cloud ? 'photo' : 'image'} ${i + 2}`}
+              title={`Remove ${cloud ? 'photo' : 'image'} ${i + firstRef}`}
+              aria-label={`Remove ${cloud ? 'photo' : 'image'} ${i + firstRef}`}
             >
               <X size={11} />
             </button>
@@ -182,7 +190,7 @@ export function ReferenceStrip() {
             ? `${macEditNoRoomLine(memoryGb ?? 0)} The images here stay and are not sent.`
             : shown.length === 0
               ? `Add up to ${slots === 1 ? 'one more image' : `${slots} more images`}, for example a person or an outfit to bring into this one.${memoryLimited ? ' That is what the memory of this Mac takes at this size.' : ''}`
-              : `Name them in the prompt as ${referenceNames(Math.min(shown.length, slots))}. ${SOURCE_IS_IMAGE_1}${Math.min(shown.length, slots) >= MANY_REFERENCES ? ` ${MANY_REFERENCES_LINE}` : ''}${shrinks ? ' With this many images the edit comes out smaller, so it fits in memory.' : ''}${overCard ? ` ${overCard}` : ''}${overRoom ? ` ${macEditOverRoomLine(slots, memoryGb ?? 0)}` : ''}`}
+              : `Name them in the prompt as ${referenceNames(Math.min(shown.length, slots), firstRef)}.${firstRef === 2 ? ` ${SOURCE_IS_IMAGE_1}` : ''}${Math.min(shown.length, slots) >= MANY_REFERENCES ? ` ${MANY_REFERENCES_LINE}` : ''}${shrinks ? ' With this many images the edit comes out smaller, so it fits in memory.' : ''}${overCard ? ` ${overCard}` : ''}${overRoom ? ` ${macEditOverRoomLine(slots, memoryGb ?? 0)}` : ''}`}
       </p>
       {/* A character saved from a video (lib/saved-characters) loads its photos
           here with one click: they join the strip, and the first becomes the

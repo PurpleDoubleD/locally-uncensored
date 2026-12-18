@@ -165,7 +165,7 @@ describe('the surface of the Mac\'s Edit is the one Windows has, less what the e
     expect(screen.getByTestId('reference-strip').querySelectorAll('img')).toHaveLength(9)
     expect(screen.queryByText(/Reference/)).toBeNull()
     // The Mac keeps its canvas, so it does not say the edit comes out smaller.
-    expect(screen.getByText('Name them in the prompt as image 2 to image 10. The image above is image 1. With this many images, say what each one brings, for example "the scarf from image 3".')).toBeTruthy()
+    expect(screen.getByText('Name them in the prompt as image 1 to image 9. With this many images, say what each one brings, for example "the scarf from image 3".')).toBeTruthy()
   })
 
   it('takes a painted mask and asks for no ComfyUI node: the button is there, no install card', () => {

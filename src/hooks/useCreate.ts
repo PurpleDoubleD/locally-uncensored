@@ -1467,6 +1467,11 @@ export function useCreate() {
           const skipped = 'Native HiRes was skipped: it runs on edits of the whole picture.'
           macSkippedNote = macSkippedNote ? `${macSkippedNote} ${skipped}` : skipped
         }
+        // mflux labels the images of a Qwen-Image 2.1 edit <image1>,
+        // <image2>, so the prompt names them so (lib/image-ref-names). The
+        // strip numbers only the images the user added from 1.
+        const macRefs = mlxEdit && listed?.type === 'qwenimage'
+        const macRefsCount = Math.max(0, editImages.length - 1)
         // "Improve my prompt" with the Qwen enhancer (GH #148): it rewrites
         // now, with the chat model out of memory, and its process has ended
         // before the image model loads. An edit shows it the same images, in
@@ -1474,19 +1479,21 @@ export function useCreate() {
         // the user's prompt; Cancel ends the enhancer and starts no image.
         if (macEnhancer && !own.signal.aborted) {
           const improving = elapsedLine((text) => setProgress(5, text), IMPROVING_PROMPT)
+          // The enhancer writes the encoder's own tags, the source counting as
+          // image 1; the strip's numbers for the added images start at 1.
+          const enhancerPrompt = macEnhancer.mode === 'i2i' && macRefs && editImages.length > 1
+            ? canonicalImageRefs(scenePrompt, editImages.length - 1, 'qwen21', 1)
+            : scenePrompt
           const out = await enhancePromptOnMac({
             model: macEnhancer.file,
             mode: macEnhancer.mode,
-            prompt: scenePrompt,
+            prompt: enhancerPrompt,
             images: macEnhancer.mode === 'i2i' ? editImages : [],
             seed: runSeed,
           }, own.signal).finally(improving.stop)
           if (!own.signal.aborted) takeRewrite(out, macEnhancer.variant)
           setProgress(10, 'Starting MLX image generation...')
         }
-        // mflux labels the images of a Qwen-Image 2.1 edit <image1>,
-        // <image2>, so the prompt names them so (lib/image-ref-names).
-        const macRefs = mlxEdit && listed?.type === 'qwenimage'
         for (let n = 0; n < count && !own.signal.aborted; n++) {
           const startTime = Date.now()
           const imageSeed = bumpSeed(runSeed, n)
@@ -1497,13 +1504,13 @@ export function useCreate() {
           // character's place, then one pass per character (image_mflux.rs).
           const cast = opts.regions?.length ? castPasses(opts.regions, prompt) : null
           const made = await generateMlxImageDataUrl({
-            prompt: cast ? castScenePrompt(prompt, opts.regions!) : macRefs ? canonicalImageRefs(prompt, editImages.length, 'qwen21') : transparent ? transparentPrompt(prompt) : prompt,
+            prompt: cast ? castScenePrompt(prompt, opts.regions!) : macRefs ? canonicalImageRefs(prompt, macRefsCount, 'qwen21', 1) : transparent ? transparentPrompt(prompt) : prompt,
             steps, seed: imageSeed, guidance: cfgScale,
             ...(mlxEdit
               ? { images: editImages, resolution: editSide, ...(editSize ?? {}), mask: editMask, strength: removeRun ? 1 : state.editStrength }
               : { width, height }),
             model: mlxModelIdFor(effImageModel),
-            negativePrompt: (macRefs ? canonicalImageRefs(negativePrompt, editImages.length, 'qwen21') : negativePrompt) || undefined,
+            negativePrompt: (macRefs ? canonicalImageRefs(negativePrompt, macRefsCount, 'qwen21', 1) : negativePrompt) || undefined,
             ...(runLoras.length ? { loras: runLoras } : {}),
             ...(cast ? { cast } : {}),
           }, {
@@ -2165,8 +2172,13 @@ export function useCreate() {
         const images = qwenEnhancer.mode === 'i2i' && effInputImage
           ? [effInputImage, ...references.map((r) => r.filename).filter(Boolean).slice(0, extraReferenceSlots(imageModelType, activeModel))]
           : []
+        // The enhancer writes the encoder's own tags, the source counting as
+        // image 1; the strip's numbers for the added images start at 1.
+        const enhancerPrompt = qwenEnhancer.mode === 'i2i' && images.length > 1
+          ? canonicalImageRefs(scenePrompt, images.length - 1, 'qwen21', 1)
+          : scenePrompt
         const enhancerGraph = await buildWithFixups(
-          () => buildQwenEnhancerWorkflow({ file: qwenEnhancer.file, mode: qwenEnhancer.mode, prompt: scenePrompt, images, seed: runSeed }),
+          () => buildQwenEnhancerWorkflow({ file: qwenEnhancer.file, mode: qwenEnhancer.mode, prompt: enhancerPrompt, images, seed: runSeed }),
           renderFixupDeps((line) => setProgress(3, line), signal),
         )
         // The rewrite is the long wait (70 to 175 s on a 12 GB card), so the
