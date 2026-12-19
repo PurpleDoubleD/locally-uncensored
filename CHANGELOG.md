@@ -108,6 +108,9 @@ catalogue.
   of standing at 0/25 until it is done.
 - Mac: an image model install that fails in pip names pip's reason instead of
   "exit code 1" alone.
+- LU finds Ollama again when `OLLAMA_HOST` is set to `0.0.0.0` or `::` so that
+  Ollama answers in your network. LU took that for the address to connect to
+  and left out port 11434. An address saved this way is corrected at start.
 
 ### Changed
 - Pinned GitHub Actions moved to verified release tags; checked npm updates

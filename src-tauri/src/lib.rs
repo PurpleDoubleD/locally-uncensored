@@ -65,6 +65,7 @@ mod media_store;
 // remote.rs embeds the finished page with include_str!.
 #[cfg(test)]
 mod mobile_page;
+mod ollama_address;
 mod onboarding_window;
 #[cfg(desktop)]
 mod window_place;

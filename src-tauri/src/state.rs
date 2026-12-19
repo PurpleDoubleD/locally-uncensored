@@ -205,27 +205,13 @@ pub(crate) fn load_comfy_config_values() -> (u16, String) {
     (port, host)
 }
 
-/// Normalise an Ollama address the way Ollama reads OLLAMA_HOST: bare
-/// `host:port`, scheme-less `host`, or full URL, returned as a full URL
-/// without trailing slash. Empty input gives the default.
-fn normalize_ollama_base(raw: &str) -> String {
-    let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        "http://localhost:11434".to_string()
-    } else if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else {
-        format!("http://{}", trimmed)
-    }
-}
-
 /// The address Ollama has when LU's own setting is left out: `OLLAMA_HOST`
 /// if set, else the default. This is what "Reset AI Backends to defaults"
 /// goes back to. config.json is skipped on purpose: it still holds the
 /// address the user is resetting away from, and a reset that kept it would
 /// not be one; a hard-coded port would point past a user's OLLAMA_HOST.
 fn env_or_default_ollama_base(env: Option<&str>) -> String {
-    normalize_ollama_base(env.unwrap_or(""))
+    crate::ollama_address::resolve(None, env)
 }
 
 pub(crate) fn ollama_default_base() -> String {
@@ -237,24 +223,13 @@ pub(crate) fn ollama_default_base() -> String {
 ///  2. `OLLAMA_HOST` env var (Ollama's own convention)
 ///  3. Default `http://localhost:11434`
 ///
-/// Matches Ollama's own OLLAMA_HOST semantics so setting it as an env var
-/// before launching LU "just works".
+/// How each is read, listen addresses included: `crate::ollama_address`.
 pub(crate) fn load_ollama_base() -> String {
-    // Priority 1: config.json override (GUI takes precedence)
-    {
-        let config_file = crate::os_paths::app_config_json();
-        if let Ok(raw) = std::fs::read_to_string(&config_file) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(b) = v.get("ollama_base").and_then(|x| x.as_str()) {
-                    return normalize_ollama_base(b);
-                }
-            }
-        }
-    }
-
-    // Priority 2 and 3: OLLAMA_HOST env var, same semantics as Ollama
-    // itself (its docs show e.g. `OLLAMA_HOST=0.0.0.0:11434`), else default.
-    ollama_default_base()
+    let saved = std::fs::read_to_string(crate::os_paths::app_config_json())
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v.get("ollama_base").and_then(|x| x.as_str()).map(str::to_string));
+    crate::ollama_address::resolve(saved.as_deref(), std::env::var("OLLAMA_HOST").ok().as_deref())
 }
 
 #[cfg(test)]

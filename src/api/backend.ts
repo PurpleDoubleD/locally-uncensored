@@ -9,6 +9,7 @@
  */
 
 import { log } from "../lib/logger";
+import { ollamaTarget } from "../lib/ollama-address";
 import { shouldLogRepeat } from "../lib/probe-backoff";
 import { chatFirstReplyMs, FIRST_REPLY_TIMEOUT } from "../lib/chat-reply-timeout";
 import { useSettingsStore } from "../stores/settingsStore";
@@ -916,14 +917,10 @@ export async function backendCall<T = unknown>(
  */
 let _ollamaBase = 'http://localhost:11434';
 
-/** Accepts bare host:port, scheme-less host, or full URL — returns full URL. */
+/** Accepts bare host:port, scheme-less host, or full URL. Returns a full URL
+ *  LU can connect to: 0.0.0.0 becomes 127.0.0.1 (see lib/ollama-address.ts). */
 export function normalizeOllamaBase(input: string): string {
-  const raw = (input || '').trim()
-  if (!raw) return 'http://localhost:11434'
-  // Already has scheme?
-  if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, '')
-  // Bare "host:port" or "host" — add http://
-  return `http://${raw.replace(/\/+$/, '')}`
+  return ollamaTarget(input, 'saved')
 }
 
 export function setOllamaBase(input: string) {
@@ -934,7 +931,7 @@ export function getOllamaBase(): string { return _ollamaBase }
 export function isOllamaLocal(): boolean {
   try {
     const h = new URL(_ollamaBase).hostname.toLowerCase()
-    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '0.0.0.0'
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '0.0.0.0'
   } catch {
     return true
   }

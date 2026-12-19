@@ -3809,7 +3809,8 @@ pub fn set_comfyui_port(port: u16, state: State<'_, AppState>) -> Result<serde_j
 }
 
 /// Normalize user input into a full Ollama base URL.
-/// Accepts bare `host:port`, scheme-less host, or full URL.
+/// Accepts bare `host:port`, scheme-less host, or full URL; a listen address
+/// such as 0.0.0.0 becomes loopback (`crate::ollama_address`).
 /// Returns full URL without trailing slash, or Err for obviously bad input.
 fn normalize_ollama_base(input: &str) -> Result<String, String> {
     let trimmed = input.trim().trim_end_matches('/');
@@ -3820,11 +3821,7 @@ fn normalize_ollama_base(input: &str) -> Result<String, String> {
     if trimmed.chars().any(|c| c.is_whitespace()) {
         return Err("Endpoint must not contain whitespace".into());
     }
-    let with_scheme = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else {
-        format!("http://{}", trimmed)
-    };
+    let with_scheme = crate::ollama_address::target(trimmed, crate::ollama_address::Source::Saved);
     // Sanity-check with a URL parse so "http://" alone or "http://:1234" can't pass.
     match url::Url::parse(&with_scheme) {
         Ok(u) if u.host_str().is_some_and(|h| !h.is_empty()) => Ok(with_scheme),
@@ -3853,11 +3850,7 @@ pub fn set_ollama_host(host: String, state: State<'_, AppState>) -> Result<serde
         });
     }
 
-    let is_local = url::Url::parse(&final_base)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
-        .map(|h| matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"))
-        .unwrap_or(false);
+    let is_local = base_url_is_local(&final_base);
 
     println!("[Ollama] Base URL set to {} (local={})", final_base, is_local);
     Ok(serde_json::json!({"status": "saved", "base": final_base, "isLocal": is_local}))
@@ -3878,11 +3871,7 @@ pub async fn get_ollama_host(app: tauri::AppHandle) -> Result<serde_json::Value,
 
 fn get_ollama_host_blocking(state: &AppState) -> Result<serde_json::Value, String> {
     let base = state.ollama_base.lock().unwrap().clone();
-    let is_local = url::Url::parse(&base)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
-        .map(|h| matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"))
-        .unwrap_or(false);
+    let is_local = base_url_is_local(&base);
     // `defaultBase`: where "Reset AI Backends" points Ollama (OLLAMA_HOST,
     // else the default), see state::ollama_default_base.
     Ok(serde_json::json!({
