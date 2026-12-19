@@ -129,6 +129,11 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   // OpenAI compatible API is served on port 10100 under /inference/v1, on
   // 127.0.0.1 only unless Network access is on, no key needed locally.
   { id: 'magnitude', name: 'Magnitude', providerId: 'openai', baseUrl: 'http://127.0.0.1:10100/inference/v1', isLocal: true },
+  // Rapid-MLX (raullenchai/Rapid-MLX, Apache 2.0), an MLX server for Apple
+  // Silicon Macs. `rapid-mlx serve <model> --port 8000` serves the OpenAI
+  // compatible API on 127.0.0.1:8000/v1 with no key. Written as 127.0.0.1 so a
+  // saved Rapid-MLX slot is not read back as the vLLM preset on localhost:8000.
+  { id: 'rapid-mlx', name: 'Rapid-MLX', providerId: 'openai', baseUrl: 'http://127.0.0.1:8000/v1', isLocal: true },
 
   // ── Cloud providers (API key required) ───────────────────
   { id: 'openrouter', name: 'OpenRouter', providerId: 'openai', baseUrl: 'https://openrouter.ai/api/v1', isLocal: false, placeholder: 'sk-or-...' },
