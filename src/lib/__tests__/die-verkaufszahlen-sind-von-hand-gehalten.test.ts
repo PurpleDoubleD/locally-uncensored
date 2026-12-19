@@ -49,7 +49,7 @@ const ERWARTET = {
   // 14.12.2026: dazu Qwen Edit, Lustify v8 und WAI Illustrious im Bild, 13
   // MiniMax-H3-Stufen, drei Wan 3.0 Pro und Seedance 2.5 Flash im Video.
   imageModels: 22,
-  videoModels: 49,
+  videoModels: 52,
   // 13.09.2026, Verkaufs-Panel: die zwei Teilmengen ohne eingebaute
   // Inhaltsschranke (`adult: true` im Medienkatalog des Web-Repos) und die
   // zwei Zahlen des Einstiegsabos, die der Kaufknopf und der Abo-Satz nennen.
@@ -75,8 +75,9 @@ const ERWARTET = {
   // ausgemustert; dazu Seedream 5.5 und Edit, krea-2-turbo, moss-image, Qwen
   // Edit, Lustify v8, WAI Illustrious) sind dreizehn; elf klassische plus 23
   // Studio-Videomodelle sind 34.
+  // 19.12.2026: dazu Seedance 2.6 (Text, Bild, Referenz), 37.
   openImageModels: 13,
-  openVideoModels: 34,
+  openVideoModels: 37,
   hostedMonthlyEUR: 19,
   hostedCredits: 900_000,
 } as const

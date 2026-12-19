@@ -1166,7 +1166,7 @@ for (const hit of flat.match(/Subscribers get about [\d.]+x more credits per eur
   assert.equal(hit, `Subscribers get about ${factor.toFixed(1)}x more credits per euro`,
     `CHANGELOG.md ${appVersion}: the subscriber sentence does not read as the live tables compute it`)
 }
-const ZAHLWORT = { three: 3, six: 6, seven: 7, nine: 9, ten: 10, fourteen: 14, fifteen: 15, seventeen: 17 }
+const ZAHLWORT = { three: 3, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, thirteen: 13, fourteen: 14, fifteen: 15, seventeen: 17, 'thirty-four': 34, 'thirty-seven': 37 }
 const zahl = (text) => (/^\d+$/.test(text) ? Number(text) : ZAHLWORT[text.toLowerCase()])
 for (const [kind, expected] of [['video', openVideo], ['image', openImage]]) {
   const claims = [
