@@ -491,6 +491,21 @@ describe('build-llama.sh — the llama.cpp revision is pinned to a commit', { ti
     expect(patch).toContain('+            printf("LU norm %d %.6f\\n", (int) il, v[v.size() / 2]);')
   })
 
+  // GH #282 (3.1.3): a Zen 5 laptop whose OS keeps AVX-512 off died with
+  // 0xC000001D on every start. ggml scores a CPU variant by CPUID alone, so it
+  // picked an AVX-512 one; moving those four DLLs away made the AVX2 one load.
+  it('the repo\'s ggml patch scores an AVX or AVX-512 CPU variant only when the OS saves its registers', () => {
+    const patch = readFileSync(join(REPO_ROOT, 'scripts', 'llama-patches', '0005-ggml-cpu-x86-os-register-state.patch'), 'utf8')
+    expect([...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1])).toEqual(['ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp'])
+    // xgetbv faults without CR4.OSXSAVE, so XCR0 is read only behind that bit.
+    expect(patch).toMatch(/^\+ {8}if \(OSXSAVE\(\)\) \{\n\+ {12}xcr0 = xgetbv0\(\);$/m)
+    // XMM and YMM state (bits 1-2), then opmask, ZMM_Hi256 and Hi16_ZMM (bits 5-7).
+    expect(patch).toContain('+    bool OS_AVX(void) { return OSXSAVE() && (xcr0 & 0x6) == 0x6; }')
+    expect(patch).toContain('+    bool OS_AVX512(void) { return OS_AVX() && (xcr0 & 0xe0) == 0xe0; }')
+    expect(patch).toMatch(/^\+#if defined\(GGML_FMA\) \|\| defined\(GGML_F16C\) \|\| defined\(GGML_AVX\) \|\| defined\(GGML_AVX2\) \|\| defined\(GGML_AVX_VNNI\) \|\| defined\(GGML_AVX512\)\n\+ {4}if \(!is\.OS_AVX\(\)\) \{ return 0; \}$/m)
+    expect(patch).toMatch(/^\+#ifdef GGML_AVX512\n\+ {4}if \(!is\.OS_AVX512\(\)\) \{ return 0; \}$/m)
+  })
+
   // A40 (GH #259, 3.1.2): b11960's unary shader did not compile on the Metal
   // compiler of macOS 14 and 15. Upstream PR 31360 (c9daee1) is in the pin since
   // b12608, so the backport is gone and must not come back on top of it.

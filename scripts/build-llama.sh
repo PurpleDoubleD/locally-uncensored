@@ -344,7 +344,10 @@ ensure_src() {
 
 # LU's own changes to the pinned source, reviewed in this repo
 # (scripts/llama-patches/*.patch). 0001-0004 only touch
-# tools/cvector-generator. The Metal fix for macOS 14 and 15 (A40, upstream PR
+# tools/cvector-generator. 0005 (GH #282) makes ggml's x86 CPU-variant score
+# also ask XCR0 whether the OS saves the AVX and AVX-512 registers: upstream
+# reads CPUID alone, so a Zen 5 laptop whose OS keeps AVX-512 off loaded an
+# AVX-512 variant and every start died with 0xC000001D. The Metal fix for macOS 14 and 15 (A40, upstream PR
 # 31360, c9daee1) is part of the pinned commit since b12608, so its backport
 # is gone. Everything else in the server binary is the pinned source unchanged.
 #
