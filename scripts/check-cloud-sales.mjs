@@ -20,7 +20,7 @@ const assert = new Proxy(strict, {
     }
   },
 })
-process.on('exit', (code) => {
+process.on('exit', () => {
   if (!failures.length) return
   console.error(`\nCloud sales guard: ${failures.length} drift(s)`)
   failures.forEach((f, i) => console.error(`${String(i + 1).padStart(3)}. ${f}`))
