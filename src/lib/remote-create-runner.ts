@@ -21,11 +21,13 @@
  */
 import { create } from 'zustand'
 import { backendCall, isTauri } from '../api/backend'
+import { classifyModel } from '../api/comfyui'
 import { fileUrlToPath } from './local-media-url'
 import { isMediaFailureResult } from './media-result'
 import { log } from './logger'
 import { blockMessageFor, checkPromptSafety } from './render/safety'
 import { resolveRunSeed } from './run-seed'
+import { frameRangeFor, framesOnRange } from './video-length'
 import { FROM_YOUR_PHONE, type GalleryOut, type LaneCaps, type LaneInput, type LaneKind, type LaneWatch } from './remote-create-lanes'
 
 export const REMOTE_CREATE_EVENT = 'remote-create-job'
@@ -113,6 +115,7 @@ export interface RemoteCreateDeps {
   cancel: (conversationId: string, media: 'image' | 'video' | 'audio') => void
   listModels: () => Promise<RemoteCreateModels>
   desktopBusy: () => boolean
+  desktopVideo?: () => Pick<ReturnType<typeof import('../stores/createStore').useCreateStore.getState>, 'backend' | 'videoModel' | 'frames'> | undefined
   /** The input image as the generation reads it, from what Rust staged. */
   inputRef: (job: RemoteCreateJob) => string | undefined
   /** Edit on ComfyUI: the further references and the mask as image_generate
@@ -287,6 +290,13 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
           if (job.width) args.width = job.width
           if (job.height) args.height = job.height
           if (job.steps) args.steps = job.steps
+          if (media === 'video' && deps.tool === 'comfyui' && model && !job.character && classifyModel(model) === 'minimaxh3') {
+            // LU Remote #287: use the Frames slider of the same local model.
+            const desktop = deps.desktopVideo?.()
+            if (desktop?.backend === 'local' && desktop.videoModel === model) {
+              args.frames = framesOnRange(desktop.frames, frameRangeFor('minimaxh3'))
+            }
+          }
           args.seed = baseSeed + index
           if (inputImage) args.inputImage = inputImage
           if (loras.length) {
@@ -384,6 +394,7 @@ async function realDeps(): Promise<RemoteCreateDeps> {
   const tool: RemoteCreateTool = isMlxImageHost() ? 'mlx' : 'comfyui'
   return {
     tool,
+    desktopVideo: () => createStoreRef?.getState(),
     generate: async (media, args, conversationId) => {
       const { generateMediaForRemote } = await import('../api/mcp/builtin-tools')
       return generateMediaForRemote(media, args, conversationId)
@@ -481,7 +492,7 @@ async function realDeps(): Promise<RemoteCreateDeps> {
 }
 
 // Read once at start so the store and the URL helper are not imported per call.
-let createStoreRef: { getState: () => { isGenerating: boolean; denoise: number; addToGallery: (item: import('../stores/createStore').GalleryItem) => void } } | null = null
+let createStoreRef: typeof import('../stores/createStore').useCreateStore | null = null
 let galleryStoreRef: { getState: () => { gallery: import('../stores/createStore').GalleryItem[] } } | null = null
 let galleryForRemoteRef: typeof import('./remote-create-lanes').galleryForRemote | null = null
 let getImageUrlRef: ((filename: string, subfolder?: string, type?: string) => string) | null = null

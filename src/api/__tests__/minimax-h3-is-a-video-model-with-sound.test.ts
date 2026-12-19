@@ -112,6 +112,12 @@ describe('the graph follows the official templates', () => {
     expect(nodeOf(wf, 'CheckpointLoaderSimple')).toBeUndefined()
   })
 
+  it.each([5, 243, 362])('builds a %i-frame H3 request at 24 fps', async (frames) => {
+    const wf = await buildDynamicWorkflow(run(FL2VA, { frames }), 'minimaxh3')
+    expect(nodeOf(wf, 'MiniMaxH3ImageToVideo')![1].inputs.length).toBe(frames)
+    expect(nodeOf(wf, 'CreateVideo')![1].inputs.fps).toBe(24)
+  })
+
   it('a start image becomes the first frame, cropped to the canvas', async () => {
     const wf = await buildDynamicWorkflow(run(FL2VA, { inputImage: 'still.png' }), 'minimaxh3')
     const [scaleId, scale] = nodeOf(wf, 'ImageScale')!
