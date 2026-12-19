@@ -449,7 +449,7 @@ const markText = readWeb('apps/web/lib/unfiltered-mark.ts')
 const webWord = (/export const STATEMENT_NAME_WORD = '([^']+)'/.exec(markText) ?? /export const STATEMENT_MARK_LABEL = '([^']+)'/.exec(markText))?.[1]
 const studioLabel = (label) => (webWord && desktopWord ? label.replace(new RegExp(`\\b${webWord}\\b`, 'g'), desktopWord) : label)
 const studioOpen = (kind) => Object.entries(studioCatalogue)
-  .filter(([id, row]) => row.adult === true && row.kind === kind && row.sourceModel === undefined && !/-extend$/.test(id) && !retiredIds.has(id))
+  .filter(([id, row]) => row.adult === true && row.fewFilters !== true && row.kind === kind && row.sourceModel === undefined && !/-extend$/.test(id) && !retiredIds.has(id))
   .map(([id, row]) => ({ id, label: studioLabel(row.label), studio: row }))
 const adultVideo = [...classicAdultVideo, ...studioOpen('video')]
 const creditsText = readWeb('apps/web/lib/billing/credits.ts')
@@ -1166,7 +1166,7 @@ for (const hit of flat.match(/Subscribers get about [\d.]+x more credits per eur
   assert.equal(hit, `Subscribers get about ${factor.toFixed(1)}x more credits per euro`,
     `CHANGELOG.md ${appVersion}: the subscriber sentence does not read as the live tables compute it`)
 }
-const ZAHLWORT = { three: 3, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, thirteen: 13, fourteen: 14, fifteen: 15, seventeen: 17, 'thirty-four': 34, 'thirty-seven': 37 }
+const ZAHLWORT = { three: 3, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, thirteen: 13, fourteen: 14, fifteen: 15, seventeen: 17, 'thirty-four': 34, 'thirty-seven': 37 }
 const zahl = (text) => (/^\d+$/.test(text) ? Number(text) : ZAHLWORT[text.toLowerCase()])
 for (const [kind, expected] of [['video', openVideo], ['image', openImage]]) {
   const claims = [
@@ -1283,3 +1283,116 @@ for (const path of docsFiles(docsRoot)) {
   }
 }
 console.log(`Sales card guard passed: ${fremdeKarten} plan and pack cards outside /pricing/ match the web source.`)
+
+// ── Alte Modellzahlen im Fliesstext, auf jeder Seite ────────────────
+//
+// 19.12.2026. Alles darueber prueft Anker, Tabellen und Karten. Der Fliesstext
+// daneben, die FAQ-Daten, die Beschreibungen im Seitenkopf und die zwei
+// Sprachmodell-Dateien hingen an nichts: der Katalog wuchs auf 44 Chat- und
+// 37 offene Videomodelle, und 31 Seiten sagten weiter 41 und 17, darunter der
+// Kopf der Preisseite neben der richtigen Tabelle. Hier wird jede Zahl
+// gelesen, die Chat-, Flash-, Bild- oder Videomodelle der Cloud zaehlt, als
+// Ziffer oder als Wort, dazu jeder Satz, der offenes Video nur mit Startbild
+// verspricht, solange der Katalog offene Textmodelle fuehrt.
+//
+// Was NICHT gemeint ist: eine Teilmenge ("eight in the table", "12 of the 34
+// cloud chat models we measured", "eight more image models") und die
+// Versionsartikel im Blog, die den Stand ihres Tages beschreiben.
+const DATED_PAGE = /\/blog\/locally-uncensored-v?\d[^/]*\.html$/
+// Einzeln gelesen am 19.12.2026, jede mit ihrem Grund. Eine neue Zahl auf
+// derselben Seite faellt weiter auf: ausgenommen ist nur der genaue Wortlaut.
+const NOT_A_CATALOGUE_COUNT = new Map([
+  // Die zehn Bildmodelle vom 07.09.2026, im Artikel einzeln aufgezaehlt.
+  ['blog/flux-2-dev-vs-flux-dev-vs-schnell.html', ['ten image models']],
+  ['blog/flux-2-online-without-gpu.html', ['10 hosted image models', 'ten image models']],
+  // Drei lokale Videomodelle.
+  ['blog/how-to-generate-ai-videos-locally.html', ['three video models']],
+  ['llms-full.txt', ['three video models']],
+  // Die Beta-Gruppe in der Auswahl, und die lokalen Videomodelle aus 2.5.9.
+  ['blog/index.html', ['ten chat models', 'three video models']],
+  ['blog/new-uncensored-chat-models-lu-cloud.html', ['ten chat models']],
+])
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+const countWords = new Map(ONES.map((word, n) => [word, n]))
+TENS.forEach((word, i) => {
+  countWords.set(word, (i + 2) * 10)
+  for (let n = 1; n < 10; n += 1) countWords.set(`${word}-${ONES[n]}`, (i + 2) * 10 + n)
+})
+const N = `(\\d{1,3}|${[...countWords.keys()].sort((a, b) => b.length - a.length).join('|')})`
+const toNumber = (text) => (/^\d+$/.test(text) ? Number(text) : countWords.get(text.toLowerCase()))
+const COUNT_CLAIMS = [
+  ['chat models', new RegExp(`(?<![\\d.,-])\\b${N} (?:(?:hosted|supported|cloud|online|uncensored) )*(?:chat|text) models\\b`, 'gi'), () => [catalogSize]],
+  ['chat models', new RegExp(`(?:catalog(?:ue)? is|picker holds) ${N} models\\b`, 'gi'), () => [catalogSize]],
+  ['chat models', new RegExp(`(?<![\\d.,-])\\b${N} hosted models on every plan`, 'gi'), () => [catalogSize]],
+  ['Flash models', new RegExp(`(?<![\\d.,-])\\b${N} Flash (?:chat )?models\\b`, 'gi'), () => [flashForTier('hosted'), flashForTier('hosted-pro')]],
+  ['Flash models on Hosted', new RegExp(`Hosted includes ${N} Flash`, 'gi'), () => [flashForTier('hosted')]],
+  ['Flash models on Hosted', new RegExp(`\\b${N} on Hosted(?:,| and) (?:\\d+|\\w+) on Pro\\b`, 'gi'), () => [flashForTier('hosted')]],
+  ['Flash models on Pro and Max', new RegExp(`(?:Pro and Max include|on Hosted(?:,| and)) ${N}\\b(?= on Pro|\\.)`, 'gi'), () => [flashForTier('hosted-pro')]],
+  ['open image models', new RegExp(`(?<![\\d.,-])\\b${N} (?:(?:open|uncensored|hosted) )*image models\\b`, 'gi'), () => [openImage]],
+  ['open video models', new RegExp(`(?<![\\d.,-])\\b${N} (?:(?:open|uncensored|hosted) )*(?:image-to-video|video) (?:models|endpoints)\\b`, 'gi'), () => [openVideo]],
+  ['open video models', new RegExp(`(?<!table )(?<![\\d.,-])\\b${N} uncensored models, (?:from a prompt|image-to-video)`, 'gi'), () => [openVideo]],
+]
+const PICTURE_ONLY = [
+  /every one of (?:them|these video endpoints) (?:is image-to-video|starts from a picture|takes an image)/gi,
+  /hosted video is image-to-video only/gi,
+  /every one is image-to-video/gi,
+  /(?<!the seventeen in the table are |the seventeen models in the table are )(?:is|generator online:) image-to-video only/gi,
+  /no text-to-video (?:option|path)(?: among them| on the hosted side)/gi,
+  /uncensored models have no text-to-video path/gi,
+  /uncensored video uses an input image/gi,
+  /you supply the starting frame/gi,
+  /there is no text-only video here/gi,
+]
+const textModelsOpen = adultVideo.some((row) => /-t2v$/.test(row.id))
+// Nur Auszeichnung IM Satz faellt ersatzlos weg, jede andere trennt: sonst
+// klebt eine Tabellenzelle am naechsten Satz. Attribute wie die Beschreibung
+// im Seitenkopf und die FAQ-Daten sind Text, den Suchmaschinen zeigen.
+const readable = (raw) => {
+  const heads = [...raw.matchAll(/<meta[^>]*\bcontent="([^"]*)"/g)].map((m) => m[1]).join('\n')
+  return `${heads}\n${raw
+    .replace(/<\/?(?:b|em|strong|span|a|i|code|small)\b[^>]*>/gi, '')
+    .replace(/<[^>]*>/g, '\n')}`.replace(/&nbsp;/g, ' ').replace(/[ \t]+/g, ' ')
+}
+const staleClaims = (text, allowed = []) => {
+  const out = []
+  for (const [what, pattern, expected] of COUNT_CLAIMS) {
+    for (const hit of text.matchAll(pattern)) {
+      const before = text.slice(Math.max(0, hit.index - 12), hit.index)
+      // "12 of the 34 cloud chat models we measured" zaehlt den Messlauf.
+      if (what === 'chat models' && toNumber(hit[1]) === measuredSize && /of the $/i.test(before)) continue
+      if (allowed.includes(hit[0].toLowerCase())) continue
+      if (!expected().includes(toNumber(hit[1]))) out.push(`"${hit[0]}", the catalogue has ${expected().join(' or ')} ${what}`)
+    }
+  }
+  if (textModelsOpen) {
+    for (const pattern of PICTURE_ONLY) for (const hit of text.matchAll(pattern)) out.push(`"${hit[0]}", the catalogue has open text-to-video models`)
+  }
+  return out
+}
+// Gegenprobe: ohne sie waere der Waechter auch gruen, wenn er nichts erkennt.
+for (const stale of ['All 1 supported chat models', 'One hosted chat models', 'Hosted includes 1 Flash models', 'Pro and Max include 1.', '1 uncensored image models', 'one image-to-video models', 'You supply the starting frame']) {
+  strict.ok(staleClaims(stale).length > 0, `stale count guard does not see: ${stale}`)
+}
+for (const fine of [`12 of the ${measuredSize} cloud chat models we measured`, 'Ten more chat models are listed', 'eight more image models', 'The eight in the table run from 1,000 credits', 'Qwen 3.8 chat models', 'an 8B chat model', '24 GB of VRAM runs 8B chat models', 'The seventeen in the table are image-to-video only']) {
+  strict.deepEqual(staleClaims(fine), [], `stale count guard reads a count into: ${fine}`)
+}
+let staleCountPages = 0
+const textPages = [...docsFiles(docsRoot), `${docsRoot}/llms.txt`, `${docsRoot}/llms-full.txt`]
+for (const path of new Set(textPages)) {
+  if (DATED_PAGE.test(path)) continue
+  staleCountPages += 1
+  for (const claim of new Set(staleClaims(readable(readFileSync(path, 'utf8')), NOT_A_CATALOGUE_COUNT.get(path.slice(docsRoot.length + 1))))) {
+    assert.fail(`${path.slice(docsRoot.length - 4)}: ${claim}`)
+  }
+}
+// Die Kachel der Startseite trennt Zahl und Wort in zwei Elemente.
+const tile = /data-count="(\d+)">(\d+)<\/b><span>open image models, plus <em>(\d+)<\/em> open video models/.exec(readFileSync(`${docsRoot}/index.html`, 'utf8'))
+assert.deepEqual(tile?.slice(1).map(Number), [openImage, openImage, openVideo], 'docs/index.html: the tile with the open image and video counts drifts')
+const factsFile = JSON.parse(readFileSync(`${docsRoot}/cloud-facts.json`, 'utf8'))
+for (const [tier, ids] of Object.entries(factsFile.included_flash_models)) {
+  const expected = flashRows.filter((row) => row.flashTiers?.includes(tier)).map((row) => row.id)
+  assert.deepEqual([...ids].sort(), expected.sort(), `docs/cloud-facts.json: the Flash list of ${tier} is not the catalogue's`)
+  assert.equal(factsFile.flash_models_by_tier[tier], expected.length, `docs/cloud-facts.json: Flash count drift (${tier})`)
+}
+console.log(`Stale count guard ran over ${staleCountPages} pages: ${catalogSize} chat, ${flashForTier('hosted')}/${flashForTier('hosted-pro')} Flash, ${openImage} open image and ${openVideo} open video models.`)
