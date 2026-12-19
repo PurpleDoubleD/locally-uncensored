@@ -15,6 +15,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { isDirectFetchAllowed } from '../backend'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const conf = JSON.parse(readFileSync(resolve(here, '../../../src-tauri/tauri.conf.json'), 'utf8'))
@@ -30,6 +31,7 @@ describe('CSP connect-src cloud provider hosts (GH #71)', () => {
     'https://api.deepseek.com',
     'https://api.mistral.ai',
     'https://api.minimax.io',
+    'https://api.aimlapi.com',
     'https://api.anthropic.com',
   ])('connect-src whitelists %s', (host) => {
     expect(connectSrc).toContain(host)
@@ -50,5 +52,25 @@ describe('CSP connect-src cloud provider hosts (GH #71)', () => {
   it('pins the Supabase project host and never re-widens to a wildcard', () => {
     expect(csp).not.toContain('*.supabase.co')
     expect(connectSrc).toContain('https://lrrhheztdytyfpizvuup.supabase.co')
+  })
+})
+
+// The AI/ML API preset is fetched directly by the webview, so its host has to
+// be in both connect-src lists and in the direct fetch list, and only that
+// exact host: a look-alike goes through the proxy like any unknown endpoint.
+describe('AI/ML API host', () => {
+  const ios = JSON.parse(readFileSync(resolve(here, '../../../src-tauri/tauri.ios.conf.json'), 'utf8'))
+  const iosConnect = ((ios.app.security.csp as string).split(';').find((d) => d.trim().startsWith('connect-src')) ?? '').trim()
+
+  it('is in the desktop and the iOS connect-src', () => {
+    expect(connectSrc.split(/\s+/)).toContain('https://api.aimlapi.com')
+    expect(iosConnect.split(/\s+/)).toContain('https://api.aimlapi.com')
+  })
+
+  it('is fetched directly, look-alike hosts are not', () => {
+    expect(isDirectFetchAllowed('api.aimlapi.com')).toBe(true)
+    expect(isDirectFetchAllowed('api.aimlapi.com.example.net')).toBe(false)
+    expect(isDirectFetchAllowed('evil-api.aimlapi.com')).toBe(false)
+    expect(isDirectFetchAllowed('aimlapi.com')).toBe(false)
   })
 })
