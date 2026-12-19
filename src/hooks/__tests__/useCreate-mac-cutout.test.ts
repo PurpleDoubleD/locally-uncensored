@@ -105,7 +105,8 @@ describe('Remove Background on the Mac', () => {
     })
     // A checkerboard behind it, and the line under it says size and tool.
     expect(itemHasAlpha(made)).toBe(true)
-    expect(resultFacts(made)).toEqual(['1056×1056', 'macOS Vision'])
+    // W122: the render time stands after the size.
+    expect(resultFacts(made)).toEqual(['1056×1056', expect.stringMatching(/ s$/), 'macOS Vision'])
     expect(comfy.asked).toBe(0)
   })
 

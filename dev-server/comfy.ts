@@ -518,6 +518,14 @@ export function registerComfyInstallRoutes(routes: RouteMount, comfy: ComfyLaunc
     })()
   })
 
+  // GH #368: the desktop reads how its ComfyUI ended and starts it again
+  // (process.rs comfyui_after_crash). The dev server keeps no exit reading
+  // and restarts nothing: "alive" or "unknown" leaves Create at its old text.
+  routes.use('/local-api/comfyui-after-crash', (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ state: comfy.processAlive() ? 'alive' : 'unknown' }))
+  })
+
   // API: Status + logs
   routes.use('/local-api/comfyui-status', async (_req, res) => {
     let running = false

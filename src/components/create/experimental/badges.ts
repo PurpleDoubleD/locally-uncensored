@@ -7,6 +7,7 @@ import type { ModelType } from '../../../api/comfyui'
 export const TYPE_LABEL: Record<ModelType, string> = {
   flux: 'FLUX',
   flux2: 'FLUX 2',
+  flux3: 'FLUX.3',
   krea2: 'Krea 2',
   zimage: 'Z-Image',
   ernie_image: 'Ernie',
@@ -39,6 +40,7 @@ export const TYPE_LABEL: Record<ModelType, string> = {
   wananimate: 'Wan Animate',
   wanvace: 'VACE',
   animatediff: 'AnimateDiff',
+  audio: 'Audio',
   unknown: 'Model',
 }
 

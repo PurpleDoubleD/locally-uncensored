@@ -38,6 +38,8 @@ const ALLOWED: readonly Allowed[] = [
     reason: 'A state of the user\'s own things: nothing made, saved, sent, chosen or measured so far. "yet" says what the user can still do, not what LU will build later.',
     at: {
       'lib/request-usage.ts': ['No answer in this chat yet, so there is no token count to show.'],
+      // GH #288: the desktop composer's line, now in the dictionary the phone loads with lib/formatters.
+      'i18n/en.ts': ['No working folder yet, so there are no files to mention.'],
       'mobile/strings/agent.ts': [
         'message not read yet', 'messages not read yet', 'No answer yet.', 'No documents in this chat yet.', 'No memories yet.', 'No passage of this document was used yet.',
         'No prompt yet', 'No question yet', 'No result yet.', 'No steps yet.', 'No title yet', 'No tool chosen yet', 'No workflows yet.', 'Not looked at yet', 'Not synced yet',

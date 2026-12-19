@@ -11,7 +11,8 @@
  *     a path outside the root is refused here before the backend is asked.
  *   - HTML renders WITHOUT allow-scripts. Clicking a file means "show me this",
  *     not "execute this repository's JavaScript". Scripts are a deliberate
- *     per-file opt-in and reset when another file is opened.
+ *     per-file opt-in and reset when another file is opened. With scripts on
+ *     the page comes from the loopback preview server (B9), never same-origin.
  *   - Images do not use a static Tauri asset scope. That scope knows nothing
  *     about the jail, so a home-wide one would be a read surface right next to
  *     the jail instead of inside it.
@@ -25,6 +26,7 @@ import { backendCall } from '../../api/backend'
 import { CodeBlock } from './CodeBlock'
 import { HtmlPreviewFrame, ViewportSwitcher } from './HtmlPreviewFrame'
 import { buildDocument, type Viewport } from '../../lib/html-preview'
+import { closePreviewDocument, putPreviewDocument, type PreviewSource } from '../../lib/html-preview-source'
 import {
   capPreviewText,
   imageMimeFor,
@@ -56,6 +58,45 @@ export function base64ToBlobUrl(base64: string, mime: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: mime }))
 }
 
+type ScriptedPage =
+  | { status: 'off' }
+  | { status: 'loading' }
+  | { status: 'ready'; source: PreviewSource }
+  | { status: 'error'; message: string }
+
+/**
+ * The page with scripts on (B9, Linux check of 3.1.8, all systems). A srcdoc
+ * frame takes the app's own policy, which runs no inline script, so "Enable
+ * scripts" changed the sandbox and nothing ran. With scripts on, the page goes
+ * up on the loopback preview server like a chat preview (B29, its own closed
+ * policy, network off) and the frame loads it by address. Scripts off: no
+ * page is put up. Turning them off or closing the file takes the page down.
+ */
+function useScriptedPage(doc: string | null, allowScripts: boolean): ScriptedPage {
+  const [state, setState] = useState<{ doc: string; value: ScriptedPage } | null>(null)
+  const on = allowScripts && doc !== null
+  useEffect(() => {
+    if (!on || doc === null) return
+    let live = true
+    let opened: PreviewSource | null = null
+    putPreviewDocument(doc, false).then(
+      (source) => {
+        if (!live) { closePreviewDocument(source); return }
+        opened = source
+        setState({ doc, value: { status: 'ready', source } })
+      },
+      (err) => { if (live) setState({ doc, value: { status: 'error', message: String(err instanceof Error ? err.message : err) } }) },
+    )
+    return () => {
+      live = false
+      if (opened) closePreviewDocument(opened)
+      setState(null)
+    }
+  }, [on, doc])
+  if (!on) return { status: 'off' }
+  return state && state.doc === doc ? state.value : { status: 'loading' }
+}
+
 export function FilePreview({ node, root, onClose }: Props) {
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
   const [viewport, setViewport] = useState<Viewport>('desktop')
@@ -63,6 +104,7 @@ export function FilePreview({ node, root, onClose }: Props) {
   // opening another file starts a fresh component with scripts off again:
   // an opt-in can never leak from one file to the next.
   const [allowScripts, setAllowScripts] = useState(false)
+  const scripted = useScriptedPage(state.status === 'html' ? state.doc : null, allowScripts)
 
   useEffect(() => {
     let cancelled = false
@@ -207,13 +249,23 @@ export function FilePreview({ node, root, onClose }: Props) {
 
         {state.status === 'html' && (
           <div className="flex items-center justify-center h-full p-1">
-            <HtmlPreviewFrame
-              doc={state.doc}
-              viewport={viewport}
-              allowScripts={allowScripts}
-              title={`Preview of ${node.name}`}
-              className="w-full h-full bg-white border border-gray-200 dark:border-white/10 rounded"
-            />
+            {scripted.status === 'loading' ? (
+              <Loader2 size={10} className="animate-spin text-gray-400" />
+            ) : scripted.status === 'error' ? (
+              <span className="px-2 text-[0.55rem] text-red-500/90">The page could not start with scripts: {scripted.message}</span>
+            ) : (
+              // A new frame for each state: a changed sandbox only counts
+              // from the next load, so the old frame never got scripts.
+              <HtmlPreviewFrame
+                key={scripted.status === 'ready' ? 'scripts' : 'plain'}
+                doc={scripted.status === 'ready' && scripted.source.kind === 'doc' ? scripted.source.doc : state.doc}
+                src={scripted.status === 'ready' && scripted.source.kind === 'src' ? scripted.source.src : undefined}
+                viewport={viewport}
+                allowScripts={allowScripts}
+                title={`Preview of ${node.name}`}
+                className="w-full h-full bg-white border border-gray-200 dark:border-white/10 rounded"
+              />
+            )}
           </div>
         )}
       </div>

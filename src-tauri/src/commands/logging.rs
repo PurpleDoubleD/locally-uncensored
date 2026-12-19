@@ -101,6 +101,25 @@ pub struct LogLocation {
     /// Bytes of `file`, 0 when it does not exist. Cheap sanity check for a
     /// support request: "0 bytes" means the writer never got going.
     pub size_bytes: u64,
+    /// The ComfyUI output (GH #368), in the same folder. None where LU never
+    /// runs a ComfyUI of its own (macOS, a phone).
+    pub comfyui: Option<FileLocation>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FileLocation {
+    pub file: String,
+    pub exists: bool,
+    pub size_bytes: u64,
+}
+
+fn file_location(file: &std::path::Path) -> FileLocation {
+    let meta = std::fs::metadata(file).ok();
+    FileLocation {
+        file: file.to_string_lossy().to_string(),
+        exists: meta.is_some(),
+        size_bytes: meta.map(|m| m.len()).unwrap_or(0),
+    }
 }
 
 /// Mirror one frontend log line into the app log file.
@@ -137,12 +156,15 @@ pub fn log_write(level: String, target: Option<String>, message: String) -> Resu
 pub fn log_file_path() -> Result<LogLocation, String> {
     let dir = crate::os_paths::log_dir();
     let file = dir.join(log_file_name(&chrono::Utc::now().format("%Y-%m-%d").to_string()));
-    let meta = std::fs::metadata(&file).ok();
+    let today = file_location(&file);
+    let comfyui = (cfg!(desktop) && crate::commands::process::comfy_supported_here())
+        .then(|| file_location(&dir.join(crate::commands::comfy_exit::COMFY_LOG_FILE)));
     Ok(LogLocation {
         dir: dir.to_string_lossy().to_string(),
-        file: file.to_string_lossy().to_string(),
-        exists: meta.is_some(),
-        size_bytes: meta.map(|m| m.len()).unwrap_or(0),
+        file: today.file,
+        exists: today.exists,
+        size_bytes: today.size_bytes,
+        comfyui,
     })
 }
 
@@ -599,5 +621,21 @@ mod tests {
         assert!(loc.dir.ends_with("logs"), "{loc:?}");
         // Never reports a size for a file it just said does not exist.
         assert!(loc.exists || loc.size_bytes == 0, "{loc:?}");
+    }
+
+    #[test]
+    fn the_comfyui_log_sits_in_the_same_folder_where_comfyui_runs() {
+        // GH #368: Settings, Troubleshoot shows it, Open folder opens it.
+        let loc = log_file_path().expect("path lookup never fails");
+        match &loc.comfyui {
+            Some(c) => {
+                assert!(crate::commands::process::comfy_supported_here());
+                let p = std::path::Path::new(&c.file);
+                assert_eq!(p.parent().unwrap(), std::path::Path::new(&loc.dir), "{loc:?}");
+                assert_eq!(p.file_name().unwrap(), crate::commands::comfy_exit::COMFY_LOG_FILE);
+                assert!(c.exists || c.size_bytes == 0, "{loc:?}");
+            }
+            None => assert!(!crate::commands::process::comfy_supported_here(), "{loc:?}"),
+        }
     }
 }

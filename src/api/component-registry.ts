@@ -68,6 +68,17 @@ export const COMPONENT_REGISTRY: Record<string, ComponentRequirements> = {
     vae: { matchPatterns: ['flux2', 'flux'], downloadFilename: 'flux2-vae.safetensors', downloadUrl: 'https://huggingface.co/Comfy-Org/vae-text-encorder-for-flux-klein-4b/resolve/main/split_files/vae/flux2-vae.safetensors', subfolder: 'vae' },
     clip: { matchPatterns: ['qwen_3_4b', 'mistral'], downloadFilename: 'qwen_3_4b_fp4_flux2.safetensors', downloadUrl: 'https://huggingface.co/Comfy-Org/vae-text-encorder-for-flux-klein-4b/resolve/main/split_files/text_encoders/qwen_3_4b_fp4_flux2.safetensors', subfolder: 'text_encoders' },
   },
+  // FLUX.3 Image Klein: the files the official templates name
+  // (black-forest-labs/flux-3-image-klein-comfy). That repo is gated, so a
+  // plain download gets a 401. The same two files sit ungated in the
+  // Comfy-Org repos LU already uses for FLUX 2 Klein and Krea 2, byte for
+  // byte the same size (336211292 and 4858559240, read off the HF API on
+  // 17.12.2026), and those are the addresses LU fetches.
+  flux3: {
+    loader: 'UNETLoader', needsSeparateVAE: true, needsSeparateCLIP: true, clipType: 'flux3',
+    vae: { matchPatterns: ['flux2-vae', 'flux2'], downloadFilename: 'flux2-vae.safetensors', downloadUrl: 'https://huggingface.co/Comfy-Org/vae-text-encorder-for-flux-klein-4b/resolve/main/split_files/vae/flux2-vae.safetensors', subfolder: 'vae' },
+    clip: { matchPatterns: ['qwen3vl_4b', 'qwen3_vl_4b'], downloadFilename: 'qwen3vl_4b_int8_convrot.safetensors', downloadUrl: 'https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_int8_convrot.safetensors', subfolder: 'text_encoders' },
+  },
   // Krea 2 (K9, GH #136): companion VAE/CLIP filenames are not standardized
   // across CivitAI finetune authors (qwen_image_vae vs wan_2.1_vae;
   // qwen3vl_4b_int8_convrot vs qwen3vl_4b_fp8_scaled, see the issue).

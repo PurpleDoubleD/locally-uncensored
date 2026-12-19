@@ -113,11 +113,14 @@ export async function framesAcrossVideo(
   }
 }
 
-/** Resolves on the first `event` of the element, rejects on its `error`. */
+/** Resolves on the first `event` of the element, rejects on its `error`, and
+ *  rejects too when neither came within MEDIA_WAIT_MS: a window that cannot
+ *  decode the clip may also just stay silent (issue #286). */
 function once(el: HTMLMediaElement, event: 'loadedmetadata' | 'seeked', failure: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    el.addEventListener(event, () => resolve(), { once: true })
-    el.addEventListener('error', () => reject(new Error(failure)), { once: true })
+    const timer = setTimeout(() => reject(new Error(failure)), MEDIA_WAIT_MS)
+    el.addEventListener(event, () => { clearTimeout(timer); resolve() }, { once: true })
+    el.addEventListener('error', () => { clearTimeout(timer); reject(new Error(failure)) }, { once: true })
   })
 }
 

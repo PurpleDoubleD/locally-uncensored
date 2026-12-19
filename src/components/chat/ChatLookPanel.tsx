@@ -17,6 +17,7 @@ import { sanitizeChatCss } from '../../lib/chat-css-sanitize'
 import { cancelSceneBackground, renderSceneBackground, storeBackground } from '../../lib/chat-background'
 import { HEADER_CHIP } from './header-chip'
 import { ToggleSwitch } from '../ui/ToggleSwitch'
+import { TextArea } from '../ui/TextArea'
 
 /**
  * The "Look" button in the chat's session strip and its panel (3.1.0, C58).
@@ -271,7 +272,7 @@ function ChatLookPanel({ onClose }: { onClose: () => void }) {
                   <span className={TEXT}>Use my CSS</span>
                   <ToggleSwitch enabled={look.customCssOn} onChange={set('customCssOn')} ariaLabel="Use custom CSS" />
                 </div>
-                <textarea
+                <TextArea
                   value={look.customCss}
                   onChange={(e) => set('customCss')(e.target.value)}
                   spellCheck={false}
@@ -398,7 +399,7 @@ function BackgroundSection() {
       {prompt !== null && (
         <div className="space-y-1 rounded-md border border-gray-200 dark:border-white/10 p-2">
           <p className={QUIET}>A picture from the latest messages. Edit the description, then make it.</p>
-          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} aria-label="Background description"
+          <TextArea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} aria-label="Background description"
             className="w-full rounded border border-gray-200 dark:border-white/10 bg-white dark:bg-black/20 px-2 py-1 t-micro text-gray-800 dark:text-gray-200" />
           <div className="flex flex-wrap items-center gap-1">
             {appMode === 'cloud' ? (

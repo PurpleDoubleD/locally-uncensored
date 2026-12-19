@@ -7,6 +7,7 @@
 // Erase) says its size and, where it is known, the model the tool itself ran
 // on, nothing else.
 import type { GalleryItem } from '../../stores/createStore'
+import { renderTimeText } from './render-time'
 
 /** Runs that take no seed and no model from the picker. */
 const TOOL_INTENTS: ReadonlySet<string> = new Set(['removebg', 'upscale', 'eraser'])
@@ -16,10 +17,13 @@ function prettyModel(file: string): string {
 }
 
 export function resultFacts(item: GalleryItem): string[] {
-  if (item.type === 'audio') return [prettyModel(item.model)]
+  // W122: how long it took, right after the size, where the entry knows it.
+  const took = renderTimeText(item.renderMs)
+  const time = took ? [took] : []
+  if (item.type === 'audio') return [...time, prettyModel(item.model)]
   const size = `${item.width}×${item.height}`
   if (item.intent && TOOL_INTENTS.has(item.intent)) {
-    return item.toolModel ? [size, item.toolModel] : [size]
+    return item.toolModel ? [size, ...time, item.toolModel] : [size, ...time]
   }
-  return [size, `seed ${item.seed}`, prettyModel(item.model)]
+  return [size, ...time, `seed ${item.seed}`, prettyModel(item.model)]
 }

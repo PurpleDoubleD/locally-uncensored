@@ -78,7 +78,7 @@ describe('only a build that names the phone carries the mobile shell', () => {
 
   it('the dev server for the mobile shell and the Playwright project mobile set it', () => {
     const scripts = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts
-    expect(scripts['dev:mobile']).toBe('VITE_LU_BUILD_TARGET=mobile vite')
+    expect(scripts['dev:mobile']).toBe('VITE_LU_BUILD_TARGET=mobile vite --bypass-lock')
     expect(scripts['build:mobile']).toBe('VITE_LU_BUILD_TARGET=mobile vite build')
     // The desktop scripts name no phone. Before Vite they only copy the Wasm
     // files of the face detection out of node_modules (head crop of the swap

@@ -26,6 +26,9 @@ const TAIL_CHARS = 240
 /** "STAGE 1 CONTINUED", "to be continued", "Fortsetzung folgt". */
 const CONTINUED_WORD = /\b(continued|continuing|to be continued|fortsetzung folgt|weiter geht'?s)\b/i
 
+/** A short stage line with no sentence end: "STAGE 2: CSS styling", "Step 3: script.js". A dot inside a file name is no end. */
+const STAGE_LINE = /^(stage|step|phase|part|stufe|schritt|teil)\s*\d+\b(?:[^.!?]|\.(?=\S)){0,60}$/i
+
 /** An offer to the user is no announcement: "If you want, I'll add levels." */
 const OFFER = /\b(if you|would you like|want me to|let me know|wenn du|wenn sie|falls|m(ö|oe)chtest du|lass(t)? (es )?mich wissen)\b/i
 
@@ -33,10 +36,11 @@ const OFFER = /\b(if you|would you like|want me to|let me know|wenn du|wenn sie|
 const NEXT_ACTION = new RegExp(
   [
     // English. "let me know" and "let me explain" are no work, the verb list keeps them out.
-    "\\b(now|next|then|first)?,?\\s*(let me|let's|i'll|i will|i am going to|i'm going to|i'm now going to|time to)\\s+(now\\s+)?(also\\s+)?" +
-      '(create|write|add|build|implement|continue|finish|complete|fix|update|edit|run|test|check|read|make|start|move on|proceed|set up|style|save|generate|install|open|search|look|do)\\b',
+    "\\b(now|next|then|first)?,?\\s*(let me|let's|i'll|i will|(?:i am|i'm)(?: now)? going to|time to)\\s+(now\\s+)?(also\\s+)?" +
+      '(create|write|add|build|implement|continue|finish|complete|fix|update|edit|run|test|check|read|make|start|begin|move on|proceed|set up|style|save|generate|install|open|search|look|prepare|verify|inspect|examine|review|refactor|design|try|retry|list|confirm|double-check|re-?check|rewrite|redo|re-?run|do)\\b',
     '\\b(moving on|proceeding|continuing|next up|up next)\\b',
     '^(now|next)\\s*(,|:)?\\s*(the|for the|on to)\\s+\\w+',
+    '^(now|next)\\s+step\\s*:',
     // German.
     '\\b(jetzt|nun|als n(ä|ae)chstes|danach|weiter mit)\\b[^.!?\\n]{0,40}\\b(erstelle|schreibe|baue|f(ü|ue)ge|mache|starte|pr(ü|ue)fe|lese|teste|speichere)\\b',
     '\\b(ich werde|ich erstelle|ich schreibe|ich baue|lass mich)\\b[^.!?\\n]{0,40}\\b(jetzt|nun|als n(ä|ae)chstes|weiter)\\b',
@@ -53,12 +57,16 @@ export function announcesMoreWork(content: string): boolean {
   const t = (content || '').replace(/[\u2018\u2019]/g, "'").trim()
   if (!t) return false
   const tail = t.slice(-TAIL_CHARS)
-  const lastLine = tail.split('\n').map((l) => l.trim()).filter(Boolean).pop() ?? ''
+  const lastLine = tail.split('\n').map((l) => l.trim()).filter((l) => l && !/^(--!?>|\*\/)$/.test(l)).pop() ?? ''
   if (!lastLine) return false
   if (/:$/.test(lastLine) || /(\.\.\.|…)$/.test(lastLine)) return true
   if (CONTINUED_WORD.test(lastLine)) return true
   // An answer does not end with a heading; a round that stops at one has more to write.
   if (/^#{1,6}\s+\S/.test(lastLine)) return true
+  // Nor on a bare stage line: "STAGE 2: CSS styling" ended real runs after
+  // index.html (Qwen3-4B on llama.cpp, 3.1.9 drive). A sentence with its full
+  // stop ("Step 3: game.js is written.") stays an answer.
+  if (STAGE_LINE.test(lastLine)) return true
   // The last sentence of the tail.
   const sentences = tail.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean)
   const last = sentences.pop() ?? ''

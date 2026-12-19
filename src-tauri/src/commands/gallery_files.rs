@@ -64,7 +64,9 @@ pub async fn trash_comfy_output(filename: String, subfolder: String, state: Stat
     if !path.is_file() {
         return Ok(TrashResult { trashed: false, missing: true });
     }
-    tauri::async_runtime::spawn_blocking(move || trash::delete(&path))
+    // On a thread of its own (os_trash.rs, A147): straight on a pooled
+    // thread the move could abort the whole app on Windows.
+    tauri::async_runtime::spawn_blocking(move || crate::commands::os_trash::system_trash(&path))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("Could not move the file to the trash: {e}"))?;

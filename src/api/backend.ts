@@ -9,6 +9,7 @@
  */
 
 import { log } from "../lib/logger";
+import { ollamaTarget } from "../lib/ollama-address";
 import { shouldLogRepeat } from "../lib/probe-backoff";
 import { chatFirstReplyMs, FIRST_REPLY_TIMEOUT } from "../lib/chat-reply-timeout";
 import { useSettingsStore } from "../stores/settingsStore";
@@ -495,6 +496,9 @@ export async function backendCall<T = unknown>(
     stop_comfyui: { path: "/local-api/stop-comfyui", method: "POST" },
     comfyui_status: { path: "/local-api/comfyui-status" },
     comfyui_last_output: { path: "/local-api/comfyui-last-output" },
+    // GH #368: how our ComfyUI ended. The dev server keeps no exit reading,
+    // so it answers "alive" or "unknown" and Create keeps its old sentence.
+    comfyui_after_crash: { path: "/local-api/comfyui-after-crash" },
     find_comfyui: { path: "/local-api/find-comfyui" },
     // K8 (GH #134): the primary auto-detect ComfyStep.tsx calls before
     // falling back to find_comfyui above, see dev-server/comfy.ts for why
@@ -691,6 +695,14 @@ export async function backendCall<T = unknown>(
     parakeet_cancel: { path: "/local-api/parakeet-cancel", method: "POST" },
     parakeet_stop: { path: "/local-api/parakeet-stop", method: "POST" },
     parakeet_transcribe: { path: "/local-api/parakeet-transcribe", method: "POST" },
+    // Edit Audio (#308) is desktop only as well; the dev server answers 501.
+    audio_edit_ready: { path: "/local-api/audio-edit-ready" },
+    audio_edit_pick: { path: "/local-api/audio-edit-pick", method: "POST" },
+    audio_edit_transcribe: { path: "/local-api/audio-edit-transcribe", method: "POST" },
+    audio_edit_render: { path: "/local-api/audio-edit-render", method: "POST" },
+    audio_edit_job: { path: "/local-api/audio-edit-job", method: "POST" },
+    audio_edit_cancel: { path: "/local-api/audio-edit-cancel", method: "POST" },
+    audio_edit_reveal: { path: "/local-api/audio-edit-reveal", method: "POST" },
     execute_code: { path: "/local-api/execute-code", method: "POST" },
     // file_read / file_write: ABSICHTLICH NICHT HIER. Die beiden Dev-Endpunkte
     // sind entfernt (siehe vite.config.ts), weil sie keinen Aufrufer mehr
@@ -905,14 +917,10 @@ export async function backendCall<T = unknown>(
  */
 let _ollamaBase = 'http://localhost:11434';
 
-/** Accepts bare host:port, scheme-less host, or full URL — returns full URL. */
+/** Accepts bare host:port, scheme-less host, or full URL. Returns a full URL
+ *  LU can connect to: 0.0.0.0 becomes 127.0.0.1 (see lib/ollama-address.ts). */
 export function normalizeOllamaBase(input: string): string {
-  const raw = (input || '').trim()
-  if (!raw) return 'http://localhost:11434'
-  // Already has scheme?
-  if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, '')
-  // Bare "host:port" or "host" — add http://
-  return `http://${raw.replace(/\/+$/, '')}`
+  return ollamaTarget(input, 'saved')
 }
 
 export function setOllamaBase(input: string) {
@@ -923,7 +931,7 @@ export function getOllamaBase(): string { return _ollamaBase }
 export function isOllamaLocal(): boolean {
   try {
     const h = new URL(_ollamaBase).hostname.toLowerCase()
-    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '0.0.0.0'
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '0.0.0.0'
   } catch {
     return true
   }

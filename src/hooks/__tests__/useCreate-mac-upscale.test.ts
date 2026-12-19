@@ -111,7 +111,8 @@ describe('Enhance Image on the Mac', () => {
       width: 2048, height: 2048, dataUrl: 'data:image/png;base64,BIG', localPath: '/data/images/enhance-1-2.png',
       seed: 7, steps: 1,
     })
-    expect(resultFacts(made)).toEqual(['2048×2048', 'SeedVR2 3B'])
+    // W122: the render time stands after the size.
+    expect(resultFacts(made)).toEqual(['2048×2048', expect.stringMatching(/ s$/), 'SeedVR2 3B'])
     // The chat model made room and came back; ComfyUI was never asked.
     expect(chat.evicted).toBe(1)
     expect(chat.restored).toBe(1)

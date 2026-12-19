@@ -151,6 +151,21 @@ pub fn note_frontend_answered(window: &WebviewWindow) {
     }
 }
 
+/// B11 (Linux check of 3.1.8, all desktops): the main window was shown at the
+/// handover after the onboarding. The user closed it at once (into the tray),
+/// and twelve seconds later the handover fallback brought it back, because it
+/// only asked "is it visible". Set when the main window is shown, cleared when
+/// a handover starts.
+#[cfg_attr(mobile, allow(dead_code))]
+static MAIN_SHOWN_SINCE_HANDOVER: AtomicBool = AtomicBool::new(false);
+
+/// The rule of the handover fallback: only a main window that was never shown
+/// since the onboarding finished. One the user has closed again stays closed.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn handover_fallback_due(shown_since_handover: bool, visible: bool, onboarding_done: bool) -> bool {
+    onboarding_done && !visible && !shown_since_handover
+}
+
 #[cfg_attr(mobile, allow(dead_code))]
 fn frontend_answered(label: &str) -> bool {
     answered_flag(label).load(Ordering::SeqCst)
@@ -285,6 +300,9 @@ pub fn reveal(window: &WebviewWindow) {
         Reveal::Show => {
             let _ = window.show();
             let _ = window.set_focus();
+            if window.label() != ONBOARDING {
+                MAIN_SHOWN_SINCE_HANDOVER.store(true, Ordering::SeqCst);
+            }
             open_devtools_in_debug(window);
             if window.label() == ONBOARDING {
                 if let Some(main) = app.get_webview_window(MAIN) {
@@ -300,6 +318,7 @@ pub fn reveal(window: &WebviewWindow) {
             // und werden in dieser Reihenfolge abgearbeitet.
             let _ = window.show();
             let _ = window.set_focus();
+            MAIN_SHOWN_SINCE_HANDOVER.store(true, Ordering::SeqCst);
             open_devtools_in_debug(window);
             if let Some(o) = onboarding {
                 // `destroy`, nicht `close`: `close` löst CloseRequested aus,
@@ -516,6 +535,8 @@ pub fn follow_marker(app: &AppHandle, done: bool) {
         }
         // Rundruf, kein `emit_to`: das Hauptfenster hört mit dem Standardziel
         // (`Any`), und ein zweiter Hörer existiert für dieses Ereignis nicht.
+        // Cleared before the main window is told, so its show cannot come first.
+        MAIN_SHOWN_SINCE_HANDOVER.store(false, Ordering::SeqCst);
         if let Err(e) = app.emit(DONE_EVENT, ()) {
             tracing::warn!("could not tell the main window the onboarding is done: {e}");
         }
@@ -642,7 +663,8 @@ fn handover_fallback(app: AppHandle, delay: Duration) {
     std::thread::spawn(move || {
         std::thread::sleep(delay);
         if let Some(main) = app.get_webview_window(MAIN) {
-            if !main.is_visible().unwrap_or(false) && is_onboarding_done() {
+            let shown = MAIN_SHOWN_SINCE_HANDOVER.load(Ordering::SeqCst);
+            if handover_fallback_due(shown, main.is_visible().unwrap_or(false), is_onboarding_done()) {
                 tracing::warn!("handover fallback fired (main never called show_window after onboarding)");
                 reveal(&main);
             }
@@ -805,6 +827,33 @@ mod tests {
         // Die `sm`-Schwelle von Tailwind: darunter würde der Modell-Schritt
         // einspaltig und damit höher als gemessen.
         assert!(w >= 640.0, "{w} is below Tailwind's sm breakpoint");
+    }
+
+    /// B11: Onboarding fertig, Hauptfenster da, sofort per X geschlossen. Die
+    /// Notuebergabe darf es nicht zwoelf Sekunden spaeter zurueckholen.
+    #[test]
+    fn b11_ein_geschlossenes_hauptfenster_bleibt_zu() {
+        // Gezeigt und vom Nutzer geschlossen: kein Rueckholen.
+        assert!(!handover_fallback_due(true, false, true));
+        // Gegenprobe: nie gezeigt (Boot haengt), dann greift der Notweg wie bisher.
+        assert!(handover_fallback_due(false, false, true));
+        // Sichtbar oder Onboarding nicht fertig: nichts zu tun.
+        assert!(!handover_fallback_due(false, true, true));
+        assert!(!handover_fallback_due(false, false, false));
+    }
+
+    #[test]
+    fn b11_das_zeigen_merkt_sich_die_uebergabe_und_der_notweg_fragt_danach() {
+        let src = include_str!("onboarding_window.rs");
+        let reveal = &src[src.find("pub fn reveal(window: &WebviewWindow) {").unwrap()..];
+        let reveal = &reveal[..reveal.find("\n}\n").unwrap()];
+        assert_eq!(reveal.matches("MAIN_SHOWN_SINCE_HANDOVER.store(true").count(), 2, "Show und ShowAndCloseOnboarding");
+        let follow = &src[src.find("pub fn follow_marker(app: &AppHandle, done: bool)").unwrap()..];
+        let clear = follow.find("MAIN_SHOWN_SINCE_HANDOVER.store(false").expect("die Uebergabe setzt die Marke nicht zurueck");
+        let emit = follow.find("app.emit(DONE_EVENT").unwrap();
+        assert!(clear < emit, "zuerst zuruecksetzen, dann das Hauptfenster rufen");
+        let fallback = &src[src.find("fn handover_fallback(app: AppHandle, delay: Duration)").unwrap()..];
+        assert!(fallback.contains("handover_fallback_due(shown,"), "der Notweg fragt nur noch die Sichtbarkeit");
     }
 
     #[test]

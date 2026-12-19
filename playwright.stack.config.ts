@@ -44,7 +44,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `npx vite --port ${port} --strictPort`,
+    command: `npx vite --port ${port} --strictPort --bypass-lock`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 120_000,

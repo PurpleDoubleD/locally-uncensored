@@ -856,12 +856,64 @@ fn setup_pip_cache(root: &Path) -> PathBuf {
     root.join("cache").join("pip")
 }
 
+/// pip's temporary folder for the setup, next to its cache: `<root>/cache/pip-tmp`.
+///
+/// B8 (purple, 3.1.8): a trainer setup stopped while pip unpacked torch left
+/// 2.79 GB in `%TEMP%`. pip unpacks every wheel in the system temp folder and
+/// cleans up only when it ends on its own; a stop kills it first. In the
+/// trainer's own folder, [`SetupPipTmp`] takes it away on every way out.
+fn setup_pip_tmp(root: &Path) -> PathBuf {
+    root.join("cache").join("pip-tmp")
+}
+
+/// Holds [`setup_pip_tmp`] for the pip steps of one setup and removes it when
+/// dropped, so a stop, an error and a good end all leave nothing behind (the
+/// same rule as `pip_scratch` for ComfyUI on Linux).
+struct SetupPipTmp {
+    dir: PathBuf,
+}
+
+impl SetupPipTmp {
+    fn enter(root: &Path) -> Self {
+        let dir = setup_pip_tmp(root);
+        // A leftover of a run the app did not see end goes first.
+        remove_plain_dir(&dir);
+        let _ = fs::create_dir_all(&dir);
+        SetupPipTmp { dir }
+    }
+}
+
+impl Drop for SetupPipTmp {
+    fn drop(&mut self) {
+        // On Windows a pip that was just killed can hold a file for a moment.
+        for _ in 0..5 {
+            remove_plain_dir(&self.dir);
+            if !fs::symlink_metadata(&self.dir).is_ok_and(|m| m.is_dir()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+    }
+}
+
+/// Removes `dir` if it is a plain folder. A link in its place is not ours and
+/// is never followed.
+fn remove_plain_dir(dir: &Path) {
+    if fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
 /// [`apply_trainer_cache_env`] plus the setup's own pip cache (see
-/// [`setup_pip_cache`]). Only pip's variable is set beyond the migration rule;
-/// the model caches keep their place.
+/// [`setup_pip_cache`]) and temp folder (see [`setup_pip_tmp`]). Only pip's
+/// folders are set beyond the migration rule; the model caches keep their
+/// place.
 fn apply_setup_cache_env(cmd: &mut Command, root: &Path, customized: bool) {
     apply_trainer_cache_env(cmd, root, customized);
     cmd.env("PIP_CACHE_DIR", setup_pip_cache(root));
+    // Python's tempfile reads TMPDIR, then TEMP, then TMP.
+    let tmp = setup_pip_tmp(root);
+    cmd.env("TMPDIR", &tmp).env("TEMP", &tmp).env("TMP", &tmp);
 }
 
 /// Empties the trainer's own pip cache after a setup that loads, and says so in
@@ -3424,6 +3476,8 @@ fn provision_trainer_env(
         mark_setup_unfinished(root);
     }
     remove_pip_leftovers(root);
+    // B8: pip's temp folder for both pip steps, gone on every way out below.
+    let _pip_tmp = SetupPipTmp::enter(root);
     let mut torch_args = vec!["-m", "pip", "install", "--progress-bar", "off", "--no-input"];
     // A finished but WRONG torch satisfies pip and would never be replaced:
     // cu121 on a Blackwell box, or the half install a repair was called for.
@@ -7628,9 +7682,15 @@ mod f3_the_setup_cleans_its_own_pip_cache {
             .get_envs()
             .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
             .collect();
+        let tmp = Some(root.join("cache").join("pip-tmp").to_string_lossy().into_owned());
         assert_eq!(
             envs,
-            vec![("PIP_CACHE_DIR".to_string(), Some(root.join("cache").join("pip").to_string_lossy().into_owned()))],
+            vec![
+                ("PIP_CACHE_DIR".to_string(), Some(root.join("cache").join("pip").to_string_lossy().into_owned())),
+                ("TEMP".to_string(), tmp.clone()),
+                ("TMP".to_string(), tmp.clone()),
+                ("TMPDIR".to_string(), tmp),
+            ],
             "only pip moves on the default root, the model caches stay where they were",
         );
         assert_eq!(setup_pip_cache(root), trainer_cache_env(root)[0].1, "the same folder the customized root uses");
@@ -7669,6 +7729,59 @@ mod f3_the_setup_cleans_its_own_pip_cache {
         assert!(clear_setup_pip_cache(&root).is_none());
         assert!(elsewhere.join("wheel").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// B8: a stop while pip unpacks torch. pip is killed and cannot clean up;
+    /// what it unpacked stays in the setup's temp folder, and the guard
+    /// takes the folder away when the setup ends, however it ends.
+    #[test]
+    fn b8_a_stopped_setup_leaves_no_pip_temp_behind() {
+        let root = scratch("b8");
+        {
+            let _tmp = SetupPipTmp::enter(&root);
+            let unpack = setup_pip_tmp(&root).join("pip-unpack-x1y2");
+            fs::create_dir_all(&unpack).unwrap();
+            fs::write(unpack.join("torch-2.9.1-cp312-win_amd64.whl"), vec![0u8; 8192]).unwrap();
+            // The stop: the setup returns with an error from here.
+        }
+        assert!(!setup_pip_tmp(&root).exists(), "pip's temp folder must go with the setup");
+        assert!(root.join("cache").exists(), "nothing else of the trainer folder is touched");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn b8_a_leftover_of_a_killed_app_goes_at_the_next_setup() {
+        let root = scratch("b8-left");
+        fs::create_dir_all(setup_pip_tmp(&root).join("pip-install-old")).unwrap();
+        let tmp = SetupPipTmp::enter(&root);
+        assert!(setup_pip_tmp(&root).is_dir());
+        assert!(!setup_pip_tmp(&root).join("pip-install-old").exists());
+        drop(tmp);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn b8_a_link_in_the_temp_place_is_not_followed() {
+        let root = scratch("b8-link");
+        let elsewhere = root.join("someone-elses-temp");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join("keep"), b"x").unwrap();
+        fs::create_dir_all(root.join("cache")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, setup_pip_tmp(&root)).unwrap();
+        drop(SetupPipTmp::enter(&root));
+        assert!(elsewhere.join("keep").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn b8_the_guard_stands_before_both_pip_steps() {
+        let src = include_str!("trainer.rs");
+        let start = src.find("fn provision_trainer_env(").expect("provision");
+        let body = &src[start..start + src[start..].find("\n}\n").expect("end")];
+        let guard = body.find("let _pip_tmp = SetupPipTmp::enter(root);").expect("the setup has no pip temp guard");
+        let torch = body.find("\"torch install\"").expect("torch step");
+        assert!(guard < torch, "the guard must stand before the torch step");
     }
 
     #[test]

@@ -71,6 +71,31 @@ function rig(
 beforeEach(() => useRemoteCreateStore.setState({ running: null, queued: 0 }))
 
 describe('a job from the phone', () => {
+  // GH #287: the length set on the phone, held to the model's range again
+  // here (the window's own list), unset when the phone set none.
+  it.each([
+    ['video', 'h3', 362, 362],
+    ['image-to-video', 'h3', 240, 243],
+    ['video', 'h3', 1, 5],
+    ['video', 'ltx25', 257, 241],
+    ['video', 'wan', 121, 81],
+    ['video', 'flux', 81, undefined],
+    ['video', 'h3', null, undefined],
+  ] as const)('a %s with %s at %s frames runs at %s', async (kind, model, frames, expected) => {
+    const r = rig()
+    const h3 = { id: 'h3', name: 'H3', frames: { min: 5, max: 362, step: 17, default: 124, fps: 24 } }
+    r.deps.listModels = async () => ({
+      kinds: {
+        video: { models: [h3, { id: 'ltx25', name: 'LTX', frames: { min: 9, max: 241, step: 8, default: 121, fps: 24 } }, { id: 'wan', name: 'Wan', frames: { min: 1, max: 81, step: 4, default: 81, fps: 16 } }, { id: 'flux', name: 'no range' }] },
+        'image-to-video': { models: [h3] },
+      },
+    })
+    const runner = createRemoteCreateRunner(r.deps)
+    await runner.handle({ action: 'run', job: job({ kind, model, prompt: 'A cat walks', frames, ...(kind === 'image-to-video' ? { input_path: '/in/a.png' } : {}) }) })
+    expect(r.generated[0].args.frames).toBe(expected)
+    expect(r.finished[0].ok).toBe(true)
+  })
+
   it('is made with the job values, reports progress and ends with the file', async () => {
     const r = rig()
     const runner = createRemoteCreateRunner(r.deps)

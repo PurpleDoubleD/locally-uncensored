@@ -10,6 +10,8 @@ pub mod cloud_file;
 pub mod repo_map;
 // Which attention flag a ComfyUI that LU starts gets (Comfy Kitchen, flash).
 pub mod comfy_attention;
+// How a ComfyUI that LU started ended, its restart budget and its log (GH #368).
+pub mod comfy_exit;
 pub mod comfy_folders;
 pub mod comfy_user_paths;
 pub mod comfy_ws;
@@ -118,6 +120,10 @@ pub mod remote_chats;
 pub mod remote_create;
 pub mod remote_voice;
 pub mod video_thumb;
+// The last frame of a clip the window cannot play, by ffmpeg (issue #286).
+// Desktop only: it starts a process.
+#[cfg(desktop)]
+pub mod video_last_frame;
 // Colour settle across the seams of a long video, on ComfyUI's Python.
 // Desktop only: it starts a process.
 #[cfg(desktop)]
@@ -173,6 +179,10 @@ pub mod whisper;
 // phone has neither the runtime nor the room for the model.
 #[cfg(desktop)]
 pub mod parakeet;
+// Audio editing (#308): transcript, the parts to keep, a cut and cleaned copy.
+// Runs on dictation's Python and a model in the data folder; desktop only.
+#[cfg(desktop)]
+pub mod audio_edit;
 
 // ── the web app-compat error helpers ────────────────────────────────────────
 //

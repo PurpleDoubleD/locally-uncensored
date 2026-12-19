@@ -17,7 +17,7 @@ import { useCreateSource } from './parts/computer-source'
 import { TOOL_ICON } from './parts/ui'
 import { Button, Field, ListGroup, Notice, NumberField, Row, Segmented, Sheet, Slider, TextArea } from '../../ui'
 import type { ComputerField, ComputerModel } from '../../remote/desktopCreate'
-import { fitNumber, loraLabel, modelFor, settingFields, shownValue, sizeNote, useComputerForm } from './parts/computer-form'
+import { fitNumber, framesAsSeconds, loraLabel, modelFor, settingFields, shownFrames, shownValue, sizeNote, useComputerForm } from './parts/computer-form'
 import { useComputerRun } from './parts/computer-run'
 import { useComputerTool } from './parts/computer-use'
 
@@ -70,6 +70,31 @@ function NumberRow({ f, disabled, model }: { f: ComputerField; disabled: boolean
   return (
     <div className="m-k-sec" data-testid={`m-create-computer-field-${f.key}`}>
       {field}
+    </div>
+  )
+}
+
+/**
+ * GH #287: how long a clip runs, on the grid and in the range the computer
+ * gave the model (the Frames slider of Create on the desktop, cut to what a
+ * run from the phone can make). Untouched, the computer makes its usual length.
+ */
+function LengthRow({ model, disabled }: { model: ComputerModel; disabled: boolean }) {
+  const values = useComputerForm((s) => s.values)
+  const setValue = useComputerForm((s) => s.setValue)
+  const range = model.frames!
+  return (
+    <div className="m-k-sec" data-testid="m-create-computer-field-frames">
+      <Slider
+        label={C.length}
+        value={shownFrames(model, values) ?? range.default}
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        format={(v) => C.lengthValue(v, framesAsSeconds(v, range.fps))}
+        onChange={(v) => setValue('frames', v)}
+        disabled={disabled}
+      />
     </div>
   )
 }
@@ -206,6 +231,7 @@ export default function ComputerSettingsSheet() {
           <TextArea label={C.negative} value={form.negative} placeholder={C.negativePlaceholder} onChange={form.setNegative} rows={2} disabled={busy} testid="m-create-computer-negative" />
         </div>
       ) : null}
+      {(kind === 'video' || kind === 'image-to-video') && model?.frames ? <LengthRow model={model} disabled={busy} /> : null}
       {fields.filter((f) => f.type === 'integer').map((f) => (
         <NumberRow key={f.key} f={f} disabled={busy} model={model} />
       ))}

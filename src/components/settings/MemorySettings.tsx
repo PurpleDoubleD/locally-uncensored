@@ -21,6 +21,8 @@ import { useCloudAuthStore } from '../../stores/cloudAuthStore'
 import { synchronizeMemoryCollection, type MemorySyncResolution } from '../../lib/memory-sync'
 import { reviewPreviousMemories, finalizePreviousMemories, type LegacyMemoryReview } from '../../lib/memory-legacy'
 import { MemoryRowDelete, MemoryUndoBar, useMemoryUndo } from '../chat/MemoryDelete'
+import { MemoryEmbedModel } from './MemoryEmbedModel'
+import { MemoryMoveBar } from './MemoryMoveBar'
 
 const NUMBER_FIELD = 'w-16 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-gray-900 dark:text-white text-right placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-white/20'
 
@@ -194,6 +196,8 @@ function MemorySettingsPanel() {
   const [editTitle, setEditTitle] = useState('')
   const [editContent, setEditContent] = useState('')
   const [editScope, setEditScope] = useState('')
+  // GH #255: memories ticked to move into a project together.
+  const [picked, setPicked] = useState<string[]>([])
 
   // ── Context budget detection ────────────────────────────────
   const contextBudgetLabel = activeModel ? budgetLabel : 'No model selected'
@@ -670,6 +674,16 @@ function MemorySettingsPanel() {
         </button>
       )}
 
+      {/* GH #255: several memories into one project at once. */}
+      <MemoryMoveBar
+        key={conversation?.id ?? 'none'}
+        selected={picked.filter(id => filtered.some(e => e.id === id))}
+        shown={filtered.filter(e => !isEntryStale(e)).map(e => e.id)}
+        project={conversation?.memoryScope}
+        onSelect={setPicked}
+        onDone={() => setPicked([])}
+      />
+
       {/* Entries list */}
       <div className="space-y-0.5 max-h-[280px] overflow-y-auto scrollbar-thin">
         {filtered.length === 0 && (
@@ -714,6 +728,11 @@ function MemorySettingsPanel() {
           const stale = isEntryStale(entry)
           return (
             <div key={entry.id} className={`flex items-start gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.03] group ${stale ? 'opacity-50' : ''}`}>
+              {!stale && (
+                <input type="checkbox" className="mt-1 shrink-0" data-testid="memory-pick" aria-label={`Select ${entry.title}`}
+                  checked={picked.includes(entry.id)}
+                  onChange={e => setPicked(p => e.target.checked ? [...p, entry.id] : p.filter(id => id !== entry.id))} />
+              )}
               <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${TYPE_DOT_COLORS[entry.type]}`} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -768,6 +787,8 @@ function MemorySettingsPanel() {
       </div>
 
       <MemoryUndoBar removal={removal} failed={undoFailed} onUndo={undo} onDismiss={dismiss} />
+
+      <MemoryEmbedModel />
 
       {/* Re-embed all — backfills missing memory embeddings (Feature FF) */}
       {entries.length > 0 && (

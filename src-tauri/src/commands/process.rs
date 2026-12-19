@@ -1,5 +1,6 @@
 use crate::os_error;
 use crate::commands::comfy_attention;
+use crate::commands::comfy_exit;
 use crate::python::python_command;
 use std::collections::HashMap;
 use std::fs;
@@ -285,6 +286,143 @@ fn wait_for_output_readers(done: &std::sync::atomic::AtomicU32, budget: std::tim
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     true
+}
+
+/// Open the output of a new ComfyUI: the ring buffer starts over with
+/// `first_line`, and the log file gets a header with the whole command line,
+/// so a support log says which flags this ComfyUI ran with.
+fn begin_comfy_output(state: &AppState, first_line: String, command: &str, note: Option<&str>) {
+    state.comfy_log.line(&format!("[LU] ---- ComfyUI start: {command}"));
+    if let Some(n) = note {
+        state.comfy_log.line(&format!("[LU] {n}"));
+    }
+    let mut buf = state.comfy_output.lock().unwrap();
+    buf.clear();
+    buf.push_back(first_line);
+    if let Some(n) = note {
+        buf.push_back(n.to_string());
+    }
+}
+
+/// Read stdout and stderr of a ComfyUI that LU started, on two threads, so
+/// its pipes never fill. Every line goes to the console, to the ring buffer
+/// behind `comfyui_last_output` and to `comfyui.log`. Both start paths use
+/// this: until GH #368 the boot start only printed, to a console the shipped
+/// app does not have, so a ComfyUI started with LU left nothing to read.
+///
+/// Returns how many of the two readers have reached the end of their pipe.
+fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<std::sync::atomic::AtomicU32> {
+    // P3, on a German Windows: `main.py` died with "OSError: [WinError 126] Das
+    // angegebene Modul wurde nicht gefunden." and that sentence went straight
+    // into the panel of an English app. Every message built out of this ring
+    // buffer (`comfy_startup_failure`, `comfyui_last_output` and the two
+    // surfaces behind it) is served in one place, here, where the line is read.
+    // The log file keeps whatever the OS wrote, in whatever language: it is
+    // ours to read and the original wording helps support. Only the line the
+    // user sees is rewritten.
+    fn capture(
+        line: &str,
+        shown: String,
+        sink: &Mutex<std::collections::VecDeque<String>>,
+        log: &comfy_exit::ComfyLog,
+    ) {
+        println!("[ComfyUI] {}", line);
+        log.line(line);
+        if let Ok(mut buf) = sink.lock() {
+            if buf.len() >= 400 {
+                buf.pop_front();
+            }
+            buf.push_back(shown);
+        }
+    }
+    let done = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    fn reader<R: std::io::Read + Send + 'static>(
+        pipe: Option<R>,
+        sink: Arc<Mutex<std::collections::VecDeque<String>>>,
+        log: Arc<comfy_exit::ComfyLog>,
+        done: Arc<std::sync::atomic::AtomicU32>,
+    ) {
+        let Some(pipe) = pipe else {
+            done.fetch_add(1, std::sync::atomic::Ordering::Release);
+            return;
+        };
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader};
+            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                let shown = os_error::english_child_text(&line).into_owned();
+                capture(&line, shown, &sink, &log);
+            }
+            done.fetch_add(1, std::sync::atomic::Ordering::Release);
+        });
+    }
+    reader(child.stdout.take(), state.comfy_output.clone(), state.comfy_log.clone(), done.clone());
+    reader(child.stderr.take(), state.comfy_output.clone(), state.comfy_log.clone(), done.clone());
+    done
+}
+
+/// Keep what an end of ComfyUI says (GH #368): its kind, its code and the
+/// line that names it, in `comfy_last_exit`, in comfyui.log and in the app
+/// log. Every place that reaps the tracked child calls this, so whichever
+/// sees the end first records it. The same pid twice is one end.
+pub(crate) fn note_comfy_exit(state: &AppState, pid: u32, status: &std::process::ExitStatus) {
+    note_comfy_exit_in(&state.comfy_last_exit, &state.comfy_output, &state.comfy_log, pid, status);
+}
+
+fn note_comfy_exit_in(
+    last_exit: &Mutex<Option<comfy_exit::ComfyExit>>,
+    output: &Mutex<std::collections::VecDeque<String>>,
+    log: &comfy_exit::ComfyLog,
+    pid: u32,
+    status: &std::process::ExitStatus,
+) {
+    let Ok(mut slot) = last_exit.lock() else { return };
+    if slot.as_ref().is_some_and(|e| e.pid == pid) {
+        return;
+    }
+    let tail: Vec<String> = output.lock().map(|b| b.iter().cloned().collect()).unwrap_or_default();
+    let (code, signal) = comfy_exit::status_parts(status);
+    let exit = comfy_exit::read_exit(pid, code, signal, &tail, std::time::Instant::now());
+    let line = comfy_exit::exit_log_line(&exit);
+    println!("[ComfyUI] {line}");
+    log.line(&line);
+    error!(pid = pid, kind = ?exit.kind, code = ?exit.code, "comfyui ended on its own");
+    *slot = Some(exit);
+}
+
+/// Watch one ComfyUI until it ends. Waits for both output pipes to close
+/// (which is how a dead process shows itself without a poll), then reaps
+/// the child if it is still the tracked one. A child that Stop, a repair or
+/// a newer start already took away is not this watcher's any more: LU ended
+/// it on purpose, or another reaper recorded it.
+fn watch_comfy_exit(state: &AppState, pid: u32, readers_done: Arc<std::sync::atomic::AtomicU32>) {
+    let process = state.comfy_process.clone();
+    let last_exit = state.comfy_last_exit.clone();
+    let output = state.comfy_output.clone();
+    let log = state.comfy_log.clone();
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        while readers_done.load(Ordering::Acquire) < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+        loop {
+            {
+                let Ok(mut proc) = process.lock() else { return };
+                let Some(child) = proc.as_mut().filter(|c| c.id() == pid) else { return };
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        note_comfy_exit_in(&last_exit, &output, &log, pid, &status);
+                        *proc = None;
+                        return;
+                    }
+                    Ok(None) => {}
+                    Err(_) => return,
+                }
+            }
+            // Pipes shut and the process still there: something it started
+            // holds them, or it closed them itself. Look again, cheaply.
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
 }
 
 /// The message a start that is already over has to carry.
@@ -2376,7 +2514,11 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
         if let Some(child) = proc.as_mut() {
             match child.try_wait() {
                 Ok(None) => return Ok(serde_json::json!({"status": "starting"})),
-                _ => *proc = None, // exited or unreapable — clear and start fresh
+                Ok(Some(status)) => {
+                    note_comfy_exit(state, child.id(), &status);
+                    *proc = None;
+                }
+                Err(_) => *proc = None, // unreapable: clear and start fresh
             }
         }
     }
@@ -2620,64 +2762,14 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
     // Each line also lands in the comfy_output ring buffer (GH #98): the
     // shipped app has no console, so a startup crash printed here was
     // invisible and every "did not come up" report ended in a blind spot.
-    {
-        let mut buf = state.comfy_output.lock().unwrap();
-        buf.clear();
-        buf.push_back(format!("[start] {} main.py --port {}", python, port_str));
-        if let Some(note) = &force_gpu_note {
-            buf.push_back(note.clone());
-        }
-    }
-    // P3, on a German Windows: `main.py` died with "OSError: [WinError 126] Das
-    // angegebene Modul wurde nicht gefunden." and that sentence went straight
-    // into the panel of an English app. Every message built out of this ring
-    // buffer (`comfy_startup_failure`, `comfyui_last_output` and the two
-    // surfaces behind it) is served in one place, here, where the line is read.
-    // The log above keeps whatever the OS wrote, in whatever language: it is
-    // ours to read and the original wording helps support. Only the line the
-    // user sees is rewritten.
-    let capture = |line: String, sink: &Arc<Mutex<std::collections::VecDeque<String>>>| {
-        println!("[ComfyUI] {}", line);
-        if let Ok(mut buf) = sink.lock() {
-            if buf.len() >= 400 {
-                buf.pop_front();
-            }
-            buf.push_back(os_error::english_child_text(&line).into_owned());
-        }
-    };
-    // How many of the two readers have seen their pipe close. The watch below
-    // reads the ring buffer the moment the child is gone, and without this it
-    // reads it before either reader has written a word.
-    let readers_done = Arc::new(std::sync::atomic::AtomicU32::new(0));
-    if let Some(stdout) = child.stdout.take() {
-        let sink = state.comfy_output.clone();
-        let done = readers_done.clone();
-        std::thread::spawn(move || {
-            use std::io::{BufRead, BufReader};
-            let reader = BufReader::new(stdout);
-            for line in reader.lines().map_while(Result::ok) {
-                capture(line, &sink);
-            }
-            done.fetch_add(1, std::sync::atomic::Ordering::Release);
-        });
-    } else {
-        readers_done.fetch_add(1, std::sync::atomic::Ordering::Release);
-    }
-
-    if let Some(stderr) = child.stderr.take() {
-        let sink = state.comfy_output.clone();
-        let done = readers_done.clone();
-        std::thread::spawn(move || {
-            use std::io::{BufRead, BufReader};
-            let reader = BufReader::new(stderr);
-            for line in reader.lines().map_while(Result::ok) {
-                capture(line, &sink);
-            }
-            done.fetch_add(1, std::sync::atomic::Ordering::Release);
-        });
-    } else {
-        readers_done.fetch_add(1, std::sync::atomic::Ordering::Release);
-    }
+    // Since GH #368 also in comfyui.log, see `drain_comfy_output`.
+    begin_comfy_output(
+        state,
+        format!("[start] {} main.py --port {}", python, port_str),
+        &format!("{} {}", python, comfy_args.join(" ")),
+        force_gpu_note.as_deref(),
+    );
+    let readers_done = drain_comfy_output(state, &mut child);
 
     // A spawn is not a start (E16, measured on the Windows box 2026-08-14).
     // That install had ComfyUI's source but neither python_embeded nor a venv,
@@ -2704,6 +2796,10 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
     };
     if let Some(code) = early_exit {
         wait_for_output_readers(&readers_done, COMFY_READER_SETTLE);
+        state.comfy_log.line(&format!(
+            "[LU] ComfyUI ended during startup, exit {}",
+            comfy_exit::exit_code_label(code, None).unwrap_or_else(|| "unknown".into())
+        ));
         // The same fallback as the longer watch further down, for a ComfyUI
         // that refused the ck flag right in argparse: one start without it.
         if attention.ck_unproven {
@@ -2730,11 +2826,14 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
     }
 
     // Store process
+    let pid = child.id();
     {
         let mut proc = state.comfy_process.lock().unwrap();
         *proc = Some(child);
     }
     *state.comfy_start_at.lock().unwrap() = Some(std::time::Instant::now());
+    // GH #368: from here on an end that LU did not ask for is read and kept.
+    watch_comfy_exit(state, pid, readers_done.clone());
 
     // A ck start that has not proven itself on this folder and version is
     // watched until its port answers. The two second watch above cannot see
@@ -3215,6 +3314,119 @@ pub fn comfyui_last_output(state: State<'_, AppState>) -> Result<serde_json::Val
     }))
 }
 
+/// How long `comfyui_after_crash` waits for the end of ComfyUI to show.
+/// The Create tab asks the moment the port refuses, and the exit watcher
+/// needs the pipes to close first; a fraction of a second as a rule.
+const AFTER_CRASH_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+/// An exit older than this is not the one the Create tab just ran into.
+const AFTER_CRASH_FRESH: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// GH #368: the Create tab found ComfyUI gone in the middle of a run. Say
+/// how it ended, and start it again when LU started it, at most
+/// [`comfy_exit::RESTARTS_PER_WINDOW`] times in [`comfy_exit::RESTART_WINDOW`].
+///
+/// The run itself is not repeated. A run that took ComfyUI down will most
+/// likely take it down again, and only the user can change what makes it
+/// too big (a smaller model file, a smaller picture).
+#[tauri::command]
+pub async fn comfyui_after_crash(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        comfyui_after_crash_blocking(&state, comfy_supported_here(), |s| start_comfyui_blocking(s).map(|_| ()))
+    })
+    .await
+    .map_err(|e| format!("comfyui_after_crash task: {e}"))
+}
+
+pub(crate) fn comfyui_after_crash_blocking(
+    state: &AppState,
+    supported_here: bool,
+    start: impl FnOnce(&AppState) -> Result<(), String>,
+) -> serde_json::Value {
+    let deadline = std::time::Instant::now() + AFTER_CRASH_WAIT;
+    let exit = loop {
+        let alive = {
+            let mut proc = state.comfy_process.lock().unwrap();
+            match proc.as_mut() {
+                Some(child) => match child.try_wait() {
+                    Ok(Some(status)) => {
+                        note_comfy_exit(state, child.id(), &status);
+                        *proc = None;
+                        false
+                    }
+                    Ok(None) => true,
+                    Err(_) => false,
+                },
+                None => false,
+            }
+        };
+        let fresh = {
+            let mut slot = state.comfy_last_exit.lock().unwrap();
+            match slot.as_mut() {
+                Some(e) if !e.reported && e.at.elapsed() < AFTER_CRASH_FRESH => {
+                    e.reported = true;
+                    Some(e.clone())
+                }
+                _ => None,
+            }
+        };
+        if !alive && fresh.is_some() {
+            break fresh;
+        }
+        if std::time::Instant::now() >= deadline {
+            if alive {
+                // It is there and does not answer: busy or hung, not gone.
+                return serde_json::json!({ "state": "alive" });
+            }
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    };
+    // No end of our own child: a ComfyUI the user runs, one on another
+    // machine, or one LU stopped itself. Not ours to bring back here.
+    let Some(exit) = exit else {
+        return serde_json::json!({ "state": "unknown" });
+    };
+    let host = state.comfy_host.lock().map(|h| h.clone()).unwrap_or_default();
+    let ours = supported_here && is_local_host(&host);
+    let allowed = ours && {
+        let mut history = state.comfy_crash_restarts.lock().unwrap();
+        comfy_exit::take_restart(
+            &mut history,
+            std::time::Instant::now(),
+            comfy_exit::RESTARTS_PER_WINDOW,
+            comfy_exit::RESTART_WINDOW,
+        )
+    };
+    let (restarted, start_error) = if allowed {
+        state.comfy_log.line("[LU] Starting ComfyUI again after it ended during a run");
+        match start(state) {
+            Ok(()) => (true, None),
+            Err(e) => {
+                let first = e.lines().next().unwrap_or("").trim().to_string();
+                state.comfy_log.line(&format!("[LU] The restart failed: {first}"));
+                (false, Some(first))
+            }
+        }
+    } else {
+        if ours {
+            state.comfy_log.line(&format!(
+                "[LU] Not starting ComfyUI again on its own: it was started again {} times in the last {} minutes already",
+                comfy_exit::RESTARTS_PER_WINDOW,
+                comfy_exit::RESTART_WINDOW.as_secs() / 60
+            ));
+        }
+        (false, None)
+    };
+    serde_json::json!({
+        "state": "exited",
+        "exit": exit,
+        "restarted": restarted,
+        "limited": ours && !allowed,
+        "startError": start_error,
+    })
+}
+
 #[tauri::command]
 pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
     // B9: a Comfy Desktop that came up after LU is found on the panel's next
@@ -3252,6 +3464,7 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
             Some(child) => match child.try_wait() {
                 Ok(Some(status)) => {
                     error!(exit = ?status, "comfyui process exited early (crash on startup?) — clearing handle");
+                    note_comfy_exit(&state, child.id(), &status);
                     *proc = None;
                     false
                 }
@@ -3596,7 +3809,8 @@ pub fn set_comfyui_port(port: u16, state: State<'_, AppState>) -> Result<serde_j
 }
 
 /// Normalize user input into a full Ollama base URL.
-/// Accepts bare `host:port`, scheme-less host, or full URL.
+/// Accepts bare `host:port`, scheme-less host, or full URL; a listen address
+/// such as 0.0.0.0 becomes loopback (`crate::ollama_address`).
 /// Returns full URL without trailing slash, or Err for obviously bad input.
 fn normalize_ollama_base(input: &str) -> Result<String, String> {
     let trimmed = input.trim().trim_end_matches('/');
@@ -3607,11 +3821,7 @@ fn normalize_ollama_base(input: &str) -> Result<String, String> {
     if trimmed.chars().any(|c| c.is_whitespace()) {
         return Err("Endpoint must not contain whitespace".into());
     }
-    let with_scheme = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else {
-        format!("http://{}", trimmed)
-    };
+    let with_scheme = crate::ollama_address::target(trimmed, crate::ollama_address::Source::Saved);
     // Sanity-check with a URL parse so "http://" alone or "http://:1234" can't pass.
     match url::Url::parse(&with_scheme) {
         Ok(u) if u.host_str().is_some_and(|h| !h.is_empty()) => Ok(with_scheme),
@@ -3640,11 +3850,7 @@ pub fn set_ollama_host(host: String, state: State<'_, AppState>) -> Result<serde
         });
     }
 
-    let is_local = url::Url::parse(&final_base)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
-        .map(|h| matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"))
-        .unwrap_or(false);
+    let is_local = base_url_is_local(&final_base);
 
     println!("[Ollama] Base URL set to {} (local={})", final_base, is_local);
     Ok(serde_json::json!({"status": "saved", "base": final_base, "isLocal": is_local}))
@@ -3665,11 +3871,7 @@ pub async fn get_ollama_host(app: tauri::AppHandle) -> Result<serde_json::Value,
 
 fn get_ollama_host_blocking(state: &AppState) -> Result<serde_json::Value, String> {
     let base = state.ollama_base.lock().unwrap().clone();
-    let is_local = url::Url::parse(&base)
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
-        .map(|h| matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "0.0.0.0"))
-        .unwrap_or(false);
+    let is_local = base_url_is_local(&base);
     // `defaultBase`: where "Reset AI Backends" points Ollama (OLLAMA_HOST,
     // else the default), see state::ollama_default_base.
     Ok(serde_json::json!({
@@ -4093,27 +4295,23 @@ pub fn auto_start_comfyui(state: &AppState) {
                     #[cfg(target_os = "windows")]
                     assign_to_kill_on_close_job(&child);
 
-                    // Drain stdout/stderr in background threads to prevent buffer deadlock
-                    if let Some(stdout) = child.stdout.take() {
-                        std::thread::spawn(move || {
-                            use std::io::{BufRead, BufReader};
-                            let reader = BufReader::new(stdout);
-                            for line in reader.lines().map_while(Result::ok) {
-                                println!("[ComfyUI] {}", line);
-                            }
-                        });
-                    }
-                    if let Some(stderr) = child.stderr.take() {
-                        std::thread::spawn(move || {
-                            use std::io::{BufRead, BufReader};
-                            let reader = BufReader::new(stderr);
-                            for line in reader.lines().map_while(Result::ok) {
-                                println!("[ComfyUI] {}", line);
-                            }
-                        });
-                    }
+                    // Drain stdout/stderr in background threads to prevent
+                    // buffer deadlock. GH #368: the same drain as the manual
+                    // start, into the ring buffer and comfyui.log. This start
+                    // used to only print, so the ComfyUI most people run (the
+                    // one LU starts with itself) left no line to read when it
+                    // died.
+                    begin_comfy_output(
+                        state,
+                        format!("[start] {} main.py --port {}", python, port_str),
+                        &format!("{} {}", python, comfy_args.join(" ")),
+                        None,
+                    );
+                    let readers_done = drain_comfy_output(state, &mut child);
+                    let pid = child.id();
 
                     *state.comfy_process.lock().unwrap() = Some(child);
+                    watch_comfy_exit(state, pid, readers_done);
                     // Same proof as the manual start: an unproven ck start is
                     // watched until its port answers. This runs on the setup
                     // thread, so the wait blocks nothing the user sees.
@@ -6831,5 +7029,189 @@ mod a139_tests {
         ] {
             assert!(!plain.iter().any(|n| n == name), "{name} runs on the main thread again");
         }
+    }
+}
+
+/// GH #368: a ComfyUI that dies in the middle of a run. Windows cannot be
+/// driven from here, so stand-in processes die the ways ComfyUI does: with an
+/// out of memory line and exit 1, by a signal, or by LU's own Stop.
+#[cfg(test)]
+mod comfy_crash_tests {
+    use super::*;
+    use crate::commands::comfy_exit::{ComfyLog, COMFY_LOG_FILE};
+    // Only the Unix stand-ins die on their own; Windows runs the other tests.
+    #[cfg(unix)]
+    use crate::commands::comfy_exit::{ComfyExit, ComfyExitKind};
+    #[cfg(unix)]
+    use std::time::Duration;
+    use std::time::Instant;
+
+    fn state_with_log(dir: &Path) -> AppState {
+        let mut state = AppState::new();
+        state.comfy_log = Arc::new(ComfyLog::new(dir.join(COMFY_LOG_FILE), 1024 * 1024));
+        *state.comfy_host.lock().unwrap() = "localhost".to_string();
+        state
+    }
+
+    /// Start a stand-in the way both start paths start ComfyUI.
+    #[cfg(unix)]
+    fn start_stand_in(state: &AppState, script: &str) -> u32 {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("sh starts");
+        begin_comfy_output(state, "[start] stand-in".into(), "sh -c stand-in", None);
+        let readers = drain_comfy_output(state, &mut child);
+        let pid = child.id();
+        *state.comfy_process.lock().unwrap() = Some(child);
+        watch_comfy_exit(state, pid, readers);
+        pid
+    }
+
+    #[cfg(unix)]
+    fn wait_for_exit(state: &AppState) -> Option<ComfyExit> {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            if let Some(e) = state.comfy_last_exit.lock().unwrap().clone() {
+                return Some(e);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_end_with_an_out_of_memory_line_is_kept_with_its_code_and_logged() {
+        let dir = crate::os_paths::test_dir("comfy-crash-oom");
+        let state = state_with_log(&dir);
+        let pid = start_stand_in(
+            &state,
+            "echo 'got prompt'; echo 'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB' >&2; exit 1",
+        );
+        let exit = wait_for_exit(&state).expect("the watcher records the end");
+        assert_eq!(exit.pid, pid);
+        assert_eq!(exit.kind, ComfyExitKind::GraphicsMemory);
+        assert_eq!(exit.code.as_deref(), Some("1"));
+        assert!(exit.line.as_deref().unwrap_or("").contains("CUDA out of memory"), "{exit:?}");
+        // The watcher reaped the child: the panel reads "stopped", not "starting".
+        assert!(state.comfy_process.lock().unwrap().is_none());
+        let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+        assert!(log.contains("[LU] ---- ComfyUI start: sh -c stand-in"), "{log}");
+        assert!(log.contains("got prompt"), "{log}");
+        assert!(log.contains("CUDA out of memory"), "{log}");
+        assert!(log.contains(&format!("ComfyUI (pid {pid}) ended on its own: graphics card out of memory, exit 1")), "{log}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_native_crash_reads_as_a_crash_with_its_signal() {
+        let dir = crate::os_paths::test_dir("comfy-crash-segv");
+        let state = state_with_log(&dir);
+        start_stand_in(&state, "echo 'Requested to load QwenImage'; kill -SEGV $$");
+        let exit = wait_for_exit(&state).expect("the watcher records the end");
+        assert_eq!(exit.kind, ComfyExitKind::Crash);
+        assert_eq!(exit.code.as_deref(), Some("signal 11"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stop_by_lu_is_not_an_end_on_its_own() {
+        let dir = crate::os_paths::test_dir("comfy-crash-stop");
+        let state = state_with_log(&dir);
+        start_stand_in(&state, "exec sleep 30");
+        std::thread::sleep(Duration::from_millis(300));
+        stop_comfyui_blocking(&state).expect("stop answers");
+        std::thread::sleep(Duration::from_millis(800));
+        assert!(state.comfy_last_exit.lock().unwrap().is_none(), "Stop was recorded as a crash");
+        let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap_or_default();
+        assert!(!log.contains("ended on its own"), "{log}");
+    }
+
+    fn fresh_exit(state: &AppState, pid: u32) {
+        *state.comfy_last_exit.lock().unwrap() =
+            Some(comfy_exit::read_exit(pid, Some(0xC000_0005_u32 as i32), None, &[], Instant::now()));
+    }
+
+    #[test]
+    fn after_a_crash_lu_restarts_twice_in_ten_minutes_and_then_leaves_it_off() {
+        let dir = crate::os_paths::test_dir("comfy-crash-budget");
+        let state = state_with_log(&dir);
+        let mut starts = 0;
+        for (round, pid) in [101_u32, 102].into_iter().enumerate() {
+            fresh_exit(&state, pid);
+            let answer = comfyui_after_crash_blocking(&state, true, |_| {
+                starts += 1;
+                Ok(())
+            });
+            assert_eq!(answer["state"], "exited", "round {round}: {answer}");
+            assert_eq!(answer["restarted"], true, "round {round}: {answer}");
+            assert_eq!(answer["limited"], false, "round {round}: {answer}");
+            assert_eq!(answer["exit"]["kind"], "crash");
+            assert_eq!(answer["exit"]["code"], "0xC0000005");
+        }
+        fresh_exit(&state, 103);
+        let third = comfyui_after_crash_blocking(&state, true, |_| {
+            starts += 1;
+            Ok(())
+        });
+        assert_eq!(third["restarted"], false, "{third}");
+        assert_eq!(third["limited"], true, "{third}");
+        assert_eq!(starts, 2, "a third start inside ten minutes");
+        let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+        assert!(log.contains("Not starting ComfyUI again on its own"), "{log}");
+    }
+
+    #[test]
+    fn the_same_end_is_reported_once_and_a_failed_restart_says_why() {
+        let dir = crate::os_paths::test_dir("comfy-crash-once");
+        let state = state_with_log(&dir);
+        fresh_exit(&state, 201);
+        let first = comfyui_after_crash_blocking(&state, true, |_| Err("Failed to start ComfyUI (python=x): gone\nmore".into()));
+        assert_eq!(first["restarted"], false, "{first}");
+        assert_eq!(first["startError"], "Failed to start ComfyUI (python=x): gone", "{first}");
+        // Asked again for the same end (no new exit): nothing of ours to bring back.
+        let again = comfyui_after_crash_blocking(&state, true, |_| panic!("started twice for one end"));
+        assert_eq!(again["state"], "unknown", "{again}");
+    }
+
+    #[test]
+    fn where_comfyui_is_not_ours_to_start_lu_only_says_how_it_ended() {
+        let dir = crate::os_paths::test_dir("comfy-crash-remote");
+        let state = state_with_log(&dir);
+        *state.comfy_host.lock().unwrap() = "192.168.1.20".to_string();
+        fresh_exit(&state, 301);
+        let answer = comfyui_after_crash_blocking(&state, true, |_| panic!("started a remote ComfyUI"));
+        assert_eq!(answer["state"], "exited", "{answer}");
+        assert_eq!(answer["restarted"], false);
+        assert_eq!(answer["limited"], false);
+        *state.comfy_host.lock().unwrap() = "localhost".to_string();
+        fresh_exit(&state, 302);
+        let mac = comfyui_after_crash_blocking(&state, false, |_| panic!("started ComfyUI on a Mac"));
+        assert_eq!(mac["restarted"], false, "{mac}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_comfyui_that_is_alive_but_silent_is_not_restarted() {
+        let dir = crate::os_paths::test_dir("comfy-crash-alive");
+        let state = state_with_log(&dir);
+        start_stand_in(&state, "exec sleep 30");
+        let answer = comfyui_after_crash_blocking(&state, true, |_| panic!("restarted a living ComfyUI"));
+        assert_eq!(answer["state"], "alive", "{answer}");
+        stop_comfyui_blocking(&state).expect("stop answers");
+    }
+
+    #[test]
+    fn both_start_paths_drain_into_the_log_and_watch_the_end() {
+        // The boot start used to print only: the ComfyUI that LU starts with
+        // itself left no line to read and no exit to name (GH #368).
+        let src = include_str!("process.rs");
+        let body = &src[..src.find("mod comfy_crash_tests").unwrap()];
+        assert_eq!(body.matches("drain_comfy_output(state, &mut child)").count(), 2);
+        assert_eq!(body.matches("watch_comfy_exit(state, pid, readers_done").count(), 2);
     }
 }

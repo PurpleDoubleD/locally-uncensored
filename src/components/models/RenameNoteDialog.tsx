@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
 import { useLoraNotesStore } from '../../stores/loraNotesStore'
+import { TextArea } from '../ui/TextArea'
 
 export type RenameKind = 'lora' | 'model'
 
@@ -55,7 +56,7 @@ function RenameForm({ name, kind, onClose }: { name: string; kind: RenameKind; o
       </label>
       <label className="block t-label text-gray-700 dark:text-gray-200">
         Note
-        <textarea
+        <TextArea
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder={kind === 'lora' ? 'Trigger words, a strength that works, what it is good for…' : 'What it is good for, settings that work…'}

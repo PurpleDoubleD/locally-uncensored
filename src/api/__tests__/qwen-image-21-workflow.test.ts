@@ -349,11 +349,11 @@ describe.each(QWEN21_WEIGHTS)('buildDynamicWorkflow, Qwen-Image 2.1 edit (one re
     expect(res).toBe(1152)
   })
 
-  // Not built in this cut: the node takes no mask, so the existing lock has to
-  // keep holding rather than letting a painted mask fall on the floor.
-  it('a painted mask is refused, not dropped', async () => {
+  // W36 (3.1.9): the mask is read (qwen-image-21-mask-w36.test.ts). A
+  // ComfyUI without the nodes it needs still refuses, never drops it.
+  it('a painted mask is never dropped: without its nodes the edit is refused', async () => {
     await expect(buildDynamicWorkflow({ ...editParams, maskImage: 'lu_mask.png' } as never))
-      .rejects.toThrow(/Local image editing needs an SD 1.5 \/ SDXL checkpoint/)
+      .rejects.toThrow(/Qwen-Image 2.1 edit with a mask needs ComfyUI nodes/)
   })
 })
 

@@ -19,6 +19,7 @@
  * nicht vergiften.
  */
 import { backendCall, getOllamaBase, isTauri, setOllamaBase } from '../api/backend'
+import { ollamaTarget } from './ollama-address'
 
 let pending: Promise<void> | null = null
 const RUST_TIMEOUT_MS = 3000
@@ -78,7 +79,7 @@ export async function ollamaProbeBase(): Promise<string> {
   try {
     const { useProviderStore } = await import('../stores/providerStore')
     const configured = useProviderStore.getState().providers.ollama?.baseUrl?.trim()
-    if (configured) return configured.replace(/\/+$/, '')
+    if (configured) return ollamaTarget(configured, 'saved')
   } catch { /* Store nicht ladbar: die Adresse aus backend.ts */ }
   return getOllamaBase()
 }

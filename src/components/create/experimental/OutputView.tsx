@@ -2,7 +2,7 @@ import { itemHasAlpha } from '../../../lib/transparent-image'
 import { useRenderPreviewStore } from '../../../stores/renderPreviewStore'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import { Cpu, Sparkles, ImageDown, Maximize2, Download, Wand2, MonitorOff, AudioLines, Film, Trash2, UserRoundPlus } from 'lucide-react'
+import { Cpu, Sparkles, ImageDown, Maximize2, Download, Wand2, MonitorOff, AudioLines, Film, Trash2, UserRoundPlus, X } from 'lucide-react'
 import { coldLoadHint } from '../../../lib/cold-load-notice'
 import { slowLoadHint } from '../../../lib/vram-fit'
 import { useLocalModelFits } from '../../../hooks/useLocalModelFit'
@@ -185,6 +185,9 @@ interface ResultProps {
    *  the result in a wide stage and under it in a narrow one, with the result
    *  given the height that is left (FitStage). */
   side?: ReactNode
+  /** W120: put the result away without deleting it (it stays in the
+   *  gallery); the stage goes back to what the next run starts from. */
+  onClose?: () => void
 }
 
 
@@ -201,7 +204,7 @@ function reconcileDims(item: GalleryItem, w: number, h: number) {
   }
 }
 
-export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, onAnimate, onSaveCharacter, side }: ResultProps) {
+export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, onAnimate, onSaveCharacter, side, onClose }: ResultProps) {
   const { src: url, onError } = useComfyMedia(item)
   const download = () => void downloadGalleryItem(item)
   const isVideo = item.type === 'video'
@@ -301,16 +304,25 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
           <IconBtn title={deleteTitle(isMlxImageHost(), fate)} onClick={() => useCreateStore.getState().removeFromGallery(item.id)}>
             <Trash2 size={14} />
           </IconBtn>
+          {onClose && (
+            <IconBtn title="Close, it stays in the gallery" onClick={onClose}>
+              <X size={14} />
+            </IconBtn>
+          )}
         </div>
       </div>
   )
   const facts = (
     <>
-      <div className="flex items-center gap-3 mt-3 t-mono text-gray-600" data-testid="result-facts">
+      {/* One line inside its column: with the render time (W122) the facts
+          outgrew the picture's column at 1024 and broke over two lines past
+          its left edge. Size, time and seed keep their width; only the model
+          name at the end gives way. */}
+      <div className="flex items-center gap-3 mt-3 max-w-full min-w-0 whitespace-nowrap t-mono text-gray-600" data-testid="result-facts">
         {resultFacts(item).map((fact, i, all) => (
           <Fragment key={fact}>
-            <span className={i === all.length - 1 ? 'truncate max-w-[280px]' : undefined}>{fact}</span>
-            {i < all.length - 1 && <span>·</span>}
+            <span className={i === all.length - 1 ? 'min-w-0 truncate max-w-[280px]' : 'shrink-0'}>{fact}</span>
+            {i < all.length - 1 && <span className="shrink-0">·</span>}
           </Fragment>
         ))}
         {/* The fitted stage (a tool that works from a source) has no height to give:
@@ -320,7 +332,7 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
             stands unfolded with its copy button. */}
         {side && hasPromptPanel(item) && !isAudio && (
           <>
-            <span>·</span>
+            <span className="shrink-0">·</span>
             <button
               type="button"
               onClick={onShowPrompt ?? onFullscreen}

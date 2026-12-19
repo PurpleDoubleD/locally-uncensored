@@ -82,6 +82,7 @@ import {
   snapToVideoGrid,
   MODEL_TYPE_DEFAULTS,
   hidreamSampling,
+  flux3Sampling,
   isPromptQueued,
   type VideoBackend,
 } from './comfyui'
@@ -99,6 +100,7 @@ import { buildWithFixups, wasDeclined } from '../lib/render-fixups'
 import { renderFixupDeps } from './render-fixup-deps'
 import { cancelFreeAfterRender, freeAfterRenderMode, scheduleFreeAfterRender } from '../lib/free-after-render'
 import { lmsTtlArg } from '../lib/idle-unload'
+import { LTX25_MAX_FRAMES } from '../lib/video-length'
 
 /**
  * Is the ComfyUI we are about to render on running on the processor?
@@ -1528,6 +1530,8 @@ async function generateImage(
     // Z-Image Turbo wants ~3.5 / 12 steps, SD1.5 must default to 512² not 1024².
     const idef = type === 'hidream'
       ? { ...MODEL_TYPE_DEFAULTS.hidream, ...hidreamSampling(model) }
+      : type === 'flux3'
+      ? { ...MODEL_TYPE_DEFAULTS.flux3, ...flux3Sampling(model) }
       : MODEL_TYPE_DEFAULTS[type] ?? MODEL_TYPE_DEFAULTS.unknown
     // A44 (Discord, 19.11.2026): an image from Chat or Agent ran on these
     // defaults while Create ran on the Steps, CFG, sampler and scheduler the
@@ -1714,7 +1718,7 @@ async function generateVideo(
       if (frameRej) return frameRej
       // 24 fps native; Wan up to ~7 s (169 frames), MiniMax H3 up to ~15 s
       // (362, the top of its trained range). resolveClip honors `seconds`/`frames`.
-      const vMax = caps?.frameRange?.max ?? (type === 'minimaxh3' ? 362 : type === 'ltx25' ? 242 : 169)
+      const vMax = caps?.frameRange?.max ?? (type === 'minimaxh3' ? 362 : type === 'ltx25' ? LTX25_MAX_FRAMES : 169)
       const { frames, fps } = resolveClip(args, { defFps: d.fps, defFrames: d.frames, maxFrames: vMax })
       const tun = resolveTunables(args, caps, { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler })
       if (tun.reject) return `Cannot generate: ${tun.reject}`

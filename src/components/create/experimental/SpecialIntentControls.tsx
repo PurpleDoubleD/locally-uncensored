@@ -78,7 +78,7 @@ import { CLOUD_TRAINING_FAMILY_NOTE, localTrainingFamilyNote } from '../../../ap
 import { useLocalPick } from './localPick'
 import { characterBaseModel, characterRunBlock } from '../../../lib/character-base'
 import { HINWEIS_TEXT } from '../../../lib/hinweis'
-import { lastFrame } from '../../../lib/video-frames'
+import { clipLastFrame } from '../../../lib/clip-last-frame'
 import { loadImageRef } from './loadImage'
 import { mediaRefFrom } from './mediaRef'
 import { fetchGalleryItemBlob } from './galleryUrl'
@@ -91,6 +91,7 @@ import { Modal } from '../../ui/Modal'
 import { useTrainReplaceStore } from '../../../stores/trainReplaceStore'
 import { ModalActions, ModalButton } from '../../ui/ModalActions'
 import { MIN_TRAIN_IMAGES, maxTrainImages } from '../../../lib/train-image-cap'
+import { TextArea } from '../../ui/TextArea'
 
 export function SpecialControls({ intent }: { intent: CreateIntent }) {
   switch (intent) {
@@ -1226,7 +1227,7 @@ function VoiceChip({
               </>
             ) : (
               <div className="p-1.5 space-y-2">
-                <textarea
+                <TextArea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="What should the character say?"
@@ -1456,7 +1457,7 @@ function MusicControls() {
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <textarea
+            <TextArea
               value={secondValue}
               onChange={(e) => setSecondValue(e.target.value)}
               aria-label={second.is === 'lyrics' ? 'Lyrics' : 'Style'}
@@ -1475,12 +1476,13 @@ function MusicControls() {
 
 // ── Extend ──────────────────────────────────────────────────────────────────
 
-/** The LAST frame of a video (blob URL or object URL) as a PNG File: the
- *  local extend lane feeds it to the regular image to video run as the start
- *  image, through ComfyUI on Windows and through MLX on the Mac
- *  (lib/video-frames lastFrame). */
-async function lastFrameFile(videoUrl: string, name: string): Promise<File> {
-  const blob = await lastFrame(videoUrl)
+/** The LAST frame of a clip as a PNG File: the local extend lane feeds it to
+ *  the regular image to video run as the start image, through ComfyUI on
+ *  Windows and Linux and through MLX on the Mac. Where the window cannot play
+ *  the clip (Linux without an H.264 decoder, issue #286) the desktop app
+ *  reads it with ffmpeg (lib/clip-last-frame). */
+async function lastFrameFile(clip: Blob, name: string): Promise<File> {
+  const blob = await clipLastFrame(clip)
   return new File([blob], `${name.replace(/\.[^.]+$/, '')}_lastframe.png`, { type: 'image/png' })
 }
 
@@ -1507,22 +1509,18 @@ function LocalExtendControls() {
   const panel = usePopoverPlatz(panelRef, open, { bevorzugt: 'oben', abstand: 6, deckel: 256 })
 
   const setExtendClip = useCreateStore((s) => s.setExtendClip)
-  const adopt = async (getUrl: () => Promise<{ url: string; revoke?: () => void; blob?: Blob }>, label: string) => {
+  const adopt = async (getClip: () => Promise<Blob>, label: string) => {
     setBusy(true)
     setError(null)
     try {
-      const { url, revoke, blob } = await getUrl()
-      try {
-        const frame = await lastFrameFile(url, label)
-        setSource(await loadImageRef(frame))
-        // B18: the clip itself goes along too. Wan and LTX 2.5 continue from
-        // its last frames instead of the one still, and the result is the
-        // whole clip, longer (lib/long-video-run).
-        setExtendClip(blob ?? null)
-        setPickedLabel(label)
-      } finally {
-        revoke?.()
-      }
+      const blob = await getClip()
+      const frame = await lastFrameFile(blob, label)
+      setSource(await loadImageRef(frame))
+      // B18: the clip itself goes along too. Wan and LTX 2.5 continue from
+      // its last frames instead of the one still, and the result is the
+      // whole clip, longer (lib/long-video-run).
+      setExtendClip(blob)
+      setPickedLabel(label)
     } catch (e) {
       setError(`Could not read the clip: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -1531,18 +1529,9 @@ function LocalExtendControls() {
     }
   }
 
-  const fromGallery = (g: GalleryItem) =>
-    adopt(async () => {
-      const blob = await fetchGalleryItemBlob(g)
-      const url = URL.createObjectURL(blob)
-      return { url, revoke: () => URL.revokeObjectURL(url), blob }
-    }, g.prompt.slice(0, 40) || 'Local video')
+  const fromGallery = (g: GalleryItem) => adopt(() => fetchGalleryItemBlob(g), g.prompt.slice(0, 40) || 'Local video')
 
-  const fromFile = (f: File) =>
-    adopt(async () => {
-      const url = URL.createObjectURL(f)
-      return { url, revoke: () => URL.revokeObjectURL(url), blob: f }
-    }, f.name)
+  const fromFile = (f: File) => adopt(async () => f, f.name)
 
   const value = source && pickedLabel ? pickedLabel : null
   return (

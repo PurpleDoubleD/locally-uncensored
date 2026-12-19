@@ -9,7 +9,8 @@ import { Camera, Check, Film, Loader2, UserRound, Images, X } from 'lucide-react
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { MAX_CHARACTER_NAME, MAX_CHARACTER_PHOTOS, saveCharacter, type SaveResult } from '../../../lib/saved-characters'
-import { DEFAULT_EVEN_FRAMES, MAX_EVEN_FRAMES, MIN_EVEN_FRAMES, clampFrameCount, framesAcrossVideo, grabFrame } from '../../../lib/video-frames'
+import { DEFAULT_EVEN_FRAMES, MAX_EVEN_FRAMES, MIN_EVEN_FRAMES, clampFrameCount, grabFrame } from '../../../lib/video-frames'
+import { clipFrameAt, clipFramesAcross } from '../../../lib/clip-frames'
 import { MIN_TRAIN_IMAGES } from '../../../lib/train-image-cap'
 import { Modal } from '../../ui/Modal'
 import { Button } from '../ui/Button'
@@ -112,7 +113,8 @@ function SaveCharacterBody({ item, onClose }: { item: GalleryItem; onClose: () =
     setSaved(null)
     setFrames((list) => list.filter((f) => !f.even))
     try {
-      await framesAcrossVideo(url, n, {
+      // Read by ffmpeg in the app where the window cannot play the clip (#286).
+      await clipFramesAcross(url, n, {
         signal: run.signal,
         onFrame: (blob) => {
           if (run.signal.aborted) return
@@ -147,7 +149,9 @@ function SaveCharacterBody({ item, onClose }: { item: GalleryItem; onClose: () =
     video.pause()
     setNote(null)
     try {
-      const blob = await grabFrame(video)
+      // A player with no picture (Linux without an H.264 decoder, #286):
+      // the app reads the frame at the same moment with ffmpeg.
+      const blob = await grabFrame(video).catch((err: unknown) => (src ? clipFrameAt(src, video.currentTime, err) : Promise.reject(err)))
       setFrames((f) => [...f, keep(blob, false)])
       setSaved(null)
     } catch (err) {

@@ -28,6 +28,7 @@ import { PHONE_VERSION_CONSTANT, phoneVersionDefine, withPhoneVersionMeta } from
 // und mit echten Anfragen beschiessen kann — dieselben Handler, die
 // `npm run dev` ausliefert. Siehe dev-server/index.ts.
 import { devServerPlugin } from './dev-server/index'
+import { ollamaTarget } from './src/lib/ollama-address'
 
 // Load .env file from project root
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -221,12 +222,7 @@ export default defineConfig({
         // Issue #31: honour OLLAMA_HOST so `OLLAMA_HOST=0.0.0.0:11434 npm run dev`
         // and remote Ollama setups (Docker, LAN, homelab) just work in dev mode
         // too. Accept bare `host:port`, scheme-less host, or full URL.
-        target: (() => {
-          const raw = (process.env.OLLAMA_HOST || '').trim()
-          if (!raw) return 'http://localhost:11434'
-          if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, '')
-          return `http://${raw.replace(/\/+$/, '')}`
-        })(),
+        target: ollamaTarget(process.env.OLLAMA_HOST || '', 'env'),
         changeOrigin: true,
       },
       '/ollama-search': {

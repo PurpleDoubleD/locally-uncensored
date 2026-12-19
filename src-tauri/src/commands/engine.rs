@@ -109,6 +109,10 @@ pub struct EngineTuning {
     pub cache_type_v: String,
     /// CPU threads for generation. <=0 = auto (omitted).
     pub threads: i32,
+    /// GH #292: how many prompt tokens are read in one step (`-b` and `-ub`).
+    /// 0 = auto (omitted, llama.cpp's own 2048 / 512). Only the values in
+    /// `BATCH_SIZES` are passed; anything else is auto.
+    pub batch_size: u32,
     /// GPU layers to offload. <0 = all (999, today's behavior); >=0 explicit
     /// (0 = CPU-only is a valid expert choice on RAM-starved boxes).
     pub gpu_layers: i32,
@@ -148,6 +152,7 @@ impl Default for EngineTuning {
             cache_type_k: "f16".into(),
             cache_type_v: "f16".into(),
             threads: -1,
+            batch_size: 0,
             gpu_layers: -1,
             mlock: false,
             no_mmap: false,
@@ -162,6 +167,10 @@ impl Default for EngineTuning {
 
 /// KV cache types this build of llama-server accepts and we consider sane.
 const KV_CACHE_TYPES: &[&str] = &["f16", "bf16", "q8_0", "q4_0"];
+
+/// Batch sizes Settings offers (GH #292). Bigger reads a long prompt faster
+/// and takes more memory for its work buffers.
+pub(crate) const BATCH_SIZES: &[u32] = &[128, 256, 512, 1024, 2048, 4096];
 
 /// The context size actually passed to the server (`tuning.ctx`, with 0
 /// falling back to the 8192 default — see `EngineTuning::ctx`).
@@ -982,6 +991,14 @@ pub(crate) fn server_args(
     if tuning.threads > 0 {
         args.push("-t".into());
         args.push(tuning.threads.to_string());
+    }
+    // GH #292: one number for both batches, as Ollama's num_batch does. The
+    // logical batch (-b) may not be smaller than the physical one (-ub).
+    if BATCH_SIZES.contains(&tuning.batch_size) {
+        args.push("-b".into());
+        args.push(tuning.batch_size.to_string());
+        args.push("-ub".into());
+        args.push(tuning.batch_size.to_string());
     }
     if let Some(mode) = load_mode(tuning.mlock, no_mmap) {
         args.push("--load-mode".into());
@@ -2243,6 +2260,8 @@ fn long_install_path_hint() -> &'static str {
 /// generic "Reinstall..." sentence (review-longpath.md Auflage 3).
 fn apply_engine_backend_dir(cmd: &mut Command, backend_dir: Option<&Path>) {
     let Some(dir) = backend_dir else { return };
+    // GH #282: the CPU modules in this folder are picked under the cap.
+    apply_cpu_cap(cmd);
     #[cfg(windows)]
     {
         match windows_current_dir_for_backend(dir) {
@@ -2680,6 +2699,141 @@ pub(crate) fn is_sigill(signal: Option<i32>) -> bool {
     signal == Some(SIGILL)
 }
 
+// ── CPU variant cap (GH #282) ────────────────────────────────────────────────
+//
+// The Windows and Linux engine ships one ggml CPU module per instruction-set
+// level and ggml loads the one with the best score. Upstream scored by CPUID
+// alone, so a Zen 5 laptop whose Windows keeps the AVX-512 registers off got
+// an AVX-512 module and every start died with 0xC000001D. LU's patch 0005
+// (scripts/llama-patches) asks XCR0 too, and it reads a cap from this
+// variable: "avx2" leaves the AVX-512 modules out, "sse42" every AVX one.
+//
+// The cap is set two ways. Before the first start, when the CPU reports a
+// level the OS does not save (the #282 case, read here the same way the patch
+// reads it, so it holds also if a module still faults). And after a start
+// that died on an illegal instruction: the next start takes the level below.
+// It lives as long as the app, for the chat engine, the embeddings server and
+// every tool run of the same binary (apply_engine_backend_dir).
+
+/// The variable patch 0005 reads in `ggml_backend_cpu_x86_score`.
+const CPU_CAP_ENV: &str = "LU_GGML_CPU_CAP";
+
+/// The highest instruction level an engine CPU module may use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum CpuCap {
+    Sse42 = 0,
+    Avx2 = 1,
+    Full = 2,
+}
+
+impl CpuCap {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            0 => CpuCap::Sse42,
+            1 => CpuCap::Avx2,
+            _ => CpuCap::Full,
+        }
+    }
+
+    /// The value of [`CPU_CAP_ENV`], none for no cap.
+    fn env_value(self) -> Option<&'static str> {
+        match self {
+            CpuCap::Full => None,
+            CpuCap::Avx2 => Some("avx2"),
+            CpuCap::Sse42 => Some("sse42"),
+        }
+    }
+
+    /// The next level down, none below the last one.
+    fn lower(self) -> Option<Self> {
+        match self {
+            CpuCap::Full => Some(CpuCap::Avx2),
+            CpuCap::Avx2 => Some(CpuCap::Sse42),
+            CpuCap::Sse42 => None,
+        }
+    }
+}
+
+static CPU_CAP: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(CpuCap::Full as u8);
+
+/// The cap a machine needs before anything ran: a level the CPU reports but
+/// the OS does not save is a fault on its first instruction. Pure, so the
+/// #282 case can be tested on any machine.
+#[cfg_attr(not(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux"))), allow(dead_code))]
+fn cpu_cap_for(cpu_avx: bool, os_avx: bool, cpu_avx512: bool, os_avx512: bool) -> CpuCap {
+    if cpu_avx && !os_avx {
+        CpuCap::Sse42
+    } else if cpu_avx512 && !os_avx512 {
+        CpuCap::Avx2
+    } else {
+        CpuCap::Full
+    }
+}
+
+/// What this machine's CPU reports and what its OS saves, as [`cpu_cap_for`]
+/// takes it. CPUID says what the processor has; `is_x86_feature_detected!`
+/// also asks XCR0 whether the OS saves the registers.
+#[cfg(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux")))]
+fn measured_cpu_cap() -> CpuCap {
+    use std::arch::x86_64::{__cpuid, __cpuid_count};
+    #[allow(unused_unsafe)]
+    let (leaf1, leaf7) = unsafe {
+        let max = __cpuid(0).eax;
+        (__cpuid(1), if max >= 7 { Some(__cpuid_count(7, 0)) } else { None })
+    };
+    let cpu_avx = (leaf1.ecx >> 28) & 1 == 1;
+    let cpu_avx512 = leaf7.is_some_and(|l| (l.ebx >> 16) & 1 == 1);
+    cpu_cap_for(cpu_avx, is_x86_feature_detected!("avx"), cpu_avx512, is_x86_feature_detected!("avx512f"))
+}
+
+/// The cap in force. The first call measures the machine.
+pub(crate) fn current_cpu_cap() -> CpuCap {
+    static MEASURED: std::sync::Once = std::sync::Once::new();
+    MEASURED.call_once(|| {
+        #[cfg(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux")))]
+        {
+            let cap = measured_cpu_cap();
+            if cap != CpuCap::Full {
+                tracing::warn!(
+                    target: "engine",
+                    cap = ?cap,
+                    "the processor reports instructions the system does not switch on, so the LU Engine leaves the CPU builds that use them out"
+                );
+                CPU_CAP.fetch_min(cap as u8, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    });
+    CpuCap::from_u8(CPU_CAP.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+/// After a start that died on an illegal instruction: the cap one level
+/// lower, or none when there is nothing smaller to try. Only where the engine
+/// ships several CPU modules (Windows and Linux on x86_64, with the folder in
+/// place); on a Mac there is one build and nothing to choose.
+fn lower_cpu_cap_after_fault(backend_dir: Option<&Path>) -> Option<CpuCap> {
+    if !cfg!(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux"))) {
+        return None;
+    }
+    if backend_dir.is_none_or(|dir| count_cpu_backend_modules(dir) < 2) {
+        return None;
+    }
+    let lower = current_cpu_cap().lower()?;
+    CPU_CAP.fetch_min(lower as u8, std::sync::atomic::Ordering::SeqCst);
+    Some(lower)
+}
+
+/// Put the cap on an engine command. Every child of the engine binary goes
+/// through `apply_engine_backend_dir`, which calls this.
+fn apply_cpu_cap(cmd: &mut Command) {
+    put_cpu_cap(cmd, current_cpu_cap());
+}
+
+fn put_cpu_cap(cmd: &mut Command, cap: CpuCap) {
+    if let Some(value) = cap.env_value() {
+        cmd.env(CPU_CAP_ENV, value);
+    }
+}
+
 /// [`std::os::unix::process::ExitStatusExt::signal`], cross-platform: `None`
 /// on Windows, where a `Command`'s `ExitStatus` has no such notion (a
 /// process there either exits with a code or does not exit).
@@ -2712,6 +2866,9 @@ fn log_cpu_features_once() {
             avx2 = is_x86_feature_detected!("avx2"),
             fma = is_x86_feature_detected!("fma"),
             f16c = is_x86_feature_detected!("f16c"),
+            // GH #282: whether the system switched AVX-512 on, not only the chip.
+            avx512f = is_x86_feature_detected!("avx512f"),
+            cpu_cap = ?current_cpu_cap(),
             "CPU instruction sets the LU Engine sidecar was built to require"
         );
         #[cfg(not(target_arch = "x86_64"))]
@@ -3291,6 +3448,17 @@ const LOG_FILE_NOTE: &str =
 /// `module_count` still distinguishes an empty Windows/Linux backend folder
 /// from a partially populated one; the mac branch ignores it on purpose,
 /// since the concept does not apply there regardless of what it reads.
+/// What the app tried after the fault. GH #282: on Windows and Linux it starts
+/// the smaller CPU builds before it gives up, so "did not retry" was no longer
+/// true there.
+fn illegal_retry_sentence(tried_smaller_builds: bool) -> &'static str {
+    if tried_smaller_builds {
+        "The app also tried the CPU builds for older processors, and they stopped the same way."
+    } else {
+        "The app did not retry, since the same binary would fail the same way again."
+    }
+}
+
 fn illegal_instruction_repair_sentence(module_count: Option<usize>, is_macos: bool) -> String {
     if is_macos {
         return " The LU Engine on Mac is one single build for every Mac, and this processor does \
@@ -3435,9 +3603,10 @@ pub(crate) fn start_failure_message(
         let module_count = backend_dir.map(count_cpu_backend_modules);
         let repair_sentence =
             illegal_instruction_repair_sentence(module_count, cfg!(target_os = "macos"));
+        let retry_sentence = illegal_retry_sentence(current_cpu_cap() != CpuCap::Full);
         format!(
             "The LU Engine exited immediately with an illegal-instruction fault. {missing_sentence} \
-             The app did not retry, since the same binary would fail the same way again.{repair_sentence} \
+             {retry_sentence}{repair_sentence} \
              LU Cloud or a custom endpoint (Settings, AI Backends) stay available in the meantime. \
              Check Settings, Troubleshoot for the CPU features line in the log."
         )
@@ -4129,7 +4298,7 @@ fn start_after_stop(
 
     let deadline = health_timeout_for(model_path);
     let ctx = Some(ctx_size);
-    let first = spawn_engine_attempt(
+    let mut first = spawn_engine_attempt(
         state,
         &binary,
         &desired_args,
@@ -4139,6 +4308,35 @@ fn start_after_stop(
         AttemptFlags { auto_layers, cpu_fallback: false },
         backend_dir.as_deref(),
     );
+    // GH #282: an illegal instruction on the first opcodes is the CPU module
+    // ggml picked, not the model or the card. The binary is the same, the
+    // module need not be: the next start takes the level below (patch 0005
+    // reads the cap), down to the baseline, before anything is given up.
+    while let Err(f) = &first {
+        if !(f.died && (is_illegal_instruction_exit(f.exit_code) || is_sigill(f.signal))) || stop_was_requested(state) {
+            break;
+        }
+        let Some(cap) = lower_cpu_cap_after_fault(backend_dir.as_deref()) else { break };
+        tracing::warn!(
+            target: "engine",
+            port,
+            cap = ?cap,
+            exit_code = f.exit_code.unwrap_or_default(),
+            signal = f.signal.unwrap_or_default(),
+            "the LU Engine died on an illegal instruction, starting it again with the CPU build one level smaller"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        first = spawn_engine_attempt(
+            state,
+            &binary,
+            &desired_args,
+            model_path,
+            port,
+            ctx,
+            AttemptFlags { auto_layers, cpu_fallback: false },
+            backend_dir.as_deref(),
+        );
+    }
     let failure = match first {
         Ok(startup) => {
             tracing::info!(target: "engine", port, attempt = 1, "the LU Engine is serving");
@@ -4192,7 +4390,9 @@ fn start_after_stop(
         // SIGILL. The old code ran the retry anyway ("attempt=1/2" in the
         // log, both dying identically) and cost the user the full
         // settle-and-relaunch wait for a foregone conclusion; this
-        // short-circuits straight to the message instead.
+        // short-circuits straight to the message instead. The smaller CPU
+        // builds were tried above (GH #282), those are the retries that can
+        // change the outcome.
         tracing::error!(
             target: "engine",
             port,
@@ -5883,7 +6083,7 @@ fn signal_meaning(signal: i32) -> Option<&'static str> {
 fn windows_code_meaning(code: i32) -> Option<&'static str> {
     match code as u32 {
         0xC000_0005 => Some("it crashed inside the engine or the graphics driver (access violation)"),
-        0xC000_001D => Some("the processor lacks AVX2, which the engine needs"),
+        0xC000_001D => Some("the engine used an instruction this computer cannot run"),
         0xC000_0409 => Some("the engine stopped itself on an internal error"),
         0xC000_00FD => Some("the engine ran out of stack"),
         0xC000_0017 | 0xC000_012D => Some("the computer ran out of memory"),
@@ -7532,6 +7732,7 @@ mod tests {
             cache_type_k: "q8_0".into(),
             cache_type_v: "q8_0".into(),
             threads: 8,
+            batch_size: 1024,
             gpu_layers: 20,
             mlock: true,
             no_mmap: true,
@@ -7551,9 +7752,35 @@ mod tests {
                 "-ctk", "q8_0",
                 "-ctv", "q8_0",
                 "-t", "8",
+                "-b", "1024",
+                "-ub", "1024",
                 "--load-mode", "mlock",
             ]
         );
+    }
+
+    /// GH #292: auto passes no batch at all, and a number Settings does not
+    /// offer (a hand-edited settings file) is auto as well.
+    #[test]
+    fn batch_size_is_passed_only_when_chosen_from_the_list() {
+        let has_batch = |t: &EngineTuning| build_server_args("/m.gguf", t, 8127, None, None, None).iter().any(|a| a == "-b" || a == "-ub");
+        assert!(!has_batch(&EngineTuning::default()));
+        assert!(!has_batch(&EngineTuning { batch_size: 777, ..Default::default() }));
+        for &n in BATCH_SIZES {
+            let args = build_server_args("/m.gguf", &EngineTuning { batch_size: n, ..Default::default() }, 8127, None, None, None);
+            let value = |flag: &str| args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone());
+            assert_eq!(value("-b"), Some(n.to_string()));
+            assert_eq!(value("-ub"), Some(n.to_string()));
+        }
+    }
+
+    /// The settings file writes camelCase; an older one without the field is auto.
+    #[test]
+    fn batch_size_reads_from_settings_and_defaults_to_auto() {
+        let t: EngineTuning = serde_json::from_str(r#"{"batchSize": 2048, "threads": 6}"#).unwrap();
+        assert_eq!((t.batch_size, t.threads), (2048, 6));
+        let old: EngineTuning = serde_json::from_str(r#"{"threads": 6}"#).unwrap();
+        assert_eq!(old.batch_size, 0);
     }
 
     /// E1 (3.0.9): every option LU hands the bundled llama.cpp, checked
@@ -7580,6 +7807,7 @@ mod tests {
             cache_type_k: "q8_0".into(),
             cache_type_v: "q8_0".into(),
             threads: 8,
+            batch_size: 4096,
             gpu_layers: 20,
             mlock: true,
             no_mmap: true,
@@ -7643,6 +7871,7 @@ mod tests {
             cache_type_k: "q8_0".into(),
             cache_type_v: "q4_0".into(),
             threads: 6,
+            batch_size: 512,
             gpu_layers: 24,
             mlock: true,
             no_mmap: true,
@@ -7667,6 +7896,8 @@ mod tests {
             "-ctk q8_0",
             "-ctv q4_0",
             "-t 6",
+            "-b 512",
+            "-ub 512",
             "--load-mode mlock",
             "--slot-save-path /slots",
         ] {
@@ -10407,7 +10638,13 @@ program_source:1571:27: note: subexpression not valid in a constant expression
             exit_cause_words(Some(0xC000_0005u32 as i32), None),
             "exit code 0xC0000005: it crashed inside the engine or the graphics driver (access violation)",
         );
-        assert!(exit_cause_words(Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None).contains("AVX2"));
+        // GH #282: an AVX2 machine whose system keeps AVX-512 off faults here
+        // too, so no instruction set is named.
+        assert_eq!(
+            exit_cause_words(Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None),
+            "exit code 0xC000001D: the engine used an instruction this computer cannot run",
+        );
+        assert!(!exit_cause_words(Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None).contains("AVX2"));
         // A driver error in the tail beats the generic signal guess.
         let exit = SidecarExit { code: None, signal: Some(9), stderr_tail: "CUDA error: an illegal memory access".into(), embed: false };
         assert!(engine_exit_note(&exit).contains("NVIDIA driver"));
@@ -11313,6 +11550,85 @@ program_source:1571:27: note: subexpression not valid in a constant expression
             .find("retrying once")
             .expect("the retry log line is gone from start_after_stop");
         assert!(guard < retry, "the illegal-instruction check no longer runs before the retry");
+    }
+
+    /// GH #282: Ryzen AI 9 365 (Zen 5), Windows 11 26H2. CPUID reports
+    /// AVX-512, the system does not switch its registers on, and every
+    /// AVX-512 CPU build died with 0xC000001D. The cap leaves them out.
+    #[test]
+    fn a_level_the_cpu_reports_but_the_system_does_not_save_is_capped() {
+        // Argument order: cpu_avx, os_avx, cpu_avx512, os_avx512.
+        assert_eq!(cpu_cap_for(true, true, true, false), CpuCap::Avx2, "the #282 machine");
+        assert_eq!(cpu_cap_for(true, false, true, false), CpuCap::Sse42, "AVX off in the system, AVX-512 with it");
+        assert_eq!(cpu_cap_for(true, false, false, false), CpuCap::Sse42);
+        // Negative controls: what the system saves is all the CPU has, no cap.
+        assert_eq!(cpu_cap_for(true, true, true, true), CpuCap::Full, "AVX-512 on and saved");
+        assert_eq!(cpu_cap_for(true, true, false, false), CpuCap::Full, "a CPU without AVX-512");
+        assert_eq!(cpu_cap_for(false, false, false, false), CpuCap::Full, "a CPU without AVX, nothing to leave out");
+    }
+
+    #[test]
+    fn the_cap_goes_down_one_level_at_a_time_and_ends_at_the_baseline() {
+        assert_eq!(CpuCap::Full.lower(), Some(CpuCap::Avx2));
+        assert_eq!(CpuCap::Avx2.lower(), Some(CpuCap::Sse42));
+        assert_eq!(CpuCap::Sse42.lower(), None);
+        for cap in [CpuCap::Full, CpuCap::Avx2, CpuCap::Sse42] {
+            assert_eq!(CpuCap::from_u8(cap as u8), cap);
+        }
+    }
+
+    /// The values patch 0005 reads (scripts/llama-patches, and the vitest on
+    /// it in build-llama-script.test.ts), on the command the engine runs.
+    #[test]
+    fn the_cap_reaches_the_engine_as_the_variable_patch_0005_reads() {
+        let env_of = |cap: CpuCap| {
+            let mut cmd = Command::new("lu-llama-server");
+            put_cpu_cap(&mut cmd, cap);
+            cmd.get_envs()
+                .find(|(k, _)| *k == std::ffi::OsStr::new(CPU_CAP_ENV))
+                .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+        };
+        assert_eq!(CPU_CAP_ENV, "LU_GGML_CPU_CAP");
+        assert_eq!(env_of(CpuCap::Avx2).as_deref(), Some("avx2"));
+        assert_eq!(env_of(CpuCap::Sse42).as_deref(), Some("sse42"));
+        // Negative control: no cap, no variable, ggml scores as upstream does.
+        assert_eq!(env_of(CpuCap::Full), None);
+        // Every engine child gets it: the one helper every spawn goes through.
+        let src = include_str!("engine.rs");
+        let helper = src.split("fn apply_engine_backend_dir(").nth(1).unwrap().split("\nfn ").next().unwrap();
+        assert!(helper.contains("apply_cpu_cap(cmd);"), "apply_engine_backend_dir no longer sets the cap");
+    }
+
+    #[test]
+    fn no_smaller_build_is_tried_without_a_folder_of_them() {
+        assert_eq!(lower_cpu_cap_after_fault(None), None);
+        let empty = tempfile::tempdir().unwrap();
+        assert_eq!(lower_cpu_cap_after_fault(Some(empty.path())), None);
+        assert_eq!(current_cpu_cap(), current_cpu_cap(), "asking does not lower it");
+    }
+
+    #[test]
+    fn after_the_smaller_builds_the_message_says_so() {
+        assert!(illegal_retry_sentence(false).contains("did not retry"));
+        let tried = illegal_retry_sentence(true);
+        assert!(tried.contains("older processors"), "{tried}");
+        assert!(!tried.contains("did not retry"), "{tried}");
+    }
+
+    /// GH #282: the illegal-instruction fault starts the smaller CPU builds
+    /// before the old short-circuit, and only that fault does.
+    #[test]
+    fn an_illegal_instruction_tries_the_smaller_cpu_builds_first() {
+        let src = include_str!("engine.rs");
+        let body = src.split("fn start_after_stop(").nth(1).unwrap().split("\nfn ").next().unwrap();
+        let ladder = body.find("while let Err(f) = &first {").expect("the ladder is gone from start_after_stop");
+        let lower = body.find("lower_cpu_cap_after_fault(backend_dir.as_deref())").expect("the ladder no longer lowers the cap");
+        let decided = body.find("let failure = match first {").expect("the first start is no longer matched");
+        let short_circuit = body.find("is_illegal_instruction_exit(failure.exit_code)").unwrap();
+        assert!(ladder < lower && lower < decided && decided < short_circuit);
+        let ladder_body = &body[ladder..decided];
+        assert!(ladder_body.contains("is_illegal_instruction_exit(f.exit_code) || is_sigill(f.signal)"), "only the illegal-instruction fault is retried here");
+        assert!(ladder_body.contains("stop_was_requested(state)"), "a stop by the user ends the ladder");
     }
 
     #[test]

@@ -23,6 +23,7 @@ import { MONOGRAM, MONOGRAM_INVERT } from './brand'
 import type { View } from '../../stores/uiStore'
 import { visibleView } from '../../lib/features'
 import { modelListIsStale, openaiEntriesAreStale } from '../../lib/model-list-staleness'
+import { useT, type MessageKey } from '../../i18n'
 
 /**
  * Die Navigation als Daten, nicht als sechs abgeschriebene Knoepfe.
@@ -39,29 +40,31 @@ import { modelListIsStale, openaiEntriesAreStale } from '../../lib/model-list-st
  */
 interface NavTarget {
   readonly id: string
-  readonly label: string
+  /** GH #288: the key of the label, its English text is in i18n/en.ts. */
+  readonly label: MessageKey
   /** `null` = kein View-Wechsel, sondern der Compare-Modus. */
   readonly view: View | null
   readonly localOnly?: boolean
 }
 
 const NAV_TARGETS: readonly NavTarget[] = [
-  { id: 'chat', label: 'Chat', view: 'chat' },
-  { id: 'create', label: 'Create', view: 'create' },
+  { id: 'chat', label: 'nav.chat', view: 'chat' },
+  { id: 'create', label: 'nav.create', view: 'create' },
   // Voice has no cloud service yet, so with the Cloud switch on it goes the
   // way Benchmark and Models go.
-  { id: 'voice', label: 'Voice', view: 'voice', localOnly: true },
-  { id: 'compare', label: 'Compare', view: null },
-  { id: 'benchmark', label: 'Benchmark', view: 'benchmark', localOnly: true },
+  { id: 'voice', label: 'nav.voice', view: 'voice', localOnly: true },
+  { id: 'compare', label: 'nav.compare', view: null },
+  { id: 'benchmark', label: 'nav.benchmark', view: 'benchmark', localOnly: true },
   // Neurons (P11, 3.0.9) left the header in 3.1.0: it is a plugin now, with
   // a window of its own (Plugins in the composer).
-  { id: 'models', label: 'Models', view: 'models', localOnly: true },
-  { id: 'settings', label: 'Settings', view: 'settings' },
+  { id: 'models', label: 'nav.models', view: 'models', localOnly: true },
+  { id: 'settings', label: 'nav.settings', view: 'settings' },
 ]
 
 export function Header() {
   const { currentView, toggleSidebar, setView } = useUIStore()
   const { settings, updateSettings } = useSettingsStore()
+  const tr = useT()
   const isComparing = useCompareStore((s) => s.isComparing)
   const activeModel = useModelStore((s) => s.activeModel)
   const [loadingState, setLoadingState] = useState<'idle' | 'loading' | 'unloading'>('idle')
@@ -386,7 +389,7 @@ export function Header() {
         <button
           onClick={toggleSidebar}
           className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 hover:text-gray-800 dark:hover:text-white transition-colors"
-          aria-label="Toggle sidebar"
+          aria-label={tr('header.toggleSidebar')}
         >
           <Menu size={15} />
         </button>
@@ -430,7 +433,7 @@ export function Header() {
           zusammen; was rechts steht, ist ein Zustandsanzeiger oder ein
           Schalter und klappt nie. Das Kebab steht deshalb hier, bei dem, was
           es aufnimmt, und nicht mehr drueben bei dem, was es nie aufnimmt. */}
-      <nav aria-label="Main" className="flex items-center justify-center gap-2 min-w-0 shrink">
+      <nav aria-label={tr('header.main')} className="flex items-center justify-center gap-2 min-w-0 shrink">
         {/* D-S20: EIN Breakpoint, nicht zwei. Vorher `xl` auf Create und `lg`
             ueberall sonst — dieselbe Leiste brach bei zwei verschiedenen
             Fensterbreiten, je nachdem, was gerade im Hauptbereich stand. Die
@@ -454,7 +457,7 @@ export function Header() {
               aria-current={isNavActive(t) ? 'page' : undefined}
               className={navClass(isNavActive(t))}
             >
-              {t.label}
+              {tr(t.label)}
             </button>
           ))}
         </div>
@@ -467,9 +470,9 @@ export function Header() {
             onClick={() => (showMoreMenu ? closeMoreMenu(false) : openMoreMenu())}
             aria-haspopup="menu"
             aria-expanded={showMoreMenu}
-            aria-label="Main navigation"
+            aria-label={tr('header.mainNavigation')}
             className="p-1 rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
-            title="Navigation"
+            title={tr('header.navigation')}
           >
             <MoreVertical size={16} />
           </button>
@@ -477,7 +480,7 @@ export function Header() {
           {showMoreMenu && (
             <div
               role="menu"
-              aria-label="Main navigation"
+              aria-label={tr('header.mainNavigation')}
               onPointerDown={(e) => e.stopPropagation()}
               onKeyDown={onMenuKeyDown}
               ref={moreMenuRef}
@@ -496,7 +499,7 @@ export function Header() {
                   onClick={() => { goto(t); closeMoreMenu(false) }}
                   className={navClass(isNavActive(t), true)}
                 >
-                  {t.label}
+                  {tr(t.label)}
                 </button>
               ))}
             </div>
@@ -523,15 +526,15 @@ export function Header() {
             className="flex items-center gap-1 t-micro text-gray-500 dark:text-gray-400"
             title={staleError.message}
           >
-            <span>stale</span>
+            <span>{tr('header.stale')}</span>
             <button
               onClick={handleRefreshStale}
               disabled={isRefreshing}
               className="flex items-center gap-0.5 rounded px-1 py-[1px] hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 disabled:opacity-50 transition-colors"
-              title={`Re-pull ${staleError.model}`}
+              title={tr('header.repull', { model: staleError.model })}
             >
               {isRefreshing ? <Loader2 size={9} className="animate-spin" /> : <RefreshCw size={9} />}
-              <span>Refresh</span>
+              <span>{tr('header.refresh')}</span>
             </button>
             <button
               onClick={() => {
@@ -539,8 +542,8 @@ export function Header() {
                 setStaleError(null)
               }}
               className="flex items-center rounded p-[1px] hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
-              title="Dismiss"
-              aria-label="Dismiss"
+              title={tr('common.dismiss')}
+              aria-label={tr('common.dismiss')}
             >
               <X size={9} />
             </button>
@@ -557,7 +560,7 @@ export function Header() {
         <button
           onClick={toggleTheme}
           className="p-1 rounded-md text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
-          title={settings.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          title={settings.theme === 'dark' ? tr('header.lightMode') : tr('header.darkMode')}
         >
           {settings.theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>

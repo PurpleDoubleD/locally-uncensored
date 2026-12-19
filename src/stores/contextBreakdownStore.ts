@@ -22,6 +22,10 @@ interface ContextBreakdownState {
 export interface SentSystemPrompt {
   text: string
   at: number
+  /** GH #257: the note that rode behind the newest user message (clock,
+   *  memories, retrieved passages, lib/turn-context.ts). On the desktop the
+   *  date and time go there, not into the system prompt. */
+  note?: string
 }
 
 export const useContextBreakdownStore = create<ContextBreakdownState>((set) => ({
@@ -53,9 +57,10 @@ export function publishStepBreakdown(
   convId: string | null | undefined,
   messages: readonly BreakdownMessage[],
   tools: readonly unknown[] | number,
+  turnNote?: string,
 ): void {
   if (!convId) return
-  noteSentSystemPrompt(convId, messages)
+  noteSentSystemPrompt(convId, messages, turnNote)
   try {
     const atMessageCount =
       useChatStore.getState().conversations.find((c) => c.id === convId)?.messages.length ?? 0
@@ -79,11 +84,14 @@ export function publishStepBreakdown(
 export function noteSentSystemPrompt(
   convId: string | null | undefined,
   messages: readonly BreakdownMessage[],
+  turnNote?: string,
 ): void {
   if (!convId) return
   try {
     const text = sentSystemText(messages)
-    useContextBreakdownStore.getState().noteSystem(convId, { text, at: Date.now() })
+    // Only a note that really went out in this request is shown.
+    const note = turnNote?.trim() && messages.some((m) => m.role === 'user' && m.content === turnNote) ? turnNote : undefined
+    useContextBreakdownStore.getState().noteSystem(convId, { text, at: Date.now(), ...(note ? { note } : {}) })
   } catch {
     // A missing preview must not break a send.
   }

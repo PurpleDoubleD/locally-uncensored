@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../../../test-support/english-source'
 import { resolve } from 'node:path'
 
 const h = vi.hoisted(() => ({ opened: [] as string[], mac: false }))
@@ -140,7 +140,7 @@ describe('W70: the handbook', () => {
   })
 
   it('Settings, Onboarding has Open handbook next to Re-run onboarding', () => {
-    const src = readFileSync(resolve(__dirname, '../../../settings/SettingsPage.tsx'), 'utf8')
+    const src = readEnglishSource(resolve(__dirname, '../../../settings/SettingsPage.tsx'))
     const section = src.slice(src.indexOf('<Section title="Onboarding">'), src.indexOf('<UpdateSection />'))
     expect(section).toContain('Re-run onboarding')
     expect(section).toMatch(/onClick=\{\(\) => \{ void openExternal\(handbookUrl\(HANDBOOK_START\)\) \}\}[\s\S]*Open handbook/)

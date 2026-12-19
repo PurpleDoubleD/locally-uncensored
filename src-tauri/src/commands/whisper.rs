@@ -300,7 +300,7 @@ fn voice_python() -> Option<String> {
 /// A command on the interpreter dictation uses. The private Python of Voice
 /// is started the way the voice loop starts it, without another
 /// installation's paths; the system Python keeps its environment.
-fn dictation_command(python: &str) -> std::process::Command {
+pub(crate) fn dictation_command(python: &str) -> std::process::Command {
     let mut cmd = crate::python::python_command(python);
     if voice_python().as_deref() == Some(python) {
         cmd.env_remove("PYTHONHOME").env_remove("PYTHONPATH");
@@ -310,7 +310,7 @@ fn dictation_command(python: &str) -> std::process::Command {
 
 /// The interpreter dictation runs on, or `None` when faster-whisper is in
 /// neither place. The second probe only runs when the first one says no.
-fn dictation_python(state: &AppState) -> Option<String> {
+pub(crate) fn dictation_python(state: &AppState) -> Option<String> {
     let lu = crate::commands::install::resolve_lu_python(state);
     if !lu.is_empty() && has_faster_whisper(&lu) {
         return choose_dictation_python(Some((lu, true)), None);

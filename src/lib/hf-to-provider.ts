@@ -31,6 +31,33 @@ export function parseHfUrl(url: string): HfRef | null {
   return { user: m[1], repo: m[2], filename: m[3] }
 }
 
+/** A Hugging Face model repository, as a link names it. */
+export interface HfRepoRef {
+  user: string
+  repo: string
+  /** `user/repo`, the id the HF API takes. */
+  id: string
+}
+
+/** First path parts of huggingface.co that are no user: pages, not repos. */
+const HF_NOT_A_USER = new Set(['datasets', 'spaces', 'models', 'docs', 'blog', 'api', 'settings', 'collections', 'papers', 'organizations', 'join', 'login', 'pricing', 'search', 'tasks', 'learn'])
+
+/**
+ * A120 (Discussion #356): the repository a pasted Hugging Face link names, or
+ * null when the text is no such link. A model search with the whole address
+ * in it found nothing. Takes the repo page (`huggingface.co/user/repo`, any
+ * tab behind it), a file address (`.../resolve/main/x.gguf`, parseHfUrl) and
+ * the Ollama form `hf.co/user/repo:Q4_K_M`, with or without `https://`.
+ */
+export function parseHfRepoRef(text: string): HfRepoRef | null {
+  const t = (text || '').trim()
+  const file = parseHfUrl(t)
+  if (file) return { user: file.user, repo: file.repo, id: `${file.user}/${file.repo}` }
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:huggingface\.co|hf\.co)\/([\w.-]+)\/([\w.-]+?)(?::[\w.-]+)?(?:[/?#].*)?$/i.exec(t)
+  if (!m || HF_NOT_A_USER.has(m[1].toLowerCase())) return null
+  return { user: m[1], repo: m[2], id: `${m[1]}/${m[2]}` }
+}
+
 /**
  * The repo path a HuggingFace download address names, in the spelling the tree
  * API uses: everything behind `/resolve/<rev>/`, without query or fragment,

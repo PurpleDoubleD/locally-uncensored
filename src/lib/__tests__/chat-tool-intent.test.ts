@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   detectChatToolCapability,
   detectChatToolIntent,
+  isTimeSensitiveQuestion,
   isMediaContinuation,
   resolveChatToolRoute,
   CHAT_TOOLS,
@@ -318,5 +319,32 @@ describe('noToolRanNote (Mac 3.1.4: "LU has no tools")', () => {
     'my research paper is about bees', 'explain how a web browser renders a page', 'welche Werkzeuge brauche ich fuer ein Regal',
   ])('Gegenprobe: "%s" gets none', (t) => {
     expect(noToolRanNote(t)).toBeNull()
+  })
+})
+
+// GH #294: "When did Dolly Parton die" went out without tools, so a local
+// model answered from its training data. Questions whose answer changes with
+// time route to the web tools; the English "die" only in a question about a
+// death, never the German article, and nothing a person owns.
+describe('a question that changes with time goes to the web (GH #294)', () => {
+  it.each([
+    'When did Dolly Parton die', 'when did dolly parton die?', 'Did Dolly Parton die?', 'Has Dolly Parton died?',
+    'Is Dolly Parton still alive?', 'Is Dolly Parton dead?', 'How old is Dolly Parton?',
+    'Who is the current president of the United States?', 'who is the ceo of openai',
+    'Wann ist Dolly Parton gestorben?', 'Wann starb Dolly Parton?', 'Lebt Dolly Parton noch?', 'Ist Dolly Parton tot?',
+    'Wer ist der aktuelle Bundeskanzler?', 'Wie alt ist Dolly Parton?',
+  ])('%s', (text) => {
+    expect(isTimeSensitiveQuestion(text)).toBe(true)
+    expect(detectChatToolCapability(text)).toBe('web')
+  })
+
+  it.each([
+    'is my battery dead?', 'why did my plant die?', 'how did my fish die', 'how old is the universe?',
+    'who was the first president of the united states?', 'die Katze schlaeft', 'Erklaer mir die Photosynthese',
+    'Is the server dead?', 'How do I kill a process that will not die?', 'What does the die command do in perl?',
+    'Wie alt ist das Universum?', 'Ist die Datei tot?', 'Lebt die Pflanze noch?', 'Who is the main character in Hamlet?',
+  ])('Gegenprobe: %s', (text) => {
+    expect(isTimeSensitiveQuestion(text)).toBe(false)
+    expect(detectChatToolCapability(text)).toBeNull()
   })
 })

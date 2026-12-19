@@ -32,6 +32,7 @@ import { parkApiKeyForBackend, restoreParkedApiKeyForBackend } from '../../lib/p
 import { isBuiltinEngineMissing } from '../../lib/builtin-engine-presence'
 import { providerBadgeClass } from '../../lib/provider-badge'
 import { engineNoticeDismissed as engineNoticeDismissedThisSession, dismissEngineNoticeForSession, resetEngineNoticeDismissal } from '../../lib/engine-notice-session'
+import { TextArea } from '../ui/TextArea'
 
 const isTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__
 
@@ -1213,7 +1214,7 @@ function ExtraModelIdsField({ baseUrl, fieldId = 'extra-model-ids' }: { baseUrl:
       <label className="text-[0.6rem] text-gray-500 mb-0.5 block" htmlFor={fieldId}>
         Model IDs the server does not list
       </label>
-      <textarea
+      <TextArea
         id={fieldId}
         data-testid="extra-model-ids"
         value={shown}

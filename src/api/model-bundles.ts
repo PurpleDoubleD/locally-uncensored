@@ -363,6 +363,40 @@ export function getImageBundles(): ModelBundle[] {
         },
       ],
     },
+    // FLUX.3 Image Klein (GH #359): the model sits in the gated
+    // black-forest-labs/flux-3-image-klein-comfy repo, which answers 401
+    // without a Hugging Face login and its license accepted, so LU cannot
+    // fetch it. Its two companions sit ungated at Comfy-Org, the same files
+    // by size and hash (read off the HF API on 17.12.2026), and are what
+    // findMatchingVAE / findMatchingCLIP name when they are missing.
+    {
+      name: 'FLUX.3 Image Klein Companion Files (Text Encoder + VAE)',
+      description: 'Not the model: the two files FLUX.3 Image Klein needs next to it. Get the model itself from black-forest-labs on Hugging Face (accept the license there).',
+      tags: ['FLUX.3', 'Companion Files', 'Text Encoder', 'VAE'],
+      verified: true,
+      totalSizeGB: 5.2,
+      vramRequired: 'depends on the model',
+      addonFor: 'FLUX.3 Image Klein',
+      workflow: 'flux3',
+      tier: 'best',
+      url: 'https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy',
+      files: [
+        {
+          name: 'Qwen3-VL 4B Text Encoder (int8)',
+          description: 'Required text encoder for FLUX.3 Image Klein.',
+          pulls: '', tags: ['Text Encoder', '4.9 GB'], updated: '',
+          downloadUrl: 'https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_int8_convrot.safetensors',
+          filename: 'qwen3vl_4b_int8_convrot.safetensors', subfolder: 'text_encoders', sizeGB: 4.86,
+        },
+        {
+          name: 'FLUX 2 VAE',
+          description: 'Required autoencoder for FLUX.3 Image Klein.',
+          pulls: '', tags: ['VAE', '336 MB'], updated: '',
+          downloadUrl: 'https://huggingface.co/Comfy-Org/vae-text-encorder-for-flux-klein-4b/resolve/main/split_files/vae/flux2-vae.safetensors',
+          filename: 'flux2-vae.safetensors', subfolder: 'vae', sizeGB: 0.34,
+        },
+      ],
+    },
     {
       name: 'Z-Image Turbo (Unfiltered, Fast)',
       description: 'Unfiltered image model. No safety filters. Text to Image and Image to Image.',

@@ -491,6 +491,32 @@ describe('build-llama.sh — the llama.cpp revision is pinned to a commit', { ti
     expect(patch).toContain('+            printf("LU norm %d %.6f\\n", (int) il, v[v.size() / 2]);')
   })
 
+  // GH #282 (3.1.3, PR #348 by PohpeDJH): a Zen 5 laptop whose OS keeps
+  // AVX-512 off died with 0xC000001D on every start. ggml scored a CPU variant
+  // by CPUID alone, so it picked an AVX-512 one; moving those four DLLs away
+  // made the AVX2 one load.
+  it('the repo\'s ggml patch scores a CPU variant only when the OS saves its registers, and below a cap LU sets', () => {
+    const patch = readFileSync(join(REPO_ROOT, 'scripts', 'llama-patches', '0005-ggml-cpu-x86-os-register-state.patch'), 'utf8')
+    expect([...patch.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1])).toEqual(['ggml/src/ggml-cpu/arch/x86/cpu-feats.cpp'])
+    // xgetbv faults without CR4.OSXSAVE, so XCR0 is read only behind that bit.
+    expect(patch).toMatch(/^\+ {8}if \(OSXSAVE\(\)\) \{\n\+ {12}xcr0 = xgetbv0\(\);$/m)
+    // XMM and YMM state (bits 1-2), then opmask, ZMM_Hi256 and Hi16_ZMM (bits 5-7), then the AMX tiles (17-18).
+    expect(patch).toContain('+    bool OS_AVX(void) { return OSXSAVE() && (xcr0 & 0x6) == 0x6; }')
+    expect(patch).toContain('+    bool OS_AVX512(void) { return OS_AVX() && (xcr0 & 0xe0) == 0xe0; }')
+    expect(patch).toContain('+    bool OS_AMX(void) { return OS_AVX() && (xcr0 & 0x60000) == 0x60000; }')
+    expect(patch).toMatch(/^\+#if defined\(GGML_FMA\) \|\| defined\(GGML_F16C\) \|\| defined\(GGML_AVX\) \|\| defined\(GGML_AVX2\) \|\| defined\(GGML_AVX_VNNI\) \|\| defined\(GGML_AVX512\)\n\+ {4}if \(!is\.OS_AVX\(\)\) \{ return 0; \}\n\+ {4}if \(lu_cpu_cap\(\) < 1\) \{ return 0; \}$/m)
+    expect(patch).toMatch(/^\+#ifdef GGML_AVX512\n\+ {4}if \(!is\.OS_AVX512\(\)\) \{ return 0; \}\n\+ {4}if \(lu_cpu_cap\(\) < 2\) \{ return 0; \}$/m)
+    expect(patch).toMatch(/^\+#ifdef GGML_AMX_INT8\n\+ {4}if \(!is\.OS_AMX\(\)\) \{ return 0; \}$/m)
+    // The cap engine.rs sets after an illegal-instruction fault, read by the same names.
+    expect(patch).toContain('+    const char * cap = std::getenv("LU_GGML_CPU_CAP");')
+    expect(patch).toContain('+    if (std::strcmp(cap, "avx2") == 0) { return 1; }')
+    expect(patch).toContain('+    if (std::strcmp(cap, "sse42") == 0) { return 0; }')
+    const engine = readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'commands', 'engine.rs'), 'utf8')
+    expect(engine).toContain('const CPU_CAP_ENV: &str = "LU_GGML_CPU_CAP";')
+    expect(engine).toMatch(/CpuCap::Avx2 => Some\("avx2"\)/)
+    expect(engine).toMatch(/CpuCap::Sse42 => Some\("sse42"\)/)
+  })
+
   // A40 (GH #259, 3.1.2): b11960's unary shader did not compile on the Metal
   // compiler of macOS 14 and 15. Upstream PR 31360 (c9daee1) is in the pin since
   // b12608, so the backport is gone and must not come back on top of it.

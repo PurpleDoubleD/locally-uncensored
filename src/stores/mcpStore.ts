@@ -9,6 +9,10 @@ interface MCPState {
   serverTools: Record<string, MCPToolDefinition[]>
   /** Why the last connect of a server failed, one sentence; not persisted. */
   serverErrors: Record<string, string>
+  /** Servers whose connect is still in its handshake; not persisted. */
+  connecting: string[]
+  /** What a connecting server is busy with (uvx or npx fetching it); not persisted. */
+  progress: Record<string, string>
 
   // CRUD
   addServer: (server: MCPServerConfig) => void
@@ -21,6 +25,8 @@ interface MCPState {
   clearServerTools: (id: string) => void
   /** Set (or with null clear) the sentence the server row shows. */
   setServerError: (id: string, error: string | null) => void
+  setConnecting: (id: string, on: boolean) => void
+  setProgress: (id: string, note: string | null) => void
 }
 
 export const useMCPStore = create<MCPState>()(
@@ -30,6 +36,8 @@ export const useMCPStore = create<MCPState>()(
       connectedServers: [],
       serverTools: {},
       serverErrors: {},
+      connecting: [],
+      progress: {},
 
       addServer: (server) =>
         set((state) => ({ servers: [...state.servers, server] })),
@@ -71,6 +79,19 @@ export const useMCPStore = create<MCPState>()(
         set((state) => {
           const { [id]: _, ...rest } = state.serverErrors
           return { serverErrors: error ? { ...rest, [id]: error } : rest }
+        }),
+
+      setConnecting: (id, on) =>
+        set((state) => ({
+          connecting: on
+            ? [...state.connecting.filter((x) => x !== id), id]
+            : state.connecting.filter((x) => x !== id),
+        })),
+
+      setProgress: (id, note) =>
+        set((state) => {
+          const { [id]: _, ...rest } = state.progress
+          return { progress: note ? { ...rest, [id]: note } : rest }
         }),
     }),
     {

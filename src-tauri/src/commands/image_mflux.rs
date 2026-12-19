@@ -1609,6 +1609,36 @@ pub(super) async fn generate(entry: &'static ImageCatalogEntry, pack: &'static P
     }))
 }
 
+/// The steps the engine's bar counts for `req` at `steps`.
+///
+/// A run that starts from an image skips the first part of the schedule and
+/// draws its bar over the rest: an edit at strength 0.3 and 25 steps draws
+/// `1/8` to `8/8` (F44, real run 18.12.2026). Measured against 25 the bar was
+/// never read, and Create stood at 0/25 to the end of the run. The count is
+/// the engine's own (`Config.init_time_step`, mflux 0.22.0): it starts at
+/// `max(1, int(steps * image_strength))`, the strength as the command line
+/// hands it over, read as a Python float.
+fn bar_steps(steps: u32, req: &Request) -> u32 {
+    let image_strength = if !req.images.is_empty() {
+        req.strength.filter(|s| *s < 1.0).map(|s| 1.0 - python_float(s))
+    } else {
+        req.init.as_ref().map(|(_, keep)| python_float(*keep))
+    };
+    match image_strength {
+        Some(kept) if kept > 0.0 => {
+            let skipped = ((steps as f64 * kept.min(1.0)) as u32).max(1);
+            steps.saturating_sub(skipped)
+        }
+        _ => steps,
+    }
+}
+
+/// A number as the engine reads it: the text the command carries, parsed
+/// as a double.
+fn python_float(v: f32) -> f64 {
+    v.to_string().parse().unwrap_or(v as f64)
+}
+
 /// One run of the engine: `req` into the PNG at `out`.
 async fn render(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Request, size: Option<(u32, u32)>, out: &Path) -> Result<(), String> {
     let root = models_root();
@@ -1643,7 +1673,8 @@ async fn render(entry: &'static ImageCatalogEntry, pack: &'static Pack, req: &Re
     );
 
     let run_out = out.to_path_buf();
-    tokio::task::spawn_blocking(move || run(&RUNS, cmd, &run_out, steps, Some(&run_pid_file())))
+    let drawn = bar_steps(steps, req);
+    tokio::task::spawn_blocking(move || run(&RUNS, cmd, &run_out, drawn, Some(&run_pid_file())))
         .await
         .map_err(|e| crate::commands::internal(format!("The image engine did not report back ({e}).")))?
         .map_err(crate::commands::internal)?;
@@ -2913,6 +2944,33 @@ mod tests {
         assert_eq!(runs.progress(), (true, 20, 40));
         *runs.pid() = None;
         assert_eq!(runs.progress(), (false, 0, 0), "a run that ended reports nothing");
+    }
+
+    #[test]
+    fn a_run_from_an_image_is_read_against_the_steps_its_bar_counts() {
+        // F44: an edit below full strength draws a shorter bar. The numbers
+        // are those of real runs of mflux 0.22.0.
+        let mut edit = request("make the fox white");
+        edit.images = vec![PathBuf::from("/s/fox.png")];
+        assert_eq!(bar_steps(25, &edit), 25, "full strength runs every step");
+        edit.strength = Some(0.3);
+        assert_eq!(bar_steps(25, &edit), 8, "the bar went 1/8 .. 8/8");
+        edit.strength = Some(MIN_EDIT_STRENGTH);
+        assert_eq!(bar_steps(25, &edit), 2);
+        edit.strength = Some(0.5);
+        assert_eq!(bar_steps(25, &edit), 13);
+        // A character's pass starts from the composition, kept at 0.35.
+        let mut pass = request("her");
+        pass.init = Some((PathBuf::from("/w/composition.png"), CAST_KEEP));
+        assert_eq!(bar_steps(25, &pass), 17);
+        assert_eq!(bar_steps(25, &request("a lighthouse")), 25);
+
+        let runs = Runs::new();
+        *runs.pid() = Some(1);
+        runs.steps.store(bar_steps(25, &edit), std::sync::atomic::Ordering::SeqCst);
+        runs.note(" 15%|#5        | 2/13 [00:07<00:50,  4.16s/it]");
+        assert_eq!(runs.progress(), (true, 2, 13), "the step reaches Create");
+        *runs.pid() = None;
     }
 
     #[test]

@@ -12,6 +12,7 @@
 // left out instead of shown as a setting nobody made.
 import type { GalleryItem } from '../../stores/createStore'
 import { ranPrompt } from './ran-prompt'
+import { renderTimeText } from './render-time'
 
 /** Runs that take no seed and no model from the picker (as result-facts.ts). */
 const TOOL_INTENTS: ReadonlySet<string> = new Set(['removebg', 'upscale', 'eraser'])
@@ -23,7 +24,7 @@ const NO_SLIDER_INTENTS: ReadonlySet<string> = new Set([
 ])
 
 export type RunSettingsSource = Partial<Pick<GalleryItem,
-  'type' | 'intent' | 'model' | 'toolModel' | 'negativePrompt' | 'seed' | 'steps' | 'cfgScale' | 'sampler' | 'width' | 'height' | 'loras'
+  'type' | 'intent' | 'model' | 'toolModel' | 'negativePrompt' | 'seed' | 'steps' | 'cfgScale' | 'sampler' | 'width' | 'height' | 'loras' | 'renderMs'
 >>
 
 /** B40: the LoRAs of a run, for its gallery entry. Nothing when none ran, so
@@ -76,7 +77,7 @@ export function runSettings(item: RunSettingsSource): RunSetting[] {
   // makes it again (the Mac's engine runs its own steps and guidance).
   if (item.type === 'audio') {
     if (typeof item.seed === 'number' && Number.isFinite(item.seed) && item.seed > 0) out.push({ label: 'Seed', value: String(item.seed) })
-    return out
+    return withRenderTime(out, item)
   }
   const sliders = !(item.intent && NO_SLIDER_INTENTS.has(item.intent))
   if (sliders && positive(item.steps)) out.push({ label: 'Steps', value: String(item.steps) })
@@ -86,6 +87,13 @@ export function runSettings(item: RunSettingsSource): RunSetting[] {
     out.push({ label: 'Seed', value: String(item.seed) })
   }
   if (positive(item.width) && positive(item.height)) out.push({ label: 'Size', value: `${item.width}×${item.height}` })
+  return withRenderTime(out, item)
+}
+
+/** W122: how long the run took, last, where the entry knows it. */
+function withRenderTime(out: RunSetting[], item: RunSettingsSource): RunSetting[] {
+  const took = renderTimeText(item.renderMs)
+  if (took) out.push({ label: 'Render time', value: took })
   return out
 }
 

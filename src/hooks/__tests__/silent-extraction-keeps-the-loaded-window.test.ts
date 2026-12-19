@@ -73,7 +73,7 @@ vi.mock('../../api/providers', () => ({
   getProviderIdFromModel: () => 'ollama',
 }))
 const generateEmbeddings = vi.fn(async () => [[] as number[]])
-const loadVectors = vi.fn(async () => new Map<string, { dim: number; vector: number[] }>())
+const loadVectors = vi.fn(async () => new Map<string, { model?: string; dim: number; vector: number[] }>())
 vi.mock('../../api/rag', () => ({
   generateEmbeddings: () => generateEmbeddings(),
   cosineSimilarity: (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0),
@@ -141,7 +141,7 @@ describe('the window of the silent extraction', () => {
     // (cosine 0.8), so the second silent call of the turn really goes out.
     memoryEntries = [{ id: 'old-1', type: 'user', title: 'Job', content: 'The user bakes bread.', scope: undefined }]
     generateEmbeddings.mockResolvedValue([[1, 0]])
-    loadVectors.mockResolvedValue(new Map([['old-1', { dim: 2, vector: [0.8, 0.6] }]]))
+    loadVectors.mockResolvedValue(new Map([['old-1', { model: 'nomic-embed-text', dim: 2, vector: [0.8, 0.6] }]]))
     // The speculative add changes the list, as the real store does.
     addMemory.mockImplementation(() => { memoryEntries = [...memoryEntries]; return 'mem-new' })
     for (const window of [undefined, 'backend-default'] as const) {

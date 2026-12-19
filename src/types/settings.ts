@@ -1,4 +1,5 @@
 import type { EnterKeyMode } from '../lib/enter-key'
+import type { UiLanguage } from '../i18n/languages'
 import type { CustomParam } from '../lib/custom-params'
 import type { AgentWorkspace } from './agent-workspace'
 import type { EffortLevel } from '../lib/effort'
@@ -51,6 +52,8 @@ export interface BuiltinEngineTuning {
   cacheTypeV: 'f16' | 'bf16' | 'q8_0' | 'q4_0'
   /** CPU threads for generation. <=0 = auto. */
   threads: number
+  /** GH #292: prompt tokens read per step (`-b`/`-ub`). 0 or absent = auto. */
+  batchSize?: number
   /** GPU layers to offload. -1 = all layers, 0 = CPU-only. */
   gpuLayers: number
   /** Pin the model in RAM (`--mlock`). */
@@ -95,6 +98,9 @@ export interface Settings {
   /** GH #202: what Enter does in the composer and in the edit field of an
    *  earlier message, 'send' (the default) or 'newline' (lib/enter-key.ts). */
   enterKey?: EnterKeyMode
+  /** GH #288: the language of the app's own text, 'en' (the default) or 'it'.
+   *  Picked in Settings only, never taken from the system (i18n/). */
+  language?: UiLanguage
   /** REA, the reverse engineering plugin of the agents (lib/plugins/rea.ts):
    *  on starts its local MCP server. Default off. */
   reaPluginEnabled: boolean
@@ -242,6 +248,10 @@ export interface Settings {
    *  21.10.2026). Optional: an existing profile has no key and reads as never,
    *  so no store version is spent on it. */
   engineIdleUnloadMinutes?: number
+  /** B3 (3.1.9): load the chosen LU Engine chat model when LU starts, so the
+   *  first message answers at once. Absent or true = on, as it always was;
+   *  false leaves the memory free until the first message. */
+  loadChatModelAtStart?: boolean
   /** Model ids an OpenAI-compatible server serves but does not list in
    *  /models, by endpoint (lib/extra-model-ids.ts `endpointKey`). GitHub #112. */
   extraModelIds: Record<string, string[]>
@@ -332,6 +342,16 @@ export interface Settings {
    * it only runs on a local embedder (bundled server or Ollama on loopback).
    */
   chatRecall?: boolean
+  /** GH #205: the embedding model recall uses on an Ollama on this computer,
+   *  '' or absent for the one Document Chat uses. The LU Engine embeds with
+   *  its own server model whatever this says. */
+  chatRecallEmbeddingModel?: string
+  /** GH #205: how many pieces one turn may bring back (lib/chat-recall.ts,
+   *  RECALL_DEPTH_CHOICES). Absent = 4. */
+  chatRecallDepth?: number
+  /** GH #205: how long one recalled piece is, in characters
+   *  (RECALL_PIECE_CHOICES). Absent = 1200. */
+  chatRecallPieceChars?: number
   /**
    * Auto-compact trigger, as a fraction of the send window. 2.6.8.
    *

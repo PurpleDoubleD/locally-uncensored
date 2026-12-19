@@ -9,7 +9,7 @@
  * Every way to the server is a fake, the catalogue a fixture.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, screen, act, fireEvent, renderHook } from '@testing-library/react'
+import { render, cleanup, screen, act, fireEvent, renderHook, waitFor } from '@testing-library/react'
 
 const QUOTA = {
   tier: 'pro', period: 'month', limits: { credits: 10_000_000 }, costs: { image: 1000, video: 10000 },
@@ -128,6 +128,10 @@ describe('one button, one price', () => {
     expect(useCreateStore.getState().cloudStudioCredits).toBe(48000)
     fireEvent.click(button)
     await flush()
+    // Under a full parallel run the two steps can need more than the flush
+    // above (3.1.9 gate runs); wait for the second submit, not for a fixed count.
+    await waitFor(() => expect(cloud.submits).toHaveLength(2))
+    await waitFor(() => expect(document.querySelector('[data-swap-one-click=done]')).toBeTruthy())
     expect(built.models).toEqual(['scail-2'])
     expect(cloud.submits.map((s) => [s.model, s.params.swap_step, s.params.swap_consent])).toEqual([
       ['nano-banana-pro-edit', 'frame', true], ['scail-2', 'video', true],
@@ -145,12 +149,14 @@ describe('one button, one price', () => {
     await flush()
     fireEvent.click(createButton())
     await flush()
+    await waitFor(() => expect(screen.getByText(/refused this image/)).toBeTruthy())
     expect(cloud.submits.map((s) => s.params.swap_step)).toEqual(['frame'])
     expect(screen.getByText(/refused this image\. Nothing was charged, and the video was not started\./)).toBeTruthy()
     expect(screen.getByText('Change character')).toBeTruthy()
     cloud.state.refuse = false
     fireEvent.click(screen.getByText('Turn on Uncensored and retry'))
     await flush()
+    await waitFor(() => expect(cloud.submits).toHaveLength(2))
     expect(cloud.submits[1].model).toBe('qwen-image-2.1-edit')
     expect(useSwapOneClick.getState().openModels).toBe(true)
     // Uncensored turns the check on: the open frame waits for Continue.

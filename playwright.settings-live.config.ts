@@ -39,7 +39,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   webServer: {
-    command: `npx vite --port ${port} --strictPort`,
+    command: `npx vite --port ${port} --strictPort --bypass-lock`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 120_000,

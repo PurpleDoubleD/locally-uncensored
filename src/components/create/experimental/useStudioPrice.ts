@@ -42,9 +42,16 @@ import { studioQuote } from '../../../api/cloud/studio'
 import { StudioQuoteChangedError } from '../../../api/cloud/studio'
 import { CloudJobError } from '../../../api/cloud/client'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
+import { clipSeconds } from '../../../lib/clip-frames'
 
 /** Laenge einer Ton- oder Bildspur, im Browser gemessen. */
 export function mediaSeconds(url: string, kind: 'audio' | 'video'): Promise<number | undefined> {
+  // A clip the window cannot play (Linux without an H.264 decoder, #286):
+  // the app reads its length with ffmpeg (lib/clip-frames).
+  return kind === 'video' ? clipSeconds(url, (u) => secondsInWindow(u, kind)) : secondsInWindow(url, kind)
+}
+
+function secondsInWindow(url: string, kind: 'audio' | 'video'): Promise<number | undefined> {
   return new Promise((resolve) => {
     const el = document.createElement(kind)
     const done = (v?: number) => { el.src = ''; resolve(v) }
