@@ -11,7 +11,7 @@ a main window that no longer freezes on Windows after setup, a character
 trainer that keeps the NVIDIA card, and the credits left in the prompt window.
 On top of that, a long open thought stays light, HEIC photos work in the chat,
 Linux starts without a tray, and Windows gets an agent sandbox as a beta.
-LU Cloud keeps its open models: thirty-seven video models and eleven image
+LU Cloud keeps its open models: thirty-five video models and eleven image
 models in the cloud catalogue.
 
 ### Added

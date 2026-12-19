@@ -82,7 +82,7 @@ describe('cloud pitch', () => {
   it('the sales panel says three things, in the order the order named them', () => {
     expect(cloudSalesLines()).toEqual([
       '12 No Filter chat models',
-      '37 uncensored video models',
+      '35 uncensored video models',
       '11 uncensored image models',
     ])
   })

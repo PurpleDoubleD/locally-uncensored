@@ -1166,7 +1166,7 @@ for (const hit of flat.match(/Subscribers get about [\d.]+x more credits per eur
   assert.equal(hit, `Subscribers get about ${factor.toFixed(1)}x more credits per euro`,
     `CHANGELOG.md ${appVersion}: the subscriber sentence does not read as the live tables compute it`)
 }
-const ZAHLWORT = { three: 3, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, thirteen: 13, fourteen: 14, fifteen: 15, seventeen: 17, 'thirty-four': 34, 'thirty-seven': 37 }
+const ZAHLWORT = { three: 3, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, thirteen: 13, fourteen: 14, fifteen: 15, seventeen: 17, 'thirty-four': 34, 'thirty-five': 35 }
 const zahl = (text) => (/^\d+$/.test(text) ? Number(text) : ZAHLWORT[text.toLowerCase()])
 for (const [kind, expected] of [['video', openVideo], ['image', openImage]]) {
   const claims = [
@@ -1289,7 +1289,7 @@ console.log(`Sales card guard passed: ${fremdeKarten} plan and pack cards outsid
 // 19.12.2026. Alles darueber prueft Anker, Tabellen und Karten. Der Fliesstext
 // daneben, die FAQ-Daten, die Beschreibungen im Seitenkopf und die zwei
 // Sprachmodell-Dateien hingen an nichts: der Katalog wuchs auf 44 Chat- und
-// 37 offene Videomodelle, und 31 Seiten sagten weiter 41 und 17, darunter der
+// 37 offene Videomodelle (seit H3 Enhanced weg ist 35), und 31 Seiten sagten weiter 41 und 17, darunter der
 // Kopf der Preisseite neben der richtigen Tabelle. Hier wird jede Zahl
 // gelesen, die Chat-, Flash-, Bild- oder Videomodelle der Cloud zaehlt, als
 // Ziffer oder als Wort, dazu jeder Satz, der offenes Video nur mit Startbild

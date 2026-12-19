@@ -52,7 +52,7 @@ test('without a session one click opens the sales panel, not a login form', asyn
   // Die drei gezaehlten Zeilen.
   const lines = page.getByTestId('cloud-sales-lines')
   await expect(lines).toContainText('12 No Filter chat models')
-  await expect(lines).toContainText('37 uncensored video models')
+  await expect(lines).toContainText('35 uncensored video models')
   await expect(lines).toContainText('11 uncensored image models')
 
   // Der Abo-Satz unter dem Knopf.
