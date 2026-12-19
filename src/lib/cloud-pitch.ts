@@ -219,7 +219,7 @@ export const CLOUD_PITCH: CloudPitchNumbers = {
   flashDailyTokens: 500_000,
   imageModels: 22,
   videoModels: 52,
-  openImageModels: 13,
+  openImageModels: 11,
   openVideoModels: 37,
   hostedMonthlyEUR: 19,
   hostedCredits: 900_000,

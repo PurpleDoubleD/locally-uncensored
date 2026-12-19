@@ -83,7 +83,7 @@ describe('cloud pitch', () => {
     expect(cloudSalesLines()).toEqual([
       '12 No Filter chat models',
       '37 uncensored video models',
-      '13 uncensored image models',
+      '11 uncensored image models',
     ])
   })
 

@@ -21,9 +21,9 @@
   },
   "flash_daily_tokens": 500000,
   "flash_models_by_tier": {
-    "hosted": 11,
-    "hosted-pro": 12,
-    "hosted-max": 12
+    "hosted": 13,
+    "hosted-pro": 14,
+    "hosted-max": 14
   },
   "included_flash_models": {
     "hosted": [
@@ -37,6 +37,8 @@
       "meta-llama/Llama-3.3-70B-Instruct-Turbo",
       "google/gemma-4-31B-it-turbo",
       "openai/gpt-oss-20b",
+      "XiaomiMiMo/MiMo-V2.6-Flash",
+      "tencent/Hy4-flash",
       "mistralai/Mistral-Small-3.2-24B-Instruct-2506"
     ],
     "hosted-pro": [
@@ -51,6 +53,8 @@
       "meta-llama/Llama-3.3-70B-Instruct-Turbo",
       "google/gemma-4-31B-it-turbo",
       "openai/gpt-oss-20b",
+      "XiaomiMiMo/MiMo-V2.6-Flash",
+      "tencent/Hy4-flash",
       "mistralai/Mistral-Small-3.2-24B-Instruct-2506"
     ],
     "hosted-max": [
@@ -65,6 +69,8 @@
       "meta-llama/Llama-3.3-70B-Instruct-Turbo",
       "google/gemma-4-31B-it-turbo",
       "openai/gpt-oss-20b",
+      "XiaomiMiMo/MiMo-V2.6-Flash",
+      "tencent/Hy4-flash",
       "mistralai/Mistral-Small-3.2-24B-Instruct-2506"
     ]
   },

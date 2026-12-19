@@ -76,7 +76,8 @@ const ERWARTET = {
   // Edit, Lustify v8, WAI Illustrious) sind dreizehn; elf klassische plus 23
   // Studio-Videomodelle sind 34.
   // 19.12.2026: dazu Seedance 2.6 (Text, Bild, Referenz), 37.
-  openImageModels: 13,
+  // 19.12.2026: Seedream 5.5 und Edit tragen fewFilters, nicht Uncensored: elf.
+  openImageModels: 11,
   openVideoModels: 37,
   hostedMonthlyEUR: 19,
   hostedCredits: 900_000,

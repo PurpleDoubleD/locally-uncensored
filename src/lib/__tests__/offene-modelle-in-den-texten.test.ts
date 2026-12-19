@@ -52,7 +52,7 @@ const neuesterAbschnitt = () => {
   const ende = text.indexOf('\n## [', start + 1)
   return ende === -1 ? text.slice(start) : text.slice(start, ende)
 }
-const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 17: 'seventeen', 8: 'eight', 13: 'thirteen', 34: 'thirty-four', 37: 'thirty-seven' }
+const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 17: 'seventeen', 8: 'eight', 11: 'eleven', 37: 'thirty-seven' }
 
 /**
  * Die alte Aussage, an ihrer Form erkannt statt an einem festen Satz: ein
@@ -210,11 +210,11 @@ describe('die Zahl der offenen Modelle', () => {
 
     // Die Herleitung aus dem Kommentar in cloud-pitch.ts, Zahl fuer Zahl.
     // 14.12.2026: dazu 13 MiniMax H3, 3 Wan 3.0 Pro und Seedance 2.5 Flash im Video,
-    // Seedream 5.5 (Bild und Edit), Qwen Edit, Lustify v8 und WAI Illustrious im Bild.
+    // Qwen Edit, Lustify v8 und WAI Illustrious im Bild. Seedream 5.5 traegt fewFilters und zaehlt nicht.
     expect(teile('[data-open-video-row]', 'clipCredits')).toEqual({ klassisch: 11, ausDemStudio: 26 })
-    expect(teile('[data-open-image-row]', 'imageCredits')).toEqual({ klassisch: 3, ausDemStudio: 10 })
+    expect(teile('[data-open-image-row]', 'imageCredits')).toEqual({ klassisch: 3, ausDemStudio: 8 })
     expect(CLOUD_PITCH.openVideoModels).toBe(11 + 26)
-    expect(CLOUD_PITCH.openImageModels).toBe(3 + 10)
+    expect(CLOUD_PITCH.openImageModels).toBe(3 + 8)
   })
 
   it('und das Blatt liest die Zahl, statt sie zu tippen', () => {
