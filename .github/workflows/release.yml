@@ -302,6 +302,10 @@ jobs:
         # previous run's Linux files, which carry the new version number and
         # none of the new code. A stall here has to fail fast and loudly.
         timeout-minutes: 20
+        # bundleMediaFramework copies the GStreamer plugins installed HERE into
+        # the AppImage. Without libav (avdec_h264) and plugins-bad (h264parse)
+        # the AppImage cannot play an H.264 MP4, and Extend failed with "could
+        # not read the video" on Linux (GH #286).
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -320,7 +324,9 @@ jobs:
             curl \
             wget \
             file \
-            libssl-dev
+            libssl-dev \
+            gstreamer1.0-libav \
+            gstreamer1.0-plugins-bad
 
       # ── llama.cpp sidecar ────────────────────────────────────────────────
       - name: Sidecar build cache
