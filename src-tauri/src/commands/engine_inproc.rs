@@ -1299,10 +1299,14 @@ fn launch(kind: Kind, model_path: &str, n_ctx_req: u32, port: u16, gpu_layers: u
 }
 
 /// An architecture this engine is known not to load, with the sentence for it.
-/// llama-cpp-2 0.1.154 predates Inkling 2, so on a phone it runs through Remote.
+/// llama-cpp-2 0.1.154 predates Inkling 2 and Muse Glimmer, so on a phone they
+/// run through Remote.
 pub(crate) fn refused_architecture(arch: &str) -> Option<&'static str> {
-    matches!(arch, "inkling2" | "inkling2_loop")
-        .then_some("Inkling 2 Mini does not run on this phone. Use it through Remote from your computer.")
+    match arch {
+        "inkling2" | "inkling2_loop" => Some("Inkling 2 Mini does not run on this phone. Use it through Remote from your computer."),
+        "muse-glimmer" => Some("Muse Glimmer does not run on this phone. Use it through Remote from your computer."),
+        _ => None,
+    }
 }
 
 // ── Worker thread (owns model and context) ──────────────────────────────────
@@ -2927,9 +2931,10 @@ mod tests {
     }
 
     #[test]
-    fn inkling_is_refused_with_a_sentence_and_nothing_else_is() {
+    fn inkling_and_muse_are_refused_with_a_sentence_and_nothing_else_is() {
         assert!(refused_architecture("inkling2").is_some());
         assert!(refused_architecture("inkling2_loop").is_some());
+        assert!(refused_architecture("muse-glimmer").is_some_and(|s| s.starts_with("Muse Glimmer ")));
         for arch in ["qwen3", "gemma4", "llama", "lfm3", ""] {
             assert_eq!(refused_architecture(arch), None, "{arch}");
         }

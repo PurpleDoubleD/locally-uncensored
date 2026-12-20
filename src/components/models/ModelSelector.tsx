@@ -420,7 +420,7 @@ function getProviderBadge(model: AIModel) {
 // the most common local-chat picks; cloud-only families (Claude/GPT)
 // come after the local ones; 'Other' always last.
 const FAMILY_ORDER: string[] = [
-  'Qwen', 'Gemma', 'Llama', 'Mistral', 'DeepSeek', 'Phi', 'Hermes',
+  'Qwen', 'Gemma', 'Llama', 'Muse', 'Mistral', 'DeepSeek', 'Phi', 'Hermes',
   'Dolphin', 'GLM', 'gpt-oss', 'Yi', 'Command',
   'Claude', 'GPT / o-series', 'Gemini', 'Grok',
 ]

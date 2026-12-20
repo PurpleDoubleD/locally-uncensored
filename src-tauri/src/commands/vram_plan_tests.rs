@@ -190,6 +190,30 @@ fn gemma31_part() -> ImagePart {
 }
 
 #[test]
+fn muse_glimmer_is_planned_the_way_the_engine_allocates_it() {
+    // llama-server -lv 4 at b13547 (Metal, Meta's Q4_K): 39 of 52 layers keep
+    // a window of 2048, 4 slots on one cache.
+    let s = shape_of("Muse-Glimmer-1.5-30B-INT4-Q4_K");
+    assert!(!s.unknown_types);
+    assert_eq!(s.n_layer(), 52);
+    assert_eq!(s.window, Window::Sliding(2048));
+    assert_eq!(s.layers.iter().filter(|l| l.swa).count(), 39);
+    assert_eq!(s.cells(16384), (16384, 8704));
+    // "KV buffer size" 208.00 + 331.50 and 832.00 + 331.50 MiB.
+    let mib = |ctx| mib_floor(s.cache_bytes(&CacheConfig::new(ctx, "f16", "f16", "auto")));
+    assert_eq!((mib(16384), mib(65536)), (539, 1163));
+    // "MTL0_Mapped model buffer size = 14225.66 MiB", embedding on the CPU.
+    let all = s.split(Placement { ngl: s.all_layers(), cpu_moe: 0, cpu_ffn: 0 }, &CacheConfig::new(16384, "f16", "f16", "auto"), &ImagePart::default());
+    assert!((mib_floor(all.card.weights) - 14225).abs() <= 2, "{} MiB", mib_floor(all.card.weights));
+
+    // "[mtmd] estimated worst-case memory usage of mmproj is 1926.06 MiB".
+    let name = "mmproj-Muse-Glimmer-1.5-30B-INT4";
+    let p = ImagePart::from_head(manifest()[name]["fileBytes"].as_u64().unwrap(), Some(&head_of(name)));
+    let total = (p.bytes + p.compute) / MIB;
+    assert!((1926..=1960).contains(&total), "{total} MiB");
+}
+
+#[test]
 fn an_image_part_is_priced_like_llama_cpp_prices_it() {
     // llama-server -lv 4 (b9949): "[mtmd] estimated worst-case memory usage
     // of mmproj is 1302.47 MiB" for gemma-4-31B's part.

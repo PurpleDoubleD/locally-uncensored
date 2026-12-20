@@ -23,6 +23,7 @@ const FAMILY_MATCHERS: Array<{ family: string; test: RegExp }> = [
   { family: 'GLM',        test: /^glm|^chatglm|^zai/ },
   { family: 'Kimi',       test: /^kimi|^moonshot/ },
   { family: 'Llama',      test: /^llama|^meta[-_]?llama/ },
+  { family: 'Muse',       test: /^(?:meta-)?muse-/ },
   { family: 'Gemma',      test: /^gemma/ },
   { family: 'MiniMax',    test: /^minimax/ },
   // LU Cloud since 14.12.2026: MiMo V2.6 Flash (Xiaomi), Hy4 and Hy4 flash

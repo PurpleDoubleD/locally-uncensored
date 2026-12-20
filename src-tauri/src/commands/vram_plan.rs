@@ -117,7 +117,7 @@ pub(crate) enum Window {
     /// Every layer attends to the whole context.
     None,
     /// Some layers keep only the last `n` tokens (Gemma 2/3/4, gpt-oss,
-    /// Cohere 2, OLMo 2, EXAONE 4) or attend in chunks of `n` (Llama 4).
+    /// Cohere 2, OLMo 2, EXAONE 4, Muse Glimmer) or attend in chunks of `n` (Llama 4).
     Sliding(u64),
 }
 
@@ -253,6 +253,7 @@ impl ModelShape {
             "exaone-moe" => (if n_swa_key > 0 { n_swa_key } else { 128 }, periodic(4, false)),
             "exaone4" if n_layer == 64 => (if n_swa_key > 0 { n_swa_key } else { 4096 }, periodic(4, false)),
             "gpt-oss" => (n_swa_key, periodic(2, false)),
+            "muse-glimmer" => (n_swa_key, if pattern_scalar.is_some() { periodic(4, false) } else { pattern_array() }),
             "smallthinker" if n_swa_key > 0 => (4096, periodic(4, true)),
             "mellum" if n_swa_key > 0 => (n_swa_key, if pattern_scalar.is_some() { periodic(4, false) } else { pattern_array() }),
             // Llama 4 attends in chunks of 8192 unless the head says 0.
@@ -743,12 +744,20 @@ impl ImagePart {
     /// MiB) reserves 151 MiB for a 768x768 picture, llama.cpp's own estimate
     /// for the part is 1302 MiB; the audio encoder of a Gemma 4 12B part 59
     /// MiB. Priced at 160 MiB or 14 % of the weights for pictures, whichever
-    /// is more, and 64 MiB for sound.
+    /// is more, and 64 MiB for sound. The part of Muse Glimmer 1.5 wants more:
+    /// 339 MiB beside 1587 MiB of weights (b13547, estimate 1926 MiB), 22 %.
     pub(crate) fn from_head(bytes: u64, head: Option<&GgufHead>) -> Self {
         let flag = |k: &str| head.and_then(|h| h.keys.get(k)).map(|m| matches!(m, crate::commands::gguf::Meta::Int(1)));
         let vision = flag("clip.has_vision_encoder").unwrap_or(true);
         let audio = flag("clip.has_audio_encoder").unwrap_or(false);
-        Self::priced(bytes, vision, audio)
+        let muse = ["clip.vision.projector_type", "clip.projector_type"]
+            .iter()
+            .any(|k| matches!(head.and_then(|h| h.keys.get(*k)), Some(crate::commands::gguf::Meta::Str(s)) if s.starts_with("muse-glimmer")));
+        let mut part = Self::priced(bytes, vision, audio);
+        if muse {
+            part.compute = part.compute.max(bytes / 100 * 22);
+        }
+        part
     }
 
     fn priced(bytes: u64, vision: bool, audio: bool) -> Self {

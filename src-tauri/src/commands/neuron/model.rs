@@ -168,9 +168,9 @@ pub fn is_chat_arch(arch: &str) -> bool {
 /// Every Neurons route ends in one (ready-made and own sliders, features,
 /// single neurons), so on these the vector tool aborts ("0 layer outputs")
 /// and a vector would do nothing even if it existed. Read from
-/// `src/models/*.cpp` at the engine pin (b12977): `qwen4exp` names its layer
-/// output "l_last" and never calls `build_cvec` (3.1.6, the first engine that
-/// loads Qwen 4).
+/// `src/models/*.cpp` at the engine pin (b13547): `qwen4exp` calls `build_cvec`
+/// by now, but still names its layer output "l_last", and the vector tool
+/// looks for "l_out".
 pub const NO_CONTROL_VECTOR_ARCHS: &[&str] = &["qwen4exp"];
 
 pub fn takes_control_vectors(arch: &str) -> bool {

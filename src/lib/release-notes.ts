@@ -1166,7 +1166,7 @@ const NOTE_319: ReleaseNote = {
     },
     {
       title: 'Models.',
-      detail: 'FLUX.3 Image Klein and Wan 2.2 A14B from QuantStack run with their own parts, and big image models load smaller on cards they do not fit.',
+      detail: 'Muse Glimmer 1.5 30B from Meta runs in the LU Engine and in Ollama, with pictures, tools and thinking. FLUX.3 Image Klein and Wan 2.2 A14B from QuantStack run with their own parts, and big image models load smaller on cards they do not fit.',
     },
     ...NOTE_318.lines,
   ],

@@ -90,7 +90,7 @@ describe('a first pick', () => {
   })
 
   it('COUNTER-CHECK: no other catalogue entry is held back', () => {
-    const others = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => !/^(Inkling 2 Mini|Qwen 4 35B-A3B)/.test(m.name))
+    const others = [...getMainstreamTextModels(), ...getUncensoredTextModels()].filter((m) => !/^(Inkling 2 Mini|Qwen 4 35B-A3B|Muse Glimmer 1\.5)/.test(m.name))
     expect(others.length).toBeGreaterThan(0)
     for (const m of others) expect(m.notFirstPick, m.name).toBeUndefined()
   })

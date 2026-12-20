@@ -21,6 +21,7 @@ import { extractGgufQuant, hfUrlToTreePath, parseHfRepoRef, parseHfUrl } from '.
 import { IMAGE_PART } from './image-parts'
 import { kimiK3CatalogEntries } from './kimi-k3-catalog'
 import { INKLING_USAGE_POLICY, inklingCatalogEntries } from './inkling-catalog'
+import { MUSE_GLIMMER_USAGE_POLICY, museGlimmerCatalogEntries } from './muse-glimmer-catalog'
 import { qwen4CatalogEntries, qwen4UncensoredCatalogEntries } from './qwen4-catalog'
 import { imagePartFileName, isUpstreamImagePart, pickUpstreamImagePart } from '../lib/image-part'
 import { shardSetGap, type ShardGap } from '../lib/gguf-shards'
@@ -1317,6 +1318,11 @@ export function getMainstreamTextModels(): DiscoverModel[] {
     { name: 'Gemma 4 12B (Q8)', group: 'Gemma 4 12B', description: 'Google Gemma 4 12B · Q8_0, near-lossless full quality. Native tools + vision, 128K context, ~13 GB. lmstudio-community build (LM-Studio-curated) with a fixed tool-template, so tool calling works out of the box. Best on LM Studio (Ollama cannot load the gemma4 vision projector yet).', pulls: '100K+', tags: ['12B', 'Vision', 'Q8_0', '13 GB'], updated: 'Hot', agent: true, released: '2026-04', downloadUrl: HF('lmstudio-community/gemma-4-12b-it-GGUF', 'gemma-4-12B-it-Q8_0.gguf'), filename: 'gemma-4-12B-it-Q8_0.gguf', sizeGB: 13, ...IMAGE_PART['lmstudio-community/gemma-4-12b-it-GGUF/mmproj-gemma-4-12B-it-BF16.gguf'] },
     { name: 'Gemma 4 E4B', description: 'Gemma 4 E4B · lightweight 4.5B, great for small GPUs.', pulls: '100K+', tags: ['4.5B', 'Vision', 'Q4_K_M', '5 GB'], updated: 'Hot', released: '2026-04', downloadUrl: HF('unsloth/gemma-4-E4B-it-GGUF', 'gemma-4-E4B-it-Q4_K_M.gguf'), filename: 'gemma-4-E4B-it-Q4_K_M.gguf', sizeGB: 5, ...IMAGE_PART['unsloth/gemma-4-E4B-it-GGUF/mmproj-F16.gguf'] },
     { name: 'Gemma 4 E2B', description: 'Gemma 4 E2B · ultra-light 2.3B, runs on anything.', pulls: '100K+', tags: ['2.3B', 'Vision', 'Q4_K_M', '3 GB'], updated: 'New', released: '2026-04', downloadUrl: HF('unsloth/gemma-4-E2B-it-GGUF', 'gemma-4-E2B-it-Q4_K_M.gguf'), filename: 'gemma-4-E2B-it-Q4_K_M.gguf', sizeGB: 3, ...IMAGE_PART['unsloth/gemma-4-E2B-it-GGUF/mmproj-F16.gguf'] },
+    // ── Muse Glimmer 1.5 30B (December 2026), see api/muse-glimmer-catalog.ts ──
+    ...museGlimmerCatalogEntries(),
+    // latest, 30b and 30b-q4_K are Meta's Q4_K GGUF with its image part and a
+    // draft model, 19.2 GB, `requires: 0.40.25` (registry, 20.12.2026).
+    { name: 'Muse Glimmer 1.5 30B (Ollama)', description: 'Meta Muse Glimmer 1.5 · vision + tools + thinking. Apache-2.0. Needs Ollama 0.40.25 or newer.', pulls: '32K+', tags: ['30B', 'Vision', 'Tools', 'Q4_K', '18 GB'], updated: 'New', agent: true, released: '2026-12', ollamaModel: 'muse-glimmer-1.5', minOllama: '0.40.25', sizeGB: 17.91, usagePolicyUrl: MUSE_GLIMMER_USAGE_POLICY, notFirstPick: true },
     // ── Qwen 4 35B-A3B (December 2026), see api/qwen4-catalog.ts ──
     ...qwen4CatalogEntries(),
     // ── Inkling 2 Mini (November 2026) ──
@@ -1806,6 +1812,7 @@ function repoHit(repoId: string, downloads: number | null, choices?: GgufChoice[
     ...(quantGuessed ? { quantGuessed: true } : {}),
     // The maker's policy goes with the model, whoever converted it.
     ...(/inkling[-_ ]?2/i.test(repoId) ? { usagePolicyUrl: INKLING_USAGE_POLICY } : {}),
+    ...(/muse[-_ ]?glimmer[-_ ]?1\.5/i.test(repoId) ? { usagePolicyUrl: MUSE_GLIMMER_USAGE_POLICY } : {}),
   }
   // Without a Q4_K_M the guess stays, and the download picks a quant by size (D7).
   const q4 = choices?.find((c) => c.quant === 'Q4_K_M' && !c.incomplete)

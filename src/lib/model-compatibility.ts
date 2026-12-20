@@ -61,6 +61,8 @@ const AGENT_COMPATIBLE = [
   'lfm3',
   // Inkling 2 Mini: "tools" in its Ollama manifest.
   'inkling2',
+  // Meta Muse Glimmer 1.0 and 1.5: "tools" in their Ollama manifests.
+  'muse-glimmer',
 ]
 
 /**
@@ -201,6 +203,7 @@ const THINKING_COMPATIBLE = [
   // it, so those two stand in THINKING_EXCLUDED below.
   'lfm3',
   'inkling2',           // "thinking" in its Ollama manifest
+  'muse-glimmer',       // "thinking" in its Ollama manifest
 ]
 
 /** Members of a THINKING_COMPATIBLE family that do not think (N1). */
@@ -291,6 +294,7 @@ const VISION_COMPATIBLE = [
   // text model and LFM3 Audio take no images.
   'lfm3-vl', 'lfm3-omni',
   'inkling2',                          // "vision" in its Ollama manifest
+  'muse-glimmer',                      // "vision" in its Ollama manifest
 ]
 
 /**
