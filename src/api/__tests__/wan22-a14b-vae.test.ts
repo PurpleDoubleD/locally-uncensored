@@ -162,6 +162,18 @@ describe('wan22LowNoisePartner — the half that finishes the clip', () => {
     expect(wan22LowNoisePartner('Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf', listed)).toBe(listed[1])
     expect(wan22LowNoisePartner('Wan2_2-I2V-A14B-HIGH_fp8_e4m3fn_scaled_KJ.safetensors', listed)).toBe(listed[2])
   })
+  it('finds it when each half sits in its own folder, as in the QuantStack repo', () => {
+    const inFolders = [
+      'Wan2.2-I2V/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf',
+      'Wan2.2-I2V/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf',
+    ]
+    expect(wan22LowNoisePartner(inFolders[0], inFolders)).toBe(inFolders[1])
+    // Windows separators, as ComfyUI lists them there.
+    const win = ['Wan2.2-I2V\\HighNoise\\Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf', 'Wan2.2-I2V\\LowNoise\\Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf']
+    expect(wan22LowNoisePartner(win[0], win)).toBe(win[1])
+    // A flat name still finds its partner through the same rule.
+    expect(wan22LowNoisePartner('Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf', ['Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf'])).toBe('Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf')
+  })
   it('none for a low half, a missing partner, another quant or a non-A14B file', () => {
     expect(wan22LowNoisePartner(listed[0], listed)).toBeNull()
     expect(wan22LowNoisePartner(REPORTED, [])).toBeNull()
