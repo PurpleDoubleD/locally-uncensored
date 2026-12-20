@@ -71,6 +71,19 @@ function rig(
 beforeEach(() => useRemoteCreateStore.setState({ running: null, queued: 0 }))
 
 describe('a job from the phone', () => {
+  it.each([
+    ['video', 'MiniMax-H3.safetensors', 'MiniMax-H3.safetensors', 362, 362],
+    ['image-to-video', 'MiniMax-H3.safetensors', 'MiniMax-H3.safetensors', 240, 243],
+    ['video', 'MiniMax-H3.safetensors', 'MiniMax-H3.safetensors', 1, 5],
+    ['video', 'MiniMax-H3.safetensors', 'wan.safetensors', 362, undefined],
+    ['video', 'wan.safetensors', 'wan.safetensors', 81, undefined],
+  ] as const)('%s with %s and desktop model %s at %i frames', async (kind, model, videoModel, frames, expected) => {
+    const r = rig()
+    const runner = createRemoteCreateRunner({ ...r.deps, desktopVideo: () => ({ videoModel, frames, backend: 'local' }) })
+    await runner.handle({ action: 'run', job: job({ kind, model, prompt: 'A cat walks' }) })
+    expect(r.generated[0].args.frames).toBe(expected)
+  })
+
   it('is made with the job values, reports progress and ends with the file', async () => {
     const r = rig()
     const runner = createRemoteCreateRunner(r.deps)
