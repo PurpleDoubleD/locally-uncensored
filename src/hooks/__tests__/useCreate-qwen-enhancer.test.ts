@@ -154,11 +154,11 @@ describe.each(QWEN21_WEIGHTS)('local Qwen-Image 2.1, %s', (_weights, QWEN) => {
       useCreateStore.setState({
         source: image('street.png'), references: [image('woman.png'), image('hat.png')], improveWith: 'unfiltered',
       } as never)
-      useCreateStore.getState().setPrompt('put the woman from image 2 into the street')
+      useCreateStore.getState().setPrompt('put the woman from image 1 into the street')
       await run()
       expect(seen.chat).toHaveLength(0)
       expect(seen.enhancer).toEqual([{
-        file: I2I_FREE, mode: 'i2i', prompt: 'put the woman from image 2 into the street',
+        file: I2I_FREE, mode: 'i2i', prompt: 'put the woman from <image2> into the street',
         images: ['street.png', 'woman.png', 'hat.png'], seed: 42,
       }])
       expect(seen.built[0]).toEqual({
