@@ -1322,7 +1322,7 @@ export function getMainstreamTextModels(): DiscoverModel[] {
     ...museGlimmerCatalogEntries(),
     // latest, 30b and 30b-q4_K are Meta's Q4_K GGUF with its image part and a
     // draft model, 19.2 GB, `requires: 0.40.25` (registry, 20.12.2026).
-    { name: 'Muse Glimmer 1.5 30B (Ollama)', description: 'Meta Muse Glimmer 1.5 · vision + tools + thinking. Apache-2.0. Needs Ollama 0.40.25 or newer.', pulls: '32K+', tags: ['30B', 'Vision', 'Tools', 'Q4_K', '18 GB'], updated: 'New', agent: true, released: '2026-12', ollamaModel: 'muse-glimmer-1.5', minOllama: '0.40.25', sizeGB: 17.91, usagePolicyUrl: MUSE_GLIMMER_USAGE_POLICY, notFirstPick: true },
+    { name: 'Muse Glimmer 1.5 (Ollama)', description: 'Meta Muse Glimmer 1.5 · vision + tools + thinking. Apache-2.0. Needs Ollama 0.40.25 or newer.', pulls: '32K+', tags: ['30B', 'Vision', 'Tools', 'Q4_K', '18 GB'], updated: 'New', agent: true, released: '2026-12', ollamaModel: 'muse-glimmer-1.5', minOllama: '0.40.25', sizeGB: 17.91, usagePolicyUrl: MUSE_GLIMMER_USAGE_POLICY, notFirstPick: true },
     // ── Qwen 4 35B-A3B (December 2026), see api/qwen4-catalog.ts ──
     ...qwen4CatalogEntries(),
     // ── Inkling 2 Mini (November 2026) ──
