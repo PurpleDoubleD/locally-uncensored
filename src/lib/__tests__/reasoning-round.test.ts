@@ -52,8 +52,8 @@ describe('the agent loop is wired in the right order', () => {
     'utf8',
   )
 
-  it('fires only after work started, inside the final-turn block', () => {
-    expect(src).toMatch(/executedCallKeys\.size > 0 &&\s*\n\s*reasoningContinuesRemaining > 0 &&\s*\n\s*reasoningOnlyRound\(turnContent, turnThinking\)/)
+  it('fires inside the final-turn block using monotonic totalCallsExecuted and recoveryThinking', () => {
+    expect(src).toMatch(/totalCallsExecuted > 0[\s\S]{0,140}&&\s*\n\s*reasoningContinuesRemaining > 0 &&\s*\n\s*reasoningOnlyRound\(turnContent, recoveryThinking\)/)
   })
 
   it('the G16 plan reconcile stays ahead of it', () => {
