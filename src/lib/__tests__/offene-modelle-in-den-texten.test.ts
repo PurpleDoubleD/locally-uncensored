@@ -138,6 +138,22 @@ describe('die Zahl der offenen Modelle', () => {
       .toMatch(new RegExp(`\\b${wort}\\b[^.]{0,40}\\b(?:video|image-to-video)`, 'i'))
   })
 
+  // 20.12.2026: vier Saetze sagten noch "thirty-seven", waehrend die
+  // Ueberschrift daneben schon 35 zaehlte. Gelesen wird das rohe HTML, damit
+  // auch die strukturierten Daten im Kopf mitzaehlen.
+  it('steht auf keiner Verkaufsflaeche neben einer aelteren', () => {
+    const offen = CLOUD_PITCH.openVideoModels
+    const EINER = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+    const ohneMarkenwort = 2 // OpenVideo und OpenVideo + Style LoRA
+    const erlaubt = [offen, offen - ohneMarkenwort].map((n) => `thirty-${EINER[n - 31]}`)
+    for (const seite of SEITEN) {
+      const alt = [...lies(seite).matchAll(/\bthirty-[a-z]+\b/gi)]
+        .map((m) => m[0].toLowerCase())
+        .filter((w) => !erlaubt.includes(w))
+      expect(alt, `${seite} nennt eine alte Zahl`).toEqual([])
+    }
+  })
+
   /**
    * Die Bildzahl stand bis zum 22.09.2026 auf denselben vier Flaechen, aber
    * ungehalten: nur die Videozahl hatte einen Waechter. Seit die Zaehlregel
