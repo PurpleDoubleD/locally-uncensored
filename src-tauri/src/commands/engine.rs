@@ -5883,7 +5883,7 @@ fn signal_meaning(signal: i32) -> Option<&'static str> {
 fn windows_code_meaning(code: i32) -> Option<&'static str> {
     match code as u32 {
         0xC000_0005 => Some("it crashed inside the engine or the graphics driver (access violation)"),
-        0xC000_001D => Some("the processor lacks AVX2, which the engine needs"),
+        0xC000_001D => Some("the processor does not support an instruction the engine uses"),
         0xC000_0409 => Some("the engine stopped itself on an internal error"),
         0xC000_00FD => Some("the engine ran out of stack"),
         0xC000_0017 | 0xC000_012D => Some("the computer ran out of memory"),
@@ -10407,7 +10407,11 @@ program_source:1571:27: note: subexpression not valid in a constant expression
             exit_cause_words(Some(0xC000_0005u32 as i32), None),
             "exit code 0xC0000005: it crashed inside the engine or the graphics driver (access violation)",
         );
-        assert!(exit_cause_words(Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None).contains("AVX2"));
+        // GH #282: an AVX2 machine whose OS has AVX-512 off faults here too, so no instruction set is named.
+        assert_eq!(
+            exit_cause_words(Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None),
+            "exit code 0xC000001D: the processor does not support an instruction the engine uses",
+        );
         // A driver error in the tail beats the generic signal guess.
         let exit = SidecarExit { code: None, signal: Some(9), stderr_tail: "CUDA error: an illegal memory access".into(), embed: false };
         assert!(engine_exit_note(&exit).contains("NVIDIA driver"));
