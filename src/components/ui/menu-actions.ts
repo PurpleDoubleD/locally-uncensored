@@ -49,6 +49,9 @@ export interface MessageMenuHandlers {
   readonly branch: (() => void) | null
   /** Null in a read-only view (an earlier compact layer, 3.0.9). */
   readonly remove: (() => void) | null
+  /** W134 (GH #380): this message and every one below it, right-click only.
+   *  Null where `remove` is, and on the last message (that is `remove`). */
+  readonly removeFromHere?: (() => void) | null
 }
 
 export interface MessageMenuState {
@@ -56,6 +59,8 @@ export interface MessageMenuState {
   readonly copied: boolean
   /** Löschen ist scharf (zweiter Klick löscht wirklich, D#81). */
   readonly confirmDelete: boolean
+  /** "Delete from here" is armed. */
+  readonly confirmCut?: boolean
 }
 
 export function buildMessageMenu(h: MessageMenuHandlers, s: MessageMenuState): MenuAction[] {
@@ -76,6 +81,12 @@ export function buildMessageMenu(h: MessageMenuHandlers, s: MessageMenuState): M
     id: 'delete',
     label: s.confirmDelete ? 'Click again to delete' : 'Delete message',
     run: h.remove,
+    destructive: true,
+  })
+  if (h.removeFromHere) out.push({
+    id: 'delete-from-here',
+    label: s.confirmCut ? 'Click again to delete this and all below' : 'Delete from here',
+    run: h.removeFromHere,
     destructive: true,
   })
   return out

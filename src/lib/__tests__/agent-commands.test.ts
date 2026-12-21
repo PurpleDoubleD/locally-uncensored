@@ -29,7 +29,7 @@ const EXPECTED = [
   'goal', 'loop',
   // understand
   // context
-  'compact', 'usage',
+  'compact', 'clear', 'usage',
   'plan', 'explain', 'find', 'diff', 'log', 'todo',
   // change
   'fix', 'types', 'test', 'refactor', 'clean', 'optimize',
@@ -104,14 +104,14 @@ describe('AGENT_COMMANDS registry', () => {
   // Arbeit versprechen, die die Oberflaeche nicht ausfuehren kann.
   // Seit 3.0.8 zwei: /usage liest nur die Zahlen der letzten Antwort und
   // braucht ebenso wenig ein Werkzeug wie /compact.
-  it('nur /compact und /usage reichen bis in den normalen Chat', () => {
+  it('nur /compact, /clear und /usage reichen bis in den normalen Chat', () => {
     const imChat = AGENT_COMMANDS.filter((c) => commandInScope(c, 'chat')).map((c) => c.name)
-    expect(imChat).toEqual(['compact', 'usage'])
+    expect(imChat).toEqual(['compact', 'clear', 'usage'])
     expect(AGENT_COMMANDS.every((c) => commandInScope(c, 'agent'))).toBe(true)
   })
 
   it('das Menue und der Parser folgen derselben Reichweite', () => {
-    expect(matchAgentCommands('/', 'chat').map((c) => c.name)).toEqual(['compact', 'usage'])
+    expect(matchAgentCommands('/', 'chat').map((c) => c.name)).toEqual(['compact', 'clear', 'usage'])
     expect(matchAgentCommands('/', 'agent').length).toBe(AGENT_COMMANDS.length)
     // Ein Agentenbefehl im normalen Chat ist kein Befehl, sondern Text.
     expect(parseAgentCommand('/fix den login', 'chat')).toBeNull()
@@ -124,8 +124,8 @@ describe('AGENT_COMMANDS registry', () => {
     // wrong thing, which is worse than refusing.
     const arg = 'src/hooks/useChat.ts'
     for (const c of AGENT_COMMANDS) {
-      // /init and /usage take no argument by design.
-      if (c.name === 'init' || c.name === 'usage') continue
+      // /init, /usage and /clear (W134) take no argument by design.
+      if (c.name === 'init' || c.name === 'usage' || c.name === 'clear') continue
       expect(c.build(arg), `${c.name} dropped its argument`).toContain(arg)
     }
   })

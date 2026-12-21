@@ -329,6 +329,10 @@ interface ChatState {
    *  so the user can prune one line from the model's context without nuking the
    *  whole chat or truncating everything after it. */
   deleteMessage: (conversationId: string, messageId: string) => void
+  /** W134 (GH #380): empty the chat and keep it, its model, persona and
+   * settings. The compaction records and kept versions hang off messages and
+   * go with them; the token totals are history and stay. */
+  clearMessages: (conversationId: string) => void
   getActiveConversation: () => Conversation | undefined
   searchConversations: (query: string) => Conversation[]
   /** Bulk-import conversations from an exported backup (a user 2026-06-28: the
@@ -1039,6 +1043,15 @@ export const useChatStore = create<ChatState>()(
               updatedAt: Date.now(),
             }
           }),
+        })),
+
+      clearMessages: (conversationId) =>
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === conversationId
+              ? { ...c, messages: [], compactions: undefined, forks: undefined, updatedAt: Date.now() }
+              : c,
+          ),
         })),
 
       forkFrom: (conversationId, messageId) => {

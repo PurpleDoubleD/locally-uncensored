@@ -48,6 +48,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'sidebar.renameChat': 'Rinomina chat',
   'sidebar.duplicateChat': 'Duplica chat',
   'sidebar.deleteChat': 'Elimina chat',
+  'sidebar.clearChat': 'Svuota messaggi',
+  'sidebar.clearChatSure': 'Clicca di nuovo per svuotare',
   'sidebar.chatActions': 'Azioni della chat',
   'sidebar.continueOnPhone': 'Continua sul telefono',
   'sidebar.stopSharing': 'Smetti di condividere con il telefono',
