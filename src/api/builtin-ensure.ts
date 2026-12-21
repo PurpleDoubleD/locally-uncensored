@@ -23,7 +23,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { builtinSlotStatus, type SlotStatus } from '../lib/builtin-slot-status'
 import { baseUrlNeedingEnginePort } from '../lib/engine-port'
 import { AGENT_CONTEXT_CAP } from '../lib/context-window'
-import { ENGINE_DEFAULT_CTX, preservedSwapCtx } from '../lib/builtin-ctx'
+import { ENGINE_DEFAULT_CTX, clampCtxToTrain, preservedSwapCtx } from '../lib/builtin-ctx'
 import {
   bareBuiltinModelName,
   builtinModelMatches,
@@ -338,7 +338,8 @@ async function loadBuiltinModel(modelName: string): Promise<void> {
     currentCtx: status?.ctxRequested ?? status?.ctx,
     ctxTrain: hit.ctx_train,
   })
-  const tuning = keepCtx ? { ...(settingsTuning ?? {}), ctx: keepCtx } : settingsTuning
+  // A168: never above the trained length (lib/builtin-ctx.ts).
+  const tuning = clampCtxToTrain(keepCtx ? { ...(settingsTuning ?? {}), ctx: keepCtx } : settingsTuning, hit.ctx_train)
   // A running engine holding the WRONG model is a swap (stop, then start on
   // the same port). Everything else is a plain start, which is idempotent for
   // the same model and tuning, so an engine that is merely still warming up is
@@ -470,7 +471,7 @@ export async function ensureBuiltinAgentCtx(modelName: string): Promise<void> {
     try {
       syncBuiltinEnginePort(
         (await trackEngineSwap(
-          backendCall<EngineStartResult>('start_bundled_engine', { modelPath: hit.path, tuning }),
+          backendCall<EngineStartResult>('start_bundled_engine', { modelPath: hit.path, tuning: clampCtxToTrain(tuning, hit.ctx_train) }),
         ))?.port,
       )
       announceContextReload()
@@ -589,7 +590,7 @@ export async function diagnoseBuiltinEngine(
     // from a button the user just pressed, so it is the likeliest of all to
     // overlap with a send.
     const started = await trackEngineSwap(
-      backendCall<EngineStartResult>('start_bundled_engine', { modelPath: pick.path, tuning }),
+      backendCall<EngineStartResult>('start_bundled_engine', { modelPath: pick.path, tuning: clampCtxToTrain(tuning, (pick as { ctx_train?: number | null }).ctx_train) }),
     )
     syncBuiltinEnginePort(started?.port)
     return { ok: true, reason: '', repaired: true }

@@ -171,27 +171,8 @@ export function BuiltinEngineSettings() {
         </div>
       ) : null}
 
-      {/* Context length */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="Total context in tokens, shared dynamically across the server's parallel slots (unified KV cache). Bigger = more memory.">Context length (tokens)</span>
-        <input
-          type="number"
-          value={tuning.ctx}
-          onChange={(e) => {
-            // A number typed here is a choice (GH #129): the plan keeps it as
-            // it is, and the agent mode does not raise it (3.0.8, A25).
-            const ctx = Math.max(0, parseInt(e.target.value) || 0)
-            patch({ ctx, ctxChosen: ctx > 0 })
-          }}
-          min={0}
-          step={1024}
-          placeholder="8192"
-          className={numberInputCls}
-        />
-      </div>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
-        0 = default (8192), raised up to 32768 when the graphics card has room for it. A number you type here is kept; if it costs layers on the graphics card, the line above says how many.
-      </div>
+      {/* A168 (3.1.9): the context is set in one place, Settings, Context
+          window, for Ollama and the LU Engine alike (lib/local-context.ts). */}
 
       {/* Flash attention */}
       <div className="flex items-center justify-between">
