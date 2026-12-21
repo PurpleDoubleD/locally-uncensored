@@ -344,7 +344,7 @@ export function inspectWorkflow(input: InspectInput): InspectReport {
       const entry = userPacks.get(key) ?? { pack: key, repository: reg.repository, types: [] }
       entry.types.push(name)
       userPacks.set(key, entry)
-      flag('yellow', `${key} is not in LU's list. LU does not install it, the user installs it in Settings, ComfyUI node packs.`)
+      flag('yellow', `${key} is not in LU's list. LU does not install it, the user installs it in Settings, Pictures and video, ComfyUI node packs.`)
       continue
     }
     nodes.push({ type: name, count, cls: 'unknown' })

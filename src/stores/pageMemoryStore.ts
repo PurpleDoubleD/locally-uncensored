@@ -50,8 +50,6 @@ interface PageMemoryState {
   discover: Record<string, DiscoverLaneMemory>
   hfSearch: HfSearchMemory | null
   civitai: Record<string, CivitaiSearchMemory>
-  /** Settings sections the user opened or closed, by title. */
-  settingsSections: Record<string, boolean>
   settingsScroll: number
   /** The LoRA list shows the hidden ones too (C41). */
   lorasShowHidden: boolean
@@ -62,15 +60,13 @@ interface PageMemoryState {
   setDiscoverLane: (lane: string, patch: Partial<DiscoverLaneMemory>) => void
   setHfSearch: (m: HfSearchMemory | null) => void
   setCivitai: (key: string, m: CivitaiSearchMemory) => void
-  setSettingsSection: (title: string, open: boolean) => void
-  forgetSettingsSection: (title: string) => void
   setSettingsScroll: (top: number) => void
   setLorasShowHidden: (v: boolean) => void
 }
 
 type PageMemoryData = Pick<PageMemoryState,
   'modelsTab' | 'modelsExtraRail' | 'modelsSearch' | 'discover' | 'hfSearch' | 'civitai'
-  | 'settingsSections' | 'settingsScroll' | 'lorasShowHidden'>
+  | 'settingsScroll' | 'lorasShowHidden'>
 
 /** A fresh session: nothing remembered yet. */
 const FRESH: PageMemoryData = {
@@ -82,7 +78,6 @@ const FRESH: PageMemoryData = {
   discover: {},
   hfSearch: null,
   civitai: {},
-  settingsSections: {},
   settingsScroll: 0,
   lorasShowHidden: false,
 }
@@ -98,13 +93,6 @@ export const usePageMemoryStore = create<PageMemoryState>()((set) => ({
   })),
   setHfSearch: (hfSearch) => set({ hfSearch }),
   setCivitai: (key, m) => set((s) => ({ civitai: { ...s.civitai, [key]: m } })),
-  setSettingsSection: (title, open) => set((s) => ({ settingsSections: { ...s.settingsSections, [title]: open } })),
-  forgetSettingsSection: (title) => set((s) => {
-    if (!(title in s.settingsSections)) return s
-    const next = { ...s.settingsSections }
-    delete next[title]
-    return { settingsSections: next }
-  }),
   setSettingsScroll: (settingsScroll) => set({ settingsScroll }),
   setLorasShowHidden: (lorasShowHidden) => set({ lorasShowHidden }),
 }))

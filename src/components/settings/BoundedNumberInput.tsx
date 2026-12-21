@@ -47,7 +47,7 @@ export function BoundedNumberInput({ ariaLabel, value, max, onCommit, placeholde
         min={0}
         max={max}
         placeholder={placeholder}
-        className="w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 t-mono text-right text-gray-300 focus:outline-none focus:border-white/20"
+        className="set-field w-24 t-mono text-right"
       />
       {clampedFrom !== null && (
         <span role="status" className={`t-micro pt-0.5 ${HINWEIS_TEXT.ruhig}`}>

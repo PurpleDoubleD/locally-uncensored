@@ -739,7 +739,7 @@ fn truncate(s: &str, max: usize) -> String {
 
 // ── Hugging Face says no ──────────────────────────────────────────────
 
-const HF_TOKEN_NEEDED: &str = "This model needs a Hugging Face token. Add a free token under Hugging Face token in Settings, AI Backends, accept the model's terms on its Hugging Face page, then start the download again.";
+const HF_TOKEN_NEEDED: &str = "This model needs a Hugging Face token. Add a free token under Hugging Face token in Settings, Keys, accept the model's terms on its Hugging Face page, then start the download again.";
 const HF_TOKEN_NO_ACCESS: &str = "Your Hugging Face token has no access to this model. Open the model's page on huggingface.co, accept its terms with the account the token belongs to, then start the download again.";
 
 /// The sentence for a hub answer of 401 or 403, None for every other status.
@@ -4431,7 +4431,7 @@ mod tests {
             assert_eq!(hub_denied_message(other, false), None, "HTTP {other} is not a refusal");
         }
         assert!(HF_TOKEN_NEEDED.starts_with("This model needs a Hugging Face token."));
-        assert!(HF_TOKEN_NEEDED.contains("Settings, AI Backends"), "it names where the token goes");
+        assert!(HF_TOKEN_NEEDED.contains("Settings, Keys"), "it names where the token goes");
         assert!(is_hub_denied(HF_TOKEN_NEEDED) && is_hub_denied(HF_TOKEN_NO_ACCESS));
         assert!(!is_hub_denied("the hub answered HTTP 429"));
 

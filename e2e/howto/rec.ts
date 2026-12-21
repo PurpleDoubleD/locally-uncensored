@@ -126,6 +126,18 @@ export class Rec {
 
   /** Moves to the target, clicks it for real, and shows the state that follows. */
   async click(target: Target, opts: { dur?: number; at?: { dx?: number; dy?: number; fx?: number; fy?: number }; settle?: number; after?: number; until?: () => Promise<unknown> } = {}) {
+    // A target below the edge of its list (the settings rail, a long page)
+    // comes into view first, as a cut to a new photo.
+    if (typeof target === 'object' && 'scrollIntoViewIfNeeded' in target) {
+      const shown = await target.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return r.top >= 0 && r.bottom <= window.innerHeight
+      })
+      if (!shown) {
+        await target.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+        await this.key()
+      }
+    }
     const p = await this.move(target, { dur: opts.dur, at: opts.at })
     this.t += 0.08
     this.ops.push({ kind: 'click', t: this.t, ...p })

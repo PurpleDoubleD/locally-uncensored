@@ -100,7 +100,7 @@ describe('die Probe-und-Installier-Maschine', () => {
 })
 
 describe('AS-09: der Abschnitt ist ausgezogen, nicht nur verschoben', () => {
-  it('SettingsPage() haelt hoechstens 2 eigene `useState` — vorher 13', () => {
+  it('SettingsPage() haelt hoechstens 2 eigene `useState`, vorher 13', () => {
     // Sperrklinke. Die 13 waren: whisperStatus/Loading/Installing/InstallError,
     // ttsStatus/Loading/Installing/InstallError, installedVoices, voiceBusy,
     // voiceError, entryFocus, tab. Elf davon gehoerten dem Speech-Abschnitt.
@@ -133,9 +133,9 @@ describe('AS-09: der Abschnitt ist ausgezogen, nicht nur verschoben', () => {
     expect(SPEECH).toContain('void refreshTts()')
     expect(SPEECH).toContain('void refreshVoices()')
     // Und der Abschnitt haengt wirklich nur am Voice-Tab.
-    const voiceBranch = PAGE.slice(PAGE.indexOf("{tab === 'voice-remote' && (<>"), PAGE.indexOf('<ResetSection tab={tab} />'))
-    expect(voiceBranch).toContain('<SpeechSettings />')
-    expect((PAGE.match(/<SpeechSettings \/>/g) ?? []).length).toBe(1)
+    // Diktat und Vorlesen sind seit 3.1.9 zwei Seiten; jede misst nur ihr Teil.
+    expect((PAGE.match(/<DictationSettings \/>/g) ?? []).length).toBe(1)
+    expect((PAGE.match(/<ReadAloudSettings \/>/g) ?? []).length).toBe(1)
   })
 
   it('SettingsPage abonniert nicht mehr den GANZEN Voice-Store', () => {
@@ -175,8 +175,8 @@ describe('AS-09: der Abschnitt ist ausgezogen, nicht nur verschoben', () => {
     expect(SPEECH).toContain('await refreshTts()')
   })
 
-  it('D-S30 gilt auch hier: der gewaehlte Motor ist kein Aktionsknopf', () => {
-    expect(SPEECH).toContain('bg-lu-accent-soft text-gray-900 dark:text-white border-lu-accent-edge dark:border-lu-accent')
-    expect(SPEECH).not.toContain('bg-gray-200 dark:bg-white/15 text-gray-900 dark:text-white border-gray-300')
+  it('der Motor ist eine Auswahl, keine Reihe von Knoepfen', () => {
+    expect(SPEECH).toContain('data-testid="stt-engine"')
+    expect(SPEECH).toContain('data-testid="tts-engine"')
   })
 })

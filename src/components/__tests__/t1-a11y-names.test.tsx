@@ -8,7 +8,7 @@
  * Run: npx vitest run src/components/__tests__/t1-a11y-names.test.tsx
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
@@ -70,23 +70,25 @@ describe('3. LU Cloud account', () => {
 })
 
 describe('4. Agent permissions', () => {
-  it('exposes the selected level per category with aria-pressed, in a group named by the category', () => {
-    const perms = usePermissionStore.getState().globalPermissions
+  it('three questions, each a named radio group, and the single tools one click further', () => {
+    const { globalPermissions: perms } = usePermissionStore.getState()
     render(<PermissionSettings />)
-    const groups = screen.getAllByRole('group')
-    expect(groups.length).toBeGreaterThanOrEqual(Object.keys(perms).length)
-    for (const g of groups.slice(0, Object.keys(perms).length)) {
-      expect(g.getAttribute('aria-label')).toBeTruthy()
-      const buttons = Array.from(g.querySelectorAll('button'))
-      expect(buttons.map((b) => b.textContent)).toEqual(['Blocked', 'Ask First', 'Auto'])
-      expect(buttons.filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
-      expect(buttons.filter((b) => b.getAttribute('aria-pressed') === 'false')).toHaveLength(2)
+    expect(screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Look things up', 'Create and change files', 'Run and control'])
+    fireEvent.click(screen.getByRole('button', { name: 'Show single tools' }))
+    const groups = screen.getAllByRole('radiogroup').slice(3)
+    expect(groups).toHaveLength(Object.keys(perms).length)
+    for (const g of groups) {
+      const radios = within(g).getAllByRole('radio')
+      expect(radios.map((b) => b.textContent)).toEqual(['Blocked', 'Ask first', 'Auto'])
+      expect(radios.filter((b) => b.getAttribute('aria-checked') === 'true')).toHaveLength(1)
     }
-    const web = screen.getByRole('group', { name: 'Web Access' })
-    const pressed = Array.from(web.querySelectorAll('button')).find((b) => b.getAttribute('aria-pressed') === 'true')
-    expect(pressed?.textContent).toBe({ blocked: 'Blocked', confirm: 'Ask First', auto: 'Auto' }[perms.web as string])
-    fireEvent.click(screen.getAllByRole('button', { name: 'Blocked' })[0])
-    expect(screen.getAllByRole('button', { name: 'Blocked' })[0].getAttribute('aria-pressed')).toBe('true')
+    const web = screen.getByRole('radiogroup', { name: 'Web Access' })
+    expect(within(web).getByRole('radio', { name: { blocked: 'Blocked', confirm: 'Ask first', auto: 'Auto' }[perms.web as string] as string }).getAttribute('aria-checked')).toBe('true')
+    // A group sets all its tools at once; one that differs leaves it mixed.
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Look things up' })).getByRole('radio', { name: 'Blocked' }))
+    expect([usePermissionStore.getState().globalPermissions.web, usePermissionStore.getState().globalPermissions.system]).toEqual(['blocked', 'blocked'])
+    fireEvent.click(within(web).getByRole('radio', { name: 'Auto' }))
+    expect(screen.getByText('Mixed')).toBeTruthy()
     usePermissionStore.getState().resetToDefaults()
   })
 })
@@ -113,7 +115,7 @@ describe('6. Neurons window', () => {
   })
 })
 
-describe('7. AI Backends provider card', () => {
+describe('7. Models provider card', () => {
   it('ties the Endpoint caption to its input on an expanded card', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline in tests') }))
     const providers = useProviderStore.getState().providers

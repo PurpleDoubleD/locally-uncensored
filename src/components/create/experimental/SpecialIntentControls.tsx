@@ -393,7 +393,7 @@ function LocalTrainControls() {
   // (see apply_trainer_cache_env in commands/trainer.rs), but nothing ever
   // let a customer set `trainer_root` in the first place, so the redirect
   // never fired for anyone. This is the smallest honest fix: the same
-  // "type a path, it becomes the install target" control Settings > ComfyUI
+  // "type a path, it becomes the install target" control Settings > Pictures and video > ComfyUI
   // already uses for install_comfyui, reused here for the one other local
   // installer that downloads multiple GB. Left empty, install_character_trainer
   // keeps its existing default (the app data folder), so this changes
@@ -624,10 +624,10 @@ function LocalTrainControls() {
         </Button>
         {/* K5 Blocker 3 (Opus review of `4fda5a0a`): these bytes go through
             download_model, which follows your configured model folder
-            (Settings, ComfyUI), not the trainer folder set on the previous
+            (Settings, Pictures and video, ComfyUI), not the trainer folder set on the previous
             screen. Said here so the setup does not read as one place for
             everything the trainer downloads. */}
-        <span className="hub-dim hub-fs-125">Goes to your configured model folder (Settings, ComfyUI).</span>
+        <span className="hub-dim hub-fs-125">Goes to your configured model folder (Settings, Pictures and video, ComfyUI).</span>
         {base.license && <span className="hub-dim hub-fs-125 max-w-[460px] text-center" data-testid="train-base-license">{base.license.note}</span>}
         {busy === 'bases' && basePct !== null && <div className="w-full max-w-[360px]" data-testid="train-base-bar"><ProgressBar progress={basePct} /></div>}
         {note && <div role="status" tabIndex={0} className="hub-dim hub-fs-125 max-w-[460px] max-h-40 overflow-y-auto select-text whitespace-pre-wrap text-center break-words">{note}</div>}

@@ -20,7 +20,7 @@ import { useSettingsStore } from "../../stores/settingsStore"
  * at the control that fixes it.
  *
  * Two states can grey the button out, and they need different sentences:
- *  - Local mode: faster-whisper is not installed. Voice & Remote has the
+ *  - Local mode: faster-whisper is not installed. Voice has the
  *    Download & Install button right there.
  *  - Cloud mode without a usable cloud account: dictation is hosted, and the
  *    Voice tab deliberately shows no install button in cloud mode, so the way

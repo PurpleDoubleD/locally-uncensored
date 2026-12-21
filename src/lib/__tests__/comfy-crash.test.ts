@@ -49,7 +49,7 @@ describe('GH #368: the line after ComfyUI died during a run', () => {
 
   it('a failed restart says where the reason is', () => {
     const t = comfyCrashText(exited('crash', { restarted: false, startError: 'Failed to start ComfyUI' }, '0xC0000409'))
-    expect(t).toContain('LU could not start it again. Settings, AI Backends shows why.')
+    expect(t).toContain('LU could not start it again. Settings, Pictures and video shows why.')
   })
 
   it('no end of our own ComfyUI, or a living one, keeps the old sentence', () => {

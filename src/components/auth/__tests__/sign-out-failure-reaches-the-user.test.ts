@@ -78,12 +78,14 @@ describe('the panel is actually wired to it', () => {
     // `error` already existed and is only drawn in the signed-out form. A
     // sign-out failure happens on the other screen, so reporting it into that
     // state would have changed nothing on screen.
-    const signedIn = PANEL.slice(PANEL.indexOf('{licenseActive && quota ?'))
-    expect(PANEL).toMatch(/\{signOutError && \(/)
-    expect(PANEL).toContain('{signOutError}')
-    expect(PANEL.indexOf('{signOutError && (')).toBeLessThan(PANEL.indexOf('{licenseActive && quota ?'))
-    // ...and it is inside the signed-in return, not the form above it.
-    expect(PANEL.indexOf('{signOutError && (')).toBeGreaterThan(PANEL.indexOf('<OAuthButtons'))
-    expect(signedIn).toBeTruthy()
+    // Two signed-in places can sign out (3.1.9): the foot of the rail and the
+    // account page. Both say it, and neither is the form for signing in.
+    const strip = PANEL.slice(PANEL.indexOf('export function AccountStrip'), PANEL.indexOf('export function AccountLine'))
+    const page = PANEL.slice(PANEL.indexOf('export function AccountPanel'))
+    for (const part of [strip, page]) {
+      expect(part).toMatch(/\{signOut\.signOutError && /)
+      expect(part).toContain('{signOut.signOutError}')
+    }
+    expect(page.indexOf('{signOut.signOutError}')).toBeGreaterThan(page.indexOf('<OAuthButtons'))
   })
 })

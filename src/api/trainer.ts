@@ -130,7 +130,7 @@ export function baseStartFailedNote(
   const lines: string[] = []
   if (alreadyThere.length) {
     const one = alreadyThere.length === 1
-    lines.push(`${alreadyThere.map((f) => f.label).join(', ')} ${one ? 'is' : 'are'} already in a ComfyUI model folder, but the trainer does not find ${one ? 'it' : 'them'} there. Open Settings, AI Backends, ComfyUI and check that the path is the folder with ComfyUI's main.py and models folder, press Connect, then come back to this tab.`)
+    lines.push(`${alreadyThere.map((f) => f.label).join(', ')} ${one ? 'is' : 'are'} already in a ComfyUI model folder, but the trainer does not find ${one ? 'it' : 'them'} there. Open Settings, Pictures and video, ComfyUI and check that the path is the folder with ComfyUI's main.py and models folder, press Connect, then come back to this tab.`)
   }
   for (const p of problems) lines.push(`Did not start: ${p}`)
   return lines.join('\n')
@@ -140,7 +140,7 @@ export function baseStartFailedNote(
  *  still misses files: say which, instead of a button that keeps spinning. */
 export function basesStillMissingNote(missing: readonly { label: string }[]): string {
   const names = missing.length ? missing.map((f) => f.label).join(', ') : 'the base files'
-  return `The trainer still misses ${names}. Resume a paused download in the Downloads tray, or check Settings, AI Backends, ComfyUI (the folder with ComfyUI's main.py), then press Download base files again.`
+  return `The trainer still misses ${names}. Resume a paused download in the Downloads tray, or check Settings, Pictures and video, ComfyUI (the folder with ComfyUI's main.py), then press Download base files again.`
 }
 
 /**

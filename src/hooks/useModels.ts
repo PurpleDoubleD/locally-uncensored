@@ -269,7 +269,7 @@ export function useModels() {
       // The openai slot holds one backend at a time, so while the LU Engine
       // has it, `/v1/models` is asked of the engine and LM Studio drops out of
       // the list even though its server is still running on 1234. The trip out
-      // was one click on a tile; the trip back was Settings, AI Backends,
+      // was one click on a tile; the trip back was Settings, Providers,
       // Providers, Enable, and nothing on the picker said so. Its rows are
       // listed here under their own name, and picking one hands the slot back
       // (see `handBackChatProviderForRow`).

@@ -3,7 +3,7 @@
  *
  * Der Chip im Chat nennt ein Modell, das nichts mehr bedient.
  *
- * Gemessen am Stand von 2.6.8: in Settings, AI Backends steht die LU Engine im
+ * Gemessen am Stand von 2.6.8: in Settings, Providers steht die LU Engine im
  * geteilten `openai`-Steckplatz und LM Studio daneben auf der Standby-Karte.
  * Ein Druck auf Enable dort gibt den Steckplatz an LM Studio, die LU Engine
  * geht in den Standby, und Port 8127 stirbt. Der Waehler im Chat steht danach

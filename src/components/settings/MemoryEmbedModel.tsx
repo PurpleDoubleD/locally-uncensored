@@ -4,7 +4,7 @@ import { useOllamaEmbedders } from '../../hooks/useOllamaEmbedders'
 import { DEFAULT_MEMORY_EMBED_MODEL } from '../../lib/memory-embed'
 
 const selectCls =
-  'max-w-[60%] px-1.5 py-0.5 rounded bg-transparent border border-gray-300 dark:border-white/8 text-[0.6rem] text-gray-700 dark:text-gray-300 focus:outline-none focus:border-white/20 [&>option]:bg-gray-900'
+  'max-w-[60%] px-1.5 py-0.5 rounded bg-transparent border border-gray-300 dark:border-white/8 t-micro text-gray-700 dark:text-gray-300 focus:outline-none focus:border-white/20 [&>option]:bg-gray-900'
 
 /**
  * GH #255: the embedding model memories are found with. Shown where Ollama
@@ -22,7 +22,7 @@ export function MemoryEmbedModel() {
   const choices = [...new Set([...embedders, ...(model ? [model] : [])])]
     .filter((n) => n !== DEFAULT_MEMORY_EMBED_MODEL && n !== `${DEFAULT_MEMORY_EMBED_MODEL}:latest`)
   return (
-    <div className="flex items-center justify-between gap-2 text-[0.6rem] text-gray-500 px-0.5" data-testid="memory-embed-model-row">
+    <div className="flex items-center justify-between gap-2 t-micro text-gray-500 px-0.5" data-testid="memory-embed-model-row">
       <span title="Finds the memories that fit a question. Changing it reads every memory again.">Embedding model</span>
       <select
         value={model}

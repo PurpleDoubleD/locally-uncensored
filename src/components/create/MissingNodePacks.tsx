@@ -116,13 +116,13 @@ export function MissingNodePacks({ types }: { types: string[] }) {
             LU does not know which pack brings {unknown.length === 1 ? 'this node' : 'these nodes'}:{' '}
             <span className="t-mono text-gray-300">{unknown.join(', ')}</span>. Find the pack that provides
             {unknown.length === 1 ? ' it' : ' them'} (the workflow&apos;s source usually names it) and paste its Git
-            link under Settings, ComfyUI node packs.
+            link under Settings, Pictures and video, ComfyUI node packs.
           </p>
           <Button
             variant="ghost"
             size="sm"
             icon={Settings}
-            onClick={() => openSettingsAt({ tab: 'backends', section: 'comfyui-nodes' })}
+            onClick={() => openSettingsAt({ page: 'media', section: 'ComfyUI node packs' })}
           >
             Open node packs
           </Button>

@@ -38,7 +38,7 @@ describe('the Create permission', () => {
     expect(screen.getByText('Let paired phones make images and videos on this computer')).toBeTruthy()
     const toggle = screen.getByRole('switch', { name: 'Create' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
-    expect(screen.getAllByRole('switch')).toHaveLength(5)
+    for (const other of ['Filesystem Access', 'Downloads & Installs', 'Process Control', 'Shell & Code Execution']) expect(screen.getByRole('switch', { name: other })).toBeTruthy()
   })
 
   it('switching it on sends every scope, create included, and shows it on', async () => {

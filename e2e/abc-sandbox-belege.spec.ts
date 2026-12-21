@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { openNewChat } from './support/ui'
+import { openNewChat, openSettingsPage } from './support/ui'
 
 /**
  * 3.1.8 A/B/C, the pictures for the handover (LU_SHOTS_OUT=<folder>).
@@ -50,7 +50,7 @@ function backendInit(init: { mode: 'off' | 'workspace'; support: string }) {
         ;(w.__E2E_TOOL_CALLS__ ??= []).push({ cmd, command: args?.command })
         return Promise.resolve({
           stdout: '',
-          stderr: "PermissionError: [Errno 1] Operation not permitted: '/Users/e2e/Desktop/report.txt'\n[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).",
+          stderr: "PermissionError: [Errno 1] Operation not permitted: '/Users/e2e/Desktop/report.txt'\n[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Permissions > Agent works only in its folder (sandbox).",
           exitCode: 1, timedOut: false, sandboxBlocked: true,
         })
       }
@@ -236,12 +236,8 @@ test('B5: the system sandbox refused a write, the card says so with the way on',
 
 test('C: Windows names the downgrade at the switch', async ({ page }) => {
   await boot(page, { mode: 'workspace', support: 'windows', platform: 'windows' })
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+  await openSettingsPage(page, 'permissions')
   const row = page.getByText('Agent works only in its folder (sandbox)', { exact: true })
-  if (!(await row.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-  }
   await row.scrollIntoViewIfNeeded()
   const hint = page.getByText(/After a crash or a power cut they stay sealed/)
   await expect(hint).toBeVisible()
@@ -253,12 +249,8 @@ test('C: Windows names the downgrade at the switch', async ({ page }) => {
 
 test('C2: no Beta at the switch on macOS', async ({ page }) => {
   await boot(page, { mode: 'workspace', support: 'seatbelt', platform: 'mac' })
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+  await openSettingsPage(page, 'permissions')
   const row = page.getByText('Agent works only in its folder (sandbox)', { exact: true })
-  if (!(await row.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-  }
   await expect(row).toBeVisible()
   await expect(page.locator('[data-beta="windows-sandbox"]')).toHaveCount(0)
 })

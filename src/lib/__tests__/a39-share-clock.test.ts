@@ -49,9 +49,9 @@ describe('A39: the switch', () => {
     expect(agentClockLine(AT_NOON)).toBe('')
   })
 
-  it('sits in Agent Permissions, in the existing list', () => {
+  it('sits under Agent, Activity, Agent mode', () => {
     const page = read('components', 'settings', 'SettingsPage.tsx')
-    const section = page.slice(page.indexOf('<Section title="Agent Permissions">'))
+    const section = page.slice(page.indexOf('<Section title="Agent mode">'))
     const toggle = section.indexOf('label="Share date and time with the model"')
     expect(toggle).toBeGreaterThan(-1)
     expect(toggle).toBeLessThan(section.indexOf('</Section>'))

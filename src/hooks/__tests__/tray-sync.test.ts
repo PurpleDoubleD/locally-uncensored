@@ -125,7 +125,7 @@ describe('tray sync (T2)', () => {
     expect(useUIStore.getState().currentView).toBe('models')
     openTrayAction('plan')
     expect(useUIStore.getState().currentView).toBe('settings')
-    expect(useUIStore.getState().settingsFocus).toEqual({ tab: 'general' })
+    expect(useUIStore.getState().settingsFocus).toEqual({ page: 'account' })
     useUIStore.getState().setView('chat')
     openTrayAction('delete')
     expect(useUIStore.getState().currentView).toBe('chat')

@@ -19,7 +19,7 @@ export function ComfyFolderTargets({ path, running }: { path?: string | null; ru
   if (!targets?.shown) return null
   return (
     <div className="space-y-0.5" data-testid="comfy-folder-targets">
-      <span className="t-micro text-gray-700 dark:text-gray-400">Folders LU uses</span>
+      <span className="t-micro text-gray-700 dark:text-gray-300">Folders LU uses</span>
       {targets.models.map((row) => (
         <p key={row.key} className={`t-micro break-all ${HINWEIS_TEXT.ruhig}`}>
           <span className="text-gray-700 dark:text-gray-300">{row.key}</span>: <span className="font-mono">{row.dir}</span> ({sourceLabel(row.source)})

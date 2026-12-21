@@ -54,7 +54,7 @@ export function WorkflowReportView({ report }: { report: InspectReport }) {
           </ul>
         )}
         {report.userPacks.length > 0 && (
-          <p className="mt-0.5 text-gray-600 dark:text-gray-400">Not installed by LU: {report.userPacks.map((p) => p.pack).join(', ')}. Install them yourself in Settings, ComfyUI node packs.</p>
+          <p className="mt-0.5 text-gray-600 dark:text-gray-400">Not installed by LU: {report.userPacks.map((p) => p.pack).join(', ')}. Install them yourself in Settings, Pictures and video, ComfyUI node packs.</p>
         )}
       </Section>
       {report.models.length > 0 && (

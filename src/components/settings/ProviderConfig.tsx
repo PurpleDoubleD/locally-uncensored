@@ -642,28 +642,28 @@ export function ProviderSettings() {
         // Enable button, and the note underneath.
         if (isReturnableRow(config)) {
           return (
-            <div key={id} className="rounded-lg border border-white/8 bg-white/[0.01] overflow-hidden">
-              <div className="flex items-center gap-2 px-2 py-1.5">
+            <div key={id} className="set-block">
+              <div className="flex items-center gap-2 min-h-[30px]">
                 <button
                   onClick={() => toggleProvider(id)}
                   className="group flex items-center"
                   title="Enable provider"
                 >
-                  <Power size={10} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
+                  <Power size={12} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
                 </button>
                 <div className="flex-1 flex items-center gap-2 min-w-0">
                   <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-gray-600" />
-                  <span className="text-[0.65rem] text-gray-500 font-medium truncate">{view.label}</span>
+                  <span className="t-body text-gray-500 font-medium truncate">{view.label}</span>
                   <span className="t-micro px-1 py-0.5 rounded bg-white/5 text-gray-500 shrink-0">DISABLED</span>
                 </div>
                 <button
                   onClick={() => toggleProvider(id)}
-                  className="shrink-0 px-2 py-0.5 rounded bg-green-500/10 border border-green-500/20 text-[0.6rem] text-green-300 hover:text-green-200 hover:bg-green-500/15 transition-colors"
+                  className="set-btn shrink-0"
                 >
                   Enable
                 </button>
               </div>
-              <p className="px-2 pb-1.5 text-[0.55rem] text-gray-600 leading-snug">
+              <p className="t-micro text-gray-500 leading-snug">
                 {disabledSlotNote(config?.managed === true)}
               </p>
             </div>
@@ -680,15 +680,15 @@ export function ProviderSettings() {
         const isKeyVisible = showKey[id] || false
 
         return (
-          <div key={id} className="rounded-lg border border-white/8 bg-white/[0.02] overflow-hidden">
+          <div key={id} className="set-block">
             {/* Provider header */}
-            <div className="flex items-center gap-2 px-2 py-1.5">
+            <div className="flex items-center gap-2 min-h-[30px]">
               <button
                 onClick={() => toggleProvider(id)}
                 className="group flex items-center"
                 title={config.enabled ? 'Disable provider' : 'Enable provider'}
               >
-                <Power size={10} className="text-green-600 dark:text-green-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />
+                <Power size={12} className="text-green-600 dark:text-green-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />
               </button>
               <button
                 onClick={() => setExpandedProvider(isExpanded ? null : id)}
@@ -703,38 +703,38 @@ export function ProviderSettings() {
                       dieselbe laufende Schleife wie der Abschnitt darunter, und
                       die beiden koennen nicht mehr zwei Dinge behaupten. */}
                   <Zustandspunkt status={status} />
-                  <span className="text-[0.65rem] text-gray-300 font-medium truncate">{view.label}</span>
+                  <span className="t-body text-gray-700 dark:text-gray-300 font-medium truncate">{view.label}</span>
                   {config.managed && <span className={providerBadgeClass('default')}>DEFAULT</span>}
                   {config.isLocal && <span className={providerBadgeClass('local')}>LOCAL</span>}
                   {!config.isLocal && <span className={providerBadgeClass('cloud')}>CLOUD</span>}
                   <Zustandssymbol status={status} />
                 </div>
-                <ChevronDown size={10} className={`text-gray-500 transition-transform shrink-0 ${isExpanded ? 'rotate-180' : ''}`} />
+                <ChevronDown size={13} className={`text-gray-500 transition-transform shrink-0 ${isExpanded ? 'rotate-180' : ''}`} />
               </button>
             </div>
 
             {/* Expanded config */}
             {isExpanded && (
-              <div className="px-2 pb-2 space-y-1.5 border-t border-white/[0.04]">
+              <div className="pt-2 pl-5 space-y-2">
                 {/* Endpoint, an edit box only where editing it does something.
                     The built-in engine and LU Cloud both run on an address the
                     app pins, so they show it instead of pretending. */}
                 {!view.endpointEditable ? (
                   <div className="pt-1.5 space-y-0.5">
-                    <p className="text-[0.6rem] text-gray-500 leading-tight">{view.note}</p>
+                    <p className="t-micro text-gray-500 leading-tight">{view.note}</p>
                     {!config.isLocal && (
-                      <code className="block text-[0.6rem] text-gray-400 font-mono break-all select-text">{config.baseUrl}</code>
+                      <code className="block t-micro text-gray-700 dark:text-gray-300 font-mono break-all select-text">{config.baseUrl}</code>
                     )}
                   </div>
                 ) : (
                   <div className="pt-1.5">
-                    <label className="text-[0.6rem] text-gray-500 mb-0.5 block" htmlFor={`provider-url-${id}`}>Endpoint</label>
+                    <label className="t-micro text-gray-500 mb-0.5 block" htmlFor={`provider-url-${id}`}>Endpoint</label>
                     <input
                       id={`provider-url-${id}`}
                       value={config.baseUrl}
                       onChange={(e) => setProviderConfig(id, { baseUrl: e.target.value })}
                       placeholder="http://localhost:..."
-                      className="w-full px-2 py-1 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-300 font-mono focus:outline-none focus:border-white/20"
+                      className="set-field w-full font-mono"
                     />
                   </div>
                 )}
@@ -742,7 +742,7 @@ export function ProviderSettings() {
                 {/* API Key (cloud only) */}
                 {needsKey && (
                   <div>
-                    <label className="text-[0.6rem] text-gray-500 mb-0.5 block" htmlFor={`provider-key-${id}`}>API Key</label>
+                    <label className="t-micro text-gray-500 mb-0.5 block" htmlFor={`provider-key-${id}`}>API Key</label>
                     <div className="relative">
                       <input
                         id={`provider-key-${id}`}
@@ -750,12 +750,12 @@ export function ProviderSettings() {
                         value={currentKey}
                         onChange={(e) => setProviderApiKey(id, e.target.value)}
                         placeholder={view.placeholder || 'sk-...'}
-                        className="w-full px-2 py-1 pr-7 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-300 font-mono focus:outline-none focus:border-white/20"
+                        className="set-field w-full font-mono"
                       />
                       <button
                         onClick={() => setShowKey(prev => ({ ...prev, [id]: !isKeyVisible }))}
                         aria-label={isKeyVisible ? 'Hide API key' : 'Show API key'}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
                       >
                         {isKeyVisible ? <EyeOff size={10} /> : <Eye size={10} />}
                       </button>
@@ -773,13 +773,13 @@ export function ProviderSettings() {
                   <button
                     onClick={() => handleTest(id)}
                     disabled={isTesting}
-                    className="px-2 py-0.5 rounded bg-white/5 border border-white/8 text-[0.6rem] text-gray-400 hover:text-gray-200 hover:bg-white/8 transition-colors disabled:opacity-50"
+                    className="set-btn"
                   >
                     {isTesting ? <Loader2 size={10} className="animate-spin" /> : 'Test'}
                   </button>
                   <button
                     onClick={() => toggleProvider(id)}
-                    className="px-2 py-0.5 rounded bg-red-500/5 border border-red-500/10 text-[0.6rem] text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
+                    className="set-btn text-red-600 dark:text-red-400"
                   >
                     Disable
                   </button>
@@ -792,7 +792,7 @@ export function ProviderSettings() {
                       data-testid="provider-remove"
                       onClick={() => armOrRun('occupant', removeOccupant)}
                       title={`Remove ${view.label} and put ${standby?.name} back in the local slot`}
-                      className={`flex items-center gap-1 px-2 py-0.5 rounded border text-[0.6rem] transition-colors ${
+                      className={`flex items-center gap-1 px-2 py-0.5 rounded border t-micro transition-colors ${
                         armedRemove === 'occupant'
                           ? 'bg-red-500/15 border-red-500/30 text-red-300 font-medium'
                           : 'bg-white/5 border-white/8 text-gray-400 hover:text-red-300 hover:border-red-500/20'
@@ -814,7 +814,7 @@ export function ProviderSettings() {
                       <button
                         onClick={() => handleStartLmStudioServer(id)}
                         disabled={startingLmStudioServer}
-                        className="flex items-center gap-1 px-2 py-0.5 rounded bg-green-500/10 border border-green-500/20 text-[0.6rem] text-green-300 hover:text-green-200 hover:bg-green-500/15 transition-colors disabled:opacity-50"
+                        className="set-btn"
                       >
                         {startingLmStudioServer
                           ? <><Loader2 size={10} className="animate-spin" /> Starting…</>
@@ -826,12 +826,12 @@ export function ProviderSettings() {
 
                 {/* Why it failed, when the app can tell (GH #118). */}
                 {status === 'failed' && testDetail[id] && (
-                  <p className="text-[0.6rem] text-red-300/90 leading-snug">{testDetail[id]}</p>
+                  <p className="t-micro text-red-300/90 leading-snug">{testDetail[id]}</p>
                 )}
 
                 {/* API key storage disclaimer */}
                 {needsKey && currentKey && (
-                  <p className="text-[0.5rem] text-gray-600 mt-0.5 leading-tight">
+                  <p className="t-micro text-gray-500 mt-0.5 leading-tight">
                     Keys are stored locally with basic obfuscation, not encryption. Avoid shared computers.
                   </p>
                 )}
@@ -872,14 +872,14 @@ export function ProviderSettings() {
           for it. The first is STANDBY, the second is DISABLED, because that is
           the button the user pressed. Enable and Remove sit on both. */}
       {standby && (
-        <div className="rounded-lg border border-white/8 bg-white/[0.01] overflow-hidden">
-          <div className="flex items-center gap-2 px-2 py-1.5">
+        <div className="set-block">
+          <div className="flex items-center gap-2 min-h-[30px]">
             <button onClick={handBackSlot} className="group flex items-center" title={standbyOff ? 'Switch this backend back on and give it the local slot' : 'Put this backend back in the local slot'}>
-              <Power size={10} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
+              <Power size={12} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
             </button>
             <div className="flex-1 flex items-center gap-2 min-w-0">
               <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-gray-600" />
-              <span className="text-[0.65rem] text-gray-500 font-medium truncate">{standby.name}</span>
+              <span className="t-body text-gray-500 font-medium truncate">{standby.name}</span>
               {standbyOff
                 ? <span className="t-micro px-1 py-0.5 rounded bg-white/5 text-gray-500 shrink-0">DISABLED</span>
                 : <span className="t-micro px-1 py-0.5 rounded bg-white/5 text-gray-500 shrink-0">STANDBY</span>}
@@ -889,7 +889,7 @@ export function ProviderSettings() {
                 data-testid="standby-remove"
                 onClick={() => armOrRun('standby', removeStandby)}
                 title={`Forget ${standby.name} and stop offering it here`}
-                className={`shrink-0 flex items-center gap-1 px-2 py-0.5 rounded border text-[0.6rem] transition-colors ${
+                className={`shrink-0 flex items-center gap-1 px-2 py-0.5 rounded border t-micro transition-colors ${
                   armedRemove === 'standby'
                     ? 'bg-red-500/15 border-red-500/30 text-red-300 font-medium'
                     : 'bg-white/5 border-white/8 text-gray-500 hover:text-red-300 hover:border-red-500/20'
@@ -906,14 +906,14 @@ export function ProviderSettings() {
                 title={standby.managed
                   ? `Give the slot back to ${standby.name} and keep ${providers.openai.name} as its own backend`
                   : `Keep ${providers.openai.name} in the slot and add ${standby.name} as its own backend`}
-                className="shrink-0 px-2 py-0.5 rounded bg-white/5 border border-white/8 text-[0.6rem] text-gray-300 hover:text-gray-100 hover:bg-white/8 transition-colors"
+                className="set-btn shrink-0"
               >
                 Run side by side
               </button>
             )}
             <button
               onClick={handBackSlot}
-              className="shrink-0 px-2 py-0.5 rounded bg-green-500/10 border border-green-500/20 text-[0.6rem] text-green-300 hover:text-green-200 hover:bg-green-500/15 transition-colors"
+              className="set-btn shrink-0"
             >
               Enable
             </button>
@@ -924,18 +924,18 @@ export function ProviderSettings() {
               this slot without anyone pressing anything, and then the takeover
               wording would be a lie. */}
           {standbyOff ? (
-            <p className="px-2 pb-1.5 text-[0.55rem] text-gray-600 leading-snug">
+            <p className="t-micro text-gray-500 leading-snug">
               You switched {standby.name} off, so the local OpenAI compatible slot went back to
               {' '}{providers.openai.name}, which holds it now. Press Enable to switch {standby.name}
               {' '}back on and give it the slot again.
             </p>
           ) : providers.openai.enabled ? (
-            <p className="px-2 pb-1.5 text-[0.55rem] text-gray-600 leading-snug">
+            <p className="t-micro text-gray-500 leading-snug">
               {providers.openai.name} took over the local OpenAI compatible slot from {standby.name}.
               Press Run side by side to keep both, each with its own models. Press Enable to hand the slot back to {standby.name}.
             </p>
           ) : (
-            <p className="px-2 pb-1.5 text-[0.55rem] text-gray-600 leading-snug">
+            <p className="t-micro text-gray-500 leading-snug">
               {providers.openai.name} holds the local OpenAI compatible slot and is switched off,
               so no local backend is running in it. Press Enable to give the slot back to {standby.name},
               or Run side by side to keep both.
@@ -948,7 +948,7 @@ export function ProviderSettings() {
           sentence names that row first, because pressing Enable on it is the
           shorter way back than adding a provider again. */}
       {noBackend && (
-        <p className="text-[0.6rem] text-red-400">
+        <p className="t-micro text-red-400">
           {rowIds.length > 0
             ? 'No backend is enabled. Press Enable on one above, or add one below, to start chatting.'
             : 'No backend configured. Add one below to start chatting.'}
@@ -959,7 +959,7 @@ export function ProviderSettings() {
       <div className="relative">
         <button
           onClick={() => setDropdownOpen(!dropdownOpen)}
-          className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-500 hover:text-gray-300 hover:border-white/15 transition-colors"
+          className="set-btn"
         >
           <Plus size={10} />
           <span>Add Provider</span>
@@ -976,7 +976,7 @@ export function ProviderSettings() {
         {dropdownOpen && (
           <div ref={dropdownRef} style={dropdown.style} className={`absolute z-50 w-full lu-elevated rounded-lg overflow-y-auto scrollbar-thin ${dropdown.nachOben ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
             {/* Local group */}
-            <div className="px-2.5 py-1 text-[0.5rem] uppercase tracking-wider text-gray-600 font-semibold">Local</div>
+            <div className="px-2.5 py-1 t-micro font-medium text-gray-500">Local</div>
             {localPresets.map(preset => {
               const isActive = (enabledProviderIds.includes(preset.providerId) &&
                 (preset.providerId !== 'openai' || providers.openai.name === preset.name)) ||
@@ -985,21 +985,21 @@ export function ProviderSettings() {
                 <button
                   key={preset.id}
                   onClick={() => selectPreset(preset)}
-                  className={`w-full text-left px-2.5 py-1.5 text-[0.65rem] transition-colors ${
+                  className={`w-full text-left px-2.5 py-1.5 t-micro transition-colors ${
                     isActive ? 'bg-white/10 text-white' : 'text-gray-300 hover:bg-white/5'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-medium">{preset.name}</span>
-                    {isActive && <span className="text-[0.5rem] text-green-700 dark:text-green-400">Active</span>}
+                    {isActive && <span className="t-micro text-green-700 dark:text-green-400">Active</span>}
                   </div>
-                  {presetAddress(preset) && <span className="block text-[0.55rem] text-gray-500 font-mono">{presetAddress(preset)}</span>}
+                  {presetAddress(preset) && <span className="block t-micro text-gray-500 font-mono">{presetAddress(preset)}</span>}
                 </button>
               )
             })}
 
             {/* Cloud group */}
-            <div className="px-2.5 py-1 mt-1 border-t border-white/[0.06] text-[0.5rem] uppercase tracking-wider text-gray-600 font-semibold">Cloud</div>
+            <div className="px-2.5 py-1 mt-1 border-t border-white/[0.06] t-micro font-medium text-gray-500">Cloud</div>
             {cloudPresets.map(preset => {
               const isActive = (enabledProviderIds.includes(preset.providerId) &&
                 (preset.providerId !== 'openai' || providers.openai.name === preset.name)) ||
@@ -1008,15 +1008,15 @@ export function ProviderSettings() {
                 <button
                   key={preset.id}
                   onClick={() => selectPreset(preset)}
-                  className={`w-full text-left px-2.5 py-1.5 text-[0.65rem] transition-colors ${
+                  className={`w-full text-left px-2.5 py-1.5 t-micro transition-colors ${
                     isActive ? 'bg-white/10 text-white' : 'text-gray-300 hover:bg-white/5'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-medium">{preset.name}</span>
-                    {isActive && <span className="text-[0.5rem] text-green-700 dark:text-green-400">Active</span>}
+                    {isActive && <span className="t-micro text-green-700 dark:text-green-400">Active</span>}
                   </div>
-                  {presetAddress(preset) && <span className="block text-[0.55rem] text-gray-500 font-mono">{presetAddress(preset)}</span>}
+                  {presetAddress(preset) && <span className="block t-micro text-gray-500 font-mono">{presetAddress(preset)}</span>}
                 </button>
               )
             })}
@@ -1027,10 +1027,10 @@ export function ProviderSettings() {
       {/* Cloud privacy warning popup */}
       <Modal open={showCloudWarning} onClose={() => { setShowCloudWarning(false); setPendingPreset(null) }} title="Enable Cloud Provider">
         <div className="space-y-3">
-          <p className="text-[12px] text-gray-400 leading-relaxed">
+          <p className="text-[12px] text-gray-700 dark:text-gray-300 leading-relaxed">
             Cloud providers send your data to external servers. Your conversations will no longer be fully private or offline.
           </p>
-          <p className="text-[12px] text-gray-400 leading-relaxed">
+          <p className="text-[12px] text-gray-700 dark:text-gray-300 leading-relaxed">
             For maximum privacy, use Ollama or a local backend instead.
           </p>
           <ModalActions>
@@ -1063,10 +1063,10 @@ export function ProviderSettings() {
           this device really has nowhere durable to keep it. */}
       <Modal open={showKeyLossWarning} onClose={() => { setShowKeyLossWarning(false); setPendingPreset(null) }} title="API Key Will Be Lost">
         <div className="space-y-3" data-testid="key-loss-warning-modal">
-          <p className="t-control text-gray-400 leading-relaxed">
+          <p className="t-control text-gray-700 dark:text-gray-300 leading-relaxed">
             The current OpenAI-compatible backend has an API key set, and this device has no OS keychain LU could safely park it in. Switching backends clears it from this slot, and it will NOT survive an app restart while parked.
           </p>
-          <p className="t-control text-gray-400 leading-relaxed">
+          <p className="t-control text-gray-700 dark:text-gray-300 leading-relaxed">
             If you switch back to this backend later, you will need to enter the key again.
           </p>
           <ModalActions>
@@ -1184,7 +1184,7 @@ function Statusfeld({ status }: { status: SlotStatus | undefined }) {
     <span
       data-testid={wort.testid}
       title={wort.title}
-      className={`flex items-center gap-1 text-[0.6rem] ${wort.ton}`}
+      className={`flex items-center gap-1 t-micro ${wort.ton}`}
     >
       {status === 'connected' ? <Wifi size={10} /> : <WifiOff size={10} />} {wort.text}
     </span>
@@ -1211,7 +1211,7 @@ function ExtraModelIdsField({ baseUrl, fieldId = 'extra-model-ids' }: { baseUrl:
   }
   return (
     <div>
-      <label className="text-[0.6rem] text-gray-500 mb-0.5 block" htmlFor={fieldId}>
+      <label className="t-micro text-gray-500 mb-0.5 block" htmlFor={fieldId}>
         Model IDs the server does not list
       </label>
       <TextArea
@@ -1222,9 +1222,9 @@ function ExtraModelIdsField({ baseUrl, fieldId = 'extra-model-ids' }: { baseUrl:
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
         placeholder="One per line, for example deepseek-chat"
-        className="w-full px-2 py-1 rounded bg-white/5 border border-white/8 text-[0.65rem] text-gray-300 font-mono focus:outline-none focus:border-white/20 resize-y"
+        className="w-full px-2 py-1 rounded bg-white/5 border border-white/8 t-micro text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20 resize-y"
       />
-      <p className="text-[0.55rem] text-gray-500 leading-tight">
+      <p className="t-micro text-gray-500 leading-tight">
         They appear in the model list next to the ones the server names. Up to {MAX_EXTRA_MODEL_IDS}.
       </p>
     </div>
@@ -1322,14 +1322,14 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
 
   if (!entry.enabled) {
     return (
-      <div data-testid="openai-entry-row" data-entry={entryId} className="rounded-lg border border-white/8 bg-white/[0.01] overflow-hidden">
-        <div className="flex items-center gap-2 px-2 py-1.5">
+      <div data-testid="openai-entry-row" data-entry={entryId} className="set-block">
+        <div className="flex items-center gap-2 min-h-[30px]">
           <button onClick={toggle} className="group flex items-center" title="Enable provider">
-            <Power size={10} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
+            <Power size={12} className="text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors" />
           </button>
           <div className="flex-1 flex items-center gap-2 min-w-0">
             <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-gray-600" />
-            <span className="t-micro text-gray-500 font-medium truncate">{label}</span>
+            <span className="t-body text-gray-500 font-medium truncate">{label}</span>
             <span className="t-micro px-1 py-0.5 rounded bg-white/5 text-gray-500 shrink-0">DISABLED</span>
           </div>
           <button
@@ -1347,7 +1347,7 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
           </button>
           <button
             onClick={toggle}
-            className="shrink-0 px-2 py-0.5 rounded bg-green-500/10 border border-green-500/20 t-micro text-green-300 hover:text-green-200 hover:bg-green-500/15 transition-colors"
+            className="set-btn shrink-0"
           >
             Enable
           </button>
@@ -1357,25 +1357,25 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
   }
 
   return (
-    <div data-testid="openai-entry-row" data-entry={entryId} className="rounded-lg border border-white/8 bg-white/[0.02] overflow-hidden">
-      <div className="flex items-center gap-2 px-2 py-1.5">
+    <div data-testid="openai-entry-row" data-entry={entryId} className="set-block">
+      <div className="flex items-center gap-2 min-h-[30px]">
         <button onClick={toggle} className="group flex items-center" title="Disable provider">
-          <Power size={10} className="text-green-600 dark:text-green-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />
+          <Power size={12} className="text-green-600 dark:text-green-400 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors" />
         </button>
         <button onClick={onToggleExpanded} className="flex-1 flex items-center justify-between min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <Zustandspunkt status={status} />
-            <span className="t-micro text-gray-300 font-medium truncate">{label}</span>
+            <span className="t-body text-gray-700 dark:text-gray-300 font-medium truncate">{label}</span>
             {entry.isLocal
               ? <span className={providerBadgeClass('local')}>LOCAL</span>
               : <span className={providerBadgeClass('cloud')}>CLOUD</span>}
             <Zustandssymbol status={status} />
           </div>
-          <ChevronDown size={10} className={`text-gray-500 transition-transform shrink-0 ${expanded ? 'rotate-180' : ''}`} />
+          <ChevronDown size={13} className={`text-gray-500 transition-transform shrink-0 ${expanded ? 'rotate-180' : ''}`} />
         </button>
       </div>
       {expanded && (
-        <div className="px-2 pb-2 space-y-1.5 border-t border-white/[0.04]">
+        <div className="pt-2 pl-5 space-y-2">
           <div className="pt-1.5">
             <label className="t-micro text-gray-500 mb-0.5 block" htmlFor={`entry-name-${entryId}`}>Name</label>
             <input
@@ -1383,7 +1383,7 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
               data-testid="openai-entry-name"
               value={entry.name}
               onChange={(e) => updateOpenAIEntry(entryId, { name: e.target.value })}
-              className="w-full px-2 py-1 rounded bg-white/5 border border-white/8 t-micro text-gray-300 focus:outline-none focus:border-white/20"
+              className="set-field w-full"
             />
           </div>
           <div>
@@ -1394,7 +1394,7 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
               value={entry.baseUrl}
               onChange={(e) => updateOpenAIEntry(entryId, { baseUrl: e.target.value })}
               placeholder="http://localhost:..."
-              className="w-full px-2 py-1 rounded bg-white/5 border border-white/8 t-micro text-gray-300 font-mono focus:outline-none focus:border-white/20"
+              className="set-field w-full font-mono"
             />
           </div>
           <div>
@@ -1408,12 +1408,12 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
                 value={currentKey}
                 onChange={(e) => setOpenAIEntryApiKey(entryId, e.target.value)}
                 placeholder="sk-..."
-                className="w-full px-2 py-1 pr-7 rounded bg-white/5 border border-white/8 t-micro text-gray-300 font-mono focus:outline-none focus:border-white/20"
+                className="set-field w-full font-mono"
               />
               <button
                 onClick={() => setKeyVisible(!keyVisible)}
                 aria-label={keyVisible ? 'Hide API key' : 'Show API key'}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
               >
                 {keyVisible ? <EyeOff size={10} /> : <Eye size={10} />}
               </button>
@@ -1424,13 +1424,13 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
             <button
               onClick={() => { void test() }}
               disabled={testing}
-              className="px-2 py-0.5 rounded bg-white/5 border border-white/8 t-micro text-gray-400 hover:text-gray-200 hover:bg-white/8 transition-colors disabled:opacity-50"
+              className="set-btn"
             >
               {testing ? <Loader2 size={10} className="animate-spin" /> : 'Test'}
             </button>
             <button
               onClick={toggle}
-              className="px-2 py-0.5 rounded bg-red-500/5 border border-red-500/10 t-micro text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
+              className="set-btn text-red-600 dark:text-red-400"
             >
               Disable
             </button>
@@ -1450,7 +1450,7 @@ function OpenAIEntryRow({ entry, expanded, onToggleExpanded }: {
             <Statusfeld status={status} />
           </div>
           {currentKey && (
-            <p className="text-[0.5rem] text-gray-600 mt-0.5 leading-tight">
+            <p className="t-micro text-gray-500 mt-0.5 leading-tight">
               Keys are stored locally with basic obfuscation, not encryption. Avoid shared computers.
             </p>
           )}

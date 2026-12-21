@@ -79,7 +79,7 @@ async function open() {
   return utils
 }
 
-describe('the LU Engine missing notice in Settings, AI Backends, Providers', () => {
+describe('the LU Engine missing notice in Settings, Models, Providers', () => {
   it('is drawn when LU Engine occupies the slot and nothing is on standby: NOTHING', async () => {
     baseline({ id: 'openai', name: 'LU Engine', enabled: true, baseUrl: 'http://127.0.0.1:8127/v1', apiKey: '', isLocal: true, managed: true })
     await open()

@@ -1,12 +1,12 @@
-// LU Cloud account panel (Settings → General). Signed out: inline
+// LU Cloud account panel (Settings, at the foot of the rail). Signed out: inline
 // email+password sign-in/sign-up. Signed in: email, tier, credits/token
 // meters, manage-subscription (system browser), sign out. Enabling the cloud
 // axis everywhere else (Create backend toggle, lu-cloud chat provider) hangs
 // off the cloudAuthStore this panel drives via useCloudAuth.
 
 import { useRef, useState } from 'react'
-import { Loader2, LogOut, ExternalLink } from 'lucide-react'
-import { useCloudAuth } from '../../hooks/useCloudAuth'
+import { Loader2, LogOut, ExternalLink, User } from 'lucide-react'
+import { signOutAccount, useCloudAuth } from '../../hooks/useCloudAuth'
 import { useCloudAuthStore } from '../../stores/cloudAuthStore'
 import { loginWithProvider } from '../../api/cloud/supabase'
 import { cloudLink } from '../../lib/cloud-links'
@@ -15,10 +15,12 @@ import { openExternal } from '../../api/backend'
 import { formatCount } from '../../lib/formatters'
 import { creditsLeft, creditsLeftLine } from '../../lib/credits-left'
 import { countUnsyncedAccountMemories } from '../../lib/memory-unsynced'
-import { PAST_DUE_ACTION, PAST_DUE_BADGE, PAST_DUE_WALLET_LINE, pastDueLine } from '../../lib/past-due'
+import { PAST_DUE_ACTION, PAST_DUE_BADGE, PAST_DUE_WALLET_LINE, PLAN_NAMES, pastDueLine } from '../../lib/past-due'
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
 import { Hinweis } from '../ui/Hinweis'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useT } from '../../i18n'
 
 /**
  * Run a sign-out and report what happened, in that order.
@@ -49,7 +51,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[0.65rem]">
+      <div className="flex items-center justify-between t-micro">
         <span className="text-gray-600 dark:text-gray-400">{label}</span>
         <span className="text-gray-500 dark:text-gray-500 tabular-nums">
           {formatCount(used)} / {formatCount(limit)}
@@ -89,7 +91,7 @@ function OAuthButtons({ onError }: { onError: (msg: string | null) => void }) {
   }
 
   const btn =
-    'flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded text-[0.7rem] font-medium border border-gray-200 dark:border-white/10 bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors disabled:opacity-40'
+    'flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded t-body font-medium border border-gray-200 dark:border-white/10 bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors disabled:opacity-40'
 
   return (
     <div className="space-y-2">
@@ -122,7 +124,7 @@ function OAuthButtons({ onError }: { onError: (msg: string | null) => void }) {
         <button
           type="button"
           onClick={() => abortRef.current?.abort()}
-          className="text-[0.65rem] text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+          className="t-micro text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
         >
           Waiting for the browser… Cancel
         </button>
@@ -131,19 +133,10 @@ function OAuthButtons({ onError }: { onError: (msg: string | null) => void }) {
   )
 }
 
-export function AccountPanel() {
-  const { status, login, signup, logout } = useCloudAuth()
-  const user = useCloudAuthStore((s) => s.user)
-  const licenseActive = useCloudAuthStore((s) => s.licenseActive)
-  const quota = useCloudAuthStore((s) => s.quota)
-  const pastDue = useCloudAuthStore((s) => s.pastDue)
-  const pastDueTier = useCloudAuthStore((s) => s.pastDueTier)
-
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+/** Signing out from the settings: the question about memories that were never
+ *  synced, and what went wrong. Shared by the account page and the strip at
+ *  the foot of the settings rail. */
+function useSignOut(logout: () => Promise<void>) {
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
   /**
@@ -178,6 +171,120 @@ export function AccountPanel() {
     await abmelden()
   }
 
+  const dialog = (
+    <Modal
+      open={offeneErinnerungen !== null}
+      onClose={() => setOffeneErinnerungen(null)}
+      title={`${offeneErinnerungen ?? 0} memories are not synced yet. Sign out anyway?`}
+      maxWidth="max-w-md"
+    >
+      <ModalActions className="mt-0">
+        <ModalButton variant="quiet" onClick={() => setOffeneErinnerungen(null)}>
+          Cancel
+        </ModalButton>
+        <ModalButton variant="primary" onClick={() => void abmelden()}>
+          Sign out
+        </ModalButton>
+      </ModalActions>
+    </Modal>
+  )
+
+  return { signOutError, signingOut, onSignOut, dialog }
+}
+
+/**
+ * The account at the foot of the settings rail: always in sight, on every
+ * page. The name opens the account page, where the meters and the sign in are.
+ * `onOpen` is that navigation, so this file does not know the settings.
+ */
+export function AccountStrip({ onOpen, active }: { onOpen: () => void; active: boolean }) {
+  // The store, not useCloudAuth(): AppShell already asks for the account, and
+  // each mounted hook would start its own round of requests.
+  const status = useCloudAuthStore((s) => s.status)
+  const user = useCloudAuthStore((s) => s.user)
+  const licenseActive = useCloudAuthStore((s) => s.licenseActive)
+  const quota = useCloudAuthStore((s) => s.quota)
+  const pastDue = useCloudAuthStore((s) => s.pastDue)
+  const avatar = useSettingsStore((s) => s.settings.userAvatarDataUrl)
+  const signOut = useSignOut(signOutAccount)
+  const tr = useT()
+  const signedIn = status === 'signed-in' && !!user
+  const name = signedIn ? (user.email ?? user.id) : status === 'probing' ? tr('settings.account.checking') : tr('settings.account.signedOut')
+  const left = signedIn && licenseActive && quota ? creditsLeft(quota) : null
+  const limit = quota?.limits.credits ?? 0
+  const plan = licenseActive ? (PLAN_NAMES[quota?.tier ?? ''] ?? quota?.tier ?? '') : pastDue ? PAST_DUE_BADGE : tr('settings.account.noPlan')
+
+  return (
+    <div data-testid="account-strip">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-current={active ? 'page' : undefined}
+        className={`w-full flex items-center gap-2.5 p-2 rounded-lg text-left transition-colors ${active ? 'bg-lu-accent-soft' : 'hover:bg-gray-100 dark:hover:bg-white/[0.05]'}`}
+      >
+        {avatar
+          ? <img src={avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+          : <span aria-hidden className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center t-control font-medium bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-200">{signedIn ? name.charAt(0).toUpperCase() : <User size={14} />}</span>}
+        <span className="min-w-0 flex-1">
+          <span className="block t-control text-gray-900 dark:text-gray-100 truncate" title={signedIn ? name : undefined}>{name}</span>
+          <span className={`block t-micro truncate ${signedIn && pastDue && !licenseActive ? 'text-red-600 dark:text-red-400' : 'text-gray-500'}`}>
+            {signedIn
+              ? [plan, left ? creditsLeftLine(left, { short: true }) : ''].filter(Boolean).join(' · ')
+              : status === 'probing' ? 'LU Cloud' : tr('settings.account.signIn')}
+          </span>
+        </span>
+      </button>
+      {left && limit > 0 && (
+        <div className="mx-2 mt-1 h-1 rounded-full bg-gray-200 dark:bg-white/10 overflow-hidden" aria-hidden>
+          <div className="h-full rounded-full bg-lu-accent-edge" style={{ width: `${Math.min(100, Math.round((Math.max(0, quota?.remaining.credits ?? 0) / limit) * 100))}%` }} />
+        </div>
+      )}
+      {signedIn && (
+        <div className="flex items-center gap-4 px-2 pt-1.5">
+          <button type="button" className="t-micro text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 transition-colors" onClick={() => void openExternal(cloudLink(licenseActive || pastDue ? '/account' : '/pricing', 'account'))}>
+            {licenseActive || pastDue ? tr('settings.account.manage') : tr('settings.account.plans')}
+          </button>
+          <button type="button" disabled={signOut.signingOut} className="t-micro text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 transition-colors disabled:opacity-40" onClick={() => void signOut.onSignOut()}>
+            {tr('settings.account.signOut')}
+          </button>
+        </div>
+      )}
+      {signOut.signOutError && <p role="alert" className="px-2 pt-1 t-micro text-red-600 dark:text-red-400">{signOut.signOutError}</p>}
+      {signOut.dialog}
+    </div>
+  )
+}
+
+/** The same account in the narrow window, where the rail has no room. */
+export function AccountLine({ onOpen, active }: { onOpen: () => void; active: boolean }) {
+  const user = useCloudAuthStore((s) => s.user)
+  const quota = useCloudAuthStore((s) => s.quota)
+  const licenseActive = useCloudAuthStore((s) => s.licenseActive)
+  const tr = useT()
+  return (
+    <button type="button" data-testid="account-line" onClick={onOpen} aria-current={active ? 'page' : undefined} className="flex items-center gap-1.5 min-w-0 px-2 py-1 rounded-lg t-control text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.05]">
+      <User size={13} className="shrink-0" />
+      <span className="truncate">{user ? (user.email ?? user.id) : tr('settings.account.signIn')}</span>
+      {user && licenseActive && quota && <span className="shrink-0 text-gray-500">{creditsLeftLine(creditsLeft(quota), { short: true })}</span>}
+    </button>
+  )
+}
+
+export function AccountPanel() {
+  const { status, login, signup, logout } = useCloudAuth()
+  const user = useCloudAuthStore((s) => s.user)
+  const licenseActive = useCloudAuthStore((s) => s.licenseActive)
+  const quota = useCloudAuthStore((s) => s.quota)
+  const pastDue = useCloudAuthStore((s) => s.pastDue)
+  const pastDueTier = useCloudAuthStore((s) => s.pastDueTier)
+
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const signOut = useSignOut(logout)
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (busy || !email || !password) return
@@ -196,7 +303,7 @@ export function AccountPanel() {
 
   if (status === 'probing') {
     return (
-      <div className="flex items-center gap-2 py-1 text-[0.7rem] text-gray-500">
+      <div className="flex items-center gap-2 py-1 t-body text-gray-500">
         <Loader2 size={11} className="animate-spin" /> Checking account…
       </div>
     )
@@ -205,7 +312,7 @@ export function AccountPanel() {
   if (status === 'signed-out' || !user) {
     return (
       <form onSubmit={submit} className="space-y-2">
-        <p className="text-[0.7rem] text-gray-600 dark:text-gray-400">
+        <p className="t-body text-gray-600 dark:text-gray-400">
           Sign in to render images, video and chat on LU's cloud GPUs. Local features never need an account.
         </p>
         <input
@@ -215,7 +322,7 @@ export function AccountPanel() {
           placeholder="Email"
           aria-label="Email"
           autoComplete="email"
-          className="w-full px-2 py-1.5 rounded text-[0.7rem] bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 outline-none focus:border-gray-400 dark:focus:border-white/30"
+          className="set-field w-full"
         />
         <input
           type="password"
@@ -224,14 +331,14 @@ export function AccountPanel() {
           placeholder="Password"
           aria-label="Password"
           autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-          className="w-full px-2 py-1.5 rounded text-[0.7rem] bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 outline-none focus:border-gray-400 dark:focus:border-white/30"
+          className="set-field w-full"
         />
-        {error && <p className="text-[0.65rem] text-red-500 dark:text-red-400">{error}</p>}
+        {error && <p className="t-micro text-red-500 dark:text-red-400">{error}</p>}
         <div className="flex items-center gap-2">
           <button
             type="submit"
             disabled={busy || !email || !password}
-            className="lu-primary flex items-center gap-1.5 px-3 py-1.5 rounded text-[0.7rem] disabled:opacity-40 transition-colors"
+            className="lu-primary flex items-center gap-1.5 px-3 py-1.5 rounded t-body disabled:opacity-40 transition-colors"
           >
             {busy ? <Loader2 size={11} className="animate-spin" /> : (
               /* Monogram, not the stock cloud glyph. Der Knopf traegt jetzt in
@@ -252,14 +359,14 @@ export function AccountPanel() {
           <button
             type="button"
             onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(null) }}
-            className="text-[0.65rem] text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+            className="t-micro text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
           >
             {mode === 'signin' ? 'No account yet? Sign up' : 'Have an account? Sign in'}
           </button>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex-1 h-px bg-gray-200 dark:bg-white/10" />
-          <span className="text-[0.6rem] text-gray-400 dark:text-gray-600">or continue with</span>
+          <span className="t-micro text-gray-400 dark:text-gray-600">or continue with</span>
           <div className="flex-1 h-px bg-gray-200 dark:bg-white/10" />
         </div>
         <OAuthButtons onError={setError} />
@@ -271,43 +378,29 @@ export function AccountPanel() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <div className="text-[0.7rem] text-gray-900 dark:text-gray-100">{user.email ?? user.id}</div>
-          <div className="text-[0.65rem] text-gray-500">
-            {licenseActive ? `Plan: ${quota?.tier ?? 'active'}` : pastDue ? PAST_DUE_BADGE : 'No active plan'}
+          <div className="t-body text-gray-900 dark:text-gray-100">{user.email ?? user.id}</div>
+          <div className="t-micro text-gray-500">
+            {licenseActive ? `Plan: ${PLAN_NAMES[quota?.tier ?? ''] ?? quota?.tier ?? 'active'}` : pastDue ? PAST_DUE_BADGE : 'No active plan'}
           </div>
         </div>
         <button
-          onClick={() => void onSignOut()}
-          disabled={signingOut}
-          className="flex items-center gap-1 px-2 py-1 rounded text-[0.65rem] text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-40"
+          onClick={() => void signOut.onSignOut()}
+          disabled={signOut.signingOut}
+          className="flex items-center gap-1 px-2 py-1 rounded t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-40"
         >
-          {signingOut ? <Loader2 size={10} className="animate-spin" /> : <LogOut size={10} />} Sign out
+          {signOut.signingOut ? <Loader2 size={10} className="animate-spin" /> : <LogOut size={10} />} Sign out
         </button>
       </div>
 
-      <Modal
-        open={offeneErinnerungen !== null}
-        onClose={() => setOffeneErinnerungen(null)}
-        title={`${offeneErinnerungen ?? 0} memories are not synced yet. Sign out anyway?`}
-        maxWidth="max-w-md"
-      >
-        <ModalActions className="mt-0">
-          <ModalButton variant="quiet" onClick={() => setOffeneErinnerungen(null)}>
-            Cancel
-          </ModalButton>
-          <ModalButton variant="primary" onClick={() => void abmelden()}>
-            Sign out
-          </ModalButton>
-        </ModalActions>
-      </Modal>
+      {signOut.dialog}
 
       {/* A sign-out that did not happen has to say so HERE. The account is
           still shown above (the store stays signed-in on purpose), so without
           this line the failure is invisible and the panel reads like a
           sign-out that simply took no effect. */}
-      {signOutError && (
-        <p role="alert" className="text-[0.65rem] text-red-500 dark:text-red-400">
-          {signOutError}
+      {signOut.signOutError && (
+        <p role="alert" className="t-micro text-red-500 dark:text-red-400">
+          {signOut.signOutError}
         </p>
       )}
 
@@ -322,7 +415,7 @@ export function AccountPanel() {
           </Hinweis>
           <button
             onClick={() => void openExternal(cloudLink('/account', 'account'))}
-            className="flex items-center gap-1 px-2 py-1 rounded text-[0.65rem] font-medium border border-gray-200 dark:border-white/10 bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
+            className="set-btn"
           >
             <ExternalLink size={10} /> {PAST_DUE_ACTION}
           </button>
@@ -340,13 +433,13 @@ export function AccountPanel() {
             limit={quota.limits.credits}
           />
           {/* The tray's "credits left" (Plan & Credits… lands here), same sum. */}
-          <p data-testid="credits-left" className="text-[0.65rem] text-gray-500 dark:text-gray-500 tabular-nums">
+          <p data-testid="credits-left" className="t-micro text-gray-500 dark:text-gray-500 tabular-nums">
             {creditsLeftLine(creditsLeft(quota))}
           </p>
         </div>
       ) : (
         !pastDue && (
-          <p className="text-[0.7rem] text-gray-600 dark:text-gray-400">
+          <p className="t-body text-gray-600 dark:text-gray-400">
             Pick a plan to unlock cloud rendering and chat.
           </p>
         )
@@ -357,7 +450,7 @@ export function AccountPanel() {
       {!(pastDue && !licenseActive) && (
         <button
           onClick={() => void openExternal(cloudLink(licenseActive ? '/account' : '/pricing', 'account'))}
-          className="flex items-center gap-1 text-[0.65rem] text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+          className="flex items-center gap-1 t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
         >
           <ExternalLink size={10} /> {licenseActive ? 'Manage subscription' : 'View plans'} on lu-labs.ai
         </button>

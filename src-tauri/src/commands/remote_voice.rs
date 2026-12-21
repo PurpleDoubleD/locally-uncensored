@@ -126,7 +126,7 @@ impl VoiceCtx {
     }
 }
 
-const NO_LISTEN: &str = "Speech recognition is not set up on the computer. In LU on the computer open Settings, Voice & Remote, and install speech to text, or set up Voice.";
+const NO_LISTEN: &str = "Speech recognition is not set up on the computer. In LU on the computer open Settings, Voice, and install speech to text, or set up Voice.";
 const NO_SPEAK: &str = "The computer has no voice set up for reading aloud.";
 const NOT_HERE: &str = "Voice over remote needs the LU desktop app on the computer.";
 
@@ -409,7 +409,7 @@ mod tests {
 
         let v = json_of(&call(router(Some(fake(false, true)), true), "GET", STATUS_PATH, "", vec![]).await.1);
         assert_eq!(v["listen"], false);
-        assert!(v["why"].as_str().unwrap().contains("Settings, Voice & Remote"));
+        assert!(v["why"].as_str().unwrap().contains("Settings, Voice"));
 
         let v = json_of(&call(router(None, true), "GET", STATUS_PATH, "", vec![]).await.1);
         assert_eq!(v["listen"], false);

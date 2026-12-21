@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * GitHub #19: the Remote Access page on the phone was always called
- * "AI Terminal". Settings > Voice & Remote > Remote Access now has a field for
+ * "AI Terminal". Settings > Remote > Phone and remote access now has a field for
  * the name; the Rust server writes it into the page it serves (tested there in
  * commands/remote.rs, page_title_tests). Here: the field, its default, and the
  * hand over to Rust at boot and on every change.
@@ -54,8 +54,8 @@ describe('the tab name field in Remote Access', () => {
     expect(field().value).toBe('Kitchen PC')
   })
 
-  it('a Reset of the Voice & Remote tab brings the default back', () => {
-    expect(SETTINGS_TAB_RESET_KEYS['voice-remote']).toContain('remotePageTitle')
+  it('a reset of Remote brings the default back', () => {
+    expect(SETTINGS_TAB_RESET_KEYS.remote).toContain('remotePageTitle')
   })
 })
 

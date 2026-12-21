@@ -5,6 +5,8 @@
 // (same path the model picker uses); when stopped, the next start picks the
 // values up automatically.
 
+import { InlineToggle } from './InlineToggle'
+import { Segmented, SettingRow } from './SettingRow'
 import { useRef, useState } from 'react'
 import { Loader2, AlertTriangle, Check, Zap } from 'lucide-react'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -35,9 +37,9 @@ const KV_OPTIONS: { id: KvType; label: string }[] = [
 ]
 
 const numberInputCls =
-  'w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 text-[0.65rem] text-right text-gray-300 font-mono focus:outline-none focus:border-white/20'
+  'set-field w-24 text-right'
 const selectCls =
-  'px-1.5 py-0.5 rounded bg-transparent border border-white/8 text-[0.65rem] text-gray-300 focus:outline-none focus:border-white/20 [&>option]:bg-gray-900'
+  'set-field'
 
 function modelNameFromPath(path: string | null): string | null {
   if (!path) return null
@@ -115,10 +117,10 @@ export function BuiltinEngineSettings() {
       </Hinweis>
 
       {/* Live status */}
-      <div className="text-[0.6rem] text-gray-500">
+      <div className="t-micro text-gray-500">
         {running ? (
           <>
-            Engine running{loadedModel ? <> · <span className="text-gray-300">{loadedModel}</span></> : null}
+            Engine running{loadedModel ? <> · <span className="text-gray-700 dark:text-gray-300">{loadedModel}</span></> : null}
             {/* Roh, ohne Tausendertrennung, weil das Eingabefeld drei Zeilen
                 tiefer 8192 zeigt und der Hilfetext daneben von 16384 und 32768
                 spricht. Gegenprobe G2, 04.09.2026: dieselbe Zahl stand hier
@@ -172,8 +174,7 @@ export function BuiltinEngineSettings() {
       ) : null}
 
       {/* Context length */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="Total context in tokens, shared dynamically across the server's parallel slots (unified KV cache). Bigger = more memory.">Context length (tokens)</span>
+      <SettingRow label="Context length (tokens)" title="Total context in tokens, shared dynamically across the server's parallel slots (unified KV cache). Bigger = more memory." hint="0 = default (8192), raised up to 32768 when the graphics card has room for it. A number you type here is kept; if it costs layers on the graphics card, the line above says how many.">
         <input
           type="number"
           value={tuning.ctx}
@@ -188,51 +189,33 @@ export function BuiltinEngineSettings() {
           placeholder="8192"
           className={numberInputCls}
         />
-      </div>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
-        0 = default (8192), raised up to 32768 when the graphics card has room for it. A number you type here is kept; if it costs layers on the graphics card, the line above says how many.
-      </div>
+      </SettingRow>
 
       {/* Flash attention */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="Faster attention kernel with lower memory use. Auto lets llama.cpp decide per model/GPU.">Flash attention</span>
-        <div className="flex gap-1 p-0.5 rounded-lg bg-gray-100 dark:bg-white/5">
-          {(['auto', 'on', 'off'] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => patch({ flashAttn: v })}
-              className={`px-2 py-1 rounded text-[0.65rem] transition-colors ${
-                tuning.flashAttn === v
-                  ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white'
-                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-              }`}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-      </div>
+      <SettingRow label="Flash attention" title="Faster attention kernel with lower memory use. Auto lets llama.cpp decide per model/GPU.">
+        <Segmented
+          label="Flash attention"
+          value={tuning.flashAttn}
+          options={[{ value: 'auto', label: 'auto' }, { value: 'on', label: 'on' }, { value: 'off', label: 'off' }]}
+          onPick={(flashAttn) => patch({ flashAttn })}
+        />
+      </SettingRow>
 
       {/* KV cache quantization */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="Precision of the K cache. Quantizing trades a little quality for a lot of memory — q8_0 is usually indistinguishable.">KV cache — K type</span>
+      <SettingRow label="KV cache — K type" title="Precision of the K cache. Quantizing trades a little quality for a lot of memory — q8_0 is usually indistinguishable.">
         <select value={tuning.cacheTypeK} onChange={(e) => patch({ cacheTypeK: e.target.value as KvType })} className={selectCls}>
           {KV_OPTIONS.map((o) => (
             <option key={o.id} value={o.id}>{o.label}</option>
           ))}
         </select>
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="Precision of the V cache. Quantized V requires flash attention.">KV cache — V type</span>
+      </SettingRow>
+      <SettingRow label="KV cache — V type" title="Precision of the V cache. Quantized V requires flash attention." hint="Memory vs. quality: q8_0 on K+V roughly halves KV-cache memory at near-identical output; q4_0 quarters it but can degrade long-context answers.">
         <select value={tuning.cacheTypeV} onChange={(e) => patch({ cacheTypeV: e.target.value as KvType })} className={selectCls}>
           {KV_OPTIONS.map((o) => (
             <option key={o.id} value={o.id}>{o.label}</option>
           ))}
         </select>
-      </div>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
-        Memory vs. quality: q8_0 on K+V roughly halves KV-cache memory at near-identical output; q4_0 quarters it but can degrade long-context answers.
-      </div>
+      </SettingRow>
       {vQuantNeedsFa && (
         <Hinweis ton="fehler" icon={<AlertTriangle size={11} className="shrink-0 mt-[3px]" />}>
           A quantized V cache requires flash attention. With it off the engine refuses to start, so switch flash attention to auto or on.
@@ -241,8 +224,7 @@ export function BuiltinEngineSettings() {
 
       {/* Threads and batch size (GH #292). Auto leaves llama.cpp its own
           choice, which is right for most machines. */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="How many processor threads write each word. Auto lets llama.cpp pick.">CPU threads</span>
+      <SettingRow label="CPU threads" title="How many processor threads write each word. Auto lets llama.cpp pick.">
         <select
           value={tuning.threads > 0 ? tuning.threads : -1}
           onChange={(e) => patch({ threads: Number(e.target.value) })}
@@ -253,9 +235,8 @@ export function BuiltinEngineSettings() {
             <option key={n} value={n}>{n > 0 ? String(n) : 'Auto'}</option>
           ))}
         </select>
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title="How many prompt tokens are read in one step.">Batch size</span>
+      </SettingRow>
+      <SettingRow label="Batch size" title="How many prompt tokens are read in one step." hint="A bigger batch reads a long message faster before the first word and takes more memory. Threads matter most when the model runs on the processor.">
         <select
           value={engineBatchSize(tuning.batchSize)}
           onChange={(e) => patch({ batchSize: Number(e.target.value) })}
@@ -267,14 +248,10 @@ export function BuiltinEngineSettings() {
             <option key={n} value={n}>{n}</option>
           ))}
         </select>
-      </div>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
-        A bigger batch reads a long message faster before the first word and takes more memory. Threads matter most when the model runs on the processor.
-      </div>
+      </SettingRow>
 
       {/* GPU layers. A Mac reads its own words (lib/mac-pc-words). */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400" title={gpuLayersTitle(isMacOS())}>{gpuLayersLabel(isMacOS())}</span>
+      <SettingRow label={gpuLayersLabel(isMacOS())} title={gpuLayersTitle(isMacOS())} hint={gpuLayersHint(isMacOS())}>
         <input
           type="number"
           value={tuning.gpuLayers}
@@ -283,34 +260,26 @@ export function BuiltinEngineSettings() {
           placeholder="-1"
           className={numberInputCls}
         />
-      </div>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
-        {gpuLayersHint(isMacOS())}
-      </div>
+      </SettingRow>
 
       {/* mlock / mmap */}
-      <label className="flex items-start gap-2 cursor-pointer">
-        <input type="checkbox" checked={tuning.mlock} onChange={(e) => patch({ mlock: e.target.checked })} className="mt-0.5" />
-        <div>
-          <div className="text-[0.65rem] text-gray-300">Lock model in RAM (mlock)</div>
-          <div className="text-[0.55rem] text-gray-500 leading-relaxed">Prevents the OS from swapping the model out. Needs enough free RAM for the whole model.</div>
-        </div>
-      </label>
-      <label className="flex items-start gap-2 cursor-pointer">
-        <input type="checkbox" checked={tuning.noMmap} onChange={(e) => patch({ noMmap: e.target.checked })} className="mt-0.5" />
-        <div>
-          <div className="text-[0.65rem] text-gray-300">Load fully into RAM (disable mmap)</div>
-          <div className="text-[0.55rem] text-gray-500 leading-relaxed">
-            Slower start, but can smooth out generation on slow disks / network drives.
-            {isWindows() && ' On Windows LU already loads without mmap whenever layers go to the graphics card, so the model is not held in RAM a second time.'}
-          </div>
-        </div>
-      </label>
+      <InlineToggle
+        label="Lock model in RAM (mlock)"
+        hint="Prevents the OS from swapping the model out. Needs enough free RAM for the whole model."
+        enabled={tuning.mlock}
+        onChange={() => patch({ mlock: !tuning.mlock })}
+      />
+      <InlineToggle
+        label="Load fully into RAM (disable mmap)"
+        hint={`Slower start, but can smooth out generation on slow disks / network drives.${isWindows() ? ' On Windows LU already loads without mmap whenever layers go to the graphics card, so the model is not held in RAM a second time.' : ''}`}
+        enabled={tuning.noMmap}
+        onChange={() => patch({ noMmap: !tuning.noMmap })}
+      />
 
       {/* Apply */}
-      <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+      <div className="pt-3 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[0.6rem] text-gray-500 leading-relaxed">
+          <div className="t-micro text-gray-500 leading-relaxed">
             {running
               ? dirty
                 ? 'Changes are not live yet — restart the engine to apply them.'
@@ -320,7 +289,7 @@ export function BuiltinEngineSettings() {
           <button
             onClick={apply}
             disabled={!running || busy || vQuantNeedsFa}
-            className="shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+            className="set-btn shrink-0"
           >
             {busy ? <Loader2 size={10} className="animate-spin" /> : applied ? <Check size={10} className="text-emerald-600 dark:text-emerald-400" /> : null}
             {busy ? 'Restarting…' : 'Apply & Restart Engine'}

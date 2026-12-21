@@ -114,7 +114,7 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
     const mine = ++searchSeq.current
     setSearching(true)
     setSearched(true)
-    // The CivitAI API key the user configured in Settings, AI Backends,
+    // The CivitAI API key the user configured in Settings, Providers,
     // CivitAI API key. The search and the download path share that one
     // credential, so there is no second input here.
     const apiKey = useWorkflowStore.getState().civitaiApiKey || undefined
@@ -310,7 +310,7 @@ export function CivitaiSearchPanel({ modelType, title, placeholder, search = '',
       {!searching && searched && results.length === 0 && (
         <div className="text-center py-4 t-micro text-gray-500 leading-relaxed">
           No matches for "{query}". Try a broader query. The full catalog needs your key,
-          which you set under Settings &gt; AI Backends &gt; CivitAI API key.
+          which you set under Settings &gt; Models &gt; Keys &gt; CivitAI API key.
         </div>
       )}
     </GlassCard>

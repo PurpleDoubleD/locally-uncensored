@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * GitHub #173 in Settings, AI Backends: adding KoboldCpp while LM Studio
+ * GitHub #173 in Settings, Providers: adding KoboldCpp while LM Studio
  * holds the OpenAI-compatible slot gives KoboldCpp a row of its own instead
  * of pushing LM Studio onto a standby card, and a backend that was pushed out
  * by an older version can be put next to the other one with one button.
@@ -70,7 +70,7 @@ async function addPreset(name: string) {
 beforeEach(() => baseline(lmStudio))
 afterEach(cleanup)
 
-describe('Settings, AI Backends, with two OpenAI-compatible backends', () => {
+describe('Settings, Models, with two OpenAI-compatible backends', () => {
   it('adding KoboldCpp next to LM Studio keeps both on, each with its own row', async () => {
     await open()
     await addPreset('KoboldCpp')

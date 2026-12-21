@@ -251,7 +251,7 @@ export async function executeWorkflowInstall(args: ToolArgs, run?: AgentRunConte
   }
   if (!r.comfyChecked) {
     return 'Refused: ComfyUI is not running, so LU cannot check which nodes and models are there. '
-      + 'Ask the user to start ComfyUI (Create, or Settings, AI Backends), then check again. Nothing changed.'
+      + 'Ask the user to start ComfyUI (Create, or Settings, Pictures and video), then check again. Nothing changed.'
   }
   // Yellow installs packs or downloads files: the strong rule, no foreign
   // content in this run and the user's own install words.
@@ -319,7 +319,7 @@ export async function applyInstall(checked: Checked, model: string | undefined):
     }
   }
   for (const m of r.models.filter((x) => x.state === 'missing')) notes.push(`${m.name} is missing; the user gets it.`)
-  for (const p of r.userPacks) notes.push(`${p.pack} must be installed by the user (Settings, ComfyUI node packs).`)
+  for (const p of r.userPacks) notes.push(`${p.pack} must be installed by the user (Settings, Pictures and video, ComfyUI node packs).`)
 
   // 3. The workflow itself, as the API graph Create runs.
   const graph = await apiGraphOf(checked)

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { openNewChat } from './support/ui'
+import { openNewChat, openSettingsPage } from './support/ui'
 
 /**
  * 3.1.4: LU steers the graphics memory itself.
@@ -131,9 +131,7 @@ for (const theme of ['dark', 'light'] as const) {
   for (const [name, note, platform] of [['pc', NOTE_PC, 'windows'], ['mac', NOTE_MAC, 'mac']] as const) {
     test(`a model that still does not fit says what LU unloaded and what others hold (${name}, ${theme})`, async ({ page }) => {
       await boot(page, { engineMemoryNote: note, platform }, theme)
-      await page.getByRole('button', { name: 'Settings' }).click()
-      await page.getByRole('button', { name: /AI Backends/i }).click()
-      await page.getByRole('button', { name: /LU Engine \(expert\)/i }).click()
+      await openSettingsPage(page, 'engine')
       const fit = page.getByTestId('builtin-engine-fit')
       await expect(fit).toBeVisible({ timeout: 20_000 })
       await expect(fit).toContainText(note)

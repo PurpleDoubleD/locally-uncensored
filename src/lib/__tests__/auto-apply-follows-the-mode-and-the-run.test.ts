@@ -57,6 +57,6 @@ describe('auto-apply', () => {
     expect('codexStageMode' in DEFAULT_SETTINGS).toBe(false)
     const page = readFileSync(resolve(__dirname, '../../components/settings/SettingsPage.tsx'), 'utf8')
     expect(page).not.toContain('codexStageMode')
-    expect(page).toContain('Auto-apply changes staged in Ask mode when the run finishes')
+    expect(page).toContain('Auto-apply changes staged in Ask mode')
   })
 })

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { openSettingsPage } from './support/ui'
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
@@ -41,14 +42,11 @@ async function boot(page: Page) {
   await seedOnboardingDone(page)
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible()
-  await page.getByRole('button', { name: 'Settings' }).first().click()
 }
 
 test('the download speed limit reaches the downloader', async ({ page }) => {
   await boot(page)
-  await page.getByRole('button', { name: 'AI Backends', exact: true }).first().click()
-  const storage = page.getByRole('button', { name: /Storage/ }).first()
-  if ((await storage.getAttribute('aria-expanded')) === 'false') await storage.click()
+  await openSettingsPage(page, 'storage')
   const box = page.getByLabel('Download speed limit in MB/s')
   await expect(box).toBeVisible()
   await box.fill('8')
@@ -61,13 +59,7 @@ test('the download speed limit reaches the downloader', async ({ page }) => {
 
 test('a running Local API shows what went through it', async ({ page }) => {
   await boot(page)
-  await page.getByRole('button', { name: 'Voice & Remote', exact: true }).first().click()
-  for (let i = 0; i < 20; i++) {
-    const collapsed = page.locator('main button[aria-expanded="false"]:visible')
-    if ((await collapsed.count()) === 0) break
-    await collapsed.first().click()
-    await page.waitForTimeout(150)
-  }
+  await openSettingsPage(page, 'local-api')
   const usage = page.getByTestId('local-api-usage')
   await expect(usage).toBeVisible()
   await expect(usage.getByText('1,234 (2 failed)')).toBeVisible()

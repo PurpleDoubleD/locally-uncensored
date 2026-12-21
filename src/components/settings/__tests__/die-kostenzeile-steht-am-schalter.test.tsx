@@ -50,7 +50,7 @@ beforeEach(() => {
 afterEach(() => { cleanup() })
 
 describe('R5-41: die Kostenzeile steht am Schalter', () => {
-  it('laesst keine zweite, unerreichbare Kopie in AI Backends zurueck', () => {
+  it('laesst keine zweite, unerreichbare Kopie in Models zurueck', () => {
     // Wortgleich mit dem Waechter im Web. Zwei Kostenzeilen driften
     // auseinander, und die alte nannte "every 3rd turn" fuer einen Weg, den
     // sie gar nicht abdeckte.

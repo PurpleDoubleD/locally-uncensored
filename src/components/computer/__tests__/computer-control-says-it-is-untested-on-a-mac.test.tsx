@@ -55,6 +55,6 @@ describe('computer control on a Mac', () => {
     const settings = readFileSync(resolve(__dirname, '../../settings/PermissionSettings.tsx'), 'utf8')
     expect(settings).toContain('data-testid="computer-control-mac-note"')
     expect(settings).toContain('computerControlMacNote(isMacOS())')
-    expect(settings).toContain('<ToggleSwitch enabled={computerEnabled} onChange={setComputerEnabled} ariaLabel="Computer control" />')
+    expect(settings).toContain('<SettingSwitch label="Computer control" on={computerEnabled} onChange={() => setComputerEnabled(!computerEnabled)} />')
   })
 })

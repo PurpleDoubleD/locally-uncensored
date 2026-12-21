@@ -299,7 +299,7 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
               // `warn`, nicht `fail`: die Installation IST
               // durch — nur der Start danach nicht.
               comfyDo({ type: 'warn', error: withDetail(
-                'ComfyUI is installed but did not start. You can start it from Settings → ComfyUI later; the rest of the setup is unaffected.',
+                'ComfyUI is installed but did not start. You can start it from Settings → Pictures and video → ComfyUI later; the rest of the setup is unaffected.',
                 e,
               ) })
             }
@@ -361,7 +361,7 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
               Multiple ComfyUI installs detected
             </p>
             <Hinweis>
-              Pick the one you want LU to use. We'll remember your choice, and you can change it later in Settings → ComfyUI.
+              Pick the one you want LU to use. We'll remember your choice, and you can change it later in Settings → Pictures and video → ComfyUI.
             </Hinweis>
           </div>
           <div className="space-y-1.5 max-h-44 overflow-y-auto">
@@ -496,7 +496,7 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
                       await backendCall('start_comfyui')
                     } catch (e) {
                       comfyDo({ type: 'warn', error: withDetail(
-                        'The path was saved, but ComfyUI did not start from it. Check that the folder holds a complete ComfyUI install, then start it from Settings → ComfyUI.',
+                        'The path was saved, but ComfyUI did not start from it. Check that the folder holds a complete ComfyUI install, then start it from Settings → Pictures and video → ComfyUI.',
                         e,
                       ) })
                     }

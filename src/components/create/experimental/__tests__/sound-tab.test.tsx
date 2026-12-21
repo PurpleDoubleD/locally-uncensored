@@ -85,7 +85,7 @@ describe('the Sound tab', () => {
 
     useCreateStore.setState({ videoModelList: [LTX('ready')] } as never)
     await shown()
-    expect(screen.getByText(/Hugging Face token in Settings, AI Backends/)).toBeTruthy()
+    expect(screen.getByText(/Hugging Face token in Settings, Keys/)).toBeTruthy()
     act(() => { screen.getByRole('button', { name: /Get Add Sound/ }).click() })
     expect(installVideoModel).toHaveBeenCalledWith('ltx-2.3-foley', undefined)
     expect(useCreateStore.getState().soundAddReady).toBe(false)

@@ -148,7 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
     noMmap: false,
   },
   // Bug BB v2.5.0 — GPU picker. "auto" + empty indices = no env-var,
-  // runtime picks default. User sets these via Settings → Hardware.
+  // runtime picks default. User sets these via Settings → Engine and hardware.
   gpuVendor: 'auto',
   gpuIndices: [],
   // Feature EE v2.5.0 — VRAM hand-off policy for image/video generation.

@@ -1,7 +1,7 @@
 /**
  * D16 (3.0.7): der User-Agent der Websuche ist einstellbar.
  *
- * Settings, Search Provider, User-Agent. Leer bleibt alles wie bisher: jede
+ * Settings, Web search, User-Agent. Leer bleibt alles wie bisher: jede
  * freie Suchstufe und `web_fetch` schicken ihren eigenen. Gesetzt geht er an
  * beide Rust-Befehle, ohne Leerzeichen drumherum; geprueft wird er dort
  * noch einmal (`search::custom_user_agent`).

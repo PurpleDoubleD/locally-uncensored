@@ -92,7 +92,7 @@ describe('THE FIX: the render notices name the press, not a missing GPU path', (
     // and the notice file borrows them rather than restating them
     const budget = read('src/lib/render-budget.ts')
     expect(budget).toMatch(/import \{ FORCE_CPU_REASON, FORCE_CPU_WAY_BACK, type ComfyGpuModeName \} from '\.\/comfy-cpu-banner'/)
-    expect(budget).not.toMatch(/Settings → Hardware → ComfyUI GPU back to Auto/)
+    expect(budget).not.toMatch(/Settings → Engine and hardware → ComfyUI GPU back to Auto/)
   })
 
   it('and the line that carries it is not painted like a fault any more', () => {

@@ -204,7 +204,7 @@ describe('a node pack ComfyUI could not load', () => {
   it('says so when there is no such line, and names a step the app has', () => {
     const msg = nodePackLoadError('ComfyUI-RMBG', 'RMBG', [])
     expect(msg).toContain("still isn't listing the RMBG node")
-    expect(msg).toContain('Settings, AI Backends')
+    expect(msg).toContain('Settings, Pictures and video')
     expect(msg).not.toMatch(/console|Model Manager/i)
   })
 })

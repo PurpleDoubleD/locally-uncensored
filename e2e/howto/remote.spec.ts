@@ -101,11 +101,10 @@ test('remote', async ({ page }) => {
   await rec.cam('full')
   rec.hold(2.0)
 
-  rec.scene('Under Settings, Voice & Remote, four permission switches start off and apply to every paired device.')
+  rec.scene('Under Settings, Remote, four permission switches start off and apply to every paired device.')
   await rec.click(page.getByRole('button', { name: 'Close', exact: true }).nth(1), { dur: 0.5, after: 0.1 })
   await rec.click(page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }), { dur: 0.6, after: 0.2 })
-  await rec.click(page.getByRole('button', { name: 'Voice & Remote' }).first(), { dur: 0.6, after: 0.2 })
-  const section = page.getByRole('button', { name: 'Remote Access', exact: true })
+  const section = page.locator('[data-settings-page="remote"]')
   await rec.click(section, {
     dur: 0.6, after: 0.2,
     until: () => expect(page.getByText('Shell & Code Execution')).toBeVisible(),

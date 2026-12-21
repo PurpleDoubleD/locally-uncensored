@@ -362,7 +362,7 @@ fn start_lmstudio_server_blocking() -> Result<serde_json::Value, String> {
             Ok(serde_json::json!({"status": "starting"}))
         }
         None => Err(
-            "LM Studio is not installed (no lms.exe found). Use Settings → Install LM Studio first."
+            "LM Studio is not installed (no lms.exe found). Install LM Studio first."
                 .to_string(),
         ),
     }

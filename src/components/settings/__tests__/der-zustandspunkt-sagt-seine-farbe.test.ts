@@ -4,7 +4,7 @@
  * Der farbige Punkt in der ZUGEKLAPPTEN Anbieterzeile muss sagen, was seine
  * Farbe bedeutet.
  *
- * Befund vom 04.09.2026, Settings, AI Backends, ohne eine Zeile aufzuklappen:
+ * Befund vom 04.09.2026, Settings, Providers, ohne eine Zeile aufzuklappen:
  * der Punkt trug weder `title` noch `aria-label`, und die Wifi-Zeichen daneben
  * auch nicht. Zu sehen war ein Farbfleck, und niemand sagte, wofuer die Farbe
  * steht; fuer einen Screenreader gab es ihn ueberhaupt nicht. Die Erklaerung

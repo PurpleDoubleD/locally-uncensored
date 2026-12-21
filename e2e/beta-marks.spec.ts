@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { routeCloud, seedOnboardingDone, signInViaGate, cloudSwitch } from './support/cloud-mock'
 import { mockModelsAnswer } from './support/chat-catalogue'
-import { openNewChat, expectWorkspaceAsk, answerWorkspaceAsk } from './support/ui'
+import { openNewChat, expectWorkspaceAsk, answerWorkspaceAsk, openSettingsPage } from './support/ui'
 
 /**
  * The Beta mark in the running app (the owner for 3.0.6: what is not finished to
@@ -115,12 +115,8 @@ for (const theme of THEMES) {
       await page.goto('/')
       await expect(page.getByRole('banner')).toBeVisible()
       await setTheme(page, theme)
-      await goTo(page, 'Settings')
-      await page.getByRole('button', { name: 'Agent', exact: true }).click()
+      await openSettingsPage(page, 'computer')
       const section = page.getByTestId('computer-control-settings')
-      if (!(await section.isVisible().catch(() => false))) {
-        await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-      }
       await section.scrollIntoViewIfNeeded()
       const mark = section.locator('.lu-beta')
       await expect(mark).toHaveCount(1)

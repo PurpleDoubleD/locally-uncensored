@@ -1,6 +1,6 @@
 // What of the microphone reaches a voice session (W52, 3.1.4).
 //
-// Three choices in Settings, Voice & Remote, each one a reason to send
+// Three choices in Settings, Voice, each one a reason to send
 // silence in place of the sound:
 //
 //   - Microphone threshold: sound under it is background. A block at or over

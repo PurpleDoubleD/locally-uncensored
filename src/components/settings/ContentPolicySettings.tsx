@@ -106,7 +106,7 @@ export function ContentPolicySettings() {
 
   if (!signedIn) {
     return (
-      <p className="text-[0.6rem] text-gray-500 leading-relaxed" data-testid="content-policy-signed-out">
+      <p className="t-micro text-gray-500 leading-relaxed" data-testid="content-policy-signed-out">
         Sign in to your LU Cloud account to change this setting.
       </p>
     )
@@ -114,7 +114,7 @@ export function ContentPolicySettings() {
 
   return (
     <div className="space-y-2" data-testid="content-policy">
-      <p className="text-[0.6rem] text-gray-500 leading-relaxed">
+      <p className="t-micro text-gray-500 leading-relaxed">
         {/* R5-4: Web-Wortlaut fuer die ersten beiden Saetze, der dritte ist ein
             Desktop-Zusatz, den es im Web nicht braucht, weil dort nichts
             lokal rendert. */}
@@ -137,21 +137,21 @@ export function ContentPolicySettings() {
             }}
           />
           <span>
-            <span className="text-[0.7rem] text-gray-700 dark:text-gray-300">{o.label}</span>
-            <span className="block text-[0.6rem] text-gray-500 dark:text-gray-600 leading-snug">{o.hint}</span>
+            <span className="t-body text-gray-700 dark:text-gray-300">{o.label}</span>
+            <span className="block t-micro text-gray-500 dark:text-gray-600 leading-snug">{o.hint}</span>
           </span>
         </label>
       ))}
 
       {pending === 'off' && (
-        <div className="space-y-2 rounded-md border border-gray-200 dark:border-white/10 p-2" data-testid="age-gate">
-          <p className="text-[0.6rem] text-gray-600 dark:text-gray-400">
+        <div className="set-block space-y-2" data-testid="age-gate">
+          <p className="t-micro text-gray-600 dark:text-gray-400">
             Confirm that you are 18 or older and that you are turning this off for yourself.
           </p>
           <div className="flex gap-2">
             <button
               type="button"
-              className="rounded-md bg-violet-500/15 px-3 py-1 text-[0.65rem] font-medium text-violet-500 dark:text-violet-300 hover:bg-violet-500/25 disabled:opacity-50"
+              className="set-btn"
               disabled={busy}
               onClick={() => void save('off', true)}
             >
@@ -159,7 +159,7 @@ export function ContentPolicySettings() {
             </button>
             <button
               type="button"
-              className="rounded-md border border-gray-200 dark:border-white/10 px-3 py-1 text-[0.65rem]"
+              className="set-btn"
               disabled={busy}
               onClick={() => setPending(null)}
             >
@@ -173,15 +173,15 @@ export function ContentPolicySettings() {
           aus der Zeit tragen, in der bestaetigt wurde; ohne diese Bedingung
           spraeche die Zeile von einem Schritt, den es nicht mehr gibt. */}
       {policy === 'off' && requiresAge && confirmedAt && (
-        <p className="text-[0.6rem] text-gray-500">
+        <p className="t-micro text-gray-500">
           Age confirmed on {new Date(confirmedAt).toLocaleDateString()}. Switching to another
           option clears that confirmation.
         </p>
       )}
 
-      {error && <p className={`text-[0.6rem] ${HINWEIS_TEXT.fehler}`} role="alert">{error}</p>}
+      {error && <p className={`t-micro ${HINWEIS_TEXT.fehler}`} role="alert">{error}</p>}
 
-      <p className="text-[0.6rem] text-gray-500 leading-relaxed">
+      <p className="t-micro text-gray-500 leading-relaxed">
         Material involving minors is refused on every request. Uploading photographs of real
         people without their consent is not allowed.
       </p>

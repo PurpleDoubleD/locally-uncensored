@@ -105,27 +105,27 @@ describe('where the memory comes from', () => {
 
 describe('the section in Settings', () => {
   const flags = (gpuPicker: boolean): SettingsSectionFlags => ({
-    gpuPicker, builtinExpert: false, comfyui: gpuPicker, agentMode: true, agentWorkflows: true, mediaTimeouts: gpuPicker, chatTimeout: true, watchers: true,
+    gpuPicker, builtinExpert: false, comfyui: gpuPicker, agentMode: true, agentWorkflows: true, local: true, desktop: true,
   })
 
   it('a Mac has a Hardware section, and it is not called a GPU picker', () => {
-    const sections = sectionsFor('general', flags(false))
+    const sections = sectionsFor('engine', flags(false))
     expect(sections).toContain('Hardware')
     expect(sections).not.toContain('Hardware (GPU picker)')
   })
 
   it('WINDOWS CONTROL: the picker keeps its title and its place', () => {
-    const sections = sectionsFor('general', flags(true))
+    const sections = sectionsFor('engine', flags(true))
     expect(sections).toContain('Hardware (GPU picker)')
     expect(sections).not.toContain('Hardware')
-    expect(sections.indexOf('Hardware (GPU picker)')).toBe(sections.indexOf('Generation') + 1)
+    expect(sections[0]).toBe('Hardware (GPU picker)')
   })
 
   it('the page renders the picker off the Mac and the readout on it, never both', () => {
     const src = readFileSync(resolve(__dirname, '..', 'SettingsPage.tsx'), 'utf8')
     const at = src.indexOf('<Section title="Hardware (GPU picker)">')
-    const block = src.slice(src.lastIndexOf('{!isMlxImageHost() ? (', at), src.indexOf('<AppleHardwareInfo />', at) + 60)
-    expect(block).toMatch(/\{!isMlxImageHost\(\) \? \(\s*<Section title="Hardware \(GPU picker\)">\s*<HardwareSettings \/>\s*<\/Section>\s*\) : \(\s*<Section title="Hardware">\s*<AppleHardwareInfo \/>/)
+    const block = src.slice(src.lastIndexOf('{flags.gpuPicker ? (', at), src.indexOf('<AppleHardwareInfo />', at) + 60)
+    expect(block).toMatch(/\{flags\.gpuPicker \? \(\s*<Section title="Hardware \(GPU picker\)">\s*<HardwareSettings \/>\s*<\/Section>\s*\) : \(\s*<Section title="Hardware">\s*<AppleHardwareInfo \/>/)
   })
 
   it('WINDOWS CONTROL: the picker itself is untouched', () => {

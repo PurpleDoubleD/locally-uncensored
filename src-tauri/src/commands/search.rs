@@ -15,7 +15,7 @@ pub struct SearchResult {
 /// characters at most; anything longer is pasted by mistake.
 const MAX_USER_AGENT_LEN: usize = 512;
 
-/// The User-Agent the user set under Settings, Search Provider (D16), or
+/// The User-Agent the user set under Settings, Web search (D16), or
 /// `None` when the free tiers and `web_fetch` keep their own.
 ///
 /// Empty means "as before". So does a value that cannot go into a header as it

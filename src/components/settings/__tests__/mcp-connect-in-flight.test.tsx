@@ -48,7 +48,7 @@ const { useMCPStore } = await import('../../../stores/mcpStore')
 const { toolRegistry } = await import('../../../api/mcp')
 
 const server = (id: string): MCPServerConfig => ({ id, name: id, command: 'npx', args: ['slow'], enabled: true })
-const row = (name: string) => screen.getByText(name).closest('div.px-3') as HTMLElement
+const row = (name: string) => screen.getByText(name).closest('.set-block') as HTMLElement
 const button = (name: string, title: string) => row(name).querySelector(`button[title="${title}"]`) as HTMLButtonElement
 const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
 const registered = () => toolRegistry.getAll().map((t) => t.name)

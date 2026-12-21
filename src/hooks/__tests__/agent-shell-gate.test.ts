@@ -112,7 +112,7 @@ describe('wiring in useAgentChat', () => {
 
   it('the settings toggle stays visible, and reads as the opt-in it now is', () => {
     const page = read('../../components/settings/SettingsPage.tsx')
-    expect(page).toContain('when Agent or Coding runs on an LU Cloud model')
+    expect(page).toContain('Also confirm shell & code on an LU Cloud model')
     expect(page).toContain('off by default')
     expect(page).toContain('settings.codexCloudConfirmOptIn')
     expect(page).not.toContain('{!settings.codexConfirmShell && (')

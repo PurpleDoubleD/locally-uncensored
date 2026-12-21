@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Brain, Download, Upload, Trash2, Search, Plus, X, Check, Pencil, Zap, FileJson, Archive, Sparkles, Pin, Send } from 'lucide-react'
+import { Download, Upload, Trash2, Search, Plus, X, Check, Pencil, FileJson, Archive, Sparkles, Pin } from 'lucide-react'
 import { useMemoryStore, effectiveMemoryBudget, memoryContextCeiling, describeMemoryImport, memoryCharLimit, MEMORY_CHARS_MIN, MEMORY_CHARS_MAX, MEMORY_TOKEN_BUDGET_MAX } from '../../stores/memoryStore'
 import { useRemoteStore } from '../../stores/remoteStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -13,9 +13,7 @@ import { LongTextField } from '../ui/LongTextField'
 // `Math.round(ctx / 1024)}K`, eine eigene Rechnung: bei 32000 Token sagte
 // diese Zeile 31K und der Rest der Oberflaeche 31.3K.
 import { formatContextWindow } from '../../lib/formatters'
-import { GlowButton } from '../ui/GlowButton'
 import { saveOrShare } from '../../lib/save-or-share'
-import { HINWEIS_TEXT } from '../../lib/hinweis'
 import type { MemoryType, MemoryFile } from '../../types/agent-mode'
 import { useCloudAuthStore } from '../../stores/cloudAuthStore'
 import { synchronizeMemoryCollection, type MemorySyncResolution } from '../../lib/memory-sync'
@@ -23,8 +21,10 @@ import { reviewPreviousMemories, finalizePreviousMemories, type LegacyMemoryRevi
 import { MemoryRowDelete, MemoryUndoBar, useMemoryUndo } from '../chat/MemoryDelete'
 import { MemoryEmbedModel } from './MemoryEmbedModel'
 import { MemoryMoveBar } from './MemoryMoveBar'
+import { InlineToggle } from './InlineToggle'
+import { SettingRow } from './SettingRow'
 
-const NUMBER_FIELD = 'w-16 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-gray-900 dark:text-white text-right placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-white/20'
+const NUMBER_FIELD = 'set-field w-24 text-right'
 
 // ── Subtle type indicator (internal, not user-facing) ─────────
 
@@ -361,13 +361,13 @@ function MemorySettingsPanel() {
 
   return (
     <div className="space-y-3">
-      <section aria-label="Memory collection" className="space-y-2 rounded-lg border border-gray-200 p-3 text-xs text-gray-700 dark:border-white/10 dark:text-gray-300">
-        <p>Memory collection: {activeOwner === null ? 'Local' : 'Signed-in account'}</p>
+      <section aria-label="Memory collection" className="set-block space-y-2 t-micro text-gray-600 dark:text-gray-400">
+        <p className="t-body text-gray-700 dark:text-gray-300">Memory collection: {activeOwner === null ? 'Local' : 'Signed-in account'}</p>
         <p>Local memories stay separate. Account collections are saved on this device. Cloud sync runs only when explicitly requested below.</p>
-        <button className="mr-3 underline" disabled={activeOwner === null} onClick={() => setCollectionError(!useMemoryStore.getState().selectMemoryCollection(null))}>Use local memories</button>
+        {activeOwner !== null && <button className="mr-3 underline"  onClick={() => setCollectionError(!useMemoryStore.getState().selectMemoryCollection(null))}>Use local memories</button>}
         {owner && <button className="underline" disabled={activeOwner === owner} onClick={() => setCollectionError(!useMemoryStore.getState().selectMemoryCollection(owner))}>Use account memories</button>}
         {collectionError && <p role="alert">Could not open this memory collection. Existing data has not been replaced.</p>}
-        {activeOwner !== null && <div className="space-y-2 border-t border-gray-200 pt-2 dark:border-white/10">
+        {activeOwner !== null && <div className="space-y-2 pt-2">
           <p>Sync uploads this account collection to LU Cloud and downloads changes. Deletions are shared across devices. Conflicting edits are not overwritten automatically.</p>
           <p>Marking a memory sensitive does not erase existing cloud copies. Delete the memory and sync to request its removal from cloud sync.</p>
           <label className="block"><input type="checkbox" checked={syncConsent} disabled={syncBusy} onChange={event => setSyncConsent(event.target.checked)} /> Allow cloud storage for this account collection</label>
@@ -382,7 +382,7 @@ function MemorySettingsPanel() {
               entfernen nur mit Haekchen: eine alte Kopie ist manchmal die
               einzige, und wer sie ungesehen wegwirft, merkt es spaeter. */}
           <button className="block underline disabled:opacity-50" disabled={!syncConsent || syncBusy} onClick={() => void runSync(undefined, 'review')}>Review previous cloud copy for removal</button>
-          {legacyReview && <div className="space-y-2 rounded border border-gray-200 p-2 dark:border-white/10" role="group" aria-label="Legacy memory finalization review">
+          {legacyReview && <div className="space-y-2 pt-1" role="group" aria-label="Legacy memory finalization review">
             <details><summary className="cursor-pointer">Compare both versions</summary>
               <p>Previous cloud copy</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(legacyReview.previous, null, 2)}</pre>
               <p>Synchronized versions, including deletions</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(legacyReview.current, null, 2)}</pre>
@@ -393,7 +393,7 @@ function MemorySettingsPanel() {
           {syncConflicts.map((conflict, index) => {
             const local = entries.find(entry => entry.id === conflict.id)
             const review = conflict.review
-            return <div key={conflict.id} role="group" aria-label={`Memory conflict ${index + 1}`} className="space-y-2 border-t border-gray-200 pt-2 dark:border-white/10">
+            return <div key={conflict.id} role="group" aria-label={`Memory conflict ${index + 1}`} className="space-y-2 pt-2">
               <p>Conflicting memory: {local?.title ?? conflict.id}</p>
               {review ? <>
                 <details><summary className="cursor-pointer">Compare full memory records</summary>
@@ -408,40 +408,14 @@ function MemorySettingsPanel() {
           })}
         </div>}
       </section>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Brain size={14} className="text-purple-400" />
-          <span className="text-[0.65rem] text-gray-500">
-            {entries.length} {entries.length === 1 ? 'memory' : 'memories'}
-          </span>
-        </div>
-      </div>
-
       {/* GH #255: what is SENT has its own switch, apart from extraction. */}
-      <div className="flex items-center justify-between py-0.5">
-        <div className="flex items-center gap-1.5">
-          <Send size={11} className="text-gray-500" />
-          <span className="text-[0.65rem] text-gray-400">Send memories to the model</span>
-        </div>
-        <button
-          role="switch"
-          aria-checked={settings.injectEnabled !== false}
-          aria-label="Send memories to the model"
-          data-testid="memory-inject-enabled"
-          onClick={() => updateMemorySettings({ injectEnabled: settings.injectEnabled === false })}
-          className={`relative w-7 h-3.5 rounded-full transition-colors ${settings.injectEnabled !== false ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}
-        >
-          <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${settings.injectEnabled !== false ? 'translate-x-3.5' : ''}`} />
-        </button>
-      </div>
-
-      {/* Context budget indicator */}
-      {contextBudgetLabel && settings.injectEnabled !== false && (
-        <div className="text-[0.6rem] text-gray-500 bg-gray-100 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 border border-gray-200 dark:border-white/5">
-          {contextBudgetLabel}
-        </div>
-      )}
+      <InlineToggle
+        testId="memory-inject-enabled"
+        label="Send memories to the model"
+        hint={contextBudgetLabel && settings.injectEnabled !== false ? contextBudgetLabel : undefined}
+        enabled={settings.injectEnabled !== false}
+        onChange={() => updateMemorySettings({ injectEnabled: settings.injectEnabled === false })}
+      />
 
       {/* Manual memory limit — override the context-derived count (the owner
           2026-06-07: "memory limit selber setzen, nicht 32k = 15 memories").
@@ -454,9 +428,9 @@ function MemorySettingsPanel() {
           Schalter darueber, nicht ueber eine Zahl, die das Gegenteil bewirkt.
           Ein alter gespeicherter Nullwert wird als "nicht gesetzt" gezeigt,
           also leer mit Platzhalter Auto, und genau so wirkt er auch. */}
-      <div className="flex items-center justify-between gap-2 text-[0.6rem] text-gray-500 px-0.5">
-        <span>Max memories injected</span>
+      <SettingRow label="Max memories injected" hint={"How many memories go into one request. Blank = auto (based on your model's context size)."}>
         <input
+          aria-label="Max memories injected"
           type="number"
           min={1}
           max={100}
@@ -469,15 +443,14 @@ function MemorySettingsPanel() {
             updateMemorySettings({ maxMemoriesOverride: n })
           }}
           className={NUMBER_FIELD}
-          title="How many memories to inject into the prompt. Blank = auto (based on your model's context size)."
         />
-      </div>
+      </SettingRow>
 
       {/* GH #255: the token budget of its own, and the length of one memory.
           Blank budget = auto (the count above times 150, or the model tier). */}
-      <div className="flex items-center justify-between gap-2 text-[0.6rem] text-gray-500 px-0.5">
-        <span>Memory tokens per request</span>
+      <SettingRow label="Memory tokens per request" hint={"How many tokens all memories together may take in one request, up to half of the model's context. Blank = auto."}>
         <input
+          aria-label="Memory tokens per request"
           type="number"
           min={100}
           max={MEMORY_TOKEN_BUDGET_MAX}
@@ -490,13 +463,12 @@ function MemorySettingsPanel() {
             const n = v === '' ? null : Math.max(100, Math.min(MEMORY_TOKEN_BUDGET_MAX, Math.floor(Number(v) || 100)))
             updateMemorySettings({ memoryTokenBudget: n })
           }}
-          className={`${NUMBER_FIELD} w-20`}
-          title="How many tokens all memories together may take in one request, up to half of the model's context. Blank = auto."
+          className={NUMBER_FIELD}
         />
-      </div>
-      <div className="flex items-center justify-between gap-2 text-[0.6rem] text-gray-500 px-0.5">
-        <span>Characters per memory</span>
+      </SettingRow>
+      <SettingRow label="Characters per memory" hint="A longer memory is cut at the end of a sentence, and the prompt says that it was cut.">
         <input
+          aria-label="Characters per memory"
           type="number"
           min={MEMORY_CHARS_MIN}
           max={MEMORY_CHARS_MAX}
@@ -507,69 +479,35 @@ function MemorySettingsPanel() {
             const n = Number(e.target.value)
             if (Number.isFinite(n) && n > 0) updateMemorySettings({ maxMemoryChars: memoryCharLimit(n) })
           }}
-          className={`${NUMBER_FIELD} w-20`}
-          title="A longer memory is cut at the end of a sentence, and the prompt says that it was cut."
+          className={NUMBER_FIELD}
         />
-      </div>
+      </SettingRow>
 
-      {/* Settings toggles */}
-      <div className="space-y-1.5 pb-2 border-b border-gray-200 dark:border-white/5">
-        <div className="flex items-center justify-between py-0.5">
-          <div className="flex items-center gap-1.5">
-            {/* Dasselbe Grau wie das Archiv-Symbol eine Zeile tiefer: ein
-                Symbol vor einem Schalter ist Schmuck und kein Zustand. Gelb
-                machte aus einer Einstellung eine Warnung. */}
-            <Zap size={11} className="text-gray-500" />
-            <span className="text-[0.65rem] text-gray-400">Auto-extract memories</span>
-            <span className="text-[0.5rem] text-gray-600">(extra inference, on out of the box)</span>
-          </div>
-          <button
-            onClick={() => updateMemorySettings({ autoExtractEnabled: !settings.autoExtractEnabled })}
-            className={`relative w-7 h-3.5 rounded-full transition-colors ${settings.autoExtractEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}
-          >
-            <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${settings.autoExtractEnabled ? 'translate-x-3.5' : ''}`} />
-          </button>
-        </div>
-
-        {settings.autoExtractEnabled && (<>
-          {/*
-            * Die Kostenzeile stand bis 3.0.0 in Settings > AI Backends, hinter
-            * dem Zweig "dieser Anbieter braucht einen Schluessel" (R5-41).
-            * `lu-cloud` braucht keinen, also las genau der Kunde sie nie, dem
-            * der stille Aufruf wirklich berechnet wird. Sie gehoert neben den
-            * Schalter, den sie beschreibt.
-            *
-            * Drei Faelle, weil der Desktop drei hat und das Web zwei: der
-            * Aufruf laeuft auf dem Anbieter des aktiven Modells
-            * (`useMemory.resolveSilentCall`). Bei LU Cloud kostet er Guthaben,
-            * bei einem eigenen Schluessel Geld beim Anbieter, und auf einem
-            * Server auf der eigenen Maschine kostet er kein Geld. Die ersten
-            * beiden Saetze sind die des Web, der dritte behauptet keine
-            * Rechnung, die es nicht gibt.
-            */}
-          <p className={`text-[0.55rem] ${HINWEIS_TEXT.ruhig} pl-4 leading-tight`}>
-            {extraktionsKosten}
-          </p>
-          <div className="flex items-center justify-between py-0.5 pl-4">
-            <span className="text-[0.6rem] text-gray-500">Also extract outside Agent Mode</span>
-            <button
-              onClick={() => updateMemorySettings({ autoExtractInAllModes: !settings.autoExtractInAllModes })}
-              className={`relative w-7 h-3.5 rounded-full transition-colors ${settings.autoExtractInAllModes ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}
-            >
-              <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${settings.autoExtractInAllModes ? 'translate-x-3.5' : ''}`} />
-            </button>
-          </div>
-        </>)}
-      </div>
+      {/* Which provider pays for the extra call is said in the hint (R5-41):
+          on LU Cloud it takes credits, with an own key money at the provider,
+          on this machine neither (useMemory.resolveSilentCall). */}
+      <InlineToggle
+        label="Auto-extract memories"
+        hint={settings.autoExtractEnabled ? `One extra call to the model after an answer, on out of the box. ${extraktionsKosten}` : 'One extra call to the model after an answer, on out of the box.'}
+        enabled={settings.autoExtractEnabled}
+        onChange={() => updateMemorySettings({ autoExtractEnabled: !settings.autoExtractEnabled })}
+      />
+      {settings.autoExtractEnabled && (
+        <InlineToggle
+          label="Also extract outside Agent Mode"
+          enabled={settings.autoExtractInAllModes}
+          onChange={() => updateMemorySettings({ autoExtractInAllModes: !settings.autoExtractInAllModes })}
+        />
+      )}
 
       {/* Search */}
       {conversation && (
-        <label className="block text-xs text-gray-500">
-          Memory project ID for this conversation
+        <label className="set-block block t-micro text-gray-500">
+          <span className="t-body text-gray-700 dark:text-gray-300">Memory project ID for this conversation</span>
           <input value={conversation.memoryScope ?? ''} maxLength={128}
             onChange={e => useChatStore.getState().setConversationMemoryScope(conversation.id, e.target.value)}
             placeholder="Blank uses global memories only"
-            className="block w-full rounded border border-gray-300 bg-transparent p-2" />
+            className="set-field block w-full" />
           Use the same stable ID in related conversations. Changes apply to future requests, not a running response. Existing memories are not moved, and earlier conversation content is not removed.
           <button type="button" onClick={async () => {
             const key = JSON.stringify([conversation.id, conversation.memoryScope])
@@ -578,21 +516,21 @@ function MemorySettingsPanel() {
             const saved = await persistConversationMemoryScope(conversation.id, conversation.memoryScope)
             if (saved) setSavedProject(key)
             else setProjectSaveError(true)
-          }} className="block rounded border p-1">Save project assignment</button>
+          }} className="set-btn mt-1">Save project assignment</button>
           {savedProject === JSON.stringify([conversation.id, conversation.memoryScope]) && <span role="status">Project assignment saved</span>}
           {projectSaveError && <span role="alert">Could not verify the saved project assignment. Try again before closing the app.</span>}
         </label>
       )}
       {conversation && (
-        <label className="flex items-center gap-2 text-xs text-gray-500">
-          <input type="checkbox" data-testid="memory-chat-send"
-            checked={conversation.memoryOff !== true}
-            onChange={e => useChatStore.getState().setConversationMemoryOff(conversation.id, !e.target.checked)} />
-          Send memories in this conversation
-        </label>
+        <InlineToggle
+          testId="memory-chat-send"
+          label="Send memories in this conversation"
+          enabled={conversation.memoryOff !== true}
+          onChange={() => useChatStore.getState().setConversationMemoryOff(conversation.id, conversation.memoryOff !== true)}
+        />
       )}
-      <p className="text-xs text-gray-500">Mark sensitive memories to exclude them from AI requests and embeddings. This does not detect secrets automatically or erase earlier requests. Markdown export omits sensitive and project-scoped entries; JSON export preserves their flags and scope.</p>
-      <p className="text-xs text-gray-500" role="note">Remote sessions can retain previously shared memory in their prompts. This control cannot revoke those copies. End the remote session before handling sensitive data.</p>
+      <p className="t-micro text-gray-500 pt-3">Mark sensitive memories to exclude them from AI requests and embeddings. This does not detect secrets automatically or erase earlier requests. Markdown export omits sensitive and project-scoped entries; JSON export preserves their flags and scope.</p>
+      <p className="t-micro text-gray-500 py-2" role="note">Remote sessions can retain previously shared memory in their prompts. This control cannot revoke those copies. End the remote session before handling sensitive data.</p>
       {remoteMemoryNotice && <p role="status" className="text-sm text-red-600 dark:text-red-300">{remoteMemoryNotice}</p>}
       <div className="relative">
         <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
@@ -600,36 +538,24 @@ function MemorySettingsPanel() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search memories..."
-          className="w-full pl-7 pr-3 py-1.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-[0.65rem] text-gray-900 dark:text-white placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-white/20"
+          className="set-field w-full pl-7"
         />
       </div>
 
       {/* Show outdated toggle — only surfaces when there ARE outdated entries */}
       {staleCount > 0 && (
-        <div className="flex items-center justify-between py-0.5">
-          <div className="flex items-center gap-1.5">
-            <Archive size={11} className="text-gray-500" />
-            <span className="text-[0.6rem] text-gray-500">Show outdated ({staleCount})</span>
-          </div>
-          <button
-            onClick={() => setShowOutdated((v) => !v)}
-            className={`relative w-7 h-3.5 rounded-full transition-colors ${showOutdated ? 'bg-gray-500' : 'bg-gray-300 dark:bg-gray-700'}`}
-            aria-label="Toggle outdated memories"
-          >
-            <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${showOutdated ? 'translate-x-3.5' : ''}`} />
-          </button>
-        </div>
+        <InlineToggle label={`Show outdated (${staleCount})`} enabled={showOutdated} onChange={() => setShowOutdated((v) => !v)} />
       )}
 
       {/* Add new memory */}
       {addingNew ? (
-        <div className="space-y-1.5 p-2.5 rounded-lg border border-white/10 bg-white/[0.02]">
+        <div className="space-y-2 py-2">
           <input
             value={newTitle}
             onChange={(e) => { setNewTitle(e.target.value); if (addError) setAddError(null) }}
             placeholder="What should I remember?"
             maxLength={60}
-            className="w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 placeholder-gray-600 focus:outline-none focus:border-white/20"
+            className="set-field w-full"
             autoFocus
           />
           <LongTextField
@@ -639,10 +565,10 @@ function MemorySettingsPanel() {
             label="Memory details"
             placeholder="Details… (required)"
             rows={2}
-            className="block w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 placeholder-gray-600 focus:outline-none"
+            className="block w-full px-2 py-1 rounded bg-white/5 border border-white/10 t-micro text-gray-700 dark:text-gray-300 placeholder-gray-600 focus:outline-none"
           />
           {addError && (
-            <p className="text-[0.55rem] text-red-400 px-0.5">{addError}</p>
+            <p className="t-micro text-red-400 px-0.5">{addError}</p>
           )}
           <label className="flex gap-2 text-xs">
             <input type="checkbox" checked={newSensitive} onChange={e => setNewSensitive(e.target.checked)} />
@@ -656,11 +582,11 @@ function MemorySettingsPanel() {
             <button
               onClick={handleAddMemory}
               disabled={!newTitle.trim() || !newContent.trim()}
-              className="flex items-center gap-1 px-2 py-0.5 rounded bg-green-500/20 text-green-400 text-[0.6rem] hover:bg-green-500/30 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-green-500/20"
+              className="set-btn"
             >
               <Check size={10} /> Save
             </button>
-            <button onClick={() => { setAddingNew(false); setNewTitle(''); setNewContent(''); setAddError(null) }} className="flex items-center gap-1 px-2 py-0.5 rounded bg-white/5 text-gray-400 text-[0.6rem] hover:bg-white/10">
+            <button onClick={() => { setAddingNew(false); setNewTitle(''); setNewContent(''); setAddError(null) }} className="set-btn">
               <X size={10} /> Cancel
             </button>
           </div>
@@ -668,7 +594,7 @@ function MemorySettingsPanel() {
       ) : (
         <button
           onClick={() => { setAddError(null); setAddingNew(true) }}
-          className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg bg-gray-50 dark:bg-white/[0.03] border border-gray-300 dark:border-white/10 text-[0.6rem] text-gray-500 hover:text-gray-300 hover:border-white/20 transition-colors"
+          className="set-btn"
         >
           <Plus size={10} /> Add Memory
         </button>
@@ -687,19 +613,19 @@ function MemorySettingsPanel() {
       {/* Entries list */}
       <div className="space-y-0.5 max-h-[280px] overflow-y-auto scrollbar-thin">
         {filtered.length === 0 && (
-          <p className="text-[0.65rem] text-gray-500 text-center py-4">
+          <p className="t-micro text-gray-500 text-center py-4">
             {entries.length === 0 ? 'No memories yet. The AI will learn about you over time.' : 'No matches.'}
           </p>
         )}
         {filtered.map(entry => {
           if (editingId === entry.id) {
             return (
-              <div key={entry.id} className="space-y-1.5 p-2 rounded-lg border border-white/10 bg-white/[0.02]">
+              <div key={entry.id} className="set-block space-y-1.5">
                 <input
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   maxLength={60}
-                  className="w-full px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 focus:outline-none"
+                  className="set-field w-full"
                 />
                 <LongTextField
                   value={editContent}
@@ -707,17 +633,17 @@ function MemorySettingsPanel() {
                   storageKey="memory-content"
                   label="Memory details"
                   rows={2}
-                  className="block w-full px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 focus:outline-none"
+                  className="block w-full px-2 py-0.5 rounded bg-white/5 border border-white/10 t-micro text-gray-700 dark:text-gray-300 focus:outline-none"
                 />
                 <div className="flex gap-1.5">
                   <label className="text-xs">Project ID
                     <input value={editScope} maxLength={128} onChange={e => setEditScope(e.target.value)}
-                      placeholder="Blank is global" className="block rounded border p-1" />
+                      placeholder="Blank is global" className="set-field block" />
                   </label>
-                  <button onClick={saveEdit} className="flex items-center gap-1 px-2 py-0.5 rounded bg-green-500/20 text-green-400 text-[0.6rem]">
+                  <button onClick={saveEdit} className="set-btn">
                     <Check size={10} /> Save
                   </button>
-                  <button onClick={() => setEditingId(null)} className="flex items-center gap-1 px-2 py-0.5 rounded bg-white/5 text-gray-400 text-[0.6rem]">
+                  <button onClick={() => setEditingId(null)} className="set-btn">
                     <X size={10} /> Cancel
                   </button>
                 </div>
@@ -736,14 +662,14 @@ function MemorySettingsPanel() {
               <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${TYPE_DOT_COLORS[entry.type]}`} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-[0.65rem] font-medium text-gray-800 dark:text-gray-200 truncate">{entry.title}</p>
+                  <p className="t-micro font-medium text-gray-800 dark:text-gray-200 truncate">{entry.title}</p>
                   {stale && (
                     <span className="flex items-center gap-0.5 text-[0.45rem] uppercase tracking-wider text-gray-500 border border-gray-600/40 rounded px-1 py-px shrink-0" title="Outdated, kept for reference, not injected into prompts">
                       <Archive size={8} /> outdated
                     </span>
                   )}
                 </div>
-                <p className="text-[0.6rem] text-gray-500 break-words line-clamp-2">{entry.content}</p>
+                <p className="t-micro text-gray-500 break-words line-clamp-2">{entry.content}</p>
                 {entry.scope !== undefined && <p className="text-xs text-gray-500 break-words">Project: {entry.scope}</p>}
                 <p className="text-xs text-gray-500">Source: {entry.sourceKind ?? (entry.source === 'manual' ? 'manual' : 'unknown')}</p>
                 <p className="text-xs text-gray-500">{entry.confirmedAt ? `Reviewed: ${new Date(entry.confirmedAt).toLocaleString('en-US')}` : 'Not reviewed'}</p>
@@ -773,7 +699,7 @@ function MemorySettingsPanel() {
                 {!stale && (
                   <button
                     onClick={() => startEdit(entry)}
-                    className="p-0.5 rounded hover:bg-white/10 text-gray-600 hover:text-gray-300"
+                    className="p-0.5 rounded hover:bg-white/10 text-gray-600 hover:text-gray-800 dark:hover:text-gray-200"
                     aria-label="Edit entry"
                   >
                     <Pencil size={10} />
@@ -792,39 +718,31 @@ function MemorySettingsPanel() {
 
       {/* Re-embed all — backfills missing memory embeddings (Feature FF) */}
       {entries.length > 0 && (
-        <GlowButton
-          variant="secondary"
-          onClick={handleReembed}
-          className="w-full text-[0.6rem] flex items-center justify-center gap-1"
-        >
+        <button type="button" onClick={handleReembed} className="set-btn">
           <Sparkles size={10} />
           {reembedState === 'running' ? 'Re-embedding…' : reembedState === 'done' ? 'Embeddings updated' : 'Re-embed all'}
-        </GlowButton>
+        </button>
       )}
 
       {/* Actions */}
-      <div className="flex gap-1.5">
-        <GlowButton variant="secondary" onClick={handleExportMd} className="flex-1 text-[0.6rem] flex items-center justify-center gap-1">
-          <Download size={10} /> .md
-        </GlowButton>
-        <GlowButton variant="secondary" onClick={handleExportJSON} className="flex-1 text-[0.6rem] flex items-center justify-center gap-1">
-          <FileJson size={10} /> .json
-        </GlowButton>
-        <GlowButton variant="secondary" onClick={() => fileInputRef.current?.click()} className="flex-1 text-[0.6rem] flex items-center justify-center gap-1">
+      <div className="flex flex-wrap gap-2 py-2">
+        <button type="button" onClick={handleExportMd} className="set-btn">
+          <Download size={10} /> Export .md
+        </button>
+        <button type="button" onClick={handleExportJSON} className="set-btn">
+          <FileJson size={10} /> Export .json
+        </button>
+        <button type="button" onClick={() => fileInputRef.current?.click()} className="set-btn">
           <Upload size={10} /> Import
-        </GlowButton>
-        <GlowButton
-          variant={confirmClear ? 'danger' : 'secondary'}
-          onClick={handleClear}
-          className="text-[0.6rem] flex items-center justify-center gap-1 px-2.5"
-        >
+        </button>
+        <button type="button" onClick={handleClear} className={`set-btn ${confirmClear ? 'text-red-600 dark:text-red-400' : ''}`}>
           <Trash2 size={10} /> {confirmClear ? 'Sure?' : 'Delete all'}
-        </GlowButton>
+        </button>
         <input ref={fileInputRef} type="file" accept=".md,.txt,.json" onChange={handleImport} className="hidden" />
       </div>
 
       {importMsg && (
-        <p className="text-[0.6rem] text-gray-500 dark:text-gray-400 px-0.5">{importMsg}</p>
+        <p className="t-micro text-gray-500 dark:text-gray-400 px-0.5">{importMsg}</p>
       )}
     </div>
   )

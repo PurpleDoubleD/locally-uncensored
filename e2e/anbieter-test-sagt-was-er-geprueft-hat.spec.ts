@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 
@@ -75,10 +76,7 @@ async function bootAnbieter(page: Page, modelle: string[]) {
 }
 
 async function testKnopfDruecken(page: Page) {
-  await page.getByRole('button', { name: /^Settings$/ }).first().click()
-  const backends = page.getByRole('button', { name: 'AI Backends', exact: true })
-  await expect(backends).toBeVisible({ timeout: 15_000 })
-  await backends.click()
+  await openSettingsPage(page, 'providers')
   const karte = page.getByText('LM Studio').first()
   await expect(karte).toBeVisible({ timeout: 15_000 })
   await karte.click()

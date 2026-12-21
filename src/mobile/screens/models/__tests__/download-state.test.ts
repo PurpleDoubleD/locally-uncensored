@@ -129,7 +129,7 @@ describe('storage dialog (G9)', () => {
 describe('reasons of the engine', () => {
   it('shows the first sentence, and nothing that speaks about the desktop', () => {
     expect(phoneReason('The model file is damaged. See the log file for details.')).toBe('The model file is damaged.')
-    expect(phoneReason('Open Settings, AI Backends and pick another GPU Layers value')).toBe('')
+    expect(phoneReason('Open Settings, Providers and pick another GPU Layers value')).toBe('')
     expect(phoneReason(new Error('context too small'))).toBe('context too small.')
     expect(phoneReason(undefined)).toBe('')
   })

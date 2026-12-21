@@ -50,7 +50,7 @@ export const IDLE_STOPPED_REMOTE =
 
 /** Lokal, aber es gibt keine brauchbare Installation zum Starten (GH #98). */
 export const IDLE_STOPPED_UNUSABLE =
-  'ComfyUI is not running, and LU found no working install to start. See Settings, AI Backends.'
+  'ComfyUI is not running, and LU found no working install to start. See Settings, Pictures and video.'
 
 /** Es kommt gerade hoch. Kein Alarm, nur die Lage. */
 export const IDLE_STARTING = 'ComfyUI is starting up.'

@@ -6,7 +6,7 @@ import { Rec, HOWTO_OUT } from './rec'
 //  - BackendsStep.tsx: "Ready to chat", the LU Engine card preselected,
 //    "Runs on your machine · nothing to install".
 //  - ComfyStep.tsx: "Image & Video Generation" with "Skip for now"; Settings,
-//    AI Backends, ComfyUI keeps "Install ComfyUI" for later (SettingsPage.tsx).
+//    Pictures and video, ComfyUI keeps "Install ComfyUI" for later (SettingsPage.tsx).
 //  - ModelsStep.tsx + lib/constants.ts recommendedOnboardingModelName: the
 //    "Recommended" badge sits on the strongest starter the card can carry.
 //  - ModelsStep.tsx installSelected + wait-for-download.ts: the built-in path
