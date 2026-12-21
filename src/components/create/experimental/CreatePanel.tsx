@@ -1,6 +1,6 @@
 import { itemHasAlpha } from '../../../lib/transparent-image'
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { Images, Play, PanelRightClose, Trash2, Download, MonitorOff, AudioLines, FolderInput, Check, X, Eye, EyeOff, Tag } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import { galleryLabel } from '../../../lib/render/gallery-label'
@@ -32,6 +32,10 @@ import {
 /** Tiles drawn at first, and added each time the end of the list scrolls into
  *  view (C27, 3.1.0: the gallery has no cap any more, thousands of entries). */
 export const GALLERY_PAGE = 60
+
+/** The width of the panel, open and as the slim rail. */
+const PANEL_OPEN = 260
+const PANEL_CLOSED = 60
 
 interface Props {
   open: boolean
@@ -160,34 +164,20 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
   const bubble =
     'my-2 mr-2 rounded-xl bg-gray-50 dark:bg-[#1e1e1e] ring-1 ring-black/[0.04] dark:ring-white/[0.05] flex flex-col overflow-hidden shrink-0'
 
+  // One panel for both states: only its width moves (3.1.9). Two panels
+  // that took turns closed to nothing first and then opened, and the middle
+  // of the page went there and back with them.
   return (
-    <AnimatePresence mode="wait" initial={false}>
+    <motion.aside
+      className={bubble}
+      initial={false}
+      animate={{ width: open ? PANEL_OPEN : PANEL_CLOSED }}
+      transition={{ duration: 0.15 }}
+    >
       {!open ? (
-        /* Eingeklappt: EIN beschrifteter Knopf.
-           Bis 2.6.7 standen hier zwei — PanelRightOpen („Expand gallery") und
-           Images („Gallery"), getrennt durch einen Strich, der eine Gruppierung
-           andeutete, die es nicht gab: beide riefen dasselbe
-           `onOpenChange(true)` auf. Gemessen am 01.09.2026 (Chromium 149,
-           1280x800): eine 59,8 x 273,9 px hohe Saeule, auf der zwei
-           Piktogramme fuer denselben einen Befehl standen und der Name des
-           Befehls nur im Hover-`title` stand.
-           Der Strich und der zweite Knopf sind weg; der verbleibende traegt
-           den Zaehler (dafuer war er da) und schreibt seinen Namen hin.
-           „Gallery" misst in `t-label` 58,5 gerenderte px, deshalb 60 statt
-           52 CSS-px Breite — die Buehne daneben gibt 9,2 px ab.
-           Warum das ueberhaupt eine eigene Leiste bleibt: sie IST das Panel,
-           nur zugeklappt. Beide Zustaende teilen `bubble` und liegen in
-           derselben Layoutzeile wie die Buehne (siehe CreateExperimental), so
-           dass Auf- und Zuklappen nur die Breite bewegt und nichts springt. */
-        <motion.aside
-          key="rail"
-          className={cn(bubble, 'items-center py-2')}
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 60, opacity: 1 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          style={{ width: 60 }}
-        >
+        /* Eingeklappt: EIN beschrifteter Knopf mit seinem Zaehler. Zwei
+           Piktogramme fuer denselben Befehl standen hier bis 2.6.7. */
+        <div className="flex shrink-0 flex-col items-center py-2" style={{ width: PANEL_CLOSED }}>
           <button
             onClick={() => onOpenChange(true)}
             title="Open the gallery" aria-label="Open the gallery"
@@ -204,18 +194,10 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
             </span>
             <span className="t-label">Gallery</span>
           </button>
-        </motion.aside>
+        </div>
       ) : (
         /* Expanded: vertical thumbnail grid. */
-        <motion.aside
-          key="full"
-          className={bubble}
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 260, opacity: 1 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          style={{ width: 260 }}
-        >
+        <div className="flex min-h-0 flex-1 flex-col" style={{ width: PANEL_OPEN }}>
           {/* Header */}
           <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-white/[0.05] shrink-0">
             <button
@@ -374,9 +356,9 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
               </div>
             )}
           </div>
-        </motion.aside>
+        </div>
       )}
-    </AnimatePresence>
+    </motion.aside>
   )
 }
 

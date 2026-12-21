@@ -659,9 +659,6 @@ export interface CreateState {
   /** Talking Character on a Mac: what the voice says, written into the run's
    *  prompt so the lips follow the words (lib/mac-talking). Runtime-only. */
   talkingWords: string
-  /** Music: the how-to note next to the lyrics box was opened once, which
-   *  retires its notification dot. Persisted. */
-  musicHowtoSeen: boolean
   /** Upscale target for the cloud super-resolution endpoint. */
   targetResolution: '2k' | '4k' | '8k'
   /** Enhance Image on a Mac: the factor SeedVR2 enlarges by
@@ -982,7 +979,6 @@ export interface CreateState {
   setSoundAddReady: (ready: boolean) => void
   setMusicGuideSettings: (s: Partial<MusicGuideSettings>) => void
   setTalkingWords: (w: string) => void
-  setMusicHowtoSeen: (v: boolean) => void
   setSource: (img: ImageRef | null) => void
   setCloudImageCount: (count: number) => void
   addReference: (img: ImageRef) => void
@@ -1589,7 +1585,6 @@ export const useCreateStore = create<CreateState>()(
       soundClip: null as SoundClip | null,
       soundAddReady: false,
       talkingWords: '',
-      musicHowtoSeen: false,
       targetResolution: '4k' as '2k' | '4k' | '8k',
       macUpscaleScale: 2 as MacUpscaleFactor,
       showNegative: false,
@@ -2172,7 +2167,6 @@ export const useCreateStore = create<CreateState>()(
       setSoundAddReady: (soundAddReady) => set({ soundAddReady }),
       setMusicGuideSettings: (next) => set((st) => ({ musicGuideSettings: { ...st.musicGuideSettings, ...next } })),
       setTalkingWords: (talkingWords) => set({ talkingWords: talkingWords.slice(0, 600) }),
-      setMusicHowtoSeen: (musicHowtoSeen) => set({ musicHowtoSeen }),
       setSource: (source) => {
         // The list of further source images goes with the image it belongs to.
         if (!source) get().setBatchSources([])
@@ -2642,7 +2636,6 @@ export const useCreateStore = create<CreateState>()(
         // 2.5.8 cloud categories: only the cheap scalar prefs persist — the
         // staged media (blobs / object URLs) and cloudOp are runtime-only.
         musicDuration: state.musicDuration,
-        musicHowtoSeen: state.musicHowtoSeen,
         improvePrompt: state.improvePrompt,
         improveWith: state.improveWith,
         qwenTextEncoder: state.qwenTextEncoder,

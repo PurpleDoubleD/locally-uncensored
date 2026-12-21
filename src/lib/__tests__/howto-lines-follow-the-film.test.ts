@@ -8,10 +8,8 @@ import { INTENTS } from '../../components/create/experimental/intents'
 // live on the cloud. Until then the tab names none (stageHowtoTopic below
 // finds no topic, and its Stage shows no how-to line), instead of a link to
 // a film that is not there.
-// Scene to Video (3.1.3) likewise: the web's film (/howto/scene) shows the
-// web tab; the desktop film is recorded once the tab ships.
 // Sound (3.1.4) has no film yet either.
-const NO_FILM_YET = new Set(['swap_character', 'scene', 'sound'])
+const NO_FILM_YET = new Set(['swap_character', 'sound'])
 const FILMED = INTENTS.filter((i) => !NO_FILM_YET.has(i.id))
 
 describe('how it works', () => {
@@ -96,6 +94,10 @@ describe('how it works', () => {
     expect(stageHowtoTopic('video', 'local', true)).toBe('mac-video')
     expect(stageHowtoTopic('lipsync', 'local', true)).toBe('mac-lipsync')
     expect(stageHowtoTopic('animate', 'local', true)).toBeNull()
+    // Its film shows no interface, so it holds for both lanes; a Mac has no local Scene.
+    expect(stageHowtoTopic('scene', 'cloud')).toBe('scene')
+    expect(stageHowtoTopic('scene', 'local')).toBe('scene')
+    expect(stageHowtoTopic('scene', 'local', true)).toBeNull()
   })
 
   // P11 (David, 30.10.2026): how a GGUF file the user already has becomes an

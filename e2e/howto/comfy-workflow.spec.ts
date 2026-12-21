@@ -81,7 +81,7 @@ test('comfy-workflow', async ({ page }) => {
           state: {
             tags: [{ id: 'tag-zimage', name: 'Z-Image', createdAt: 1760000000000 }],
             modelTags: { [`image:${Z}`]: ['tag-zimage'] },
-            workflowTags: {}, installedWorkflows: [], managerNoticeSeen: true,
+            workflowTags: {}, installedWorkflows: [],
           },
           version: 0,
         }))

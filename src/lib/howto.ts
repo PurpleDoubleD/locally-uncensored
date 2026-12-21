@@ -102,6 +102,15 @@ export const HOWTO: Record<string, HowtoTopic> = {
     { from: 3.58, text: 'The picture decides who and what is in the clip.' },
     { from: 5.88, text: 'The prompt only describes the movement.' },
   ]),
+  // Scene to Video (3.1.9): the film of the web's question mark, which the
+  // desktop port of 3.1.3 left out. It shows no interface, only four grey
+  // scenes and what they became, so it holds for LU Cloud and this computer.
+  scene: one('How Scene works', 'scene', [
+    { from: 0, text: 'Start from a video of 2 to 10 seconds. A plain grey scene is enough.' },
+    { from: 2.83, text: 'Layout, camera and timing stay. Your prompt says what it becomes.' },
+    { from: 5.67, text: 'Look and Style in Advanced settings write the prompt for you.' },
+    { from: 8.5, text: 'Your own first frame is optional: drop an image and the clip starts from it.' },
+  ]),
   character: {
     title: 'How Character works',
     guide: '/guide/character-studio/',
@@ -473,6 +482,7 @@ const LOCAL_STAGE_TOPICS: Record<string, string> = {
   character: 'character-local',
   image: 'workflows',
   motion: 'workflows',
+  scene: 'scene',
   '3d': '3d',
 }
 

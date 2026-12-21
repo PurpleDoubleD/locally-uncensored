@@ -39,7 +39,7 @@ async function seedWorkflow(page: Page) {
         installedWorkflows: [template],
         modelTypeAssignments: Object.fromEntries(types.map((t: string) => [t, 'wf-e2e'])),
         modelNameAssignments: {}, tags: [], workflowTags: {}, modelTags: {},
-        civitaiHost: 'civitai.com', managerNoticeSeen: true, paramOverrides: {},
+        civitaiHost: 'civitai.com', paramOverrides: {},
       },
       version: 0,
     }))

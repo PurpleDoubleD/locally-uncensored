@@ -204,7 +204,6 @@ test('one pill: the characters as tabs, the stage, and the row over the window s
 
   // The four old pills are one now, marked new.
   await expect(characterPill(page)).toBeVisible()
-  await expect(characterPill(page)).toContainText('NEW')
   for (const old of ['Motion Control', 'Talking Character', 'Swap Character', 'Character Studio']) {
     await expect(page.getByRole('radio', { name: old, exact: true })).toHaveCount(0)
   }

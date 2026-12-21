@@ -17,7 +17,7 @@
 // are untouched (lib/create/character-hub.ts).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, Film, X } from 'lucide-react'
+import { ChevronLeft, Film, Loader2, X } from 'lucide-react'
 import { useCreateStore } from '../../../../stores/createStore'
 import { actionOfIntent, type HubCharacter } from '../../../../lib/create/character-hub'
 import { useCreateExp } from '../CreateContext'
@@ -184,14 +184,14 @@ export function CharacterHub({ stage, onOpenGallery }: Props) {
     )
   } else if (step === 'who') {
     body = loading && !waited
-      ? <p className="hub-dim py-6 text-center hub-fs-13" data-hub-step="who">Loading your characters…</p>
+      ? <HubLoading step="who" />
       : <HubEmpty onCreate={() => setHubStep('new')} />
   } else {
     body = (
       <div className="hub-stage" data-hub-stage>
         <HubTabs
-          list={list}
-          loading={loading}
+          // The one on the stage has its tab at once, before the list is here.
+          list={list.length === 0 && current ? [current] : list}
           current={current?.key ?? null}
           character={current}
           photoOnly={!current}
@@ -206,7 +206,10 @@ export function CharacterHub({ stage, onOpenGallery }: Props) {
         <div className="hub-scroll scrollbar-thin">
         <div className="hub-center">
         <StageClip />
-        {oneClick ? (
+        {/* While the list is on its way: alone in the middle of the free room,
+            never between the entries of the row, and without the lines that
+            ask for a character nobody can pick yet. */}
+        {loading && list.length === 0 && !current && action === 'image' && !inRun ? <HubLoading /> : oneClick ? (
           <SwapOneClick onChangeCharacter={() => toStage('what')} />
         ) : (
           <div className="hub-body pb-4">
@@ -231,6 +234,16 @@ export function CharacterHub({ stage, onOpenGallery }: Props) {
         {body}
       </section>
     </HubCharactersContext.Provider>
+  )
+}
+
+/** The characters are on their way: one quiet line in the middle. */
+function HubLoading({ step }: { step?: string }) {
+  return (
+    <div role="status" className="hub-loading hub-dim hub-fs-13" data-hub-step={step} data-hub-loading>
+      <Loader2 size={14} className="animate-spin" aria-hidden />
+      Loading your characters…
+    </div>
   )
 }
 

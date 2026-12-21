@@ -34,11 +34,11 @@ import { openHubAction, useHubCharacters } from '../hub/hubCharacters'
 
 /** The tabs of the Character area as the app shows them: every source in one list. */
 function Who() {
-  const { list, loading } = useHubCharacters()
+  const { list } = useHubCharacters()
   const current = useCreateStore((s) => s.hubCharacter)
   return (
     <div className="lu-hub">
-      <HubTabs list={list} loading={loading} current={current?.key ?? null} photoOnly={false}
+      <HubTabs list={list} current={current?.key ?? null} photoOnly={false}
         onPick={(c) => useCreateStore.getState().setHubCharacter(c)} onPhotoOnly={() => {}} onNew={() => {}} />
     </div>
   )

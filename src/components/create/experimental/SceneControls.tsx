@@ -157,7 +157,7 @@ export function SceneSettings() {
   const summary = SCENE_TEMPLATES.find((t) => t.id === look)?.summary
 
   return (
-    <div className="space-y-1 border-b border-white/10 pb-3 mb-3" data-scene-settings>
+    <div className="space-y-1 border-b border-white/10 py-3" data-scene-settings>
       <Row label="Look">
         <Select
           size="sm"

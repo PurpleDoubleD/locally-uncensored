@@ -73,8 +73,7 @@ export function ImproveToggle() {
           disabled={!available}
           onClick={() => setOn(!on)}
           className={cn(
-            'flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors',
-            active ? 'border-white/15 bg-white/[0.05]' : 'border-white/[0.07]',
+            'flex w-full items-center justify-between py-1 text-left transition-colors',
             !available && 'cursor-not-allowed opacity-60',
           )}
         >
@@ -86,7 +85,7 @@ export function ImproveToggle() {
         </button>
       </Tooltip>
       {active && byEnhancer && (
-        <p className="px-1 t-label text-gray-500" data-testid="improve-enhancer-line">{QWEN_ENHANCER_LINE}</p>
+        <p className="t-label text-gray-500" data-testid="improve-enhancer-line">{QWEN_ENHANCER_LINE}</p>
       )}
       {on && writers.length > 1 && (
         <div role="radiogroup" aria-label="Rewritten by" className="flex flex-wrap items-center gap-1.5">

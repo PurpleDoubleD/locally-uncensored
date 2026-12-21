@@ -112,7 +112,7 @@ test('motion-own-workflow', async ({ page }) => {
           state: {
             tags: [{ id: 'tag-wan-animate', name: 'Wan Animate', createdAt: 1760000000000 }],
             modelTags: { [`video:${M}`]: ['tag-wan-animate'] },
-            workflowTags: {}, installedWorkflows: [], managerNoticeSeen: true,
+            workflowTags: {}, installedWorkflows: [],
           },
           version: 0,
         }))

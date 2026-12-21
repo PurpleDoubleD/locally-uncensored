@@ -9,8 +9,7 @@ import { AudioLines, PanelRightOpen } from 'lucide-react'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useNeuronWindow } from '../../stores/neuronWindowStore'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
-import { NEURONS_HINT_LABEL, useNeuronsHint } from '../../lib/neurons-hint'
-import { HintDot, PluginRow } from './PluginRow'
+import { PluginRow } from './PluginRow'
 
 /** Why the switch is grey in Cloud mode. */
 export const NEURONS_CLOUD_REASON = 'Cloud models take no sliders. Neurons steers models the LU Engine runs on this computer.'
@@ -18,13 +17,12 @@ export const NEURONS_CLOUD_REASON = 'Cloud models take no sliders. Neurons steer
 /** The line under the switch while Neurons is on. */
 export const NEURONS_ON_LINE = 'Your sliders steer the LU Engine model in Chat, Code and Agent. Tools work as before.'
 
-export function NeuronPluginRow({ onOpenWindow, hint = false }: { onOpenWindow?: () => void; hint?: boolean }) {
+export function NeuronPluginRow({ onOpenWindow }: { onOpenWindow?: () => void }) {
   const enabled = useSettingsStore((s) => s.settings.neuronsPluginEnabled === true)
   const cloud = useSettingsStore((s) => s.settings.appMode === 'cloud')
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const show = useNeuronWindow((s) => s.show)
   const hide = useNeuronWindow((s) => s.hide)
-  const noteNeuronsOn = useNeuronsHint((s) => s.noteNeuronsOn)
   const available = !cloud
   const on = enabled && available
   const open = () => { show(); onOpenWindow?.() }
@@ -35,14 +33,13 @@ export function NeuronPluginRow({ onOpenWindow, hint = false }: { onOpenWindow?:
       onColor="text-sky-400"
       name="Neurons"
       line="steer your local model"
-      hint={hint ? <HintDot testId="plugins-neurons-hint" label={NEURONS_HINT_LABEL} /> : null}
       on={on}
       available={available}
       reason={NEURONS_CLOUD_REASON}
       onToggle={() => {
         updateSettings({ neuronsPluginEnabled: !enabled })
         if (enabled) hide()
-        else { noteNeuronsOn(); open() }
+        else open()
       }}
       switchLabel="Neurons"
       switchTestId="plugins-neurons-switch"

@@ -51,7 +51,7 @@ const cloudChar: HubCharacter = {
 const stage = (c: HubCharacter | null, list: HubCharacter[] = c ? [c] : [photoChar]) =>
   render(
     <div className="lu-hub">
-      <HubTabs list={list} loading={false} current={c?.key ?? null} photoOnly={!c} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />
+      <HubTabs list={list} current={c?.key ?? null} photoOnly={!c} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />
     </div>,
   )
 

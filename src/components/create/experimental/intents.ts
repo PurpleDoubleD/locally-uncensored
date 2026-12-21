@@ -34,8 +34,6 @@ export interface IntentMeta {
   hasLocalLane?: true
   /** Local model files this intent needs (gates the Download & install card). */
   requiresModels?: 'image' | 'video' | 'audio' | 'lipsync' | 'motion' | 'upscale'
-  /** New in this release: the bar marks the pill. */
-  isNew?: true
   examples: string[]
 }
 
@@ -129,7 +127,7 @@ export const INTENTS: IntentMeta[] = [
     placeholder: 'Describe the new look…',
     needsSource: false, needsPrompt: true, allowsMask: false, isVideo: true,
     capability: 'depth',
-    cloudOnly: true, hasLocalLane: true, requiresModels: 'motion', isNew: true,
+    cloudOnly: true, hasLocalLane: true, requiresModels: 'motion',
     examples: [],
   },
 
@@ -183,7 +181,7 @@ export const INTENTS: IntentMeta[] = [
     id: 'sound', label: 'Sound', short: 'Sound', icon: AudioLines,
     placeholder: 'What should the voice say?',
     needsSource: false, needsPrompt: true, allowsMask: false, isVideo: false,
-    cloudOnly: true, hasLocalLane: true, isNew: true,
+    cloudOnly: true, hasLocalLane: true,
     examples: [],
   },
   {

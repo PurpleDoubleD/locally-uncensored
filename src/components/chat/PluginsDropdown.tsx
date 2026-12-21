@@ -3,7 +3,6 @@ import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
 import { Plug, ChevronDown, ChevronUp, Bone, User, Users, Sparkles, X, GripVertical } from 'lucide-react'
 import { PluginRow } from './PluginRow'
-import { NEURONS_HINT_LABEL, neuronsHintDots, useNeuronsHint } from '../../lib/neurons-hint'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -74,13 +73,10 @@ export function PluginsDropdown({
   // and the conversation is not a group until a model is ticked. Closing the
   // menu without a pick turns it off again.
   const [groupArmed, setGroupArmed] = useState(false)
-  const noteMenuOpened = useNeuronsHint((s) => s.noteMenuOpened)
-  // Opening counts for the Neurons hint; an armed group without a pick does
-  // not outlive the menu.
+  // An armed group without a pick does not outlive the menu.
   const setMenuOpen = (next: boolean) => {
     setOpen(next)
-    if (next) noteMenuOpened()
-    else setGroupArmed(false)
+    if (!next) setGroupArmed(false)
   }
   useDismissOnEscape(open, () => setMenuOpen(false))
   const menuRef = useRef<HTMLDivElement>(null)
@@ -179,14 +175,6 @@ export function PluginsDropdown({
   const mcpOn = useMCPStore((s) => s.connectedServers.length > 0) && mcpShown
   const anyPluginActive = !!(isCavemanActive || isPersonaActive || isGroupActive || createOn || reaOn || neuronsOn || mcpOn)
 
-  // The Neurons hint of 3.1.0 (lib/neurons-hint.ts, remove in 3.1.1).
-  const neuronsAvailable = useSettingsStore((s) => s.settings.appMode !== 'cloud') && neuronsShown
-  const hintState = useNeuronsHint()
-  const hint = neuronsHintDots(hintState, neuronsAvailable, neuronsOn)
-  const triggerDot = hint.trigger
-    ? <span data-testid="plugins-hint" aria-hidden="true" title={NEURONS_HINT_LABEL} className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-sky-400 pointer-events-none" />
-    : null
-
   return (
     <div className="relative">
       {iconOnly ? (
@@ -207,7 +195,6 @@ export function PluginsDropdown({
           className="lu-control lu-control--icon relative"
         >
           <Plug size={11} />
-          {triggerDot}
         </button>
       ) : (
         <button
@@ -216,7 +203,6 @@ export function PluginsDropdown({
           data-active={anyPluginActive || undefined}
           className="lu-control relative"
         >
-          {triggerDot}
           <Plug size={10} />
           <span className="@max-[26rem]:sr-only">Plugins</span>
           {anyPluginActive && (
@@ -275,7 +261,7 @@ export function PluginsDropdown({
             {mcpShown && <McpPluginRow />}
 
             {/* ── Neurons, the neuron tweaker (3.1.0) ─────────── */}
-            {neuronsShown && <NeuronPluginRow hint={hint.row} onOpenWindow={() => setMenuOpen(false)} />}
+            {neuronsShown && <NeuronPluginRow onOpenWindow={() => setMenuOpen(false)} />}
 
             {/* ── Caveman Mode ────────────────────────────── */}
             <PluginRow

@@ -49,7 +49,7 @@ export function Slider({ label, value, min, max, step, onChange, unit, format, o
         />
         <div
           className="absolute w-3.5 h-3.5 rounded-full pointer-events-none bg-gray-300 border border-gray-500"
-          style={{ left: `calc(${pct}% - 7px)`, zIndex: 1, boxShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
+          style={{ left: `calc((100% - 14px) * ${pct / 100})`, zIndex: 1, boxShadow: '0 1px 4px rgba(0,0,0,0.4)' }}
         />
       </div>
       {hint && <p className="t-micro text-gray-500 leading-snug">{hint}</p>}

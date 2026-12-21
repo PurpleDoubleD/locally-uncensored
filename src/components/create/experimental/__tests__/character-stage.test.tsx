@@ -45,7 +45,7 @@ import { HUB_LOCAL_LINE, hubFromSaved, type HubCharacter } from '../../../../lib
 const png = (name: string) => new File([`png-${name}`], name, { type: 'image/png' })
 const hub = (ui: React.ReactElement) => render(<div className="lu-hub">{ui}</div>)
 /** The row of the characters with `c` on the stage. */
-const tabsOf = (c: HubCharacter) => <HubTabs list={[c]} loading={false} current={c.key} photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />
+const tabsOf = (c: HubCharacter) => <HubTabs list={[c]} current={c.key} photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />
 /** Opens the list behind the three dots and presses one of its rows. */
 const menu = (container: HTMLElement, row: string) => {
   fireEvent.click(container.querySelector('[data-hub-menu]')!)
@@ -200,7 +200,7 @@ describe('the stage', () => {
 const hubCss = () => {
   const css = readFileSync(resolve(__dirname, '../../../../index.css'), 'utf8')
   const from = css.indexOf('/* The area is one column of the prompt window')
-  const to = css.indexOf('/* The NEW mark on the Character pill')
+  const to = css.length // The area is the last part of the file.
   expect(from).toBeGreaterThan(0)
   expect(to).toBeGreaterThan(from)
   return css.slice(from, to)
@@ -252,7 +252,7 @@ describe('one middle axis', () => {
     const block = hubCss()
     expect(block).toMatch(/\.lu-hub \.hub-tabs \{[^}]*justify-content: center/)
     expect(block).toMatch(/\.lu-hub \.hub-tablist \{[^}]*text-align: center;[^}]*text-wrap: balance/)
-    const { container } = hub(<HubTabs list={chars(3)} loading={false} current="saved:0" photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />)
+    const { container } = hub(<HubTabs list={chars(3)} current="saved:0" photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />)
     const row = container.querySelector('[role=tablist]')!
     expect(row.lastElementChild!.getAttribute('data-hub-new')).not.toBeNull()
     expect(container.querySelectorAll('[data-hub-new]')).toHaveLength(1)
@@ -271,7 +271,7 @@ describe('one middle axis', () => {
   })
 
   it('a picture without its name still says the name: as its label and its tooltip', () => {
-    const { container } = hub(<HubTabs list={chars(2)} loading={false} current="saved:0" photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />)
+    const { container } = hub(<HubTabs list={chars(2)} current="saved:0" photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} />)
     for (const tab of container.querySelectorAll('[data-hub-character]')) {
       expect(tab.getAttribute('aria-label')).toBeTruthy()
       expect(tab.getAttribute('title')).toContain(tab.getAttribute('aria-label')!)
@@ -306,7 +306,7 @@ describe('nothing is lost', () => {
     // (The first entry is the rails of the gallery on a phone-wide window,
     // which are not part of the area.)
     expect(off).toEqual(['@media (max-width: 520px)', '.lu-hub .hub-act-item svg'])
-    expect(block).toMatch(/@media \(max-width: 520px\) \{\s*\.lu-hub-rails \{ display: none; \}/)
+    expect(block).toMatch(/@media \(max-width: 520px\) \{\s*\.hub-column \+ \.lu-hub-rails \{ display: none; \}/)
     // Rename, Train a model and Delete are rows of the list behind the dots.
     const c: HubCharacter = { key: 'saved:1', kind: 'saved', name: 'Oma', meta: 'Photos · 2', image: null, photos: [new Blob(['a']), new Blob(['b'])] }
     const { container } = hub(tabsOf(c))
