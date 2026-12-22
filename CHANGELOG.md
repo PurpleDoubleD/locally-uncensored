@@ -2,7 +2,30 @@
 
 All notable changes to Locally Uncensored are documented here.
 
-## [3.1.8] - unreleased
+## [3.1.9] - unreleased
+
+A small update for Create: every LU Cloud model the web lists is in the
+pickers now, and Video and Animate Image keep the model you picked. LU Cloud
+keeps its open models: seventeen video models and eight image models in the
+cloud catalogue.
+
+### Fixed
+- **Create shows every LU Cloud model the web shows.** The app listed only the
+  cloud models it shipped with, so Video had 7 while the web had 16. Seedance
+  2.6, Kling 4.0, MiniMax H3 Max, Wan 3.0 Pro, FLUX 3.1, Nano Banana 3, GPT
+  Image 2.6 and the others are in the pickers, with the prices LU Cloud books.
+  Kling Motion Control asks for a prompt, which the service requires.
+- **Video and Animate keep your model.** Going from Video to Animate Image and
+  back runs the same model's other version (MiniMax H3, LTX 2.5, Wan 3.0, Wan
+  3.0 Prime, the Wan 2.2 files on this computer) with your resolution, length
+  and aspect. A cloud model without one is no longer swapped for another
+  model at another price: Create says that it needs or can't take a start
+  image and waits for your pick. On this computer it names the model it runs
+  instead.
+- **What a Create tab shows stands over the middle of the prompt window**, with
+  the gallery open or closed.
+
+## [3.1.8] - 2026-12-15
 
 On the computer this is the first release after 3.1.6: 3.1.7 came out only as
 a phone package. 3.1.8 brings everything listed under 3.1.7 below to Windows,
