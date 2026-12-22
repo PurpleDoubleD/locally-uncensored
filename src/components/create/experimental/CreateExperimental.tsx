@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, Cloud, Cpu } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
@@ -18,6 +18,7 @@ import { Composer } from './Composer'
 import { CharacterHub } from './hub/CharacterHub'
 import { isHubIntent } from '../../../lib/create/character-hub'
 import { CreatePanel } from './CreatePanel'
+import { cn } from '../ui/cn'
 import { Lightbox } from './Lightbox'
 import { SaveCharacterModal } from './SaveCharacterModal'
 import { AdvancedDrawer } from './AdvancedDrawer'
@@ -102,19 +103,23 @@ function CreateExperimentalInner() {
   // prompt window for its four intents; gallery and presets stay beside it.
   const hubPhotoImage = useCreateStore((s) => !!s.hubPhotoImage)
   const hubOpen = isHubIntent(intent) || (intent === 'edit' && hubPhotoImage)
-  // The Character tab stands on the middle axis of the prompt window: the
-  // room the rails take at the right is kept free at the left as well
-  // (index.css, .lu-hub-row reads --hub-rails).
+  // Every tab stands on the middle axis of the prompt window: the room the
+  // rails take at the right is kept free at the left as well (index.css,
+  // .lu-hub-row and .lu-stage-axis read --hub-rails). Written straight onto
+  // the row, in the same frame the rails change their width, so the middle
+  // never trails behind them.
+  const row = useRef<HTMLDivElement>(null)
   const rails = useRef<HTMLDivElement>(null)
-  const [railsWidth, setRailsWidth] = useState(0)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = rails.current
-    if (!hubOpen || !el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setRailsWidth(el.offsetWidth))
+    if (!el) return
+    const write = () => row.current?.style.setProperty('--hub-rails', `${Math.max(16, el.offsetWidth)}px`)
+    write()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(write)
     ro.observe(el)
-    setRailsWidth(el.offsetWidth)
     return () => ro.disconnect()
-  }, [hubOpen])
+  }, [])
   const cloudOpModel = useCreateStore((s) => s.cloudOpModel)
   const cloudImageModel = useCreateStore((s) => s.cloudImageModel)
   const cloudVideoModel = useCreateStore((s) => s.cloudVideoModel)
@@ -521,16 +526,12 @@ function CreateExperimentalInner() {
         </Hinweis>
       )}
 
-      {/* The viewer (Stage) and the Gallery bubble share ONE row, so they're
-          always the exact same height; the prompt window spans the full width
-          beneath them. (Previously the Gallery ran full-height alongside both the
-          viewer AND the composer, so it was taller than the viewer.) */}
-      {/* The Character tab: its column stands exactly over the prompt window
-          (index.css, .lu-hub-row), the rails stay at the right. */}
-      <div
-        className={hubOpen ? 'lu-hub-row flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 flex overflow-hidden'}
-        style={hubOpen ? { ['--hub-rails' as string]: `${Math.max(16, railsWidth)}px` } : undefined}
-      >
+      {/* One row for the viewer (Stage, or the Character area) and the rails
+          of the gallery and the presets, the prompt window under it. The
+          viewer takes the whole row and the rails lie on its right end, so
+          what a tab shows stands over the middle of the prompt window
+          (index.css, .lu-hub-row). */}
+      <div ref={row} className="lu-hub-row flex-1 min-h-0 overflow-hidden" data-create-row>
         {hubOpen ? (
           <CharacterHub
             stage={{
@@ -559,7 +560,7 @@ function CreateExperimentalInner() {
         )}
         {/* On a phone-wide window the Character area takes the whole width
             (its rails would leave the column 200 px). */}
-        <div ref={rails} className={hubOpen ? 'lu-hub-rails max-[520px]:hidden' : 'contents'}>
+        <div ref={rails} className={cn('lu-hub-rails', hubOpen && 'max-[520px]:hidden')}>
           <CreatePanel open={panelOpen} onOpenChange={setPanelOpen} activeId={shownId} onSelect={openGalleryItem} onEdit={editAvailable ? (it, prompt) => { void editFromGallery(it, prompt) } : undefined} />
           <PresetShelf
             open={presetsOpen}

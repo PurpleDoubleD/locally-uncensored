@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { safeJSONStorage } from '../lib/storage-quota'
 import { CLOUD_MODEL_SEED, DEFAULT_MODEL_IDS, type CloudLengthPrice, type CloudModel } from '../lib/render/cloud-models'
-import { STUDIO_MODELS, registerLiveStudioModels, unmeasuredHidden } from '../lib/render/studio-contract'
+import { STUDIO_MODELS, unmeasuredHidden } from '../lib/render/studio-contract'
 import {
   STUDIO_EDIT_MODELS, studioImageToVideo, studioReferenceVideo, studioTextToImage,
   studioTextToVideo,
@@ -45,9 +45,6 @@ export const useCloudCatalogStore = create<CloudCatalogState>()(
         // The switch of the Character area rides on the same answer; it is
         // not persisted, a restart asks the server again.
         noteCharacterHubFromCatalog(c)
-        // Studio models the app does not know yet join the register, and the
-        // catalogue's price stands for those it knows (studio-contract.ts).
-        registerLiveStudioModels(c.models)
         set({
           fetchedAt: Date.now(),
           models: c.models,
@@ -66,7 +63,6 @@ export const useCloudCatalogStore = create<CloudCatalogState>()(
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<CloudCatalogState>
         const models = Array.isArray(saved.models) ? saved.models.filter((m) => !unmeasuredHidden(m)) : current.models
-        registerLiveStudioModels(models)
         return { ...current, ...saved, models }
       },
     },

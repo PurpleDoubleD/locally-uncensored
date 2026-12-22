@@ -50,10 +50,6 @@ export interface CloudModel {
    *  presence of this field on at least one entry is what unlocks the preset
    *  shelf. A model carrying it must never be priced from a client formula. */
   quote_required?: boolean
-  /** 3.1.9: what the app needs to run a studio model it does not know yet
-   *  (studio-contract.ts, registerLiveStudioModels): `inputs`, `defaults` and
-   *  the model's rules. A server that does not send it keeps such a model out. */
-  studio?: unknown
   /** 3.1.0: the server lists this not yet measured studio model only because
    *  its switch for the measurement is on (studio-contract.ts, unmeasuredHidden). */
   unmeasured?: boolean

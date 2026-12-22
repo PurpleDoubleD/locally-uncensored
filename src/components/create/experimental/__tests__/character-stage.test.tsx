@@ -306,7 +306,7 @@ describe('nothing is lost', () => {
     // (The first entry is the rails of the gallery on a phone-wide window,
     // which are not part of the area.)
     expect(off).toEqual(['@media (max-width: 520px)', '.lu-hub .hub-act-item svg'])
-    expect(block).toMatch(/@media \(max-width: 520px\) \{\s*\.lu-hub-rails \{ display: none; \}/)
+    expect(block).toMatch(/@media \(max-width: 520px\) \{\s*\.hub-column \+ \.lu-hub-rails \{ display: none; \}/)
     // Rename, Train a model and Delete are rows of the list behind the dots.
     const c: HubCharacter = { key: 'saved:1', kind: 'saved', name: 'Oma', meta: 'Photos · 2', image: null, photos: [new Blob(['a']), new Blob(['b'])] }
     const { container } = hub(tabsOf(c))
