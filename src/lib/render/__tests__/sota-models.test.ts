@@ -32,8 +32,9 @@ const CREDIT_USD = 1e-5
 const NEU: Record<string, string> = {
   'qwen-image-2.1': 'base/qwen-image-2.1/text-to-image',
   'qwen-image-2.1-edit': 'base/qwen-image-2.1/edit',
-  'ltx-2.5-t2v': 'base/ltx-2.5/text-to-video',
-  'ltx-2.5-i2v': 'base/ltx-2.5/image-to-video',
+  // Seit dem Web-Stand vom 22.12.2026 unter dem Namen des Herstellers.
+  'ltx-2.5-t2v': 'lightricks/ltx-2.5/text-to-video',
+  'ltx-2.5-i2v': 'lightricks/ltx-2.5/image-to-video',
   'minimax-h3-t2v': 'base/minimax-h3/text-to-video',
   'minimax-h3-ref': 'base/minimax-h3/reference-to-video',
   'minimax-h3-video-edit': 'base/minimax-h3/video-edit',
@@ -168,8 +169,9 @@ describe('der Kunde kann sie dort waehlen, wo sie hingehoeren', () => {
     expect(animate).not.toContain('ltx-2.5-t2v')
   })
 
-  it('Restyle: MiniMax H3 Video Edit steht neben Wan DITTO', () => {
-    expect(ids(presetModels('restyle'))).toEqual(['wan-ditto', 'minimax-h3-video-edit'])
+  it('Restyle: MiniMax H3 Video Edit steht neben Wan DITTO, dahinter Kling 4.0 und FLUX 3.1 (3.1.9)', () => {
+    expect(ids(presetModels('restyle'))).toEqual(['wan-ditto', 'minimax-h3-video-edit',
+      'kling-4.0-video-edit', 'kling-4.0-flash-video-edit', 'flux-3.1-video-edit'])
   })
 
   it('Bild-Upscale hat keinen eigenen Waehler: ein Studio-Bildmodell aus dem Bild-Tab wird umgebogen', () => {

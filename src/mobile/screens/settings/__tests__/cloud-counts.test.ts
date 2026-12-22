@@ -40,8 +40,8 @@ function measuredRows(): string[] {
 
 describe('the counts of the LU Cloud page', () => {
   it('are written out here a second time', () => {
-    expect(CATALOGUE_COUNTS).toEqual({ chat: 41, image: 24, video: 24 })
-    expect(CLOUD_COUNTED_ON).toBe('2026-10-24')
+    expect(CATALOGUE_COUNTS).toEqual({ chat: 41, image: 31, video: 34 })
+    expect(CLOUD_COUNTED_ON).toBe('2026-12-22')
   })
 
   it('chat: the 34 measured rows and the seven that joined later, the same 41 as the pitch', () => {
@@ -81,8 +81,9 @@ describe('the counts of the LU Cloud page', () => {
     const counts = cloudCountsFor(STORE_PRESETS.open)!
     expect(counts.total).toBe(counts.chat + counts.image + counts.video)
     // 79 until the web catalogue of 24.10.2026 came over (3.1.0), nine more image models since,
-    // and two chat models fewer from 01.12.2026 on.
-    expect(counts.total).toBe(89)
+    // and two chat models fewer from 01.12.2026 on. 106 since the web catalogue
+    // of 22.12.2026 (3.1.9): seven image and ten video models more.
+    expect(counts.total).toBe(106)
   })
 
   it('the open build names the numbers, the two store builds none before sign in (Play since r56, 18.10.2026)', () => {
@@ -106,7 +107,7 @@ describe('the counts of the LU Cloud page', () => {
     ]
     setStorePresetForTests('open')
     const open = cloudCountsSeen(chat, offeredCreateModels(CATALOGUE), STORE_PRESETS.open)!
-    expect(open).toMatchObject({ chat: 3, image: 24, video: 24, total: 51 })
+    expect(open).toMatchObject({ chat: 3, image: 31, video: 34, total: 68 })
     setStorePresetForTests('appstore')
     const apple = cloudCountsSeen(chat, offeredCreateModels(CATALOGUE), STORE_PRESETS.appstore)!
     expect(apple.chat).toBe(1)

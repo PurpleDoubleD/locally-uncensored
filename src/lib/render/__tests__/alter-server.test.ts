@@ -28,8 +28,9 @@ describe('der alte Katalog ist wirklich der alte', () => {
     const alt = alterServer()
     // 104 bis zum 24.10.2026. Seither fehlen die neun Modelle, die das Web aus
     // den Waehlern genommen hat (retired-models.ts), auch im Notvorrat und in
-    // der Registrierung, aus der dieser alte Katalog gebaut wird.
-    expect(alt.length).toBe(95)
+    // der Registrierung, aus der dieser alte Katalog gebaut wird. Am
+    // 19.11.2026 kam nucleus-image dazu (Nachfolger z-image).
+    expect(alt.length).toBe(94)
     for (const m of alt) {
       expect(m.tier, m.id).toBeUndefined()
       expect(m.weights, m.id).toBeUndefined()
@@ -49,12 +50,28 @@ describe('der alte Katalog ist wirklich der alte', () => {
     const charakter = new Set(['openjutsu-character-swap', 'wan-2.2-animate-replace', 'kling-v3-pro-motion-control'])
     // Scene to Video (web 16.11.2026, desktop 3.1.3): fuenf Videomodelle.
     const szene = new Set(['wan-3.0-video-edit', 'seedance-2.5-flash-video-edit', 'wan-2.1-vace', 'aleph-2', 'flux-3-video-edit'])
-    expect(neueIds().filter((id) => !katalog2410.has(id) && !dreiD(id) && !charakter.has(id) && !szene.has(id))).toHaveLength(8)
+    // 3.1.9: der Stand des Web vom 22.12.2026 (live/web-adbc965d7), 47 Modelle
+    // ohne die sieben 3D-Modelle. Die beiden zurueckgezogenen MiniMax H3
+    // Enhanced (t2v, ref) fehlen, ihr Nachfolger ist MiniMax H3 Max.
+    const welle319 = new Set([
+      'wan-2.7-video-edit', 'seedream-5.5', 'seedream-5.5-edit', 'kling-4-image', 'kling-4-image-edit',
+      'minimax-h3-max-t2v', 'minimax-h3-max-i2v', 'minimax-h3-max-ref', 'minimax-h3-max-turbo-t2v',
+      'minimax-h3-max-turbo-i2v', 'minimax-h3-hyper-t2v', 'minimax-h3-hyper-i2v', 'minimax-h3-hyper-ref',
+      'minimax-h3-chili-t2v', 'minimax-h3-chili-i2v', 'minimax-h3-chili-ref', 'wan-3.0-pro-t2v', 'wan-3.0-pro-i2v',
+      'wan-3.0-pro-ref', 'seedance-2.6-t2v', 'seedance-2.6-i2v', 'seedance-2.6-ref', 'qwen-edit', 'lustify-v8',
+      'wai-illustrious', 'nano-banana-3', 'nano-banana-3-edit', 'flux-3.1-image', 'flux-3.1-image-edit',
+      'gpt-image-2.6-sunburst', 'gpt-image-2.6-sunburst-edit', 'gpt-image-2.6-flare', 'gpt-image-2.6-flare-edit',
+      'seedance-2.5-flash-spicy', 'kling-4.0-t2v', 'kling-4.0-i2v', 'kling-4.0-ref', 'kling-4.0-extend',
+      'kling-4.0-video-edit', 'kling-4.0-flash-t2v', 'kling-4.0-flash-i2v', 'kling-4.0-flash-ref',
+      'kling-4.0-flash-video-edit', 'flux-3.1-t2v', 'flux-3.1-i2v', 'flux-3.1-ref', 'flux-3.1-video-edit',
+    ])
+    expect(neueIds().filter((id) => !katalog2410.has(id) && !dreiD(id) && !charakter.has(id) && !szene.has(id) && !welle319.has(id))).toHaveLength(8)
+    expect(neueIds().filter((id) => welle319.has(id))).toHaveLength(47)
     expect(neueIds().filter((id) => charakter.has(id))).toHaveLength(3)
     expect(neueIds().filter((id) => szene.has(id))).toHaveLength(5)
     expect(neueIds().filter((id) => katalog2410.has(id))).toHaveLength(23)
-    expect(neueIds().filter((id) => dreiD(id))).toHaveLength(23)
-    expect(neueIds()).toHaveLength(62)
+    expect(neueIds().filter((id) => dreiD(id))).toHaveLength(30)
+    expect(neueIds()).toHaveLength(116)
     for (const id of neueIds()) expect(ids.has(id), id).toBe(false)
     // Der neue Katalog hat dagegen alles.
     expect(neuerServer().length).toBeGreaterThanOrEqual(alt.length + 8)

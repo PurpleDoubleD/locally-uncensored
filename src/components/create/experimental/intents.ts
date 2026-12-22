@@ -1,3 +1,4 @@
+import { studioNeedsPrompt } from '../../../lib/render/studio-contract'
 import { soundWays } from '../../../lib/local-speech'
 import {
   Image as ImageIcon, Wand2, Scissors, Video, Film, Maximize2, Eraser,
@@ -248,8 +249,12 @@ export const INTENT_MAP: Record<CreateIntent, IntentMeta> =
  *  one: a view without the field must never send the text left over from
  *  another tab. Character Studio's use surface is a plain image generate and
  *  has one. */
-export function intentTakesPrompt(intent: CreateIntent, characterUse = false, threeDWay: ThreeDWay = 'image'): boolean {
+export function intentTakesPrompt(intent: CreateIntent, characterUse = false, threeDWay: ThreeDWay = 'image', cloudModel?: string): boolean {
   if (intent === '3d') return threeDWay === 'text'
+  // A78 (web 27.11.2026): Motion Control in the cloud reads words only on a
+  // model whose upstream requires them (Kling 3.0 Pro Motion Control).
+  // `cloudModel` is the run's model (createRunModel); the local lanes pass none.
+  if (intent === 'motion' && cloudModel) return studioNeedsPrompt(cloudModel)
   return INTENT_MAP[intent].needsPrompt || characterUse
 }
 

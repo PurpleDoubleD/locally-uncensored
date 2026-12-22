@@ -93,6 +93,7 @@ import { useCreateStore, type CreateIntent } from '../../stores/createStore'
 import { useCloudCatalogStore } from '../../stores/cloudCatalogStore'
 import { neuerServer } from '../../lib/render/__tests__/fixtures/test-catalogs'
 import { INTENTS, intentTakesPrompt } from '../../components/create/experimental/intents'
+import { swapWritesPrompt } from '../../lib/render/swap'
 import { intentPickerModels } from '../../lib/render/create-studio'
 import { STUDIO_MODELS, studioSchema } from '../../lib/render/studio-contract'
 
@@ -178,8 +179,13 @@ describe('Ansichten ohne Promptfeld', () => {
     for (const view of views) {
       const meta = { id: view }
       for (const m of intentPickerModels(view)) {
+        // A78 (web 27.11.2026): the field follows the model too (Motion
+        // Control on Kling shows one).
+        if (view !== '3d-image' && view !== '3d-video' && intentTakesPrompt(view, false, undefined, m.id)) continue
         const studio = STUDIO_MODELS[m.id]
-        if (!studio) continue
+        // Swap Character on Kling: the mode writes the sentence itself
+        // (lib/render/swap.ts, swapPrompt), no leftover goes in.
+        if (!studio || swapWritesPrompt(view, m.id)) continue
         expect(studioSchema(m.id).required ?? [], `${meta.id} ${m.id}`).not.toContain(studio.promptField ?? 'prompt')
       }
     }
