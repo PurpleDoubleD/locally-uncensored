@@ -788,8 +788,8 @@ pub fn install_comfyui(
         // Step 4: the environment has to prove it starts. Everything above
         // reads pip exit codes; this reads the interpreter.
         update("installing", "Step 4/4: Checking that the environment really starts...");
-        match verify_and_heal_environment(&effective_python, &target_dir, &reqs, &install_status, Some(&cancel_flag)) {
-            Ok(()) => {}
+        let node_blocker = match verify_and_heal_environment(&effective_python, &target_dir, &reqs, &install_status, Some(&cancel_flag)) {
+            Ok(blocker) => blocker,
             Err(e) if e == "cancelled" => {
                 update("cancelled", "Install cancelled during the environment check.");
                 return;
@@ -799,7 +799,7 @@ pub fn install_comfyui(
                 update("error", &format!("ComfyUI was downloaded, but its Python environment is not usable.\n\n{}", e));
                 return;
             }
-        }
+        };
 
         println!("[Install] ComfyUI installation complete");
 
@@ -831,12 +831,15 @@ pub fn install_comfyui(
         }
 
         if let Ok(mut s) = install_status.lock() {
-            let (line, kind) = finished_notice(
-                "Install finished. ComfyUI is ready to start.",
-                requirements_fallback.as_ref(),
-            );
+            // A171: a custom node that stops the start is said here, and the
+            // install still stands: the environment itself started.
+            let done = match &node_blocker {
+                Some(b) => format!("Install finished. {b}"),
+                None => "Install finished. ComfyUI is ready to start.".to_string(),
+            };
+            let (line, kind) = finished_notice(&done, requirements_fallback.as_ref());
             s.notice = line;
-            s.notice_kind = kind.to_string();
+            s.notice_kind = if node_blocker.is_some() { "warn" } else { kind }.to_string();
         }
         // A miss kept from before the install would otherwise stand for
         // up to ten minutes (process::comfyui_disk_search).

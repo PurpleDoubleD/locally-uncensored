@@ -1778,6 +1778,27 @@ fn is_warning_line(line: &str) -> bool {
     NOISE.iter().any(|n| line.contains(n)) && !line.contains("Error")
 }
 
+/// What ComfyUI's own start came to.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum StartVerdict {
+    /// It comes up.
+    Starts,
+    /// A171: it comes up without the custom nodes and not with them. The
+    /// environment is fine; the sentence names the node that stops the start,
+    /// as far as the traceback names one.
+    BlockedByNode(String),
+    /// It does not come up, and the sentence says why.
+    Fails(String),
+}
+
+/// One run of `main.py --quick-test-for-ci`.
+enum StartRun {
+    Up,
+    /// The finished sentence, and for a run that exited on its own the
+    /// output, so the run without custom nodes is worth trying.
+    Down(String, Option<BoundedRun>),
+}
+
 /// Run ComfyUI's own start, the way ComfyUI's own CI does.
 ///
 /// `--quick-test-for-ci` is a flag ComfyUI ships for exactly this: `main.py`
@@ -1787,27 +1808,76 @@ fn is_warning_line(line: &str) -> bool {
 /// that stretch, and none of it is visible to an import probe that only knows
 /// the names in requirements.txt.
 ///
-/// Ok(None) means the start works. Ok(Some(..)) is the finished sentence for
-/// the status line. Err is only ever "cancelled".
+/// A171 (Discussion 386): a custom node can stop that start too. ComfyUI
+/// catches a node that fails to import, but not one that breaks the server
+/// setup after the import, such as two nodes that register the same POST
+/// route: `PromptServer.add_routes()` raises "Added route will never be
+/// executed, method POST is already registered" and `main.py` exits 1. The
+/// repair then threw away a new environment that was fine. So a start that
+/// exits with an error runs a second time with `--disable-all-custom-nodes`;
+/// when that one comes up, the environment stays and the user is told which
+/// node it is. The node is never moved or disabled by LU.
+///
+/// Err is only ever "cancelled".
 fn run_start_probe(
     python_bin: &str,
     comfy_dir: &Path,
     cpu: bool,
     install_status: &Arc<Mutex<InstallState>>,
     cancel: Option<&Arc<AtomicBool>>,
-) -> Result<Option<String>, String> {
+) -> Result<StartVerdict, String> {
+    let (msg, failed) = match run_start_once(python_bin, comfy_dir, cpu, false, install_status, cancel)? {
+        StartRun::Up => return Ok(StartVerdict::Starts),
+        StartRun::Down(msg, failed) => (msg, failed),
+    };
+    let Some(failed) = failed else {
+        return Ok(StartVerdict::Fails(msg));
+    };
+    if !has_custom_nodes(comfy_dir) {
+        return Ok(StartVerdict::Fails(msg));
+    }
+    push_install_log(
+        install_status,
+        "ComfyUI does not start. LU tries once more without the custom nodes, to see whether one \
+         of them is the cause.",
+    );
+    match run_start_once(python_bin, comfy_dir, cpu, true, install_status, cancel)? {
+        StartRun::Up => {
+            if let Some(reason) = real_error_line(&failed.stdout, &failed.stderr) {
+                push_install_log(install_status, &format!("With the custom nodes: {reason}"));
+            }
+            let node = node_from_traceback(&failed.stdout, &failed.stderr);
+            Ok(StartVerdict::BlockedByNode(node_blocks_start_sentence(comfy_dir, node.as_deref())))
+        }
+        // Without the nodes it does not start either, so the nodes are not
+        // the answer: the first sentence stands, as it did before A171.
+        StartRun::Down(..) => Ok(StartVerdict::Fails(msg)),
+    }
+}
+
+fn run_start_once(
+    python_bin: &str,
+    comfy_dir: &Path,
+    cpu: bool,
+    without_custom_nodes: bool,
+    install_status: &Arc<Mutex<InstallState>>,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<StartRun, String> {
     let main_py = comfy_dir.join("main.py");
     if !main_py.exists() {
         // repair_precheck refuses a folder without requirements.txt long before
         // this; a missing main.py here means the folder changed under the run.
-        return Ok(Some(format!(
-            "main.py is gone from {}, so there is nothing to start.",
-            comfy_dir.display()
-        )));
+        return Ok(StartRun::Down(
+            format!("main.py is gone from {}, so there is nothing to start.", comfy_dir.display()),
+            None,
+        ));
     }
     let mut args = vec!["main.py", "--quick-test-for-ci"];
     if cpu {
         args.push("--cpu");
+    }
+    if without_custom_nodes {
+        args.push("--disable-all-custom-nodes");
     }
     let run = run_python_bounded(
         python_bin,
@@ -1819,19 +1889,23 @@ fn run_start_probe(
         START_PROBE_DEADLINE,
     )?;
     if let Some(spawn_error) = run.spawn_error {
-        return Ok(Some(format!(
-            "ComfyUI's own start could not be run: {spawn_error}"
-        )));
+        return Ok(StartRun::Down(
+            format!("ComfyUI's own start could not be run: {spawn_error}"),
+            None,
+        ));
     }
     if run.timed_out {
-        return Ok(Some(format!(
-            "ComfyUI's own start ran for {} seconds without finishing, so LU cannot say this \
-             environment starts. Start ComfyUI from Settings and read the output panel.",
-            START_PROBE_DEADLINE.as_secs()
-        )));
+        return Ok(StartRun::Down(
+            format!(
+                "ComfyUI's own start ran for {} seconds without finishing, so LU cannot say this \
+                 environment starts. Start ComfyUI from Settings and read the output panel.",
+                START_PROBE_DEADLINE.as_secs()
+            ),
+            None,
+        ));
     }
     if run.success {
-        return Ok(None);
+        return Ok(StartRun::Up);
     }
     // A fork or a core older than the flag answers argparse's own refusal and
     // exit code 2. That says nothing about the environment, and failing a
@@ -1842,25 +1916,105 @@ fn run_start_probe(
             "This ComfyUI does not know --quick-test-for-ci, so LU could not run its start \
              check. Start ComfyUI from Settings to see whether it comes up.",
         );
-        return Ok(None);
+        return Ok(StartRun::Up);
     }
     let reason = real_error_line(&run.stdout, &run.stderr)
         .unwrap_or_else(|| "it exited without saying why".to_string());
-    Ok(Some(format!(
-        "The packages are all there, and ComfyUI still does not start.\n\n{reason}"
-    )))
+    Ok(StartRun::Down(
+        format!("The packages are all there, and ComfyUI still does not start.\n\n{reason}"),
+        Some(run),
+    ))
+}
+
+/// Does `custom_nodes` hold a node ComfyUI would load? Without one, a second
+/// start without them is the same start again, and a minute for nothing.
+///
+/// ComfyUI ships `websocket_image_save.py` and `example_node.py.example`
+/// there itself, and skips `__pycache__` and anything ending in `.disabled`.
+fn has_custom_nodes(comfy_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(comfy_dir.join("custom_nodes")) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name == "__pycache__" || name.starts_with('.') || name.ends_with(".disabled") {
+            return false;
+        }
+        let path = e.path();
+        if path.is_dir() {
+            return true;
+        }
+        name.ends_with(".py") && name != "websocket_image_save.py"
+    })
+}
+
+/// The custom node a failed start names, read from its last traceback.
+///
+/// Only the last traceback: ComfyUI logs every node that failed to IMPORT
+/// with its path and carries on, and such a node is not the one that stopped
+/// the start. Inside that traceback the frame closest to the cause wins, so
+/// the last `custom_nodes/<folder>` (or `custom_nodes\<folder>`) is taken.
+/// None when the traceback runs only through ComfyUI and its libraries, which
+/// is what the duplicate route from Discussion 386 looks like: the route is
+/// added by `server.py`, not by the node that declared it.
+pub(crate) fn node_from_traceback(stdout: &str, stderr: &str) -> Option<String> {
+    fn last_node(text: &str) -> Option<String> {
+        let at = text.rfind("Traceback (most recent call last)")?;
+        let tb = &text[at..];
+        let mut found = None;
+        let mut rest = tb;
+        while let Some(i) = rest.find("custom_nodes") {
+            let after = &rest[i + "custom_nodes".len()..];
+            if let Some(tail) = after.strip_prefix('/').or_else(|| after.strip_prefix('\\')) {
+                let name: String = tail
+                    .chars()
+                    .take_while(|c| !matches!(c, '/' | '\\' | '"' | '\'' | '\n' | '\r' | ':' | ','))
+                    .collect();
+                let name = name.trim();
+                if !name.is_empty() && name != "__init__.py" {
+                    found = Some(name.to_string());
+                }
+            }
+            rest = after;
+        }
+        found
+    }
+    last_node(stderr).or_else(|| last_node(stdout))
+}
+
+/// The one sentence for a start a custom node stops. It names the folder when
+/// the traceback does, otherwise `custom_nodes` itself; it never offers to
+/// remove anything, the folders are the user's.
+pub(crate) fn node_blocks_start_sentence(comfy_dir: &Path, node: Option<&str>) -> String {
+    let nodes_dir = comfy_dir.join("custom_nodes");
+    match node {
+        Some(name) => format!(
+            "A custom node stops ComfyUI from starting: {}. Without it ComfyUI starts, so the \
+             environment itself is fine. Update that node or move its folder out of custom_nodes.",
+            nodes_dir.join(name).display()
+        ),
+        None => format!(
+            "A custom node stops ComfyUI from starting. Without the custom nodes ComfyUI starts, so \
+             the environment itself is fine. Move the folders in {} out one at a time to find it.",
+            nodes_dir.display()
+        ),
+    }
 }
 
 /// The two stages that turn "pip is happy" into "it starts".
 ///
 /// Bug j: the repair used to end here on "Repair finished. ComfyUI is ready."
 /// with nothing behind that sentence but a list of successful imports.
+///
+/// Ok(Some(..)) is A171: the environment starts, a custom node does not let
+/// it, and the sentence says which. The caller keeps the environment and
+/// ends on that sentence instead of "ready".
 fn verify_environment_really_starts(
     python_bin: &str,
     comfy_dir: &Path,
     install_status: &Arc<Mutex<InstallState>>,
     cancel: Option<&Arc<AtomicBool>>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     push_install_log(install_status, "Checking that the card really answers...");
     // No working directory: `python -c` puts the current one at the head of
     // sys.path, and a ComfyUI folder is full of module names.
@@ -1908,7 +2062,11 @@ fn verify_environment_really_starts(
                      the processor instead."
                 ),
             );
-            let start = run_start_probe(python_bin, comfy_dir, true, install_status, cancel)?;
+            let (start, blocker) = match run_start_probe(python_bin, comfy_dir, true, install_status, cancel)? {
+                StartVerdict::Starts => (None, None),
+                StartVerdict::BlockedByNode(b) => (None, Some(b)),
+                StartVerdict::Fails(why) => (Some(why), None),
+            };
             let line = card_crash_outcome(
                 &detail,
                 start.as_deref(),
@@ -1916,8 +2074,7 @@ fn verify_environment_really_starts(
                 probe.torch.as_deref(),
             )?;
             push_install_log(install_status, &line);
-            push_install_log(install_status, "ComfyUI starts.");
-            return Ok(());
+            return Ok(starts_or_blocked(install_status, blocker));
         }
     }
     let cpu = match runtime_verdict(&probe) {
@@ -1937,12 +2094,21 @@ fn verify_environment_really_starts(
         "Running ComfyUI's own start check. This takes a minute.",
     );
     match run_start_probe(python_bin, comfy_dir, cpu, install_status, cancel)? {
-        None => {
-            push_install_log(install_status, "ComfyUI starts.");
-            Ok(())
-        }
-        Some(msg) => Err(msg),
+        StartVerdict::Starts => Ok(starts_or_blocked(install_status, None)),
+        StartVerdict::BlockedByNode(b) => Ok(starts_or_blocked(install_status, Some(b))),
+        StartVerdict::Fails(msg) => Err(msg),
     }
+}
+
+fn starts_or_blocked(
+    install_status: &Arc<Mutex<InstallState>>,
+    blocker: Option<String>,
+) -> Option<String> {
+    match &blocker {
+        None => push_install_log(install_status, "ComfyUI starts."),
+        Some(b) => push_install_log(install_status, b),
+    }
+    blocker
 }
 
 /// Prove the environment, in the order the failures happen: every package
@@ -1950,14 +2116,16 @@ fn verify_environment_really_starts(
 ///
 /// Ok means all three. Err carries a finished sentence for the status line, and
 /// the caller turns it into `update("error", ..)`, and a repair that reaches any
-/// Err here must never report success.
+/// Err here must never report success. Ok(Some(..)) means all three without
+/// the custom nodes, and one of them stops the start (A171): the environment
+/// stays, and the run ends on that sentence as a warning.
 pub(super) fn verify_and_heal_environment(
     python_bin: &str,
     comfy_dir: &Path,
     requirements: &Path,
     install_status: &Arc<Mutex<InstallState>>,
     cancel: Option<&Arc<AtomicBool>>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     verify_imports(python_bin, requirements, install_status, cancel)?;
     verify_requirement_dists(python_bin, requirements, install_status, cancel)?;
     verify_environment_really_starts(python_bin, comfy_dir, install_status, cancel)
@@ -3150,7 +3318,7 @@ mod start_tests {
         let state = Arc::new(Mutex::new(InstallState::default()));
         let verdict = run_start_probe(&python, &dir, true, &state, None).expect("not cancelled");
         let _ = std::fs::remove_dir_all(&dir);
-        let msg = verdict.expect("a start that exits 1 is not a start");
+        let StartVerdict::Fails(msg) = verdict else { panic!("a start that exits 1 is not a start: {verdict:?}") };
         assert!(msg.contains("does not start"), "{msg}");
         assert!(msg.contains("No module named 'sqlalchemy'"), "{msg}");
         // The warning above the traceback must not be the answer.
@@ -3167,7 +3335,7 @@ mod start_tests {
         let state = Arc::new(Mutex::new(InstallState::default()));
         let verdict = run_start_probe(&python, &dir, false, &state, None).expect("not cancelled");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(verdict.is_none(), "{verdict:?}");
+        assert_eq!(verdict, StartVerdict::Starts);
     }
 
     #[test]
@@ -3188,7 +3356,7 @@ mod start_tests {
         let verdict = run_start_probe(&python, &dir, false, &state, None).expect("not cancelled");
         let logs = state.lock().unwrap().logs.join("\n");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(verdict.is_none(), "{verdict:?}");
+        assert_eq!(verdict, StartVerdict::Starts);
         assert!(logs.contains("does not know --quick-test-for-ci"), "{logs}");
     }
 
@@ -3201,7 +3369,149 @@ mod start_tests {
         let verdict = run_start_probe("lu-not-a-python-binary", &dir, false, &state, None)
             .expect("not cancelled");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(verdict.expect("no main.py").contains("main.py is gone"));
+        let StartVerdict::Fails(msg) = verdict else { panic!("no main.py: {verdict:?}") };
+        assert!(msg.contains("main.py is gone"), "{msg}");
+    }
+
+    // ── A171: a custom node that stops the start ──────────────────────────
+
+    /// A main.py that dies the way Discussion 386 did, unless it is started
+    /// with `--disable-all-custom-nodes`. `frame` is put into the traceback
+    /// as a frame line, so a test can choose whether the node is named.
+    fn stage_comfy_a_node_breaks(tag: &str, frame: &str, also_without_nodes: bool) -> std::path::PathBuf {
+        let guard = if also_without_nodes { "False" } else { "'--disable-all-custom-nodes' in sys.argv" };
+        let dir = stage_fake_comfy(
+            tag,
+            &format!(
+                "import sys\n\
+                 if {guard}:\n\
+                 \x20   sys.exit(0)\n\
+                 sys.stderr.write('[INFO] Import times for custom nodes:\\n')\n\
+                 sys.stderr.write('[INFO]    0.0 seconds: /x/ComfyUI/custom_nodes/innocent-node\\n')\n\
+                 sys.stderr.write('Traceback (most recent call last):\\n')\n\
+                 sys.stderr.write('  File \"/x/ComfyUI/main.py\", line 669, in start_comfyui\\n')\n\
+                 sys.stderr.write({frame:?} + '\\n')\n\
+                 sys.stderr.write('RuntimeError: Added route will never be executed, method POST is already registered\\n')\n\
+                 sys.exit(1)\n"
+            ),
+        );
+        std::fs::create_dir_all(dir.join("custom_nodes").join("ComfyUI-Broken")).expect("node dir");
+        dir
+    }
+
+    #[test]
+    fn a171_a_start_only_a_custom_node_stops_keeps_the_environment_and_names_the_node() {
+        let Some(python) = probe_python() else {
+            eprintln!("no usable Python on this box, skipping the live start probe");
+            return;
+        };
+        let dir = stage_comfy_a_node_breaks(
+            "a171-named",
+            "  File \"/x/ComfyUI/custom_nodes/ComfyUI-Broken/routes.py\", line 3, in add_routes",
+            false,
+        );
+        let state = Arc::new(Mutex::new(InstallState::default()));
+        let verdict = run_start_probe(&python, &dir, true, &state, None).expect("not cancelled");
+        let logs = state.lock().unwrap().logs.join("\n");
+        let _ = std::fs::remove_dir_all(&dir);
+        let StartVerdict::BlockedByNode(msg) = verdict else { panic!("the environment starts without the nodes: {verdict:?}") };
+        assert!(msg.contains("ComfyUI-Broken"), "{msg}");
+        // The node that only showed up in the import list is not the one.
+        assert!(!msg.contains("innocent-node"), "{msg}");
+        assert!(msg.contains("environment itself is fine"), "{msg}");
+        assert!(logs.contains("without the custom nodes"), "{logs}");
+        assert!(logs.contains("method POST is already registered"), "{logs}");
+    }
+
+    #[test]
+    fn a171_a_traceback_through_comfyui_only_points_at_the_custom_nodes_folder() {
+        // Discussion 386 exactly: the duplicate route is raised by aiohttp
+        // from server.py, so no frame names the node.
+        let Some(python) = probe_python() else {
+            eprintln!("no usable Python on this box, skipping the live start probe");
+            return;
+        };
+        let dir = stage_comfy_a_node_breaks(
+            "a171-unnamed",
+            "  File \"/venv/lib/python3.13/site-packages/aiohttp/web_urldispatcher.py\", line 352, in add_route",
+            false,
+        );
+        let state = Arc::new(Mutex::new(InstallState::default()));
+        let verdict = run_start_probe(&python, &dir, false, &state, None).expect("not cancelled");
+        let _ = std::fs::remove_dir_all(&dir);
+        let StartVerdict::BlockedByNode(msg) = verdict else { panic!("{verdict:?}") };
+        assert!(msg.contains(&dir.join("custom_nodes").display().to_string()), "{msg}");
+        assert!(msg.contains("one at a time"), "{msg}");
+        assert!(!msg.contains("innocent-node"), "{msg}");
+    }
+
+    #[test]
+    fn a171_a_start_that_fails_without_the_nodes_too_stays_a_failure() {
+        let Some(python) = probe_python() else {
+            eprintln!("no usable Python on this box, skipping the live start probe");
+            return;
+        };
+        let dir = stage_comfy_a_node_breaks(
+            "a171-both",
+            "  File \"/x/ComfyUI/custom_nodes/ComfyUI-Broken/routes.py\", line 3, in add_routes",
+            true,
+        );
+        let state = Arc::new(Mutex::new(InstallState::default()));
+        let verdict = run_start_probe(&python, &dir, false, &state, None).expect("not cancelled");
+        let _ = std::fs::remove_dir_all(&dir);
+        let StartVerdict::Fails(msg) = verdict else { panic!("{verdict:?}") };
+        assert!(msg.starts_with("The packages are all there, and ComfyUI still does not start."), "{msg}");
+        assert!(msg.contains("method POST is already registered"), "{msg}");
+    }
+
+    #[test]
+    fn a171_without_custom_nodes_there_is_no_second_start() {
+        let Some(python) = probe_python() else {
+            eprintln!("no usable Python on this box, skipping the live start probe");
+            return;
+        };
+        let dir = stage_comfy_a_node_breaks(
+            "a171-none",
+            "  File \"/x/ComfyUI/server.py\", line 1365, in add_routes",
+            false,
+        );
+        std::fs::remove_dir_all(dir.join("custom_nodes").join("ComfyUI-Broken")).expect("node dir");
+        // What ComfyUI ships in that folder itself is not a user's node.
+        std::fs::write(dir.join("custom_nodes").join("websocket_image_save.py"), "").expect("shipped node");
+        std::fs::write(dir.join("custom_nodes").join("example_node.py.example"), "").expect("example");
+        std::fs::create_dir_all(dir.join("custom_nodes").join("Old.disabled")).expect("disabled");
+        let state = Arc::new(Mutex::new(InstallState::default()));
+        let verdict = run_start_probe(&python, &dir, false, &state, None).expect("not cancelled");
+        let logs = state.lock().unwrap().logs.join("\n");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(matches!(verdict, StartVerdict::Fails(_)), "{verdict:?}");
+        assert!(!logs.contains("without the custom nodes"), "{logs}");
+    }
+
+    #[test]
+    fn a171_the_node_is_read_from_the_last_traceback_and_its_deepest_frame() {
+        let unix = "[INFO] Cannot import /c/ComfyUI/custom_nodes/import-fail module for custom nodes\n\
+                    Traceback (most recent call last):\n\
+                    File \"/c/ComfyUI/main.py\", line 669, in start_comfyui\n\
+                    File \"/c/ComfyUI/custom_nodes/outer-node/__init__.py\", line 9, in hook\n\
+                    File \"/c/ComfyUI/custom_nodes/inner-node/routes.py\", line 3, in add\n\
+                    RuntimeError: boom\n";
+        assert_eq!(node_from_traceback("", unix).as_deref(), Some("inner-node"));
+        let windows = "Traceback (most recent call last):\n\
+                       File \"C:\\ComfyUI\\custom_nodes\\ComfyUI-Win\\nodes.py\", line 1, in <module>\n\
+                       KeyError: 'x'\n";
+        assert_eq!(node_from_traceback("", windows).as_deref(), Some("ComfyUI-Win"));
+        let single_file = "Traceback (most recent call last):\n\
+                           File \"/c/ComfyUI/custom_nodes/my_node.py\", line 1, in <module>\n\
+                           KeyError: 'x'\n";
+        assert_eq!(node_from_traceback("", single_file).as_deref(), Some("my_node.py"));
+        // A path before the traceback is an import log line, not the cause.
+        let only_before = "[INFO] 0.0 seconds: /c/ComfyUI/custom_nodes/a\n\
+                           Traceback (most recent call last):\n\
+                           File \"/c/ComfyUI/server.py\", line 1365, in add_routes\n\
+                           RuntimeError: Added route will never be executed\n";
+        assert_eq!(node_from_traceback("", only_before), None);
+        assert_eq!(node_from_traceback("", "no traceback /custom_nodes/a"), None);
     }
 
     // ── Pure: reading a failed run ────────────────────────────────────────
