@@ -277,6 +277,34 @@ export function animatePickerModels(): CloudModel[] {
   return [...i2vModels(), ...studioEntries(studioImageToVideo()), ...studioEntries(studioReferenceVideo())]
 }
 
+/** The model of the same family in `list` when the pick itself is not there:
+ *  the text to video endpoint of a model and its image to video one
+ *  (minimax-h3-t2v and minimax-h3, ltx-2.5-t2v and ltx-2.5-i2v). Same id
+ *  without its -t2v or -i2v end, else the same name in the catalogue. Going
+ *  from Video to Animate keeps the model the user picked (David, 22.12.2026:
+ *  Seedance in Video became MiniMax in Animate, and the run was booked there). */
+export function videoTwin(list: readonly CloudModel[], pickedId: string): string | undefined {
+  if (!pickedId) return undefined
+  const base = (id: string) => id.replace(/-(t2v|i2v)$/, '')
+  const label = cloudModelById(pickedId)?.label
+  return list.find((m) => m.id !== pickedId && base(m.id) === base(pickedId))?.id
+    ?? (label ? list.find((m) => m.id !== pickedId && m.label === label)?.id : undefined)
+}
+
+/** A video model the user picked on the other tab that this tab cannot run
+ *  and that has no model of its family here: an image to video model on
+ *  Video, a text to video model on Animate. The tab says so and waits for
+ *  a pick instead of running another, differently priced model. Undefined
+ *  for a pick the tab runs (itself or its twin), for none and for a model
+ *  no picker lists any more (that one still falls back to the standard). */
+export function videoPickOffLane(op: 'generate' | 'animate', pickedId: string): CloudModel | undefined {
+  if (!pickedId) return undefined
+  const here = op === 'animate' ? animatePickerModels() : videoPickerModels()
+  if (here.some((m) => m.id === pickedId) || videoTwin(here, pickedId)) return undefined
+  const other = op === 'animate' ? videoPickerModels() : animatePickerModels()
+  return other.find((m) => m.id === pickedId)
+}
+
 /** Utility ops (bg-remove / eraser / image upscale) have no model pick: the
  *  server runs them on fixed endpoints and ignores the model. A Studio model
  *  left selected on the Image tab must not reroute them to op 'studio', which
@@ -289,12 +317,16 @@ export function utilityOpModel(kind: RenderKind, op: RenderOp, pickedId: string)
 
 /** The model a run will really use for this op — coerces a leftover/incapable
  *  pick onto a capable one (edit→i2i, animate→i2v, video→t2v) so submit + the
- *  credits gate agree. Mirrors each picker's per-op filter. */
+ *  credits gate agree. Mirrors each picker's per-op filter. A video pick goes
+ *  to its twin of the same family first (videoTwin); one without a twin is
+ *  held by the Create button (videoPickOffLane) and never reaches a run. */
 export function modelForOp(kind: RenderKind, op: RenderOp, pickedId: string): string {
   if (op === 'edit') return isEditCapable(pickedId) ? pickedId : (defaultEditModel()?.id ?? pickedId)
   if (kind === 'video' && (op === 'generate' || op === 'animate')) {
     const list = op === 'animate' ? animatePickerModels() : videoPickerModels()
     if (list.some((m) => m.id === pickedId)) return pickedId
+    const twin = videoTwin(list, pickedId)
+    if (twin) return twin
     const standard = op === 'animate' ? DEFAULT_MODEL_IDS.animate : DEFAULT_MODEL_IDS.video
     return list.some((m) => m.id === standard) ? standard : (list[0]?.id ?? pickedId)
   }

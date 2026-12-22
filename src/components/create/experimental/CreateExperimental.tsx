@@ -47,7 +47,7 @@ const PresetWorkshop = lazy(() =>
 )
 import { INTENT_MAP, intentNeedsSource, isIntentAvailable } from './intents'
 import { studioIntentOf, studioPickFor } from '../../../lib/render/create-studio'
-import { modelForOp, useCloudCatalogStore } from '../../../stores/cloudCatalogStore'
+import { useCloudCatalogStore } from '../../../stores/cloudCatalogStore'
 import { stageShowsSetupCard, laneModelCount } from './stageGate'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { mlxTakesStartImage } from '../../../api/mlx-video'
@@ -355,16 +355,13 @@ function CreateExperimentalInner() {
   // as `source` in the first place, so setSource still has to run after it,
   // exactly like editResultWithMask does for 'edit'. No mask step needed here.
   //
-  // C1 nachbessert, Punkt 8: also coerce cloudVideoModel onto a real i2v
-  // model via modelForOp, the same coercion submit/the credits gate already
-  // apply. Without this the ModelChip kept showing whatever was picked for
-  // the PREVIOUS intent (e.g. a t2v-only model), which the run itself never
-  // used, since modelForOp silently swaps to i2vModels()[0] at submit time.
-  // Web's animateFrom does the equivalent set for parity.
+  // The pick stays as it is (22.12.2026): the chip and the run take its twin
+  // of the same family (modelForOp), and a pick without one holds the Create
+  // button with a line (videoPickOffLane). Setting the result of modelForOp
+  // here swapped a Video pick for the standard Animate model unseen.
   const animateResult = useCallback(async (item: GalleryItem) => {
     const state = useCreateStore.getState()
     state.setIntent('animate')
-    state.setCloudVideoModel(modelForOp('video', 'animate', state.cloudVideoModel))
     try {
       state.setSource(await adoptResult(item))
     } catch (err) {
