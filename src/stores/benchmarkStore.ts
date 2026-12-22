@@ -288,10 +288,29 @@ export function getRunawayCount(results: Record<string, BenchmarkResult[]>, mode
     .filter((r) => r.finishReason === 'runaway' || r.finishReason === 'timeout').length
 }
 
+/**
+ * W135 (Discussion 4, 22.12.2026): how long the latest benchmark of a model
+ * took, all its prompts together, in ms. Each run records its own wall-clock
+ * time (`totalTime`, benchmark-run.ts); the runs of one click follow each
+ * other, so the gap before a run is about that run's own time. A gap longer
+ * than the run plus 10 s starts a new click. Null without runs, and for
+ * results from before the field.
+ */
+export function getLatestBenchmarkDuration(results: Record<string, BenchmarkResult[]>, modelName: string): number | null {
+  const runs = results[modelName] ?? []
+  if (runs.length === 0 || runs.some((r) => typeof r.totalTime !== 'number')) return null
+  const SESSION_GAP_MS = 10_000
+  let start = runs.length - 1
+  while (start > 0 && runs[start].timestamp - runs[start - 1].timestamp <= runs[start].totalTime + SESSION_GAP_MS) start--
+  return runs.slice(start).reduce((s, r) => s + r.totalTime, 0)
+}
+
 export interface LeaderboardEntry {
   model: string
   avgTps: number
   runs: number
+  /** W135: ms the latest benchmark of this model took. See getLatestBenchmarkDuration. */
+  lastDurationMs: number | null
   avgTokens: number | null
   accuracy: number | null
   thinkShare: number | null
@@ -331,6 +350,7 @@ export function getLeaderboard(results: Record<string, BenchmarkResult[]>): Lead
         avgTps,
         runs: runs.length,
         avgTokens: getAverageTokens(results, model),
+        lastDurationMs: getLatestBenchmarkDuration(results, model),
         accuracy,
         thinkShare: getAverageThinkShare(results, model),
         truncated: getTruncatedCount(results, model),
