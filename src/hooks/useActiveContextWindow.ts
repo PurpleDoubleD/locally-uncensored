@@ -63,6 +63,12 @@ export interface ActiveContext {
    */
   clampedFrom?: number
   /**
+   * A168, LU Engine only: the chosen context the engine could not start with,
+   * because it does not fit in graphics memory next to the model. The engine
+   * took the largest one that keeps the model whole (vram_plan.rs `fitted_ctx`).
+   */
+  fittedFrom?: number
+  /**
    * Ollama only: no source named the model's maximum (GH #166). `modelMax` is
    * then 0, and the picker says that it cannot check the values it offers.
    */
@@ -245,11 +251,20 @@ export async function resolveModelContext(model: string, use: WindowUse, k: Cont
     // header without the key).
     const modelMax = bundledCtxTrain(model)
     if (status?.running && typeof status.ctx === 'number' && status.ctx > 0) {
+      // A168: a size above the trained length is not used, the history budget
+      // (openai-provider serverWindow) stops at the trained length too.
+      const runs = modelMax > 0 && status.ctx > modelMax ? modelMax : status.ctx
+      // A168: a chosen context the plan shortened to fit the card. The start
+      // asked for more than it runs with (`ctxRequested`), and the person chose it.
+      const asked = status.ctxRequested ?? 0
+      const fitted = useSettingsStore.getState().settings.builtinEngine.ctxChosen === true && asked > status.ctx
       return {
         provider: 'builtin',
-        contextWindow: status.ctx,
+        contextWindow: runs,
+        ...(runs < status.ctx ? { clampedFrom: status.ctx } : {}),
+        ...(fitted ? { fittedFrom: asked } : {}),
         modelMax,
-        sendWindow: status.ctx,
+        sendWindow: runs,
         isTrue: true,
         adjustable: true,
         // Der laufende Motor hat gesagt, mit welchem -c er startete.
@@ -264,10 +279,12 @@ export async function resolveModelContext(model: string, use: WindowUse, k: Cont
       // 16384 setzt, bekaeme sonst eine Klapplade, die 16K sagt, und einen
       // Zaehler, der weiter durch 8192 teilt.
       const { builtinCtx } = k
-      const nextCtx = builtinCtx > 0 ? builtinCtx : ENGINE_DEFAULT_CTX
+      const asked = builtinCtx > 0 ? builtinCtx : ENGINE_DEFAULT_CTX
+      const nextCtx = modelMax > 0 && asked > modelMax ? modelMax : asked
       return {
         provider: 'builtin',
         contextWindow: nextCtx,
+        ...(nextCtx < asked ? { clampedFrom: asked } : {}),
         modelMax,
         sendWindow: nextCtx,
         isTrue: false,

@@ -126,6 +126,12 @@ export function isTerminalModelError(err: unknown): boolean {
   // Issue 177: the first reply window the user set ran out. Another attempt
   // waits the whole window again.
   if (e?.code === FIRST_REPLY_TIMEOUT) return true
+  // The LU Engine's decode failed in the backend ("Compute error.") and
+  // the send path has already restarted the engine once. On Metal that
+  // backend state is sticky (llama.cpp issue #32759): another attempt would
+  // restart the engine again and fail the same way. Stop and let the user
+  // act on the note that says what to change.
+  if (e?.code === 'engine_compute') return true
   const status = httpStatusOf(err)
   if (status === 429 || status === 408) return false
   if (status === 401 && e?.provider === 'lu-cloud') return false

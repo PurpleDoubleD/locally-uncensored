@@ -99,7 +99,9 @@ describe('verdrahtet', () => {
 
   it('und die Vorgabe im Auto-Eintrag ist nicht mehr fest verdrahtet', () => {
     const lade = lies('components/chat/ContextDropdown.tsx')
-    expect(lade).toContain('formatContextWindow(ENGINE_DEFAULT_CTX)')
+    // A168: "Auto" names the size the engine really runs with, never the
+    // 8192 floor, which the plan raises when the model fits.
+    expect(lade).toContain('ctx.isTrue && !builtinChosen ? ` · ${formatContextWindow(ctx.contextWindow)}`')
     expect(lade).not.toContain("' · 8K'")
     // Und die Konstante sagt dasselbe wie der Platzhalter im Feld.
     expect(formatContextWindow(ENGINE_DEFAULT_CTX)).toBe('8K')
