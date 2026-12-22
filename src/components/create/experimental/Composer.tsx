@@ -200,7 +200,6 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   const soundClip = useCreateStore((s) => s.soundClip)
   const soundAddReady = useCreateStore((s) => s.soundAddReady)
   const optionalPrompt = intentTakesOptionalPrompt(intent, backend) || addSound
-  const needPrompt = intentTakesPrompt(intent, characterUse, threeDWay) || optionalPrompt
   // Gate on the exact run's cost (model + op + clip length), the same figure
   // the CreditsMeter shows — quota.costs[kind] is only the tier's
   // representative per-kind number and would mis-gate utility ops / pricier
@@ -224,6 +223,8 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // A Studio pick runs on its own schema-driven endpoint (studioBaseCredits /
   // studioQuote), not on the classic per-kind picker's kind.
   const studioPick = backend === 'cloud' && !characterUse && isStudioModel(runModel) ? runModel : undefined
+  // A78: Motion Control in the cloud shows the field on a model that needs words.
+  const needPrompt = intentTakesPrompt(intent, characterUse, threeDWay, studioPick) || optionalPrompt
   const runKind = studioPick ? STUDIO_MODELS[studioPick].kind : intentKind
   const runSeconds =
     intentOp === 'music'
@@ -621,7 +622,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                         ? MUSIC_PLACEHOLDER[musicText(runModel).main]
                         : addSound
                           ? 'Optional: what should be heard. Rain on the window, footsteps on gravel…'
-                          : meta.placeholder)
+                          : intent === 'motion' && backend === 'cloud'
+                            ? 'Describe the motion or the scene…'
+                            : meta.placeholder)
                 }
                 onSubmit={submit}
               />

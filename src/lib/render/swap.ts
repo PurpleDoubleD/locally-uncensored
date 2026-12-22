@@ -36,6 +36,9 @@ export const SWAP_MODELS: readonly string[] = ['scail-2', 'kling-v3-pro-motion-c
 export const SWAP_MAIN_MODEL = 'scail-2'
 /** One person at the highest resolution, picked by hand only. */
 export const SWAP_KLING_MODEL = 'kling-v3-pro-motion-control'
+/** The sentence for Kling in the swap (A78, web 27.11.2026): the first frame
+ *  already shows the new person, Kling only moves them like the video. */
+export const SWAP_KLING_PROMPT = 'The person in the image moves exactly like the person in the video. Keep the face, hair, outfit and background of the image unchanged.'
 /** Four people with roles, at most 15 s, one step. */
 export const SWAP_OPENJUTSU_MODEL = 'openjutsu-character-swap'
 /** One person, long and cheap, one step. */
@@ -239,11 +242,19 @@ export function swapRoles(figures: SwapFigureSpec[]): string[] | undefined {
   return roles.map((r, i) => r || `the ${ORDINAL[i] ?? `${i + 1}th`} person from the left`)
 }
 
-/** The prompt of a swap run. A first frame model gets none: the built frame
- *  says it all (Kling ran without a prompt in the real test, SCAIL 2 replace
- *  needs none). Any other model gets the customer's text as it is. */
+/** Does the mode write the sentence for this model itself? Then the view
+ *  needs no prompt field although the service requires a sentence. */
+export function swapWritesPrompt(intent: string, model: string): boolean {
+  return intent === SWAP_INTENT && model === SWAP_KLING_MODEL
+}
+
+/** The prompt of a swap run. SCAIL 2 gets none: the built frame says it all
+ *  (replace needs none). Kling requires a sentence since November 2026 (A78,
+ *  web 27.11.2026), so the mode writes its own; the view has no prompt field.
+ *  Any other model gets the customer's text as it is. */
 export function swapPrompt(intent: string, model: string, prompt: string): string {
-  return swapUsesFrame(intent, model) ? '' : prompt
+  if (swapUsesFrame(intent, model)) return model === SWAP_KLING_MODEL ? SWAP_KLING_PROMPT : ''
+  return prompt
 }
 
 /** What stands in the panel before the start (from the test runs of

@@ -46,9 +46,9 @@ import { isPictureFirstRun, pictureFirstPictureCredits, pictureFirstPictureModel
 import { runCloudPictureFirst } from '../lib/three/cloud-picture-first'
 import { loadImageRef } from '../components/create/experimental/loadImage'
 import { bumpSeed, runImageCount } from '../lib/render/image-count'
-import { STUDIO_MODELS, studioFields } from '../lib/render/studio-contract'
+import { STUDIO_MODELS, studioFields, studioNeedsPrompt } from '../lib/render/studio-contract'
 import { modelLabel } from '../lib/render/preset-models'
-import { isSwapIntent, swapUsesFrame, SWAP_GALLERY_LABEL } from '../lib/render/swap'
+import { isSwapIntent, swapPrompt, swapUsesFrame, SWAP_GALLERY_LABEL, SWAP_INTENT } from '../lib/render/swap'
 import { SCENE_NAME, sceneFixedOptions, sceneProblem, scenePrompt, sceneReadsFrame } from '../lib/render/scene'
 import { sceneFrameFor } from '../lib/create/scene-frame'
 import { adoptSwapFrame, swapInputError, swapRunParams } from '../lib/create/swap-run'
@@ -549,7 +549,7 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
     // Motion Control, the utility ops, training) sends none: the store holds one
     // prompt for every tab, and the text left from another tab would steer the
     // run unseen or fail the content check for words nobody sees here.
-    const prompt = intentTakesPrompt(intent, characterUse, s.threeDWay) ? s.prompt : ''
+    const prompt = intentTakesPrompt(intent, characterUse, s.threeDWay, studioModel) ? s.prompt : ''
     // 3D from a picture or a video: where those pictures came from, for the
     // content gate here and on the server (params.source_prompt).
     const provenance = intent === '3d' && s.threeDWay !== 'text' ? threeDProvenance(s) : ''
@@ -701,6 +701,12 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
     }
     if (threeDFromText && !prompt.trim()) {
       s.setError('Describe the object first.')
+      return
+    }
+    // A78: Motion Control on a model that requires words stops before any
+    // upload; the service refuses the run without them.
+    if (intent === 'motion' && studioModel && studioNeedsPrompt(studioModel) && !prompt.trim()) {
+      s.setError('Describe the clip first.')
       return
     }
     if (!specialOp && op !== 'generate' && !s.source && !threeDFromText && !scene) {
@@ -1034,7 +1040,9 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
       // What the model reads. Scene to Video adds the sentence that keeps the
       // camera (and names the first frame) to the customer's words; the
       // gallery keeps the customer's own words.
-      const sentPrompt = scene && studioModel ? scenePrompt(studioModel, runPrompt, sceneWithFrame) : runPrompt
+      const sentPrompt = scene && studioModel ? scenePrompt(studioModel, runPrompt, sceneWithFrame)
+        : swap && studioModel ? swapPrompt(intent, studioModel, runPrompt)
+        : runPrompt
 
       // Review A1/B3 (Runde 2, 20.09.2026): a Studio run books against a
       // SERVER-CONFIRMED number, never the client formula alone
@@ -1664,5 +1672,5 @@ export async function buildSwapVideoSubmit(model: string, onStep?: (text: string
   if (Object.keys(own).length) params.studio_options = { ...(params.studio_options ?? filtered), ...own }
   params.label = SWAP_GALLERY_LABEL
   if (s.cloudStudioCredits != null) params.max_credits = s.cloudStudioCredits
-  return { kind: STUDIO_MODELS[model].kind, model, prompt: '', params }
+  return { kind: STUDIO_MODELS[model].kind, model, prompt: swapPrompt(SWAP_INTENT, model, ''), params }
 }
