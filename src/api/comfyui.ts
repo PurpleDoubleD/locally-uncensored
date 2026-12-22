@@ -777,6 +777,42 @@ export function videoLaneModels(list: ClassifiedModel[], intent: string): Classi
   return [...lane.filter((m) => !ref2vRefusal(m.name)), ...lane.filter((m) => ref2vRefusal(m.name))]
 }
 
+/** Words of a file name that say nothing about which model of a family it is. */
+const TWIN_NOISE = new Set(['t2v', 'i2v', 'safetensors', 'gguf', 'ckpt', 'pt', 'pth', 'bin'])
+const twinWords = (name: string) => name.toLowerCase().split(/[^a-z0-9.]+/).filter((w) => w && !TWIN_NOISE.has(w))
+
+/** The model of the same family in `lane` for a pick the lane cannot run: the
+ *  image to video file beside a text to video one and back (wan2.2_t2v_14B and
+ *  wan2.2_i2v_14B). The file with t2v and i2v swapped first, else the one of
+ *  the same type and the same first word that shares the most words of its
+ *  name. None where the lane has no such model: Create says so then instead
+ *  of taking another family unseen (David, 22.12.2026). */
+export function videoLaneTwin<T extends Pick<ClassifiedModel, 'name'> & Partial<Pick<ClassifiedModel, 'type'>>>(
+  lane: readonly T[], list: readonly T[], stored: string,
+): T | undefined {
+  if (!stored) return undefined
+  const typeOf = (m: T) => m.type ?? classifyModel(m.name)
+  const own = list.find((m) => m.name === stored)
+  const type = own ? typeOf(own) : classifyModel(stored)
+  if (type === 'unknown') return undefined
+  // The first word names the family and its version (wan2.2, wan2.1): one
+  // type spans both, and Wan 2.1 is no twin of Wan 2.2.
+  const head = twinWords(stored)[0]
+  const same = lane.filter((m) => m.name !== stored && typeOf(m) === type && twinWords(m.name)[0] === head && !ref2vRefusal(m.name))
+  const lower = stored.toLowerCase()
+  const swapped = lower.includes('t2v') ? lower.replace(/t2v/g, 'i2v') : lower.replace(/i2v/g, 't2v')
+  const exact = same.find((m) => m.name.toLowerCase() === swapped)
+  if (exact) return exact
+  const words = new Set(twinWords(stored))
+  let best: T | undefined
+  let bestScore = -1
+  for (const m of same) {
+    const score = twinWords(m.name).filter((w) => words.has(w)).length
+    if (score > bestScore) { best = m; bestScore = score }
+  }
+  return best
+}
+
 /** The video models a run of `intent` can really use: videoLaneModels without
  *  the reference models Animate lists only to say why they cannot run. The
  *  "nothing installed" gates count these, so a lone Phantom file does not hide

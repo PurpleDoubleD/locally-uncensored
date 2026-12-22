@@ -32,7 +32,7 @@ import {
   type CloudJob,
   type CloudJobSubmit,
 } from '../api/cloud/jobs'
-import { defaultCloudModel, editNeedsMask, modelForOp, utilityOpModel, resolveOpPick, cloudModelById, cloudMediaLive, resolveCharacterModel, lengthCredits, lengthPrice } from '../stores/cloudCatalogStore'
+import { defaultCloudModel, editNeedsMask, modelForOp, videoPickOffLane, utilityOpModel, resolveOpPick, cloudModelById, cloudMediaLive, resolveCharacterModel, lengthCredits, lengthPrice } from '../stores/cloudCatalogStore'
 import { checkPromptSafety, blockMessageFor, type SafetyVerdict } from '../lib/render/safety'
 import { contentPolicySnapshot, loadContentPolicy } from './useContentPolicy'
 import { effectiveContentPolicy } from '../lib/content-policy-cap'
@@ -60,6 +60,7 @@ import { mediaSeconds } from '../components/create/experimental/useStudioPrice'
 import { IMPROVING_PROMPT } from '../lib/render/improve-prompt'
 import { improveKindForRun } from '../lib/render/music-ui'
 import { intentTakesPrompt } from '../components/create/experimental/intents'
+import { offLaneVideoLine } from '../components/create/experimental/laneHint'
 import { rewrittenByName } from '../lib/render/qwen-enhancer'
 import { elapsedLine } from '../lib/elapsed-line'
 import { improvePrompt } from '../lib/render/improve-prompt-run'
@@ -554,6 +555,16 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
     // content gate here and on the server (params.source_prompt).
     const provenance = intent === '3d' && s.threeDWay !== 'text' ? threeDProvenance(s) : ''
     s.setError(null)
+    // Video and Animate share one pick. One this tab cannot run, with no
+    // twin of its family here, never runs as another, differently priced
+    // model (the Create button waits for it as well, Composer).
+    if (!roleIntent && !characterUse && (intent === 'video' || intent === 'animate')) {
+      const off = videoPickOffLane(intent === 'animate' ? 'animate' : 'generate', picked)
+      if (off) {
+        s.setError(offLaneVideoLine(off.label, intent))
+        return
+      }
+    }
     if (!cloudMediaLive()) {
       // Server MEDIA_LIVE switch is off — the GPU fleet isn't up, a submit
       // would only 503. Mirror the server's honest "coming soon".

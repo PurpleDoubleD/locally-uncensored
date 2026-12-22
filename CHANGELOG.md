@@ -56,6 +56,13 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **Video and Animate keep your model.** Going from Video to Animate Image and
+  back runs the same model's other version (MiniMax H3, LTX 2.5, Wan 3.0, Wan
+  3.0 Prime, the Wan 2.2 files on this computer) with your resolution, length
+  and aspect. A cloud model without one is no longer swapped for another
+  model at another price: Create says that it needs or can't take a start
+  image and waits for your pick. On this computer it names the model it runs
+  instead.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

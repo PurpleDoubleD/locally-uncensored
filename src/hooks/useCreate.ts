@@ -100,7 +100,7 @@ import { enhancerLine, enhancerNames, pickQwenEnhancer, rewrittenByName, type Im
 import { buildQwenEnhancerWorkflow, runQwenEnhancer } from '../api/qwen-enhancer'
 import { enhancePromptOnMac } from '../api/mlx-enhancer'
 import { extraReferenceSlots, referenceSide } from '../lib/edit-references'
-import { END_IMAGE_ONE_CLIP, createReferenceSupport, localAnimateReferenceSlots, localEndFrame } from '../lib/frame-refs'
+import { END_IMAGE_ONE_CLIP, createReferenceSupport, laneVideoModel, localAnimateReferenceSlots, localEndFrame } from '../lib/frame-refs'
 import { canonicalImageRefs } from '../lib/image-ref-names'
 import { macEditReferenceRoom } from '../lib/mac-edit-memory'
 import { getSharedMemoryGb } from '../lib/hardware'
@@ -1174,7 +1174,7 @@ export function useCreate() {
     // The model the run really uses: the picker shows the first capable one when
     // the stored pick cannot run the intent, and so does the submit below.
     const capableVideo = !localOp && mode === 'video' && state.videoModelList.length > 0 ? videoLaneModels(state.videoModelList, intent) : []
-    const effVideoModel = capableVideo.length > 0 && !capableVideo.some((m) => m.name === videoModel) ? capableVideo[0].name : videoModel
+    const effVideoModel = capableVideo.length > 0 ? laneVideoModel(state.videoModelList, videoModel, intent) : videoModel
     const effVideoEntry = state.videoModelList.find((m) => m.name === effVideoModel)
     const scenePrompt = scenePromptFor({
       prompt: typedPrompt, shots: state.videoShots, mode, intent, onMlxHost: isMlxImageHost(),
@@ -1929,10 +1929,8 @@ export function useCreate() {
     // user never saw. Apply the picker's coercion here too (same one-rule
     // philosophy as the cloud op resolver after take-01).
     if (!localOp && mode === 'video' && state.videoModelList.length > 0) {
-      const capable = videoLaneModels(state.videoModelList, intent)
-      if (capable.length > 0 && !capable.some((m) => m.name === activeModel)) {
-        activeModel = capable[0].name
-      }
+      // The pick's twin of the same family before the first one (laneVideoModel).
+      if (videoLaneModels(state.videoModelList, intent).length > 0) activeModel = laneVideoModel(state.videoModelList, activeModel, intent)
     } else if (!localOp && mode === 'video' && !canRunVideoIntent(activeModel, intent)) {
       // The list has not arrived yet (fresh boot, ComfyUI still waking). The
       // coercion above cannot run, and a persisted pick the lane cannot use
@@ -3256,7 +3254,7 @@ export function useCreate() {
     if (!mac && s.backend === 'local' && !isLocalCharacter(s.selectedCharacter)) {
       const intent = s.intent()
       const lane = s.videoModelList.length > 0 ? videoLaneModels(s.videoModelList, intent) : []
-      const model = lane.length > 0 && !lane.some((m) => m.name === s.videoModel) ? lane[0].name : s.videoModel
+      const model = lane.length > 0 ? laneVideoModel(s.videoModelList, s.videoModel, intent) : s.videoModel
       const long = longVideoRequest({
         mode: s.mode, intent, model,
         type: s.videoModelList.find((m) => m.name === model)?.type ?? classifyModel(model),
@@ -3369,7 +3367,7 @@ export function useCreate() {
     const imageLane = imageLaneModels(s.imageModelList, intent)
     const effImage = imageLane.some((m) => m.name === s.imageModel) ? s.imageModel : (imageLane[0]?.name ?? s.imageModel)
     const videoLane = intent === 'video' ? videoLaneModels(s.videoModelList, 'video') : []
-    const effVideo = videoLane.some((m) => m.name === s.videoModel) ? s.videoModel : (videoLane[0]?.name ?? s.videoModel)
+    const effVideo = videoLane.length > 0 ? laneVideoModel(s.videoModelList, s.videoModel, 'video') : s.videoModel
     const character = s.selectedCharacter!
     const file = characterLoraFile(character)!
     const plan = characterRunPlan({

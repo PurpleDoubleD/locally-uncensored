@@ -14,7 +14,7 @@ import { useCreateExp } from './CreateContext'
 import { intentToJob, quotaCostKind } from '../../../lib/render/cloud-jobs'
 import { meterState } from '../../../lib/render/credits-meter'
 import { runImageCount } from '../../../lib/render/image-count'
-import { useCloudCatalogStore, cloudModelById, defaultCloudModel, editNeedsMask, modelForOp, runCredits, lengthCredits, lengthPrice } from '../../../stores/cloudCatalogStore'
+import { useCloudCatalogStore, cloudModelById, defaultCloudModel, editNeedsMask, modelForOp, runCredits, lengthCredits, lengthPrice, videoPickOffLane } from '../../../stores/cloudCatalogStore'
 import { createRunModel, intentRequiredInputs, isStudioModel, studioIntentOf } from '../../../lib/render/create-studio'
 import { STUDIO_MODELS } from '../../../lib/render/studio-contract'
 import { swapBilledPhotos, swapPricedSeconds, swapShortCredits } from '../../../lib/render/swap'
@@ -63,6 +63,9 @@ import { Slider } from '../ui/Slider'
 import { Tooltip } from '../ui/Tooltip'
 import { cn } from '../ui/cn'
 import { foreignRun, foreignRunLine } from '../../../lib/foreign-run'
+import { offLaneVideoLine } from './laneHint'
+import { laneVideoSwapLine } from '../../../lib/frame-refs'
+import { localModelLabel } from '../../../lib/local-model-name'
 
 interface Props {
   onOpenAdvanced: () => void
@@ -456,7 +459,19 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // A Mac runs Enhance with SeedVR2 (macUpscale) and shows the tab only
   // with it installed, so models/upscale_models does not count there.
   const upscaleReady = macUpscale || localUpscaleReady({ backend, intent, upscaleModelCount })
+  // Video and Animate (David, 22.12.2026): a cloud pick of the other tab that
+  // this one cannot run and that has no twin of its family here holds the
+  // button, so no other, differently priced model runs in its place. On this
+  // computer the run is free and the first pick is often the app's own: the
+  // lane takes another model there, and the same line names it.
+  const videoLaneOp = intent === 'animate' ? 'animate' as const : intent === 'video' ? 'generate' as const : null
+  const offLaneModel = backend === 'cloud' && videoLaneOp && !characterUse ? videoPickOffLane(videoLaneOp, cloudVideoModel) : undefined
+  const videoPickLine = hub || !videoLaneOp ? null
+    : offLaneModel ? offLaneVideoLine(offLaneModel.label, intent)
+    : backend === 'local' && !isMlxImageHost() ? laneVideoSwapLine(videoModels, videoModel, intent, (n) => localModelLabel(n).label)
+    : null
   const canGenerate =
+    !offLaneModel &&
     !macSetupFirst &&
     (!needPrompt || optionalPrompt || prompt.trim().length > 0 || localMask.removes) &&
     (!needsSource || hasStart) &&
@@ -577,6 +592,9 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
         )}
         {inputNote && !hub && (
           <p className="t-body text-gray-500 text-center px-3.5" data-testid="lane-input-note">{laneCaption}</p>
+        )}
+        {videoPickLine && !inputNote && (
+          <p className="t-body text-gray-500 text-center px-3.5" data-testid="lane-input-note">{videoPickLine}</p>
         )}
 
         <div className="rounded-[var(--radius-panel)] bg-white/[0.03] border border-white/[0.06] focus-within:border-white/15 transition-colors" data-prompt-window>
@@ -812,7 +830,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
             ) : (
               // The span carries the hint: a disabled button takes no pointer,
               // so a title on the button itself would never show.
-              <span className="inline-flex" title={macSetupFirst ? MAC_SETUP_FIRST : (localMask.block ?? missingSource ?? (upscaleReady ? undefined : UPSCALE_MODEL_FIRST))}>
+              <span className="inline-flex" title={macSetupFirst ? MAC_SETUP_FIRST : (localMask.block ?? missingSource ?? (offLaneModel ? videoPickLine ?? undefined : undefined) ?? (upscaleReady ? undefined : UPSCALE_MODEL_FIRST))}>
                 <Button variant="primary" size="lg" icon={Sparkles} disabled={!canGenerate} onClick={guardedGenerate}>
                   {/* Swap Character names its price on the button (the web's
                       CreateButton): a paid video run, priced by its length. */}
