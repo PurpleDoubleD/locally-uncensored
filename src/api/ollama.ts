@@ -210,6 +210,23 @@ export async function getModelContextInfoCached(name: string): Promise<OllamaMod
   return v
 }
 
+/**
+ * A168: the window an Ollama model really runs with for a `num_ctx` of
+ * `sent`. Ollama loads a model with at most the context it was trained for:
+ * 65536 sent to a model trained on 32768 ran with 32768 (`/api/ps`
+ * context_length, Ollama 0.40, Mac-Testbau 21.12.2026), while the counter read
+ * "64K" and the history budget planned for 64K. A maximum the server did not
+ * name (KoboldCpp behind its Ollama emulation, GH #166) caps nothing.
+ */
+export async function ollamaRunningWindow(name: string, sent: number): Promise<number> {
+  try {
+    const { max, known } = await getModelContextInfoCached(name)
+    return known && max > 0 && max < sent ? max : sent
+  } catch {
+    return sent
+  }
+}
+
 export async function getModelContextCached(name: string): Promise<number> {
   return (await getModelContextInfoCached(name)).max
 }

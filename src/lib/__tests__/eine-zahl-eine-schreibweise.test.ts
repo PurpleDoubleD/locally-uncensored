@@ -92,14 +92,15 @@ describe('verdrahtet', () => {
     expect(src).toContain('ctx {String(status.ctx)}')
     // Und nicht mehr mit Tausendertrennung, die das Feld darunter nicht hat.
     expect(src).not.toContain('ctx {formatCount(status.ctx)}')
-    // Feld und Hilfetext, damit der Test merkt, wenn sich die Nachbarn aendern.
-    expect(src).toContain('placeholder="8192"')
-    expect(src).toContain('0 = default (8192)')
+    // A168: das Feld steht nur noch an einer Stelle, Settings, Context window.
+    expect(src).not.toContain('placeholder="8192"')
   })
 
   it('und die Vorgabe im Auto-Eintrag ist nicht mehr fest verdrahtet', () => {
     const lade = lies('components/chat/ContextDropdown.tsx')
-    expect(lade).toContain('formatContextWindow(ENGINE_DEFAULT_CTX)')
+    // A168: "Auto" names the size the engine really runs with, never the
+    // 8192 floor, which the plan raises when the model fits.
+    expect(lade).toContain('ctx.isTrue && !builtinChosen ? ` · ${formatContextWindow(ctx.contextWindow)}`')
     expect(lade).not.toContain("' · 8K'")
     // Und die Konstante sagt dasselbe wie der Platzhalter im Feld.
     expect(formatContextWindow(ENGINE_DEFAULT_CTX)).toBe('8K')
