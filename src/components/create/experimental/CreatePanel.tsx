@@ -322,7 +322,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
                       {g.unavailable && (
                         <span
                           className="lu-on-dark absolute inset-0 flex items-center justify-center bg-black/50 text-gray-500"
-                          title={unavailableTitle(g.unavailableReason === 'gone', isMlxImageHost())}
+                          title={unavailableTitle(g.unavailableReason, isMlxImageHost())}
                         >
                           <MonitorOff size={16} />
                         </span>

@@ -6,23 +6,36 @@
 // always had.
 
 import type { DeleteFate } from '../../../lib/gallery-trash'
+import type { GalleryItem } from '../../../stores/createStore'
 
-/** The line over a result whose file cannot be shown. */
-export function unavailableLine(gone: boolean, mac: boolean): string {
+type Reason = GalleryItem['unavailableReason']
+
+/** The line over a result whose file cannot be shown. `unplayable` (#394):
+ *  the file was read and this window cannot play it, a missing codec, not a
+ *  missing file. */
+export function unavailableLine(reason: Reason, mac: boolean): string {
   if (mac) {
-    return gone
-      ? 'This file is no longer on this Mac.'
-      : 'This render is on this Mac, but its file could not be read just now.'
+    if (reason === 'gone') return 'This file is no longer on this Mac.'
+    if (reason === 'unplayable') return 'This file is on this Mac, but this window cannot play it.'
+    return 'This render is on this Mac, but its file could not be read just now.'
   }
-  return gone
-    ? 'This file is no longer in the ComfyUI output folder.'
-    : 'This render lives on the local engine, which isn\'t reachable right now. It shows up again as soon as ComfyUI is running.'
+  if (reason === 'gone') return 'This file is no longer in the ComfyUI output folder.'
+  if (reason === 'unplayable') return 'This file is in the ComfyUI output folder, but this window cannot play it.'
+  if (reason === 'unread') return 'ComfyUI is running, but it did not hand over this file just now.'
+  return 'This render lives on the local engine, which isn\'t reachable right now. It shows up again as soon as ComfyUI is running.'
 }
 
 /** The same state as a tooltip on a gallery tile. */
-export function unavailableTitle(gone: boolean, mac: boolean): string {
-  if (mac) return gone ? 'No longer on this Mac' : 'Local render, but its file could not be read'
-  return gone ? 'No longer in the ComfyUI output folder' : "Local render, but the local engine isn't reachable"
+export function unavailableTitle(reason: Reason, mac: boolean): string {
+  if (mac) {
+    if (reason === 'gone') return 'No longer on this Mac'
+    if (reason === 'unplayable') return 'On this Mac, but this window cannot play it'
+    return 'Local render, but its file could not be read'
+  }
+  if (reason === 'gone') return 'No longer in the ComfyUI output folder'
+  if (reason === 'unplayable') return 'In the ComfyUI output folder, but this window cannot play it'
+  if (reason === 'unread') return 'ComfyUI did not hand over this file'
+  return "Local render, but the local engine isn't reachable"
 }
 
 /**

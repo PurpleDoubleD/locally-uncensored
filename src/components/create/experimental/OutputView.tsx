@@ -2,7 +2,7 @@ import { itemHasAlpha } from '../../../lib/transparent-image'
 import { useRenderPreviewStore } from '../../../stores/renderPreviewStore'
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import { Cpu, Sparkles, ImageDown, Maximize2, Download, Wand2, MonitorOff, AudioLines, Film, Trash2, UserRoundPlus, X } from 'lucide-react'
+import { Cpu, Sparkles, ImageDown, Maximize2, Download, Wand2, MonitorOff, AudioLines, Film, Trash2, UserRoundPlus, X, FolderOpen } from 'lucide-react'
 import { coldLoadHint } from '../../../lib/cold-load-notice'
 import { slowLoadHint } from '../../../lib/vram-fit'
 import { useLocalModelFits } from '../../../hooks/useLocalModelFit'
@@ -13,13 +13,16 @@ import { ICON_LG, ICON_STROKE_MARK } from '../../ui/icon-size'
 import { PromptDetails } from './PromptDetails'
 import { SceneProgress } from './SceneProgress'
 import { hasPromptPanel } from '../../../lib/render/ran-prompt'
-import { markGalleryItemAvailable, playsAsVideo } from './galleryUrl'
+import { playsAsVideo } from './galleryUrl'
 import { deleteTitle, unavailableLine, playerHasControls, UNAVAILABLE_VIDEO_BOX } from './galleryWording'
 import { deleteFate } from '../../../lib/gallery-trash'
 import { downloadGalleryItem } from './galleryDownload'
 import { galleryLabel } from '../../../lib/render/gallery-label'
 import { resultFacts } from '../../../lib/render/result-facts'
 import { useComfyMedia } from './useComfyMedia'
+import { revealGalleryFile, revealWay } from '../../../lib/gallery-reveal'
+import { isTauri } from '../../../api/backend'
+import { Button } from '../ui/Button'
 import { BatchQueue } from './BatchStrip'
 import { FitStage } from './FitStage'
 import { cn } from '../ui/cn'
@@ -205,7 +208,12 @@ function reconcileDims(item: GalleryItem, w: number, h: number) {
 }
 
 export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, onAnimate, onSaveCharacter, side, onClose }: ResultProps) {
-  const { src: url, onError } = useComfyMedia(item)
+  const { src: url, onError, onLoad } = useComfyMedia(item)
+  // What "Open file location" answered when it could not show the file.
+  const [revealNote, setRevealNote] = useState<{ id: string; text: string } | null>(null)
+  // The file is there and this window cannot play it (#394): the way to the
+  // file is in the folder, so the line offers to open it there.
+  const canReveal = item.unavailableReason === 'unplayable' && !!revealWay(item) && isTauri()
   const download = () => void downloadGalleryItem(item)
   const isVideo = item.type === 'video'
   // An old animated .webp clip shows as a picture, which still moves (A19).
@@ -242,7 +250,7 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
           <div className="w-[420px] max-w-full flex flex-col items-center gap-3 p-6 rounded-[var(--radius-panel)] border border-white/[0.06] bg-white/[0.02]">
             <AudioLines size={26} className="text-gray-400" strokeWidth={ICON_STROKE_MARK} />
             <p className="t-body text-gray-400 text-center line-clamp-2">{galleryLabel(item)}</p>
-            <audio src={url} controls onError={onError} className="w-full" onLoadedData={() => markGalleryItemAvailable(item)} />
+            <audio src={url} controls onError={onError} className="w-full" onLoadedData={onLoad} />
           </div>
         ) : inPlayer ? (
           <video
@@ -252,7 +260,7 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
             autoPlay
             muted
             onError={onError}
-            onLoadedData={(e) => { markGalleryItemAvailable(item); reconcileDims(item, e.currentTarget.videoWidth, e.currentTarget.videoHeight) }}
+            onLoadedData={(e) => { onLoad(); reconcileDims(item, e.currentTarget.videoWidth, e.currentTarget.videoHeight) }}
             className={cn(!maxHeight && 'max-h-[62vh]', 'max-w-full object-contain rounded-[var(--radius-panel)] border border-white/[0.06]', !playerHasControls(!!item.unavailable) && UNAVAILABLE_VIDEO_BOX)}
             style={maxHeight ? { maxHeight } : undefined}
           />
@@ -261,7 +269,7 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
             src={url}
             alt={item.prompt}
             onError={onError}
-            onLoad={(e) => { markGalleryItemAvailable(item); reconcileDims(item, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight) }}
+            onLoad={(e) => { onLoad(); reconcileDims(item, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight) }}
             // A click on the picture opens the large view, where its prompt
             // stands unfolded.
             onClick={onFullscreen}
@@ -273,8 +281,22 @@ export function ResultView({ item, onFullscreen, onShowPrompt, onSendToEditor, o
           <div className="lu-on-dark absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-[var(--radius-panel)] bg-black/60 text-gray-400 p-6 text-center">
             <MonitorOff size={ICON_LG} />
             <span className="t-body">
-              {unavailableLine(item.unavailableReason === 'gone', isMlxImageHost())}
+              {unavailableLine(item.unavailableReason, isMlxImageHost())}
             </span>
+            {canReveal && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={FolderOpen}
+                onClick={() => {
+                  setRevealNote(null)
+                  void revealGalleryFile(item).then((err) => { if (err) setRevealNote({ id: item.id, text: err }) })
+                }}
+              >
+                Open file location
+              </Button>
+            )}
+            {canReveal && revealNote?.id === item.id && <span className="t-label text-gray-500">{revealNote.text}</span>}
           </div>
         )}
         <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
