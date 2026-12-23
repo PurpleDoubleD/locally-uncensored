@@ -79,9 +79,13 @@ export const GENERATED_FILES = [...SNAPSHOT_FILES, ...COPIED_FILES]
 export const SOURCE_FILE = 'web-catalog-source.json'
 
 /** The one line a copied file changes: the web reads the studio rules from its
- *  browser catalogue, the desktop from its own contract file. */
+ *  browser catalogue, the desktop from its own contract file. renamed-values.ts
+ *  takes its Schema type from studio-rules.ts, where the desktop keeps the web's
+ *  contract: studio-contract.ts imports renamed-values.ts, and the web's line
+ *  made the two a ring that `npm run cycles` stops CI on. */
 const COPY_LINES = {
   'studio-roles.ts': ["from './studio-catalog'", "from './studio-contract'"],
+  'renamed-values.ts': ["from './studio-contract'", "from './studio-rules'"],
 }
 
 /** What stands in front of a path instead of the name of the service. */

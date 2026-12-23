@@ -8,7 +8,7 @@
 // voice each old one became: that voice carries over. An old voice without a
 // successor we offer runs with the model's default voice, and the form says so.
 
-import type { Schema } from './studio-contract'
+import type { Schema } from './studio-rules'
 
 /** Old value to new value, per model and field, as the upstream maps them. */
 const RENAMED: Record<string, Record<string, Record<string, string>>> = {
