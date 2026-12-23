@@ -1,4 +1,5 @@
 import { useBenchmarkStore, getLatestSpeed, getLeaderboard } from '../../stores/benchmarkStore'
+import { formatElapsed } from '../../lib/format-elapsed'
 import { useBenchmark } from '../../hooks/useBenchmark'
 import { Zap, Play, Square, Trophy } from 'lucide-react'
 import { displayModelName } from '../../api/providers/registry'
@@ -93,6 +94,7 @@ export function BenchmarkLeaderboard() {
                 </div>
                 <div className="flex items-center flex-wrap gap-x-2 mt-0.5 text-[0.5rem] lu-hud-num text-gray-600">
                   {entry.avgTokens !== null && <span>{entry.avgTokens} tok</span>}
+                  {entry.lastDurationMs !== null && <span title="How long the last benchmark of this model took, all prompts together">{formatElapsed(entry.lastDurationMs / 1000)}</span>}
                   {/* Wie im grossen Brett: gruen nur fuer die volle
                       Trefferquote, alles darunter ist eine Messung und kein
                       Zwischenfall, also der ruhige Ton aus `lib/hinweis.ts`.

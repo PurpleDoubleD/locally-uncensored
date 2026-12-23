@@ -20,6 +20,9 @@ catalogue.
   stays visible while either is on, and both stop with the call. Only models
   that can see pictures get the buttons; with a local model the pictures stay
   on your computer.
+- **The benchmark says how long it took.** The leaderboard row of each model
+  shows how long its last benchmark ran, all prompts together, next to the
+  tokens. Thanks to ShaneF1 (Discussion 4).
 - **Edit Audio in Create, Sound (#308).** Pick a recording and say in your own
   words what should stay. LU writes down what is said with a local Whisper
   model, your local chat model picks the parts, and a list lets you check or
