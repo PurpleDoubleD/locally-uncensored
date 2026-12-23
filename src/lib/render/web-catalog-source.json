@@ -15,7 +15,7 @@
     "retired-models.ts": "52c76db7abd65d4849f5218f4345622f2c831427760119988210ec45b706222e",
     "studio-roles.ts": "d16d501a89654de29c0c164b6cf4248385dab580dd7825df522b4debc7f65967",
     "studio-rules.ts": "1ce51d73105ba6f61835c19871951910f29771fb8475e395ef1b1f6e7b984d59",
-    "renamed-values.ts": "28e0e95a71f851216623ff7125f4afabd0fc035d65bd5b7246f496221a950c24"
+    "renamed-values.ts": "2f059618de7caa7232f7c31669d830f9f909829d2ed32f82bb7b48a665ceb95c"
   },
   "gate": {
     "from": "https://lu-labs.ai/api/public/cloud-catalog",
