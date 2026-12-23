@@ -264,7 +264,7 @@ export const HOWTO: Record<string, HowtoTopic> = {
     { from: 1.58, text: 'Dispatch splits in two: LAN for your own network, Internet for anywhere.' },
     { from: 3.86, text: 'You pick a working folder, then a LIVE panel shows a QR code and a six-digit passcode.' },
     { from: 7.04, text: 'The QR only carries the address; the passcode is typed on the phone.' },
-    { from: 10.02, text: 'Under Settings, Voice & Remote, four permission switches start off and apply to every paired device.' },
+    { from: 10.02, text: 'Under Settings, Remote, four permission switches start off and apply to every paired device.' },
   ], '/guide/remote-access-setup/'),
   // 3.1.2: neu aufgenommen (der Agent fragt im Chat). Eigener Dateiname, damit
   // 3.1.0 und 3.1.1 mit ihren Zeitmarken weiter den alten sandbox.mp4 zeigen.
@@ -355,7 +355,7 @@ export const HOWTO: Record<string, HowtoTopic> = {
     { from: 0, text: 'The microphone in the chat box writes what you say into the field while you talk.' },
     { from: 3.88, text: 'Send or Enter ends the recording first and sends what the field shows.' },
     { from: 5.76, text: 'While the answer still runs, the microphone is free for the next take.' },
-    { from: 9.42, text: 'Dictation runs on your computer with faster-whisper, set up under Settings, Voice & Remote.' },
+    { from: 9.42, text: 'Dictation runs on your computer with faster-whisper, set up under Settings, Voice.' },
   ], '/guide/chat/'),
   'mac-lipsync': one('How Talking Character works on a Mac', 'mac-lipsync', [
     { from: 0.3, text: 'On a Mac, Lipsync (Talking Character) runs on LTX-2.3 Distilled 4-bit. The tab gets its extra 11.3 GB.' },

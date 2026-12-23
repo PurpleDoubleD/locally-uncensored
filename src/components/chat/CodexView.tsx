@@ -291,7 +291,7 @@ export function CodexView() {
           <span className="text-[0.55rem] text-gray-600 dark:text-gray-400 font-medium whitespace-nowrap shrink-0">Coding Agent</span>
           {/* Code-Review Mode badge (B13), makes it impossible to miss
               that the agent is read-only. The toggle itself lives in
-              Settings → Codex Agent; clicking the badge jumps you there
+              Settings → Coding Agent; clicking the badge jumps you there
               isn't worth a routing change in v2.5.0.
               Das Abzeichen stand in Gelb und las sich damit wie eine Stoerung,
               obwohl es das Gegenteil meldet: der Agent kann nichts anfassen.

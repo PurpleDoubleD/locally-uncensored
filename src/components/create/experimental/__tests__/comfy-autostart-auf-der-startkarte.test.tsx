@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * C50 (3.1.0, Discord 06.11.): "Start ComfyUI when LU starts"
- * was only in Settings → AI Backends → ComfyUI, folded away under the port.
+ * was only in Settings → Pictures and video → ComfyUI, folded away under the port.
  * The Create card that offers "Start ComfyUI" now carries the same switch,
  * reading and writing the setting Settings uses.
  *

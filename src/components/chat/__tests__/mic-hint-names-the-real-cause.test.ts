@@ -3,7 +3,7 @@
  *
  * The Abschluss-Gegenprobe took faster_whisper out of every Python on the
  * Windows box. The button locked correctly, but the hint read "Speech-to-text
- * off. Enable it in Settings, Voice & Remote", so it blamed a switch. There is
+ * off. Enable it in Settings, Voice", so it blamed a switch. There is
  * no such switch: the mic is gated on `sttAvailable`, a probe of what is
  * installed, and the persisted `sttEnabled` flag is read by nobody and offered
  * nowhere. The user landed in the right place reading a wrong reason.
@@ -17,16 +17,16 @@ import { resolve } from 'path'
 import { micUnavailableHint } from '../VoiceButton'
 
 describe('the mic hint names the real cause', () => {
-  it('local mode: the package is missing and the install lives in Voice & Remote', () => {
+  it('local mode: the package is missing and the install lives in Voice', () => {
     const hint = micUnavailableHint(false)
     expect(hint).toBe(
-      'Speech-to-text is not installed. Install faster-whisper in Settings → Voice & Remote.'
+      'Speech-to-text is not installed. Install faster-whisper in Settings → Voice.'
     )
   })
 
   it('cloud mode: dictation is hosted, so the way out is the account', () => {
     // Settings deliberately shows no install button in cloud mode, so sending
-    // the user to Voice & Remote for an install would be a dead end.
+    // the user to Voice for an install would be a dead end.
     const hint = micUnavailableHint(true)
     expect(hint).toBe(
       'Cloud dictation needs a signed-in account with credits. Sign in under Settings → Account.'

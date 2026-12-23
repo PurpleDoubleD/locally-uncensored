@@ -876,7 +876,7 @@ pub fn for_comfy(comfy_path: &Option<String>) -> UserComfyPaths {
 /// The keys the Settings panel names, in the order it names them.
 const SHOWN_KEYS: &[&str] = &["checkpoints", "diffusion_models", "loras", "vae", "text_encoders", "upscale_models"];
 
-/// For Settings → ComfyUI: which folder LU writes into per kind of model, and
+/// For Settings → Pictures and video → ComfyUI: which folder LU writes into per kind of model, and
 /// why. Answers `{shown: false}` where there is nothing to show (no ComfyUI
 /// folder, a ComfyUI on another machine, the Mac).
 #[tauri::command]

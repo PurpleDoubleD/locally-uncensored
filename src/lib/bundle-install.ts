@@ -160,7 +160,7 @@ async function downloadOneFile(file: BundleFile, fileLabel: string, deps: Downlo
         // first round.
         if (seen) throw new InstallCancelled()
         if (++missing > MAX_MISSING_ROUNDS) {
-          throw new Error(`The ${file.filename} download never started. Check Settings, AI Backends.`)
+          throw new Error(`The ${file.filename} download never started. Check Settings, Pictures and video.`)
         }
         continue
       }

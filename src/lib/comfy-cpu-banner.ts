@@ -82,11 +82,11 @@ export function amdCpuAdvice(isLinux: boolean, rocmServed = false): string {
   // environment for, his environment simply predates that. Sending him to a
   // ZLUDA ComfyUI of his own was the wrong door.
   if (!isLinux && rocmServed) {
-    return " AMD GPU? LU installs AMD's own ROCm build of PyTorch for your card on Windows, and this ComfyUI environment does not have it yet. Press Repair environment in Settings → ComfyUI (about 1.5 GB, models and outputs stay), keep Settings → Hardware → ComfyUI GPU on Auto, and keep your AMD graphics driver current."
+    return " AMD GPU? LU installs AMD's own ROCm build of PyTorch for your card on Windows, and this ComfyUI environment does not have it yet. Press Repair environment in Settings → Pictures and video → ComfyUI (about 1.5 GB, models and outputs stay), keep Settings → Engine and hardware → ComfyUI GPU on Auto, and keep your AMD graphics driver current."
   }
   return isLinux
-    ? ' AMD GPU? LU installs the ROCm build of PyTorch for AMD cards now. Reinstall the ComfyUI environment from Settings → ComfyUI, then set Settings → Hardware → ComfyUI GPU to Auto.'
-    : " AMD GPU? LU installs AMD's own ROCm build of PyTorch for RX 7000 and RX 9000 cards on Windows. Reinstall the ComfyUI environment from Settings → ComfyUI to try that again. For any other AMD card you need a ZLUDA ComfyUI of your own: point LU at it and set Settings → Hardware → ComfyUI GPU to force GPU."
+    ? ' AMD GPU? LU installs the ROCm build of PyTorch for AMD cards now. Reinstall the ComfyUI environment from Settings → Pictures and video → ComfyUI, then set Settings → Engine and hardware → ComfyUI GPU to Auto.'
+    : " AMD GPU? LU installs AMD's own ROCm build of PyTorch for RX 7000 and RX 9000 cards on Windows. Reinstall the ComfyUI environment from Settings → Pictures and video → ComfyUI to try that again. For any other AMD card you need a ZLUDA ComfyUI of your own: point LU at it and set Settings → Engine and hardware → ComfyUI GPU to force GPU."
 }
 
 /** The slowness warning both honest variants share, word for word. */
@@ -104,7 +104,7 @@ export const FORCE_CPU_REASON = 'you selected Force CPU'
 
 /** ... and the way back out of it, likewise said once. */
 export const FORCE_CPU_WAY_BACK =
-  'Set Settings → Hardware → ComfyUI GPU back to Auto and restart ComfyUI from Settings → AI Backends to use your card again.'
+  'Set Settings → Engine and hardware → ComfyUI GPU back to Auto and restart ComfyUI from Settings → Pictures and video to use your card again.'
 
 /**
  * The whole banner text, or '' when there is no banner to draw.
@@ -128,7 +128,7 @@ export function comfyCpuBannerText(facts: ComfyCpuBannerFacts | null | undefined
   //    the true one. The AMD paragraph rides along only where there is an AMD
   //    card to talk about.
   if (facts.amdNoGpuBuild) {
-    return `ComfyUI is running on the CPU because LU has no GPU build of PyTorch for this AMD card on Windows. ${SLOW} Repair environment would install the same processor build, and a ZLUDA custom node inside this environment cannot change that. LU installs AMD's own ROCm build for RX 7000 and RX 9000 cards. To use this card, point LU at a ComfyUI of your own that is set up for ZLUDA and set Settings → Hardware → ComfyUI GPU to Force GPU.`
+    return `ComfyUI is running on the CPU because LU has no GPU build of PyTorch for this AMD card on Windows. ${SLOW} Repair environment would install the same processor build, and a ZLUDA custom node inside this environment cannot change that. LU installs AMD's own ROCm build for RX 7000 and RX 9000 cards. To use this card, point LU at a ComfyUI of your own that is set up for ZLUDA and set Settings → Engine and hardware → ComfyUI GPU to Force GPU.`
   }
   const head = `ComfyUI is running on the CPU (no usable GPU detected). ${SLOW}`
   return facts.hasAmd ? head + amdCpuAdvice(facts.isLinux, facts.amdRocmServed === true) : head

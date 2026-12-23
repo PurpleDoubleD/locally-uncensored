@@ -239,7 +239,7 @@ pub fn install_comfyui(
         install.status = "error".to_string();
         install.logs.push(
             "Python is not installed on this machine. \
-             Install Python first (Settings → ComfyUI → Install Python, \
+             Install Python first (Settings → Pictures and video → ComfyUI → Install Python, \
              or click 'Install Python' in the onboarding ComfyUI step), \
              then retry the ComfyUI install."
                 .to_string(),

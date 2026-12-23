@@ -1,11 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { mkdirSync } from 'node:fs'
 import { tauriMockInit, DEFAULT_MODEL_NAME, DEFAULT_ASSISTANT_REPLY } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 
 /**
  * 3.1.2, A38 (GitHub #256) and A39 (GitHub #257), as the user meets them in
- * Settings → Agent → Agent Permissions: the token limit per run right after
+ * Settings → Agent → Permissions: the token limit per run right after
  * the credit limits, without a LU Cloud account, and the switch "Share date
  * and time with the model", on by default. Both land in the stored settings.
  *
@@ -24,13 +25,9 @@ async function boot(page: Page) {
   await expect(page.getByRole('banner')).toBeVisible()
 }
 
-async function openPermissions(page: Page) {
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+async function openLimits(page: Page) {
+  await openSettingsPage(page, 'limits')
   const limit = page.getByTestId('run-token-limit-settings')
-  if (!(await limit.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-  }
   await limit.scrollIntoViewIfNeeded()
   await expect(limit).toBeVisible()
   return limit
@@ -43,10 +40,10 @@ const stored = (page: Page) =>
     return { tokens: s.agentRunHaltTokens as number | undefined, clock: s.shareClockWithModel as boolean | undefined }
   })
 
-test.describe('A38/A39: agent limits in Agent Permissions', () => {
+test.describe('A38/A39: agent limits in Settings', () => {
   test('the token limit sits after the credit limits and is kept', async ({ page }) => {
     await boot(page)
-    const limit = await openPermissions(page)
+    const limit = await openLimits(page)
     const select = limit.getByTestId('run-token-limit')
     await expect(select).toHaveValue('2000000')
     await expect(select.locator('option')).toHaveText(['2M tokens', '5M tokens', '10M tokens', 'No limit'])
@@ -65,7 +62,7 @@ test.describe('A38/A39: agent limits in Agent Permissions', () => {
 
   test('the clock switch is on by default and turns off', async ({ page }) => {
     await boot(page)
-    await openPermissions(page)
+    await openSettingsPage(page, 'activity')
     const toggle = page.getByRole('switch', { name: 'Share date and time with the model' })
     await toggle.scrollIntoViewIfNeeded()
     await expect(toggle).toBeVisible()
@@ -87,21 +84,10 @@ test.describe('A38/A39: agent limits in Agent Permissions', () => {
       await boot(page)
       if (theme === 'light') await page.getByRole('button', { name: 'Light Mode' }).click()
       else if (await page.getByRole('button', { name: 'Dark Mode' }).isVisible().catch(() => false)) await page.getByRole('button', { name: 'Dark Mode' }).click()
-      await openPermissions(page)
-      // From the loop guard to the clock switch: the rows this change touches.
-      const from = page.getByRole('switch', { name: 'Loop guard' })
-      const to = page.getByRole('switch', { name: 'Share date and time with the model' })
-      await to.scrollIntoViewIfNeeded()
-      await to.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await openLimits(page)
       await page.waitForTimeout(800)
-      const top = (await from.boundingBox())!
-      const bottom = (await to.boundingBox())!
-      const column = (await page.getByTestId('credit-limits').boundingBox())!
       mkdirSync(SHOTS!, { recursive: true })
-      await page.screenshot({
-        path: `${SHOTS}/agent-permissions-${theme}.png`,
-        clip: { x: column.x - 24, y: Math.max(0, top.y - 24), width: column.width + 48, height: bottom.y + bottom.height + 64 - Math.max(0, top.y - 24) },
-      })
+      await page.screenshot({ path: `${SHOTS}/agent-limits-${theme}.png` })
     })
   }
 })

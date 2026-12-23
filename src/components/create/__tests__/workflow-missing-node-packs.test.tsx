@@ -93,7 +93,7 @@ describe('Workflows view, missing node packs', () => {
 
     fireEvent.click(screen.getByText('Open node packs'))
     expect(useUIStore.getState().currentView).toBe('settings')
-    expect(useUIStore.getState().settingsFocus).toEqual({ tab: 'backends', section: 'comfyui-nodes' })
+    expect(useUIStore.getState().settingsFocus).toEqual({ page: 'media', section: 'ComfyUI node packs' })
   })
 
   it('a workflow whose nodes are all known shows no panel', async () => {

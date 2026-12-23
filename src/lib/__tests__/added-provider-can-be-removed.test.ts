@@ -6,7 +6,7 @@
  *    entfernen. Die Jan-Karte bietet aufgeklappt nur Endpoint, Test und
  *    Disable [...] Kein Remove, kein Delete, kein Papierkorb, auch nicht im
  *    Standby- und nicht im Disabled-Zustand. Der einzige Rueckweg ist
- *    Reset AI Backends to defaults."
+ *    Reset Models to defaults."
  *
  * The agent had to press exactly that Reset to restore the machine, which also
  * throws away every other backend the user set up.

@@ -1,5 +1,5 @@
 /**
- * Settings → Agent → Allowed commands (CA K4).
+ * Settings → Agent → Permissions, Allowed commands (CA K4).
  *
  * The commands the user said "always allow here" for, per folder, with a way
  * to take each one back. Nothing is added from this screen: a rule only comes
@@ -18,7 +18,7 @@ export function CommandRulesSettings() {
   const scopes = Object.keys(rules).filter((k) => rules[k]?.length)
 
   return (
-    <div className="space-y-2" data-testid="command-rules">
+    <div data-testid="command-rules">
       <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed">
         Commands that run without asking, because you chose “Always allow … here” on one of them. They only apply in that folder, every part of a combined command must be on the list, and dangerous commands stay blocked whatever this list says.
       </div>
@@ -26,7 +26,7 @@ export function CommandRulesSettings() {
         <div className="t-micro text-gray-500">None yet.</div>
       ) : (
         scopes.map((scope) => (
-          <div key={scope} className="rounded border border-gray-200 dark:border-white/10 p-2">
+          <div key={scope} className="set-block">
             <div className="t-micro text-gray-600 dark:text-gray-400 truncate" title={scope}>{scopeLabel(scope)}</div>
             <div className="mt-1 flex flex-wrap gap-1.5">
               {rules[scope].map((rule) => (

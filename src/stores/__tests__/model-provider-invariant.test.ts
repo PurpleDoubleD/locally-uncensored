@@ -9,7 +9,7 @@
  * a model whose provider is gone and every send fails with model-not-found.
  *
  * The first version of the guard hung off `setProviderConfig` alone, i.e. off
- * the explicit toggle. Settings → "Reset AI Backends" (resetProvidersToDefaults)
+ * the explicit toggle. Settings → "Reset Models" (resetProvidersToDefaults)
  * and the per-slot reset write the shipped defaults over the map — where Ollama
  * and Anthropic are `enabled: false` — and reached the identical broken state
  * through a supported one-click path without ever asking.
@@ -122,9 +122,9 @@ describe('the reset buttons close the same invariant', () => {
     useProviderStore.getState().resetProvidersToDefaults()
   })
 
-  it('"Reset AI Backends" drops a pick whose slot it switches off', async () => {
+  it('"Reset Models" drops a pick whose slot it switches off', async () => {
     // The regular user path: Ollama enabled, an Ollama model picked, then
-    // Settings → Reset AI Backends. DEFAULT_PROVIDERS has ollama enabled:false,
+    // Settings → Reset Models. DEFAULT_PROVIDERS has ollama enabled:false,
     // so the model is unservable from that click on — and nothing asked.
     useProviderStore.getState().setProviderConfig('ollama', { enabled: true })
     useModelStore.setState({ activeModel: 'llama3:8b' })

@@ -1,5 +1,5 @@
 /**
- * Which provider rows Settings, AI Backends shows, and whether the chat picker
+ * Which provider rows Settings, Providers shows, and whether the chat picker
  * has any backend left to list.
  *
  * Nebenbefund 1 of the R9 re-measure on the 2.6.7 Windows build (2026-08-30):

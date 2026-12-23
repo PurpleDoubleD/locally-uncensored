@@ -2,7 +2,7 @@
  * Nebenbefund 3 of the R8 re-measure (2026-08-30, Windows box, installed
  * build). The ComfyUI-is-down hint in the Model Manager reads:
  *
- *   "Open Settings, go to AI Backends, and press Start under ComfyUI
+ *   "Open Settings, go to Models, and press Start under ComfyUI
  *    (Image & Video), then come back."
  *
  * Every station of that route exists, and the last one was hidden: the Start
@@ -30,26 +30,26 @@ describe('uiStore settings deep link', () => {
     useUIStore.setState({ currentView: 'models', sidebarOpen: true, settingsFocus: null })
   })
 
-  it('openSettingsAt lands on Settings and says which section to unfold', () => {
-    useUIStore.getState().openSettingsAt({ tab: 'backends', section: 'comfyui' })
+  it('openSettingsAt lands on Settings and says which section to show', () => {
+    useUIStore.getState().openSettingsAt({ page: 'media', section: 'ComfyUI (Image & Video)' })
     const s = useUIStore.getState()
     expect(s.currentView).toBe('settings')
-    expect(s.settingsFocus).toEqual({ tab: 'backends', section: 'comfyui' })
+    expect(s.settingsFocus).toEqual({ page: 'media', section: 'ComfyUI (Image & Video)' })
   })
 
   it('a tab without a section is still a valid landing', () => {
-    useUIStore.getState().openSettingsAt({ tab: 'agent' })
-    expect(useUIStore.getState().settingsFocus).toEqual({ tab: 'agent' })
+    useUIStore.getState().openSettingsAt({ page: 'permissions' })
+    expect(useUIStore.getState().settingsFocus).toEqual({ page: 'permissions' })
   })
 
   it('plain navigation afterwards drops the focus instead of firing it late', () => {
-    useUIStore.getState().openSettingsAt({ tab: 'backends', section: 'comfyui' })
+    useUIStore.getState().openSettingsAt({ page: 'media', section: 'ComfyUI (Image & Video)' })
     useUIStore.getState().setView('chat')
     expect(useUIStore.getState().settingsFocus).toBeNull()
   })
 
   it('clearSettingsFocus is what SettingsPage uses to consume it', () => {
-    useUIStore.getState().openSettingsAt({ tab: 'backends', section: 'comfyui' })
+    useUIStore.getState().openSettingsAt({ page: 'media', section: 'ComfyUI (Image & Video)' })
     useUIStore.getState().clearSettingsFocus()
     expect(useUIStore.getState().settingsFocus).toBeNull()
     // Consuming the focus must not bounce the user off the page.
@@ -63,44 +63,9 @@ describe('uiStore settings deep link', () => {
   })
 })
 
-describe('the hint button walks the whole route', () => {
+it('Open Settings in the Model Manager asks for the ComfyUI section', () => {
   const modelManager = read('src/components/models/ModelManager.tsx')
-  const settingsPage = read('src/components/settings/SettingsPage.tsx')
-
-  it('Open Settings asks for the AI Backends tab AND the ComfyUI section', () => {
-    // Pre-fix: setView('settings') and nothing more. The tab it landed on was
-    // whatever localStorage remembered, which on the box happened to be the
-    // right one, and the section was closed either way.
-    expect(modelManager).toMatch(/openSettingsAt\(\{ tab: 'backends', section: 'comfyui' \}\)/)
-    expect(modelManager).not.toMatch(/onClick=\{\(\) => setView\('settings'\)\}/)
-  })
-
-  it('SettingsPage opens on the tab the focus names', () => {
-    expect(settingsPage).toMatch(/if \(entryFocus\) return entryFocus\.tab/)
-  })
-
-  it('and unfolds the ComfyUI section for it', () => {
-    // A15 added a second reason to arrive open (a run in flight), so the focus
-    // is one arm of the condition now rather than the whole of it.
-    expect(settingsPage).toMatch(
-      /<Section title="ComfyUI \(Image & Video\)" defaultOpen=\{entryFocus\?\.section === 'comfyui' \|\|/,
-    )
-  })
-
-  it('reads the focus once at mount, not through a live selector', () => {
-    // defaultOpen is an INITIAL value. Reading the focus reactively would fold
-    // the section back up on the very next render, the moment the store is
-    // cleared, which is the whole failure this fix is about.
-    expect(settingsPage).toMatch(/useState\(\(\) => useUIStore\.getState\(\)\.settingsFocus\)/)
-    expect(settingsPage).toMatch(/useEffect\(\(\) => \{ useUIStore\.getState\(\)\.clearSettingsFocus\(\) \}, \[\]\)/)
-  })
-
-  it('NEGATIVE CONTROL: the section still opens closed for everybody else', () => {
-    // A fix that just flipped defaultOpen on would be a false pass: the panel
-    // is long, and the other sections on the tab stay folded. Only Providers
-    // is open by default, and it was before.
-    expect(settingsPage).toMatch(/<Section title="Providers" defaultOpen>/)
-    expect(settingsPage).not.toMatch(/<Section title="ComfyUI \(Image & Video\)" defaultOpen>/)
-    expect(settingsPage).toMatch(/<Section title="Storage">/)
-  })
+  expect(modelManager).toContain("openSettingsAt({ page: 'media', section: 'ComfyUI (Image & Video)' })")
+  // What the page does with it: settings-pages.test.tsx.
+  expect(modelManager).not.toMatch(/onClick=\{\(\) => setView\('settings'\)\}/)
 })

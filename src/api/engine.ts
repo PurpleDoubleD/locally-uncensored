@@ -496,7 +496,7 @@ export function ggufPickProblem(path: string): string | null {
     return 'This is the image part of a vision model, not the model. Pick the model file next to it; LU brings the image part along.'
   }
   if (SPLIT_GGUF.test(leaf)) {
-    return 'This model is split into several files. Put all parts into the LU Engine folder (Settings, AI Backends, Storage) and LU lists it from there.'
+    return 'This model is split into several files. Put all parts into the LU Engine folder (Settings, Models, Storage) and LU lists it from there.'
   }
   return null
 }

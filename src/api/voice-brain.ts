@@ -284,7 +284,7 @@ export async function resolveVoiceBrain(activeModel: string | null | undefined, 
   }
 
   if (!/^https?:\/\//i.test(baseUrl)) {
-    throw new VoiceBrainError('model-error', 'The address of this model\'s provider is not a valid http or https URL. Check it under AI Backends in Settings.')
+    throw new VoiceBrainError('model-error', 'The address of this model\'s provider is not a valid http or https URL. Check it under Models in Settings.')
   }
 
   const thinkingInput: VoiceThinkingInput = {

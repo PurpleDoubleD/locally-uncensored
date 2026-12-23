@@ -1,24 +1,18 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { safeJSONStorage } from '../lib/storage-quota'
-import type { SettingsTab } from '../lib/settings-reset'
+import type { SettingsPageId } from '../components/settings/settings-nav'
 import { visibleView } from '../lib/features'
 import type { CloudGateOpener } from '../lib/cloud-links'
 
 export type View = 'chat' | 'models' | 'settings' | 'create' | 'benchmark' | 'voice' | 'neuron'
 
-/** Which collapsible section of the Settings page a deep link wants open.
- *  Only sections a hint elsewhere in the app sends people to. */
-export type SettingsSection = 'comfyui' | 'comfyui-nodes'
-
-/** Where a "go to Settings" button wants to land. Nebenbefund 3 of the R8
- *  re-measure: the ComfyUI empty state says "press Start under ComfyUI (Image
- *  & Video)", and that Start button sits inside a section that opens closed,
- *  so the last step of the route was a click the hint never mentioned. A
- *  button that already knows the tab can carry the section too. */
+/** Where a "go to Settings" button wants to land: the page, and the heading
+ *  on it when the page holds several. The heading is a section title of
+ *  components/settings/settings-nav.ts. */
 export interface SettingsFocus {
-  tab: SettingsTab
-  section?: SettingsSection
+  page: SettingsPageId
+  section?: string
 }
 
 /** Which Cloud teaser sheet is open (Local-mode discovery, 2.5.8).
@@ -251,7 +245,7 @@ interface UIState {
   clearDiscoverTarget: () => void
   clearDiscoverQuery: () => void
   setView: (view: View) => void
-  /** Open Settings on a given tab, optionally with one section unfolded. */
+  /** Open Settings on a page, optionally at one of its headings. */
   openSettingsAt: (focus: SettingsFocus) => void
   clearSettingsFocus: () => void
   toggleSidebar: () => void

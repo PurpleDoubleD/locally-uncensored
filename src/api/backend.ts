@@ -520,7 +520,7 @@ export async function backendCall<T = unknown>(
     // C60-S5: desktop app only (dev-server/remote-stubs.ts answers 501).
     install_lu_node_pack: { path: "/local-api/install-lu-node-pack", method: "POST" },
     workflow_fetch: { path: "/local-api/workflow-fetch", method: "POST" },
-    // The node pack manager (Settings, ComfyUI node packs) lives in Rust; the
+    // The node pack manager (Settings, Pictures and video, ComfyUI node packs) lives in Rust; the
     // plain vite server answers these three with the desktop-only 501.
     list_custom_nodes: { path: "/local-api/list-custom-nodes" },
     remove_custom_node: { path: "/local-api/remove-custom-node", method: "POST" },

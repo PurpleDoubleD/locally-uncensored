@@ -3328,3 +3328,113 @@ input[type="range"].neuron-range:disabled { cursor: not-allowed; opacity: 0.5; }
 .lu-hub .hub-steps { width: 100%; max-width: 420px; border-top: 1px solid var(--hub-sep); }
 /* The NEW mark on the Character pill: accent on a faint accent ground. */
 .lu-new-mark { font-size: 7px; font-weight: 600; letter-spacing: 0.06em; line-height: 1.4; }
+
+/* ─────────────────────────────────────────────────────────────────────
+   Settings (3.1.9): one page per topic, built like Appearance. A setting is
+   a line: name and hint on the left, the control on the right, a hairline
+   under it. No boxes around single settings.
+
+   `--text-micro` is 12px in here: hints and long texts of the settings are
+   read, not glanced at, and the ladder's 10px is a label size.
+   ───────────────────────────────────────────────────────────────────── */
+.lu-settings { --text-micro: 12px; }
+:root {
+  --set-line: rgb(17 24 39 / 0.08);
+  --set-edge: rgb(17 24 39 / 0.16);
+  --set-fill: rgb(17 24 39 / 0.05);
+  --set-fill-hover: rgb(17 24 39 / 0.09);
+  --set-text: rgb(31 41 55);
+  --set-track: rgb(209 213 219);
+}
+.dark {
+  --set-line: rgb(255 255 255 / 0.07);
+  --set-edge: rgb(255 255 255 / 0.13);
+  --set-fill: rgb(255 255 255 / 0.07);
+  --set-fill-hover: rgb(255 255 255 / 0.12);
+  --set-text: rgb(229 231 235);
+  --set-track: rgb(255 255 255 / 0.16);
+}
+@layer components {
+.lu-settings .t-micro { line-height: 1.45; }
+
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 42px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--set-line, rgb(128 128 128 / 0.16));
+}
+.set-row:last-child { border-bottom: 0; }
+/* Rows a component wraps for itself keep the line to the next ones. */
+.set-group:not(:last-child) > :is(.set-row, .set-block):last-child { border-bottom: 1px solid var(--set-line, rgb(128 128 128 / 0.16)); }
+/* A block that belongs to the settings above it, with the same hairline. */
+.set-block { padding: 10px 0; border-bottom: 1px solid var(--set-line, rgb(128 128 128 / 0.16)); }
+.set-block:last-child { border-bottom: 0; }
+
+.set-field {
+  height: 30px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--set-edge);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--set-text);
+  font-size: var(--text-control);
+}
+.set-field::placeholder { color: rgb(107 114 128); }
+.dark .set-field::placeholder { color: rgb(156 163 175); }
+.set-field:focus { outline: none; border-color: var(--color-lu-accent-edge); }
+.set-field:disabled { opacity: 0.5; }
+.dark select.set-field option, .dark select.set-field optgroup { background: #1e1e1e; color: rgb(229 231 235); }
+
+.set-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  background: var(--set-fill);
+  color: var(--set-text);
+  font-size: var(--text-control);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s;
+}
+.set-btn:hover:not(:disabled) { background: var(--set-fill-hover); }
+.set-btn:disabled { opacity: 0.45; }
+
+.set-switch { position: relative; flex: none; width: 32px; height: 18px; border-radius: 9px; background: var(--set-track, rgb(156 163 175 / 0.5)); transition: background-color 0.15s; }
+.set-switch[aria-checked='true'] { background: var(--color-lu-accent-edge); }
+.set-switch:disabled { opacity: 0.45; }
+.set-switch > span { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.set-switch[aria-checked='true'] > span { transform: translateX(14px); }
+
+/* The page and the rail: the rail needs its own width, so the pane decides,
+   not the window (the sidebar can be open or closed). */
+.lu-settings { container: settings / inline-size; }
+.set-rail { display: none; }
+@container settings (min-width: 780px) {
+  .set-rail { display: flex; }
+  .set-narrow { display: none; }
+}
+/* The setting a search result meant, marked for a moment. */
+.set-hit { border-radius: 6px; box-shadow: 0 0 0 6px var(--color-lu-accent-soft); background: var(--color-lu-accent-soft); }
+}
+
+/* The rescue layer above turns `text-gray-700 dark:text-gray-300` into one
+   dim grey in the dark and lifts hints to the same tone as their names. On a
+   settings page the name is what you look for, the hint is what you read
+   second. */
+.dark .lu-settings .text-gray-700 { color: rgb(229 231 235); }
+.light .lu-settings .text-gray-700 { color: rgb(31 41 55); }
+.light .lu-settings .text-gray-500 { color: rgb(75 85 99); }
+.lu-settings .set-block > .t-body:has(+ .t-micro) { margin-bottom: 0; }
+/* The hairlines carry the rhythm: a wrapper with gaps adds none of its own. */
+.lu-settings :is(.set-row, .set-block) { margin-block: 0; }
+.lu-settings p + .set-btn { margin-top: 6px; }

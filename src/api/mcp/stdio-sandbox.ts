@@ -205,7 +205,7 @@ export const SANDBOX_SWITCH_HINT = 'If it needs more, turn on Run outside the sa
 export function sandboxFailureNote(blockNetwork: boolean, exitBlocked: boolean, hint: string = SANDBOX_SWITCH_HINT): string | null {
   if (blockNetwork) {
     return 'The sandbox blocks the network, so a server that is missing from its sandbox cache cannot be downloaded: '
-      + 'allow the network in Settings > Agent > Agent Permissions for its first start. ' + hint
+      + 'allow the network in Settings > Agent > Permissions for its first start. ' + hint
   }
   if (exitBlocked) {
     return 'The sandbox may have kept it from starting: it writes only in its own folder and cannot read key and token folders. ' + hint

@@ -621,7 +621,7 @@ pub(crate) fn execute_code_blocking(
     if python_bin.is_empty() {
         return Err(
             "Python is not installed — agent code execution requires Python. \
-             Install it from Settings → ComfyUI → Install Python first."
+             Install it from Settings → Pictures and video → ComfyUI → Install Python first."
                 .to_string(),
         );
     }

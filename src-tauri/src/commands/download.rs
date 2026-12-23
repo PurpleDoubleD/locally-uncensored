@@ -556,7 +556,7 @@ mod civitai_auth_tests {
             );
             assert!(msg.contains(&format!("HTTP {status}")), "{msg}");
             assert!(msg.contains("API key"), "{msg}");
-            assert!(msg.contains("Settings > AI Backends > CivitAI API key"), "{msg}");
+            assert!(msg.contains("Settings > Models > Keys > CivitAI API key"), "{msg}");
             // A key the user can go and add is not a dead address: the
             // `(HTTP nnn)` shape would hide the Retry button he needs.
             assert!(!msg.contains(&format!("(HTTP {status})")), "{msg}");
@@ -592,7 +592,7 @@ mod civitai_auth_tests {
                 "m.gguf",
             );
             assert!(msg.contains(&format!("HTTP {status}")), "{msg}");
-            assert!(msg.contains("Settings > AI Backends > Hugging Face token"), "{msg}");
+            assert!(msg.contains("Settings > Models > Keys > Hugging Face token"), "{msg}");
             assert!(msg.contains("accept its licence"), "{msg}");
             assert!(!msg.contains(&format!("(HTTP {status})")), "{msg}");
             assert!(!msg.contains("cannot help"), "{msg}");
@@ -1928,14 +1928,14 @@ pub(crate) fn download_http_error(url: &str, status: u16, sent_token: bool, file
         return if sent_token {
             format!(
                 "Hugging Face refused this download with HTTP {status}. Your Hugging Face token was sent and rejected. \
-                 Check it under Settings > AI Backends > Hugging Face token, and check that you accepted this \
+                 Check it under Settings > Models > Keys > Hugging Face token, and check that you accepted this \
                  repository's licence on huggingface.co with the same account."
             )
         } else {
             format!(
                 "Hugging Face refused this download with HTTP {status}. This repository is gated or private and needs a \
                  Hugging Face account: open the repository page on huggingface.co, accept its licence, add a Hugging Face \
-                 token under Settings > AI Backends > Hugging Face token, then start {filename} again."
+                 token under Settings > Models > Keys > Hugging Face token, then start {filename} again."
             )
         };
     }
@@ -1943,13 +1943,13 @@ pub(crate) fn download_http_error(url: &str, status: u16, sent_token: bool, file
         return if sent_token {
             format!(
                 "CivitAI refused this download with HTTP {status}. Your CivitAI API key was sent and rejected. \
-                 Check it under Settings > AI Backends > CivitAI API key, and check that your CivitAI account \
+                 Check it under Settings > Models > Keys > CivitAI API key, and check that your CivitAI account \
                  is allowed to download this model."
             )
         } else {
             format!(
                 "CivitAI refused this download with HTTP {status}. Most CivitAI downloads need an API key. \
-                 Add one under Settings > AI Backends > CivitAI API key, then start this download again."
+                 Add one under Settings > Models > Keys > CivitAI API key, then start this download again."
             )
         };
     }
@@ -3437,7 +3437,7 @@ pub fn detect_model_path(provider: String) -> Result<serde_json::Value, String> 
             Ok(serde_json::json!(p.to_string_lossy()))
         }
         _ => Err(format!(
-            "No conventional model directory for provider '{}'. Configure a custom path in Settings → Models, or pick a backend (Ollama / LM Studio) with a known model location.",
+            "No conventional model directory for provider '{}'. Configure a custom path in Settings → Storage, or pick a backend (Ollama / LM Studio) with a known model location.",
             provider
         )),
     }

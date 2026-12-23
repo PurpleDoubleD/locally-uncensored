@@ -69,7 +69,7 @@ describe('CivitAI', () => {
     const withKey = await resolveLoraLink('https://civitai.com/models/5', { civitaiKey: KEY, fetchText: h.fetchText })
     expect(withKey.ok).toBe(false)
     if (withKey.ok) return
-    expect(withKey.error).toBe('CivitAI refused the request with your key. Check the key under Settings, AI Backends, CivitAI API key.')
+    expect(withKey.error).toBe('CivitAI refused the request with your key. Check the key under Settings, Models, Keys, CivitAI API key.')
     expect(withKey.error).not.toContain(KEY)
     const without = await resolveLoraLink('https://civitai.com/models/5', { fetchText: h.fetchText })
     expect(without.ok ? '' : without.error).toMatch(/CivitAI wants a key for this model/)

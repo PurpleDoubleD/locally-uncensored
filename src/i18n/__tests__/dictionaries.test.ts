@@ -19,8 +19,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { en, type MessageKey } from '../en'
 import { it } from '../it'
-import { SECTION_LABEL_KEYS, sectionsFor, type SettingsSectionFlags } from '../../components/settings/settings-nav'
-import type { SettingsTab } from '../../lib/settings-reset'
+import { SECTION_LABEL_KEYS, SETTINGS_PAGE_IDS, sectionsFor, type SettingsSectionFlags } from '../../components/settings/settings-nav'
 
 const slots = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 
@@ -51,15 +50,14 @@ describe('it.ts against en.ts', () => {
 })
 
 describe('settings sections have a heading key', () => {
-  const FLAGS: (keyof SettingsSectionFlags)[] = ['gpuPicker', 'builtinExpert', 'comfyui', 'agentMode', 'agentWorkflows', 'mediaTimeouts', 'chatTimeout', 'watchers']
-  const TABS: SettingsTab[] = ['general', 'backends', 'agent', 'voice-remote']
+  const FLAGS: (keyof SettingsSectionFlags)[] = ['gpuPicker', 'builtinExpert', 'comfyui', 'agentMode', 'agentWorkflows', 'local', 'desktop']
   const page = readFileSync(resolve(__dirname, '../../components/settings/SettingsPage.tsx'), 'utf8')
   const literals = [...page.matchAll(/<Section title="([^"]+)"/g)].map((m) => m[1])
 
   const allTitles = new Set<string>(literals)
   for (const on of [true, false]) {
     const flags = Object.fromEntries(FLAGS.map((f) => [f, on])) as unknown as SettingsSectionFlags
-    for (const tab of TABS) for (const title of sectionsFor(tab, flags)) allTitles.add(title)
+    for (const page of SETTINGS_PAGE_IDS) for (const title of sectionsFor(page, flags)) allTitles.add(title)
   }
 
   test('reads real titles', () => {

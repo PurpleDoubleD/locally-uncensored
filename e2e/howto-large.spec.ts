@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { readFileSync } from 'node:fs'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
@@ -24,8 +25,7 @@ test('the How-it-works film can be enlarged to the window (light theme)', async 
   await page.goto('/')
   await expect(page.locator('html')).toHaveClass(/light/)
 
-  await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: 'Onboarding' }).click()
+  await openSettingsPage(page, 'help')
   const entry = page.getByTestId('howto-beginners')
   await expect(entry).toBeVisible()
   const topic = (await entry.getAttribute('data-testid'))!.slice('howto-'.length)

@@ -172,7 +172,7 @@ describe('a GPU note is a quiet line, not a fault', () => {
   const settings = () => readFileSync(join(__dirname, '../../components/settings/HardwareSettings.tsx'), 'utf8')
 
   it('says every note in the one quiet tone', () => {
-    expect(settings()).toMatch(/text-\[0\.55rem\] mt-0\.5 leading-relaxed \$\{HINWEIS_TEXT\.ruhig\}/)
+    expect(settings()).toMatch(/t-micro mt-0\.5 leading-relaxed \$\{HINWEIS_TEXT\.ruhig\}/)
   })
 
   it('picks that tone from the shared rule instead of writing the colour out', () => {

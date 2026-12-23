@@ -112,7 +112,7 @@ describe('K5: der Installationspfad des Trainers erreicht den Aufruf', () => {
       'utf8',
     )
     // Keine neue Bedienidee: dasselbe "Pfad eintragen, er wird zum
-    // Installationsziel" wie Settings > ComfyUI, nicht ein zweites
+    // Installationsziel" wie Settings > Pictures and video > ComfyUI, nicht ein zweites
     // Bedienkonzept fuer denselben Zweck.
     expect(settings).toContain("runInstall(customPath.trim() || status?.path || '')")
     expect(quelle).toContain("path.trim() || undefined")

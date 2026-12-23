@@ -4,7 +4,7 @@
  * provider card really does vanish without a trace, and the one that fits the
  * user report R9 and R10 were both read against.
  *
- * The measured frame (r10n-q1-11-jan-hinzu.png): Settings, AI Backends, Add
+ * The measured frame (r10n-q1-11-jan-hinzu.png): Settings, Providers, Add
  * Provider, entry "Jan" (http://localhost:1337/v1). Afterwards the list holds
  * Jan (LOCAL) and LU Cloud. The Built-in Engine card is gone, together with
  * the BUILT-IN ENGINE (EXPERT) section, and nothing on the Jan card says where
@@ -182,7 +182,7 @@ describe('NEGATIVE CONTROL: the counter-poles of R10 are untouched', () => {
   })
 
   it('coming back to the remembered backend by another route clears the card', () => {
-    // Reset AI Backends drops the whole slot to shipped values, and Add
+    // Reset Models drops the whole slot to shipped values, and Add
     // Provider on the same entry writes it directly. Neither may leave a card
     // offering a way back to where the slot already is.
     const after = { ...SHIPPED, ...slotTakeoverUpdate(SHIPPED, JAN) } as HandoverSlot

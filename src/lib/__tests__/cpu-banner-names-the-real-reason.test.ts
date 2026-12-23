@@ -43,8 +43,8 @@ describe('THE FIX: the CPU banner names the reason that is actually true', () =>
 
   it('and it says where to put the switch back, which is the only thing that helps him', () => {
     const text = comfyCpuBannerText({ ...NVIDIA_WINDOWS, mode: 'cpu' })
-    expect(text).toMatch(/Settings → Hardware → ComfyUI GPU back to Auto/)
-    expect(text).toMatch(/restart ComfyUI from Settings → AI Backends/)
+    expect(text).toMatch(/Settings → Engine and hardware → ComfyUI GPU back to Auto/)
+    expect(text).toMatch(/restart ComfyUI from Settings → Pictures and video/)
   })
 
   it('no AMD advice reaches a machine with no AMD card, in either mode', () => {

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { openSettingsPage } from './support/ui'
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
@@ -75,10 +76,7 @@ async function bootStorage(page: Page) {
   await seedOnboardingDone(page)
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible()
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  await page.getByRole('button', { name: 'AI Backends', exact: true }).first().click()
-  const storage = page.getByRole('button', { name: /^Storage/ }).first()
-  if ((await storage.getAttribute('aria-expanded')) === 'false') await storage.click()
+  await openSettingsPage(page, 'storage')
 }
 
 test('Storage folder: where things are, the plan, the confirmation, the report', async ({ page }) => {

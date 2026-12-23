@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 import { gradientPng } from './support/png'
@@ -192,10 +193,7 @@ for (const theme of ['dark', 'light'] as const) {
       const link = page.getByTestId('chat-handbook')
       await expect(link).toBeVisible({ timeout: 15_000 })
       await shot(page, `w70-1-leerer-chat-${theme}`)
-      await page.getByRole('button', { name: /^Settings$/ }).click()
-      const section = page.getByRole('button', { name: /^Onboarding/ })
-      await section.scrollIntoViewIfNeeded()
-      await section.click()
+      await openSettingsPage(page, 'help')
       const open = page.getByRole('button', { name: 'Open handbook' })
       await open.scrollIntoViewIfNeeded()
       await expect(open).toBeVisible()

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { routeCloud, seedOnboardingDone, cloudSwitch } from './support/cloud-mock'
 
@@ -68,18 +69,12 @@ async function openApp(page: Page, platform: 'mac' | 'windows') {
   await expect(cloudSwitch(page)).toBeVisible({ timeout: 20_000 })
 }
 
-async function openSettings(page: Page) {
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'General', exact: true }).click()
-}
+const PAGE_OF: Record<string, string> = { 'Hardware': 'engine', 'Hardware (GPU picker)': 'engine', 'Privacy': 'privacy', 'Updates': 'help' }
 
-/** Opens a folded Settings section by its title and returns its body. */
+/** Opens the page a section is on and returns the section. */
 async function openSection(page: Page, title: string) {
-  const head = page.locator('button[aria-controls]').filter({ hasText: new RegExp(`^${title.replace(/[()]/g, '\\$&')}$`) })
-  await head.scrollIntoViewIfNeeded()
-  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
-  const id = await head.getAttribute('aria-controls')
-  const body = page.locator(`[id="${id}"]`)
+  await openSettingsPage(page, PAGE_OF[title])
+  const body = page.locator(`#set-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')}`)
   await expect(body).toBeVisible()
   return body
 }
@@ -87,10 +82,8 @@ async function openSection(page: Page, title: string) {
 test.describe('a Mac', () => {
   test('Hardware is a readout: chip, shared memory, Metal, and nothing to pick', async ({ page }) => {
     await openApp(page, 'mac')
-    await openSettings(page)
-    await expect(page.locator('button[aria-controls]').filter({ hasText: 'GPU picker' })).toHaveCount(0)
-
     const body = await openSection(page, 'Hardware')
+    await expect(page.getByRole('heading', { name: 'Hardware (GPU picker)' })).toHaveCount(0)
     await expect(body.getByTestId('apple-hardware-chip')).toHaveText('Apple M2 Pro')
     await expect(body.getByTestId('apple-hardware-memory')).toHaveText('16 GB, shared by processor and graphics')
     await expect(body.getByTestId('apple-hardware-graphics')).toHaveText('Metal')
@@ -100,7 +93,6 @@ test.describe('a Mac', () => {
 
   test('Privacy names the real data folder of this Mac', async ({ page }) => {
     await openApp(page, 'mac')
-    await openSettings(page)
     const body = await openSection(page, 'Privacy')
     await expect(body.getByTestId('data-folder-path')).toHaveText('/Users/ada/Library/Application Support/lu-labs')
     await expect(body.getByTestId('data-folder-models')).toHaveText('Locally Uncensored/models')
@@ -110,7 +102,6 @@ test.describe('a Mac', () => {
 
   test('a release without a Mac build: one calm sentence, no connection advice, no badge', async ({ page }) => {
     await openApp(page, 'mac')
-    await openSettings(page)
     const body = await openSection(page, 'Updates')
     await body.getByRole('button', { name: 'Check for updates' }).click()
     await expect(body.getByTestId('update-no-build')).toHaveText('No update for this Mac yet.')
@@ -151,14 +142,13 @@ test.describe('a Mac', () => {
     // GitHub #342: Command and comma opens the settings, as on every Mac app.
     await page.keyboard.press('Meta+Comma')
     await expect(page.getByRole('banner').getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('button', { name: 'General', exact: true })).toBeVisible()
+    await expect(page.getByTestId('settings-page')).toBeVisible()
   })
 })
 
 test.describe('WINDOWS CONTROL: the same screens read what they always did', () => {
   test('Hardware is the GPU picker', async ({ page }) => {
     await openApp(page, 'windows')
-    await openSettings(page)
     const body = await openSection(page, 'Hardware (GPU picker)')
     await expect(body.getByText('NVIDIA (CUDA_VISIBLE_DEVICES)')).toBeVisible()
     await expect(body.getByText('NVIDIA GeForce RTX 3060')).toBeVisible()
@@ -173,7 +163,6 @@ test.describe('WINDOWS CONTROL: the same screens read what they always did', () 
   // (os_paths::builtin_models_dir) sit under %APPDATA%\Locally Uncensored.
   test('Privacy names the Windows folders', async ({ page }) => {
     await openApp(page, 'windows')
-    await openSettings(page)
     const body = await openSection(page, 'Privacy')
     await expect(body).toContainText('Conversations, memories, and generated media live in %LOCALAPPDATA%\\lu-labs on Windows. Back up the folder, move it between machines, or delete it.')
     await expect(body.getByTestId('data-folder-path')).toHaveText('%LOCALAPPDATA%\\lu-labs')
@@ -184,7 +173,6 @@ test.describe('WINDOWS CONTROL: the same screens read what they always did', () 
 
   test('the same updater answer is a failed check there', async ({ page }) => {
     await openApp(page, 'windows')
-    await openSettings(page)
     const body = await openSection(page, 'Updates')
     await body.getByRole('button', { name: 'Check for updates' }).click()
     await expect(body.getByTestId('update-check-failed')).toHaveText('Could not check for updates. Check your connection and try again.')
@@ -208,6 +196,6 @@ test.describe('WINDOWS CONTROL: the same screens read what they always did', () 
     expect(labels).toContain('Ctrl+N')
     await page.keyboard.press('Escape')
     await page.keyboard.press('Control+Comma')
-    await expect(page.getByRole('button', { name: 'General', exact: true })).toBeVisible()
+    await expect(page.getByTestId('settings-page')).toBeVisible()
   })
 })

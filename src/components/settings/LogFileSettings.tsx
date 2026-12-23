@@ -12,7 +12,7 @@
 // bug report as text.
 
 import { useEffect, useState } from 'react'
-import { FileText, FolderOpen, Check, Copy } from 'lucide-react'
+import { FolderOpen, Check, Copy } from 'lucide-react'
 import { backendCall, isTauri } from '../../api/backend'
 import { formatBytes } from '../../lib/formatters'
 
@@ -54,9 +54,9 @@ export function LogFileSettings() {
 
   if (!isTauri()) {
     return (
-      <div className="rounded-lg border border-white/[0.06] p-2.5">
-        <div className="text-[0.55rem] uppercase tracking-widest text-gray-500 mb-1.5">Log file</div>
-        <p className="text-[0.6rem] text-gray-500">
+      <div className="set-block">
+        <div className="t-body text-gray-700 dark:text-gray-300">Log file</div>
+        <p className="t-micro text-gray-500">
           Written by the desktop app only. In the browser the console is the log.
         </p>
       </div>
@@ -83,12 +83,10 @@ export function LogFileSettings() {
   }
 
   return (
-    <div className="rounded-lg border border-white/[0.06] p-2.5 space-y-2">
-      <div className="text-[0.55rem] uppercase tracking-widest text-gray-500 flex items-center gap-1.5">
-        <FileText size={10} /> Log file
-      </div>
+    <div className="set-block space-y-2">
+      <div className="t-body text-gray-700 dark:text-gray-300">Log file</div>
 
-      <p className="text-[0.6rem] text-gray-500 leading-relaxed">
+      <p className="t-micro text-gray-500 leading-relaxed">
         LU writes a log every day and keeps the last seven. Attach today's file
         to a bug report. It holds what the app was doing right before the
         problem, which a screenshot cannot show.
@@ -99,17 +97,17 @@ export function LogFileSettings() {
         <>
           {/* Breaks anywhere: a Windows path under a long user name does not
               fit the panel, and truncating it would make it uncopyable by eye. */}
-          <div className="text-[0.6rem] font-mono text-gray-300 break-all leading-relaxed">
+          <div className="t-micro font-mono text-gray-700 dark:text-gray-300 break-all leading-relaxed">
             {loc.file}
           </div>
-          <div className="text-[0.55rem] text-gray-500">
+          <div className="t-micro text-gray-500">
             {loc.exists
               ? `today's file: ${formatBytes(loc.size_bytes)}`
               : 'nothing logged yet today'}
           </div>
           {loc.comfyui && (
             <>
-              <div className="t-micro font-mono text-gray-300 break-all leading-relaxed">
+              <div className="t-micro font-mono text-gray-700 dark:text-gray-300 break-all leading-relaxed">
                 {loc.comfyui.file}
               </div>
               <div className="t-micro text-gray-500">
@@ -123,13 +121,13 @@ export function LogFileSettings() {
       )}
 
       {error && (
-        <div className="text-[0.6rem] text-red-400 break-all">{error}</div>
+        <div className="t-micro text-red-400 break-all">{error}</div>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 pt-1">
         <button
           onClick={openFolder}
-          className="flex-1 px-3 py-1.5 rounded-md text-[0.65rem] font-medium bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/10 text-gray-800 dark:text-gray-200 transition-colors flex items-center justify-center gap-1.5"
+          className="set-btn"
         >
           {done === 'opened' ? <Check size={11} /> : <FolderOpen size={11} />}
           {done === 'opened' ? 'Opened' : 'Open folder'}
@@ -137,7 +135,7 @@ export function LogFileSettings() {
         <button
           onClick={copyPath}
           disabled={!loc}
-          className="flex-1 px-3 py-1.5 rounded-md text-[0.65rem] font-medium bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/10 text-gray-800 dark:text-gray-200 transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
+          className="set-btn"
         >
           {done === 'copied' ? <Check size={11} /> : <Copy size={11} />}
           {done === 'copied' ? 'Copied' : 'Copy path'}

@@ -159,7 +159,7 @@ export function ollamaOnlyDownloadBlock(modelName: string, ollamaEnabled: boolea
  * What a pull says when Ollama is switched off in LU (3.1.4). The pull itself
  * refuses then, whichever button asked: the last line behind the target rule.
  */
-export const OLLAMA_OFF_PULL = 'Ollama is switched off in LU, so nothing is downloaded into it. Switch it on in Settings, AI Backends, to download Ollama models.'
+export const OLLAMA_OFF_PULL = 'Ollama is switched off in LU, so nothing is downloaded into it. Switch it on in Settings, Providers, to download Ollama models.'
 
 /** May LU pull into Ollama right now? Only while the user has it on. */
 export function ollamaMayPull(ollama: { enabled?: boolean } | undefined): boolean {

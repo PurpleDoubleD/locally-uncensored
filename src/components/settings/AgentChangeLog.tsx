@@ -9,7 +9,7 @@ const OUTCOME: Record<SettingsAuditRow['outcome'], string> = {
   applied: 'changed', declined: 'declined', timeout: 'no answer', refused: 'refused', undone: 'undone', failed: 'failed',
 }
 
-const btn = 'flex items-center gap-1 px-2 py-0.5 rounded t-micro text-gray-700 dark:text-gray-300 bg-gray-500/10 hover:bg-gray-500/15 border border-gray-500/20 transition-colors'
+const btn = 'set-btn'
 
 function when(at: number): string {
   const d = new Date(at)

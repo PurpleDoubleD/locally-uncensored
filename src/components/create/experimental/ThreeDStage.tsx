@@ -291,7 +291,7 @@ export function ThreeDSetupCard({ setup }: { setup: ThreeDSetup }) {
       {tokenMissing && !setup.installing && (
         <>
           <p className="t-body text-gray-300" data-testid="three-d-token-needed">{SETUP_TEXT.tokenNeeded}</p>
-          <Button variant="secondary" onClick={() => openSettingsAt({ tab: 'backends' })}>{SETUP_TEXT.tokenButton}</Button>
+          <Button variant="secondary" onClick={() => openSettingsAt({ page: 'keys', section: 'Hugging Face token' })}>{SETUP_TEXT.tokenButton}</Button>
         </>
       )}
       {setup.installing ? (

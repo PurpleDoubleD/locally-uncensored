@@ -65,7 +65,7 @@ describe('providerStore.engineOptedOut', () => {
   // either reset path even though both hand the slot back to LU Engine
   // (managed: true) and the field's own comment promises the mark clears on
   // "a full Reset". Without this a customer who once opted out, then later
-  // pressed Reset AI Backends, would keep a stale true forever, silencing a
+  // pressed Reset Models, would keep a stale true forever, silencing a
   // REAL later eviction the notice exists to catch.
   it('resetProvider("openai") clears a stale opt-out: it hands the slot back to LU Engine (managed: true)', () => {
     useProviderStore.getState().setEngineOptedOut(true)

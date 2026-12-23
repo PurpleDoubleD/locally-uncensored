@@ -3,7 +3,7 @@
  * fails and console shows as below", followed by
  * `GET http://127.0.0.1:8127/v1/models net::ERR_CONNECTION_REFUSED`.
  *
- * The Test button in Settings, AI Backends turned a refused connection into a
+ * The Test button in Settings, Providers turned a refused connection into a
  * red dot and nothing else. The app owns that process, so a refusal is a
  * question it can answer: is the engine up, is there a model to run at all,
  * does starting it work. House rule is self-healing before an error message,

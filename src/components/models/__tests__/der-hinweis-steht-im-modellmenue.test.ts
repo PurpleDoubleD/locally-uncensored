@@ -91,20 +91,20 @@ describe('LU Engine ist aus der Anbieterliste gefallen, Modus Local', () => {
     const zeile = screen.getByTestId('picker-engine-missing')
     expect(menue.firstElementChild, 'die Zeile ist das erste Kind des Menues').toBe(zeile)
     expect(zeile.textContent).toContain('LU Engine is missing from your providers.')
-    expect(zeile.textContent).toContain('Open AI Backends')
+    expect(zeile.textContent).toContain('Open providers')
     // Nichts behaupten, was nicht stimmt: ein anderes lokales Backend (Jan)
     // kann den Steckplatz halten und der Chat antwortet trotzdem.
     expect(zeile.textContent).not.toContain('will not answer')
     expect(zeile.textContent).not.toContain('built-in')
   })
 
-  it('der Textknopf fuehrt nach Settings, AI Backends, und schliesst das Menue', () => {
+  it('der Textknopf fuehrt nach Settings, Providers, und schliesst das Menue', () => {
     setSlot(slot({ managed: false }))
     openPicker()
     expect(useUIStore.getState().currentView, 'vorher steht die App im Chat').toBe('chat')
     fireEvent.click(screen.getByTestId('picker-engine-missing-open'))
     expect(useUIStore.getState().currentView).toBe('settings')
-    expect(useUIStore.getState().settingsFocus?.tab).toBe('backends')
+    expect(useUIStore.getState().settingsFocus).toEqual({ page: 'providers' })
     // Das Menue geht zu. Gemessen am Ausloeser und nicht am Knoten: die
     // Ausblendung von framer-motion laesst ihn noch einen Wimpernschlag
     // stehen, `aria-expanded` sagt sofort die Wahrheit.

@@ -313,7 +313,7 @@ describe('comfyErrorHint', () => {
     const h = comfyErrorHint('KSampler', 'RuntimeError', 'aimdo memory compile error')
     expect(h).toMatch(/out of graphics memory/i)
     expect(h).toMatch(/fewer images or a smaller size/i)
-    expect(h).toMatch(/restart ComfyUI under Settings, AI Backends/)
+    expect(h).toMatch(/restart ComfyUI under Settings, Pictures and video/)
     expect(comfyErrorHint('SamplerCustomAdvanced', 'RuntimeError', 'aimdo memory compile error: could not start recording')).toBe(h)
     // Negative control: an unrelated aimdo import error is not memory.
     expect(comfyErrorHint(undefined, 'ModuleNotFoundError', "No module named 'comfy_aimdo.storage'")).toBe('')

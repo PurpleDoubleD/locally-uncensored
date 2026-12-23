@@ -32,7 +32,7 @@ function errorText(e: unknown): string {
 }
 
 const BUTTON =
-  'px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors disabled:opacity-50'
+  'set-btn'
 
 export function RuntimeFolderSetting() {
   const modelFolder = useSettingsStore((s) => s.settings.hfDownloadPathOverride)
@@ -108,9 +108,9 @@ export function RuntimeFolderSetting() {
   const movable = status ? canMoveRuntime(status.entries, chosen) : false
 
   return (
-    <div className="space-y-2 py-1 border-t border-white/5 mt-2 pt-2" data-testid="runtime-folder-setting">
-      <p className="t-micro font-semibold text-gray-700 dark:text-gray-300">Voice and Python folder</p>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
+    <div className="set-block space-y-2" data-testid="runtime-folder-setting">
+      <p className="t-body text-gray-700 dark:text-gray-300">Voice and Python folder</p>
+      <div className="t-micro text-gray-500 leading-relaxed">
         Where LU keeps the voice engine, the read-aloud voices and its own Python. Leave it empty and LU uses its app data folder. Choosing a folder moves nothing: new installs go there, and what is installed keeps working where it is until you move it.
       </div>
       <div className="flex items-center gap-2">
@@ -123,7 +123,7 @@ export function RuntimeFolderSetting() {
           placeholder={status ? `LU's app data folder: ${status.defaultFolder}` : "LU's app data folder"}
           aria-label="Voice and Python folder"
           disabled={moving}
-          className="flex-1 px-2 py-1 rounded bg-transparent border border-white/8 text-[0.65rem] text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20"
+          className="set-field flex-1 font-mono"
         />
         <button onClick={pickFolder} disabled={moving} className={BUTTON}>
           Browse…
@@ -132,7 +132,7 @@ export function RuntimeFolderSetting() {
           <button
             onClick={() => void commit('')}
             disabled={moving}
-            className="px-2.5 py-1 rounded-md text-[0.6rem] text-gray-500 hover:text-red-400 transition-colors"
+            className="px-2.5 py-1 rounded-md t-micro text-gray-500 hover:text-red-400 transition-colors"
           >
             Reset
           </button>
@@ -146,7 +146,7 @@ export function RuntimeFolderSetting() {
           {status.entries.map((entry) => (
             <li key={entry.kind} className="t-micro leading-relaxed">
               <span className="font-semibold text-gray-600 dark:text-gray-400">{RUNTIME_KIND_LABEL[entry.kind]}</span>
-              <code className="block font-mono text-gray-400 break-all select-text">{entry.path}</code>
+              <code className="block font-mono text-gray-700 dark:text-gray-300 break-all select-text">{entry.path}</code>
               <span className="text-gray-500">{runtimeEntryNote(entry, chosen)}</span>
             </li>
           ))}
@@ -162,7 +162,7 @@ export function RuntimeFolderSetting() {
           <p className="t-micro text-gray-500 leading-relaxed">{moveConfirmText(isWindows())}</p>
           <div className="flex gap-2">
             <button onClick={() => void move()} className={BUTTON}>Move now</button>
-            <button onClick={() => setConfirming(false)} className="px-2.5 py-1 rounded-md text-[0.6rem] text-gray-500">Cancel</button>
+            <button onClick={() => setConfirming(false)} className="px-2.5 py-1 rounded-md t-micro text-gray-500">Cancel</button>
           </div>
         </div>
       )}
@@ -179,7 +179,7 @@ export function RuntimeFolderSetting() {
         </ul>
       )}
       {error && (
-        <p role="alert" className="text-[0.55rem] text-red-500 dark:text-red-400 leading-snug whitespace-pre-line">
+        <p role="alert" className="t-micro text-red-500 dark:text-red-400 leading-snug whitespace-pre-line">
           {error}
         </p>
       )}

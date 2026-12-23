@@ -11,7 +11,7 @@
  * The counter-check listed every visible button on Create: beside the model
  * picker sit "Workflows and tags", "Advanced settings" and "Create". No power
  * symbol anywhere, and Create itself said something else again ("Start it from
- * Settings"). The real control is Settings, AI Backends, ComfyUI (Image &
+ * Settings"). The real control is Settings, Pictures and video, ComfyUI (Image &
  * Video), Start.
  *
  * The sweep afterwards found two more of the same kind:
@@ -61,9 +61,9 @@ const remoteRs = read('src-tauri/src/commands/remote.rs')
 const mobileClient = read('mobile-client/client.js')
 
 describe('THE FIX: the ComfyUI-is-down hint names the control that exists', () => {
-  it('it sends the user to Settings, AI Backends, Start', () => {
+  it('it sends the user to Settings, Pictures and video, Start', () => {
     expect(modelManager).toMatch(
-      /Open Settings, go to AI Backends, and press Start under ComfyUI \(Image &amp; Video\)/,
+      /Open Settings, go to Pictures and video, and press Start under ComfyUI \(Image &amp; Video\)/,
     )
   })
 
@@ -82,7 +82,7 @@ describe('THE FIX: the ComfyUI-is-down hint names the control that exists', () =
     // it. Both halves are held: the route, and that each face wires the click
     // to exactly the action it was handed.
     expect(modelManager).toMatch(
-      /label: 'Open Settings',\s*onClick: \(\) => openSettingsAt\(\{ tab: 'backends', section: 'comfyui' \}\)/,
+      /label: 'Open Settings',\s*onClick: \(\) => openSettingsAt\(\{ page: 'media', section: 'ComfyUI \(Image & Video\)' \}\)/,
     )
     for (const face of ['classic.tsx', 'mac.tsx']) {
       const src = read(`src/components/models/skin/${face}`)
@@ -93,8 +93,8 @@ describe('THE FIX: the ComfyUI-is-down hint names the control that exists', () =
 })
 
 describe('the control the hint names is really there', () => {
-  it('Settings has an AI Backends tab', () => {
-    expect(settingsPage).toMatch(/id: 'backends',\s*label: 'AI Backends'/)
+  it('Settings has a Pictures and video page', () => {
+    expect(en['settings.page.media']).toBe('Pictures and video')
   })
 
   it('with a ComfyUI (Image & Video) section', () => {
@@ -115,7 +115,7 @@ describe('the two the sweep turned up', () => {
 
   it('it names the ComfyUI restart control instead, and LU itself for Ollama', () => {
     expect(hardware).toMatch(
-      /Restart ComfyUI under AI Backends, ComfyUI \(Image &amp; Video\), or close LU to apply it to both/,
+      /Restart ComfyUI under Pictures and video, ComfyUI \(Image &amp; Video\), or close LU to apply it to both/,
     )
     // The Restart button beside Start is the one meant here.
     expect(settingsPage).toMatch(/await handleStop\(\); setTimeout\(handleStart, 2000\)[\s\S]{0,300}Restart/)
@@ -128,15 +128,14 @@ describe('the two the sweep turned up', () => {
     expect(remoteRs).not.toMatch(/gear icon/)
     expect(remoteRs).not.toMatch(/turn it on under Remote Permissions/)
     expect(remoteRs).toMatch(
-      /Turn it on in the LU desktop app under Settings, Voice & Remote, Remote Access, Permissions\./,
+      /Turn it on in the LU desktop app under Settings, Remote, Phone and remote access\./,
     )
   })
 
-  it('and the desktop really spells it Voice & Remote, Remote Access, Permissions, with the switches there', () => {
-    expect(settingsPage).toMatch(/label: 'Voice & Remote'/)
+  it('and the desktop really spells it Remote, Phone and remote access, with the switches there', () => {
+    expect([en['settings.tab.remote'], en['settings.page.remote']]).toEqual(['Remote', 'Phone and remote access'])
     expect(settingsPage).toMatch(/<Section title="Remote Access">\s*<RemoteAccessSettings \/>/)
     const remoteAccess = read('src/components/settings/RemoteAccessSettings.tsx')
-    expect(remoteAccess).toMatch(/>Permissions<\/span>/)
     expect(remoteAccess).toMatch(/setPermissions\(\{ \.\.\.permissions, \[key\]: !permissions\[key\] \}\)/)
   })
 

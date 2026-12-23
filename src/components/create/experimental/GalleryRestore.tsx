@@ -63,7 +63,7 @@ export function RestoreFromOutputButton() {
           </p>
           {skip.length > 0 && (
             <p className="t-body text-gray-500" data-testid="gallery-restore-leaves-out">
-              Leaves out {skip.join(', ')}. Change this in Settings, ComfyUI.
+              Leaves out {skip.join(', ')}. Change this in Settings, Pictures and video, ComfyUI.
             </p>
           )}
           {line && <p role="status" className="t-body text-gray-200">{line}</p>}

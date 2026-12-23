@@ -1,7 +1,7 @@
 /**
  * Der Fehlfund aus dem Persona-Lauf P1 am 04.09.2026, Build 4.
  *
- * Der Tester hat die LU Engine in Settings, AI Backends ueber Disable
+ * Der Tester hat die LU Engine in Settings, Providers ueber Disable
  * abgeschaltet und danach im Chat etwas abgeschickt. Was er las:
  *
  *   The connection dropped before the model finished its answer.
@@ -80,7 +80,7 @@ describe('ensureBuiltinEngineAlive bei abgeschaltetem Steckplatz', () => {
       (e: unknown) => e as Error,
     )
     expect(fehler).toBeInstanceOf(Error)
-    expect(fehler!.message).toMatch(/Settings, AI Backends/)
+    expect(fehler!.message).toMatch(/Settings, Providers/)
     expect(fehler!.message).not.toMatch(/network/i)
     expect(fehler!.message).not.toMatch(/connection dropped/i)
   })

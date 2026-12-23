@@ -3,7 +3,7 @@
  * unloads the chat model. LU had it for the LU Engine only (engine_idle.rs).
  * The same setting now reaches Ollama as `keep_alive` and LM Studio as its
  * own idle TTL (`lms load --ttl`, `ttl` on a request), and it sits in a
- * section of its own under AI Backends, not inside the LU Engine section that
+ * section of its own under Models, not inside the LU Engine section that
  * an Ollama user never sees. Unload all was already there.
  *
  * Run: npx vitest run src/api/providers/__tests__/idle-unload-on-every-backend.test.ts
@@ -148,11 +148,11 @@ describe('every place that keeps a model loaded asks the setting', () => {
     }
   })
 
-  it('the setting is in its own section under AI Backends, no longer only in the LU Engine one', () => {
+  it('the setting is in its own section under Models, no longer only in the LU Engine one', () => {
     const page = src('components/settings/SettingsPage.tsx')
     // B3 (3.1.9): the switch for loading at start stands above it, and only
     // that one waits for the LU Engine; the unload choice shows for every backend.
-    expect(page).toMatch(/<Section title="Unused models">\s*<div className="space-y-3">\s*\{isTauri\(\) && builtinManaged && <LoadAtStartSetting \/>\}\s*<IdleUnloadSetting \/>/)
+    expect(page).toMatch(/<Section title="Unused models">\s*\{isTauri\(\) && flags\.builtinExpert && <LoadAtStartSetting \/>\}\s*<IdleUnloadSetting \/>/)
     expect(src('components/settings/BuiltinEngineSettings.tsx')).not.toMatch(/engine-idle-unload/)
   })
 })

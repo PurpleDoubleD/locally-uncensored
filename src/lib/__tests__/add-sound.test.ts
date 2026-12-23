@@ -24,7 +24,7 @@ describe('Add Sound on a Mac (W67)', () => {
     expect(addSoundNeedLine({ kind: 'full', name: 'MLX LTX-2.3 q4', gb: 18.4 })).toContain('(18.4 GB)')
     const lora = addSoundNeedLine({ kind: 'lora' })
     // The gated repository: the user's own token and the terms, as LTX-2.5.
-    expect(lora).toContain('Hugging Face token in Settings, AI Backends')
+    expect(lora).toContain('Hugging Face token in Settings, Keys')
     expect(lora).toContain('accept the terms')
     expect(lora).toContain('227 MB')
   })

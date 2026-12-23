@@ -97,7 +97,7 @@ describe('visible on LU Cloud, in Chat, Agent and Code', () => {
     useUIStore.setState({ settingsFocus: null })
     render(<CloudCreditsLeft />)
     fireEvent.click(screen.getByTestId('composer-credits-left'))
-    expect(useUIStore.getState().settingsFocus).toEqual({ tab: 'general' })
+    expect(useUIStore.getState().settingsFocus).toEqual({ page: 'account' })
   })
 })
 

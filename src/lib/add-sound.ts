@@ -42,7 +42,7 @@ export function addSoundNeedLine(need: AddSoundNeed): string {
     case 'full':
       return `Add Sound needs the full transformer of ${need.name}${need.gb ? ` (${need.gb} GB)` : ''}, the download Talking Character uses too.`
     case 'lora':
-      return `Add Sound needs its sound model from Lightricks (${ADD_SOUND_MB} MB). Its page on Hugging Face asks you to accept the terms: add a free token under Hugging Face token in Settings, AI Backends, accept the terms with the same account, then get it here.`
+      return `Add Sound needs its sound model from Lightricks (${ADD_SOUND_MB} MB). Its page on Hugging Face asks you to accept the terms: add a free token under Hugging Face token in Settings, Keys, accept the terms with the same account, then get it here.`
   }
 }
 

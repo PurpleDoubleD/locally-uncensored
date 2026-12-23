@@ -399,7 +399,7 @@ export function fakeCreateRoute(c: FakeCreate, method: string, path: string, que
     return {
       status: 403,
       json: {
-        error: 'Create is off for remote devices on this computer. Turn it on in the LU desktop app under Settings, Voice & Remote, Remote Access, Permissions.',
+        error: 'Create is off for remote devices on this computer. Turn it on in the LU desktop app under Settings, Remote, Phone and remote access.',
         permission: 'create',
         needs_permission: true,
       },

@@ -350,7 +350,7 @@ describe('the settings row', () => {
   it('the new name, also in the Rust note on a blocked command', () => {
     expect(SANDBOX_LABEL).toBe('Agent works only in its folder (sandbox)')
     const rs = readFileSync(resolve(root, 'src-tauri/src/agent_sandbox.rs'), 'utf8')
-    expect(rs).toContain('Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).')
+    expect(rs).toContain('Settings > Agent > Permissions > Agent works only in its folder (sandbox).')
     expect(rs).not.toContain('Run agent commands in a sandbox')
   })
 

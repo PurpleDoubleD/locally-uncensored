@@ -93,7 +93,7 @@ export function SandboxLine({ server, startedWith }: {
   )
 }
 
-const inputClass = 'w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-[0.65rem] text-gray-300 placeholder-gray-600 focus:border-white/20 outline-none'
+const inputClass = 'set-field w-full'
 export function MCPServerSettings() {
   const { servers, connectedServers, serverTools, serverErrors, connecting, progress, addServer, updateServer, removeServer, setServerError } = useMCPStore()
   const [showAddForm, setShowAddForm] = useState(false)
@@ -214,8 +214,8 @@ export function MCPServerSettings() {
   }
 
   return (
-    <div className="space-y-3">
-      <p className="text-[0.6rem] text-gray-500">
+    <div>
+      <p className="t-micro text-gray-500">
         Connect external MCP servers to extend Agent capabilities with community tools.
       </p>
 
@@ -230,11 +230,7 @@ export function MCPServerSettings() {
         return (
           <div
             key={server.id}
-            className={`px-3 py-2 rounded-lg border transition-colors ${
-              isConnected
-                ? 'bg-green-500/[0.03] border-green-500/20'
-                : 'bg-white/[0.02] border-white/[0.06]'
-            }`}
+            className="set-block"
           >
             <div className="flex items-center gap-2">
               {/* Status dot */}
@@ -248,15 +244,15 @@ export function MCPServerSettings() {
 
               {/* Name + command */}
               <div className="flex-1 min-w-0">
-                <p className="text-[0.7rem] text-gray-300 font-medium">{server.name}</p>
-                <p className="text-[0.55rem] text-gray-600 font-mono truncate">
+                <p className="t-body text-gray-700 dark:text-gray-300 font-medium">{server.name}</p>
+                <p className="t-micro text-gray-500 font-mono truncate">
                   {viaUrl ? server.url : `${server.command} ${joinArgs(server.args)}`}
                 </p>
               </div>
 
               {/* Tools count */}
               {isConnected && tools.length > 0 && (
-                <span className="text-[0.55rem] text-green-400 font-medium">
+                <span className="t-micro text-green-400 font-medium">
                   {tools.length} tools
                 </span>
               )}
@@ -285,7 +281,7 @@ export function MCPServerSettings() {
               {(isConnected || rowError) && !isLoading && (
                 <button
                   onClick={() => handleReconnect(server)}
-                  className="p-1 rounded text-gray-600 hover:text-gray-300 hover:bg-white/5 transition-colors"
+                  className="p-1 rounded text-gray-600 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-white/5 transition-colors"
                   title="Reconnect"
                 >
                   <RotateCw size={11} />
@@ -295,7 +291,7 @@ export function MCPServerSettings() {
               {/* Edit */}
               <button
                 onClick={() => handleEdit(server)}
-                className="p-1 rounded text-gray-600 hover:text-gray-300 hover:bg-white/5 transition-colors"
+                className="p-1 rounded text-gray-600 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-white/5 transition-colors"
                 title="Edit server"
               >
                 <Pencil size={11} />
@@ -346,8 +342,8 @@ export function MCPServerSettings() {
               <div className="mt-1.5 pt-1.5 border-t border-white/5 space-y-0.5">
                 {tools.map((t) => (
                   <div key={t.name} className="flex items-center gap-1.5">
-                    <span className="text-[0.55rem] text-gray-500 font-mono">{t.name}</span>
-                    <span className="text-[0.5rem] text-gray-600 truncate">{t.description}</span>
+                    <span className="t-micro text-gray-500 font-mono">{t.name}</span>
+                    <span className="t-micro text-gray-500 truncate">{t.description}</span>
                   </div>
                 ))}
               </div>
@@ -358,12 +354,12 @@ export function MCPServerSettings() {
 
       {/* Error */}
       {error && (
-        <p className="text-[0.6rem] text-red-400 px-2">{error}</p>
+        <p className="t-micro text-red-400 px-2">{error}</p>
       )}
 
       {/* Add Server Form */}
       {showAddForm ? (
-        <div className="space-y-2 p-3 rounded-lg border border-white/10 bg-white/[0.02]">
+        <div className="space-y-2 pt-2">
           <div className="flex gap-1" role="radiogroup" aria-label="How LU reaches the server">
             {([['stdio', 'Local command'], ['http', 'URL']] as const).map(([value, label]) => (
               <button
@@ -416,7 +412,7 @@ export function MCPServerSettings() {
                   Forget the saved token and headers
                 </label>
               )}
-              <p className="t-micro text-gray-600">Token and headers are kept in your system keychain.</p>
+              <p className="t-micro text-gray-500">Token and headers are kept in your system keychain.</p>
             </>
           ) : (
             <>
@@ -438,13 +434,13 @@ export function MCPServerSettings() {
             <button
               onClick={handleSave}
               disabled={!canSave}
-              className="px-3 py-1 rounded text-[0.6rem] font-medium bg-green-500/15 border border-green-500/30 text-green-300 hover:bg-green-500/25 disabled:opacity-40 transition-colors"
+              className="set-btn"
             >
               {editingId ? 'Save Changes' : 'Add Server'}
             </button>
             <button
               onClick={closeForm}
-              className="px-3 py-1 rounded text-[0.6rem] text-gray-500 hover:text-gray-300 transition-colors"
+              className="px-3 py-1 rounded t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
             >
               Cancel
             </button>
@@ -453,7 +449,7 @@ export function MCPServerSettings() {
       ) : (
         <button
           onClick={() => setShowAddForm(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[0.65rem] text-gray-500 hover:text-gray-300 bg-white/[0.03] hover:bg-white/5 border border-white/10 hover:border-white/20 transition-colors w-full justify-center"
+          className="set-btn"
         >
           <Plus size={12} />
           Add MCP Server

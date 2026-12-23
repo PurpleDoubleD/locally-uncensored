@@ -1,7 +1,8 @@
 import { test, expect, type Locator } from '@playwright/test'
+import { openSettingsPage } from '../support/ui'
 import { Rec, HOWTO_OUT } from './rec'
 
-// Where models go: Settings, AI Backends, Storage and the ComfyUI path.
+// Where models go: Settings, Models, Storage and the ComfyUI path.
 // Captions are the panel's own statements (components/settings/SettingsPage.tsx):
 //  - HfDownloadPathSetting: "LU downloads GGUFs here ... Leave it empty and LU
 //    uses its own folder", the placeholder "LU's own folder: <path>"
@@ -77,14 +78,9 @@ test('storage', async ({ page }) => {
     },
   })
 
-  // Into Settings, AI Backends, with Providers folded and Storage open.
+  // Into Settings, Providers, with Providers folded and Storage open.
   // Done before the film starts, through the real controls.
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  await page.getByRole('button', { name: 'AI Backends', exact: true }).first().click()
-  const providers = page.getByRole('button', { name: /^Providers/ }).first()
-  if ((await providers.getAttribute('aria-expanded')) === 'true') await providers.click()
-  const storage = page.getByRole('button', { name: /Storage/ }).first()
-  if ((await storage.getAttribute('aria-expanded')) === 'false') await storage.click()
+  await openSettingsPage(page, 'storage')
   const folder = page.getByLabel('LU Engine folder')
   await expect(folder).toHaveAttribute('placeholder', /LU's own folder: C:/)
   await page.mouse.move(1300, 700)
@@ -97,11 +93,11 @@ test('storage', async ({ page }) => {
   rec.hold(1.5)
 
   rec.scene('Browse… picks a folder on another drive. Reset goes back to LU\'s own folder.')
-  await rec.click(page.getByRole('button', { name: 'Browse…' }).first(), {
+  await rec.click(page.getByTestId('builtin-folder-setting').getByRole('button', { name: 'Browse…' }), {
     dur: 0.6, after: 0.9,
     until: () => expect(folder).toHaveValue('D:\\LU-Models'),
   })
-  await rec.click(page.getByRole('button', { name: 'Reset', exact: true }).first(), {
+  await rec.click(page.getByTestId('builtin-folder-setting').getByRole('button', { name: 'Reset', exact: true }), {
     dur: 0.5, after: 0.5,
     until: () => expect(folder).toHaveValue(''),
   })
@@ -125,15 +121,9 @@ test('storage', async ({ page }) => {
     until: () => expect(page.getByText('Imported', { exact: true })).toBeVisible(),
   })
 
-  // The ComfyUI section, opened with its own header.
-  const comfy = page.getByRole('button', { name: /ComfyUI \(Image & Video\)/ }).first()
+  // ComfyUI has its own page, Pictures and video.
   await rec.cam('full', 1, 0.7)
-  // The header sits below the window now: scrolled to the middle first.
-  await center(comfy)
-  await rec.key(300)
-  if ((await comfy.getAttribute('aria-expanded')) === 'false') {
-    await rec.click(comfy, { dur: 0.6, after: 0.2 })
-  }
+  await rec.click(page.locator('[data-settings-page="media"]'), { dur: 0.6, after: 0.2 })
   rec.scene('For ComfyUI, type a Path on another drive before Install ComfyUI.')
   const path = page.getByPlaceholder(/ComfyUI/).last()
   // Path and the install line under it both in the middle of the window.

@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * Fund 1, zweiter Teil, aus T2 (Windows-Box, installierte 3.0.0, 2026-09-11):
- * vor dem Lauf stand in Settings > AI Backends `Ollama DISABLED` mit dem Satz
+ * vor dem Lauf stand in Settings > Providers `Ollama DISABLED` mit dem Satz
  * "Switched off, so its models are not offered in the chat model picker. Press
  * Enable to use it again." Nach einem Neustart und einer durchlaufenen
  * Ersteinrichtung stand dort nur noch `Ollama LOCAL` ohne Abzeichen. Der

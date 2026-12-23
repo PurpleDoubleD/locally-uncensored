@@ -109,12 +109,12 @@ describe('wer abbricht, sagt auch wo man das aendert', () => {
   it('der Hauptlauf nennt seinen', () => {
     const m = erschoepft({ maxToolCalls: 50, maxIterations: 25 }, 'run')
     expect(m).toMatch(/Settings/)
-    expect(m).toMatch(/Generation/)
+    expect(m).toMatch(/Agent runs/)
     expect(m).not.toMatch(/Sub-agents/)
   })
 
   it('ohne Angabe bleibt es beim Hauptlauf — die haeufigere Herkunft', () => {
-    expect(erschoepft({ maxToolCalls: 50, maxIterations: 25 })).toMatch(/Generation/)
+    expect(erschoepft({ maxToolCalls: 50, maxIterations: 25 })).toMatch(/Agent runs/)
   })
 
   it('die Zahlen stehen weiterhin drin', () => {

@@ -3237,7 +3237,7 @@ fn stderr_blames_the_metal_library(stderr: &str) -> bool {
 }
 
 /// The sentence a user reads instead of the Metal compiler output.
-const METAL_LIBRARY_HINT: &str = "This Mac could not prepare the graphics code of the LU Engine, so no model could load. Update the app and macOS to the newest version. Until then Ollama works as a backend, pick it in Settings, AI Backends.";
+const METAL_LIBRARY_HINT: &str = "This Mac could not prepare the graphics code of the LU Engine, so no model could load. Update the app and macOS to the newest version. Until then Ollama works as a backend, pick it in Settings, Providers.";
 
 fn stderr_blames_the_model(stderr: &str) -> bool {
     const MARKERS: &[&str] = &[
@@ -3534,7 +3534,7 @@ fn died_failure_hint(stderr: &str, backend_dir_too_long: bool, on_linux: bool) -
     } else if stderr_blames_the_model(stderr) {
         " The engine could not read the model file. It may be damaged, cut short, or of a type this engine cannot run. Open Models, Get new and download it again, or pick another model.".to_string()
     } else {
-        " Reinstall Locally Uncensored if this keeps happening, or pick a different backend in Settings, AI Backends.".to_string()
+        " Reinstall Locally Uncensored if this keeps happening, or pick a different backend in Settings, Providers.".to_string()
     }
 }
 
@@ -3607,7 +3607,7 @@ pub(crate) fn start_failure_message(
         format!(
             "The LU Engine exited immediately with an illegal-instruction fault. {missing_sentence} \
              {retry_sentence}{repair_sentence} \
-             LU Cloud or a custom endpoint (Settings, AI Backends) stay available in the meantime. \
+             LU Cloud or a custom endpoint (Settings, Providers) stay available in the meantime. \
              Check Settings, Troubleshoot for the CPU features line in the log."
         )
     } else if failure.port_taken {
@@ -3652,7 +3652,7 @@ pub(crate) fn start_failure_message(
         // offload. Once the second attempt has run on the processor by itself,
         // "set GPU Layers to 0" is advice the app has already taken, and
         // repeating it sends the user to a switch that will change nothing.
-        format!("The LU Engine started and exited again before it could serve on port {port}. It was tried twice. This looks like a graphics-card problem. Open Settings, LU Engine and set GPU Layers to 0 to run on the CPU, then try again.")
+        format!("The LU Engine started and exited again before it could serve on port {port}. It was tried twice. This looks like a graphics-card problem. Open Settings, Engine and hardware, LU Engine and set GPU Layers to 0 to run on the CPU, then try again.")
     } else if failure.died && stderr_blames_the_port(&failure.stderr) {
         format!(
             "The LU Engine could not open port {port}. Another program holds it, or the port sits in a range this system has reserved. The app already tried the next free ports and got the same answer. Close that program or reboot, then try again."
@@ -4052,7 +4052,7 @@ fn start_after_stop(
         // is a build from source, and gets the build steps (GH #207).
         engine_binary_error(&candidates, || {
             format!(
-                "The LU Engine program ({}) is missing from this installation. Reinstall Locally Uncensored, or pick a different backend in Settings, AI Backends.",
+                "The LU Engine program ({}) is missing from this installation. Reinstall Locally Uncensored, or pick a different backend in Settings, Providers.",
                 sidecar_binary_name()
             )
         })
@@ -5861,7 +5861,7 @@ pub(crate) fn import_model_file(src: &Path, dest_dir: &Path, name: &str) -> Resu
         format!(
             "Could not link the model into the LU Engine folder ({e}). \
              Linking needs the model file and the LU Engine folder on the same drive. \
-             Set the LU Engine folder (Settings, AI Backends, Storage) to a folder \
+             Set the LU Engine folder (Settings, Models, Storage) to a folder \
              on the drive of the model file and import again, or copy the file into the \
              LU Engine folder yourself."
         )
@@ -12356,7 +12356,7 @@ srv    llama_server: exiting due to model loading error";
         let src = store.path().join("m.gguf");
         std::fs::write(&src, b"w").unwrap();
         let err = import_model_file(&src, &dest.path().join("gone"), "m").unwrap_err();
-        assert!(err.contains("LU Engine folder (Settings, AI Backends, Storage)"), "{err}");
+        assert!(err.contains("LU Engine folder (Settings, Models, Storage)"), "{err}");
         assert!(!err.contains("Move the models folder"), "{err}");
     }
 }

@@ -34,7 +34,7 @@ vi.mock('../../../api/backend', () => ({
 }))
 
 const { ComfyUISettings } = await import('../SettingsPage')
-const { useComfyInstallStore, comfySectionShouldOpen } = await import('../../../stores/comfyInstallStore')
+const { useComfyInstallStore } = await import('../../../stores/comfyInstallStore')
 
 beforeEach(() => {
   useComfyInstallStore.getState().reset()
@@ -91,15 +91,13 @@ describe('the closing line reads as what it is', () => {
 })
 
 describe('the closing line can be dismissed', () => {
-  it('the x clears it, and the section stops unfolding itself', async () => {
+  it('the x clears it', async () => {
     await panelShowing('Repair finished. ComfyUI is ready.', 'ok')
-    expect(comfySectionShouldOpen(useComfyInstallStore.getState())).toBe(true)
 
     await act(async () => { fireEvent.click(screen.getByLabelText('Dismiss this message')) })
 
     expect(screen.queryByTestId('comfy-install-notice')).toBeNull()
     expect(useComfyInstallStore.getState().notice).toBe('')
-    expect(comfySectionShouldOpen(useComfyInstallStore.getState())).toBe(false)
   })
 
   // A16 (A15-5): the Windows counter-check reported "die Erfolgsnotiz hat kein

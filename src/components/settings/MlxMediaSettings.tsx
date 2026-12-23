@@ -27,7 +27,7 @@ import { MAC_IMAGE_SETUP_SIZE, MAC_VIDEO_ENGINE_SIZE } from '../../lib/mac-setup
 import { Hinweis } from '../ui/Hinweis'
 import { ICON_SM } from '../ui/icon-size'
 
-const ROW = 'flex items-center gap-3 p-2.5 rounded-[var(--radius-control)] border border-gray-200 dark:border-white/[0.06]'
+const ROW = 'set-block flex items-center gap-2.5'
 const ROW_TITLE = 't-control text-gray-800 dark:text-gray-200'
 const ROW_TEXT = 't-micro leading-relaxed text-gray-500 dark:text-gray-400 mt-1'
 
@@ -108,7 +108,7 @@ export function MlxMediaSettings() {
           <Loader2 size={ICON_SM} className="animate-spin" /> Setting up…
         </span>
       ) : (
-        <button onClick={() => media.setUpEngine(kind)} className="lu-control shrink-0" disabled={!!lane.queuedId} aria-label={`Set up the ${kind} engine`}>
+        <button onClick={() => media.setUpEngine(kind)} className="set-btn" disabled={!!lane.queuedId} aria-label={`Set up the ${kind} engine`}>
           <Download size={ICON_SM} /> Set up
         </button>
       )}
@@ -116,7 +116,7 @@ export function MlxMediaSettings() {
   )
 
   return (
-    <div className="space-y-2.5" data-testid="mlx-media-settings">
+    <div data-testid="mlx-media-settings">
       <p className="t-micro leading-relaxed text-gray-500 dark:text-gray-400">
         Images and video are made on this Mac with Apple MLX, with no server involved. Each engine is a one-time setup.
       </p>
@@ -143,7 +143,7 @@ export function MlxMediaSettings() {
         </div>
         <button
           onClick={() => { setCategoryFilter('image'); setView('models') }}
-          className="lu-control shrink-0"
+          className="set-btn"
         >
           Manage models
         </button>
@@ -162,7 +162,7 @@ export function MlxMediaSettings() {
               : 'No image model is held in memory right now.'}
           </p>
         </div>
-        <button onClick={() => { void freeMemory() }} className="lu-control shrink-0" disabled={!loadedRepo || freeing}>
+        <button onClick={() => { void freeMemory() }} className="set-btn" disabled={!loadedRepo || freeing}>
           {freeing && <Loader2 size={ICON_SM} className="animate-spin" />} Free memory
         </button>
       </div>
@@ -201,7 +201,7 @@ export function MlxMediaSettings() {
         </div>
         <button
           onClick={() => { setFreeError(null); openMlxLoraFolder().catch((e) => setFreeError(e instanceof Error ? e.message : String(e))) }}
-          className="lu-control shrink-0"
+          className="set-btn"
         >
           <FolderOpen size={ICON_SM} /> Open folder
         </button>
@@ -213,7 +213,7 @@ export function MlxMediaSettings() {
       <Hinweis icon={<KeyRound size={ICON_SM} className="mt-px shrink-0" />}>
         {tokenSet === true ? 'A Hugging Face token is set. ' : tokenSet === false ? 'No Hugging Face token is set. ' : ''}
         These models download from Hugging Face. Anonymous downloads can be slower or rate limited;
-        a free Hugging Face token avoids that. It goes under Hugging Face token, one section up.
+        a free Hugging Face token avoids that. It goes under Keys, Hugging Face token.
       </Hinweis>
     </div>
   )

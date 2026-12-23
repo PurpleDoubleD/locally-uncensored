@@ -707,7 +707,7 @@ async fn searxng(query: &str, count: usize, endpoint: &str, timeout: Duration) -
 
 async fn brave(query: &str, count: usize, key: &str, endpoint: &str, timeout: Duration) -> Outcome {
     if key.is_empty() {
-        return Outcome::Failed("no API key set (Settings, Search Provider)".to_string());
+        return Outcome::Failed("no API key set (Settings, Web search)".to_string());
     }
     let client = match client(timeout, &APP_USER_AGENT) {
         Ok(c) => c,
@@ -731,7 +731,7 @@ async fn brave(query: &str, count: usize, key: &str, endpoint: &str, timeout: Du
 /// Tavily takes the key in the body (older plans) and as Bearer (current docs).
 async fn tavily(query: &str, count: usize, key: &str, endpoint: &str, timeout: Duration) -> Outcome {
     if key.is_empty() {
-        return Outcome::Failed("no API key set (Settings, Search Provider)".to_string());
+        return Outcome::Failed("no API key set (Settings, Web search)".to_string());
     }
     let client = match client(timeout, &APP_USER_AGENT) {
         Ok(c) => c,

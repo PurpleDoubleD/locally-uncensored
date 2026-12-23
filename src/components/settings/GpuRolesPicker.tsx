@@ -118,7 +118,7 @@ export function GpuRolesPicker({ gpus }: { gpus: RoleCard[] }) {
     setSplit(next)
   }
 
-  const selectClass = 'mt-0.5 w-full rounded border border-gray-300 dark:border-white/10 bg-white dark:bg-white/[0.03] px-1.5 py-1 t-micro text-gray-800 dark:text-gray-200 disabled:opacity-50'
+  const selectClass = 'set-field w-full'
 
   const select = (role: 'chat' | 'comfy', title: string, help: string, disabled = false) => (
     <label className="block">
@@ -142,7 +142,7 @@ export function GpuRolesPicker({ gpus }: { gpus: RoleCard[] }) {
   const shared = !!roles.chat && comfyCards(roles).some((c) => sameCard(roles.chat, c))
 
   return (
-    <div className="pt-2 border-t border-white/[0.06] space-y-2" data-testid="gpu-roles">
+    <div className="set-block space-y-2" data-testid="gpu-roles">
       <div>
         <div className="t-micro text-gray-700 dark:text-gray-300 font-medium">Card per task</div>
         <div className="t-micro text-gray-500 mt-0.5 leading-relaxed">
@@ -218,7 +218,7 @@ export function GpuRolesPicker({ gpus }: { gpus: RoleCard[] }) {
           <ul className="mt-1 space-y-1" data-testid="gpu-roles-plan">
             {plan.map((p) => (
               <li key={p.service}>
-                <span className="text-gray-400">{p.service}:</span>{' '}
+                <span className="text-gray-700 dark:text-gray-300">{p.service}:</span>{' '}
                 <span className="font-mono">{[...p.env, ...p.args].join(' ') || 'every card (no pick)'}</span>
                 {p.note && <span className="block">{p.note}</span>}
               </li>

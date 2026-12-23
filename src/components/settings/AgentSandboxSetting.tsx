@@ -26,7 +26,7 @@ export const DOWNGRADE_NOTE = "LU opens them again when it quits, so an older LU
 export const WINDOWS_HINT =
   `Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run at low integrity in a Windows job: they write only there, not in your other folders or the registry, and your key and token folders stay closed. LU's own saved keys and sign-in are sealed while it is on. ${DOWNGRADE_NOTE} Browser profiles and the passwords other programs keep in the Windows Credential Manager stay readable, USB sticks and network drives are not covered, and the internet cannot be blocked on Windows. Stop ends everything a command started. A command the sandbox blocks says so in its output.`
 
-const HINT = 't-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5'
+const HINT = 't-micro pt-1'
 
 /**
  * The agent sandbox (314). The value lives in Rust, not in the settings
@@ -46,7 +46,7 @@ export function AgentSandboxSetting() {
     return () => { live = false }
   }, [])
 
-  if (!status) return error ? <div className={`${HINT} text-red-500`}>{error}</div> : null
+  if (!status) return error ? <div className={`${HINT} text-red-600 dark:text-red-400`}>{error}</div> : null
 
   const change = (mode: ShellSandboxStatus['mode'], blockNetwork: boolean) => {
     if (busy) return
@@ -69,11 +69,9 @@ export function AgentSandboxSetting() {
           label={SANDBOX_LABEL}
           enabled={on}
           onChange={() => change(on ? 'off' : 'workspace', status.blockNetwork)}
+          hint={<>Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, as before 3.1.7. {status.note}</>}
         />
-        <div className={HINT}>
-          Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, as before 3.1.7. {status.note}
-        </div>
-        {error && <div className={`${HINT} text-red-500`}>{error}</div>}
+        {error && <div className={`${HINT} text-red-600 dark:text-red-400`}>{error}</div>}
       </>
     )
   }
@@ -88,27 +86,19 @@ export function AgentSandboxSetting() {
         onChange={() => change(on ? 'off' : 'workspace', status.blockNetwork)}
         // 3.1.8: Beta on Windows only, as the changelog says (lib/beta.ts).
         after={windows ? <BetaMark feature="windows-sandbox" /> : undefined}
+        hint={windows ? WINDOWS_HINT : (
+          <>Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run in {engine}: they write only there, and your key, token and browser folders stay closed. A command the sandbox blocks says so in its output.</>
+        )}
       />
-      {windows ? (
-        <div className={HINT}>{WINDOWS_HINT}</div>
-      ) : (
-        <div className={HINT}>
-          Off: the agent works on the whole computer, your approval settings decide when it asks. On: it stays in its folders, and its commands and code run in {engine}: they write only there, and your key, token and browser folders stay closed. A command the sandbox blocks says so in its output.
-        </div>
-      )}
       {on && !windows && (
-        <>
-          <InlineToggle
-            label={SANDBOX_NETWORK_LABEL}
-            enabled={status.blockNetwork}
-            onChange={() => change('workspace', !status.blockNetwork)}
-          />
-          <div className={HINT}>
-            On: package installs, git clone and downloads fail. Servers on this computer stay reachable.
-          </div>
-        </>
+        <InlineToggle
+          label={SANDBOX_NETWORK_LABEL}
+          enabled={status.blockNetwork}
+          onChange={() => change('workspace', !status.blockNetwork)}
+          hint="On: package installs, git clone and downloads fail. Servers on this computer stay reachable."
+        />
       )}
-      {error && <div className={`${HINT} text-red-500`}>{error}</div>}
+      {error && <div className={`${HINT} text-red-600 dark:text-red-400`}>{error}</div>}
     </>
   )
 }

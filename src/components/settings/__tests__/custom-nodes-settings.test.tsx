@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Settings, ComfyUI node packs (GitHub wish #14): the list shows what sits in
+ * Settings, Pictures and video, ComfyUI node packs (GitHub wish #14): the list shows what sits in
  * custom_nodes with origin, state and disabled packs; a pasted link installs
  * only after the sentence about foreign code was on screen; Remove asks twice
  * and ends in the trash; after a change the Restart button appears.
@@ -71,7 +71,7 @@ afterEach(() => cleanup())
 
 const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement
 
-describe('Settings, ComfyUI node packs', () => {
+describe('Settings, Pictures and video, ComfyUI node packs', () => {
   it('lists every pack with origin, state and what is disabled', async () => {
     render(createElement(CustomNodesSettings))
     await screen.findByText('ComfyUI-GGUF')

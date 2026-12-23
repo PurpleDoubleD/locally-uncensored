@@ -56,7 +56,7 @@ export function RemoteEntry() {
             </button>
           </div>
         )}
-        <button onClick={() => useUIStore.getState().openSettingsAt({ tab: 'voice-remote' })} className="t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 underline underline-offset-2">
+        <button onClick={() => useUIStore.getState().openSettingsAt({ page: 'remote' })} className="t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 underline underline-offset-2">
           Paired devices and settings
         </button>
         {/* Collapsed, the panel's list of earlier Remote chats is out of reach. */}

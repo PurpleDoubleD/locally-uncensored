@@ -141,7 +141,7 @@ describe('W70: the handbook', () => {
 
   it('Settings, Onboarding has Open handbook next to Re-run onboarding', () => {
     const src = readEnglishSource(resolve(__dirname, '../../../settings/SettingsPage.tsx'))
-    const section = src.slice(src.indexOf('<Section title="Onboarding">'), src.indexOf('<UpdateSection />'))
+    const section = src.slice(src.indexOf('<Section title="Setup and handbook">'), src.indexOf('<Section title="Reset">'))
     expect(section).toContain('Re-run onboarding')
     expect(section).toMatch(/onClick=\{\(\) => \{ void openExternal\(handbookUrl\(HANDBOOK_START\)\) \}\}[\s\S]*Open handbook/)
   })

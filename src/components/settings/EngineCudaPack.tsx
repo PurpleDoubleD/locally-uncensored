@@ -127,7 +127,7 @@ export function EngineCudaPack({ gpus }: { gpus: { vendor: string }[] }) {
         <div className="t-micro text-gray-500 mt-0.5 leading-relaxed">
           Runs the local chat on CUDA instead of Vulkan. Downloaded on request, {formatBytes(status.downloadBytes)}: NVIDIA&apos;s CUDA {status.cudaVersion} runtime from nvidia.com and the CUDA module of this LU Engine from the LU release. Needs NVIDIA driver {status.minDriver} or newer.
         </div>
-        <button type="button" className="t-micro underline text-gray-500 hover:text-gray-300" onClick={() => void openExternal(status.licenseUrl)}>
+        <button type="button" className="t-micro underline text-gray-500 hover:text-gray-800 dark:hover:text-gray-200" onClick={() => void openExternal(status.licenseUrl)}>
           NVIDIA CUDA EULA
         </button>
       </div>

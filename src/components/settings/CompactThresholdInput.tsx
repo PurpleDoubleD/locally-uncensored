@@ -69,7 +69,7 @@ export function CompactThresholdInput() {
       max={95}
       step={5}
       placeholder="0"
-      className="w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 t-mono text-right text-gray-300 focus:outline-none focus:border-white/20 disabled:opacity-40"
+      className="set-field w-20 t-mono text-right"
     />
   )
 }

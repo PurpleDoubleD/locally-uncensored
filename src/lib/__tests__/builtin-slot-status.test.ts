@@ -1,6 +1,6 @@
 /**
  * GH #118 leftover, from the counter-check on the real 2.6.7 Windows build
- * (2026-08-29): Settings, AI Backends showed the Built-in Engine as "Failed"
+ * (2026-08-29): Settings, Providers showed the Built-in Engine as "Failed"
  * straight after app start with no chat model loaded. The Test click then put
  * `GET http://127.0.0.1:8127/v1/models net::ERR_CONNECTION_REFUSED` in the
  * console and flipped the very same row to "Connected". The engine was fine.

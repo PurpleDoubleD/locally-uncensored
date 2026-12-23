@@ -32,7 +32,7 @@ const DESKTOP_PINNED: Record<PlatformTextKey, string> = {
   sttSignedOut: "Signed out, sign in again to use cloud dictation",
   sttCloudDown: "Cloud transcription is unavailable right now, try again",
   micHintCloud: "Cloud dictation needs a signed-in account with credits. Sign in under Settings \u2192 Account.",
-  micHintLocal: "Speech-to-text is not installed. Install faster-whisper in Settings \u2192 Voice & Remote.",
+  micHintLocal: "Speech-to-text is not installed. Install faster-whisper in Settings \u2192 Voice.",
   agentBackendLost: "Lost the connection to the local model backend mid-response, it may have crashed, been closed, or was busy swapping models. LU already retried automatically.\n\nCheck that Ollama / LM Studio is running (and the model still loads), then send the message again.\n\nDetails: {details}",
   agentToolTransportSwitched: "This model refused native tool calling, so this run could not use tools. LU has switched it to the prompt-based tool transport, the same one the Coding surface uses. Send your message again and the agent will run with tools.",
   agentNoToolSupport: "This model does not support tool calling, so it can't run in Agent mode. Pick a model shown with the tools badge, or turn tools off for plain chat.",
@@ -42,15 +42,15 @@ const DESKTOP_PINNED: Record<PlatformTextKey, string> = {
   outsideWorkspaceHint: "Outside this chat's working folder. Ask the user to choose the folder that holds it as the working folder, then try again.",
   attachedFileInWorkspace: "Path in your working folder: {path}\nUse your file and shell tools on that path for anything this summary does not answer.",
   repeatedQuestionMarks: "Generation stopped because the local model repeated question marks continuously. Try setting GPU Layers to 0 in LU Engine settings, or verify and download the model again.",
-  engineNotAnswering: "The LU Engine is not answering on {host}. It is either still loading a model, failed to start, or was shut down. Wait for the model to finish loading and send again, or open Settings, AI Backends, LU Engine and start it there.",
-  engineSwitchedOff: "The LU Engine is switched off in Settings, AI Backends. Turn it back on there, or pick a model from another provider.",
+  engineNotAnswering: "The LU Engine is not answering on {host}. It is either still loading a model, failed to start, or was shut down. Wait for the model to finish loading and send again, or open Settings, Models, Engine and hardware, LU Engine and start it there.",
+  engineSwitchedOff: "The LU Engine is switched off in Settings, Providers. Turn it back on there, or pick a model from another provider.",
   engineModelFileMissing: "The LU Engine has no model file named \"{name}\". It may have been deleted, moved, or the download did not finish. Open Models, Get new and download it again, then pick it in the chat.",
   engineModelFileMissingShort: "The LU Engine has no model file named \"{name}\". It may have been deleted, moved, or the download did not finish. Open Models, Get new and download it again.",
   engineNoChatModel: "The LU Engine is installed but has no chat model to load yet. Open Models, Get new and install one, then test again.",
-  engineFileGone: "the file behind that row is not in the LU Engine folder any more. Check Settings, AI Backends, Storage.",
+  engineFileGone: "the file behind that row is not in the LU Engine folder any more. Check Settings, Models, Storage.",
   engineCpuOnly: "Running on the CPU. The GPU start failed; see the log file in Settings > Troubleshoot.",
-  localBackendUnreachable: "{name} is not answering on {host}. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different backend in Settings, AI Backends.",
-  remoteBackendUnreachable: "{name} is not answering on {host}. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL in Settings, AI Backends, and check your network, then send again.",
+  localBackendUnreachable: "{name} is not answering on {host}. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different backend in Settings, Providers.",
+  remoteBackendUnreachable: "{name} is not answering on {host}. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL in Settings, Providers, and check your network, then send again.",
   ollamaOnlyModel: "{model} only runs on Ollama. Enable the Ollama provider (Settings \u2192 Providers) before downloading.",
   docsTitleCloudLocal: "Document Chat (RAG). Files stay on this computer, only matching passages go to the cloud model.",
   docsTitleNoEmbeddings: "Documents need the local embeddings engine. Click to install it.",
@@ -65,7 +65,7 @@ const DESKTOP_PINNED: Record<PlatformTextKey, string> = {
 }
 
 /** What a phone does not have, or does not call by that name. */
-const DESKTOP_ONLY = /LM Studio|this computer|AI Backends|Piper|faster-whisper|\bclick|Downloads folder|System Settings|your machine|Get new|shell tools|from disk|Coding surface|tools badge|GPU Layers|Troubleshoot|Model Storage|Voice & Remote|[\u2013\u2014\u2192]/i
+const DESKTOP_ONLY = /LM Studio|this computer|Settings, (?:Models|Providers|Voice)|Piper|faster-whisper|\bclick|Downloads folder|System Settings|your machine|Get new|shell tools|from disk|Coding surface|tools badge|GPU Layers|Troubleshoot|Model Storage|[\u2013\u2014\u2192]/i
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -154,7 +154,7 @@ describe('places are filled', () => {
   it('desktop: the filled sentence is the old template', () => {
     standOn('windows')
     expect(platformText('engineNotAnswering', { host: '127.0.0.1:8127' })).toBe(
-      'The LU Engine is not answering on 127.0.0.1:8127. It is either still loading a model, failed to start, or was shut down. Wait for the model to finish loading and send again, or open Settings, AI Backends, LU Engine and start it there.',
+      'The LU Engine is not answering on 127.0.0.1:8127. It is either still loading a model, failed to start, or was shut down. Wait for the model to finish loading and send again, or open Settings, Models, Engine and hardware, LU Engine and start it there.',
     )
     expect(platformText('ragContextSmall', { ctx: 2048 })).toBe(
       "Your model's context window is only 2048 tokens. RAG works best with 4096+ tokens \u2014 pick a model with a larger context window (or raise it in your backend's settings).",
@@ -213,8 +213,8 @@ describe('the call sites ask the seam', () => {
       expect(site.engineCpuOnly).toBe(DESKTOP_PINNED.engineCpuOnly)
       expect(site.docsTitleCloudLocal).toBe(DESKTOP_PINNED.docsTitleCloudLocal)
       expect(site.docsTitleNoEmbeddings).toBe(DESKTOP_PINNED.docsTitleNoEmbeddings)
-      expect(site.localBackendUnreachable).toBe('vLLM is not answering on 192.168.1.20:8000. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different backend in Settings, AI Backends.')
-      expect(site.remoteBackendUnreachable).toBe('My API is not answering on api.example.com. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL in Settings, AI Backends, and check your network, then send again.')
+      expect(site.localBackendUnreachable).toBe('vLLM is not answering on 192.168.1.20:8000. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different backend in Settings, Providers.')
+      expect(site.remoteBackendUnreachable).toBe('My API is not answering on api.example.com. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL in Settings, Providers, and check your network, then send again.')
       expect(site.ollamaOnlyModel).toBe('qwen3:8b only runs on Ollama. Enable the Ollama provider (Settings \u2192 Providers) before downloading.')
       expect(site.missingImages).toBe(' 2 images were no longer on this computer and could not be included.')
       expect(site.fileBlock).toContain('Path in your working folder: notes/a.txt\nUse your file and shell tools on that path for anything this summary does not answer.')
@@ -244,7 +244,7 @@ describe('the call sites ask the seam', () => {
       expect(site.micHintCloud).toBe(PLATFORM_TEXTS.micHintCloud.mobile)
       expect(site.micHintLocal).toBe(PLATFORM_TEXTS.micHintLocal.mobile)
       for (const [key, text] of Object.entries(site)) {
-        if (key !== 'ollamaOnlyModel') expect(String(text), key).not.toMatch(/Ollama|LM Studio|this computer|AI Backends|\bclick|shell tools/i)
+        if (key !== 'ollamaOnlyModel') expect(String(text), key).not.toMatch(/Ollama|LM Studio|this computer|Settings, (?:Models|Providers)|\bclick|shell tools/i)
       }
     })
   }

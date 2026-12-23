@@ -15,7 +15,7 @@ import { cpuCauseSuffix } from '../render-budget'
 describe('a served AMD card on Windows is sent to Repair environment', () => {
   it('the Create banner', () => {
     const text = comfyCpuBannerText({ startedCpu: true, mode: 'auto', hasAmd: true, isLinux: false, amdRocmServed: true })
-    expect(text).toMatch(/Press Repair environment in Settings → ComfyUI/)
+    expect(text).toMatch(/Press Repair environment in Settings → Pictures and video → ComfyUI/)
     expect(text).toMatch(/does not have it yet/)
     expect(text).not.toMatch(/ZLUDA/)
   })

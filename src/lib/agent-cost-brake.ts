@@ -155,7 +155,7 @@ export class AgentCostBrake {
           reason: `cost brake: this task used up to ${fmtCredits(this.credits)} credits in ${this.calls} steps (limit ${fmtCredits(this.runCreditLimit)})`,
           message:
             `Paused to protect your credits: this task has used up to ${fmtCredits(this.credits)} credits (${euros(this.credits)}) in ${this.calls} steps. ` +
-            'Send "continue" to go on with the next ' + fmtCredits(this.runCreditLimit) + ', or change the limit in Settings → Agent.',
+            'Send "continue" to go on with the next ' + fmtCredits(this.runCreditLimit) + ', or change the limit in Settings → Agent → Limits.',
         }
         return
       }
@@ -166,7 +166,7 @@ export class AgentCostBrake {
           reason: `cost brake: agent runs used up to ${fmtCredits(hour)} credits in the last hour (limit ${fmtCredits(this.hourCreditLimit)})`,
           message:
             `Paused to protect your credits: agent runs have used up to ${fmtCredits(hour)} credits (${euros(hour)}) in the last hour. ` +
-            'Send "continue" to go on; the next pause comes in an hour at the earliest. The limit is in Settings → Agent.',
+            'Send "continue" to go on; the next pause comes in an hour at the earliest. The limit is in Settings → Agent → Limits.',
         }
         return
       }
@@ -187,7 +187,7 @@ export class AgentCostBrake {
             `Stopped to protect your ${this.luCloud ? 'credits' : 'API budget'}: this run has sent ${fmtTokens(this.sum)} tokens to the model in ${this.calls} steps, ` +
             `the latest step alone ${fmtTokens(n)}. Every step re-reads the whole conversation, so long runs get expensive fast. ` +
             'Send a new message to go on, or start a new chat to begin with a small context. ' +
-            'The token limit per run is in Settings → Agent → Agent Permissions.',
+            'The token limit per run is in Settings → Agent → Limits.',
         }
         return
       }

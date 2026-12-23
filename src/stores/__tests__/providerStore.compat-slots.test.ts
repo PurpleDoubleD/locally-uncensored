@@ -160,7 +160,7 @@ describe('providerStore: extra OpenAI-compatible slots', () => {
     expect(useStore.getState().providers['openai-groq']).toBeUndefined()
   })
 
-  it('"Reset AI Backends" keeps the saved providers of the user', async () => {
+  it('"Reset Models" keeps the saved providers of the user', async () => {
     const useStore = await freshStore()
     useStore.getState().addCompatProvider(GROQ)
     useStore.getState().setProviderApiKey('openai-groq', 'gsk-secret-1')

@@ -3,7 +3,7 @@
  * DIESEM Programmlauf schon weggedrueckt hat.
  *
  * Der Hinweis steht an zwei Stellen: oben im Modellmenue des Chats und oben
- * in Settings, AI Backends, Providers. Vorher hatte jede Stelle ihr eigenes
+ * in Settings, Models, Providers. Vorher hatte jede Stelle ihr eigenes
  * `useState`, also musste man dasselbe X zweimal druecken, und die zweite
  * Stelle widersprach der ersten. Eine Modulvariable ist genau der Speicher,
  * den dieses Projekt fuer sitzungsweite Wegdrueckungen schon benutzt (siehe

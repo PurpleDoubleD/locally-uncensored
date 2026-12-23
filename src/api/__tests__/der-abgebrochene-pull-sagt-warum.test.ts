@@ -48,7 +48,7 @@ describe('Ollama laeuft nicht, und der Nutzer klickt Download', () => {
     expect(e.message).not.toBe('Failed to pull model')
     expect(e.message).toContain('Ollama')
     expect(e.message).toContain('127.0.0.1:11434')
-    expect(e.message).toContain('Settings, AI Backends')
+    expect(e.message).toContain('Settings, Providers')
   })
 })
 

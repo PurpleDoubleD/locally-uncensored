@@ -1,4 +1,6 @@
-import { Smartphone, X } from 'lucide-react'
+import { X } from 'lucide-react'
+import { InlineToggle } from './InlineToggle'
+import { SettingsSubhead } from './SettingRow'
 import { useChatStore } from '../../stores/chatStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -21,25 +23,15 @@ export function SharedChatsSettings() {
   const key = useChatStore(sharedKey)
   const shared = JSON.parse(key) as [string, string][]
   return (
-    <div className="space-y-2" data-testid="shared-chats-settings">
-      <div className="flex items-center gap-1.5">
-        <Smartphone size={12} className="text-gray-500" />
-        <span className="t-micro font-medium text-gray-400">Shared with your phone</span>
-      </div>
+    <div data-testid="shared-chats-settings">
+      <SettingsSubhead>Shared with your phone</SettingsSubhead>
       <p className="t-micro text-gray-500 dark:text-gray-600" data-testid="shared-chats-phone-note">{SHARED_CHATS_PHONE_NOTE_LONG}</p>
-      <label className="flex items-start gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={shareNew}
-          onChange={(e) => updateSettings({ shareNewChatsWithPhone: e.target.checked })}
-          className="mt-0.5"
-          aria-label="Share new chats with paired phones"
-        />
-        <span>
-          <span className="t-micro text-gray-700 dark:text-gray-300 block">Share new chats with paired phones</span>
-          <span className="t-micro text-gray-500 dark:text-gray-600 block">A shared chat runs on this computer. The phone shows it, writes into it and can approve its tools, within the rights of the phone.</span>
-        </span>
-      </label>
+      <InlineToggle
+        label="Share new chats with paired phones"
+        hint="A shared chat runs on this computer. The phone shows it, writes into it and can approve its tools, within the rights of the phone."
+        enabled={shareNew}
+        onChange={() => updateSettings({ shareNewChatsWithPhone: !shareNew })}
+      />
       {shared.length === 0 ? (
         <p className="t-micro text-gray-500 dark:text-gray-600">No chat is shared yet. Use Continue on phone in a chat or in its menu in the chat list.</p>
       ) : (

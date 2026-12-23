@@ -25,7 +25,7 @@ vi.mock('../../stores/cloudAuthStore', async (orig) => ({ ...((await orig()) as 
 import { useVoice, transcribeTake, externalStt, stopSpeechPlayback } from '../useVoice'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { ollamaSpeechUrls, OLLAMA_SPEECH_MODEL } from '../../api/voice'
-import { SpeechSettings } from '../../components/settings/SpeechSettings'
+import { DictationSettings, ReadAloudSettings } from '../../components/settings/SpeechSettings'
 import { setOllamaBase } from '../../api/backend'
 
 const wav = () => new Blob([new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4])], { type: 'audio/wav' })
@@ -108,7 +108,7 @@ describe('Einstellungen: ein Klick traegt LFM3 Audio in Ollama ein', () => {
     backend.backendCall.mockImplementation(async (cmd: string) => (cmd === 'installed_piper_voices' ? [] : { available: false }))
     setOllamaBase('http://localhost:11434')
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'external', ttsMode: 'external', externalTtsVoice: 'alloy' })
-    render(createElement(SpeechSettings))
+    render(createElement('div', null, createElement(DictationSettings), createElement(ReadAloudSettings)))
     const knoepfe = screen.getAllByRole('button', { name: 'Use LFM3 Audio in Ollama' })
     expect(knoepfe).toHaveLength(2)
     for (const k of knoepfe) await act(async () => { fireEvent.click(k) })
@@ -125,10 +125,8 @@ describe('Einstellungen: ein Klick traegt LFM3 Audio in Ollama ein', () => {
     backend.tauri.on = false
     backend.backendCall.mockImplementation(async (cmd: string) => (cmd === 'installed_piper_voices' ? [] : { available: false }))
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ available: false, backend: null }), { status: 200 })))
-    render(createElement(SpeechSettings))
-    const engine = screen.getAllByRole('button', { name: 'LU Engine' })
-    expect(engine).toHaveLength(2)
-    for (const b of engine) await act(async () => { fireEvent.click(b) })
+    render(createElement('div', null, createElement(DictationSettings), createElement(ReadAloudSettings)))
+    for (const id of ['stt-engine', 'tts-engine']) await act(async () => { fireEvent.change(screen.getByTestId(id), { target: { value: 'engine' } }) })
     expect(useVoiceStore.getState()).toMatchObject({ sttMode: 'engine', ttsMode: 'engine' })
     expect(screen.getAllByText(/LFM3 Audio or LFM3 Omni/).length).toBe(2)
     expect(screen.queryByText(/Required for the microphone/)).toBeNull()
@@ -142,12 +140,12 @@ describe('Einstellungen: ein Klick traegt LFM3 Audio in Ollama ein', () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ available: false, backend: null }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'whisper' })
-    const { unmount } = render(createElement(SpeechSettings))
+    const { unmount } = render(createElement(DictationSettings))
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     expect(screen.queryByText(/Required for the microphone/)).not.toBeNull()
     unmount()
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'external' })
-    render(createElement(SpeechSettings))
+    render(createElement(DictationSettings))
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     expect(screen.queryByText(/Required for the microphone/)).toBeNull()
     vi.unstubAllGlobals()

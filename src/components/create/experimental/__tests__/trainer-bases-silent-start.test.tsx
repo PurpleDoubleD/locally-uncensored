@@ -92,7 +92,7 @@ describe('Download base files never does nothing', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Download base files' }))
     await waitFor(() => expect(note()).toMatch(/already in a ComfyUI model folder, but the trainer does not find them/))
     expect(note()).toMatch(/Z Image base model, Text encoder, VAE are/)
-    expect(note()).toMatch(/Settings, AI Backends, ComfyUI/)
+    expect(note()).toMatch(/Settings, Pictures and video, ComfyUI/)
     expect(note()).not.toMatch(/Starting the downloads/)
     expect(screen.getByRole('button', { name: 'Download base files' })).toBeTruthy()
   })

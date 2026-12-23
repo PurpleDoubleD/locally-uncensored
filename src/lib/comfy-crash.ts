@@ -71,7 +71,7 @@ export function comfyCrashText(answer: ComfyAfterCrash | null): string {
     : answer.limited
       ? 'It has now closed three times within ten minutes, so LU leaves it off for now. Create starts it again.'
       : answer.startError
-        ? 'LU could not start it again. Settings, AI Backends shows why.'
+        ? 'LU could not start it again. Settings, Pictures and video shows why.'
         : ''
   return [whatHappened(kind, code), restart, whatNow(kind)].filter(Boolean).join(' ')
 }

@@ -77,14 +77,14 @@ describe('A38: the stop speaks of credits only on LU Cloud', () => {
   it('LU Cloud: credits', () => {
     const msg = haltMessage(new AgentCostBrake({ paid: true, luCloud: true }))
     expect(msg).toMatch(/^Stopped to protect your credits: this run has sent 2\.0M tokens/)
-    expect(msg).toContain('Settings → Agent → Agent Permissions')
+    expect(msg).toContain('Settings → Agent → Limits')
   })
 
   it('own key or another provider: the API budget, and where the setting is', () => {
     const msg = haltMessage(new AgentCostBrake({ paid: true, luCloud: false }))
     expect(msg).toMatch(/^Stopped to protect your API budget: this run has sent 2\.0M tokens/)
     expect(msg).not.toContain('credits')
-    expect(msg).toContain('The token limit per run is in Settings → Agent → Agent Permissions.')
+    expect(msg).toContain('The token limit per run is in Settings → Agent → Limits.')
   })
 
   it('left out, the provider is not LU Cloud', () => {

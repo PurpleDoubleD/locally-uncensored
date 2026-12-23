@@ -206,7 +206,7 @@ pub(crate) fn load_comfy_config_values() -> (u16, String) {
 }
 
 /// The address Ollama has when LU's own setting is left out: `OLLAMA_HOST`
-/// if set, else the default. This is what "Reset AI Backends to defaults"
+/// if set, else the default. This is what "Reset Models to defaults"
 /// goes back to. config.json is skipped on purpose: it still holds the
 /// address the user is resetting away from, and a reset that kept it would
 /// not be one; a hard-coded port would point past a user's OLLAMA_HOST.
