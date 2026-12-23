@@ -86,6 +86,8 @@ export const SCENE_ROLE_MODELS: readonly string[] = [
   'wan-2.1-vace',
   'aleph-2',
   'flux-3-video-edit',
+  // 21.12.2026 (web): the open one of the role, on the second media lane.
+  'wan-2.7-video-edit',
 ]
 
 function studioIds(match: (id: string) => boolean): string[] {
@@ -136,6 +138,8 @@ const ROLE_MEMBERS: Record<StepRole, () => string[]> = {
   extend: () => [
     'preset-wan-2.2-spicy-extend', 'wan-2.2-spicy-extend',
     'wan-3.0-extend', 'seedance-2.5-extend',
+    // 14.12.2026 (web): Kling 4.0 continues by 3 to 30 seconds, up to 4K.
+    'kling-4.0-extend',
   ],
   // Movement from a driving clip onto a character image. Kling 3.0 Pro Motion
   // Control (14.11.2026): the character moves like in the clip, at the highest
@@ -144,7 +148,10 @@ const ROLE_MEMBERS: Record<StepRole, () => string[]> = {
   motion: () => ['scail-2', 'kling-v3-pro-motion-control', 'wan-2.2-animate-2', 'steady-dancer', 'p-video-animate', 'dreamactor-v2'],
   // A clip goes in, the same clip comes back changed. Wan DITTO picks a style
   // from a list, MiniMax H3 follows a sentence.
-  restyle: () => ['wan-ditto', 'minimax-h3-video-edit'],
+  restyle: () => ['wan-ditto', 'minimax-h3-video-edit',
+    // 14.12.2026 (web): Kling 4.0, its Flash tier and FLUX 3.1 follow a
+    // sentence, up to 4K, priced by the length of the clip.
+    'kling-4.0-video-edit', 'kling-4.0-flash-video-edit', 'flux-3.1-video-edit'],
   angles: () => ['qwen-image-angles'],
   // Instruction edits, no mask. flux-dev is excluded: it demands one.
   edit: () => [...STUDIO_EDIT_MODELS, 'qwen-image-edit'],
@@ -260,7 +267,6 @@ const HINTS: Record<string, string> = {
   // Die vier offenen Bildmodelle, die eine Horrorszene wirklich stellen.
   // Geprueft am 19.09.2026 an einem identischen Prompt mit gleichem Seed.
   'z-image': 'Reads full sentences and holds a photoreal scene. Name the room, the light and the lens.',
-  'nucleus-image': 'Reads full sentences. Has a negative prompt: write there what must not appear.',
   'jib-mix-qwen': 'Reads full sentences. Warm, filmic skin. Name the light source and the camera.',
   'wan-2.2-realism': 'Reads full sentences. The most cinematic of the four. Describe the shot like a film still.',
   // Bewegung, nicht Stimmung. Siehe prompt-ideas.ts, MOTION.
@@ -283,7 +289,7 @@ const HINTS: Record<string, string> = {
   'infinitetalk-multi': 'One picture, two voices. Left speaks first unless you say otherwise.',
   'longcat-avatar-multi': 'One picture, two voices, at a quarter of the InfiniteTalk price.',
 
-  'seed-speech-tts': 'Forty voices across ten languages. Natural, and cheap.',
+  'seed-speech-tts': '120 voices across sixteen languages. Natural, and cheap.',
   'minimax-speech-turbo': 'Fast and emotional. Voices: Wise_Woman, Friendly_Person, Deep_Voice_Man, Calm_Woman.',
   'minimax-speech-hd': 'The Turbo voices at higher fidelity, for twice the price.',
   'eleven-v4': 'The most expressive voice, many languages. Costs the most per word.',
@@ -333,6 +339,53 @@ const HINTS: Record<string, string> = {
   'wan-2.1-vace': 'Holds every shape exactly through depth. A plainer look, 5 to 10 seconds, 720p.',
   'aleph-2': 'Renders at 1080p. Clips under 16 MB.',
   'flux-3-video-edit': 'The cheapest. Reads only your words, MP4 clips only.',
+  // 3.1.9: the open one of the role (web 21.12.2026). The web has no line yet.
+  'wan-2.7-video-edit': 'Open weights. 720p or 1080p, 2 to 10 seconds of your scene.',
+  // 3.1.9: the lines of the models the web added up to 22.12.2026.
+  'minimax-h3-max-ref': 'Your pictures set who is in the clip. Name them as @Image1, @Image2 and describe what they do.',
+  'minimax-h3-enhanced-ref': 'Your pictures set who is in the clip. Name them as @Image1, @Image2 and describe what they do.',
+  'minimax-h3-hyper-ref': 'Your pictures set who is in the clip. Name them as @Image1, @Image2 and describe what they do.',
+  'minimax-h3-chili-ref': 'Your pictures set who is in the clip. Name them as @Image1, @Image2 and describe what they do.',
+  'kling-4-image-edit': 'Name your pictures in the instruction as @Image1, @Image2, in the order you added them.',
+  'wan-3.0-pro-t2v': 'Describe the movement, not the mood. Longer clips and higher resolutions cost more.',
+  'wan-3.0-pro-ref': 'Your pictures set who is in the clip. Describe what they do.',
+  'seedance-2.6-t2v': 'Describe the movement, not the mood. Longer clips and higher resolutions cost more.',
+  'seedance-2.6-ref': 'Your pictures set who is in the clip. Describe what they do.',
+  'qwen-edit': 'Say what to change in plain words. Up to three pictures, the result is about one megapixel.',
+  'trellis-2': 'Open model. One clear picture of one object. Higher resolution costs more.',
+  'hunyuan-3d-3.1-text': 'Quick and cheap. Keep the description short, up to 200 characters.',
+  'hunyuan-3d-3.1-image': 'Quick and cheap. One picture of one object.',
+  'tripo-h3.1-text': 'Clean shapes from a description. Finer textures cost more.',
+  'tripo-h3.1-image': 'Clean shapes with sharp textures. Finer textures cost more.',
+  'tripo-h3.1-multiview': 'Two to four views of one object, in the order front, left, back, right.',
+  'seed3d-2.0': 'Very detailed and slow, about six minutes a model.',
+  'rodin-2.5-text': 'Ready to use models from a description.',
+  'rodin-2.5-image': 'Ready to use models. Up to five pictures of the same object.',
+  'meshy-6-lite': 'Turn the texture off for a plain shape at a third of the price.',
+  'hunyuan-3d-v3-text': 'Detailed shapes from a description of up to 1024 characters.',
+  'hunyuan-3d-v3-image': 'One picture of one object. Up to three more sides cost a little extra.',
+  'meshy-7.1-text': 'Clean, ready to use models from a description.',
+  'meshy-7.1-image': 'Turn the texture off for a plain shape at two thirds of the price.',
+  'meshy-7.1-multi': 'Up to four pictures of the same object from different sides.',
+  'tripo-h3.5-text': 'Clean shapes from a description. Finer textures cost more.',
+  'tripo-h3.5-image': 'Clean shapes with sharp textures. Finer textures cost more.',
+  'tripo-h3.5-multiview': 'Two to four views of one object, in the order front, left, back, right.',
+  'seed3d-3.0': 'Very detailed. Up to six views: front, left, back, right, top, bottom.',
+  'meshy-7.5-text': 'Clean, ready to use models from a description.',
+  'meshy-7.5-image': 'Turn the texture off for a plain shape at two thirds of the price.',
+  'meshy-7.5-multi': 'Up to four pictures of the same object from different sides.',
+  'kling-4.0-extend': 'Continues your clip. You pay only for the added seconds.',
+  'kling-4.0-video-edit': 'Say what to change. You pay for the length of your clip.',
+  'kling-4.0-flash-video-edit': 'Say what to change. You pay for the length of your clip.',
+  'flux-3.1-video-edit': 'Say what to change. You pay for the length of your clip.',
+  'tripo-p1-text': 'Light models of up to 20,000 faces. Finer textures cost more.',
+  'tripo-p1-image': 'Light models of up to 20,000 faces. Finer textures cost more.',
+  'tripo-p1-multiview': 'Two to four views of one object, in the order front, left, back, right.',
+  'tripo-p2-text': 'Very clean shapes from a description. Finer textures cost more.',
+  'tripo-p2-image': 'Very clean shapes with sharp textures. Finer textures cost more.',
+  'tripo-p2-multiview': 'Two to four views of one object, in the order front, left, back, right.',
+  'hi3d-3.0-image': 'Very fine detail and slow, about ten minutes a model.',
+  'hi3d-3.0-multiview': 'Two to four views of one object, front first. About ten minutes a model.',
 }
 
 export function modelHint(id: string): string | undefined {

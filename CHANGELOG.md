@@ -60,6 +60,12 @@ catalogue.
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.
   Thanks to mr-codastic (#362).
+- **Create shows every LU Cloud model the web shows.** The app listed only
+  the cloud models it shipped with, so Video had 7 while the web had 16. The
+  built-in list now matches the web, and a cloud model added later appears
+  from the live catalogue without an update when LU Cloud describes it fully;
+  one the app cannot send right stays hidden. Prices come from the catalogue.
+  Kling Motion Control now asks for a prompt, which the service requires.
 - **FLUX.3 Image Klein (#359)** runs its own graph instead of the FLUX.1 one,
   is recognised from the file itself, and its two companion files are in the
   Model Manager. Thanks to patmansk (#360).

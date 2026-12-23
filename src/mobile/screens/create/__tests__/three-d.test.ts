@@ -129,7 +129,8 @@ describe('the detail step', () => {
   it('writes the model’s own field, where the price and the booking read it', () => {
     expect(shownDetail(MESH_IMAGE, {}, 'standard')).toBe('standard')
     pickDetail(MESH_IMAGE, 'fine')
-    expect(useCreateStore.getState().cloudStudioOptions).toEqual({ resolution: 1536 })
+    // The service lists the resolution as text since the web state of 22.12.2026.
+    expect(useCreateStore.getState().cloudStudioOptions).toEqual({ resolution: '1536' })
     expect(shownDetail(MESH_IMAGE, useCreateStore.getState().cloudStudioOptions, 'standard')).toBe('fine')
     pickDetail(MESH_VIEWS, 'draft')
     expect(useCreateStore.getState().cloudStudioOptions).toMatchObject({ texture_quality: 'standard' })

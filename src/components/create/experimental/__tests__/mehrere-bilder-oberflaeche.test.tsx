@@ -197,9 +197,11 @@ describe('Zaehler und Preis mit Anzahl', () => {
     const a = render(<CreditsMeter />)
     expect(screen.queryByText(/Needs/)).toBeNull() // 1 Foto: 3.000
     a.unmount()
-    useCreateStore.setState({ references: [FOTO(1), FOTO(2), FOTO(3), FOTO(4)] }) // 5 Fotos: 3.000 + 4 x 2.000
+    // 5 Fotos: 3.000 + 4 x 1.000. Seit dem Web-Stand vom 22.12.2026 kostet ein
+    // weiteres Foto je nach Aufloesung (extraImageRates), bei 1k 1.000.
+    useCreateStore.setState({ references: [FOTO(1), FOTO(2), FOTO(3), FOTO(4)] })
     render(<CreditsMeter />)
-    expect(screen.getByText(/Needs 11000 credits \(4000 left\)/)).toBeTruthy()
+    expect(screen.getByText(/Needs 7000 credits \(4000 left\)/)).toBeTruthy()
   })
 
   it('der Vorab-Preis fragt mit der echten Bildzahl, hoechstens bis zur Grenze des Modells', async () => {
