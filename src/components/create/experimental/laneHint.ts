@@ -79,6 +79,18 @@ export function missingSourceHint(opts: { intent: CreateIntent; needsSource: boo
 }
 
 /**
+ * Video and Animate share one cloud pick. A model the other tab ran that this
+ * one cannot run, and that has no model of its family here, is not swapped
+ * for another, differently priced one (David, 22.12.2026). The line stands
+ * above the prompt window and on the waiting Create button.
+ */
+export function offLaneVideoLine(label: string, intent: CreateIntent): string {
+  return intent === 'animate'
+    ? `${label} can't start from an image. Pick a model for Animate.`
+    : `${label} needs a start image. Pick a model for Video, or use it in Animate.`
+}
+
+/**
  * Should the caption be on screen right now?
  *
  * Never while a run is going (nothing there is an instruction any more), and

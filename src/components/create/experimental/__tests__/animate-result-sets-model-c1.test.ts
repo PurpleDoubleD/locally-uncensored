@@ -31,23 +31,23 @@ function body(fnStart: string): string {
   return rest.slice(0, rest.indexOf('\n  }, ['))
 }
 
-describe('animateResult sets the video model chip to what the run will really use (C1)', () => {
-  it('imports modelForOp from the cloud catalog store', () => {
-    expect(src).toMatch(/import\s*\{[^}]*modelForOp[^}]*\}\s*from\s*'\.\.\/\.\.\/\.\.\/stores\/cloudCatalogStore'/)
+describe('animateResult leaves the video pick to the chip and the run (C1, 22.12.2026)', () => {
+  // C1 set the pick to modelForOp's answer here. That swapped a Video pick
+  // without an image to video endpoint for the standard Animate model unseen,
+  // the switch David saw booked on 22.12.2026. The chip and the run now take
+  // the pick's twin of its family (modelForOp, videoTwin), and a pick without
+  // one holds the Create button with a line (videoPickOffLane).
+  it('no longer imports modelForOp', () => {
+    expect(src).not.toMatch(/import\s*\{[^}]*modelForOp[^}]*\}\s*from\s*'\.\.\/\.\.\/\.\.\/stores\/cloudCatalogStore'/)
   })
 
-  it('calls setCloudVideoModel(modelForOp(\'video\', \'animate\', ...)) before adopting the source', () => {
+  it('opens Animate and adopts the result without touching the cloud video pick', () => {
     const fn = body('const animateResult = useCallback(async (item: GalleryItem) => {')
     const setIntentAt = fn.indexOf("setIntent('animate')")
-    const setModelAt = fn.indexOf("setCloudVideoModel(modelForOp('video', 'animate'")
     const setSourceAt = fn.indexOf('setSource(await adoptResult(item))')
     expect(setIntentAt).toBeGreaterThan(-1)
-    expect(setModelAt).toBeGreaterThan(-1)
-    expect(setSourceAt).toBeGreaterThan(-1)
-    // Order matters: the chip must already show the coerced model before the
-    // (async, can fail) source adoption runs.
-    expect(setIntentAt).toBeLessThan(setModelAt)
-    expect(setModelAt).toBeLessThan(setSourceAt)
+    expect(setSourceAt).toBeGreaterThan(setIntentAt)
+    expect(fn).not.toContain('setCloudVideoModel')
   })
 
   it('editResultWithMask (the sibling action for "edit") does NOT need the same call: edit has no per-op model chip coercion', () => {
