@@ -2,7 +2,7 @@
 
 All notable changes to Locally Uncensored are documented here.
 
-## [3.1.9] - unreleased
+## [3.1.9] - 2026-12-23
 
 A small update for Create: every LU Cloud model the web lists is in the
 pickers now, and Video and Animate Image keep the model you picked. LU Cloud

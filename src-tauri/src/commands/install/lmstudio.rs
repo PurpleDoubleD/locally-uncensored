@@ -1204,6 +1204,12 @@ mod tests {
 
         /// `lms load` cancels its load in LM Studio on an interrupt and
         /// drops it on a kill, so the interrupt has to arrive first.
+        ///
+        /// The stand-in waits in `wait`, not in a `sleep` in the foreground:
+        /// a shell runs its trap only once a foreground child has ended, and
+        /// under a full test run starting that child again and again took
+        /// longer than the second the interrupt is given (once in 4064). A
+        /// trapped signal ends `wait` at once.
         #[test]
         fn a_cancelled_call_is_interrupted_before_it_is_killed() {
             let dir = tempfile::tempdir().unwrap();
@@ -1211,7 +1217,7 @@ mod tests {
             let ready = dir.path().join("ready");
             let mut cmd = Command::new("sh");
             cmd.arg("-c").arg(format!(
-                "trap 'echo int > \"{}\"; exit 1' INT; echo up > \"{}\"; while :; do sleep 0.05; done",
+                "sleep 30 & trap 'kill $! 2>/dev/null; echo int > \"{}\"; exit 1' INT; echo up > \"{}\"; wait $!",
                 heard.display(),
                 ready.display()
             ));
