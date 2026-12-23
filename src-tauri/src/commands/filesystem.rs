@@ -703,7 +703,8 @@ const HOME_SECRETS: &[&str] = &[
     ".netrc", "_netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".password-store", ".azure", ".oci",
     ".terraform.d", ".mozilla", ".thunderbird", ".local/share/keyrings", ".local/share/kwalletd",
     ".local/share/TelegramDesktop", ".electrum", ".bitcoin", ".ethereum", ".pki", ".vault-token", ".var/app",
-    "Library/Cookies", "Library/WebKit", "Library/Safari", "Library/Mail",
+    // The Nano node keeps its wallets in ~/Nano on Linux (~/Library/Nano on a Mac).
+    "Nano", "Library/Nano", "Library/Cookies", "Library/WebKit", "Library/Safari", "Library/Mail",
     "Library/Messages", "Library/Containers", "Library/Group Containers", "Library/LaunchAgents",
 ];
 
@@ -717,7 +718,7 @@ const APP_DATA_SECRETS: &[&str] = &[
     "Vivaldi", "Opera Software", "Yandex", "Arc", "Mozilla", "Thunderbird", "Waterfox", "LibreWolf",
     "Microsoft/Credentials", "Microsoft/Protect", "Microsoft/Vault", "Microsoft/Crypto", "Microsoft/SystemCertificates",
     "1Password", "Bitwarden", "KeePass", "KeePassXC", "Dashlane", "LastPass", "Keeper", "NordPass", "Proton Pass",
-    "Exodus", "Electrum", "Ethereum", "Bitcoin", "atomic", "Ledger Live", "WalletWasabi",
+    "Exodus", "Electrum", "Ethereum", "Bitcoin", "atomic", "Ledger Live", "WalletWasabi", "Nault", "Nano",
     "discord", "discordcanary", "discordptb", "Telegram Desktop", "Signal", "Slack", "WhatsApp",
     "gnupg", "GitHub CLI", "gcloud", "Docker", "Claude",
 ];
@@ -728,7 +729,7 @@ const APPLICATION_SUPPORT_SECRETS: &[&str] = &[
     "Google/Chrome", "Google/Chrome Beta", "Google/Chrome Canary", "Chromium", "Microsoft Edge", "BraveSoftware",
     "Vivaldi", "com.operasoftware.Opera", "Arc", "Firefox", "Thunderbird", "Orion",
     "1Password", "Bitwarden", "KeePassXC", "Dashlane", "Proton Pass",
-    "Exodus", "Electrum", "Ethereum", "Bitcoin", "Ledger Live",
+    "Exodus", "Electrum", "Ethereum", "Bitcoin", "Ledger Live", "Nault",
     "discord", "Telegram Desktop", "Signal", "Slack", "WhatsApp", "Claude",
     "AddressBook", "CallHistoryDB", "CallHistoryTransactions", "Knowledge", "MobileSync", "com.apple.TCC",
 ];
@@ -746,7 +747,7 @@ const PROGRAM_DATA_DIRS: &[&[&str]] = &[
 const CONFIG_SECRETS: &[&str] = &[
     "google-chrome", "google-chrome-beta", "chromium", "BraveSoftware", "microsoft-edge", "vivaldi", "opera",
     "discord", "Signal", "Slack", "Bitwarden", "1Password", "keepassxc", "gh", "gcloud", "rclone", "hub", "Claude",
-    "sops", "op",
+    "sops", "op", "Nault",
 ];
 
 /// An absolute path outside the workspace, for a run that may leave it.
@@ -4083,6 +4084,8 @@ mod agent_reach_tests {
             &["AppData", "Roaming", "Bitwarden", "data.json"][..],
             &["AppData", "Roaming", "KeePassXC", "x"][..],
             &["AppData", "Roaming", "Exodus", "exodus.wallet"][..],
+            &["AppData", "Roaming", "Nault", "Local Storage", "leveldb"][..],
+            &["AppData", "Local", "Nano", "wallets.ldb"][..],
             &["AppData", "Roaming", "discord", "Local Storage", "leveldb"][..],
             &["AppData", "Roaming", "Telegram Desktop", "tdata"][..],
             &["AppData", "Roaming", "gnupg", "pubring.kbx"][..],
@@ -4091,8 +4094,12 @@ mod agent_reach_tests {
             &["Library", "Application Support", "Firefox", "Profiles"][..],
             &["Library", "Application Support", "1Password"][..],
             &["Library", "Application Support", "Signal"][..],
+            &["Library", "Application Support", "Nault", "Local Storage"][..],
+            &["Library", "Nano", "wallets.ldb"][..],
+            &["Nano", "wallets.ldb"][..],
             &[".config", "google-chrome", "Default"][..],
             &[".config", "gh", "hosts.yml"][..],
+            &[".config", "Nault", "Local Storage"][..],
             &[".local", "share", "TelegramDesktop", "tdata"][..],
         ] {
             assert!(info(&at(parts)).secret.is_some(), "{parts:?} must stay closed");

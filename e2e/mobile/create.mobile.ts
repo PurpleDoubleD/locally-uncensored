@@ -152,7 +152,9 @@ const HEYGEN_AVATAR_COUNT: number = JSON.parse(readFileSync(path.join(path.dirna
 const HEYGEN_MODEL = { id: 'heygen-twin', label: 'HeyGen Presenter', kind: 'video', ops: ['studio'], quote_required: true, tier: 'standard', weights: 'closed' }
 /** Image to video with style LoRAs, a list field. */
 const LORA_MODEL = { id: 'open-video-lora', label: 'OpenVideo + Style LoRA', kind: 'video', adult: true, ops: ['studio'], quote_required: true, tier: 'standard', weights: 'closed' }
-const STUDIO_MODEL = { id: 'nucleus-image', label: 'Nucleus', kind: 'image', adult: true, ops: ['studio'], quote_required: true, tier: 'standard', weights: 'open-family' }
+// MOSS Image: an image model of the register that brings its own controls
+// (Nucleus until the web retired it, 3.1.9).
+const STUDIO_MODEL = { id: 'moss-image', label: 'MOSS Image', kind: 'image', adult: true, ops: ['studio'], quote_required: true, tier: 'standard', weights: 'open-family' }
 
 interface MockJob {
   id: string
@@ -1384,7 +1386,7 @@ for (const size of SIZES) {
       const cloud = new Cloud()
       cloud.studio = true
       await openCreate(page, cloud)
-      await pickModel(page, 'nucleus-image')
+      await pickModel(page, STUDIO_MODEL.id)
       await typePrompt(page, 'a quoted picture')
       await expect(tid(page, 'm-create-price')).toHaveText('1,500')
       await expect(tid(page, 'm-create-price')).toHaveAttribute('data-state', 'known')
@@ -1407,7 +1409,7 @@ for (const size of SIZES) {
       cloud.studio = true
       cloud.quoteDown = true
       await openCreate(page, cloud)
-      await pickModel(page, 'nucleus-image')
+      await pickModel(page, STUDIO_MODEL.id)
       await typePrompt(page, 'a quoted picture')
       await expect(tid(page, 'm-create-price')).toHaveAttribute('data-state', 'unavailable', { timeout: 20_000 })
       await expect(tid(page, 'm-create-generate')).toBeDisabled()
@@ -2196,7 +2198,7 @@ for (const size of SIZES) {
       const cloud = new Cloud()
       cloud.studio = true
       await openCreate(page, cloud)
-      await pickModel(page, 'nucleus-image')
+      await pickModel(page, STUDIO_MODEL.id)
       await typePrompt(page, 'a quoted picture')
       await tid(page, 'm-create-settings').tap()
       await tid(page, 'm-create-model-settings-open').tap()
@@ -2206,19 +2208,21 @@ for (const size of SIZES) {
       await expect(tid(page, 'm-create-opt-picker')).toBeVisible()
       await tid(page, 'm-create-opt-choice').filter({ hasText: '16:9' }).tap()
       await expect(tid(page, 'm-create-opt-aspect-ratio')).toContainText('16:9')
-      await tid(page, 'm-create-opt-output-format').getByRole('radio', { name: 'jpeg' }).tap()
+      // jpeg is MOSS Image's default and is not sent; png is a choice.
+      await tid(page, 'm-create-opt-output-format').getByRole('radio', { name: 'png' }).tap()
       await tid(page, 'm-create-opt-seed-random').tap()
       await expect(tid(page, 'm-create-opt-seed')).not.toHaveValue('0')
       const seed = Number(await tid(page, 'm-create-opt-seed').inputValue())
-      await tid(page, 'm-create-opt-guidance-scale').fill('5')
+      await tid(page, 'm-create-opt-resolution').getByRole('radio', { name: '2k' }).tap()
       await tid(page, 'm-sheet-close').tap()
       await expect(tid(page, 'm-create-price')).toHaveText('1,500', { timeout: 20_000 })
       await run(page)
       await expectResult(page, 'image')
       const sent = JSON.stringify(cloud.submits[0].params)
       expect(sent).toContain('16:9')
-      expect(sent).toContain('jpeg')
+      expect(sent).toContain('png')
       expect(sent).toContain(String(seed))
+      expect(sent).toContain('2k')
       expect(JSON.stringify(cloud.quotes.at(-1))).toContain('16:9')
     })
 
