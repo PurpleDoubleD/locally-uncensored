@@ -66,6 +66,11 @@ catalogue.
 - **Wan 2.2 A14B in QuantStack's folders (#365)** finds its low noise half;
   without one the run stops and names the missing file instead of rendering
   with half a model. Thanks to patmansk (#366).
+- **Repair environment keeps a working environment when a custom node stops
+  ComfyUI from starting.** It checks the start once more without the custom
+  nodes, keeps the new environment when that works, and names the node folder
+  (or the custom_nodes folder). Nodes are never moved or turned off
+  (Discussion 386).
 - **Big image models on a 24 GB card (#361).** A 16 bit model that does not
   fit loads as fp8 where the card supports it, and GGUF text encoders for
   FLUX.1 and Qwen-Image are used when present.
