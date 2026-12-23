@@ -40,10 +40,26 @@ export function studioImageToVideo(): string[] {
   return ids((id, m) => m.kind === 'video' && studioRequiredParams(id).join() === 'source_path')
 }
 
-/** Referenz zu Video: Referenzbilder sind erlaubt, aber keine Pflicht. Das
- *  Standbild der Oberflaeche geht als einzige Referenz hinein. */
+/** Referenz zu Video: das Schema nennt Referenzbilder, aber nicht als Pflicht.
+ *  Das Standbild der Oberflaeche geht als erste Referenz hinein; ohne Bild
+ *  startet der Lauf nicht (studioStartParams). */
 export function studioReferenceVideo(): string[] {
-  return ids((id, m) => m.kind === 'video' && Object.values(m.inputs).includes('image_paths') && !studioRequiredParams(id).length)
+  return ids(isReferenceVideo)
+}
+
+function isReferenceVideo(id: string): boolean {
+  const m = STUDIO_MODELS[id]
+  return m?.kind === 'video' && Object.values(m.inputs).includes('image_paths') && !studioRequiredParams(id).length
+}
+
+/** The job parameters LU asks for before a run starts. A163 (20.12.2026): the
+ *  schema of a reference model calls its pictures optional, so four runs went
+ *  out without one and the service refused each. Without a picture such a run
+ *  has nothing to refer to, so here the first picture is required, on every
+ *  reference model. studioRequiredParams stays what the schema says: the
+ *  pickers sort the models by it. */
+export function studioStartParams(id: string): string[] {
+  return isReferenceVideo(id) ? ['image_paths'] : studioRequiredParams(id)
 }
 
 /** Bildbearbeitung per Anweisung, ohne Maske. Das Standbild der Oberflaeche geht
@@ -53,6 +69,14 @@ export const STUDIO_EDIT_MODELS: readonly string[] = [
   // 29.10.2026 (W3): die geschlossenen Spitzenmodelle, wo der Anbieter einen
   // Bearbeiten-Weg hat. Midjourney und Recraft haben keinen.
   'gpt-image-2-edit', 'nano-banana-pro-edit', 'flux-2-max-edit', 'grok-imagine-quality-edit', 'kling-image-o3-edit',
+  // 24.11.2026: Seedream 5.5 (offen, das Bearbeiten zum Bildmodell oben im
+  // Waehler) und Kling Image 4.0, beide bis zehn Bilder.
+  'seedream-5.5-edit', 'kling-4-image-edit',
+  // 14.12.2026: die neuen Versionen mit Bearbeiten-Weg.
+  'nano-banana-3-edit', 'flux-3.1-image-edit', 'gpt-image-2.6-sunburst-edit', 'gpt-image-2.6-flare-edit',
+  // 14.12.2026, zweite Medienstrecke: Qwen Edit, offen, bis drei Bilder, etwa
+  // ein Megapixel, der billigste offene Editor (0,04 $ je Bild).
+  'qwen-edit',
 ]
 
 // 3D (13.11.2026, Create bekommt 3D). Die drei Wege lesen sich aus den

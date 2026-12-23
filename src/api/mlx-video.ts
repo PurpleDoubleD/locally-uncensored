@@ -12,7 +12,7 @@
  */
 import { backendCall } from './backend'
 import { invokeMedia } from './mlx-invoke'
-import type { ClassifiedModel, ModelType } from './comfyui'
+import { videoLaneTwin, type ClassifiedModel, type ModelType } from './comfyui'
 import { siGbToBytes } from '../lib/formatters'
 import { memoryNeedGb } from '../lib/mac-memory-fit'
 
@@ -552,7 +552,11 @@ export function mlxVideoLaneEntry<T extends Pick<ClassifiedModel, 'name' | 'star
   const needsImage = intent === 'animate' || intent === 'extend'
   // A list that has not arrived yet is no list, not an error.
   const lane = (list ?? []).filter((m) => (needsImage ? m.startImage !== 'none' : m.startImage !== 'required'))
-  return lane.find((m) => m.name === stored) ?? lane[0]
+  // The pick's twin of the same family before the first one (videoLaneTwin):
+  // the chip and the run ask laneVideoModel, which takes the same order.
+  const own = lane.find((m) => m.name === stored)
+  if (own || lane.length === 0) return own ?? lane[0]
+  return videoLaneTwin(lane, list ?? [], stored) ?? lane[0]
 }
 
 /** Build the Create-tab video model list from the installed MLX catalog. */

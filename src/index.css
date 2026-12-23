@@ -3238,7 +3238,19 @@ input[type="range"].neuron-range:disabled { cursor: not-allowed; opacity: 0.5; }
 .lu-hub-rails { grid-column: 1; grid-row: 1; justify-self: end; position: relative; z-index: 1; display: flex; min-width: 0; min-height: 0; padding-left: 16px; }
 /* A phone-wide window: the area takes the whole width, as before. */
 @media (max-width: 520px) {
-  .lu-hub-rails { display: none; }
+  .hub-column + .lu-hub-rails { display: none; }
+}
+/* The stage of the other tabs (David 21.12.2026: the cards did not stand
+   over the prompt window). Its frame takes the whole row, the rails lie on
+   its right end, and what it shows keeps the room of the rails free on both
+   sides, 8 px of it being the frame's own distance to the edge. With a panel
+   open in a narrow window the left side gives way first, so the stage keeps
+   420 px as long as there are that many. */
+.lu-stage-cell { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+.lu-stage-axis {
+  --rail-room: calc(var(--hub-rails, 16px) - 8px);
+  margin-right: var(--rail-room);
+  margin-left: clamp(0px, 100% - var(--rail-room) - 420px, var(--rail-room));
 }
 .lu-hub .hub-stage { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; }
 /* Everything stands on the middle axis of the prompt window: the row of

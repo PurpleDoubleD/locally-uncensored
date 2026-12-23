@@ -2433,7 +2433,7 @@
       "seed"
     ]
   },
-  "base/ltx-2.3/image-to-video": {
+  "lightricks/ltx-2.3/image-to-video": {
     "additionalProperties": false,
     "properties": {
       "duration": {
@@ -2480,7 +2480,7 @@
       "seed"
     ]
   },
-  "base/ltx-2.3/image-to-video-lora": {
+  "lightricks/ltx-2.3/image-to-video-lora": {
     "additionalProperties": false,
     "properties": {
       "duration": {
@@ -2557,7 +2557,7 @@
       "seed"
     ]
   },
-  "base/ltx-2.3/text-to-video": {
+  "lightricks/ltx-2.3/text-to-video": {
     "additionalProperties": false,
     "properties": {
       "aspect_ratio": {
@@ -2609,7 +2609,7 @@
       "seed"
     ]
   },
-  "base/ltx-2.3/text-to-video-lora": {
+  "lightricks/ltx-2.3/text-to-video-lora": {
     "additionalProperties": false,
     "properties": {
       "aspect_ratio": {
@@ -5866,12 +5866,23 @@
           "en",
           "ja",
           "es-mx",
+          "es",
           "id",
           "pt-br",
+          "pt",
           "ko",
           "it",
           "de",
-          "fr"
+          "fr",
+          "th",
+          "vi",
+          "ru",
+          "fil",
+          "ms",
+          "ar",
+          "pl",
+          "tr",
+          "sv"
         ],
         "title": "Language",
         "type": "string",
@@ -5930,50 +5941,129 @@
         "x-ui-component": "textarea"
       },
       "voice": {
-        "default": "stokie_en",
-        "description": "Voice preset to use for speech synthesis.",
+        "default": "en_female_stokie_uranus_bigtts",
+        "description": "Voice to use for speech synthesis. A voice speaks the language of its name.",
         "enum": [
-          "vivi_mixed_en_zh_ja_es_id",
-          "mindy_en_es_id_pt_zh",
-          "stokie_en",
-          "dacey_en",
-          "tim_en",
-          "kian_en_zh",
-          "cedric_en_zh",
-          "sophie_en_zh",
-          "jean_en_zh",
-          "magnus_en_zh",
-          "mabel_en_zh",
-          "nadia_en_zh",
-          "opal_en_zh",
-          "pearl_en_zh",
-          "quentin_en_zh",
-          "vienna_mixed_en_zh",
-          "alina_mixed_en_zh",
-          "corinne_mixed_en_zh",
-          "esther_mixed_en_zh",
-          "freya_mixed_en_zh",
-          "gigi_mixed_en_zh",
-          "holly_mixed_en_zh",
-          "lyla_mixed_en_zh",
-          "daisy_mixed_en_zh",
-          "tracy_es_zh",
-          "jess_ja_es_id_pt_en_zh",
-          "pinky_es_ko_mixed_en_zh",
-          "sweety_ja_es",
-          "sandy_es_mixed_en_zh",
-          "sven_de",
-          "minimi_ja",
-          "usseau_fr",
-          "felipe_es",
-          "han_id",
-          "martins_pt",
-          "enzo_it",
-          "shane_ko",
-          "bonnie_zh",
-          "felix_zh",
-          "celeste_zh",
-          "monkey_king_zh"
+          "en_female_stokie_uranus_bigtts",
+          "en_female_dacey_uranus_bigtts",
+          "en_male_tim_uranus_bigtts",
+          "en_female_nadia_uranus_bigtts",
+          "en_male_kevin_uranus_bigtts",
+          "en_male_jamie_uranus_bigtts",
+          "en_female_hayley_uranus_bigtts",
+          "en_female_skye_uranus_bigtts",
+          "en_male_bruce_uranus_bigtts",
+          "en_male_alex_uranus_bigtts",
+          "en_male_yangguangjieshuonan_uranus_bigtts",
+          "en_male_ronald_uranus_bigtts",
+          "en_male_diyuwenrounan_uranus_bigtts",
+          "en_male_knightley_uranus_bigtts",
+          "en_male_fernando-martinez_uranus_bigtts",
+          "en_male_michael_uranus_bigtts",
+          "en_male_josh_uranus_bigtts",
+          "en_male_motivational-coach_uranus_bigtts",
+          "en_male_marcus_uranus_bigtts",
+          "en_male_valentino_uranus_bigtts",
+          "en_male_david_uranus_bigtts",
+          "en_female_allison_uranus_bigtts",
+          "en_female_wenrouzhishijieshuonv_uranus_bigtts",
+          "en_female_jane_uranus_bigtts",
+          "en_male_cowboy-bob_uranus_bigtts",
+          "en_female_joanne_uranus_bigtts",
+          "en_male_father-christmas_uranus_bigtts",
+          "en_male_hades_uranus_bigtts",
+          "en_male_alberto_uranus_bigtts",
+          "en_female_jenny_uranus_bigtts",
+          "en_male_russell_uranus_bigtts",
+          "en_female_authoritative-informative_uranus_bigtts",
+          "en_male_jidongchuanjiaoshi_uranus_bigtts",
+          "en_female_myra_uranus_bigtts",
+          "en_male_bill-jones_uranus_bigtts",
+          "en_female_pleasant-female_uranus_bigtts",
+          "en_female_brittney_uranus_bigtts",
+          "en_female_mel_uranus_bigtts",
+          "en_female_natasha_uranus_bigtts",
+          "en_male_deep-voice_uranus_bigtts",
+          "en_male_jimmy_uranus_bigtts",
+          "en_male_excited-male-voice_uranus_bigtts",
+          "en_female_xinwenjieshuonv_uranus_bigtts",
+          "en_female_authoritative-british_uranus_bigtts",
+          "en_female_sharron_uranus_bigtts",
+          "en_male_ryan_uranus_bigtts",
+          "zh_female_vv_uranus_bigtts",
+          "zh_male_taocheng_uranus_bigtts",
+          "zh_female_xiaohe_uranus_bigtts",
+          "zh_female_jitangnv_uranus_bigtts",
+          "zh_female_xiaoxue_uranus_bigtts",
+          "zh_male_shaonianzixin_uranus_bigtts",
+          "zh_female_cancan_uranus_bigtts",
+          "zh_female_yingyujiaoxue_uranus_bigtts",
+          "zh_female_meilinvyou_uranus_bigtts",
+          "zh_male_ruyayichen_uranus_bigtts",
+          "zh_female_liuchangnv_uranus_bigtts",
+          "zh_female_linjianvhai_uranus_bigtts",
+          "zh_male_sophie_uranus_bigtts",
+          "zh_female_tianmeixiaoyuan_uranus_bigtts",
+          "zh_female_sajiaoxuemei_uranus_bigtts",
+          "zh_male_sunwukong_uranus_bigtts",
+          "zh_female_shuangkuaisisi_uranus_bigtts",
+          "zh_female_kefunvsheng_uranus_bigtts",
+          "zh_male_dayi_uranus_bigtts",
+          "zh_female_mizai_uranus_bigtts",
+          "zh_female_yuanqi_uranus_bigtts",
+          "ja_female_minimi_uranus_bigtts",
+          "ja_female_shirou_uranus_bigtts",
+          "ja_male_yusuke_uranus_bigtts",
+          "id_male_han_uranus_bigtts",
+          "id_female_phulia_uranus_bigtts",
+          "id_female_cesna_uranus_bigtts",
+          "id_male_ikbal_uranus_bigtts",
+          "id_female_prisma_uranus_bigtts",
+          "th_male_angpao_uranus_bigtts",
+          "th_female_elle_uranus_bigtts",
+          "th_female_cake_uranus_bigtts",
+          "th_male_paran_uranus_bigtts",
+          "vi_female_partner_uranus_bigtts",
+          "vi_female_ruan_uranus_bigtts",
+          "vi_female_ling_uranus_bigtts",
+          "vi_female_linh_uranus_bigtts",
+          "vi_female_wu_uranus_bigtts",
+          "vi_female_hong_uranus_bigtts",
+          "vi_male_wumg_uranus_bigtts",
+          "ko_male_shane_uranus_bigtts",
+          "ms_male_naim_uranus_bigtts",
+          "ms_male_ham_uranus_bigtts",
+          "ms_male_hazeem_uranus_bigtts",
+          "ms_female_qis_uranus_bigtts",
+          "tl_female_annika_uranus_bigtts",
+          "tl_female_hervie_uranus_bigtts",
+          "tl_male_ed_uranus_bigtts",
+          "tl_male_jonathan-palad_uranus_bigtts",
+          "mx_male_marcelo_uranus_bigtts",
+          "mx_male_felipe_uranus_bigtts",
+          "mx_female_leslie_uranus_bigtts",
+          "mx_male_migu_uranus_bigtts",
+          "pt_female_mari_uranus_bigtts",
+          "pt_male_martins_uranus_bigtts",
+          "pt_male_rael_uranus_bigtts",
+          "pt_male_eduardo-s_uranus_bigtts",
+          "ar_female_dina_uranus_bigtts",
+          "ar_male_youssef_uranus_bigtts",
+          "ar_female_fatma_uranus_bigtts",
+          "de_male_sven_uranus_bigtts",
+          "es_male_guillem_uranus_bigtts",
+          "es_male_dani_uranus_bigtts",
+          "es_male_angel_uranus_bigtts",
+          "es_male_francisc_uranus_bigtts",
+          "es_male_mariano_uranus_bigtts",
+          "es_female_romina_uranus_bigtts",
+          "fr_male_usseau_uranus_bigtts",
+          "it_male_enzo_uranus_bigtts",
+          "it_male_luca_uranus_bigtts",
+          "ru_female_sophie_uranus_bigtts",
+          "ru_male_pavel_uranus_bigtts",
+          "ru_female_irinae_uranus_bigtts",
+          "ru_male_vlad_uranus_bigtts"
         ],
         "title": "Voice",
         "type": "string",
@@ -8945,7 +9035,7 @@
       "enable_base64_output"
     ]
   },
-  "base/ltx-2.5/text-to-video": {
+  "lightricks/ltx-2.5/text-to-video": {
     "additionalProperties": false,
     "properties": {
       "aspect_ratio": {
@@ -8998,7 +9088,7 @@
       "seed"
     ]
   },
-  "base/ltx-2.5/image-to-video": {
+  "lightricks/ltx-2.5/image-to-video": {
     "additionalProperties": false,
     "properties": {
       "duration": {
@@ -13701,6 +13791,7 @@
     },
     "required": [
       "image",
+      "prompt",
       "video"
     ],
     "type": "object",
@@ -13728,6 +13819,7 @@
       "duration": {
         "default": 5,
         "description": "The duration of the generated media in seconds.",
+        "enum": [5, 10],
         "maximum": 10,
         "minimum": 5,
         "type": "integer"
@@ -14063,6 +14155,4912 @@
     "x-order-properties": [
       "video",
       "prompt"
+    ]
+  },
+  "base/seedream-v5-5": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "1:1",
+        "description": "The aspect ratio of the generated image.",
+        "enum": [
+          "1:1",
+          "3:2",
+          "16:9",
+          "21:9",
+          "9:16",
+          "2:3",
+          "3:4",
+          "4:3"
+        ],
+        "type": "string"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "1.5k",
+          "2k"
+        ],
+        "type": "string"
+      },
+      "seed": {
+        "description": "The random seed. Leave it empty for a new picture each run; the same seed with the same prompt and settings gives a similar picture.",
+        "maximum": 999999999,
+        "minimum": -999999999,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "seed",
+      "output_format"
+    ]
+  },
+  "base/seedream-v5-5-edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "auto",
+        "description": "The aspect ratio of the edited image. auto follows the first input image.",
+        "enum": [
+          "auto",
+          "1:1",
+          "3:2",
+          "16:9",
+          "21:9",
+          "9:16",
+          "2:3",
+          "3:4",
+          "4:3"
+        ],
+        "type": "string"
+      },
+      "images": {
+        "description": "The images to edit, up to 10. The first one is the base.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "minItems": 1,
+        "type": "array"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The edit instruction: what to change, add or combine across the input images.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "1.5k",
+          "2k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "aspect_ratio",
+      "resolution",
+      "output_format"
+    ]
+  },
+  "base/kling-v4-text-to-image": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "1:1",
+        "description": "The aspect ratio of the generated image.",
+        "enum": [
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "resolution": {
+        "default": "2k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "seed": {
+        "description": "The random seed. Leave it empty for a new picture each run; the same seed with the same prompt and settings gives a similar picture.",
+        "maximum": 999999999,
+        "minimum": -999999999,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "seed",
+      "output_format"
+    ]
+  },
+  "base/kling-v4-image-edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "auto",
+        "description": "The aspect ratio of the edited image. auto follows the first input image.",
+        "enum": [
+          "auto",
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "images": {
+        "description": "The images to edit, up to 10. The first one is the base.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "minItems": 1,
+        "type": "array"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The edit instruction. Refer to the input images as @Image1, @Image2 and so on, in the order they were added.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "resolution": {
+        "default": "2k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "aspect_ratio",
+      "resolution",
+      "output_format"
+    ]
+  },
+  "base/minimax-h3-max-text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "480p",
+        "description": "Output video resolution.",
+        "enum": [
+          "480p",
+          "768p",
+          "1080p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the video scene, action, camera movement and the desired soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-max-image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "480p",
+        "description": "Output video resolution.",
+        "enum": [
+          "480p",
+          "768p",
+          "1080p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired motion, scene and soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "image": {
+        "description": "First-frame image. The output canvas follows this image's aspect ratio.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Optional last-frame image. When provided, the video moves from the first frame to this frame.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "image",
+      "last_image",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-max-reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "480p",
+        "description": "Output video resolution.",
+        "enum": [
+          "480p",
+          "768p",
+          "1080p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired video. Refer to the reference pictures as @Image1, @Image2 and so on, and to the reference audio as @Audio1. Audio is generated natively together with the video.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "reference_images": {
+        "description": "Reference images (up to 9). Each at least 256 pixels on its short side, aspect between 2:5 and 5:2.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array"
+      },
+      "reference_audio": {
+        "description": "Optional reference audio, MP3 or WAV, up to 30 seconds.",
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "adaptive",
+        "description": "Output aspect ratio. adaptive follows the reference pictures.",
+        "enum": [
+          "adaptive",
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "reference_images",
+      "reference_audio",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-max-turbo-text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "480p",
+        "description": "Output video resolution.",
+        "enum": [
+          "480p",
+          "768p",
+          "1080p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the video scene, action, camera movement and the desired soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-max-turbo-image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "480p",
+        "description": "Output video resolution.",
+        "enum": [
+          "480p",
+          "768p",
+          "1080p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired motion, scene and soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 10000,
+        "type": "string"
+      },
+      "image": {
+        "description": "First-frame image. The output canvas follows this image's aspect ratio.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Optional last-frame image. When provided, the video moves from the first frame to this frame.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "image",
+      "last_image",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-enhanced-text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p",
+          "2k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the video scene, action, camera movement and the desired soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-enhanced-reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p",
+          "2k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired video. Refer to the reference pictures as @Image1, @Image2 and so on, and to the reference audio as @Audio1. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "reference_images": {
+        "description": "Reference images (up to 9). Each at least 256 pixels on its short side, aspect between 2:5 and 5:2.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array"
+      },
+      "reference_audio": {
+        "description": "Optional reference audio, MP3 or WAV, up to 30 seconds.",
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio. adaptive follows the reference pictures.",
+        "enum": [
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "reference_images",
+      "reference_audio",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-hyper-text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the video scene, action, camera movement and the desired soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-hyper-image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired motion, scene and soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "image": {
+        "description": "First-frame image. The output canvas follows this image's aspect ratio.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Optional last-frame image. When provided, the video moves from the first frame to this frame.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "image",
+      "last_image",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-hyper-reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired video. Refer to the reference pictures as @Image1, @Image2 and so on, and to the reference audio as @Audio1. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "reference_images": {
+        "description": "Reference images (up to 9). Each at least 256 pixels on its short side, aspect between 2:5 and 5:2.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array"
+      },
+      "reference_audio": {
+        "description": "Optional reference audio, MP3 or WAV, up to 30 seconds.",
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "adaptive",
+        "description": "Output aspect ratio. adaptive follows the reference pictures.",
+        "enum": [
+          "adaptive",
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "reference_images",
+      "reference_audio",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-chili-text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the video scene, action, camera movement and the desired soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-chili-image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired motion, scene and soundtrack. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "image": {
+        "description": "First-frame image. The output canvas follows this image's aspect ratio.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Optional last-frame image. When provided, the video moves from the first frame to this frame.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "image",
+      "last_image",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/minimax-h3-chili-reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "768p",
+        "description": "Output video resolution.",
+        "enum": [
+          "768p"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired video. Refer to the reference pictures as @Image1, @Image2 and so on, and to the reference audio as @Audio1. Audio is generated natively together with the video.",
+        "maxLength": 7000,
+        "type": "string"
+      },
+      "reference_images": {
+        "description": "Reference images (up to 9). Each at least 256 pixels on its short side, aspect between 2:5 and 5:2.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array"
+      },
+      "reference_audio": {
+        "description": "Optional reference audio, MP3 or WAV, up to 30 seconds.",
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "adaptive",
+        "description": "Output aspect ratio. adaptive follows the reference pictures.",
+        "enum": [
+          "adaptive",
+          "16:9",
+          "21:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "reference_images",
+      "reference_audio",
+      "aspect_ratio",
+      "resolution",
+      "duration"
+    ]
+  },
+  "base/wan-2-7-video-to-video": {
+    "additionalProperties": false,
+    "type": "object",
+    "properties": {
+      "prompt": {
+        "description": "Describe the look the video should get.",
+        "maxLength": 2500,
+        "type": "string"
+      },
+      "video": {
+        "description": "The video to change, 2 to 10 seconds.",
+        "type": "string"
+      },
+      "image": {
+        "description": "One optional reference picture.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output video resolution.",
+        "enum": [
+          "720p",
+          "1080p"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "video"
+    ]
+  },
+  "base/wan-3-0-pro-text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          2,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "1080p",
+        "description": "Output video resolution.",
+        "enum": [
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the video scene, action, camera movement and, with sound on, the soundtrack.",
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ],
+        "type": "string"
+      },
+      "audio": {
+        "default": true,
+        "description": "Generate sound together with the video. The price is the same with and without it.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "audio"
+    ]
+  },
+  "base/wan-3-0-pro-image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          2,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "1080p",
+        "description": "Output video resolution.",
+        "enum": [
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired motion, scene and, with sound on, the soundtrack.",
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "image": {
+        "description": "First-frame image.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Optional last-frame image. When provided, the video moves from the first frame to this frame.",
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "adaptive",
+        "description": "Output aspect ratio. adaptive follows the first-frame image.",
+        "enum": [
+          "adaptive",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ],
+        "type": "string"
+      },
+      "audio": {
+        "default": true,
+        "description": "Generate sound together with the video. The price is the same with and without it.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "prompt",
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "image",
+      "last_image",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "audio"
+    ]
+  },
+  "base/wan-3-0-pro-reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          2,
+          5,
+          10,
+          15,
+          20,
+          25,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "1080p",
+        "description": "Output video resolution.",
+        "enum": [
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the desired video. Say who or what of the reference pictures appears and what they do.",
+        "maxLength": 20000,
+        "type": "string"
+      },
+      "reference_images": {
+        "description": "Reference images (up to 10). Each at least 256 pixels on its short side.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+      },
+      "aspect_ratio": {
+        "default": "adaptive",
+        "description": "Output aspect ratio. adaptive follows the reference pictures.",
+        "enum": [
+          "adaptive",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4"
+        ],
+        "type": "string"
+      },
+      "audio": {
+        "default": true,
+        "description": "Generate sound together with the video. The price is the same with and without it.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "reference_images",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "audio"
+    ]
+  },
+  "base/seedance-2-6-text-to-video-basic": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output video resolution.",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the scene, action, camera movement and, with sound on, the soundtrack.",
+        "maxLength": 15000,
+        "type": "string"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "audio": {
+        "default": true,
+        "description": "Generate sound together with the video. The price is the same with and without it.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "audio"
+    ]
+  },
+  "base/seedance-2-6-image-to-video-basic": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output video resolution.",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the scene, action, camera movement and, with sound on, the soundtrack.",
+        "maxLength": 15000,
+        "type": "string"
+      },
+      "image": {
+        "description": "First-frame image.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Optional last-frame image. When provided, the video moves from the first frame to this frame.",
+        "type": "string"
+      },
+      "audio": {
+        "default": true,
+        "description": "Generate sound together with the video. The price is the same with and without it.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "prompt",
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "image",
+      "last_image",
+      "resolution",
+      "duration",
+      "audio"
+    ]
+  },
+  "base/seedance-2-6-reference-to-video-basic": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Output video duration in seconds.",
+        "enum": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output video resolution.",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text description of the scene, action, camera movement and, with sound on, the soundtrack.",
+        "maxLength": 15000,
+        "type": "string"
+      },
+      "reference_images": {
+        "description": "Reference images (up to 9). Each at least 300 pixels on its short side.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array"
+      },
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "audio": {
+        "default": true,
+        "description": "Generate sound together with the video. The price is the same with and without it.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "reference_images",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "audio"
+    ]
+  },
+  "base/qwen-edit-uncensored": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "auto",
+        "description": "The aspect ratio of the edited image. auto follows the first input image.",
+        "enum": [
+          "auto",
+          "1:1",
+          "5:4",
+          "4:3",
+          "3:2",
+          "16:9",
+          "21:9",
+          "4:5",
+          "3:4",
+          "2:3",
+          "9:16",
+          "9:21"
+        ],
+        "type": "string"
+      },
+      "images": {
+        "description": "The images to edit, up to 3. The first one is the base. The result is about one megapixel.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 3,
+        "minItems": 1,
+        "type": "array"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The edit instruction: what to change, add or combine across the input images.",
+        "maxLength": 1500,
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "aspect_ratio",
+      "output_format"
+    ]
+  },
+  "base/lustify-v8": {
+    "additionalProperties": false,
+    "properties": {
+      "negative_prompt": {
+        "description": "What to leave out of the picture.",
+        "maxLength": 1500,
+        "type": "string"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "maxLength": 1500,
+        "type": "string"
+      },
+      "seed": {
+        "description": "The random seed. Leave it empty for a new picture each run; the same seed with the same prompt and settings gives the same picture.",
+        "maximum": 999999999,
+        "minimum": -999999999,
+        "type": "integer"
+      },
+      "size": {
+        "default": "1024*1024",
+        "description": "Width and height of the picture in pixels.",
+        "enum": [
+          "1024*1024",
+          "896*1152",
+          "1152*896",
+          "832*1216",
+          "1216*832",
+          "768*1280",
+          "1280*768"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "size",
+      "negative_prompt",
+      "seed",
+      "output_format"
+    ]
+  },
+  "base/wai-Illustrious": {
+    "additionalProperties": false,
+    "properties": {
+      "negative_prompt": {
+        "description": "What to leave out of the picture.",
+        "maxLength": 1500,
+        "type": "string"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the output image.",
+        "enum": [
+          "jpeg",
+          "png",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "maxLength": 1500,
+        "type": "string"
+      },
+      "seed": {
+        "description": "The random seed. Leave it empty for a new picture each run; the same seed with the same prompt and settings gives the same picture.",
+        "maximum": 999999999,
+        "minimum": -999999999,
+        "type": "integer"
+      },
+      "size": {
+        "default": "1024*1024",
+        "description": "Width and height of the picture in pixels.",
+        "enum": [
+          "1024*1024",
+          "896*1152",
+          "1152*896",
+          "832*1216",
+          "1216*832",
+          "768*1280",
+          "1280*768"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "size",
+      "negative_prompt",
+      "seed",
+      "output_format"
+    ]
+  },
+  "google/nano-banana-3/text-to-image": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "1:1",
+        "description": "The aspect ratio of the generated image. Defaults to 1:1.",
+        "enum": [
+          "1:1",
+          "3:2",
+          "2:3",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9",
+          "1:4",
+          "4:1",
+          "1:8",
+          "8:1"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "background": {
+        "default": "auto",
+        "description": "Background of the output image. transparent returns a PNG with an alpha channel (not available with output_format jpeg); opaque always fills the background; auto lets the model decide from the prompt and the input images.",
+        "enum": [
+          "auto",
+          "transparent",
+          "opaque"
+        ],
+        "type": "string"
+      },
+      "enable_image_search": {
+        "default": false,
+        "description": "If enabled, the model will use image search to enhance the generation with real-time information.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "enable_web_search": {
+        "default": false,
+        "description": "If enabled, the model will use web search to enhance the generation with real-time information.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "output_format": {
+        "default": "png",
+        "description": "The format of the output image.",
+        "enum": [
+          "png",
+          "jpeg"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k",
+          "8k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "background",
+      "enable_web_search",
+      "enable_image_search",
+      "output_format"
+    ]
+  },
+  "google/nano-banana-3/edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the generated image. If not specified, it is determined automatically from the input image.",
+        "enum": [
+          "1:1",
+          "3:2",
+          "2:3",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9",
+          "1:4",
+          "4:1",
+          "1:8",
+          "8:1"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "background": {
+        "default": "auto",
+        "description": "Background of the output image. transparent returns a PNG with an alpha channel (not available with output_format jpeg); opaque always fills the background; auto lets the model decide from the prompt and the input images.",
+        "enum": [
+          "auto",
+          "transparent",
+          "opaque"
+        ],
+        "type": "string"
+      },
+      "enable_image_search": {
+        "default": false,
+        "description": "If enabled, the model will use image search to enhance the generation with real-time information.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "enable_web_search": {
+        "default": false,
+        "description": "If enabled, the model will use web search to enhance the generation with real-time information.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "images": {
+        "description": "List of URLs of input images for editing. The maximum number of images is 14.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 14,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "mask_image": {
+        "description": "Optional mask for the first input image: white areas are redrawn, black areas are kept. It must have the first image's aspect ratio. The result has the same aspect ratio as the first image, so aspect_ratio cannot be set with a mask (such a request is refused). The mask counts as one of the 14 images.",
+        "type": "string",
+        "x-ui-component": "mask",
+        "disabled": true
+      },
+      "output_format": {
+        "default": "png",
+        "description": "The format of the output image.",
+        "enum": [
+          "png",
+          "jpeg"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k",
+          "8k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "mask_image",
+      "aspect_ratio",
+      "resolution",
+      "background",
+      "enable_web_search",
+      "enable_image_search",
+      "output_format"
+    ]
+  },
+  "black-forest-labs/flux-3.1-image/text-to-image": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "1:1",
+        "description": "The aspect ratio of the generated image. Defaults to 1:1.",
+        "enum": [
+          "21:9",
+          "2:1",
+          "16:9",
+          "3:2",
+          "7:5",
+          "4:3",
+          "5:4",
+          "1:1",
+          "4:5",
+          "3:4",
+          "5:7",
+          "2:3",
+          "9:16",
+          "1:2"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio",
+        "x-ui-component": "select"
+      },
+      "bounding_boxes": {
+        "description": "Optional layout: up to 32 elements, each placed in a box. Coordinates are fractions of the image from its top-left corner (0 to 1).",
+        "items": {
+          "properties": {
+            "box": {
+              "description": "Where the element goes in the output image.",
+              "properties": {
+                "x_max": {
+                  "description": "Right edge, as a fraction of the width (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "x_min": {
+                  "description": "Left edge, as a fraction of the width (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y_max": {
+                  "description": "Bottom edge, as a fraction of the height (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y_min": {
+                  "description": "Top edge, as a fraction of the height (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x_min",
+                "y_min",
+                "x_max",
+                "y_max"
+              ],
+              "type": "object",
+              "x-order-properties": [
+                "x_min",
+                "y_min",
+                "x_max",
+                "y_max"
+              ]
+            },
+            "description": {
+              "description": "What the element is.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "id": {
+              "description": "A short name for the element. Refer to it in the prompt as <id>.",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          "required": [
+            "box"
+          ],
+          "type": "object",
+          "x-order-properties": [
+            "id",
+            "description",
+            "box"
+          ]
+        },
+        "maxItems": 32,
+        "type": "array",
+        "x-ui-component": "array",
+        "x-ui-component-props": {
+          "editor": "boxes"
+        },
+        "disabled": true
+      },
+      "mode": {
+        "default": "quality",
+        "description": "quality gives the most detail and the best text; fast is quicker and costs less.",
+        "enum": [
+          "quality",
+          "fast"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the generated image.",
+        "enum": [
+          "jpeg",
+          "png"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "prompt": {
+        "description": "Describe the subject, composition, lighting, style, and any text to include.",
+        "minLength": 1,
+        "type": "string",
+        "x-rows": 5,
+        "x-ui-component": "textarea"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "Output resolution tier. Higher tiers cost more and take longer.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "bounding_boxes",
+      "aspect_ratio",
+      "resolution",
+      "mode",
+      "output_format"
+    ]
+  },
+  "black-forest-labs/flux-3.1-image/edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the generated image. If not specified, it is determined automatically from the input image.",
+        "enum": [
+          "21:9",
+          "2:1",
+          "16:9",
+          "3:2",
+          "7:5",
+          "4:3",
+          "5:4",
+          "1:1",
+          "4:5",
+          "3:4",
+          "5:7",
+          "2:3",
+          "9:16",
+          "1:2"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio",
+        "x-ui-component": "select"
+      },
+      "bounding_boxes": {
+        "description": "Optional layout: up to 32 elements, each placed in a box. Coordinates are fractions of the image from its top-left corner (0 to 1). An element can also be taken from a box in one of the input images.",
+        "items": {
+          "properties": {
+            "box": {
+              "description": "Where the element goes in the output image. Leave it out, with a source, to remove the element.",
+              "properties": {
+                "x_max": {
+                  "description": "Right edge, as a fraction of the width (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "x_min": {
+                  "description": "Left edge, as a fraction of the width (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y_max": {
+                  "description": "Bottom edge, as a fraction of the height (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y_min": {
+                  "description": "Top edge, as a fraction of the height (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x_min",
+                "y_min",
+                "x_max",
+                "y_max"
+              ],
+              "type": "object",
+              "x-order-properties": [
+                "x_min",
+                "y_min",
+                "x_max",
+                "y_max"
+              ]
+            },
+            "description": {
+              "description": "What the element is.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "id": {
+              "description": "A short name for the element. Refer to it in the prompt as <id>.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "source_box": {
+              "description": "Where the element is in that input image.",
+              "properties": {
+                "x_max": {
+                  "description": "Right edge, as a fraction of the width (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "x_min": {
+                  "description": "Left edge, as a fraction of the width (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y_max": {
+                  "description": "Bottom edge, as a fraction of the height (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y_min": {
+                  "description": "Top edge, as a fraction of the height (0 to 1).",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x_min",
+                "y_min",
+                "x_max",
+                "y_max"
+              ],
+              "type": "object",
+              "x-order-properties": [
+                "x_min",
+                "y_min",
+                "x_max",
+                "y_max"
+              ]
+            },
+            "source_image": {
+              "description": "The number of the input image the element is taken from, starting at 1.",
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object",
+          "x-order-properties": [
+            "id",
+            "description",
+            "box",
+            "source_image",
+            "source_box"
+          ]
+        },
+        "maxItems": 32,
+        "type": "array",
+        "x-ui-component": "array",
+        "x-ui-component-props": {
+          "editor": "boxes"
+        },
+        "disabled": true
+      },
+      "images": {
+        "description": "Upload 1-10 input images in reference order (1-9 with a mask). Each must be at least 256 pixels per dimension and at most 4 megapixels. Omit aspect_ratio to follow the first image.",
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 10,
+        "minItems": 1,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "mask_image": {
+        "description": "Optional mask for the first input image: white areas are edited, black areas are kept. It must have the first image's aspect ratio. With a mask, at most 9 input images, and aspect_ratio cannot be set.",
+        "type": "string",
+        "x-ui-component": "mask",
+        "disabled": true
+      },
+      "mode": {
+        "default": "quality",
+        "description": "quality gives the most detail and the best text; fast is quicker and costs less.",
+        "enum": [
+          "quality",
+          "fast"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "output_format": {
+        "default": "jpeg",
+        "description": "The format of the generated image.",
+        "enum": [
+          "jpeg",
+          "png"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "prompt": {
+        "description": "Describe the changes. Refer to input images by their order, such as image 1 or image 2.",
+        "minLength": 1,
+        "type": "string",
+        "x-rows": 5,
+        "x-ui-component": "textarea"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "Output resolution tier. Higher tiers cost more and take longer.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "mask_image",
+      "bounding_boxes",
+      "aspect_ratio",
+      "resolution",
+      "mode",
+      "output_format"
+    ]
+  },
+  "openai/gpt-image-2.6-sunburst/text-to-image": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "1:1",
+        "description": "The aspect ratio of the generated image. Defaults to 1:1.",
+        "enum": [
+          "1:1",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "9:21",
+          "21:9"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "background": {
+        "default": "opaque",
+        "description": "Background of the generated image. transparent gives a see-through background and returns a PNG whatever output_format is; opaque is a solid background; auto lets the model decide.",
+        "enum": [
+          "auto",
+          "transparent",
+          "opaque"
+        ],
+        "type": "string"
+      },
+      "complexity": {
+        "default": "high",
+        "description": "How much planning the model does before drawing. Higher complexity improves layout and scene understanding on detailed prompts and takes a little longer; it does not change the price.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "frame_count": {
+        "default": 9,
+        "description": "GIF only: number of animation frames (2-16).",
+        "maximum": 16,
+        "minimum": 2,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "frame_duration_ms": {
+        "default": 200,
+        "description": "GIF only: milliseconds per frame (20-2000).",
+        "maximum": 2000,
+        "minimum": 20,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "output_format": {
+        "default": "png",
+        "description": "The format of the output image. gif returns an animation, svg a vector image.",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "quality": {
+        "default": "medium",
+        "description": "Rendering quality. Higher tiers add detail and cost more: low is the fastest draft tier, medium is the balanced default, high, xhigh and max add fidelity.",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "quality",
+      "complexity",
+      "output_format",
+      "background",
+      "frame_count",
+      "frame_duration_ms"
+    ]
+  },
+  "openai/gpt-image-2.6-sunburst/edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the generated image. If not specified, it is determined automatically from the input image.",
+        "enum": [
+          "1:1",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "9:21",
+          "21:9"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "background": {
+        "default": "opaque",
+        "description": "Background of the generated image. transparent gives a see-through background and returns a PNG whatever output_format is; opaque is a solid background; auto lets the model decide.",
+        "enum": [
+          "auto",
+          "transparent",
+          "opaque"
+        ],
+        "type": "string"
+      },
+      "complexity": {
+        "default": "high",
+        "description": "How much planning the model does before drawing. Higher complexity improves layout and scene understanding on detailed prompts and takes a little longer; it does not change the price.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "frame_count": {
+        "default": 9,
+        "description": "GIF only: number of animation frames (2-16).",
+        "maximum": 16,
+        "minimum": 2,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "frame_duration_ms": {
+        "default": 200,
+        "description": "GIF only: milliseconds per frame (20-2000).",
+        "maximum": 2000,
+        "minimum": 20,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "images": {
+        "description": "List of URLs of input images for editing.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 16,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "markup_image": {
+        "description": "Optional transparent PNG of annotations (circles, arrows, notes) drawn over the first input image to show where and how to edit it. Use either mask_image or markup_image.",
+        "type": "string",
+        "x-ui-component": "markup",
+        "disabled": true
+      },
+      "mask_image": {
+        "description": "Optional mask for the first input image: white marks the area to edit, black the area to keep (a PNG where transparent marks the area to edit is also accepted). It is resized to the first image.",
+        "type": "string",
+        "x-mask-submit-format": "url",
+        "x-ui-component": "mask",
+        "disabled": true
+      },
+      "output_format": {
+        "default": "png",
+        "description": "The format of the output image. gif returns an animation.",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "quality": {
+        "default": "medium",
+        "description": "Rendering quality. Higher tiers add detail and cost more: low is the fastest draft tier, medium is the balanced default, high, xhigh and max add fidelity.",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "mask_image",
+      "markup_image",
+      "aspect_ratio",
+      "resolution",
+      "quality",
+      "complexity",
+      "output_format",
+      "background",
+      "frame_count",
+      "frame_duration_ms"
+    ]
+  },
+  "openai/gpt-image-2.6-flare/text-to-image": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "1:1",
+        "description": "The aspect ratio of the generated image. Defaults to 1:1.",
+        "enum": [
+          "1:1",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "9:21",
+          "21:9"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "background": {
+        "default": "opaque",
+        "description": "Background of the generated image. transparent gives a see-through background and returns a PNG whatever output_format is; opaque is a solid background; auto lets the model decide.",
+        "enum": [
+          "auto",
+          "transparent",
+          "opaque"
+        ],
+        "type": "string"
+      },
+      "complexity": {
+        "default": "high",
+        "description": "How much planning the model does before drawing. Higher complexity improves layout and scene understanding on detailed prompts and takes a little longer; it does not change the price.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "frame_count": {
+        "default": 9,
+        "description": "GIF only: number of animation frames (2-16).",
+        "maximum": 16,
+        "minimum": 2,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "frame_duration_ms": {
+        "default": 200,
+        "description": "GIF only: milliseconds per frame (20-2000).",
+        "maximum": 2000,
+        "minimum": 20,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "output_format": {
+        "default": "png",
+        "description": "The format of the output image. gif returns an animation, svg a vector image.",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "quality": {
+        "default": "medium",
+        "description": "Rendering quality. Higher tiers add detail and cost more: low is the fastest draft tier, medium is the balanced default, high, xhigh and max add fidelity.",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "quality",
+      "complexity",
+      "output_format",
+      "background",
+      "frame_count",
+      "frame_duration_ms"
+    ]
+  },
+  "openai/gpt-image-2.6-flare/edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the generated image. If not specified, it is determined automatically from the input image.",
+        "enum": [
+          "1:1",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "9:21",
+          "21:9"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "background": {
+        "default": "opaque",
+        "description": "Background of the generated image. transparent gives a see-through background and returns a PNG whatever output_format is; opaque is a solid background; auto lets the model decide.",
+        "enum": [
+          "auto",
+          "transparent",
+          "opaque"
+        ],
+        "type": "string"
+      },
+      "complexity": {
+        "default": "high",
+        "description": "How much planning the model does before drawing. Higher complexity improves layout and scene understanding on detailed prompts and takes a little longer; it does not change the price.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "type": "string"
+      },
+      "frame_count": {
+        "default": 9,
+        "description": "GIF only: number of animation frames (2-16).",
+        "maximum": 16,
+        "minimum": 2,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "frame_duration_ms": {
+        "default": 200,
+        "description": "GIF only: milliseconds per frame (20-2000).",
+        "maximum": 2000,
+        "minimum": 20,
+        "type": "integer",
+        "x-ui-component": "slider",
+        "disabled": true
+      },
+      "images": {
+        "description": "List of URLs of input images for editing.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 16,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "markup_image": {
+        "description": "Optional transparent PNG of annotations (circles, arrows, notes) drawn over the first input image to show where and how to edit it. Use either mask_image or markup_image.",
+        "type": "string",
+        "x-ui-component": "markup",
+        "disabled": true
+      },
+      "mask_image": {
+        "description": "Optional mask for the first input image: white marks the area to edit, black the area to keep (a PNG where transparent marks the area to edit is also accepted). It is resized to the first image.",
+        "type": "string",
+        "x-mask-submit-format": "url",
+        "x-ui-component": "mask",
+        "disabled": true
+      },
+      "output_format": {
+        "default": "png",
+        "description": "The format of the output image. gif returns an animation.",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "quality": {
+        "default": "medium",
+        "description": "Rendering quality. Higher tiers add detail and cost more: low is the fastest draft tier, medium is the balanced default, high, xhigh and max add fidelity.",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "type": "string"
+      },
+      "resolution": {
+        "default": "1k",
+        "description": "The resolution of the output image.",
+        "enum": [
+          "1k",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "mask_image",
+      "markup_image",
+      "aspect_ratio",
+      "resolution",
+      "quality",
+      "complexity",
+      "output_format",
+      "background",
+      "frame_count",
+      "frame_duration_ms"
+    ]
+  },
+  "bytedance/seedance-2.5-flash/image-to-video-spicy": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (4-30s).",
+        "maximum": 30,
+        "minimum": 4,
+        "type": "integer",
+        "x-ui-component": "slider"
+      },
+      "generate_audio": {
+        "default": true,
+        "description": "Whether to generate native audio synchronized with the output video. Defaults to true.",
+        "type": "boolean"
+      },
+      "image": {
+        "description": "Start image URL to guide the video generation.",
+        "type": "string"
+      },
+      "last_image": {
+        "description": "Last frame image URL for video continuation.",
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Describe the scene, action, camera movement, and mood for the video.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "The output video resolution.",
+        "enum": [
+          "480p",
+          "720p"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "seed": {
+        "description": "The random seed to use for the generation. -1 means a random seed will be used.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "image",
+      "prompt",
+      "last_image",
+      "resolution",
+      "duration",
+      "generate_audio",
+      "seed"
+    ]
+  },
+  "kwaivgi/kling-v4.0/text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "The aspect ratio of the generated video.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (3-30).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "dynamic_range": {
+        "default": "sdr",
+        "description": "Dynamic range. hdr is 10-bit HLG and needs resolution 1080p or 4k; it adds a per-second charge. sdr is standard.",
+        "enum": [
+          "sdr",
+          "hdr"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output resolution: 720p, 1080p or 4k (native 3840x2160).",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "resolution",
+      "dynamic_range",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0/image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the generated video. Leave it out to follow the first frame.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (3-30).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "dynamic_range": {
+        "default": "sdr",
+        "description": "Dynamic range. hdr is 10-bit HLG and needs resolution 1080p or 4k; it adds a per-second charge. sdr is standard.",
+        "enum": [
+          "sdr",
+          "hdr"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "image": {
+        "description": "First frame image URL. Supported formats: .jpg/.jpeg/.png.",
+        "type": "string"
+      },
+      "keyframes": {
+        "description": "Middle frames in order (image, last_image and keyframes together are at most 10). Requires image.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "last_image": {
+        "description": "Last frame image URL. Requires image.",
+        "type": "string",
+        "x-aliases": [
+          "end_image"
+        ]
+      },
+      "prompt": {
+        "description": "Text prompt describing the motion.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output resolution: 720p, 1080p or 4k (native 3840x2160).",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "image",
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "image",
+      "prompt",
+      "last_image",
+      "keyframes",
+      "resolution",
+      "dynamic_range",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0/reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "auto",
+        "description": "The aspect ratio of the generated video; auto follows the reference images or video.",
+        "enum": [
+          "auto",
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "audios": {
+        "description": "Reference audios (up to 3), 5-30 seconds each. They guide the voice and sound of the video.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 3,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (3-30).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "dynamic_range": {
+        "default": "sdr",
+        "description": "Dynamic range. hdr is 10-bit HLG and needs resolution 1080p or 4k; it adds a per-second charge. sdr is standard.",
+        "enum": [
+          "sdr",
+          "hdr"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "images": {
+        "description": "Reference images (up to 10).",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "keep_original_sound": {
+        "default": false,
+        "description": "Keep the reference video's own sound instead of generating new audio. Requires videos.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation. Refer to reference images as @Image1, @Image2, ... (in array order), to reference videos as @Video1, @Video2, ... and to reference audios as @Audio1, @Audio2, ...",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output resolution: 720p, 1080p or 4k (native 3840x2160).",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "videos": {
+        "description": "Reference videos (up to 5). They guide motion, camera and pacing; together they are used for up to 30 seconds.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 5,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "videos",
+      "audios",
+      "keep_original_sound",
+      "resolution",
+      "dynamic_range",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0/video-extend": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Length in seconds of the new segment to append (3-30).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "last_image": {
+        "description": "Optional target last-frame image URL. When provided, the new segment interpolates from the input video's last frame to this image.",
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Describe the continuation - action, camera movement, lighting and sound. Audio is generated together with the picture.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output resolution: 720p, 1080p or 4k (native 3840x2160).",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "video": {
+        "description": "URL of the video to extend. The new segment is generated from its last frame and appended to the original.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "video"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "video",
+      "last_image",
+      "resolution",
+      "duration"
+    ]
+  },
+  "kwaivgi/kling-v4.0/video-edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "Aspect ratio of the output video. Follows the input video if not specified.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "audios": {
+        "description": "Reference audios (up to 3), 5-30 seconds each. They guide the voice and sound of the video.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 3,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "duration": {
+        "description": "Output duration in seconds (3-30). Follows the input video's length if not specified.",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "type": "integer",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "images": {
+        "description": "Optional reference images (up to 10) for a subject, object or style to bring into the edit.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "keep_original_sound": {
+        "default": false,
+        "description": "Keep the input video's own sound instead of generating new synchronized audio.",
+        "type": "boolean"
+      },
+      "prompt": {
+        "description": "Describe the edit you want applied to the video - change a subject, the setting, the weather or the style. Refer to the video as @Video1, to reference images as @Image1, @Image2, ... and to reference audios as @Audio1, @Audio2, ... in array order.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Output resolution: 720p, 1080p or 4k (native 3840x2160).",
+        "enum": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "video": {
+        "description": "URL of the video to edit. The edit keeps its scene, subject and motion; 3-30 seconds, longer videos are trimmed to 30 seconds.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "video"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "video",
+      "images",
+      "audios",
+      "keep_original_sound",
+      "resolution",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0-flash/text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "The aspect ratio of the generated video.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (3-20).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0-flash/image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the generated video. Leave it out to follow the first frame.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (3-20).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "image": {
+        "description": "First frame image URL. Supported formats: .jpg/.jpeg/.png.",
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Text prompt describing the motion.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "image",
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "image",
+      "prompt",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0-flash/reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "auto",
+        "description": "The aspect ratio of the generated video; auto follows the reference images or video.",
+        "enum": [
+          "auto",
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "duration": {
+        "default": 5,
+        "description": "The duration of the generated video in seconds (3-20).",
+        "enum": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "type": "integer",
+        "x-ui-component": "select"
+      },
+      "images": {
+        "description": "Reference images (up to 10).",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "keep_original_sound": {
+        "default": false,
+        "description": "Keep the reference video's own sound instead of generating new audio. Requires videos.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "prompt": {
+        "description": "The positive prompt for the generation. Refer to reference images as @Image1, @Image2, ... (in array order) and to reference videos as @Video1, @Video2, ...",
+        "type": "string"
+      },
+      "videos": {
+        "description": "Reference videos (up to 5). They guide motion, camera and pacing; together they are used for up to 20 seconds.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 5,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "videos",
+      "keep_original_sound",
+      "duration",
+      "aspect_ratio"
+    ]
+  },
+  "kwaivgi/kling-v4.0-flash/video-edit": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "Aspect ratio of the output video. Follows the input video if not specified.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "21:9"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "images": {
+        "description": "Optional reference images (up to 10) for a subject, object or style to bring into the edit.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "keep_original_sound": {
+        "default": false,
+        "description": "Keep the input video's own sound instead of generating new synchronized audio.",
+        "type": "boolean"
+      },
+      "prompt": {
+        "description": "Describe the edit you want applied to the video - change a subject, the setting, the weather or the style. Refer to reference images as @Image1, @Image2, ... in array order.",
+        "type": "string"
+      },
+      "video": {
+        "description": "URL of the video to edit. The edit keeps its scene, subject and motion; 3-20 seconds, longer videos are trimmed to 20 seconds.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt",
+      "video"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "video",
+      "images",
+      "keep_original_sound",
+      "aspect_ratio"
+    ]
+  },
+  "black-forest-labs/flux-3.1-video/text-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "default": "16:9",
+        "description": "The aspect ratio of the video.",
+        "enum": [
+          "21:9",
+          "2:1",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "9:21"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "duration": {
+        "default": 5,
+        "description": "Video length in seconds (5-20).",
+        "maximum": 20,
+        "minimum": 5,
+        "type": "integer",
+        "x-ui-component": "slider"
+      },
+      "mode": {
+        "default": "quality",
+        "description": "quality for the best result, fast for a lower price and quicker drafts.",
+        "enum": [
+          "quality",
+          "fast"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Describe the video: subject, action, camera and sound.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Resolution of the generated video.",
+        "enum": [
+          "720p",
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "mode"
+    ]
+  },
+  "black-forest-labs/flux-3.1-video/image-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "duration": {
+        "default": 5,
+        "description": "Video length in seconds (5-20).",
+        "maximum": 20,
+        "minimum": 5,
+        "type": "integer",
+        "x-ui-component": "slider"
+      },
+      "image": {
+        "description": "The first frame of the video. The video keeps its shape.",
+        "type": "string"
+      },
+      "mode": {
+        "default": "quality",
+        "description": "quality for the best result, fast for a lower price and quicker drafts.",
+        "enum": [
+          "quality",
+          "fast"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Describe the video: subject, action, camera and sound.",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Resolution of the generated video.",
+        "enum": [
+          "720p",
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "image",
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "image",
+      "prompt",
+      "resolution",
+      "duration",
+      "mode"
+    ]
+  },
+  "black-forest-labs/flux-3.1-video/reference-to-video": {
+    "additionalProperties": false,
+    "properties": {
+      "aspect_ratio": {
+        "description": "The aspect ratio of the video. Leave empty to let the references decide.",
+        "enum": [
+          "21:9",
+          "2:1",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "9:21"
+        ],
+        "type": "string",
+        "x-placeholder": "Select aspect ratio"
+      },
+      "audios": {
+        "description": "Reference audio, such as a voice or a song (up to 2).",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 2,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "duration": {
+        "default": 5,
+        "description": "Video length in seconds (5-20).",
+        "maximum": 20,
+        "minimum": 5,
+        "type": "integer",
+        "x-ui-component": "slider"
+      },
+      "images": {
+        "description": "Reference images: characters, products, outfits, places (up to 8 references in total).",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 8,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "mode": {
+        "default": "quality",
+        "description": "quality for the best result, fast for a lower price and quicker drafts.",
+        "enum": [
+          "quality",
+          "fast"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Describe the video and how to use the references, for example \"the woman from image 1 wears the jacket from image 2\".",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Resolution of the generated video.",
+        "enum": [
+          "720p",
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "videos": {
+        "description": "Reference videos for motion or style (up to 3; the first 20 seconds of each are used).",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 3,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "images",
+      "videos",
+      "audios",
+      "aspect_ratio",
+      "resolution",
+      "duration",
+      "mode"
+    ]
+  },
+  "black-forest-labs/flux-3.1-video/video-edit": {
+    "additionalProperties": false,
+    "properties": {
+      "images": {
+        "description": "Optional reference images for the edit (up to 7).",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 7,
+        "type": "array",
+        "x-ui-component": "uploaders",
+        "disabled": true
+      },
+      "mode": {
+        "default": "quality",
+        "description": "quality for the best result, fast for a lower price and quicker drafts.",
+        "enum": [
+          "quality",
+          "fast"
+        ],
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Describe the change, for example \"make the jacket red\" or \"replace the man with the woman from image 1\".",
+        "type": "string"
+      },
+      "resolution": {
+        "default": "720p",
+        "description": "Resolution of the generated video.",
+        "enum": [
+          "720p",
+          "1080p",
+          "2k",
+          "4k"
+        ],
+        "type": "string"
+      },
+      "video": {
+        "description": "The video to edit. Only the first 20 seconds are used. The generated result may differ in duration from the processed source clip.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "video",
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "video",
+      "prompt",
+      "images",
+      "resolution",
+      "mode"
+    ]
+  },
+  "tripo3d/h3.5/text-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "auto_size": {
+        "default": false,
+        "description": "Estimate the object size and express model dimensions in meters. Requires textured output. Check the scale before use.",
+        "type": "boolean"
+      },
+      "delight": {
+        "default": false,
+        "description": "Reduce lighting baked into the source before texturing.",
+        "type": "boolean"
+      },
+      "export_uv": {
+        "default": true,
+        "description": "Enable UV unwrapping during generation. Disabling it skips this step; UVs can still be generated during texturing.",
+        "type": "boolean"
+      },
+      "face_limit": {
+        "description": "Maximum number of faces. Omit for adaptive. Up to 2,000,000 (5,000,000 with detailed geometry); at least 5,000.",
+        "maximum": 5000000,
+        "minimum": 5000,
+        "type": "integer"
+      },
+      "generate_parts": {
+        "default": false,
+        "description": "Generate the model as separate editable parts. Parts are untextured.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "geometry_quality": {
+        "default": "standard",
+        "description": "Geometry quality: standard (up to 2 million faces) or detailed (Ultra, up to 5 million faces).",
+        "enum": [
+          "standard",
+          "detailed"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "image_seed": {
+        "description": "Seed for the text-to-image step.",
+        "type": "integer",
+        "x-hidden": true
+      },
+      "model_seed": {
+        "description": "Optional seed for geometry generation. The internal image-generation step has its own seed, so fixing model_seed alone does not guarantee identical output.",
+        "type": "integer"
+      },
+      "negative_prompt": {
+        "description": "What the model should avoid. Up to 255 characters.",
+        "maxLength": 255,
+        "type": "string"
+      },
+      "pbr": {
+        "default": true,
+        "description": "Generate PBR materials (base color, metallic, roughness, normal). Turning it on also turns on texture.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "prompt": {
+        "description": "Description of the 3D object: shape, material, style and scale. Up to 1024 characters.",
+        "maxLength": 1024,
+        "type": "string",
+        "x-ui-component": "textarea"
+      },
+      "texture": {
+        "default": true,
+        "description": "Generate texture maps. Turn off (with pbr) for an untextured model at a lower price.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "texture_quality": {
+        "default": "standard",
+        "description": "Texture quality: standard, detailed (high resolution), extreme (8K) or fast (same size as standard, quicker).",
+        "enum": [
+          "standard",
+          "detailed",
+          "extreme",
+          "fast"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "texture_seed": {
+        "description": "Optional seed for texture generation. Keep the other inputs and settings fixed when comparing texture variations; identical output is not guaranteed.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "negative_prompt",
+      "image_seed",
+      "texture",
+      "pbr",
+      "texture_quality",
+      "delight",
+      "geometry_quality",
+      "generate_parts",
+      "face_limit",
+      "auto_size",
+      "export_uv",
+      "model_seed",
+      "texture_seed"
+    ]
+  },
+  "tripo3d/h3.5/image-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "auto_size": {
+        "default": false,
+        "description": "Estimate the object size and express model dimensions in meters. Requires textured output. Check the scale before use.",
+        "type": "boolean"
+      },
+      "delight": {
+        "default": false,
+        "description": "Reduce lighting baked into the source before texturing.",
+        "type": "boolean"
+      },
+      "enable_image_autofix": {
+        "default": false,
+        "description": "Request input-image correction before generation. Results and processing time can vary.",
+        "type": "boolean"
+      },
+      "export_uv": {
+        "default": true,
+        "description": "Enable UV unwrapping during generation. Disabling it skips this step; UVs can still be generated during texturing.",
+        "type": "boolean"
+      },
+      "face_limit": {
+        "description": "Maximum number of faces. Omit for adaptive. Up to 2,000,000 (5,000,000 with detailed geometry); at least 5,000.",
+        "maximum": 5000000,
+        "minimum": 5000,
+        "type": "integer"
+      },
+      "generate_parts": {
+        "default": false,
+        "description": "Generate the model as separate editable parts. Parts are untextured.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "geometry_quality": {
+        "default": "standard",
+        "description": "Geometry quality: standard (up to 2 million faces) or detailed (Ultra, up to 5 million faces).",
+        "enum": [
+          "standard",
+          "detailed"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "image": {
+        "description": "Image of the object (PNG, JPEG or WebP, up to 20 MB). A clean background and little occlusion work best.",
+        "type": "string"
+      },
+      "model_seed": {
+        "description": "Optional seed for geometry generation. Reuse it with the same inputs and settings for more repeatable results; identical output is not guaranteed.",
+        "type": "integer"
+      },
+      "orientation": {
+        "default": "default",
+        "description": "align_image rotates the model to the source image viewpoint (textured models only).",
+        "enum": [
+          "default",
+          "align_image"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "pbr": {
+        "default": true,
+        "description": "Generate PBR materials (base color, metallic, roughness, normal). Turning it on also turns on texture.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "texture": {
+        "default": true,
+        "description": "Generate texture maps. Turn off (with pbr) for an untextured model at a lower price.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "texture_alignment": {
+        "default": "original_image",
+        "description": "What the texture follows: the source image colors or the generated geometry.",
+        "enum": [
+          "original_image",
+          "geometry"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "texture_quality": {
+        "default": "standard",
+        "description": "Texture quality: standard, detailed (high resolution), extreme (8K) or fast (same size as standard, quicker).",
+        "enum": [
+          "standard",
+          "detailed",
+          "extreme",
+          "fast"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "texture_seed": {
+        "description": "Optional seed for texture generation. Keep the other inputs and settings fixed when comparing texture variations; identical output is not guaranteed.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "image",
+      "texture",
+      "pbr",
+      "texture_quality",
+      "delight",
+      "geometry_quality",
+      "generate_parts",
+      "face_limit",
+      "texture_alignment",
+      "orientation",
+      "enable_image_autofix",
+      "auto_size",
+      "export_uv",
+      "model_seed",
+      "texture_seed"
+    ]
+  },
+  "tripo3d/h3.5/multiview-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "auto_size": {
+        "default": false,
+        "description": "Estimate the object size and express model dimensions in meters. Requires textured output. Check the scale before use.",
+        "type": "boolean"
+      },
+      "delight": {
+        "default": false,
+        "description": "Reduce lighting baked into the source before texturing.",
+        "type": "boolean"
+      },
+      "enable_image_autofix": {
+        "default": false,
+        "description": "Request input-image correction before generation. Results and processing time can vary.",
+        "type": "boolean"
+      },
+      "export_uv": {
+        "default": true,
+        "description": "Enable UV unwrapping during generation. Disabling it skips this step; UVs can still be generated during texturing.",
+        "type": "boolean"
+      },
+      "face_limit": {
+        "description": "Maximum number of faces. Omit for adaptive. Up to 2,000,000 (5,000,000 with detailed geometry); at least 5,000.",
+        "maximum": 5000000,
+        "minimum": 5000,
+        "type": "integer"
+      },
+      "generate_parts": {
+        "default": false,
+        "description": "Generate the model as separate editable parts. Parts are untextured.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "geometry_quality": {
+        "default": "standard",
+        "description": "Geometry quality: standard (up to 2 million faces) or detailed (Ultra, up to 5 million faces).",
+        "enum": [
+          "standard",
+          "detailed"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "images": {
+        "description": "2 to 4 views of the same object. Positions are front, left, back, right. The first image must be the front view; the second is interpreted as the left view.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 4,
+        "minItems": 2,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "model_seed": {
+        "description": "Optional seed for geometry generation. Reuse it with the same inputs and settings for more repeatable results; identical output is not guaranteed.",
+        "type": "integer"
+      },
+      "orientation": {
+        "default": "default",
+        "description": "align_image rotates the model to the source image viewpoint (textured models only).",
+        "enum": [
+          "default",
+          "align_image"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "pbr": {
+        "default": true,
+        "description": "Generate PBR materials (base color, metallic, roughness, normal). Turning it on also turns on texture.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "texture": {
+        "default": true,
+        "description": "Generate texture maps. Turn off (with pbr) for an untextured model at a lower price.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "texture_alignment": {
+        "default": "original_image",
+        "description": "What the texture follows: the source image colors or the generated geometry.",
+        "enum": [
+          "original_image",
+          "geometry"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "texture_quality": {
+        "default": "standard",
+        "description": "Texture quality: standard, detailed (high resolution), extreme (8K) or fast (same size as standard, quicker).",
+        "enum": [
+          "standard",
+          "detailed",
+          "extreme",
+          "fast"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "texture_seed": {
+        "description": "Optional seed for texture generation. Keep the other inputs and settings fixed when comparing texture variations; identical output is not guaranteed.",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "images",
+      "texture",
+      "pbr",
+      "texture_quality",
+      "delight",
+      "geometry_quality",
+      "generate_parts",
+      "face_limit",
+      "texture_alignment",
+      "orientation",
+      "enable_image_autofix",
+      "auto_size",
+      "export_uv",
+      "model_seed",
+      "texture_seed"
+    ]
+  },
+  "bytedance/seed3d-3.0/image-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "back_image": {
+        "description": "Optional back view of the same object.",
+        "type": "string"
+      },
+      "bottom_image": {
+        "description": "Optional bottom view of the same object.",
+        "type": "string"
+      },
+      "file_format": {
+        "default": "glb",
+        "description": "Output format. glb and usdz are single files; obj, fbx and usd come as a zip with their textures.",
+        "enum": [
+          "glb",
+          "obj",
+          "fbx",
+          "usd",
+          "usdz"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "front_image": {
+        "description": "Front view of the object (required).",
+        "type": "string"
+      },
+      "geometry_quality": {
+        "default": "medium",
+        "description": "Mesh detail: low (about 300K faces), medium (500K), high (1.5M), xhigh (2M) or ultra (2.5M). Higher levels take longer and cost more.",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "ultra"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "left_image": {
+        "description": "Optional left-side view of the same object.",
+        "type": "string"
+      },
+      "right_image": {
+        "description": "Optional right-side view of the same object.",
+        "type": "string"
+      },
+      "texture_resolution": {
+        "default": "4k",
+        "description": "Resolution of the PBR textures (base color, metallic and roughness).",
+        "enum": [
+          "4k",
+          "8k"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      },
+      "top_image": {
+        "description": "Optional top view of the same object.",
+        "type": "string"
+      },
+      "images": {
+        "description": "Up to 6 pictures of the same object, in the order front, left, back, right, top, bottom.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 6,
+        "minItems": 1,
+        "type": "array",
+        "x-lu-views": [
+          "front_image",
+          "left_image",
+          "back_image",
+          "right_image",
+          "top_image",
+          "bottom_image"
+        ]
+      }
+    },
+    "required": [
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "images",
+      "front_image",
+      "back_image",
+      "left_image",
+      "right_image",
+      "top_image",
+      "bottom_image",
+      "geometry_quality",
+      "texture_resolution",
+      "file_format"
+    ]
+  },
+  "meshy/v7.5/text-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "add_low_poly": {
+        "default": false,
+        "description": "Also make a low-poly version of the model (UVs and a normal map, no color textures). It is returned after the model.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "animation_action_id": {
+        "default": 92,
+        "description": "Animation from the Meshy animation library applied when enable_animation is on.",
+        "type": "integer",
+        "disabled": true
+      },
+      "auto_size": {
+        "default": false,
+        "description": "Estimate the real-world size of the object and scale the model to it.",
+        "type": "boolean"
+      },
+      "enable_animation": {
+        "default": false,
+        "description": "Rig and animate the character with animation_action_id. The animated model is returned last.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "enable_pbr": {
+        "default": false,
+        "description": "Generate PBR maps (metallic, roughness, normal).",
+        "type": "boolean"
+      },
+      "enable_rigging": {
+        "default": false,
+        "description": "Rig the generated character (humanoids). The rigged model is returned after the model.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "geometry_resolution": {
+        "default": "standard",
+        "description": "Geometry detail: standard or Ultra (2k / 4k).",
+        "enum": [
+          "standard",
+          "2k",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "low_poly_detail": {
+        "default": "low",
+        "description": "Faces the low-poly model keeps: low for a lighter model, high for one closer to the original. Applies when add_low_poly is on.",
+        "enum": [
+          "low",
+          "high"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "mode": {
+        "default": "full",
+        "description": "preview returns an untextured mesh; full also textures it.",
+        "enum": [
+          "preview",
+          "full"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "negative_prompt": {
+        "description": "What the model should avoid.",
+        "type": "string"
+      },
+      "pose_mode": {
+        "description": "Generate characters in an A-pose or T-pose (useful before rigging).",
+        "enum": [
+          "a-pose",
+          "t-pose"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "prompt": {
+        "description": "Description of the 3D object. Up to 600 characters.",
+        "maxLength": 600,
+        "type": "string",
+        "x-ui-component": "textarea"
+      },
+      "rigging_height_meters": {
+        "default": 1.7,
+        "description": "Character height in meters used for rigging.",
+        "type": "number",
+        "disabled": true
+      },
+      "seed": {
+        "description": "Seed; the same seed and prompt give the same result.",
+        "type": "integer"
+      },
+      "should_remesh": {
+        "default": true,
+        "description": "Remesh to the target polycount and topology.",
+        "type": "boolean"
+      },
+      "target_polycount": {
+        "default": 30000,
+        "description": "Target number of polygons (used when should_remesh is on).",
+        "maximum": 300000,
+        "minimum": 100,
+        "type": "integer"
+      },
+      "texture_image": {
+        "description": "Optional reference image for the texture. Provide either texture_image or texture_prompt, not both.",
+        "type": "string"
+      },
+      "texture_prompt": {
+        "description": "Optional description of the texture. Up to 800 characters.",
+        "type": "string"
+      },
+      "texture_resolution": {
+        "default": "2k",
+        "description": "Texture resolution: 2k, 4k or 8k (8k costs more).",
+        "enum": [
+          "2k",
+          "4k",
+          "8k"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "topology": {
+        "default": "triangle",
+        "description": "Mesh topology.",
+        "enum": [
+          "triangle",
+          "quad"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "prompt",
+      "mode",
+      "negative_prompt",
+      "seed",
+      "geometry_resolution",
+      "add_low_poly",
+      "low_poly_detail",
+      "texture_prompt",
+      "texture_image",
+      "enable_pbr",
+      "texture_resolution",
+      "topology",
+      "target_polycount",
+      "should_remesh",
+      "pose_mode",
+      "auto_size",
+      "enable_rigging",
+      "rigging_height_meters",
+      "enable_animation",
+      "animation_action_id"
+    ]
+  },
+  "meshy/v7.5/image-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "add_low_poly": {
+        "default": false,
+        "description": "Also make a low-poly version of the model (UVs and a normal map, no color textures). It is returned after the model.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "animation_action_id": {
+        "default": 92,
+        "description": "Animation from the Meshy animation library applied when enable_animation is on.",
+        "type": "integer",
+        "disabled": true
+      },
+      "auto_size": {
+        "default": false,
+        "description": "Estimate the real-world size of the object and scale the model to it.",
+        "type": "boolean"
+      },
+      "enable_animation": {
+        "default": false,
+        "description": "Rig and animate the character with animation_action_id. The animated model is returned last.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "enable_pbr": {
+        "default": false,
+        "description": "Generate PBR maps (metallic, roughness, normal).",
+        "type": "boolean"
+      },
+      "enable_rigging": {
+        "default": false,
+        "description": "Rig the generated character (humanoids). The rigged model is returned after the model.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "geometry_resolution": {
+        "default": "standard",
+        "description": "Geometry detail: standard or Ultra (2k / 4k).",
+        "enum": [
+          "standard",
+          "2k",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "image": {
+        "description": "Image of the object (JPEG, PNG or WebP).",
+        "type": "string"
+      },
+      "image_enhancement": {
+        "description": "Enhance the input image before generation.",
+        "type": "boolean"
+      },
+      "low_poly_detail": {
+        "default": "low",
+        "description": "Faces the low-poly model keeps: low for a lighter model, high for one closer to the original. Applies when add_low_poly is on.",
+        "enum": [
+          "low",
+          "high"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "pose_mode": {
+        "description": "Generate characters in an A-pose or T-pose (useful before rigging).",
+        "enum": [
+          "a-pose",
+          "t-pose"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "rigging_height_meters": {
+        "default": 1.7,
+        "description": "Character height in meters used for rigging.",
+        "type": "number",
+        "disabled": true
+      },
+      "should_remesh": {
+        "default": true,
+        "description": "Remesh to the target polycount and topology.",
+        "type": "boolean"
+      },
+      "should_texture": {
+        "default": true,
+        "description": "Texture the model. Turn off for an untextured mesh at a lower price.",
+        "type": "boolean"
+      },
+      "target_polycount": {
+        "default": 30000,
+        "description": "Target number of polygons (used when should_remesh is on).",
+        "maximum": 300000,
+        "minimum": 100,
+        "type": "integer"
+      },
+      "texture_image": {
+        "description": "Optional reference image for the texture. If both texture_image and texture_prompt are provided, texture_prompt takes priority.",
+        "type": "string"
+      },
+      "texture_prompt": {
+        "description": "Optional description of the texture. Up to 800 characters.",
+        "type": "string"
+      },
+      "texture_resolution": {
+        "default": "2k",
+        "description": "Texture resolution: 2k, 4k or 8k (8k costs more).",
+        "enum": [
+          "2k",
+          "4k",
+          "8k"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "topology": {
+        "default": "triangle",
+        "description": "Mesh topology.",
+        "enum": [
+          "triangle",
+          "quad"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "image"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "image",
+      "geometry_resolution",
+      "add_low_poly",
+      "low_poly_detail",
+      "should_texture",
+      "texture_prompt",
+      "texture_image",
+      "enable_pbr",
+      "texture_resolution",
+      "topology",
+      "target_polycount",
+      "should_remesh",
+      "pose_mode",
+      "auto_size",
+      "image_enhancement",
+      "enable_rigging",
+      "rigging_height_meters",
+      "enable_animation",
+      "animation_action_id"
+    ]
+  },
+  "meshy/v7.5/multi-image-to-3d": {
+    "additionalProperties": false,
+    "properties": {
+      "add_low_poly": {
+        "default": false,
+        "description": "Also make a low-poly version of the model (UVs and a normal map, no color textures). It is returned after the model.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "animation_action_id": {
+        "default": 92,
+        "description": "Animation from the Meshy animation library applied when enable_animation is on.",
+        "type": "integer",
+        "disabled": true
+      },
+      "auto_size": {
+        "default": false,
+        "description": "Estimate the real-world size of the object and scale the model to it.",
+        "type": "boolean"
+      },
+      "enable_animation": {
+        "default": false,
+        "description": "Rig and animate the character with animation_action_id. The animated model is returned last.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "enable_pbr": {
+        "default": false,
+        "description": "Generate PBR maps (metallic, roughness, normal).",
+        "type": "boolean"
+      },
+      "enable_rigging": {
+        "default": false,
+        "description": "Rig the generated character (humanoids). The rigged model is returned after the model.",
+        "type": "boolean",
+        "disabled": true
+      },
+      "geometry_resolution": {
+        "default": "standard",
+        "description": "Geometry detail: standard or Ultra (2k / 4k).",
+        "enum": [
+          "standard",
+          "2k",
+          "4k"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "image_enhancement": {
+        "description": "Enhance the input image before generation.",
+        "type": "boolean"
+      },
+      "images": {
+        "description": "1 to 4 images of the same object from different angles.",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 4,
+        "minItems": 1,
+        "type": "array",
+        "x-ui-component": "uploaders"
+      },
+      "low_poly_detail": {
+        "default": "low",
+        "description": "Faces the low-poly model keeps: low for a lighter model, high for one closer to the original. Applies when add_low_poly is on.",
+        "enum": [
+          "low",
+          "high"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "pose_mode": {
+        "description": "Generate characters in an A-pose or T-pose (useful before rigging).",
+        "enum": [
+          "a-pose",
+          "t-pose"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "rigging_height_meters": {
+        "default": 1.7,
+        "description": "Character height in meters used for rigging.",
+        "type": "number",
+        "disabled": true
+      },
+      "should_remesh": {
+        "default": true,
+        "description": "Remesh to the target polycount and topology.",
+        "type": "boolean"
+      },
+      "should_texture": {
+        "default": true,
+        "description": "Texture the model. Turn off for an untextured mesh at a lower price.",
+        "type": "boolean"
+      },
+      "target_polycount": {
+        "default": 30000,
+        "description": "Target number of polygons (used when should_remesh is on).",
+        "maximum": 300000,
+        "minimum": 100,
+        "type": "integer"
+      },
+      "texture_image": {
+        "description": "Optional reference image for the texture. If both texture_image and texture_prompt are provided, texture_prompt takes priority.",
+        "type": "string"
+      },
+      "texture_prompt": {
+        "description": "Optional description of the texture. Up to 800 characters.",
+        "type": "string"
+      },
+      "texture_resolution": {
+        "default": "2k",
+        "description": "Texture resolution: 2k, 4k or 8k (8k costs more).",
+        "enum": [
+          "2k",
+          "4k",
+          "8k"
+        ],
+        "type": "string",
+        "x-ui-component": "select",
+        "disabled": true
+      },
+      "topology": {
+        "default": "triangle",
+        "description": "Mesh topology.",
+        "enum": [
+          "triangle",
+          "quad"
+        ],
+        "type": "string",
+        "x-ui-component": "select"
+      }
+    },
+    "required": [
+      "images"
+    ],
+    "type": "object",
+    "x-order-properties": [
+      "images",
+      "geometry_resolution",
+      "add_low_poly",
+      "low_poly_detail",
+      "should_texture",
+      "texture_prompt",
+      "texture_image",
+      "enable_pbr",
+      "texture_resolution",
+      "topology",
+      "target_polycount",
+      "should_remesh",
+      "pose_mode",
+      "auto_size",
+      "image_enhancement",
+      "enable_rigging",
+      "rigging_height_meters",
+      "enable_animation",
+      "animation_action_id"
     ]
   }
 }

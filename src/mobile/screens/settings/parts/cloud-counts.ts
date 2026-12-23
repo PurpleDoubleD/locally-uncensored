@@ -33,6 +33,15 @@
  *    image, one model), Wan 3.0 Prime Spicy, LTX 2.5 (text and image, one
  *    model), MiniMax H3 Singularity (image and reference, one model). Not the
  *    twins, not extend, upscale, lip sync, motion, restyle or sound.
+ *  Counted again for the web catalogue of 22.12.2026 (3.1.9, live/web-adbc965d7):
+ *  - image 31: Nucleus left (successor Z-Image), eight joined: Seedream 5.5,
+ *    Kling Image 4.0, Lustify v8, WAI Illustrious, Nano Banana 3, FLUX 3.1
+ *    Image, GPT Image 2.6 Sunburst and GPT Image 2.6 Flare.
+ *  - video 34: ten joined, each with its text, image and reference endpoints
+ *    as one model: MiniMax H3 Max, MiniMax H3 Max Turbo, MiniMax H3 Hyper,
+ *    MiniMax H3 Chili, Wan 3.0 Pro, Seedance 2.6, Seedance 2.5 Flash Spicy,
+ *    Kling 4.0, Kling 4.0 Flash and FLUX 3.1. MiniMax H3 Enhanced left again
+ *    (successor MiniMax H3 Max).
  *
  * open and play list the whole catalogue (play the marked models under the
  * mark "Direct"), so they name the same numbers. appstore leaves models out
@@ -56,10 +65,10 @@ export interface CloudCounts {
 }
 
 /** The day of the count above. */
-export const CLOUD_COUNTED_ON = '2026-10-24'
+export const CLOUD_COUNTED_ON = '2026-12-22'
 
 /** The counts of the whole catalogue, as the app carries it. */
-export const CATALOGUE_COUNTS = { chat: 41, image: 24, video: 24 } as const
+export const CATALOGUE_COUNTS = { chat: 41, image: 31, video: 34 } as const
 
 const withTotal = (c: { chat: number; image: number; video: number }): CloudCounts => ({ ...c, total: c.chat + c.image + c.video })
 

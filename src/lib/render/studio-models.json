@@ -632,13 +632,13 @@
     "price": {
       "mode": "input",
       "rates": {
-        "720p": 0.12,
-        "1080p": 0.12,
-        "4k": 0.12
+        "720p": 0.14,
+        "1080p": 0.14,
+        "4k": 0.14
       },
       "maxSeconds": 120
     },
-    "baselineUsd": 0.12
+    "baselineUsd": 0.14
   },
   "seed-speech-tts": {
     "label": "Seed Speech 2.0",
@@ -746,6 +746,7 @@
     "inputs": {},
     "defaults": {},
     "promptField": "text",
+    "promptMax": 2000,
     "price": {
       "mode": "characters",
       "rates": {
@@ -757,6 +758,8 @@
   "minimax-music": {
     "label": "MiniMax Music",
     "endpoint": "minimax/music-3.0",
+    "lyrics": { "field": "lyrics", "auto": "lyrics_optimizer", "instrumental": "is_instrumental", "min": 10, "max": 3000 },
+    "promptMax": 2000,
     "kind": "audio",
     "adult": false,
     "tier": "standard",
@@ -781,6 +784,9 @@
     "inputs": {},
     "defaults": {},
     "promptField": "lyrics",
+    "optionMax": {
+      "prompt": 1024
+    },
     "price": {
       "mode": "flat",
       "rates": {
@@ -923,7 +929,8 @@
         "1080p": 0.55,
         "4k": 1.1
       },
-      "maxSeconds": 120
+      "maxSeconds": 120,
+      "outputFloor": { "num": 5, "den": 3 }
     },
     "baselineUsd": 1.1
   },
@@ -1038,8 +1045,8 @@
       "rates": {
         "720p": 0.02,
         "1080p": 0.04,
-        "2k": 0.05,
-        "4k": 0.07
+        "2k": 0.06,
+        "4k": 0.08
       },
       "resolutionField": "target_resolution",
       "maxSeconds": 120
@@ -1061,14 +1068,14 @@
       "mode": "input",
       "rates": {
         "720p": 0.02,
-        "1080p": 0.03,
-        "2k": 0.05,
+        "1080p": 0.04,
+        "2k": 0.06,
         "4k": 0.08
       },
       "resolutionField": "target_resolution",
       "maxSeconds": 120
     },
-    "baselineUsd": 0.15
+    "baselineUsd": 0.2
   },
   "crystal-upscaler": {
     "label": "Crystal 8K",
@@ -1105,11 +1112,11 @@
     "price": {
       "mode": "input",
       "rates": {
-        "default": 0.79
+        "default": 0.83
       },
       "maxSeconds": 20
     },
-    "baselineUsd": 0.79
+    "baselineUsd": 0.83
   },
   "video-upscaler": {
     "label": "Video Upscaler",
@@ -1239,7 +1246,12 @@
         "1.5k": 0.06,
         "2k": 0.12
       },
-      "extraImage": 0.02
+      "extraImage": 0.02,
+      "extraImageRates": {
+        "1k": 0.01,
+        "1.5k": 0.015,
+        "2k": 0.02
+      }
     },
     "inputs": {
       "images": "image_paths"
@@ -1249,7 +1261,7 @@
   },
   "ltx-2.5-t2v": {
     "label": "LTX 2.5",
-    "endpoint": "base/ltx-2.5/text-to-video",
+    "endpoint": "lightricks/ltx-2.5/text-to-video",
     "kind": "video",
     "adult": false,
     "tier": "best",
@@ -1269,7 +1281,7 @@
   },
   "ltx-2.5-i2v": {
     "label": "LTX 2.5",
-    "endpoint": "base/ltx-2.5/image-to-video",
+    "endpoint": "lightricks/ltx-2.5/image-to-video",
     "kind": "video",
     "adult": false,
     "tier": "best",
@@ -1335,7 +1347,7 @@
     "defaults": {
       "resolution": "480p"
     },
-    "baselineUsd": 0.25
+    "baselineUsd": 0.3
   },
   "minimax-h3-video-edit": {
     "label": "MiniMax H3 \u2022 Video Edit",
@@ -1439,7 +1451,12 @@
         "1.5k": 0.032,
         "2k": 0.064
       },
-      "extraImage": 0.01
+      "extraImage": 0.01,
+      "extraImageRates": {
+        "1k": 0.005,
+        "1.5k": 0.01,
+        "2k": 0.01
+      }
     },
     "inputs": {
       "images": "image_paths"
@@ -1497,10 +1514,10 @@
     "price": {
       "mode": "characters",
       "rates": {
-        "default": 0.008
+        "default": 0.012
       }
     },
-    "baselineUsd": 0.08
+    "baselineUsd": 0.12
   },
   "eleven-v4-turbo": {
     "label": "ElevenLabs v4 Turbo",
@@ -1515,10 +1532,10 @@
     "price": {
       "mode": "characters",
       "rates": {
-        "default": 0.004
+        "default": 0.006
       }
     },
-    "baselineUsd": 0.04
+    "baselineUsd": 0.06
   },
   "wan-3.0-t2v": {
     "label": "Wan 3.0",
@@ -1610,7 +1627,7 @@
     "defaults": {
       "resolution": "480p"
     },
-    "baselineUsd": 0.25
+    "baselineUsd": 0.3
   },
   "gpt-image-2": {
     "label": "GPT Image 2",
@@ -1811,12 +1828,12 @@
     "price": {
       "mode": "flat",
       "rates": {
-        "default": 0.25
+        "default": 0.27
       }
     },
     "inputs": {},
     "defaults": {},
-    "baselineUsd": 0.25
+    "baselineUsd": 0.27
   },
   "kling-image-o3": {
     "label": "Kling Image O3",
@@ -2361,28 +2378,12 @@
       "mode": "output",
       "rates": {
         "832*480/5": 0.06,
-        "832*480/6": 0.075,
-        "832*480/7": 0.0642857142857143,
-        "832*480/8": 0.05625,
-        "832*480/9": 0.05,
         "832*480/10": 0.045,
         "480*832/5": 0.06,
-        "480*832/6": 0.075,
-        "480*832/7": 0.0642857142857143,
-        "480*832/8": 0.05625,
-        "480*832/9": 0.05,
         "480*832/10": 0.045,
         "1280*720/5": 0.08,
-        "1280*720/6": 0.09999999999999999,
-        "1280*720/7": 0.08571428571428572,
-        "1280*720/8": 0.075,
-        "1280*720/9": 0.06666666666666667,
         "1280*720/10": 0.06,
         "720*1280/5": 0.08,
-        "720*1280/6": 0.09999999999999999,
-        "720*1280/7": 0.08571428571428572,
-        "720*1280/8": 0.075,
-        "720*1280/9": 0.06666666666666667,
         "720*1280/10": 0.06
       },
       "resolutionField": "size",
@@ -2492,5 +2493,1836 @@
     },
     "defaults": {},
     "baselineUsd": 0.15
+  },
+  "wan-2.7-video-edit": {
+    "label": "Wan 2.7 Uncensored Scene",
+    "endpoint": "base/wan-2-7-video-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "upstreamCase": "lower",
+    "price": {
+      "mode": "input",
+      "rates": {
+        "720p": 0.22,
+        "1080p": 0.279
+      },
+      "minSeconds": 2,
+      "maxSeconds": 10,
+      "stepSeconds": 0.5
+    },
+    "inputs": {
+      "video": "video_path",
+      "image": "source_path"
+    },
+    "defaults": {
+      "resolution": "720p"
+    },
+    "baselineUsd": 1.1
+  },
+  "seedream-5.5": {
+    "label": "Seedream 5.5",
+    "fewFilters": true,
+    "endpoint": "base/seedream-v5-5",
+    "kind": "image",
+    "adult": true,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k": 0.03,
+        "1.5k": 0.04,
+        "2k": 0.06
+      }
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.03
+  },
+  "seedream-5.5-edit": {
+    "label": "Seedream 5.5",
+    "fewFilters": true,
+    "endpoint": "base/seedream-v5-5-edit",
+    "kind": "image",
+    "adult": true,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k": 0.0419991,
+        "1.5k": 0.0519991,
+        "2k": 0.0719991
+      },
+      "extraImage": 0.0119991
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.0419991
+  },
+  "kling-4-image": {
+    "label": "Kling Image 4.0",
+    "endpoint": "base/kling-v4-text-to-image",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "2k": 0.08,
+        "4k": 0.12
+      }
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.08
+  },
+  "kling-4-image-edit": {
+    "label": "Kling Image 4.0",
+    "endpoint": "base/kling-v4-image-edit",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "2k": 0.08368,
+        "4k": 0.12368
+      },
+      "extraImage": 0.00368
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.08368
+  },
+  "minimax-h3-max-t2v": {
+    "label": "MiniMax H3 Max Uncensored",
+    "endpoint": "base/minimax-h3-max-text-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "480p/5": 0.3,
+        "480p/6": 0.36,
+        "480p/7": 0.42,
+        "480p/8": 0.48,
+        "480p/9": 0.54,
+        "480p/10": 0.6,
+        "480p/11": 0.66,
+        "480p/12": 0.72,
+        "480p/13": 0.78,
+        "480p/14": 0.84,
+        "480p/15": 0.9,
+        "768p/5": 0.48,
+        "768p/6": 0.58,
+        "768p/7": 0.67,
+        "768p/8": 0.77,
+        "768p/9": 0.86,
+        "768p/10": 0.96,
+        "768p/11": 1.06,
+        "768p/12": 1.15,
+        "768p/13": 1.25,
+        "768p/14": 1.34,
+        "768p/15": 1.44,
+        "1080p/5": 0.96,
+        "1080p/6": 1.15,
+        "1080p/7": 1.34,
+        "1080p/8": 1.54,
+        "1080p/9": 1.73,
+        "1080p/10": 1.92,
+        "1080p/11": 2.11,
+        "1080p/12": 2.3,
+        "1080p/13": 2.5,
+        "1080p/14": 2.69,
+        "1080p/15": 2.88
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.3
+  },
+  "minimax-h3-max-i2v": {
+    "label": "MiniMax H3 Max Uncensored",
+    "endpoint": "base/minimax-h3-max-image-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "480p/5": 0.3,
+        "480p/6": 0.36,
+        "480p/7": 0.42,
+        "480p/8": 0.48,
+        "480p/9": 0.54,
+        "480p/10": 0.6,
+        "480p/11": 0.66,
+        "480p/12": 0.72,
+        "480p/13": 0.78,
+        "480p/14": 0.84,
+        "480p/15": 0.9,
+        "768p/5": 0.48,
+        "768p/6": 0.58,
+        "768p/7": 0.67,
+        "768p/8": 0.77,
+        "768p/9": 0.86,
+        "768p/10": 0.96,
+        "768p/11": 1.06,
+        "768p/12": 1.15,
+        "768p/13": 1.25,
+        "768p/14": 1.34,
+        "768p/15": 1.44,
+        "1080p/5": 0.96,
+        "1080p/6": 1.15,
+        "1080p/7": 1.34,
+        "1080p/8": 1.54,
+        "1080p/9": 1.73,
+        "1080p/10": 1.92,
+        "1080p/11": 2.11,
+        "1080p/12": 2.3,
+        "1080p/13": 2.5,
+        "1080p/14": 2.69,
+        "1080p/15": 2.88
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.3
+  },
+  "minimax-h3-max-ref": {
+    "label": "MiniMax H3 Max Uncensored \u2022 Reference",
+    "endpoint": "base/minimax-h3-max-reference-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "480p/5": 0.3,
+        "480p/6": 0.36,
+        "480p/7": 0.42,
+        "480p/8": 0.48,
+        "480p/9": 0.54,
+        "480p/10": 0.6,
+        "480p/11": 0.66,
+        "480p/12": 0.72,
+        "480p/13": 0.78,
+        "480p/14": 0.84,
+        "480p/15": 0.9,
+        "768p/5": 0.48,
+        "768p/6": 0.58,
+        "768p/7": 0.67,
+        "768p/8": 0.77,
+        "768p/9": 0.86,
+        "768p/10": 0.96,
+        "768p/11": 1.06,
+        "768p/12": 1.15,
+        "768p/13": 1.25,
+        "768p/14": 1.34,
+        "768p/15": 1.44,
+        "1080p/5": 0.96,
+        "1080p/6": 1.15,
+        "1080p/7": 1.34,
+        "1080p/8": 1.54,
+        "1080p/9": 1.73,
+        "1080p/10": 1.92,
+        "1080p/11": 2.11,
+        "1080p/12": 2.3,
+        "1080p/13": 2.5,
+        "1080p/14": 2.69,
+        "1080p/15": 2.88
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "reference_images": "image_paths",
+      "reference_audio": "audio_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.3
+  },
+  "minimax-h3-max-turbo-t2v": {
+    "label": "MiniMax H3 Max Turbo Uncensored",
+    "endpoint": "base/minimax-h3-max-turbo-text-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "480p/5": 0.15,
+        "480p/6": 0.18,
+        "480p/7": 0.21,
+        "480p/8": 0.24,
+        "480p/9": 0.27,
+        "480p/10": 0.3,
+        "480p/11": 0.33,
+        "480p/12": 0.36,
+        "480p/13": 0.39,
+        "480p/14": 0.42,
+        "480p/15": 0.45,
+        "768p/5": 0.24,
+        "768p/6": 0.29,
+        "768p/7": 0.34,
+        "768p/8": 0.38,
+        "768p/9": 0.43,
+        "768p/10": 0.48,
+        "768p/11": 0.53,
+        "768p/12": 0.58,
+        "768p/13": 0.62,
+        "768p/14": 0.67,
+        "768p/15": 0.72,
+        "1080p/5": 0.48,
+        "1080p/6": 0.58,
+        "1080p/7": 0.67,
+        "1080p/8": 0.77,
+        "1080p/9": 0.86,
+        "1080p/10": 0.96,
+        "1080p/11": 1.06,
+        "1080p/12": 1.15,
+        "1080p/13": 1.25,
+        "1080p/14": 1.34,
+        "1080p/15": 1.44
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.15
+  },
+  "minimax-h3-max-turbo-i2v": {
+    "label": "MiniMax H3 Max Turbo Uncensored",
+    "endpoint": "base/minimax-h3-max-turbo-image-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "480p/5": 0.15,
+        "480p/6": 0.18,
+        "480p/7": 0.21,
+        "480p/8": 0.24,
+        "480p/9": 0.27,
+        "480p/10": 0.3,
+        "480p/11": 0.33,
+        "480p/12": 0.36,
+        "480p/13": 0.39,
+        "480p/14": 0.42,
+        "480p/15": 0.45,
+        "768p/5": 0.24,
+        "768p/6": 0.29,
+        "768p/7": 0.34,
+        "768p/8": 0.38,
+        "768p/9": 0.43,
+        "768p/10": 0.48,
+        "768p/11": 0.53,
+        "768p/12": 0.58,
+        "768p/13": 0.62,
+        "768p/14": 0.67,
+        "768p/15": 0.72,
+        "1080p/5": 0.48,
+        "1080p/6": 0.58,
+        "1080p/7": 0.67,
+        "1080p/8": 0.77,
+        "1080p/9": 0.86,
+        "1080p/10": 0.96,
+        "1080p/11": 1.06,
+        "1080p/12": 1.15,
+        "1080p/13": 1.25,
+        "1080p/14": 1.34,
+        "1080p/15": 1.44
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.15
+  },
+  "minimax-h3-enhanced-t2v": {
+    "label": "MiniMax H3 Enhanced Uncensored",
+    "endpoint": "base/minimax-h3-enhanced-text-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/5": 0.5,
+        "768p/6": 0.6,
+        "768p/7": 0.7,
+        "768p/8": 0.8,
+        "768p/9": 0.9,
+        "768p/10": 1,
+        "768p/11": 1.1,
+        "768p/12": 1.2,
+        "768p/13": 1.3,
+        "768p/14": 1.4,
+        "768p/15": 1.5,
+        "2k/5": 0.81,
+        "2k/6": 0.98,
+        "2k/7": 1.14,
+        "2k/8": 1.3,
+        "2k/9": 1.46,
+        "2k/10": 1.63,
+        "2k/11": 1.79,
+        "2k/12": 1.95,
+        "2k/13": 2.11,
+        "2k/14": 2.28,
+        "2k/15": 2.44
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.5
+  },
+  "minimax-h3-enhanced-ref": {
+    "label": "MiniMax H3 Enhanced Uncensored \u2022 Reference",
+    "endpoint": "base/minimax-h3-enhanced-reference-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/5": 0.5,
+        "768p/6": 0.6,
+        "768p/7": 0.7,
+        "768p/8": 0.8,
+        "768p/9": 0.9,
+        "768p/10": 1,
+        "768p/11": 1.1,
+        "768p/12": 1.2,
+        "768p/13": 1.3,
+        "768p/14": 1.4,
+        "768p/15": 1.5,
+        "2k/5": 0.81,
+        "2k/6": 0.98,
+        "2k/7": 1.14,
+        "2k/8": 1.3,
+        "2k/9": 1.46,
+        "2k/10": 1.63,
+        "2k/11": 1.79,
+        "2k/12": 1.95,
+        "2k/13": 2.11,
+        "2k/14": 2.28,
+        "2k/15": 2.44
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "reference_images": "image_paths",
+      "reference_audio": "audio_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.5
+  },
+  "minimax-h3-hyper-t2v": {
+    "label": "MiniMax H3 Hyper Uncensored",
+    "endpoint": "base/minimax-h3-hyper-text-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/4": 0.1,
+        "768p/5": 0.13,
+        "768p/6": 0.16,
+        "768p/7": 0.2,
+        "768p/8": 0.23,
+        "768p/9": 0.27,
+        "768p/10": 0.31,
+        "768p/11": 0.35,
+        "768p/12": 0.4,
+        "768p/13": 0.45,
+        "768p/14": 0.5,
+        "768p/15": 0.55
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.13
+  },
+  "minimax-h3-hyper-i2v": {
+    "label": "MiniMax H3 Hyper Uncensored",
+    "endpoint": "base/minimax-h3-hyper-image-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/4": 0.11,
+        "768p/5": 0.15,
+        "768p/6": 0.18,
+        "768p/7": 0.22,
+        "768p/8": 0.26,
+        "768p/9": 0.3,
+        "768p/10": 0.35,
+        "768p/11": 0.4,
+        "768p/12": 0.45,
+        "768p/13": 0.5,
+        "768p/14": 0.56,
+        "768p/15": 0.62
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.15
+  },
+  "minimax-h3-hyper-ref": {
+    "label": "MiniMax H3 Hyper Uncensored \u2022 Reference",
+    "endpoint": "base/minimax-h3-hyper-reference-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/4": 0.11,
+        "768p/5": 0.11,
+        "768p/6": 0.11,
+        "768p/7": 0.24,
+        "768p/8": 0.37,
+        "768p/9": 0.5,
+        "768p/10": 0.63,
+        "768p/11": 0.93,
+        "768p/12": 1.23,
+        "768p/13": 1.53,
+        "768p/14": 1.83,
+        "768p/15": 2.13
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "reference_images": "image_paths",
+      "reference_audio": "audio_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.11
+  },
+  "minimax-h3-chili-t2v": {
+    "label": "MiniMax H3 Chili Uncensored",
+    "endpoint": "base/minimax-h3-chili-text-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/4": 0.12,
+        "768p/5": 0.15,
+        "768p/6": 0.19,
+        "768p/7": 0.22,
+        "768p/8": 0.26,
+        "768p/9": 0.31,
+        "768p/10": 0.35,
+        "768p/11": 0.4,
+        "768p/12": 0.44,
+        "768p/13": 0.49,
+        "768p/14": 0.55,
+        "768p/15": 0.6
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.15
+  },
+  "minimax-h3-chili-i2v": {
+    "label": "MiniMax H3 Chili Uncensored",
+    "endpoint": "base/minimax-h3-chili-image-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/4": 0.13,
+        "768p/5": 0.17,
+        "768p/6": 0.21,
+        "768p/7": 0.26,
+        "768p/8": 0.3,
+        "768p/9": 0.35,
+        "768p/10": 0.4,
+        "768p/11": 0.46,
+        "768p/12": 0.51,
+        "768p/13": 0.57,
+        "768p/14": 0.63,
+        "768p/15": 0.69
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.17
+  },
+  "minimax-h3-chili-ref": {
+    "label": "MiniMax H3 Chili Uncensored \u2022 Reference",
+    "endpoint": "base/minimax-h3-chili-reference-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "768p/4": 0.11,
+        "768p/5": 0.11,
+        "768p/6": 0.11,
+        "768p/7": 0.21,
+        "768p/8": 0.31,
+        "768p/9": 0.41,
+        "768p/10": 0.51,
+        "768p/11": 0.7,
+        "768p/12": 0.89,
+        "768p/13": 1.07,
+        "768p/14": 1.26,
+        "768p/15": 1.45
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "reference_images": "image_paths",
+      "reference_audio": "audio_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.11
+  },
+  "wan-3.0-pro-t2v": {
+    "label": "Wan 3.0 Pro Uncensored",
+    "endpoint": "base/wan-3-0-pro-text-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "upstreamCase": "lower",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1080p/2": 0.68,
+        "1080p/5": 1.69,
+        "1080p/10": 3.38,
+        "1080p/15": 5.07,
+        "1080p/20": 6.76,
+        "1080p/25": 8.45,
+        "1080p/30": 10.14,
+        "2k/2": 0.78,
+        "2k/5": 1.94,
+        "2k/10": 3.89,
+        "2k/15": 5.83,
+        "2k/20": 7.77,
+        "2k/25": 9.72,
+        "2k/30": 11.66,
+        "4k/2": 0.85,
+        "4k/5": 2.11,
+        "4k/10": 4.23,
+        "4k/15": 6.34,
+        "4k/20": 8.45,
+        "4k/25": 10.56,
+        "4k/30": 12.68
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 1.69
+  },
+  "wan-3.0-pro-i2v": {
+    "label": "Wan 3.0 Pro Uncensored",
+    "endpoint": "base/wan-3-0-pro-image-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "upstreamCase": "lower",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1080p/2": 0.68,
+        "1080p/5": 1.69,
+        "1080p/10": 3.38,
+        "1080p/15": 5.07,
+        "1080p/20": 6.76,
+        "1080p/25": 8.45,
+        "1080p/30": 10.14,
+        "2k/2": 0.78,
+        "2k/5": 1.94,
+        "2k/10": 3.89,
+        "2k/15": 5.83,
+        "2k/20": 7.77,
+        "2k/25": 9.72,
+        "2k/30": 11.66,
+        "4k/2": 0.85,
+        "4k/5": 2.11,
+        "4k/10": 4.23,
+        "4k/15": 6.34,
+        "4k/20": 8.45,
+        "4k/25": 10.56,
+        "4k/30": 12.68
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 1.69
+  },
+  "wan-3.0-pro-ref": {
+    "label": "Wan 3.0 Pro Uncensored \u2022 Reference",
+    "endpoint": "base/wan-3-0-pro-reference-to-video",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "open-family",
+    "upstreamCase": "lower",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1080p/2": 0.68,
+        "1080p/5": 1.69,
+        "1080p/10": 3.38,
+        "1080p/15": 5.07,
+        "1080p/20": 6.76,
+        "1080p/25": 8.45,
+        "1080p/30": 10.14,
+        "2k/2": 0.78,
+        "2k/5": 1.94,
+        "2k/10": 3.89,
+        "2k/15": 5.83,
+        "2k/20": 7.77,
+        "2k/25": 9.72,
+        "2k/30": 11.66,
+        "4k/2": 0.85,
+        "4k/5": 2.11,
+        "4k/10": 4.23,
+        "4k/15": 6.34,
+        "4k/20": 8.45,
+        "4k/25": 10.56,
+        "4k/30": 12.68
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "reference_images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 1.69
+  },
+  "seedance-2.6-t2v": {
+    "label": "Seedance 2.6 Uncensored",
+    "endpoint": "base/seedance-2-6-text-to-video-basic",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "closed",
+    "upstreamCase": "lower",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "720p/4": 1.22,
+        "720p/5": 1.53,
+        "720p/6": 1.83,
+        "720p/7": 2.14,
+        "720p/8": 2.44,
+        "720p/9": 2.75,
+        "720p/10": 3.05,
+        "720p/11": 3.36,
+        "720p/12": 3.66,
+        "720p/13": 3.97,
+        "720p/14": 4.27,
+        "720p/15": 4.58,
+        "720p/16": 4.88,
+        "720p/17": 5.19,
+        "720p/18": 5.49,
+        "720p/19": 5.8,
+        "720p/20": 6.1,
+        "720p/21": 6.41,
+        "720p/22": 6.71,
+        "720p/23": 7.02,
+        "720p/24": 7.32,
+        "720p/25": 7.63,
+        "720p/26": 7.93,
+        "720p/27": 8.24,
+        "720p/28": 8.54,
+        "720p/29": 8.85,
+        "720p/30": 9.15,
+        "1080p/4": 3.01,
+        "1080p/5": 3.77,
+        "1080p/6": 4.52,
+        "1080p/7": 5.27,
+        "1080p/8": 6.03,
+        "1080p/9": 6.78,
+        "1080p/10": 7.53,
+        "1080p/11": 8.29,
+        "1080p/12": 9.04,
+        "1080p/13": 9.79,
+        "1080p/14": 10.55,
+        "1080p/15": 11.3,
+        "1080p/16": 12.05,
+        "1080p/17": 12.81,
+        "1080p/18": 13.56,
+        "1080p/19": 14.31,
+        "1080p/20": 15.07,
+        "1080p/21": 15.82,
+        "1080p/22": 16.57,
+        "1080p/23": 17.33,
+        "1080p/24": 18.08,
+        "1080p/25": 18.83,
+        "1080p/26": 19.59,
+        "1080p/27": 20.34,
+        "1080p/28": 21.09,
+        "1080p/29": 21.85,
+        "1080p/30": 22.6,
+        "4k/4": 4.86,
+        "4k/5": 6.08,
+        "4k/6": 7.29,
+        "4k/7": 8.51,
+        "4k/8": 9.72,
+        "4k/9": 10.93,
+        "4k/10": 12.15,
+        "4k/11": 13.37,
+        "4k/12": 14.58,
+        "4k/13": 15.79,
+        "4k/14": 17.01,
+        "4k/15": 18.23,
+        "4k/16": 19.44,
+        "4k/17": 20.66,
+        "4k/18": 21.87,
+        "4k/19": 23.09,
+        "4k/20": 24.3,
+        "4k/21": 25.52,
+        "4k/22": 26.73,
+        "4k/23": 27.95,
+        "4k/24": 29.16,
+        "4k/25": 30.38,
+        "4k/26": 31.59,
+        "4k/27": 32.81,
+        "4k/28": 34.02,
+        "4k/29": 35.24,
+        "4k/30": 36.45
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 1.53
+  },
+  "seedance-2.6-i2v": {
+    "label": "Seedance 2.6 Uncensored",
+    "endpoint": "base/seedance-2-6-image-to-video-basic",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "closed",
+    "upstreamCase": "lower",
+    "minPictureSide": 300,
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "720p/4": 1.22,
+        "720p/5": 1.53,
+        "720p/6": 1.83,
+        "720p/7": 2.14,
+        "720p/8": 2.44,
+        "720p/9": 2.75,
+        "720p/10": 3.05,
+        "720p/11": 3.36,
+        "720p/12": 3.66,
+        "720p/13": 3.97,
+        "720p/14": 4.27,
+        "720p/15": 4.58,
+        "720p/16": 4.88,
+        "720p/17": 5.19,
+        "720p/18": 5.49,
+        "720p/19": 5.8,
+        "720p/20": 6.1,
+        "720p/21": 6.41,
+        "720p/22": 6.71,
+        "720p/23": 7.02,
+        "720p/24": 7.32,
+        "720p/25": 7.63,
+        "720p/26": 7.93,
+        "720p/27": 8.24,
+        "720p/28": 8.54,
+        "720p/29": 8.85,
+        "720p/30": 9.15,
+        "1080p/4": 3.01,
+        "1080p/5": 3.77,
+        "1080p/6": 4.52,
+        "1080p/7": 5.27,
+        "1080p/8": 6.03,
+        "1080p/9": 6.78,
+        "1080p/10": 7.53,
+        "1080p/11": 8.29,
+        "1080p/12": 9.04,
+        "1080p/13": 9.79,
+        "1080p/14": 10.55,
+        "1080p/15": 11.3,
+        "1080p/16": 12.05,
+        "1080p/17": 12.81,
+        "1080p/18": 13.56,
+        "1080p/19": 14.31,
+        "1080p/20": 15.07,
+        "1080p/21": 15.82,
+        "1080p/22": 16.57,
+        "1080p/23": 17.33,
+        "1080p/24": 18.08,
+        "1080p/25": 18.83,
+        "1080p/26": 19.59,
+        "1080p/27": 20.34,
+        "1080p/28": 21.09,
+        "1080p/29": 21.85,
+        "1080p/30": 22.6,
+        "4k/4": 4.86,
+        "4k/5": 6.08,
+        "4k/6": 7.29,
+        "4k/7": 8.51,
+        "4k/8": 9.72,
+        "4k/9": 10.93,
+        "4k/10": 12.15,
+        "4k/11": 13.37,
+        "4k/12": 14.58,
+        "4k/13": 15.79,
+        "4k/14": 17.01,
+        "4k/15": 18.23,
+        "4k/16": 19.44,
+        "4k/17": 20.66,
+        "4k/18": 21.87,
+        "4k/19": 23.09,
+        "4k/20": 24.3,
+        "4k/21": 25.52,
+        "4k/22": 26.73,
+        "4k/23": 27.95,
+        "4k/24": 29.16,
+        "4k/25": 30.38,
+        "4k/26": 31.59,
+        "4k/27": 32.81,
+        "4k/28": 34.02,
+        "4k/29": 35.24,
+        "4k/30": 36.45
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 1.53
+  },
+  "seedance-2.6-ref": {
+    "label": "Seedance 2.6 Uncensored \u2022 Reference",
+    "endpoint": "base/seedance-2-6-reference-to-video-basic",
+    "kind": "video",
+    "adult": true,
+    "tier": "best",
+    "weights": "closed",
+    "upstreamCase": "lower",
+    "minPictureSide": 300,
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "720p/4": 1.22,
+        "720p/5": 1.53,
+        "720p/6": 1.83,
+        "720p/7": 2.14,
+        "720p/8": 2.44,
+        "720p/9": 2.75,
+        "720p/10": 3.05,
+        "720p/11": 3.36,
+        "720p/12": 3.66,
+        "720p/13": 3.97,
+        "720p/14": 4.27,
+        "720p/15": 4.58,
+        "720p/16": 4.88,
+        "720p/17": 5.19,
+        "720p/18": 5.49,
+        "720p/19": 5.8,
+        "720p/20": 6.1,
+        "720p/21": 6.41,
+        "720p/22": 6.71,
+        "720p/23": 7.02,
+        "720p/24": 7.32,
+        "720p/25": 7.63,
+        "720p/26": 7.93,
+        "720p/27": 8.24,
+        "720p/28": 8.54,
+        "720p/29": 8.85,
+        "720p/30": 9.15,
+        "1080p/4": 3.01,
+        "1080p/5": 3.77,
+        "1080p/6": 4.52,
+        "1080p/7": 5.27,
+        "1080p/8": 6.03,
+        "1080p/9": 6.78,
+        "1080p/10": 7.53,
+        "1080p/11": 8.29,
+        "1080p/12": 9.04,
+        "1080p/13": 9.79,
+        "1080p/14": 10.55,
+        "1080p/15": 11.3,
+        "1080p/16": 12.05,
+        "1080p/17": 12.81,
+        "1080p/18": 13.56,
+        "1080p/19": 14.31,
+        "1080p/20": 15.07,
+        "1080p/21": 15.82,
+        "1080p/22": 16.57,
+        "1080p/23": 17.33,
+        "1080p/24": 18.08,
+        "1080p/25": 18.83,
+        "1080p/26": 19.59,
+        "1080p/27": 20.34,
+        "1080p/28": 21.09,
+        "1080p/29": 21.85,
+        "1080p/30": 22.6,
+        "4k/4": 4.86,
+        "4k/5": 6.08,
+        "4k/6": 7.29,
+        "4k/7": 8.51,
+        "4k/8": 9.72,
+        "4k/9": 10.93,
+        "4k/10": 12.15,
+        "4k/11": 13.37,
+        "4k/12": 14.58,
+        "4k/13": 15.79,
+        "4k/14": 17.01,
+        "4k/15": 18.23,
+        "4k/16": 19.44,
+        "4k/17": 20.66,
+        "4k/18": 21.87,
+        "4k/19": 23.09,
+        "4k/20": 24.3,
+        "4k/21": 25.52,
+        "4k/22": 26.73,
+        "4k/23": 27.95,
+        "4k/24": 29.16,
+        "4k/25": 30.38,
+        "4k/26": 31.59,
+        "4k/27": 32.81,
+        "4k/28": 34.02,
+        "4k/29": 35.24,
+        "4k/30": 36.45
+      },
+      "qualityField": "duration"
+    },
+    "inputs": {
+      "reference_images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 1.53
+  },
+  "qwen-edit": {
+    "label": "Qwen Edit Uncensored",
+    "endpoint": "base/qwen-edit-uncensored",
+    "kind": "image",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open-family",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "default": 0.04
+      }
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.04
+  },
+  "lustify-v8": {
+    "label": "Lustify v8 (photo) Uncensored",
+    "endpoint": "base/lustify-v8",
+    "kind": "image",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "default": 0.01
+      }
+    },
+    "upstreamFixed": {
+      "steps": 30
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.01
+  },
+  "wai-illustrious": {
+    "label": "WAI Illustrious (anime) Uncensored",
+    "endpoint": "base/wai-Illustrious",
+    "kind": "image",
+    "adult": true,
+    "tier": "standard",
+    "weights": "open",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "default": 0.01
+      }
+    },
+    "upstreamFixed": {
+      "steps": 25
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.01
+  },
+  "nano-banana-3": {
+    "label": "Nano Banana 3",
+    "endpoint": "google/nano-banana-3/text-to-image",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k": 0.04,
+        "2k": 0.06,
+        "4k": 0.12,
+        "8k": 0.35
+      }
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.04
+  },
+  "nano-banana-3-edit": {
+    "label": "Nano Banana 3",
+    "endpoint": "google/nano-banana-3/edit",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k": 0.042,
+        "2k": 0.062,
+        "4k": 0.122,
+        "8k": 0.352
+      },
+      "extraImage": 0.002
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.042
+  },
+  "flux-3.1-image": {
+    "label": "FLUX 3.1",
+    "endpoint": "black-forest-labs/flux-3.1-image/text-to-image",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k/quality": 0.03,
+        "1k/fast": 0.015,
+        "2k/quality": 0.06,
+        "2k/fast": 0.04,
+        "4k/quality": 0.28,
+        "4k/fast": 0.11
+      },
+      "qualityField": "mode"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.03
+  },
+  "flux-3.1-image-edit": {
+    "label": "FLUX 3.1",
+    "endpoint": "black-forest-labs/flux-3.1-image/edit",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k/quality": 0.03,
+        "1k/fast": 0.015,
+        "2k/quality": 0.06,
+        "2k/fast": 0.04,
+        "4k/quality": 0.28,
+        "4k/fast": 0.11
+      },
+      "qualityField": "mode"
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.03
+  },
+  "gpt-image-2.6-sunburst": {
+    "label": "GPT Image 2.6 Sunburst",
+    "endpoint": "openai/gpt-image-2.6-sunburst/text-to-image",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k/low": 0.03,
+        "2k/low": 0.06,
+        "4k/low": 0.1,
+        "1k/medium": 0.05,
+        "2k/medium": 0.1,
+        "4k/medium": 0.18,
+        "1k/high": 0.06,
+        "2k/high": 0.12,
+        "4k/high": 0.21,
+        "1k/xhigh": 0.11,
+        "2k/xhigh": 0.21,
+        "4k/xhigh": 0.38,
+        "1k/max": 0.25,
+        "2k/max": 0.47,
+        "4k/max": 0.85
+      },
+      "qualityField": "quality"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.05
+  },
+  "gpt-image-2.6-sunburst-edit": {
+    "label": "GPT Image 2.6 Sunburst",
+    "endpoint": "openai/gpt-image-2.6-sunburst/edit",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k/low": 0.045,
+        "2k/low": 0.075,
+        "4k/low": 0.115,
+        "1k/medium": 0.065,
+        "2k/medium": 0.115,
+        "4k/medium": 0.195,
+        "1k/high": 0.075,
+        "2k/high": 0.135,
+        "4k/high": 0.225,
+        "1k/xhigh": 0.125,
+        "2k/xhigh": 0.225,
+        "4k/xhigh": 0.395,
+        "1k/max": 0.265,
+        "2k/max": 0.485,
+        "4k/max": 0.865
+      },
+      "qualityField": "quality",
+      "extraImage": 0.015
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.065
+  },
+  "gpt-image-2.6-flare": {
+    "label": "GPT Image 2.6 Flare",
+    "endpoint": "openai/gpt-image-2.6-flare/text-to-image",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k/low": 0.03,
+        "2k/low": 0.06,
+        "4k/low": 0.1,
+        "1k/medium": 0.05,
+        "2k/medium": 0.1,
+        "4k/medium": 0.18,
+        "1k/high": 0.06,
+        "2k/high": 0.12,
+        "4k/high": 0.21,
+        "1k/xhigh": 0.11,
+        "2k/xhigh": 0.21,
+        "4k/xhigh": 0.38,
+        "1k/max": 0.25,
+        "2k/max": 0.47,
+        "4k/max": 0.85
+      },
+      "qualityField": "quality"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.05
+  },
+  "gpt-image-2.6-flare-edit": {
+    "label": "GPT Image 2.6 Flare",
+    "endpoint": "openai/gpt-image-2.6-flare/edit",
+    "kind": "image",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "1k/low": 0.045,
+        "2k/low": 0.075,
+        "4k/low": 0.115,
+        "1k/medium": 0.065,
+        "2k/medium": 0.115,
+        "4k/medium": 0.195,
+        "1k/high": 0.075,
+        "2k/high": 0.135,
+        "4k/high": 0.225,
+        "1k/xhigh": 0.125,
+        "2k/xhigh": 0.225,
+        "4k/xhigh": 0.395,
+        "1k/max": 0.265,
+        "2k/max": 0.485,
+        "4k/max": 0.865
+      },
+      "qualityField": "quality",
+      "extraImage": 0.015
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.065
+  },
+  "seedance-2.5-flash-spicy": {
+    "label": "Seedance 2.5 Flash Uncensored",
+    "endpoint": "bytedance/seedance-2.5-flash/image-to-video-spicy",
+    "kind": "video",
+    "adult": true,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "480p": 0.12,
+        "720p": 0.24
+      }
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {
+      "resolution": "480p"
+    },
+    "baselineUsd": 0.6
+  },
+  "kling-4.0-t2v": {
+    "label": "Kling 4.0",
+    "endpoint": "kwaivgi/kling-v4.0/text-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p/sdr": 0.157,
+        "720p/hdr": 0.157,
+        "1080p/sdr": 0.235,
+        "1080p/hdr": 0.282,
+        "4k/sdr": 0.549,
+        "4k/hdr": 0.627
+      },
+      "qualityField": "dynamic_range"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.785
+  },
+  "kling-4.0-i2v": {
+    "label": "Kling 4.0",
+    "endpoint": "kwaivgi/kling-v4.0/image-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p/sdr": 0.157,
+        "720p/hdr": 0.157,
+        "1080p/sdr": 0.235,
+        "1080p/hdr": 0.282,
+        "4k/sdr": 0.549,
+        "4k/hdr": 0.627
+      },
+      "qualityField": "dynamic_range"
+    },
+    "inputs": {
+      "image": "source_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.785
+  },
+  "kling-4.0-ref": {
+    "label": "Kling 4.0 \u2022 Reference",
+    "endpoint": "kwaivgi/kling-v4.0/reference-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p/sdr": 0.157,
+        "720p/hdr": 0.157,
+        "1080p/sdr": 0.235,
+        "1080p/hdr": 0.282,
+        "4k/sdr": 0.549,
+        "4k/hdr": 0.627
+      },
+      "qualityField": "dynamic_range"
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.785
+  },
+  "kling-4.0-extend": {
+    "label": "Kling 4.0 Extend",
+    "endpoint": "kwaivgi/kling-v4.0/video-extend",
+    "kind": "video",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p": 0.157,
+        "1080p": 0.235,
+        "4k": 0.549
+      }
+    },
+    "inputs": {
+      "video": "video_path",
+      "last_image": "last_image_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.785
+  },
+  "kling-4.0-video-edit": {
+    "label": "Kling 4.0 \u2022 Video Edit",
+    "endpoint": "kwaivgi/kling-v4.0/video-edit",
+    "kind": "video",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "input",
+      "rates": {
+        "720p": 0.188,
+        "1080p": 0.282,
+        "4k": 0.658
+      },
+      "maxSeconds": 30
+    },
+    "inputs": {
+      "video": "video_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.94
+  },
+  "kling-4.0-flash-t2v": {
+    "label": "Kling 4.0 Flash",
+    "endpoint": "kwaivgi/kling-v4.0-flash/text-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "default": 0.094
+      }
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.47
+  },
+  "kling-4.0-flash-i2v": {
+    "label": "Kling 4.0 Flash",
+    "endpoint": "kwaivgi/kling-v4.0-flash/image-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "default": 0.094
+      }
+    },
+    "inputs": {
+      "image": "source_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.47
+  },
+  "kling-4.0-flash-ref": {
+    "label": "Kling 4.0 Flash \u2022 Reference",
+    "endpoint": "kwaivgi/kling-v4.0-flash/reference-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "default": 0.094
+      }
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.47
+  },
+  "kling-4.0-flash-video-edit": {
+    "label": "Kling 4.0 Flash \u2022 Video Edit",
+    "endpoint": "kwaivgi/kling-v4.0-flash/video-edit",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "input",
+      "rates": {
+        "default": 0.126
+      },
+      "maxSeconds": 30
+    },
+    "inputs": {
+      "video": "video_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.63
+  },
+  "flux-3.1-t2v": {
+    "label": "FLUX 3.1",
+    "endpoint": "black-forest-labs/flux-3.1-video/text-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p/quality": 0.12,
+        "720p/fast": 0.1,
+        "1080p/quality": 0.22,
+        "1080p/fast": 0.2,
+        "2k/quality": 0.28,
+        "2k/fast": 0.26,
+        "4k/quality": 0.41,
+        "4k/fast": 0.39
+      },
+      "qualityField": "mode"
+    },
+    "inputs": {},
+    "defaults": {},
+    "baselineUsd": 0.6
+  },
+  "flux-3.1-i2v": {
+    "label": "FLUX 3.1",
+    "endpoint": "black-forest-labs/flux-3.1-video/image-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p/quality": 0.12,
+        "720p/fast": 0.1,
+        "1080p/quality": 0.22,
+        "1080p/fast": 0.2,
+        "2k/quality": 0.28,
+        "2k/fast": 0.26,
+        "4k/quality": 0.41,
+        "4k/fast": 0.39
+      },
+      "qualityField": "mode"
+    },
+    "inputs": {
+      "image": "source_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.6
+  },
+  "flux-3.1-ref": {
+    "label": "FLUX 3.1 \u2022 Reference",
+    "endpoint": "black-forest-labs/flux-3.1-video/reference-to-video",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "output",
+      "rates": {
+        "720p/quality": 0.13,
+        "720p/fast": 0.11,
+        "1080p/quality": 0.23,
+        "1080p/fast": 0.21,
+        "2k/quality": 0.3,
+        "2k/fast": 0.28,
+        "4k/quality": 0.44,
+        "4k/fast": 0.42
+      },
+      "qualityField": "mode"
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "baselineUsd": 0.65
+  },
+  "flux-3.1-video-edit": {
+    "label": "FLUX 3.1 \u2022 Video Edit",
+    "endpoint": "black-forest-labs/flux-3.1-video/video-edit",
+    "kind": "video",
+    "adult": false,
+    "tier": "standard",
+    "weights": "closed",
+    "price": {
+      "mode": "input",
+      "rates": {
+        "720p/quality": 0.13,
+        "720p/fast": 0.11,
+        "1080p/quality": 0.23,
+        "1080p/fast": 0.21,
+        "2k/quality": 0.3,
+        "2k/fast": 0.28,
+        "4k/quality": 0.44,
+        "4k/fast": 0.42
+      },
+      "qualityField": "mode",
+      "maxSeconds": 20
+    },
+    "inputs": {
+      "video": "video_path"
+    },
+    "defaults": {},
+    "baselineUsd": 0.65
+  },
+  "tripo-h3.5-text": {
+    "label": "Tripo H3.5",
+    "endpoint": "tripo3d/h3.5/text-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "standard": 0.48,
+        "fast": 0.48,
+        "detailed": 0.6,
+        "extreme": 0.72
+      },
+      "resolutionField": "texture_quality"
+    },
+    "inputs": {},
+    "defaults": {},
+    "typical_s": 120,
+    "baselineUsd": 0.48
+  },
+  "tripo-h3.5-image": {
+    "label": "Tripo H3.5",
+    "endpoint": "tripo3d/h3.5/image-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "standard": 0.48,
+        "fast": 0.48,
+        "detailed": 0.6,
+        "extreme": 0.72
+      },
+      "resolutionField": "texture_quality"
+    },
+    "inputs": {
+      "image": "source_path"
+    },
+    "defaults": {},
+    "typical_s": 120,
+    "baselineUsd": 0.48
+  },
+  "tripo-h3.5-multiview": {
+    "label": "Tripo H3.5 \u2022 Multiview",
+    "endpoint": "tripo3d/h3.5/multiview-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "standard": 0.48,
+        "fast": 0.48,
+        "detailed": 0.6,
+        "extreme": 0.72
+      },
+      "resolutionField": "texture_quality"
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "typical_s": 130,
+    "baselineUsd": 0.48
+  },
+  "seed3d-3.0": {
+    "label": "Seed3D 3.0",
+    "endpoint": "bytedance/seed3d-3.0/image-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "low/4k": 0.7,
+        "low/8k": 0.95,
+        "medium/4k": 0.8,
+        "medium/8k": 1.05,
+        "high/4k": 1.1,
+        "high/8k": 1.35,
+        "xhigh/4k": 1.2,
+        "xhigh/8k": 1.45,
+        "ultra/4k": 3.8,
+        "ultra/8k": 4.05
+      },
+      "resolutionField": "geometry_quality",
+      "qualityField": "texture_resolution"
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "typical_s": 300,
+    "baselineUsd": 0.8
+  },
+  "meshy-7.5-text": {
+    "label": "Meshy 7.5",
+    "endpoint": "meshy/v7.5/text-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "default": 1.2
+      }
+    },
+    "inputs": {},
+    "defaults": {},
+    "typical_s": 110,
+    "baselineUsd": 1.2
+  },
+  "meshy-7.5-image": {
+    "label": "Meshy 7.5",
+    "endpoint": "meshy/v7.5/image-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "true": 1.2,
+        "false": 0.8
+      },
+      "resolutionField": "should_texture"
+    },
+    "inputs": {
+      "image": "source_path"
+    },
+    "defaults": {},
+    "typical_s": 110,
+    "baselineUsd": 1.2
+  },
+  "meshy-7.5-multi": {
+    "label": "Meshy 7.5 \u2022 Multi-image",
+    "endpoint": "meshy/v7.5/multi-image-to-3d",
+    "kind": "3d",
+    "adult": false,
+    "tier": "best",
+    "weights": "closed",
+    "price": {
+      "mode": "flat",
+      "rates": {
+        "true": 1.2,
+        "false": 0.8
+      },
+      "resolutionField": "should_texture"
+    },
+    "inputs": {
+      "images": "image_paths"
+    },
+    "defaults": {},
+    "typical_s": 120,
+    "baselineUsd": 1.2
   }
 }
