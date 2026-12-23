@@ -49,6 +49,8 @@ export const en = {
   'sidebar.renameChat': 'Rename chat',
   'sidebar.duplicateChat': 'Duplicate chat',
   'sidebar.deleteChat': 'Delete chat',
+  'sidebar.clearChat': 'Clear messages',
+  'sidebar.clearChatSure': 'Click again to clear',
   'sidebar.chatActions': 'Chat actions',
   'sidebar.continueOnPhone': 'Continue on phone',
   'sidebar.stopSharing': 'Stop sharing with phone',

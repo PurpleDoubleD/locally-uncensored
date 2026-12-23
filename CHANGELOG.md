@@ -54,6 +54,12 @@ catalogue.
   embedding model can be chosen, and several memories move into a project at
   once.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
+- **Clear a chat and start over (#380).** "Clear messages" in a chat's menu in
+  the sidebar, "Clear chat" in the context menu next to the counter, or
+  `/clear` in the message box. The chat keeps its model, persona and settings.
+  The same menu next to the counter now also offers `/compact`, and
+  right-clicking a message offers "Delete from here" for it and everything
+  below it.
 
 ### Fixed
 - **The agent stops halfway with local models (#314).** After writing a file

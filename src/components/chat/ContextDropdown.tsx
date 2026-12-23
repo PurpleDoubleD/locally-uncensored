@@ -1,3 +1,4 @@
+import { FreeUpContext } from './FreeUpContext'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
 import { ChevronDown, Check, Loader2, AlertTriangle } from 'lucide-react'
@@ -430,6 +431,10 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
               </div>
             )}
             <ContextBreakdownPanel window={meterWindow} modelWindow={ctx.contextWindow} agent={windowUse === 'agent'} />
+            {hasFill && <>
+              <div className="mx-1 border-t border-gray-100 dark:border-white/[0.06]" />
+              <FreeUpContext rowCls={rowCls} onDone={() => setOpen(false)} />
+            </>}
             <div className="mx-1 border-t border-gray-100 dark:border-white/[0.06]" />
             {!cloud && <div className="px-2 pt-1 t-label text-gray-400">Context window</div>}
             {(!cloud || ctx.sendAdjustable !== false) && (<>

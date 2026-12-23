@@ -98,6 +98,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
   const [isEditing, setIsEditing] = useState(false)
   const [editContent, setEditContent] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmCut, setConfirmCut] = useState(false)
   // `text` is what "Copy text" will copy, taken when the menu opens: the
   // click into the menu may clear the selection.
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
@@ -290,6 +291,22 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
     deleteMessage(activeConversationId, message.id)
   }
 
+  // W134 (GH #380): "delete a section of the chat". This message and all
+  // below it, armed by the first click like the single delete above.
+  const isLastMessage = useChatStore((s) => {
+    const c = s.conversations.find((x) => x.id === activeConversationId)
+    return !c || c.messages[c.messages.length - 1]?.id === message.id
+  })
+  const handleDeleteFromHere = () => {
+    if (!activeConversationId) return
+    if (!confirmCut) {
+      setConfirmCut(true)
+      setTimeout(() => setConfirmCut(false), 3000)
+      return
+    }
+    useChatStore.getState().deleteMessagesAfter(activeConversationId, message.id)
+  }
+
   // EIN Satz Aktionen fuer diese Nachricht. Die Leiste unter der Nachricht
   // liest daraus, und das Kontextmenue bekommt DASSELBE Objekt gereicht
   // (`buildMessageMenu` gibt die Funktionen unveraendert als `run` weiter).
@@ -306,6 +323,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
     regenerate: !isUser && onRegenerate ? () => onRegenerate(message.id) : null,
     branch: onBranch ? () => onBranch(message.id) : null,
     remove: readOnly ? null : handleDelete,
+    removeFromHere: readOnly || isLastMessage ? null : handleDeleteFromHere,
   }
   // Die Leiste haengt an `!isEditing && !isStreaming` — das Menue bietet
   // dieselben Aktionen an, also gilt fuer es dieselbe Bedingung.
@@ -783,7 +801,7 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
         {/* Rechtsklick auf die Nachricht — dieselben Aktionen, derselbe Code. */}
         {menu && (
           <ContextMenu
-            items={buildMessageMenu(actions, { copied, confirmDelete })}
+            items={buildMessageMenu(actions, { copied, confirmDelete, confirmCut })}
             x={menu.x}
             y={menu.y}
             label={isUser ? 'Message actions' : 'Response actions'}
