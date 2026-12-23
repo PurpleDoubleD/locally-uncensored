@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   fetchGalleryItemBlob,
   galleryItemUrl,
+  isNotFound,
   proxiedComfyBlobUrl,
   recoverGalleryUrl,
 } from '../galleryUrl'
@@ -296,13 +297,54 @@ describe('recoverGalleryUrl — local MLX renders on disk', () => {
     expect(useCreateStore.getState().gallery[0].unavailableReason).toBe('offline')
   })
 
-  it('an engine that answers but lacks the file says the file is gone', async () => {
+  // #394: with the engine up, the file itself is asked for (its first byte,
+  // not the whole clip). Only a 404 is "gone". fetch is stubbed: the test
+  // must never reach a ComfyUI that happens to run on 8188.
+  const engineUpAnd = async (status: number) => {
     const { checkComfyConnection } = await import('../../../../api/comfyui')
     vi.mocked(checkComfyConnection).mockResolvedValueOnce(true)
+    const fetchMock = vi.fn(async () => new Response(null, { status }))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('an engine that answers 404 for the file says the file is gone', async () => {
+    const fetchMock = await engineUpAnd(404)
     const item = { ...baseItem, id: 'comfy-gone' }
     useCreateStore.setState({ gallery: [item] })
     recoverGalleryUrl(item)
     await flush()
     expect(useCreateStore.getState().gallery[0].unavailableReason).toBe('gone')
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(init.headers).toEqual({ Range: 'bytes=0-0' })
+  })
+
+  it('an engine that still has the file does not call it gone', async () => {
+    await engineUpAnd(206)
+    const item = { ...baseItem, id: 'comfy-there' }
+    useCreateStore.setState({ gallery: [item] })
+    recoverGalleryUrl(item)
+    await flush()
+    expect(useCreateStore.getState().gallery[0].unavailableReason).toBe('unplayable')
+  })
+
+  it('an engine that answers something else does not call it gone either', async () => {
+    await engineUpAnd(500)
+    const item = { ...baseItem, id: 'comfy-500' }
+    useCreateStore.setState({ gallery: [item] })
+    recoverGalleryUrl(item)
+    await flush()
+    expect(useCreateStore.getState().gallery[0].unavailableReason).toBe('unread')
+  })
+})
+
+describe('isNotFound — what counts as a 404', () => {
+  it('reads the proxy error and the plain fetch error, and nothing else', () => {
+    expect(isNotFound(new Error('HTTP 404: 404: Not Found'))).toBe(true)
+    expect(isNotFound(new Error('HTTP 404'))).toBe(true)
+    expect(isNotFound(new Error('HTTP 403: Forbidden'))).toBe(false)
+    expect(isNotFound(new Error('proxy_localhost_stream: connection refused'))).toBe(false)
+    expect(isNotFound('HTTP 4040')).toBe(false)
   })
 })

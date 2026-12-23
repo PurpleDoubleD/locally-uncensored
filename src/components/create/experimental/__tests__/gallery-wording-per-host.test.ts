@@ -13,9 +13,9 @@ import { deleteTitle, unavailableLine, unavailableTitle } from '../galleryWordin
 
 describe('on a Mac', () => {
   it('no sentence names ComfyUI, an engine to wait for, or the Recycle Bin', () => {
-    const all = [unavailableLine(true, true), unavailableLine(false, true), unavailableTitle(true, true), unavailableTitle(false, true), deleteTitle(true, 'trash'), deleteTitle(true, 'cloud'), deleteTitle(true, 'entry')]
+    const all = [unavailableLine('gone', true), unavailableLine('offline', true), unavailableLine('unplayable', true), unavailableTitle('gone', true), unavailableTitle('offline', true), unavailableTitle('unplayable', true), deleteTitle(true, 'trash'), deleteTitle(true, 'cloud'), deleteTitle(true, 'entry')]
     for (const line of all) expect(line).not.toMatch(/ComfyUI|Recycle Bin|local engine/)
-    expect(unavailableLine(true, true)).toBe('This file is no longer on this Mac.')
+    expect(unavailableLine('gone', true)).toBe('This file is no longer on this Mac.')
   })
 
   it('Delete names the Trash, where the file goes', () => {
@@ -25,10 +25,10 @@ describe('on a Mac', () => {
 
 describe('COUNTER-CHECK: Windows and Linux read what they always did', () => {
   it('the four sentences and the Delete tooltip are unchanged', () => {
-    expect(unavailableLine(true, false)).toBe('This file is no longer in the ComfyUI output folder.')
-    expect(unavailableLine(false, false)).toBe("This render lives on the local engine, which isn't reachable right now. It shows up again as soon as ComfyUI is running.")
-    expect(unavailableTitle(true, false)).toBe('No longer in the ComfyUI output folder')
-    expect(unavailableTitle(false, false)).toBe("Local render, but the local engine isn't reachable")
+    expect(unavailableLine('gone', false)).toBe('This file is no longer in the ComfyUI output folder.')
+    expect(unavailableLine('offline', false)).toBe("This render lives on the local engine, which isn't reachable right now. It shows up again as soon as ComfyUI is running.")
+    expect(unavailableTitle('gone', false)).toBe('No longer in the ComfyUI output folder')
+    expect(unavailableTitle('offline', false)).toBe("Local render, but the local engine isn't reachable")
     expect(deleteTitle(false, 'trash')).toBe('Delete (moves the file to the Recycle Bin)')
   })
 })

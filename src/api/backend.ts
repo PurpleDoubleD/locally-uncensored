@@ -1175,15 +1175,16 @@ export async function fetchExternalBytes(url: string): Promise<ArrayBuffer> {
  * Fetch a localhost URL as raw bytes (Tauri-aware). Used to pull a generated
  * ComfyUI image back so a vision-capable chat model can actually SEE it. In
  * Tauri the browser can't fetch localhost directly (CORS) so we route through
- * the Rust byte proxy; in dev a plain fetch works.
+ * the Rust byte proxy; in dev a plain fetch works. `headers` go along on
+ * both ways (a Range of one byte asks whether a file is there, #394).
  */
-export async function fetchLocalhostBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function fetchLocalhostBytes(url: string, headers?: Record<string, string>): Promise<Uint8Array<ArrayBuffer>> {
   if (isTauri()) {
     const invoke = await getInvoke()
-    const bytes = (await invoke('proxy_localhost_stream', { url, method: 'GET', body: null })) as number[]
+    const bytes = (await invoke('proxy_localhost_stream', { url, method: 'GET', body: null, ...(headers ? { headers } : {}) })) as number[]
     return new Uint8Array(bytes)
   }
-  const res = await fetch(url)
+  const res = await fetch(url, headers ? { headers } : undefined)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return new Uint8Array(await res.arrayBuffer())
 }
