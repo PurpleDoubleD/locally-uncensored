@@ -51,6 +51,11 @@ import { TextArea } from '../../ui/TextArea'
 // the stack for them rather than offer a control that silently does nothing.
 const VIDEO_LORA_FAMILIES = new Set(['wan', 'wan22', 'hunyuan', 'ltx', 'mochi', 'cosmos', 'minimaxh3'])
 
+/** The size chips of the settings: one width and one height each. */
+const SIZE_CHIP = 'min-w-0 px-1 py-0.5 rounded border t-control text-center transition-colors'
+const SIZE_CHIP_ON = 'border-white/20 bg-white/[0.08] text-gray-200'
+const SIZE_CHIP_OFF = 'border-white/[0.08] text-gray-400 hover:text-gray-200 hover:bg-white/[0.06]'
+
 // The full param surface, reorganized into 3 frequency-ranked Sections.
 // Sampler/scheduler/LoRA/VAE lists come live from ComfyUI via CreateContext,
 // falling back to the standard node names until they load.
@@ -316,14 +321,14 @@ export function ParamGroups() {
   const vaes = vaeList.length ? vaeList : ['auto']
 
   return (
-    <div className="py-1">
+    <div className="pb-1">
       {/* QUALITY */}
       {motionWorkflow && (
-        <p className="px-1 pb-2 t-body text-gray-500" data-testid="motion-own-workflow-note">{MOTION_OWN_WORKFLOW_NOTE}</p>
+        <p className="pb-2 t-body text-gray-500" data-testid="motion-own-workflow-note">{MOTION_OWN_WORKFLOW_NOTE}</p>
       )}
       {(!macVideo || macSize || macSteps) && !macMusic && !motionWorkflow && (
       <Section title="Quality" icon={Gauge} defaultOpen
-        right={<Button variant="ghost" size="sm" icon={RotateCcw} iconOnly title="Reset to model defaults" onClick={s.resetParamsToModelDefaults} />}
+        right={<span className="-mr-1.5"><Button variant="ghost" size="sm" icon={RotateCcw} iconOnly title="Reset to model defaults" onClick={s.resetParamsToModelDefaults} /></span>}
       >
         {showSteps && <Slider label="Steps" min={1} max={macVideo ? (macClip?.maxSteps ?? 60) : 60} step={1} value={s.steps} onChange={s.setSteps} />}
         {showCfg && <Slider label={isVideo ? 'Guidance' : 'CFG scale'} min={0} max={30} step={0.5} value={s.cfgScale} onChange={s.setCfgScale} format={(v) => v.toFixed(1)} />}
@@ -399,47 +404,46 @@ export function ParamGroups() {
             orientation flip, and ratio chips that respend the current pixel
             budget. Everything just writes the same width/height fields. */}
         {showSize && (
-        <div className="flex flex-wrap items-center gap-1 pt-1">
+        // Two even rows: the sizes of the model, then the flip and the ratios.
+        <div className="space-y-1">
           {/* Wan's 720p is more than most Mac models' own size: the Mac
               offers the flip and the ratios, which keep the pixels. */}
-          {isVideo && !macVideo && VIDEO_RES_PRESETS.map((p) => (
+          {isVideo && !macVideo && (
+            <div className="grid grid-cols-3 gap-1">
+              {VIDEO_RES_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  onClick={() => { const d = presetForOrientation(p, s.height > s.width); s.setSize(d.width, d.height) }}
+                  className={cn(SIZE_CHIP, matchesPreset(s.width, s.height, p) ? SIZE_CHIP_ON : SIZE_CHIP_OFF)}
+                >{p.label}</button>
+              ))}
+            </div>
+          )}
+          <div className="grid grid-cols-6 gap-1">
             <button
-              key={p.label}
-              onClick={() => { const d = presetForOrientation(p, s.height > s.width); s.setSize(d.width, d.height) }}
-              className={cn(
-                'px-1.5 py-0.5 rounded border t-control transition-colors',
-                matchesPreset(s.width, s.height, p)
-                  ? 'border-white/20 bg-white/[0.08] text-gray-200'
-                  : 'border-white/[0.08] text-gray-400 hover:text-gray-200 hover:bg-white/[0.06]',
-              )}
-            >{p.label}</button>
-          ))}
-          <button
-            aria-label="Swap orientation"
-            title="Swap portrait and landscape"
-            onClick={() => s.setSize(s.height, s.width)}
-            className="px-1.5 py-0.5 rounded border border-white/[0.08] t-control text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1"
-          >
-            {s.height > s.width ? <RectangleVertical size={10} /> : <RectangleHorizontal size={10} />}
-            flip
-          </button>
-          {ASPECT_RATIOS.map((r) => (
-            <button
-              key={r.label}
-              onClick={() => { const d = applyAspect(s.width, s.height, r.w, r.h); s.setSize(d.width, d.height) }}
-              className="px-1.5 py-0.5 rounded border border-white/[0.08] t-control text-gray-400 hover:text-gray-200 hover:bg-white/[0.06] transition-colors"
-            >{r.label}</button>
-          ))}
+              aria-label="Swap orientation"
+              title="Swap portrait and landscape"
+              onClick={() => s.setSize(s.height, s.width)}
+              className={cn(SIZE_CHIP, SIZE_CHIP_OFF, 'inline-flex items-center justify-center gap-1')}
+            >
+              {s.height > s.width ? <RectangleVertical size={10} /> : <RectangleHorizontal size={10} />}
+              flip
+            </button>
+            {ASPECT_RATIOS.map((r) => (
+              <button
+                key={r.label}
+                onClick={() => { const d = applyAspect(s.width, s.height, r.w, r.h); s.setSize(d.width, d.height) }}
+                className={cn(SIZE_CHIP, SIZE_CHIP_OFF)}
+              >{r.label}</button>
+            ))}
+          </div>
         </div>
         )}
         {showHiresFix && (
-          <div className={cn(
-            'overflow-hidden rounded-lg border transition-colors',
-            s.hiresFixEnabled ? 'border-white/15 bg-white/[0.05]' : 'border-white/[0.07]',
-          )}>
+          <div>
             <button
               type="button"
-              className="flex w-full items-center justify-between px-3 py-2 text-left"
+              className="flex w-full items-center justify-between text-left"
               onClick={() => s.setHiresFixEnabled(!s.hiresFixEnabled)}
               aria-pressed={s.hiresFixEnabled}
             >
@@ -453,7 +457,7 @@ export function ParamGroups() {
             </button>
 
             {s.hiresFixEnabled && (
-              <div className="space-y-3 border-t border-white/[0.07] px-3 pb-3 pt-2.5">
+              <div className="space-y-3 pt-2.5">
                 <div className="rounded-md bg-black/20 px-2.5 py-2 text-[11px] text-gray-500">
                   {hiresFinal ? (
                     <>
@@ -501,10 +505,7 @@ export function ParamGroups() {
             role="switch"
             aria-checked={s.transparentBackground}
             onClick={() => s.setTransparentBackground(!s.transparentBackground)}
-            className={cn(
-              'flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors',
-              s.transparentBackground ? 'border-white/15 bg-white/[0.05]' : 'border-white/[0.07]',
-            )}
+            className="flex w-full items-center justify-between text-left transition-colors"
           >
             <span>
               <span className="block t-control text-gray-300">Transparent background</span>
@@ -595,7 +596,7 @@ export function ParamGroups() {
           </div>
         )}
         {isVideo && !macVideo && !motionWorkflow && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-2">
             {showScenes && s.videoScenes.length > 0 ? (
               // Each scene has its own length above; the rate still counts.
               <div className="t-micro text-gray-500 self-end pb-1">Length per scene above</div>

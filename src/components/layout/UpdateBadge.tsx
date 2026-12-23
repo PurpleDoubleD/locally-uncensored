@@ -90,19 +90,6 @@ export function UpdateBadge() {
           ) : (
             <ArrowUpCircle size={ICON_LG} />
           )}
-          {/* Status dot */}
-          <span className={`absolute top-0 right-0 w-2.5 h-2.5 rounded-full ${
-            isDownloaded ? 'bg-emerald-600 dark:bg-emerald-400'
-              : isDownloading ? 'bg-blue-600 dark:bg-blue-400'
-                : isError ? 'bg-red-600 dark:bg-red-400'
-                  : 'bg-emerald-600 dark:bg-emerald-400'
-          }`}>
-            {!isDownloaded && !isError && (
-              <span className={`absolute inset-0 rounded-full animate-ping opacity-75 ${
-                isDownloading ? 'bg-blue-600 dark:bg-blue-400' : 'bg-emerald-600 dark:bg-emerald-400'
-              }`} />
-            )}
-          </span>
         </span>
         <span className="hidden md:inline whitespace-nowrap pr-0.5">{label}</span>
       </button>

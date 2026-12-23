@@ -47,18 +47,6 @@ export function PluginSwitch({
   )
 }
 
-/** The small calm dot that points at something new (no pulse, no number). */
-export function HintDot({ testId, label }: { testId: string; label: string }) {
-  return (
-    <span
-      data-testid={testId}
-      aria-hidden="true"
-      title={label}
-      className="inline-block shrink-0 w-1.5 h-1.5 rounded-full bg-sky-400"
-    />
-  )
-}
-
 export function PluginRow({
   testId,
   icon: Icon,
@@ -74,7 +62,6 @@ export function PluginRow({
   switchLabel,
   switchTitle,
   switchTestId,
-  hint,
   children,
 }: {
   testId: string
@@ -97,8 +84,6 @@ export function PluginRow({
   switchLabel: string
   switchTitle?: string
   switchTestId?: string
-  /** A hint dot after the name. */
-  hint?: ReactNode
   /** What opens under the row while the plugin is on. */
   children?: ReactNode
 }) {
@@ -109,7 +94,6 @@ export function PluginRow({
           <Icon size={10} className={`shrink-0 ${on ? onColor : 'text-gray-400'}`} />
           <span className="shrink-0 t-micro font-medium text-gray-600 dark:text-gray-300">{name}</span>
           {mark}
-          {hint}
           {line != null && <span className="t-micro text-gray-400 truncate">{line}</span>}
         </div>
         <PluginSwitch

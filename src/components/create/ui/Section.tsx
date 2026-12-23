@@ -35,7 +35,7 @@ export function Section({ title, icon: Icon, help, collapsible = true, defaultOp
       <div className="flex items-center justify-between py-2.5">
         <button onClick={toggle} className={cn('flex items-center gap-1.5 group', !collapsible && 'cursor-default')}>
           {collapsible && (
-            <ChevronRight size={13} className={cn('text-gray-600 transition-transform', open && 'rotate-90')} />
+            <ChevronRight size={13} className={cn('-ml-1 text-gray-600 transition-transform', open && 'rotate-90')} />
           )}
           {Icon && <Icon size={13} className="text-gray-500" />}
           <span className="t-label text-gray-400 group-hover:text-gray-300">{title}</span>

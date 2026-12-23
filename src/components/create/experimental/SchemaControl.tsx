@@ -113,9 +113,9 @@ export function SchemaControl({ name, schema, value, onChange, disabled, classNa
   if (schema.type === 'boolean') {
     return (
       <label title={schema.description}
-        className="flex h-[var(--control-h-md)] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] border border-white/[0.08] bg-white/[0.04] px-2.5">
+        className="flex min-h-[var(--control-h-sm)] cursor-pointer items-center justify-between gap-2">
         <Feldname text={titel} />
-        <input disabled={disabled} type="checkbox" checked={!!current} onChange={(e) => onChange(e.target.checked)} className="accent-lu-accent" />
+        <input disabled={disabled} type="checkbox" checked={!!current} onChange={(e) => onChange(e.target.checked)} className="shrink-0 accent-lu-accent dark:[color-scheme:dark]" />
       </label>
     )
   }
@@ -127,7 +127,7 @@ export function SchemaControl({ name, schema, value, onChange, disabled, classNa
     <label title={schema.description} className="block space-y-1.5">
       <Feldname text={titel} />
       {schema.enum ? (
-        <select disabled={disabled} className={cn(fieldClass, 'cursor-pointer')} value={String(current)} onChange={(e) => onChange(lesen(e.target.value))}>
+        <select disabled={disabled} className={cn(fieldClass, 'cursor-pointer dark:[color-scheme:dark]')} value={String(current)} onChange={(e) => onChange(lesen(e.target.value))}>
           {schema.default === undefined && <option value="">Automatic</option>}
           {schema.enum.map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
         </select>

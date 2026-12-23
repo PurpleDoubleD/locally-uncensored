@@ -113,7 +113,7 @@ export function AdvancedDrawer({
           {/* Workflows are ComfyUI graphs. A Mac runs MLX and can run none,
               so the row that asks for a tagged workflow is not shown there. */}
           {backend === 'local' && modelName && !isMlxImageHost() && (
-            <div className="border-t border-white/10 px-1 pb-4 pt-4">
+            <div className="border-t border-white/10 pb-4 pt-4">
               <WorkflowFinder
                 modelName={modelName}
                 modelType={modelType}

@@ -42,11 +42,11 @@ const CREATE = entkommentiert(read('../CreateExperimental.tsx'))
 const STAGE = entkommentiert(read('../Stage.tsx'))
 
 describe('D-S34: ein Befehl, ein Knopf', () => {
-  /** Der eingeklappte Zweig — am key der motion.aside erkannt. */
+  /** Der eingeklappte Zweig: vor dem Kopf der offenen Galerie (seit 3.1.9 ein Panel). */
   const rail = () => {
-    const i = PANEL.indexOf('key="rail"')
+    const i = PANEL.indexOf('{!open ? (')
     expect(i, 'eingeklappter Zweig nicht gefunden').toBeGreaterThan(-1)
-    const j = PANEL.indexOf('key="full"')
+    const j = PANEL.indexOf('{/* Header */}')
     return PANEL.slice(i, j > i ? j : i + 1600)
   }
 

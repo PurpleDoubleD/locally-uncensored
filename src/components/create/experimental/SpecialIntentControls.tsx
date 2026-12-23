@@ -1296,8 +1296,6 @@ function MusicControls() {
   const setMusicLyrics = useCreateStore((s) => s.setMusicLyrics)
   const cloudOpModel = useCreateStore((s) => s.cloudOpModel)
   const isCloud = useCreateStore((s) => s.backend) === 'cloud'
-  const musicHowtoSeen = useCreateStore((s) => s.musicHowtoSeen)
-  const setMusicHowtoSeen = useCreateStore((s) => s.setMusicHowtoSeen)
   const [howtoOpen, setHowtoOpen] = useState(false)
   // The catalog decides which models the picker holds, so this surface redraws
   // when it arrives.
@@ -1401,7 +1399,6 @@ function MusicControls() {
           <button
             onClick={() => {
               setHowtoOpen((o) => !o)
-              if (!musicHowtoSeen) setMusicHowtoSeen(true)
             }}
             className={cn(
               't-control flex items-center gap-1.5 px-2.5 h-[var(--control-h-sm)] rounded-md border transition-colors',
@@ -1412,9 +1409,6 @@ function MusicControls() {
           >
             <Info size={12} /> How to
           </button>
-          {!musicHowtoSeen && (
-            <span aria-hidden className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-lu-accent pointer-events-none" />
-          )}
         </div>
       </div>
       <AnimatePresence>

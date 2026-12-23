@@ -24,13 +24,16 @@ export function StudioParams({ model }: { model: string }) {
   const intent = useCreateStore((s) => s.intent())
   // Scene to Video sets length, size and the keyframe list from the clip.
   const inPanel = [...swapPanelFields(intent), ...(intent === 'scene' ? scenePanelFields(model) : [])]
-  const fields = studioFieldsInOrder(model).filter(([key]) => !inPanel.includes(key))
+  // The switches last, each on a line of its own: between the half width
+  // fields they had no name above them and stood out of line.
+  const shown = studioFieldsInOrder(model).filter(([key]) => !inPanel.includes(key))
+  const fields = [...shown.filter(([, f]) => f.type !== 'boolean'), ...shown.filter(([, f]) => f.type === 'boolean')]
   const hint = modelHint(model)
   // Mureka Song calls its style field "prompt" while the prompt field carries
   // the lyrics. The control is named for what it does.
   const styleOption = STUDIO_MODELS[model]?.kind === 'audio' ? musicText(model).second : null
   return (
-    <div className="px-1 py-3">
+    <div className="py-3">
       {/* Eine Ueberschrift, damit die Klappe sagt, wessen Einstellungen das
           sind: sie zeigt je nach Modell voellig andere Felder. */}
       <div className="mb-2.5 flex items-center gap-1.5 border-b border-white/[0.06] pb-2">
@@ -40,9 +43,9 @@ export function StudioParams({ model }: { model: string }) {
       {hint && <p className="t-body mb-2.5 text-gray-500">{hint}</p>}
       {/* Zwei Spalten: eine Zahl mit einer Stelle und eine Liste mit vier
           Werten brauchen keine volle Breite. Was Text traegt, bekommt sie. */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+      <div className="grid grid-cols-2 gap-x-2 gap-y-3">
         {fields.map(([key, schema]) => (
-          <div key={key} className={isCompactField(schema) ? undefined : 'col-span-2'}>
+          <div key={key} className={isCompactField(schema) && schema.type !== 'boolean' ? undefined : 'col-span-2'}>
             <SchemaControl
               name={key}
               title={styleOption?.option === key ? (styleOption.is === 'style' ? 'Style' : 'Lyrics') : undefined}

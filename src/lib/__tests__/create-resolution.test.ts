@@ -70,7 +70,7 @@ describe('ParamGroups wiring (source guards)', () => {
   it('renders presets only for video, flip and ratios for every intent', () => {
     // Not on the Mac's video lane: Wan's 720p is more than the own size of
     // most Mac models, and a run never goes past that (mlxVideoRunSize).
-    expect(src).toContain('isVideo && !macVideo && VIDEO_RES_PRESETS.map')
+    expect(src).toMatch(/isVideo && !macVideo && \(\s*<div[^>]*>\s*\{VIDEO_RES_PRESETS\.map/)
     expect(src).toContain('aria-label="Swap orientation"')
     expect(src).toContain('ASPECT_RATIOS.map')
   })

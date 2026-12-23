@@ -35,7 +35,6 @@ import { getJob } from '../../../api/cloud/jobs'
 import { INTENT_MAP, intentNeedsSource, intentTakesOptionalPrompt, intentTakesPrompt } from './intents'
 import { MUSIC_PLACEHOLDER, musicText } from '../../../lib/render/music-ui'
 import { subscribeInstallRuns, getInstallRun } from '../../../lib/model-install-runs'
-import { useWorkflowStore, shouldShowManagerNotice } from '../../../stores/workflowStore'
 import { isInputHint, missingSourceHint, noPromptHint, shouldShowLaneHint } from './laneHint'
 import { stageShowsSetupCard, laneModelCount } from './stageGate'
 import { localUpscaleReady } from '../../../lib/local-upscale'
@@ -140,7 +139,6 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
   // SCAIL 2 and Kling: the video starts only on the confirmed first frame,
   // and only while it fits video, photos and marks.
   const swapBuilt = useCreateStore((s) => s.swapBuilt)
-  const managerNoticeSeen = useWorkflowStore((s) => s.managerNoticeSeen)
   const { generate, cancel, quota, mlxMissing, modelsLoaded } = useCreateExp()
   const imageModels = useCreateStore((s) => s.imageModelList)
   const videoModels = useCreateStore((s) => s.videoModelList)
@@ -753,10 +751,7 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
               </Tooltip>
             )}
             {/* Custom ComfyUI graphs only run on the local backend, so the
-                manager only shows where it can do something. Until the button
-                was clicked once, a small dot marks it as new (the owner
-                2026-08-02: no banner line, just a minimal marker that goes
-                away on click). */}
+                manager only shows where it can do something. */}
             {/* On the video tabs and Motion Control the button carries words.
                 Discord, 15.10.2026: a reporter had a Wan 2.2 Animate workflow
                 running in ComfyUI and did not know LU could run it; the bare
@@ -768,12 +763,6 @@ export function Composer({ onOpenAdvanced, onOpenWorkflows, hub = false }: Props
                     <Button variant="ghost" size="sm" icon={Workflow} onClick={onOpenWorkflows} title="Workflows and tags" ariaLabel="Use your own ComfyUI workflow">Use your own ComfyUI workflow</Button>
                   ) : (
                     <Button variant="ghost" size="sm" icon={Workflow} iconOnly onClick={onOpenWorkflows} title="Workflows and tags" />
-                  )}
-                  {shouldShowManagerNotice(backend, managerNoticeSeen) && (
-                    <span
-                      aria-hidden
-                      className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-lu-accent pointer-events-none"
-                    />
                   )}
                 </div>
               </Tooltip>

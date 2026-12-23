@@ -23,12 +23,16 @@ export function Drawer({ open, onClose, title, width = 320, children, footer }: 
   // Move focus into the drawer on open, restore it on close — but ONLY on the
   // actual open↔close transition, never on unrelated parent re-renders (which
   // would otherwise steal focus while the drawer is closed).
+  //
+  // Without scrolling: the panel still stands outside the right edge when it
+  // takes the focus, and the browser scrolled the whole page there and back
+  // (368 px, seen as a jump of the middle, David 21.12.2026).
   useEffect(() => {
     if (open && !wasOpen.current) {
       prevFocus.current = document.activeElement as HTMLElement
-      closeRef.current?.focus()
+      closeRef.current?.focus({ preventScroll: true })
     } else if (!open && wasOpen.current) {
-      prevFocus.current?.focus?.()
+      prevFocus.current?.focus?.({ preventScroll: true })
     }
     wasOpen.current = open
   }, [open])

@@ -298,6 +298,7 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
     // Scene to Video: the scene and its first frame until a clip of this
     // scene is there (SceneStage).
     body = <SceneStage />
+    howtoAtFoot = true
   } else if (intent === 'swap_character' && !(displayed && displayed.intent === 'swap_character')) {
     // Swap Character: original + new people -> result, until a swap is there.
     // In the Character area the panel shows the video and its people.
@@ -376,15 +377,14 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
   }
 
   return (
-    // The viewer canvas: ONE fixed, centred frame that is identical on every tab
-    // (Image / Edit / Cutout / Video) — same height and width — so switching
-    // modes no longer resizes or shifts the stage. It shares the Gallery bubble's
-    // surface + radius so the two read as a matched pair, and it sits in the same
-    // row as the Gallery (see CreateExperimental) so both are always equal height.
-    // Whatever the mode renders (empty state, dropzone, result, install card) is
-    // centred inside this frame.
-    <div className="flex-1 min-w-0 min-h-0 flex overflow-hidden p-2">
-      <div ref={stageRef} data-testid="create-stage" className="flex-1 min-w-0 rounded-xl bg-gray-50 dark:bg-[#1e1e1e] ring-1 ring-black/[0.04] dark:ring-white/[0.05] flex flex-col overflow-hidden relative">
+    // The viewer canvas: ONE fixed frame that is identical on every tab, over
+    // the whole row, with the rails of the gallery and the presets on its
+    // right end. What the tab shows stands in the middle of the row, over the
+    // prompt window (index.css, .lu-stage-axis keeps the same room free on
+    // both sides), and stays there when a rail opens.
+    <div className="lu-stage-cell flex overflow-hidden p-2">
+      <div data-testid="create-stage" className="flex-1 min-w-0 rounded-xl bg-gray-50 dark:bg-[#1e1e1e] ring-1 ring-black/[0.04] dark:ring-white/[0.05] flex overflow-hidden">
+      <div ref={stageRef} className="lu-stage-axis flex-1 min-w-0 flex flex-col relative">
         <AnimatePresence mode="wait">
           <StageLayer key={intent + (isGenerating ? ':gen' : '')} footRoom={footLine}>{body}</StageLayer>
         </AnimatePresence>
@@ -393,6 +393,7 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
             <div className="pointer-events-auto"><HowItWorks topic={howtoTopic} variant="line" /></div>
           </div>
         )}
+      </div>
       </div>
     </div>
   )

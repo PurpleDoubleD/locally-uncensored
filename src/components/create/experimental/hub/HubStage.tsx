@@ -54,9 +54,8 @@ export function tabsFit(names: string[], picked: string | null, width: number): 
   return one <= width ? 'picked' : 'pictures'
 }
 
-export function HubTabs({ list, loading, current, character, photoOnly, onPick, onPhotoOnly, onNew }: {
+export function HubTabs({ list, current, character, photoOnly, onPick, onPhotoOnly, onNew }: {
   list: HubCharacter[]
-  loading: boolean
   /** The key of the character on the stage. */
   current: string | null
   /** The character on the stage as the stage has it (it may not be in the
@@ -87,14 +86,13 @@ export function HubTabs({ list, loading, current, character, photoOnly, onPick, 
   return (
     <div ref={row} className="hub-tabs-wrap" data-hub-tabs-wrap>
       {/* Another character on the stage: an open menu, rename or question is gone. */}
-      <TabsRow key={picked?.key ?? ''} list={list} loading={loading} picked={picked} photoOnly={photoOnly} fit={fit} onPick={onPick} onPhotoOnly={onPhotoOnly} onNew={onNew} />
+      <TabsRow key={picked?.key ?? ''} list={list} picked={picked} photoOnly={photoOnly} fit={fit} onPick={onPick} onPhotoOnly={onPhotoOnly} onNew={onNew} />
     </div>
   )
 }
 
-function TabsRow({ list, loading, picked, photoOnly, fit, onPick, onPhotoOnly, onNew }: {
+function TabsRow({ list, picked, photoOnly, fit, onPick, onPhotoOnly, onNew }: {
   list: HubCharacter[]
-  loading: boolean
   picked: HubCharacter | null
   photoOnly: boolean
   fit: TabsFit
@@ -217,7 +215,6 @@ function TabsRow({ list, loading, picked, photoOnly, fit, onPick, onPhotoOnly, o
               </span>
             )
           })}
-          {loading && list.length === 0 && <span className="hub-dim self-center hub-fs-13">Loading your characters…</span>}
           <button
             type="button"
             role="tab"

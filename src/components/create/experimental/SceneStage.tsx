@@ -36,7 +36,8 @@ const PICTURE_ACCEPT = 'image/png,image/jpeg,image/webp,image/heic,image/avif'
 function Media({ caption, children, ratio }: { caption: ReactNode; children: ReactNode; ratio?: string }) {
   return (
     <figure className="flex min-w-0 flex-none flex-col items-center gap-1">
-      <div className="relative max-w-[40vw] md:max-w-[340px] [&>img]:rounded-md [&>video]:rounded-md" style={{ aspectRatio: ratio ?? '16 / 9', height: 'var(--scene-h)' }}>
+      {/* As high as --scene-h, never wider than its half of the column (a container, below). */}
+      <div className="relative [&>img]:rounded-md [&>video]:rounded-md" style={{ aspectRatio: ratio ?? '16 / 9', width: `min(340px, 50cqw - 6px, var(--scene-h) * (${ratio ?? '16 / 9'}))` }}>
         {children}
       </div>
       <figcaption className="t-control max-w-full shrink-0 truncate text-gray-500">{caption}</figcaption>
@@ -118,7 +119,7 @@ function OwnFrame({ videoUrl, first, model }: {
       onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files[0]) }}
       // A click anywhere in the field picks an image, except on its buttons.
       onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input') && !locked) pick.current?.click() }}
-      className={cn('flex w-fit min-w-[min(100%,420px)] max-w-full flex-col items-center gap-1 rounded-[var(--radius-panel)] border border-dashed px-6 py-3 text-center', !locked && 'cursor-pointer', drag ? DASHED_DRAG : DASHED_IDLE)}
+      className={cn('flex w-fit min-w-[min(100%,420px)] max-w-full flex-col items-center gap-1 rounded-[var(--radius-panel)] border border-dashed px-4 py-3 text-center', !locked && 'cursor-pointer', drag ? DASHED_DRAG : DASHED_IDLE)}
       data-scene-own
     >
       <input ref={pick} type="file" accept={PICTURE_ACCEPT} className="hidden" data-testid="scene-frame-input"
@@ -130,16 +131,16 @@ function OwnFrame({ videoUrl, first, model }: {
           <button type="button" onClick={() => abort.current?.abort()} className="t-control text-gray-500 underline-offset-[5px] hover:text-gray-200 hover:underline">Cancel</button>
         </div>
       ) : (
-        <div className="flex flex-row items-center gap-4">
+        <div className="flex flex-row flex-wrap items-center justify-center gap-x-3">
           <button type="button" disabled={locked} onClick={() => pick.current?.click()}
-            className="t-control inline-flex min-h-[32px] items-center gap-1.5 text-gray-300 hover:text-white disabled:opacity-40" data-scene-own-upload>
+            className="t-control inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap text-gray-300 hover:text-white disabled:opacity-40" data-scene-own-upload>
             <ImagePlus size={14} /> Drop an image or click
           </button>
           {cloud && (
             <>
               <span className="h-4 w-px bg-white/10" aria-hidden />
               <button type="button" disabled={!first || noPrompt || locked} onClick={() => void generate()}
-                className="t-control inline-flex min-h-[32px] items-center gap-1.5 text-gray-300 hover:text-white disabled:opacity-40" data-scene-own-generate>
+                className="t-control inline-flex min-h-[32px] items-center gap-1.5 whitespace-nowrap text-gray-300 hover:text-white disabled:opacity-40" data-scene-own-generate>
                 <Wand2 size={14} /> Generate from prompt
                 {credits != null && <span className="tabular-nums text-gray-500" data-scene-own-credits>{swapShortCredits(credits)}</span>}
               </button>
@@ -203,8 +204,9 @@ export function SceneStage() {
 
   if (!videoInput) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin p-6" data-scene-stage>
-        <div className="m-auto flex w-full flex-col items-center">
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin p-4" data-scene-stage>
+        {/* Both fields fit the stage: the drop field gives way, the own frame keeps its lines. */}
+        <div className="my-auto flex max-h-[440px] w-full flex-1 flex-col items-center">
           <div
             role="button"
             tabIndex={0}
@@ -214,7 +216,7 @@ export function SceneStage() {
             onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files[0]) }}
             className={cn(
-              'flex aspect-[5/4] max-h-[36vh] min-h-[200px] w-full max-w-sm cursor-pointer flex-col items-center justify-center gap-3 rounded-[var(--radius-panel)] border-2 border-dashed bg-white/[0.02] transition-colors',
+              'flex min-h-[130px] w-full max-w-[420px] flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-[var(--radius-panel)] border-2 border-dashed bg-white/[0.02] transition-colors',
               drag ? 'border-white/30' : 'border-white/10 hover:border-white/20',
             )}
             data-scene-empty
@@ -227,7 +229,7 @@ export function SceneStage() {
             {input}
           </div>
           {/* The own first frame stays in sight before the clip too. */}
-          <div className="mt-3 flex w-full justify-center"><OwnFrame videoUrl="" first={null} model={model} /></div>
+          <div className="mt-3 flex w-full shrink-0 justify-center"><OwnFrame videoUrl="" first={null} model={model} /></div>
         </div>
       </div>
     )
@@ -236,7 +238,7 @@ export function SceneStage() {
   // Centred in the free space while it fits, from the top once it does not.
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin px-4 py-3" data-scene-stage>
-      <div className="my-auto flex w-full max-w-[760px] flex-col items-center gap-3 [--scene-h:min(24vh,240px)]" data-scene-column>
+      <div className="my-auto flex w-full max-w-[760px] flex-col items-center gap-3 [container-type:inline-size] [--scene-h:min(24vh,240px)]" data-scene-column>
         <div className="flex items-start justify-center gap-3" data-scene-previews>
           <Media caption={clip ? `Scene · ${clip.seconds.toFixed(1)} s · ${sceneAspect(clip.width, clip.height)}` : 'Scene'} ratio={ratio}>
             <video src={videoInput.url} muted loop autoPlay playsInline className="h-full w-full object-contain" data-scene-video />

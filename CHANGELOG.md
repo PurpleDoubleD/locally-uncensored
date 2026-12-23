@@ -113,6 +113,16 @@ catalogue.
   and left out port 11434. An address saved this way is corrected at start.
 
 ### Changed
+- **Create stands on one axis.** What a tab shows sits over the middle of the
+  prompt window on every tab, with the gallery open or closed. Opening the
+  settings or the gallery moves only that panel; the middle stays where it is.
+- **Settings in Create in line.** Fields share the same edges, switches have a
+  line of their own, and the size buttons stand in even rows.
+- **Character while it loads.** The note stands alone in the middle instead of
+  between "Just use a photo" and "New character".
+- **"How Scene works"** is under the Scene stage like on the other tabs, with
+  the film and four short lines. Both upload fields fit without scrolling.
+- The NEW marks and the dots that pointed at new features are gone.
 - Pinned GitHub Actions moved to verified release tags; checked npm updates
   (vite 8.4, three r187, mammoth 1.13.1, playwright 1.65 and others).
 - Contributor guide uses the project type check and Node 22 (thanks to

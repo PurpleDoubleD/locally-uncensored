@@ -291,7 +291,6 @@ describe('kein dunkelmodus-only Akzent mehr in diesen Abschnitten', () => {
     // jemand die Akzente ersatzlos loeschte.
     expect(PROVIDER_DROPDOWN).toContain('text-green-700 dark:text-green-400')
     expect(BADGE).toContain('text-emerald-700 dark:text-emerald-400')
-    expect(BADGE).toContain('bg-emerald-600 dark:bg-emerald-400')
     expect(QR_MODAL).toContain('text-red-700 dark:text-red-400')
     expect(QR_MODAL).toContain('text-green-700 dark:text-green-400')
   })

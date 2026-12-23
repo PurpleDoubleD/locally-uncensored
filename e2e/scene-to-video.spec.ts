@@ -127,7 +127,6 @@ async function openCloud(page: Page): Promise<Seen> {
 test('cloud: the Scene tab takes a grey scene, prices the run and sends Wan 3.0 Scene the video and the look', async ({ page }) => {
   const seen = await openCloud(page)
   await expectClickable(scenePill(page))
-  await expect(scenePill(page)).toContainText('NEW')
   await scenePill(page).click()
   await expect(scenePill(page)).toHaveAttribute('aria-checked', 'true')
 

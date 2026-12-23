@@ -7,17 +7,10 @@
  * user had switched on before stays on: the switches read the same fields
  * the old dropdowns wrote, nothing is migrated away.
  *
- * And the Neurons hint: a small calm dot on the Plugins button until Plugins
- * was opened AND Neurons was on once, the same dot on the Neurons row until
- * it was on once. Remembered on this computer, gone with one constant in
- * 3.1.1 (lib/neurons-hint.ts).
- *
  * Run: npx vitest run src/components/chat/__tests__/every-plugin-has-its-switch.test.tsx
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 
 vi.mock('../../../api/backend', async (orig) => ({ ...(await orig<typeof import('../../../api/backend')>()), isTauri: () => true }))
 
@@ -27,7 +20,6 @@ import { useChatStore } from '../../../stores/chatStore'
 import { useModelStore } from '../../../stores/modelStore'
 import { useNeuronWindow } from '../../../stores/neuronWindowStore'
 import { BUILT_IN_PERSONAS, DEFAULT_SETTINGS } from '../../../lib/constants'
-import { NEURONS_HINT_KEY, neuronsHintDots, useNeuronsHint } from '../../../lib/neurons-hint'
 import type { AIModel } from '../../../types/models'
 
 const SURFACES: { name: string; props: { openUpward?: boolean; iconOnly?: boolean; agentTools?: boolean } }[] = [
@@ -41,7 +33,6 @@ const textModel = (name: string): AIModel => ({ name, type: 'text' } as AIModel)
 let convId = ''
 beforeEach(() => {
   localStorage.clear()
-  useNeuronsHint.setState({ menuOpened: false, neuronsOnce: false })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, appMode: 'local' }, personas: [...BUILT_IN_PERSONAS] })
   useModelStore.setState({ models: [textModel('walt'), textModel('baron')], activeModel: 'walt' })
   useChatStore.setState({ conversations: [], activeConversationId: null })
@@ -181,66 +172,17 @@ describe('what users had on stays on (no migration loses anything)', () => {
   })
 })
 
-describe('the Neurons hint (3.1.0, remove in 3.1.1)', () => {
+// 3.1.9, David 21.12.2026: no notification dots. The blue dot of 3.1.0 that
+// pointed at Neurons is gone from the button and from the row.
+describe('no notification dot', () => {
   for (const s of SURFACES) {
-    it(`${s.name}: dot on the button until Plugins was opened and Neurons on once`, () => {
+    it(`${s.name}: neither on the button nor in the menu`, () => {
       render(<PluginsDropdown {...s.props} />)
-      expect(screen.getByTestId('plugins-hint')).toBeTruthy()
+      expect(screen.queryByTestId('plugins-hint')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: /Plugins/ }))
-      // Opened, but Neurons never on: both dots stay.
-      expect(screen.getByTestId('plugins-hint')).toBeTruthy()
-      expect(within(row('neurons')).getByTestId('plugins-neurons-hint')).toBeTruthy()
-      // On opens the Neurons window and closes the menu.
+      expect(within(row('neurons')).queryByTestId('plugins-neurons-hint')).toBeNull()
       fireEvent.click(switchOf('neurons'))
       expect(useNeuronWindow.getState().open).toBe(true)
-      expect(screen.queryByTestId('plugins-hint')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: /Plugins/ }))
-      expect(screen.queryByTestId('plugins-neurons-hint')).toBeNull()
-      // Off again does not bring it back.
-      fireEvent.click(switchOf('neurons'))
-      expect(screen.queryByTestId('plugins-hint')).toBeNull()
-      expect(screen.queryByTestId('plugins-neurons-hint')).toBeNull()
     })
   }
-
-  it('Neurons on once without opening Plugins keeps the button dot only', () => {
-    useNeuronsHint.setState({ neuronsOnce: true })
-    render(<PluginsDropdown openUpward />)
-    expect(screen.getByTestId('plugins-hint')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Plugins/ }))
-    expect(screen.queryByTestId('plugins-neurons-hint')).toBeNull()
-    expect(screen.queryByTestId('plugins-hint')).toBeNull()
-  })
-
-  it('is remembered on this computer', () => {
-    openMenu()
-    fireEvent.click(switchOf('neurons'))
-    const saved = JSON.parse(localStorage.getItem(NEURONS_HINT_KEY) ?? '{}')
-    expect(saved.state).toEqual({ menuOpened: true, neuronsOnce: true })
-  })
-
-  it('is calm: no pulse, no number', () => {
-    openMenu()
-    for (const dot of [screen.getByTestId('plugins-hint'), screen.getByTestId('plugins-neurons-hint')]) {
-      expect(dot.className).not.toMatch(/animate|ping|pulse/)
-      expect(dot.textContent).toBe('')
-    }
-  })
-
-  it('shows nowhere Neurons cannot be turned on, and not when switched off', () => {
-    const fresh = { menuOpened: false, neuronsOnce: false }
-    expect(neuronsHintDots(fresh, true, false)).toEqual({ trigger: true, row: true })
-    expect(neuronsHintDots(fresh, false, false)).toEqual({ trigger: false, row: false })
-    expect(neuronsHintDots(fresh, true, false, false)).toEqual({ trigger: false, row: false })
-    expect(neuronsHintDots(fresh, true, true)).toEqual({ trigger: true, row: false })
-    expect(neuronsHintDots({ menuOpened: true, neuronsOnce: false }, true, true)).toEqual({ trigger: false, row: false })
-    useSettingsStore.getState().updateSettings({ appMode: 'cloud' })
-    render(<PluginsDropdown openUpward />)
-    expect(screen.queryByTestId('plugins-hint')).toBeNull()
-  })
-
-  it('hangs on one constant marked for 3.1.1', () => {
-    const src = readFileSync(join(__dirname, '../../../lib/neurons-hint.ts'), 'utf8')
-    expect(src).toMatch(/remove in 3\.1\.1 \*\/\nexport const NEURONS_HINT_ON = true/)
-  })
 })

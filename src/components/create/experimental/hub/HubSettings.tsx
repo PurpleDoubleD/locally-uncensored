@@ -53,7 +53,7 @@ export function HubSettings({ onOpenWorkflows }: { onOpenWorkflows?: () => void 
   const videoSeconds = measured && videoInput && measured.url === videoInput.url ? measured.seconds : undefined
 
   return (
-    <div className="lu-hub border-b border-white/10 pb-3 mb-3 space-y-1" data-hub-settings>
+    <div className="lu-hub border-b border-white/10 py-3 space-y-1" data-hub-settings>
       {/* Swap on this computer picks its Wan 2.2 Animate file here like any
           local lane (localPick narrows the list to the Animate models). */}
       {(!swap || backend === 'local') && !training && <Row label="Model"><ModelChip /></Row>}

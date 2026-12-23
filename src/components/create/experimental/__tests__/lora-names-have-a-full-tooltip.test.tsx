@@ -41,7 +41,7 @@ describe('LoRA names that keep one line', () => {
     // Since 3.1.0 part B the characters are the tabs of the stage of the
     // Character area; a long name is cut there as it was on the chip.
     const list = (await listLoras()).map(hubFromCloud)
-    render(<div className="lu-hub"><HubTabs list={list} loading={false} current={null} photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} /></div>)
+    render(<div className="lu-hub"><HubTabs list={list} current={null} photoOnly={false} onPick={() => {}} onPhotoOnly={() => {}} onNew={() => {}} /></div>)
     const row = await screen.findByRole('tab', { name: /Grace in the red coat/ })
     expect(row.getAttribute('title')).toBe('Grace in the red coat, studio set, second training run, trigger word: gracechar')
   })
