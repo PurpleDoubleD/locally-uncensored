@@ -34,6 +34,7 @@ import { Button } from './ui/Button'
 import { EmptyState } from './ui/EmptyState'
 import { Segmented } from './ui/Segmented'
 import { cn } from './ui/cn'
+import { TextArea } from '../ui/TextArea'
 
 type PageTab = 'workflows' | 'models' | 'tags'
 type ImportOutcome = { ok: true; message: string } | { ok: false; reason: string; missingNodeTypes?: string[] }
@@ -377,7 +378,7 @@ function WorkflowsModalInner() {
                   </div>
                 </div>
 
-                <textarea
+                <TextArea
                   value={importJson}
                   onChange={(e) => setImportJson(e.target.value)}
                   placeholder="Or paste the workflow JSON here"

@@ -1211,7 +1211,10 @@ mod tests {
             let ready = dir.path().join("ready");
             let mut cmd = Command::new("sh");
             cmd.arg("-c").arg(format!(
-                "trap 'echo int > \"{}\"; exit 1' INT; echo up > \"{}\"; while :; do sleep 0.05; done",
+                // The loop runs only builtins: a foreground `sleep` would hold
+                // the trap until it ends, and on a busy machine that wait plus
+                // the write could outlast the one-second grace (3.1.9 gate run).
+                "trap 'echo int > \"{}\"; exit 1' INT; echo up > \"{}\"; while :; do :; done",
                 heard.display(),
                 ready.display()
             ));

@@ -132,7 +132,12 @@ function isMutatingTool(name: string): boolean {
 function hasMutationSince(convId: string, afterMs: number): boolean {
   const list = useToolAuditStore.getState().forConversation(convId)
   for (const e of list) {
-    if (e.startedAt <= afterMs) continue
+    // Only a mutation that was over before the read began leaves the copy
+    // good. One that started in the same millisecond, or earlier and was still
+    // running, may have landed halfway: in one round a file_list started next
+    // to three file_write, and the next list was answered with the folder
+    // before the writes (3.1.9, #314 drive with Qwen3-4B).
+    if (e.completedAt !== undefined && e.completedAt < afterMs) continue
     if (isMutatingTool(e.toolName)) return true
   }
   return false

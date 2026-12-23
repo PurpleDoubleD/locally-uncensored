@@ -21,6 +21,9 @@ interface LogLocation {
   file: string
   exists: boolean
   size_bytes: number
+  /** GH #368: what ComfyUI printed, in the same folder. Absent where LU
+   *  never runs a ComfyUI of its own (macOS). */
+  comfyui?: { file: string; exists: boolean; size_bytes: number } | null
 }
 
 export function LogFileSettings() {
@@ -89,6 +92,7 @@ export function LogFileSettings() {
         LU writes a log every day and keeps the last seven. Attach today's file
         to a bug report. It holds what the app was doing right before the
         problem, which a screenshot cannot show.
+        {loc?.comfyui && ' For a problem with images or videos, add the ComfyUI log from the same folder.'}
       </p>
 
       {loc && (
@@ -103,6 +107,18 @@ export function LogFileSettings() {
               ? `today's file: ${formatBytes(loc.size_bytes)}`
               : 'nothing logged yet today'}
           </div>
+          {loc.comfyui && (
+            <>
+              <div className="t-micro font-mono text-gray-300 break-all leading-relaxed">
+                {loc.comfyui.file}
+              </div>
+              <div className="t-micro text-gray-500">
+                {loc.comfyui.exists
+                  ? `ComfyUI output: ${formatBytes(loc.comfyui.size_bytes)}`
+                  : 'ComfyUI has not run yet'}
+              </div>
+            </>
+          )}
         </>
       )}
 

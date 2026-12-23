@@ -43,11 +43,12 @@
  */
 import { describe, it, expect } from 'vitest'
 import { useChatStore } from '../../../stores/chatStore'
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readEnglishSource } from '../../../test-support/english-source'
 
 const SRC = resolve(__dirname, '..', '..', '..')
-const read = (...p: string[]) => readFileSync(resolve(SRC, ...p), 'utf-8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (...p: string[]) => readEnglishSource(resolve(SRC, ...p))
 
 /** Ohne Kommentare — die Kommentare NENNEN die alten Klassen, und das sollen
  *  sie auch. Ein Test, der sie mitliest, prueft Prosa statt Code. */

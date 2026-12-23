@@ -7,8 +7,8 @@
  * loop that holds an ordered search never saw it.
  *
  * Here the real send path of the chat (useChat), only the network replaced.
- * On a phone the order goes to the tools and is searched for, with a model
- * that never calls a tool. On the desktop the turn is the plain chat it was.
+ * The order goes to the tools and is searched for, with a model that never
+ * calls a tool. First on a phone; on the desktop too since GH #294.
  *
  * Run: npx vitest run src/hooks/__tests__/useChat-websuche-on-the-phone.test.ts
  */
@@ -157,14 +157,16 @@ describe('on a phone: "Websuche: ..."', () => {
   })
 })
 
-describe('on the desktop nothing changes', () => {
-  it('the same sentence is the plain chat it was: no tool list, no search', async () => {
+// GH #294: an order to search always searches, on the desktop too.
+describe('on the desktop the same since GH #294', () => {
+  it('the order goes to the tools and is searched for with the words of the user', async () => {
     host('macos')
     const { answer, calls } = await send(ORDER)
-    expect(searches).toHaveLength(0)
-    expect(calls).toEqual([])
-    expect(modelRequests).toHaveLength(1)
-    expect(modelRequests[0].tools).toBeUndefined()
-    expect(answer.content).toContain(INVENTED)
+    // The desktop offers web_research in place of web_search (lib/tool-selection.ts).
+    expect(modelRequests[0].tools?.map((t) => t.function.name)).toContain('web_research')
+    expect(searches[0]?.query).toBe('wer hat die Fussball-WM 2026 gewonnen?')
+    expect(calls.map((c) => c.toolName)).toEqual(['web_research'])
+    expect(answer.content).toContain(FROM_RESULT)
+    expect(answer.content).not.toContain(INVENTED)
   })
 })

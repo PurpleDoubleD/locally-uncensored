@@ -45,6 +45,11 @@ const CORE_NODES = new Set([
   // Swap on this computer (3.1.3): the mask from the pose skeleton, all core
   // (nodes.py EmptyImage/ImageCompositeMasked, nodes_mask.py the rest).
   'EmptyImage', 'ImageCompositeMasked', 'ImageToMask', 'MaskComposite', 'ThresholdMask', 'GrowMask',
+  // W36 (3.1.9), the masked Qwen-Image 2.1 edit, read in ComfyUI master
+  // a9d0f809a7 on 2026-12-17: SetLatentNoiseMask and ImageScale (nodes.py),
+  // MaskToImage (comfy_extras/nodes_mask.py), RepeatImageBatch
+  // (comfy_extras/nodes_images.py).
+  'SetLatentNoiseMask', 'ImageScale', 'MaskToImage', 'RepeatImageBatch',
   // conditioning
   // TextEncodeQwenImage21: core, registered by the QwenExtension in
   // comfy_extras/nodes_qwen.py (read in comfyanonymous/ComfyUI master on
@@ -184,7 +189,9 @@ const CUSTOM_PACK_NODES: Record<string, Set<string>> = {
   // ckpt_name incl. depth_anything_v2_vits.pth, resolution; read 19.11.2026).
   'comfyui_controlnet_aux': new Set(['DWPreprocessor', 'DepthAnythingV2Preprocessor']),
   // city96/ComfyUI-GGUF
-  'ComfyUI-GGUF': new Set(['UnetLoaderGGUF']),
+  // CLIPLoaderGGUF / DualCLIPLoaderGGUF: GGUF text encoders (W124, GH #361;
+  // nodes.py NODE_CLASS_MAPPINGS at the pinned 6ea2651e, read 17.12.2026).
+  'ComfyUI-GGUF': new Set(['UnetLoaderGGUF', 'CLIPLoaderGGUF', 'DualCLIPLoaderGGUF']),
 }
 
 /** Names proven not to exist in any release of the pack LU pointed at. */

@@ -15,6 +15,11 @@ function ask(): Promise<number | null> {
   return asking
 }
 
+/** The memory of this Mac in GB, read once; null when it cannot be read. */
+export function macMemoryGb(): Promise<number | null> {
+  return ask()
+}
+
 /** The memory read so far, or null before the first answer. */
 export function knownMacMemoryGb(): number | null {
   return known

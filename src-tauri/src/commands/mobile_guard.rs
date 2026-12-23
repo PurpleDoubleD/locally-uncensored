@@ -126,6 +126,8 @@ pub const BLOCKED: &[&str] = &[
     "start_ollama",
     "start_comfyui",
     "stop_comfyui",
+    // GH #368: reads how ComfyUI ended and may start it again.
+    "comfyui_after_crash",
     "fix_comfyui_cors",
     "install_searxng",
     "transcribe",

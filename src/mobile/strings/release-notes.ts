@@ -110,7 +110,18 @@ const ITEMS_317: readonly NoteItem[] = [
   },
 ]
 
+// 3.1.10: what of CHANGELOG [3.1.10] exists on the phone.
+const ITEMS_3110: readonly NoteItem[] = [
+  {
+    text: 'Clips made on your computer from this phone have a Length slider, with the limits of each video model.',
+    needs: 'remoteCreate',
+  },
+  'A pasted link to a model page without a GGUF file says so in the model search.',
+]
+
 export const MOBILE_RELEASE_NOTES: readonly MobileReleaseNote[] = [
+  // 3.1.10: its two phone lines lead, then the 3.1.7 page for phones that come from 3.1.6.
+  note('3.1.10', 'Choose how long a clip from your computer runs.', [...ITEMS_3110, ...ITEMS_317]),
   // 3.1.8: nothing of it is written for the phone. 3.1.7 was a pre-release
   // package only, so most phones come from 3.1.6 and get the 3.1.7 page here.
   note('3.1.8', 'The keyboard stays open in Create, and your credits are under the prompt.', [...ITEMS_317, ...ITEMS_315]),

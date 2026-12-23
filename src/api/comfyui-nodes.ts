@@ -8,6 +8,7 @@ import { readComboOptions } from './comfyui-enum'
 // nicht, also ist ein ganz normaler statischer Import hier die ehrliche Form.
 import { classifyModel, MODEL_TYPE_DEFAULTS } from './comfyui'
 import type { ModelType } from './comfyui'
+import { LTX25_MAX_FRAMES } from '../lib/video-length'
 // The /object_info cache lives in comfyui-node-info.ts (3.1.0), so comfy-split.ts
 // can read it without the cycle comfyui -> comfy-split -> comfyui-nodes -> comfyui.
 import { getAllNodeInfo, resetNodeInfo, cachedNodeInfoHas, CACHE_TTL, type NodeMetadata } from './comfyui-node-info'
@@ -323,10 +324,15 @@ export async function getModelCapabilities(model: string): Promise<ModelCapabili
       if (!tsl) caps.discoveryErrors!.push('framepack total_second_length absent, using 120s fallback')
       break
     }
+    case 'ltx25':
+      // The longest clip LU makes in one LTX 2.5 run, the end of the desktop
+      // slider too (lib/video-length). The heuristic below gave 242, one past
+      // it, while the slider went on to 257.
+      caps.frameRange = { min: 1, max: LTX25_MAX_FRAMES }
+      break
     case 'wan':
     case 'hunyuan':
     case 'ltx':
-    case 'ltx25':
     case 'mochi':
     case 'cosmos': {
       // The latent node types `length` as a generic INT (max ~10000) — meaningless

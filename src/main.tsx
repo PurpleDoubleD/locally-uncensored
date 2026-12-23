@@ -86,6 +86,12 @@ async function treeForThisWindow(): Promise<ReactNode> {
   // das sofort auf.
   await awaitOnboardingHandover()
 
+  // GH #288: the language from Settings, before the first render, so the
+  // window never shows a frame of English first. After the handover: it
+  // reads the settings store.
+  const { bindUiLanguage } = await import('./i18n/bind-settings')
+  bindUiLanguage()
+
   const { default: App } = await import('./App.tsx')
   // H5: load provider API keys from the OS keychain (Win/macOS) before the UI
   // can issue a provider call, migrating any old localStorage key into the

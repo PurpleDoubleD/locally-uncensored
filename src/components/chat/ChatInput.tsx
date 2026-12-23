@@ -13,6 +13,7 @@ import { useVoiceStore } from '../../stores/voiceStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { composerHint, composerPlaceholder, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
 import { isMacOS } from '../../lib/device-kind'
+import { t, useT } from '../../i18n'
 import { useUIStore } from '../../stores/uiStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useChatStore } from '../../stores/chatStore'
@@ -167,6 +168,8 @@ interface SendLock {
 }
 
 export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, pendingApproval, onApprove, onReject, disabled, modelReady, slashCommands, composerModel, composerActions, composerAbove, filesReachTools = false, draftScope = 'chat', mentionRoot, onSteer, steerQueue, onUnsteer }: Props) {
+  // GH #288: the composer's own text in the language picked in Settings.
+  const tr = useT()
   // What this composer held when its view closed last (lib/chat-drafts.ts):
   // the draft of the open chat goes straight into the field, the rest into
   // `entwuerfe` below. Read once, on mount.
@@ -379,10 +382,10 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   const localEffortChosen = useSettingsStore((s) => s.settings.localEffortChosen)
   const effortLocal = !!activeModelMeta && 'effortLocal' in activeModelMeta && activeModelMeta.effortLocal === true
   const effortWaits = effortLocal && localEffortChosen !== true
-  const effortText = effortWaits ? 'Default' : effortLabel(effortNow)
+  const effortText = effortWaits ? tr('chat.effortDefault') : effortLabel(effortNow)
   const effortHint = effortWaits
-    ? 'Reasoning effort: Default, the model decides. Click to pick a level. Higher effort spends more output tokens.'
-    : `Reasoning effort: ${effortLabel(effortNow)}. Click to cycle. Higher effort spends more output tokens.`
+    ? tr('chat.effortHintDefault')
+    : tr('chat.effortHint', { level: effortLabel(effortNow) })
   const cycleEffort = () => {
     if (effortWaits) {
       updateSettings({ localEffortChosen: true, reasoningEffort: effortSteps[0] })
@@ -461,7 +464,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     const notices = useChatNoticeStore.getState()
     const job = fileJob.current
     if (job.busy) {
-      notices.show('file-attach', 'Still reading the previous files. Add these again in a moment.', 'ruhig', CHAT_NOTICE_MS)
+      notices.show('file-attach', t('chat.stillReadingFiles'), 'ruhig', CHAT_NOTICE_MS)
       return
     }
     // `@` mentions have their own limit and take no slot of a dropped file.
@@ -481,7 +484,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
         try {
           ready.push(await prepareChatFile(file))
         } catch (err) {
-          problems.push(err instanceof Error ? err.message : 'This file could not be read.')
+          problems.push(err instanceof Error ? err.message : t('chat.fileUnreadable'))
         }
       }
       // The draft belongs to the conversation it was started in.
@@ -506,7 +509,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
       if (ready.some(({ attachment }) => isDocument(attachment.name))) {
         notices.show(
           'document-belongs-in-docs',
-          'The model only gets a summary of this document. To ask about its text, add it in the Documents panel.',
+          t('chat.documentSummaryOnly'),
           'ruhig',
           CHAT_NOTICE_MS,
         )
@@ -553,32 +556,33 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     const notices = useChatNoticeStore.getState()
     const job = imageJob.current
     if (job.busy) {
-      notices.show('image-attach', 'Still preparing the previous images. Add these again in a moment.', 'ruhig', CHAT_NOTICE_MS)
+      notices.show('image-attach', t('chat.stillPreparingImages'), 'ruhig', CHAT_NOTICE_MS)
       return
     }
     const slots = MAX_CHAT_IMAGES - images.length
     if (slots <= 0) {
-      notices.show('image-attach', 'You can attach up to five images per message.', 'ruhig', CHAT_NOTICE_MS)
+      notices.show('image-attach', t('chat.maxImages'), 'ruhig', CHAT_NOTICE_MS)
       return
     }
     job.busy = true
     const epoch = job.epoch
     const cancelled = () => job.epoch !== epoch || useChatStore.getState().activeConversationId !== conversationId
     setPreparingImages(true)
-    notices.show('image-attach', 'Preparing images…')
+    const preparingLine = t('chat.preparingImages')
+    notices.show('image-attach', preparingLine)
     try {
       const result = await prepareChatImages(imageFiles, slots, cancelled)
       if (cancelled()) return
       setImages(prev => [...prev, ...result.images].slice(0, MAX_CHAT_IMAGES))
       const message = result.errors[0] ?? (imageFiles.length > slots
-        ? 'You can attach up to five images per message. Extra images were not added.'
+        ? t('chat.extraImagesDropped')
         : '')
       if (message) notices.show('image-attach', message, 'ruhig', CHAT_NOTICE_MS)
       else notices.dismiss('image-attach')
     } finally {
       job.busy = false
       setPreparingImages(false)
-      if (useChatNoticeStore.getState().notices.some(n => n.id === 'image-attach' && n.text === 'Preparing images…')) {
+      if (useChatNoticeStore.getState().notices.some(n => n.id === 'image-attach' && n.text === preparingLine)) {
         useChatNoticeStore.getState().dismiss('image-attach')
       }
     }
@@ -1008,21 +1012,21 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             ref={mentionMenuRef}
             data-testid="mention-menu"
             role="listbox"
-            aria-label="Files"
+            aria-label={tr('chat.files')}
             style={mentionMenuPlatz.style}
             className={`absolute left-0 right-0 z-50 overflow-y-auto scrollbar-thin rounded-lg lu-elevated py-1 ${mentionMenuPlatz.nachOben ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
           >
             <div className="px-2.5 py-1 flex items-center gap-1 text-[0.5rem] uppercase tracking-widest text-gray-400 dark:text-gray-600">
-              <AtSign size={9} /> Files
+              <AtSign size={9} /> {tr('chat.files')}
             </div>
             {!mentionRoot ? (
-              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">No working folder yet, so there are no files to mention.</div>
+              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">{tr('chat.noWorkingFolder')}</div>
             ) : !mentionLoaded ? (
-              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">Reading the folder…</div>
+              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">{tr('chat.readingFolder')}</div>
             ) : !mentionLoaded.index ? (
-              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">The folder could not be read.</div>
+              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">{tr('chat.folderUnreadable')}</div>
             ) : mentionRows.length === 0 ? (
-              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">{mention.query ? 'No file matches.' : 'This folder is empty.'}</div>
+              <div className="px-2.5 py-1 t-micro text-gray-500 dark:text-gray-400">{mention.query ? tr('chat.noFileMatches') : tr('chat.folderEmpty')}</div>
             ) : (
               mentionRows.map((entry, i) => {
                 const slash = entry.rel.lastIndexOf('/')
@@ -1047,13 +1051,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                       <span className="font-medium text-gray-800 dark:text-gray-100">{base}{entry.isDir ? '/' : ''}</span>
                       {dir && <span className="ml-1.5 t-micro text-gray-400 dark:text-gray-500">{dir}</span>}
                     </span>
-                    {secret && <span className="t-micro text-gray-400 dark:text-gray-500 shrink-0 ml-auto">private</span>}
+                    {secret && <span className="t-micro text-gray-400 dark:text-gray-500 shrink-0 ml-auto">{tr('chat.private')}</span>}
                   </button>
                 )
               })
             )}
             {mentionLoaded?.index?.truncated && mentionRows.length > 0 && (
-              <div className="px-2.5 pt-1 t-micro text-gray-400 dark:text-gray-500">Large folder: only part of it is searched.</div>
+              <div className="px-2.5 pt-1 t-micro text-gray-400 dark:text-gray-500">{tr('chat.largeFolder')}</div>
             )}
           </div>
         )}
@@ -1067,14 +1071,14 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
           <div className="px-2.5 pt-2 space-y-1" data-testid="steer-queue">
             {steerQueue.map((m) => (
               <div key={m.id} className="flex items-start gap-2 rounded-md bg-gray-100 dark:bg-white/[0.05] px-2 py-1">
-                <span className="t-micro text-gray-500 dark:text-gray-400 shrink-0 pt-0.5">Next step reads</span>
+                <span className="t-micro text-gray-500 dark:text-gray-400 shrink-0 pt-0.5">{tr('chat.nextStepReads')}</span>
                 <span className="t-control text-gray-700 dark:text-gray-200 flex-1 min-w-0 break-words line-clamp-3">{m.text}</span>
                 {onUnsteer && (
                   <button
                     type="button"
                     onClick={() => onUnsteer(m.id)}
-                    aria-label="Take this message back"
-                    title="Take this message back"
+                    aria-label={tr('chat.takeBack')}
+                    title={tr('chat.takeBack')}
                     className="shrink-0 p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     <X size={12} />
@@ -1162,7 +1166,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                   <span className="truncate">{clip.name}</span>
                   <button
                     onClick={() => setMedia(prev => prev.filter((_, k) => k !== i))}
-                    aria-label={`Remove ${clip.name}`}
+                    aria-label={tr('chat.removeItem', { name: clip.name })}
                     className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-gray-500 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-white/10 dark:hover:text-gray-200"
                   >
                     <X size={10} />
@@ -1200,14 +1204,14 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
           <textarea
             data-lu-composer
             key={conversationId ?? 'none'}
-            aria-label="Message"
+            aria-label={tr('chat.message')}
             ref={textareaRef}
             value={input}
             onChange={(e) => updateInput(e.target.value, e.target.selectionStart)}
             onKeyDown={handleKeyDown}
             onBlur={() => setTimeout(() => { setCmdMenu([]); setMention(null) }, 120)}
             onPaste={handlePaste}
-            placeholder={disabled ? "Unavailable" : isGenerating && onSteer ? "Add to the task, the agent reads it after this step…" : isDragOver ? "Drop files here..." : isTranscribing ? "Transcribing..." : isVoiceRecording ? (micLiveAt === null ? "Starting microphone..." : "Recording...") : composerPlaceholder(enterMode, isMacOS())}
+            placeholder={disabled ? tr('chat.unavailable') : isGenerating && onSteer ? tr('chat.addToTask') : isDragOver ? tr('chat.dropFiles') : isTranscribing ? tr('chat.transcribing') : isVoiceRecording ? (micLiveAt === null ? tr('chat.startingMic') : tr('chat.recording')) : composerPlaceholder(enterMode, isMacOS())}
             disabled={disabled}
             rows={1}
             className="lu-fokus-am-kasten w-full bg-transparent resize-none text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-none text-[12px] leading-relaxed max-h-[200px] disabled:opacity-50 scrollbar-thin"
@@ -1249,7 +1253,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             onClick={() => fileInputRef.current?.click()}
             disabled={isGenerating || preparingImages || preparingFiles}
             className="lu-control lu-control--icon"
-            title={createOn ? 'Attach images, clips, audio or files' : 'Attach images or files'}
+            title={createOn ? tr('chat.attachMedia') : tr('chat.attachFiles')}
           >
             <Paperclip size={14} />
           </button>
@@ -1304,15 +1308,15 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             className="lu-control"
             title={
               thinkLockedOn
-                ? 'Thinking is always on for this model'
+                ? tr('chat.thinkAlwaysOn')
                 : canThink
-                  ? (thinkingEnabled ? 'Thinking ON' : 'Thinking OFF')
-                  : 'Model does not support thinking'
+                  ? (thinkingEnabled ? tr('chat.thinkOn') : tr('chat.thinkOff'))
+                  : tr('chat.thinkUnsupported')
             }
           >
             <Brain size={11} />
             {/* In a narrow composer the icon and the tooltip carry it. */}
-            <span className="@max-[30rem]:hidden">Think</span>
+            <span className="@max-[30rem]:hidden">{tr('chat.think')}</span>
           </button>
 
           {/* Reasoning effort. Same shape and size as the Think button beside
@@ -1332,7 +1336,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             <button
               data-testid="effort-toggle"
               onClick={cycleEffort}
-              aria-label={`Reasoning effort: ${effortText}`}
+              aria-label={tr('chat.effortAria', { level: effortText })}
               className="lu-control"
               title={effortHint}
             >
@@ -1344,12 +1348,12 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             <button
               data-testid="effort-toggle-unsupported"
               disabled
-              aria-label={`Reasoning effort: ${effortNote}`}
+              aria-label={tr('chat.effortAria', { level: effortNote ?? '' })}
               className="lu-control"
-              title={`Reasoning effort: ${effortNote}`}
+              title={tr('chat.effortAria', { level: effortNote ?? '' })}
             >
               <Gauge size={11} />
-              <span className="@max-[26rem]:sr-only">Effort</span>
+              <span className="@max-[26rem]:sr-only">{tr('chat.effort')}</span>
             </button>
           )}
 
@@ -1363,7 +1367,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
           {cloudMode && (
             <span
               data-testid="composer-cloud-state"
-              title="Cloud mode: this message runs on LU's hosted GPUs and is billed to your lu-labs.ai credits. The Cloud switch up in the header turns it off."
+              title={tr('chat.cloudModeHint')}
               className="flex items-center gap-1 px-1.5 py-1.5 rounded-md shrink-0 t-micro font-medium bg-lu-cloud/15 text-lu-cloud dark:text-lu-cloud-lift border border-lu-cloud/30"
             >
               <img
@@ -1421,7 +1425,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                 // auffindbar bleibt, ohne die Fehlerfarbe zu tragen.
                 data-active="true"
                 className="lu-control lu-control--icon w-full h-full"
-                aria-label="Stop generation"
+                aria-label={tr('chat.stop')}
               >
                 <Square size={13} />
               </button>
@@ -1432,7 +1436,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
                 // come when the take ends, so Send is live then too.
                 disabled={preparingImages || preparingFiles || (!input.trim() && images.length === 0 && files.length === 0 && media.length === 0 && !isVoiceRecording) || isTranscribing || !!waitingForLocalLane}
                 className="lu-control lu-control--icon lu-primary w-full h-full"
-                aria-label="Send message"
+                aria-label={tr('chat.send')}
                 title={composerHint(enterMode, isMacOS())}
               >
                 <Send size={13} />

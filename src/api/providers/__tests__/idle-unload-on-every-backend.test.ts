@@ -150,7 +150,9 @@ describe('every place that keeps a model loaded asks the setting', () => {
 
   it('the setting is in its own section under AI Backends, no longer only in the LU Engine one', () => {
     const page = src('components/settings/SettingsPage.tsx')
-    expect(page).toMatch(/<Section title="Unused models">\s*<IdleUnloadSetting \/>/)
+    // B3 (3.1.9): the switch for loading at start stands above it, and only
+    // that one waits for the LU Engine; the unload choice shows for every backend.
+    expect(page).toMatch(/<Section title="Unused models">\s*<div className="space-y-3">\s*\{isTauri\(\) && builtinManaged && <LoadAtStartSetting \/>\}\s*<IdleUnloadSetting \/>/)
     expect(src('components/settings/BuiltinEngineSettings.tsx')).not.toMatch(/engine-idle-unload/)
   })
 })

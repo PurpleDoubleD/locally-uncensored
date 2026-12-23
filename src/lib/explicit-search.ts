@@ -14,13 +14,15 @@
  *
  * A pictures request has had its answer to this for a long time: where the
  * model does not make the call, the loop makes it (useAgentChat, the media
- * fallback). This is the same for a search, and only for an order as plain as
- * the ones below. A question that merely would be better with a search stays
- * the model's call.
+ * fallback). This is the same for a search, for an order as plain as the
+ * ones below, and since GH #294 on every device and for a question whose
+ * answer changes with time. Any other question stays the model's call.
  *
  * Pure. The loop asks `searchFallbackQuery`, the chat page asks
  * `explicitSearchQuery`.
  */
+
+import { isTimeSensitiveQuestion } from './chat-tool-intent'
 
 /** Polite or hedging words in front of the order. */
 const LEAD_IN =
@@ -60,9 +62,9 @@ const ORDERS_QUERY_LAST: readonly RegExp[] = [
  *
  * The router of the chat (lib/chat-tool-intent.ts) does not know these: its
  * search verbs stand at a word boundary, and "Websuche" has none before
- * "suche". That file is the desktop's as well and stays as it is. On a phone
- * the send path asks `explicitSearchQuery` itself and routes such a turn to
- * the tools (hooks/useChat.ts), so the loop that holds the order sees it.
+ * "suche". The send path asks `explicitSearchQuery` itself and routes such a
+ * turn to the tools (hooks/useChat.ts), so the loop that holds the order
+ * sees it; since GH #294 on the desktop too.
  */
 const JOIN_NOUN = '(?:\\s*[:\\-]\\s*|\\s+(?:nach|zu|zum|zur|ueber|über|for|about|on)\\s+)'
 const ORDERS_NOUN: readonly RegExp[] = [
@@ -132,8 +134,8 @@ export function questionOfOrder(query: string): string {
  * as they were; taking a plain question for one would search behind the
  * user's back. Every order here is also one the chat routes to its tools
  * (lib/chat-tool-intent.ts); the test holds the two together. The one
- * exception is the order as a noun (`ORDERS_NOUN`), which only the send path
- * of a phone routes.
+ * exception is the order as a noun (`ORDERS_NOUN`), which the send path
+ * routes itself.
  */
 export function explicitSearchQuery(text: string): string | null {
   const t = (text || '').trim()
@@ -165,14 +167,51 @@ export interface SearchFallbackInput {
 }
 
 /**
+ * GH #294: a question whose answer changes with time ("When did Dolly Parton
+ * die", lib/chat-tool-intent.ts `isTimeSensitiveQuestion`) is searched as the
+ * user asked it. A 9B model answered it from its training data, which ends
+ * before the answer. Only a short message: in a long one the question is a
+ * part, and the rest is no search query.
+ */
+export function timeSensitiveQuery(text: string): string | null {
+  const t = (text || '').replace(/\s+/g, ' ').trim()
+  if (!t || t.length > SEARCH_QUERY_MAX || ADDRESS.test(t)) return null
+  return isTimeSensitiveQuestion(t) ? t : null
+}
+
+/** What a run must search when the model does not: an order, or a question that changes with time. */
+export function searchOwedQuery(text: string): string | null {
+  return explicitSearchQuery(text) ?? timeSensitiveQuery(text)
+}
+
+/**
  * The search the loop runs in place of the model, or null. One per run, only
- * when the user ordered a search, the search tool is offered, and the model
- * ended its first answer without calling anything.
+ * when the user ordered a search or asked a question that changes with time
+ * (GH #294), the search tool is offered, and the model ended its first answer
+ * without calling anything.
  */
 export function searchFallbackQuery(input: SearchFallbackInput): string | null {
   if (!input.finalTurnWithoutCall || input.callsRunSoFar > 0) return null
   if (!input.searchOffered || input.readOnly || input.alreadyDone) return null
-  return explicitSearchQuery(input.userText)
+  return searchOwedQuery(input.userText)
+}
+
+/**
+ * The tools that search. The desktop offers `web_research` in place of
+ * `web_search` (lib/tool-selection.ts, P-L), a phone `web_search`; an owed
+ * search goes to whichever the run has (GH #294).
+ */
+export const SEARCH_TOOLS: readonly string[] = ['web_search', 'web_research']
+
+/**
+ * The search tool of a run, or null when it has none. The same choice as the
+ * tool list the model sees (lib/tool-selection.ts): `web_research` where it is
+ * registered and the device is no phone, else `web_search`.
+ */
+export function searchToolOf(offered: readonly { name: string }[], phone: boolean): string | null {
+  const has = (name: string) => offered.some((t) => t.name === name)
+  if (!phone && has('web_research')) return 'web_research'
+  return has('web_search') ? 'web_search' : null
 }
 
 interface SearchCall {
@@ -186,7 +225,8 @@ interface SearchCall {
  * Einwohnerzahl Island" became "Inzaehlung der Einwohnerzahl der Insel
  * Island", the search found nothing, and the answer blamed a missing key
  * (check on Android with 4 GB, F4). The order names the query, so the first
- * `web_search` of the list gets it, word for word; its other arguments stay.
+ * search of the list (`web_search` or `web_research`) gets it, word for word;
+ * its other arguments stay.
  * Later searches of the same run are the model's own.
  *
  * Pure. Hands back the same list when there is nothing to change, so the
@@ -195,7 +235,7 @@ interface SearchCall {
 export function withOrderedQuery<T extends SearchCall>(calls: readonly T[], userText: string): readonly T[] {
   const ordered = explicitSearchQuery(userText)
   if (!ordered) return calls
-  const at = calls.findIndex((call) => call.function.name === 'web_search')
+  const at = calls.findIndex((call) => SEARCH_TOOLS.includes(call.function.name))
   if (at < 0) return calls
   const args = calls[at].function.arguments ?? {}
   if (args.query === ordered) return calls

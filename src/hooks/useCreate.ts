@@ -63,6 +63,7 @@ import {
 } from '../api/vram-handoff'
 import { cpuCauseSuffix } from '../lib/render-budget'
 import { backendCall, isWindows } from '../api/backend'
+import { comfyStoppedError, type ComfyAfterCrash } from '../lib/comfy-crash'
 import {
   ensureComfyForRender, comfyGuardMessage, type ComfyGuardStatus,
 } from '../lib/comfy-restart-guard'
@@ -127,6 +128,7 @@ import { applyEditBatch } from '../api/edit-batch'
 import { ranLoras } from '../lib/render/run-settings'
 import { applyNativeHiresFix, latentDownscale } from '../api/hires-fix'
 import { editHiresBase } from '../lib/edit-hires'
+import { boxedEditCanvas } from '../lib/edit-shape'
 import { lorasForRun, skippedLorasLine } from '../lib/lora-stack'
 import { macNoLocalLaneLine, macNoModelLine } from '../lib/mac-create-wording'
 import {
@@ -293,6 +295,9 @@ async function runLocalThreeD(state: CreateState, seed: number, abortRef: { curr
  * would have thrown out of the render-polling loop and left the Create tab
  * stuck on "Generating…" with no error.
  */
+/** GH #368: how LU's ComfyUI ended, and a restart of it (process.rs). */
+const askAfterCrash = () => backendCall<ComfyAfterCrash>('comfyui_after_crash')
+
 function historyMessages(entry: ComfyHistoryEntry | null): [string, ComfyExecutionMessage][] {
   const raw = entry?.status?.messages
   return Array.isArray(raw) ? raw : []
@@ -1185,7 +1190,9 @@ export function useCreate() {
     // Local Edit with a mask and no prompt removes what was painted
     // (lib/local-edit-mask): the whole area is made new from the surroundings.
     const removeRun = isPromptlessRemoval({ intent, backend: 'local', hasMask: !!mask, prompt: scenePrompt })
-    if (removeRun) prompt = isMlxImageHost() ? REMOVE_PROMPT_MAC : REMOVE_PROMPT_COMFY
+    // Qwen-Image 2.1 follows an instruction, on the Mac and through ComfyUI
+    // (W36); a checkpoint reads tags.
+    if (removeRun) prompt = isMlxImageHost() || (state.imageModelList.find((m) => m.name === effImageModel)?.type ?? classifyModel(effImageModel)) === 'qwenimage' ? REMOVE_PROMPT_MAC : REMOVE_PROMPT_COMFY
     let improveFields: { promptOriginal?: string; rewrittenBy?: string; improveFailed?: true } = {}
     // The safety check covers the rewrite too: the user wrote an allowed
     // prompt, the model must not turn it into a refusal.
@@ -2199,8 +2206,18 @@ export function useCreate() {
         skippedNote = line ?? undefined
         runLoras = pick.use
       }
-      let outputWidth = width
-      let outputHeight = height
+      // GH #313: "Picture size" and "Scale up" run as "Custom size" at the
+      // picture's shape inside the size fields (lib/edit-shape).
+      const shapedEdit = isI2I && !isRemoveBg && !!effInputImage && (imageModelType === 'qwenimage' || imageModelType === 'minimaxh3image')
+      // W36: a masked Qwen-Image 2.1 edit runs on a canvas the builder scales
+      // source and mask to alike; "Like the picture" is the source's shape at
+      // the fields' pixels, the size that shape always had.
+      const qwenMasked = shapedEdit && imageModelType === 'qwenimage' && !!maskFilename && state.qwenEditShape === 'source'
+      const boxedCanvas = !shapedEdit ? null
+        : qwenMasked ? editHiresBase({ source, width, height, modelType: imageModelType, editShape: 'source' })
+        : boxedEditCanvas(state.qwenEditShape, source, width, height, imageModelType)
+      let outputWidth = boxedCanvas?.width ?? width
+      let outputHeight = boxedCanvas?.height ?? height
       // Local Qwen-Image 2.1 text-to-image with "Transparent background": the
       // builder wraps the prompt, SaveImage keeps the alpha channel. Only the
       // dynamic builder knows the switch, so a custom workflow or a fallback
@@ -2223,7 +2240,8 @@ export function useCreate() {
         ...(isI2I && !isRemoveBg && effInputImage && state.editStrength < 1 ? { editStrength: state.editStrength } : {}),
         // C75: a Qwen-Image 2.1 edit in the shape of the size fields. Only
         // the edit graph of that model reads it (dynamic-workflow.ts).
-        ...(isI2I && !isRemoveBg && effInputImage && (imageModelType === 'qwenimage' || imageModelType === 'minimaxh3image') && state.qwenEditShape === 'canvas' ? { editShape: 'canvas' as const } : {}),
+        ...(shapedEdit && (state.qwenEditShape === 'canvas' || boxedCanvas) ? { editShape: 'canvas' as const } : {}),
+        ...(boxedCanvas ? { width: boxedCanvas.width, height: boxedCanvas.height } : {}),
         // GH #144: further references ride along; the builder keeps only as
         // many as the model's family takes (lib/edit-references).
         ...(isI2I && !isRemoveBg && effInputImage && references.some((r) => r.filename)
@@ -2812,7 +2830,12 @@ export function useCreate() {
               // graphics card while a large run holds it.
               const alive = await checkComfyConnection(COMFY_PROBE_LIMIT_MS, 'queue')
               if (completionHandled) return
-              if (!alive && Date.now() - asked < COMFY_PROBE_LIMIT_MS * 0.8) { cleanup(); reject(new Error('ComfyUI stopped responding during generation')); return }
+              if (!alive && Date.now() - asked < COMFY_PROBE_LIMIT_MS * 0.8) {
+                // GH #368: say how it ended, and the backend starts it again.
+                cleanup()
+                reject(await comfyStoppedError(askAfterCrash))
+                return
+              }
               if (!alive) {
                 silentSince ??= asked
                 line.setLabel(comfyBusyLabel(Date.now() - silentSince))
@@ -2990,7 +3013,7 @@ export function useCreate() {
               const alive = await checkComfyConnection(undefined, 'queue')
               if (!alive) {
                 if (pollRef.current) clearInterval(pollRef.current)
-                reject(new Error('ComfyUI stopped responding during generation'))
+                reject(await comfyStoppedError(askAfterCrash))
                 return
               }
             }

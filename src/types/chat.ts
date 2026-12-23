@@ -361,4 +361,9 @@ export interface RequestUsage {
   /** Of inputTokens, how many the backend served from its prompt cache (CA).
    *  Absent when no call reported it. */
   cachedTokens?: number
+  /** GH #292: tokens written by the calls whose backend also said how long
+   *  the writing took, and that time in ms. The speed under the answer is
+   *  their quotient. Absent when no call reported a time. */
+  timedTokens?: number
+  writeMs?: number
 }

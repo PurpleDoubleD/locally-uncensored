@@ -104,7 +104,7 @@ describe('memory without an embedder', () => {
   it('the model refresh and the install do not start the embedder on a single slot', () => {
     expect(src('hooks/useModels.ts')).toMatch(/async function resumeEmbedServer\(bundled: BundledModel\[\]\) \{[\s\S]{0,400}?if \(singleModelSlot\(\)\) return\n\s*if \(embedResumeLaeuft\) return/)
     expect(src('api/embed-install.ts')).toContain('if (!singleModelSlot()) await startBundledEmbed(`${destDir}/${filename}`)')
-    expect(src('hooks/useMemory.ts')).toMatch(/if \(!singleModelSlot\(\)\) \{\s*const \[vec\] = await generateEmbeddings/)
+    expect(src('hooks/useMemory.ts')).toMatch(/if \(!singleModelSlot\(\)\) \{\s*const \[vec\] = await embedForMemory/)
   })
 })
 

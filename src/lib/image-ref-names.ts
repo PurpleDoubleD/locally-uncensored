@@ -76,5 +76,6 @@ export function withImageRef(prompt: string, n: number): string {
   return /\s$/.test(prompt) ? `${prompt}${words}` : `${prompt} ${words}`
 }
 
-/** The source above the reference strip is the first image a prompt names. */
-export const SOURCE_IS_IMAGE_1 = 'The image above is image 1.'
+/** The source is the first image a prompt names. GH #310: not "the image
+ *  above", which after a run is the result; the source carries its name. */
+export const SOURCE_IS_IMAGE_1 = 'Your starting picture is image 1.'

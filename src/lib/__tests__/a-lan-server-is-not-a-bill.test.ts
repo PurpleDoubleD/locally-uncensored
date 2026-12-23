@@ -208,8 +208,11 @@ describe('no budget is computed without asking the question', () => {
         ...src.split('sharedChatSendBudget(').slice(1),
       ].map(argumentsOf)
       expect(calls.length, `${site} no longer builds a send budget`).toBeGreaterThan(0)
+      // GH #205: the main path of useChat names its input once (budgetInput),
+      // for the dry run that tells recall what goes out and for the send.
+      const sharedInput = src.split('const budgetInput = {')[1]?.split('\n    }')[0] ?? ''
       for (const [i, call] of calls.entries()) {
-        expect(call, `${site} budget ${i + 1} of ${calls.length} without localBackend`)
+        expect(/\bbudgetInput\b/.test(call) ? sharedInput : call, `${site} budget ${i + 1} of ${calls.length} without localBackend`)
           // GitHub #173: useChat names the model too, so a model of an
           // additional OpenAI-compatible entry asks about ITS server.
           .toMatch(/localBackend: sendsToALanBackend\(providerId, (model|activeModel|m)\)/)

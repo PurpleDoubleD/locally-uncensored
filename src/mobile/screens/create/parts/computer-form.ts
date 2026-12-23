@@ -12,6 +12,7 @@
 import { create } from 'zustand'
 import type { ImageRef } from '../../../../stores/createStore'
 import { clampLoraStrength, defaultLoraStrength } from '../../../../lib/lora-strength'
+import { framesOnRange } from '../../../../lib/video-length'
 import { MAX_JOB_LORAS, type ComputerField, type ComputerJobBody, type ComputerKind, type ComputerKindInfo, type ComputerModel } from '../../../remote/desktopCreate'
 
 export interface StartImage {
@@ -190,6 +191,24 @@ export function sizeNote(info: ComputerKindInfo | null, form: { models: Partial<
   return (wv ?? 0) > size.recommendedMax || (hv ?? 0) > size.recommendedMax ? size.note : null
 }
 
+/**
+ * Pure, GH #287: the length a clip runs at, in frames: the user's on the
+ * model's grid and inside its range, else the one the computer makes. Undefined
+ * when the model takes no length from the phone. The value is kept across
+ * models; each one shows it on its own grid.
+ */
+export function shownFrames(model: ComputerModel | null | undefined, values: Record<string, number | undefined>): number | undefined {
+  const range = model?.frames
+  if (!range) return undefined
+  const v = values.frames
+  return v === undefined || !Number.isFinite(v) ? range.default : framesOnRange(v, range)
+}
+
+/** Pure: a length in frames as seconds at the model's rate, "5.2 s". */
+export function framesAsSeconds(frames: number, fps: number): string {
+  return `${(frames / Math.max(1, fps)).toFixed(1)} s`
+}
+
 /** The numbers a job may carry, when the computer names them. */
 const NUMBER_KEYS = ['width', 'height', 'steps', 'seed', 'count', 'duration', 'factor']
 
@@ -225,6 +244,11 @@ export function jobBodyOf(
   if (kind === 'music' && form.lyrics?.trim()) body.lyrics = form.lyrics.trim().slice(0, MAX_LYRICS)
   const loras = lorasOf(kind, model, form.loras ?? [], body.character)
   if (loras.length) body.loras = loras.map((l) => ({ name: l.name, strength: l.strength }))
+  // GH #287: a length only when the user set one; unset, the computer makes its usual one.
+  if ((kind === 'video' || kind === 'image-to-video') && form.values.frames !== undefined) {
+    const frames = shownFrames(model, form.values)
+    if (frames !== undefined) body.frames = frames
+  }
   for (const f of info?.fields ?? []) {
     if (f.type !== 'integer' || !NUMBER_KEYS.includes(f.key)) continue
     const v = fitNumber(f, form.values[f.key])
@@ -253,6 +277,8 @@ export function summaryOf(
   const c = fields.get('count')
   const cv = c ? shownValue(c, form.values) : undefined
   if (cv && cv > 1) parts.push(`${cv} images`)
+  const frames = kind === 'video' || kind === 'image-to-video' ? shownFrames(model, form.values) : undefined
+  if (frames !== undefined && model?.frames) parts.push(framesAsSeconds(frames, model.frames.fps))
   const d = fields.get('duration')
   const dv = d ? shownValue(d, form.values) : undefined
   if (dv) parts.push(`${dv} s`)

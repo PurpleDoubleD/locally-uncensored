@@ -54,6 +54,7 @@ import type { Role } from '../../types/chat'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 import { useCloudAuth } from '../../hooks/useCloudAuth'
 import { useTraySync } from '../../hooks/useTraySync'
+import { useAppMenu } from '../../hooks/useAppMenu'
 import { useCloudOutageWatch } from '../../hooks/useCloudOutageWatch'
 import { useCloudAuthStore, deriveCloudAvailable } from '../../stores/cloudAuthStore'
 import { useCreateStore } from '../../stores/createStore'
@@ -66,6 +67,7 @@ import { CommandPalette } from '../ui/CommandPalette'
 import { CreditsExhaustedModal } from './CreditsExhaustedModal'
 import { Titlebar } from './Titlebar'
 import { ChatRescueHint } from './ChatRescueHint'
+import { ChatsNotSavedHint } from './ChatsNotSavedHint'
 import { HfLinkInbox } from '../models/HfLinkInbox'
 import { useNeuronFollowsPersona } from '../../hooks/useNeuronFollowsPersona'
 import { startGalleryStore } from '../../lib/gallery-persist-wiring'
@@ -185,6 +187,8 @@ export function AppShell() {
   useCloudAuth()
   // T2: the tray menu's lines (account or engine, model, memory).
   useTraySync()
+  // GH #342: Settings… (Cmd+,) in the Mac app menu.
+  useAppMenu()
   useCloudOutageWatch()
   useNeuronFollowsPersona()
   // Neurons is a plugin (3.1.0): Rust's switch follows the Plugins row.
@@ -1204,6 +1208,8 @@ export function AppShell() {
         )}
         {/* 3.0.10: the backup files hold chats the list does not (lib/chat-rescue.ts). */}
         <ChatRescueHint />
+        {/* B10: the chat store cannot be read, so nothing new is kept. */}
+        <ChatsNotSavedHint />
         <StorageQuotaToast />
         <div className="flex-1 flex overflow-hidden gap-2 p-2">
           {!isComparing && <Sidebar />}

@@ -890,7 +890,8 @@ pub(crate) fn stop_own_idle_comfyui(state: &AppState) -> OwnComfyStop {
         match proc.as_mut() {
             Some(child) => match child.try_wait() {
                 Ok(None) => true,
-                Ok(Some(_)) => {
+                Ok(Some(status)) => {
+                    crate::commands::process::note_comfy_exit(state, child.id(), &status);
                     *proc = None;
                     false
                 }

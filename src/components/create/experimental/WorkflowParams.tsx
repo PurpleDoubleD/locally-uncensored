@@ -26,6 +26,7 @@ import { Hinweis } from '../../ui/Hinweis'
 import { baseFieldClass, label } from './SchemaControl'
 import { cn } from '../ui/cn'
 import { Select, type SelectOption } from '../ui/Select'
+import { TextArea } from '../../ui/TextArea'
 
 /** A list longer than this gets a search field (LoRAs, checkpoints). */
 const SEARCH_FROM = 8
@@ -164,7 +165,7 @@ function FieldControl({ field, value, onChange, id }: {
   }
   const text = typeof value === 'string' ? value : value === undefined ? '' : String(value)
   return c.multiline ? (
-    <textarea id={id} rows={3} value={text} onChange={(e) => onChange(e.target.value)}
+    <TextArea id={id} rows={3} value={text} onChange={(e) => onChange(e.target.value)}
       className="w-full resize-y rounded-[var(--radius-control)] border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 t-control text-gray-200 outline-none transition-colors focus:border-white/25" />
   ) : (
     <input id={id} type="text" className={baseFieldClass} value={text} placeholder={field.autoByLu ? 'Auto (LU picks a match)' : undefined}

@@ -11,10 +11,12 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { readEnglishSource } from '../../../test-support/english-source'
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..')
 const RUST = fs.readFileSync(path.join(ROOT, 'src-tauri', 'src', 'commands', 'remote.rs'), 'utf8')
-const SIDEBAR = fs.readFileSync(path.join(ROOT, 'src', 'components', 'layout', 'Sidebar.tsx'), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const SIDEBAR = readEnglishSource(path.join(ROOT, 'src', 'components', 'layout', 'Sidebar.tsx'))
 const STORE = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'remoteStore.ts'), 'utf8')
 
 const timeoutText = (() => {

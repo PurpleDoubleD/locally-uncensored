@@ -1,7 +1,7 @@
 import { onComfyVideoGrid } from '../lib/comfy-video-grid'
 import { transparentPrompt } from '../lib/transparent-image'
 import {
-  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner,
+  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, ggufTextEncoders, pickGgufQwen25VL, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner, isWan22HighNoise, wan22LowNoiseName,
   findMatchingAudioEncoder, findMatchingClipVision, findFramePackCLIPPair, getSystemVRAM,
 } from './comfyui'
 import { isMacOS } from './backend'
@@ -10,6 +10,7 @@ import { comfyEditFullImages, qwenEditPlusOverCard } from '../lib/comfy-edit-mem
 import type { ModelType, GenerateParams, VideoParams } from './comfyui'
 import { log } from '../lib/logger'
 import { resolveRunSeed } from '../lib/run-seed'
+import { LTX25_MAX_FRAMES } from '../lib/video-length'
 import { nodeComboOptions, readComboOptions } from './comfyui-enum'
 import { COMPONENT_REGISTRY, type ComponentSpec } from './component-registry'
 import { MissingComponentsError, resolveFamilyParts, type SniffedFamily } from './family-components'
@@ -72,6 +73,7 @@ import { KREA2_STYLE_LORA, krea2ShiftCanvas, LOCAL_END_FRAME_MODELS, createRefer
 import { nativeUpscaleScale, upscaleTarget, type UpscaleFactor } from '../lib/local-upscale'
 import { TRELLIS2_FILES } from './model-bundles'
 import { WAN_FAST, findWanSpeedLora, isFastSampling, isWanSpeedLoraName, wanSamplingFor, wanSpeedKind, wanSpeedLoraNames } from '../lib/wan-speed'
+import { unetWeightDtype } from './weight-dtype'
 import { addAudioStitch, addContextWindows, addContinueSource, addStitch, CONTINUE_NEEDS_UPDATE, type ContinueSource } from './video-continue'
 
 // ─── Strategy Detection ───
@@ -79,6 +81,7 @@ import { addAudioStitch, addContextWindows, addContinueSource, addStitch, CONTIN
 export type WorkflowStrategy =
   | 'unet_flux'       // FLUX 1: UNETLoader + CLIPLoader + VAELoader + EmptySD3LatentImage
   | 'unet_flux2'      // FLUX 2: UNETLoader + CLIPLoader + VAELoader + EmptyFlux2LatentImage
+  | 'unet_flux3'      // FLUX.3: UNETLoader + CLIPLoader(type="flux3") + VAELoader + EmptyFlux2LatentImage
   | 'unet_krea2'      // Krea 2: UNETLoader + CLIPLoader(type="krea2") + VAELoader + EmptyLatentImage (GH #136)
   | 'unet_zimage'     // Z-Image: UNETLoader + CLIPLoader(qwen_image) + VAELoader + EmptySD3LatentImage
   | 'unet_ernie_image' // ERNIE-Image: UNETLoader + CLIPLoader(flux2) + VAELoader + EmptyFlux2LatentImage + ConditioningZeroOut
@@ -227,6 +230,15 @@ export function determineStrategy(
       return { strategy: 'unet_flux2', reason: 'FLUX 2 model → UNETLoader + EmptyFlux2LatentImage' }
     }
     return { strategy: 'unavailable', reason: 'FLUX 2 requires UNETLoader + CLIPLoader + VAELoader nodes' }
+  }
+
+  // FLUX.3 → UNET + CLIPLoader(flux3, Qwen3-VL 4B) + FLUX 2 VAE + Flux2LatentImage
+  // (official templates image_flux3_klein_t2i / _distilled_t2i)
+  if (modelType === 'flux3') {
+    if (hasUNET && hasCLIPLoader && hasVAELoader) {
+      return { strategy: 'unet_flux3', reason: 'FLUX.3 model → UNETLoader + CLIPLoader(flux3) + EmptyFlux2LatentImage' }
+    }
+    return { strategy: 'unavailable', reason: 'FLUX.3 requires UNETLoader + CLIPLoader + VAELoader nodes' }
   }
 
   // FLUX 1 → UNET + SD3LatentImage
@@ -765,17 +777,17 @@ export async function buildDynamicWorkflow(
   // the pre-2.5.7 behavior was exactly that: a masked edit fell through to
   // plain img2img and repainted the WHOLE image.
   //
-  // Qwen-Image 2.1 stays behind this gate on purpose, although the model
-  // itself can do local edits. TextEncodeQwenImage21 takes no mask input at
-  // all (see its schema: clip, prompt, negative_prompt, vae, resolution and
-  // the image slots), so a painted mask would be dropped exactly the way this
-  // check exists to prevent. The model's own route for a local change is a
-  // marking drawn into the picture plus a prompt that names it, which is a
-  // different surface from the mask editor and is not built in this cut.
+  // W36 (3.1.9): a Qwen-Image 2.1 edit takes the mask too. Its encode node
+  // (TextEncodeQwenImage21) has no mask input, so the mask does not go there:
+  // the source is VAE-encoded at the canvas and SetLatentNoiseMask lets the
+  // sampler change only the painted area, with the instruction and the whole
+  // picture as the reference. ImageCompositeMasked puts the unpainted pixels
+  // back untouched after the decode (see qwenMaskedEdit below).
   const sdCheckpointFamily = strategy === 'checkpoint' || strategy === 'unet_sdxl' || strategy === 'unet_sd15'
-  if (!isVideo && gp.inputImage && gp.maskImage && !sdCheckpointFamily) {
+  const qwenMaskEdit = !isVideo && strategy === 'unet_qwenimage' && !!gp.inputImage && !!gp.maskImage
+  if (!isVideo && gp.inputImage && gp.maskImage && !sdCheckpointFamily && !qwenMaskEdit) {
     throw new WorkflowUnavailableError(
-      'Local image editing needs an SD 1.5 / SDXL checkpoint. Pick a checkpoint model for Edit. FLUX and video models are not wired for local inpaint.',
+      'Local image editing with a mask needs Qwen-Image 2.1 or an SD 1.5 / SDXL checkpoint. Pick one of them for Edit. FLUX and video models are not wired for local inpaint.',
       strategy,
     )
   }
@@ -828,6 +840,8 @@ export async function buildDynamicWorkflow(
   let vaeSourceId: string
   let vaeOutputSlot: number
   let samplerModelId: string
+  // W124: 'fp8_e4m3fn' when the picked file is too big for the card (weight-dtype.ts).
+  let unetWeight = 'default'
 
   if (strategy === 'checkpoint') {
     assertCheckpointListed(params.model, allNodes)
@@ -851,7 +865,7 @@ export async function buildDynamicWorkflow(
     if (fromCheckpoint) {
       workflow[modelId] = { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: params.model } }
     } else {
-      addUnetLoader(workflow, modelId, params.model, allNodes)
+      addUnetLoader(workflow, modelId, params.model, allNodes, await unetWeightDtype(params.model, allNodes))
     }
     // An all-in-one checkpoint brings its own encoder / VAE. Known from the
     // header; when the header was not readable, the separate files are tried
@@ -875,8 +889,13 @@ export async function buildDynamicWorkflow(
 
     if (!useOwnClip) {
       const [e1, e2, e3, e4] = resolved.encoders
+      // W124: Qwen-Image's Qwen2.5-VL as a GGUF quant, when one is installed.
+      const ggufQwen = family === 'qwenimage1' && allNodes['CLIPLoaderGGUF']
+        ? pickGgufQwen25VL(ggufTextEncoders(allNodes), params.model)
+        : undefined
       const clipNode: { class_type: string; inputs: ComfyNodeInputs } =
-        family === 'hidream' ? { class_type: 'QuadrupleCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, clip_name3: e3, clip_name4: e4 } }
+        ggufQwen ? { class_type: 'CLIPLoaderGGUF', inputs: { clip_name: ggufQwen, type: 'qwen_image' } }
+        : family === 'hidream' ? { class_type: 'QuadrupleCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, clip_name3: e3, clip_name4: e4 } }
         : family === 'sd3' ? { class_type: 'TripleCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, clip_name3: e3 } }
         : family === 'sdxl_unet' ? { class_type: 'DualCLIPLoader', inputs: { clip_name1: e1, clip_name2: e2, type: 'sdxl' } }
         : {
@@ -913,7 +932,7 @@ export async function buildDynamicWorkflow(
     modelNodeId = modelId
     samplerModelId = modelId
 
-  } else if (strategy === 'unet_flux' || strategy === 'unet_flux2' || strategy === 'unet_krea2' || strategy === 'unet_zimage' || strategy === 'unet_ernie_image' || strategy === 'unet_qwenimage' || strategy === 'unet_video' || strategy === 'unet_ltx'
+  } else if (strategy === 'unet_flux' || strategy === 'unet_flux2' || strategy === 'unet_flux3' || strategy === 'unet_krea2' || strategy === 'unet_zimage' || strategy === 'unet_ernie_image' || strategy === 'unet_qwenimage' || strategy === 'unet_video' || strategy === 'unet_ltx'
     || strategy === 'unet_mochi' || strategy === 'unet_cosmos') {
     // Separate loaders
     const unetId = String(n++)
@@ -925,6 +944,7 @@ export async function buildDynamicWorkflow(
       : type === 'qwenimage' ? 'qwen_image'
       : type === 'ernie_image' ? 'flux2'
       : type === 'flux2' ? 'flux2'
+      : type === 'flux3' ? 'flux3'
       : type === 'krea2' ? 'krea2'
       : type === 'flux' ? 'flux'
       : type === 'ltx' ? 'ltxv'
@@ -966,7 +986,8 @@ export async function buildDynamicWorkflow(
       // nothing to look up
     } else if (useDualFluxClip) {
       try {
-        fluxPair = await findFluxCLIPPair()
+        // A GGUF T5 only where DualCLIPLoaderGGUF can load it (W124).
+        fluxPair = await findFluxCLIPPair(allNodes['DualCLIPLoaderGGUF'] ? ggufTextEncoders(allNodes) : [])
       } catch (clipErr) {
         if (!carriesClip) {
           const message = clipErr instanceof Error ? clipErr.message : 'Required text encoder not found in ComfyUI.'
@@ -1008,11 +1029,12 @@ export async function buildDynamicWorkflow(
     if (fromCheckpoint) {
       workflow[unetId] = { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: params.model } }
     } else {
-      addUnetLoader(workflow, unetId, params.model, allNodes)
+      unetWeight = await unetWeightDtype(params.model, allNodes)
+      addUnetLoader(workflow, unetId, params.model, allNodes, unetWeight)
     }
     if (!clipFromFile) workflow[clipId] = useDualFluxClip && fluxPair
       ? {
-          class_type: 'DualCLIPLoader',
+          class_type: fluxPair.t5.toLowerCase().endsWith('.gguf') ? 'DualCLIPLoaderGGUF' : 'DualCLIPLoader',
           inputs: { clip_name1: fluxPair.t5, clip_name2: fluxPair.clipL, type: 'flux' },
         }
       : {
@@ -1532,8 +1554,8 @@ export async function buildDynamicWorkflow(
       class_type: 'EmptyLTXVLatentVideo',
       inputs: { width: params.width, height: params.height, length: videoParams.frames, batch_size: 1 },
     }
-  } else if (strategy === 'unet_flux2' || strategy === 'unet_ernie_image') {
-    // FLUX 2 / ERNIE-Image use Flux2 latent node
+  } else if (strategy === 'unet_flux2' || strategy === 'unet_flux3' || strategy === 'unet_ernie_image') {
+    // FLUX 2 / FLUX.3 / ERNIE-Image use Flux2 latent node
     const latentNode = nodes.latentInit.includes('EmptyFlux2LatentImage')
       ? 'EmptyFlux2LatentImage'
       : 'EmptySD3LatentImage'
@@ -1607,6 +1629,21 @@ export async function buildDynamicWorkflow(
     // generate path's node above). The whole source is the reference, the
     // picture is laid out anew in that shape, so the subject and anything
     // drawn on the picture are still there to follow.
+  }
+
+  // W36: a masked Qwen-Image 2.1 edit. The source and the mask are scaled to
+  // the canvas the same way (cropped from the centre where the shape
+  // differs), so the painted area stays where it was painted.
+  let qwenMaskComposite: { destination: [string, number]; mask: [string, number] } | null = null
+  if (qwenMaskEdit) {
+    const masked = addQwenMaskedLatent(workflow, n, allNodes, {
+      image: gp.inputImage!, mask: gp.maskImage!, vae: [vaeSourceId, vaeOutputSlot],
+      width: params.width, height: params.height, growBy: gp.growMaskBy ?? 6,
+    })
+    n = masked.n
+    latentRef = masked.latent
+    qwenMaskComposite = { destination: masked.pixels, mask: masked.mask }
+    delete workflow[latentId]
   }
 
   if (isQwen1Edit && qwen1EditImageRef) {
@@ -1924,18 +1961,31 @@ export async function buildDynamicWorkflow(
 
   // Wan 2.2 A14B (GH #193): the high noise half lays out the clip, the low
   // noise half finishes it, the split ComfyUI's own template runs (two
-  // KSamplerAdvanced, the first returns its leftover noise). Only when the
-  // picked file is the high half and its partner sits in the same loader
-  // list; otherwise the one file runs alone as before. LoRAs stay on the
-  // picked half.
+  // KSamplerAdvanced, the first returns its leftover noise). A picked low
+  // half runs alone. LoRAs stay on the picked half.
+  // GH #365: a high half whose partner LU cannot find used to run all steps
+  // alone and gave a clip the low half never finished, without a word. It
+  // stops now and names the file it needs.
   const lowNoisePartner = isVideo && type === 'wan' && !fromCheckpoint && !!allNodes['KSamplerAdvanced']
     ? wan22LowNoisePartner(params.model, listedUnets)
     : null
+  if (isVideo && type === 'wan' && !fromCheckpoint && !lowNoisePartner && isWan22HighNoise(params.model)) {
+    throw new WorkflowUnavailableError(
+      allNodes['KSamplerAdvanced']
+        ? `${params.model.split(/[\\/]/).pop()} is the first half of Wan 2.2 A14B and needs its second half, ${wan22LowNoiseName(params.model)}, to finish the clip. Put it in ComfyUI/models/diffusion_models, or install a Wan 2.2 A14B bundle in the Model Manager.`
+        : 'Wan 2.2 A14B runs in two halves, and this ComfyUI is too old for that. Update ComfyUI and try again.',
+      strategy,
+      undefined,
+      allNodes['KSamplerAdvanced'] ? undefined : { needsComfyUpdate: true },
+    )
+  }
   let highNoiseStage: { id: string; lowId: string; split: number } | null = null
   let lowModelRef: [string, number] | null = null
   if (lowNoisePartner) {
     const lowLoaderId = String(n++)
-    addUnetLoader(workflow, lowLoaderId, lowNoisePartner, allNodes)
+    // The pair is one model in two halves of the same size: the low half
+    // loads the way the high half does.
+    addUnetLoader(workflow, lowLoaderId, lowNoisePartner, allNodes, unetWeight)
     lowModelRef = [lowLoaderId, 0]
   }
 
@@ -2140,10 +2190,30 @@ export async function buildDynamicWorkflow(
     // Video output: core SaveVideo (mp4) > VHS > SaveAnimatedWEBP > SaveImage (A19)
     addVideoSave(workflow, n, frames, videoParams.fps, promptFilenamePrefix(params.prompt, true), (c) => nodes.videoSavers.includes(c))
   } else {
+    let images: [string, number] = [decodeId, 0]
+    if (qwenMaskComposite) {
+      // W36: outside the mask the source as it was, not its VAE round trip.
+      // The node keeps the batch of its destination, so a batch run gets
+      // the source once per picture.
+      let destination = qwenMaskComposite.destination
+      const batch = Math.max(1, Math.min(8, Math.floor(params.batchSize) || 1))
+      if (batch > 1) {
+        const repeatId = String(n++)
+        workflow[repeatId] = { class_type: 'RepeatImageBatch', inputs: { image: destination, amount: batch } }
+        destination = [repeatId, 0]
+      }
+      const compositeId = String(n++)
+      workflow[compositeId] = {
+        class_type: 'ImageCompositeMasked',
+        inputs: { destination, source: images, x: 0, y: 0, resize_source: false, mask: qwenMaskComposite.mask },
+        _meta: { title: 'Masked edit: the rest as it was' },
+      }
+      images = [compositeId, 0]
+    }
     workflow[String(n)] = {
       class_type: 'SaveImage',
       inputs: {
-        images: [decodeId, 0],
+        images,
         filename_prefix: promptFilenamePrefix(params.prompt, false),
       },
     }
@@ -3104,7 +3174,11 @@ async function buildLtx25Workflow(params: VideoParams, seed: number, allNodes: N
   const snap64 = (v: number | undefined, def: number) => Math.max(256, Math.round(((v && v > 0) ? v : def) / 64) * 64)
   const width = snap64(params.width, 1280)
   const height = snap64(params.height, 704)
-  const length = snapLtx25Length(params.frames || 121)
+  // One run ends at LTX25_MAX_FRAMES, the end of the slider: a length kept
+  // from when it went to 257 runs at 241. Only one pass with context windows
+  // (a long clip, lib/long-video) goes past it.
+  const asked = snapLtx25Length(params.frames || 121)
+  const length = params.contextWindows && !params.continueFrom ? asked : Math.min(LTX25_MAX_FRAMES, asked)
   const fps = params.fps || 24
 
   const [clipName, vaeName, audioVaeName] = await Promise.all([
@@ -3255,6 +3329,54 @@ function requireContinueNodes(allNodes: NodePresence, strategy: WorkflowStrategy
   requireRelease(allNodes, ['LoadVideo', 'GetVideoComponents', 'ImageFromBatch'], CONTINUE_NEEDS_UPDATE, strategy)
 }
 
+/**
+ * W36: the starting latent of a masked Qwen-Image 2.1 edit, in core nodes
+ * only (checked against nodes.py and comfy_extras of ComfyUI): LoadImage and
+ * LoadImageMask (red channel, the mask editor paints white on black), both
+ * scaled by ImageScale to the canvas on the model's 16 px grid (the mask
+ * through MaskToImage and back with ImageToMask), GrowMask for a softer
+ * seam, VAEEncode, SetLatentNoiseMask. Returns the latent, the scaled source
+ * and the grown mask for the composite after the decode.
+ */
+function addQwenMaskedLatent(
+  workflow: ComfyApiGraph,
+  start: number,
+  allNodes: NodePresence,
+  o: { image: string; mask: string; vae: [string, number]; width: number; height: number; growBy: number },
+): { n: number; latent: [string, number]; pixels: [string, number]; mask: [string, number] } {
+  const needed = ['LoadImageMask', 'ImageScale', 'MaskToImage', 'ImageToMask', 'VAEEncode', 'SetLatentNoiseMask', 'ImageCompositeMasked']
+  const grow = Math.max(0, Math.round(o.growBy))
+  requireNodes(allNodes, grow > 0 ? [...needed, 'GrowMask'] : needed, 'Qwen-Image 2.1 edit with a mask')
+  let n = start
+  const id = () => String(n++)
+  const side = (v: number) => Math.max(16, Math.round((Number.isFinite(v) && v > 0 ? v : 1024) / 16) * 16)
+  const width = side(o.width)
+  const height = side(o.height)
+  const loadId = id()
+  workflow[loadId] = { class_type: 'LoadImage', inputs: { image: o.image } }
+  const scaleId = id()
+  workflow[scaleId] = { class_type: 'ImageScale', inputs: { image: [loadId, 0], upscale_method: 'lanczos', width, height, crop: 'center' } }
+  const maskLoadId = id()
+  workflow[maskLoadId] = { class_type: 'LoadImageMask', inputs: { image: o.mask, channel: 'red' } }
+  const maskImageId = id()
+  workflow[maskImageId] = { class_type: 'MaskToImage', inputs: { mask: [maskLoadId, 0] } }
+  const maskScaleId = id()
+  workflow[maskScaleId] = { class_type: 'ImageScale', inputs: { image: [maskImageId, 0], upscale_method: 'bilinear', width, height, crop: 'center' } }
+  const maskId = id()
+  workflow[maskId] = { class_type: 'ImageToMask', inputs: { image: [maskScaleId, 0], channel: 'red' } }
+  let mask: [string, number] = [maskId, 0]
+  if (grow > 0) {
+    const growId = id()
+    workflow[growId] = { class_type: 'GrowMask', inputs: { mask, expand: grow, tapered_corners: true } }
+    mask = [growId, 0]
+  }
+  const encodeId = id()
+  workflow[encodeId] = { class_type: 'VAEEncode', inputs: { pixels: [scaleId, 0], vae: o.vae } }
+  const noiseMaskId = id()
+  workflow[noiseMaskId] = { class_type: 'SetLatentNoiseMask', inputs: { samples: [encodeId, 0], mask }, _meta: { title: 'Masked edit: only the painted area' } }
+  return { n, latent: [noiseMaskId, 0], pixels: [scaleId, 0], mask }
+}
+
 function requireNodes(allNodes: NodePresence, needed: string[], lane: string): void {
   const missing = needed.filter((n) => !allNodes[n])
   if (missing.length > 0) {
@@ -3313,7 +3435,7 @@ function assertClipTypeKnown(clipType: string, type: ModelType, strategy: Workfl
   )
 }
 
-function addUnetLoader(workflow: ComfyApiGraph, id: string, model: string, allNodes: NodePresence): void {
+function addUnetLoader(workflow: ComfyApiGraph, id: string, model: string, allNodes: NodePresence, weightDtype = 'default'): void {
   if (model.toLowerCase().endsWith('.gguf')) {
     if (!allNodes['UnetLoaderGGUF']) {
       throw new WorkflowUnavailableError(
@@ -3324,7 +3446,7 @@ function addUnetLoader(workflow: ComfyApiGraph, id: string, model: string, allNo
     }
     workflow[id] = { class_type: 'UnetLoaderGGUF', inputs: { unet_name: model } }
   } else {
-    workflow[id] = { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } }
+    workflow[id] = { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: weightDtype } }
   }
 }
 

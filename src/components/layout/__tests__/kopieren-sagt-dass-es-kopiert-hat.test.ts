@@ -24,10 +24,11 @@
  * Run: npx vitest run src/components/layout/__tests__/kopieren-sagt-dass-es-kopiert-hat.test.ts
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readEnglishSource } from '../../../test-support/english-source'
 
-const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf-8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (rel: string) => readEnglishSource(resolve(__dirname, rel))
 
 /**
  * Kommentare raus, bevor gescannt wird: die Begruendung in Sidebar.tsx

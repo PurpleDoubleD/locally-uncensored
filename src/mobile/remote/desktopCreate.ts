@@ -109,6 +109,17 @@ export interface ComputerModel {
   size?: ComputerModelSize
   /** A76: the LoRAs on the computer that fit this model (3.1.4 on); empty when none fit, unset when it takes none. */
   loras?: string[]
+  /** GH #287: a video model's Frames range (3.1.9 on); unset when the computer takes no length from the phone. */
+  frames?: ComputerModelFrames
+}
+
+/** The lengths a clip of one model may have, in frames on its grid, the one it makes unset and the rate it plays at. */
+export interface ComputerModelFrames {
+  min: number
+  max: number
+  step: number
+  default: number
+  fps: number
 }
 
 /** One field of the simple JSON schema the desktop sends per kind. */
@@ -285,6 +296,18 @@ export function readModelSize(raw: unknown): ComputerModelSize | undefined {
   return size
 }
 
+/** Pure: a Frames range of a video model as the computer sends it. A range that is no range is dropped. */
+export function readModelFrames(raw: unknown): ComputerModelFrames | undefined {
+  const r = rec(raw)
+  const n = (k: string) => {
+    const v = num(r?.[k])
+    return v !== undefined && Number.isInteger(v) && v >= 1 && v <= 2000 ? v : undefined
+  }
+  const [min, max, step, def, fps] = [n('min'), n('max'), n('step'), n('default'), n('fps')]
+  if (min === undefined || max === undefined || step === undefined || fps === undefined || max < min) return undefined
+  return { min, max, step, default: def === undefined ? min : Math.min(max, Math.max(min, def)), fps }
+}
+
 /** LoRA names of one model the phone reads, and LoRAs one job may name (as the desktop). */
 export const MAX_MODEL_LORAS = 200
 export const MAX_JOB_LORAS = 10
@@ -332,7 +355,8 @@ export function readCapabilities(raw: unknown): ComputerCapabilities {
       // The size at the model, else the one in the schema under its id.
       const size = readModelSize(mr) ?? readModelSize(sizes && Object.prototype.hasOwnProperty.call(sizes, id) ? sizes[id] : undefined)
       const listed = loraLists && Object.prototype.hasOwnProperty.call(loraLists, id) && Array.isArray(loraLists[id]) ? readModelLoras(loraLists[id]) : undefined
-      models.push({ id, name: cleanDesktopText(mr?.name, 120) || id, ...(size ? { size } : {}), ...(listed ? { loras: listed } : {}) })
+      const frames = kind === 'video' || kind === 'image-to-video' ? readModelFrames(mr?.frames) : undefined
+      models.push({ id, name: cleanDesktopText(mr?.name, 120) || id, ...(size ? { size } : {}), ...(listed ? { loras: listed } : {}), ...(frames ? { frames } : {}) })
     }
     // A 3.0.7 computer sends `available` without `reason`; a missing `available` counts as no, as before.
     const available = r.available === true && (models.length > 0 || MODEL_OPTIONAL.includes(kind))
@@ -480,6 +504,8 @@ export interface ComputerJobBody {
   lyrics?: string
   /** Music: seconds. */
   duration?: number
+  /** GH #287: video, the clip's length in frames, inside the model's range. */
+  frames?: number
   /** A76: LoRAs the computer lists for the model, with their strengths. */
   loras?: { name: string; strength: number }[]
   client_request_id: string

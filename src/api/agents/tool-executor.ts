@@ -7,7 +7,8 @@
  *   1. Validates args via args-validator (Phase 4).
  *   2. Records dispatch to toolAuditStore (Phase 2).
  *   3. Groups calls by sideEffectKey (Phase 5) — same key serial, different
- *      keys parallel. Pure reads (no key) run fully in parallel.
+ *      keys parallel. Pure reads (no key) run in parallel with each other; a
+ *      workspace read and a file write keep the order the model wrote them in.
  *   4. Uses Promise.allSettled so one failure does not abort siblings.
  *   5. Reports per-call completion back to the caller via onComplete.
  *
@@ -177,6 +178,7 @@ export interface ExecutorOptions {
  *  - Calls sharing a key run serially within their group.
  *  - Groups with different keys run in parallel with each other and with the
  *    no-key pool.
+ *  - A workspace read and a file write run in input order (mustFollow).
  */
 export async function executeParallel(
   requests: ExecutionRequest[],
@@ -194,20 +196,6 @@ export async function executeParallel(
 
   // Index → result slot so we can preserve input order.
   const results: (ExecutionResult | undefined)[] = Array(requests.length).fill(undefined)
-
-  // Group by key. `undefined` means "no shared key" — each goes to its own
-  // solo group so it runs concurrently with everything else.
-  const groups = new Map<string, number[]>()
-  const soloIndices: number[] = []
-  tagged.forEach((t, i) => {
-    if (!t.key) {
-      soloIndices.push(i)
-    } else {
-      const list = groups.get(t.key) ?? []
-      list.push(i)
-      groups.set(t.key, list)
-    }
-  })
 
   const runOne = async (index: number): Promise<void> => {
     if (opts.abortSignal?.aborted) {
@@ -229,16 +217,38 @@ export async function executeParallel(
     return results.map((r, i) => r ?? abortedResult(tagged[i]))
   }
 
-  const solo = soloIndices.map(runOne)
-
-  const grouped = [...groups.values()].map(async (indices) => {
-    for (const i of indices) {
-      await runOne(i)
-    }
+  // Every call starts once the calls before it that it has to follow are
+  // settled (mustFollow below); everything else runs side by side. A failed
+  // call is settled too: what waited for it still runs.
+  const settled: Promise<void>[] = []
+  tagged.forEach((t, i) => {
+    const before = settled.filter((_, j) => mustFollow(tagged[j], t))
+    settled[i] = Promise.allSettled(before).then(() => runOne(i))
   })
 
-  await Promise.all([...solo, ...grouped])
+  await Promise.all(settled)
   return results.map((r, i) => r ?? abortedResult(tagged[i]))
+}
+
+/** Reads of the workspace. They have no key of their own (side-effect-key.ts). */
+const WORKSPACE_READS = new Set(['file_read', 'file_list', 'file_search'])
+
+/**
+ * Whether `later` has to wait for `earlier`, both from one round, `earlier`
+ * written first by the model.
+ *
+ * Same key: one queue, in order (two writes of one file, the shell, ComfyUI).
+ * A read and a write of the workspace: in the order the model wrote them.
+ * A file_list after three file_write in one round ran at once next to the
+ * writes and listed an empty folder (Qwen3-4B on llama.cpp, 3.1.9, #314
+ * drive); the model took "the folder is empty" for the truth. Which file a
+ * write touches does not narrow it: a list or a search covers any of them.
+ */
+function mustFollow(earlier: { req: ExecutionRequest; key?: string }, later: { req: ExecutionRequest; key?: string }): boolean {
+  if (earlier.key && earlier.key === later.key) return true
+  const writes = (t: { key?: string }) => t.key?.startsWith('file_write:') === true
+  const reads = (t: { req: ExecutionRequest }) => WORKSPACE_READS.has(t.req.toolName)
+  return (writes(earlier) && reads(later)) || (reads(earlier) && writes(later))
 }
 
 async function runSingle(

@@ -9,6 +9,7 @@ import { ToolCallBand } from '../chat/ToolCallBand'
 import { useAutoScroll } from '../../hooks/useAutoScroll'
 import { VoiceThought } from './VoiceThought'
 import { VoiceWaves } from './VoiceWaves'
+import { VoiceSightButton, VoiceSightPreview } from './VoiceSight'
 import type { VoiceMood } from './VoiceWaves'
 import { MOTION_S } from '../ui/motion'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
@@ -338,7 +339,10 @@ export function VoiceSessionPanel() {
           </p>
         )}
 
+        {running && <VoiceSightPreview />}
+
         <div className="flex items-center justify-center gap-4 mt-1">
+          {running && <VoiceSightButton kind="camera" className={sideCls} />}
           {/* Two keys, so the Start button is not turned into the mute button in place: it kept the
               keyboard focus that way, and a second Enter on Start muted the microphone (seen on Windows, 08.10.2026). */}
           {running && pushToTalk ? (
@@ -401,6 +405,7 @@ export function VoiceSessionPanel() {
               <Square size={13} className="fill-current" />
             </button>
           )}
+          {running && <VoiceSightButton kind="screen" className={sideCls} />}
         </div>
 
         <div className="mt-2 text-center min-h-[1rem] t-micro text-gray-500 dark:text-gray-400">

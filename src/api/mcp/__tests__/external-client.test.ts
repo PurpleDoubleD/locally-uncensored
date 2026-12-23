@@ -426,18 +426,22 @@ describe('a server that dies on its own', () => {
   })
 })
 
-describe('the settings panel is what acts on that', () => {
+// GH #293: the clients moved from the settings panel into lib/mcp-connections.ts,
+// which the panel, the Plugins menu and the start of LU share.
+describe('the connection owner is what acts on that', () => {
   it('unregisters the dead server\'s tools and turns its light off', async () => {
     const { readFileSync } = await import('node:fs')
     const { resolve, dirname } = await import('node:path')
     const { fileURLToPath } = await import('node:url')
-    const panel = readFileSync(
-      resolve(dirname(fileURLToPath(import.meta.url)), '../../../components/settings/MCPServerSettings.tsx'),
+    const owner = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../../lib/mcp-connections.ts'),
       'utf8',
     )
-    expect(panel).toContain('const onExit = (id: string) => {')
-    expect(panel).toContain('toolRegistry.unregisterServer(id)')
-    expect(panel).toContain('setConnected(id, false)')
-    expect(panel).toContain('clearServerTools(id)')
+    const onExit = owner.slice(owner.indexOf('const onExit = (id: string) => {'))
+    expect(onExit.length).toBeLessThan(owner.length)
+    const body = onExit.slice(0, onExit.indexOf('\n    }'))
+    expect(body).toContain('toolRegistry.unregisterServer(id)')
+    expect(body).toContain('setConnected(id, false)')
+    expect(body).toContain('clearServerTools(id)')
   })
 })

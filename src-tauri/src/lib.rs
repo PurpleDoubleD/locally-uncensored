@@ -26,6 +26,9 @@ mod app_identity;
 #[cfg(test)]
 mod app_acl;
 mod appimage_gio;
+// GH #342: "Settings…" (Cmd+,) in the Mac app menu.
+#[cfg(any(target_os = "macos", test))]
+mod app_menu;
 mod secret_paths;
 mod shell_scope;
 // The agent's commands in an OS sandbox (Seatbelt, bubblewrap, 314; Windows
@@ -62,6 +65,7 @@ mod media_store;
 // remote.rs embeds the finished page with include_str!.
 #[cfg(test)]
 mod mobile_page;
+mod ollama_address;
 mod onboarding_window;
 #[cfg(desktop)]
 mod window_place;
@@ -710,6 +714,11 @@ pub fn run() {
     // (watchers::watchers_notify), so no capability names it.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    // GH #342: the Mac menu bar with "Settings…" (Cmd+,) under the app name.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(app_menu::build)
+        .on_menu_event(|app, event| app_menu::on_event(app, event.id().as_ref()));
 
     use commands::mobile_guard::GuardExt as _;
     builder
@@ -771,6 +780,7 @@ pub fn run() {
             commands::process::fix_comfyui_cors,
             commands::process::comfyui_status,
             commands::process::comfyui_last_output,
+            commands::process::comfyui_after_crash,
             commands::process::find_comfyui,
             commands::process::detect_all_comfyui_installs,
             commands::process::set_comfyui_path,
@@ -933,6 +943,21 @@ pub fn run() {
             commands::parakeet::parakeet_stop,
             #[cfg(desktop)]
             commands::parakeet::parakeet_transcribe,
+            // Audio editing (#308), desktop only
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_ready,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_transcribe,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_render,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_job,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_cancel,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_pick,
+            #[cfg(desktop)]
+            commands::audio_edit::audio_edit_reveal,
             commands::tts::download_voice,
             commands::tts::installed_piper_voices,
             // Agent tools (legacy)
@@ -1222,6 +1247,17 @@ pub fn run() {
             // Colour settle across the seams of a long ComfyUI video (3.0.9).
             #[cfg(desktop)]
             commands::video_settle::video_color_settle,
+            // Extend, the last frame of a clip the window cannot play (#286).
+            #[cfg(desktop)]
+            commands::video_last_frame::video_last_frame,
+            // 3D "From video", frames for a character, the first frame of a
+            // clip for Swap and Scene, where the window cannot play it (#286).
+            #[cfg(desktop)]
+            commands::video_last_frame::video_frames,
+            // Length and size of a clip for Scene, Swap and Motion, where the
+            // window cannot play it (#286).
+            #[cfg(desktop)]
+            commands::video_last_frame::video_probe,
             // The music engine of the Mac (ACE-Step 1.5). See commands/music.rs.
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_status,
@@ -2516,6 +2552,24 @@ mod log_file_tests {
         ] {
             assert!(SRC.contains(cmd), "{cmd} is not in generate_handler!");
         }
+    }
+
+    #[test]
+    fn the_frontend_can_actually_reach_the_last_frame_of_a_clip() {
+        // Create, Extend on Linux (issue #286): src/api/video-last-frame.ts.
+        assert!(SRC.contains("commands::video_last_frame::video_last_frame"), "video_last_frame is not in generate_handler!");
+    }
+
+    #[test]
+    fn the_frontend_can_actually_reach_the_frames_of_a_clip() {
+        // 3D, characters, Swap and Scene on Linux (issue #286): src/api/video-frames-ffmpeg.ts.
+        assert!(SRC.contains("commands::video_last_frame::video_frames,"), "video_frames is not in generate_handler!");
+    }
+
+    #[test]
+    fn the_frontend_can_actually_reach_the_length_of_a_clip() {
+        // Scene, Swap and Motion on Linux (issue #286): src/api/video-frames-ffmpeg.ts.
+        assert!(SRC.contains("commands::video_last_frame::video_probe,"), "video_probe is not in generate_handler!");
     }
 
     #[test]

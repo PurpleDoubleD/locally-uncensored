@@ -205,27 +205,13 @@ pub(crate) fn load_comfy_config_values() -> (u16, String) {
     (port, host)
 }
 
-/// Normalise an Ollama address the way Ollama reads OLLAMA_HOST: bare
-/// `host:port`, scheme-less `host`, or full URL, returned as a full URL
-/// without trailing slash. Empty input gives the default.
-fn normalize_ollama_base(raw: &str) -> String {
-    let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        "http://localhost:11434".to_string()
-    } else if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else {
-        format!("http://{}", trimmed)
-    }
-}
-
 /// The address Ollama has when LU's own setting is left out: `OLLAMA_HOST`
 /// if set, else the default. This is what "Reset AI Backends to defaults"
 /// goes back to. config.json is skipped on purpose: it still holds the
 /// address the user is resetting away from, and a reset that kept it would
 /// not be one; a hard-coded port would point past a user's OLLAMA_HOST.
 fn env_or_default_ollama_base(env: Option<&str>) -> String {
-    normalize_ollama_base(env.unwrap_or(""))
+    crate::ollama_address::resolve(None, env)
 }
 
 pub(crate) fn ollama_default_base() -> String {
@@ -237,24 +223,13 @@ pub(crate) fn ollama_default_base() -> String {
 ///  2. `OLLAMA_HOST` env var (Ollama's own convention)
 ///  3. Default `http://localhost:11434`
 ///
-/// Matches Ollama's own OLLAMA_HOST semantics so setting it as an env var
-/// before launching LU "just works".
+/// How each is read, listen addresses included: `crate::ollama_address`.
 pub(crate) fn load_ollama_base() -> String {
-    // Priority 1: config.json override (GUI takes precedence)
-    {
-        let config_file = crate::os_paths::app_config_json();
-        if let Ok(raw) = std::fs::read_to_string(&config_file) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(b) = v.get("ollama_base").and_then(|x| x.as_str()) {
-                    return normalize_ollama_base(b);
-                }
-            }
-        }
-    }
-
-    // Priority 2 and 3: OLLAMA_HOST env var, same semantics as Ollama
-    // itself (its docs show e.g. `OLLAMA_HOST=0.0.0.0:11434`), else default.
-    ollama_default_base()
+    let saved = std::fs::read_to_string(crate::os_paths::app_config_json())
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v.get("ollama_base").and_then(|x| x.as_str()).map(str::to_string));
+    crate::ollama_address::resolve(saved.as_deref(), std::env::var("OLLAMA_HOST").ok().as_deref())
 }
 
 #[cfg(test)]
@@ -275,7 +250,9 @@ mod ollama_default_base_tests {
 }
 
 pub struct AppState {
-    pub comfy_process: Mutex<Option<Child>>,
+    /// Arc because the exit watcher of each start (process.rs) reaps the
+    /// child from its own thread (GH #368).
+    pub comfy_process: Arc<Mutex<Option<Child>>>,
     /// Child handle for an Ollama daemon LU spawned itself (a user bug, Discord
     /// 2026-05-23 #help-chat). The Drop impl below kills the tree on shutdown
     /// so `ollama.exe` doesn't linger eating ~200 MB after the tray quit.
@@ -455,6 +432,15 @@ pub struct AppState {
     /// The drain threads push here; `comfyui_last_output` reads it back.
     /// Arc because the drain threads outlive the command's State borrow.
     pub comfy_output: Arc<Mutex<std::collections::VecDeque<String>>>,
+    /// The last time a ComfyUI that LU started ended on its own, read from
+    /// its exit code and its last lines (GH #368).
+    pub comfy_last_exit: Arc<Mutex<Option<crate::commands::comfy_exit::ComfyExit>>>,
+    /// Everything ComfyUI prints, also on disk: `comfyui.log` in the log
+    /// folder, shown under Settings, Troubleshoot (GH #368).
+    pub comfy_log: Arc<crate::commands::comfy_exit::ComfyLog>,
+    /// When LU restarted ComfyUI on its own after a crash, for the budget
+    /// in `comfy_exit::take_restart`.
+    pub comfy_crash_restarts: Mutex<std::collections::VecDeque<std::time::Instant>>,
     /// When the tracked ComfyUI child was spawned. Without it "starting" was
     /// just `process_alive && !running`, so a handle that never resolved left
     /// the panel claiming a start that had been over for minutes (E16,
@@ -522,7 +508,7 @@ impl AppState {
         }
 
         Self {
-            comfy_process: Mutex::new(None),
+            comfy_process: Arc::new(Mutex::new(None)),
             ollama_process: Arc::new(Mutex::new(None)),
             bundled_engine: Mutex::new(None),
             engine_stop_requested: AtomicBool::new(false),
@@ -573,6 +559,9 @@ impl AppState {
             comfy_gpu_mode: Mutex::new("auto".to_string()),
             comfy_started_cpu: Mutex::new(None),
             comfy_output: Arc::new(Mutex::new(std::collections::VecDeque::new())),
+            comfy_last_exit: Arc::new(Mutex::new(None)),
+            comfy_log: Arc::new(crate::commands::comfy_exit::ComfyLog::in_log_dir()),
+            comfy_crash_restarts: Mutex::new(std::collections::VecDeque::new()),
             comfy_start_at: Mutex::new(None),
             install_mlx_diffusion: crate::install_state::InstallSlot::default(),
             install_mlx_image_model: crate::install_state::InstallSlot::default(),
@@ -850,6 +839,9 @@ impl AppState {
         // Parakeet dictation's server (#233), when it was started.
         #[cfg(desktop)]
         crate::commands::parakeet::stop();
+        // An audio edit that still cuts or transcribes (#308).
+        #[cfg(desktop)]
+        crate::commands::audio_edit::shutdown();
 
         // The voice loop sidecar. It would leave by itself once its stdin
         // closes with this process; stopping it here means quit does not

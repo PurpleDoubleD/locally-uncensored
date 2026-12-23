@@ -18,3 +18,16 @@ describe('Speak text in Create (W67)', () => {
     expect(speechFileName('')).toBe('Speech.wav')
   })
 })
+
+describe('Edit Audio in the Sound tab (GitHub #308)', () => {
+  it('gives every desktop system a Sound tab, the Mac keeps Add Sound first', async () => {
+    const { soundWays, soundWayShown } = await import('../local-speech')
+    expect(soundWays(false, false, true)).toEqual(['edit'])
+    expect(soundWays(true, false, true)).toEqual(['video', 'edit'])
+    // Outside the desktop app (the browser build, a phone) there is no such way.
+    expect(soundWays(false, false, false)).toEqual([])
+    expect(soundWayShown('edit', false, false, true)).toBe('edit')
+    expect(soundWayShown('speech', false, false, true)).toBe('edit')
+    expect(soundWayShown('edit', true, false, false)).toBe('video')
+  })
+})

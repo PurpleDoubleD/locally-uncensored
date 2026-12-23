@@ -3489,6 +3489,74 @@ mod patient_lookup_tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
+    /// B13: a port nobody listens on, that no test running at the same time
+    /// can get. The old way (bind a listener, drop it, use the number) left the
+    /// port free, and a parallel test that got it from the system answered the
+    /// request (release run 49451330884, ubuntu-22.04): the run then failed
+    /// with something other than the network sentence.
+    ///
+    /// Linux and Windows: the port stays bound for the whole test and is never
+    /// put into listen, so a connect is refused and nobody else can bind it
+    /// (no SO_REUSEADDR here). macOS swallows the SYN to a bound socket that
+    /// does not listen, so the connect would hang instead of being refused:
+    /// there the port comes from below the range the system hands out for
+    /// port 0 (49152 and up), so no parallel bind can draw it.
+    struct ClosedPort {
+        port: u16,
+        held: Option<tokio::net::TcpSocket>,
+    }
+
+    impl ClosedPort {
+        /// The port becomes a server, for a test where it comes up late.
+        async fn listen(self) -> TcpListener {
+            match self.held {
+                Some(socket) => socket.listen(16).unwrap(),
+                None => TcpListener::bind(("127.0.0.1", self.port)).await.unwrap(),
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    async fn closed_port() -> ClosedPort {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = socket.local_addr().unwrap().port();
+        ClosedPort { port, held: Some(socket) }
+    }
+
+    #[cfg(target_os = "macos")]
+    async fn closed_port() -> ClosedPort {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let port = 21000 + (std::process::id() as usize + NEXT.fetch_add(1, Ordering::SeqCst)) % 20000;
+            let port = port as u16;
+            let probe = tokio::time::timeout(MS(300), tokio::net::TcpStream::connect(("127.0.0.1", port))).await;
+            if matches!(probe, Ok(Err(ref e)) if e.kind() == std::io::ErrorKind::ConnectionRefused) {
+                return ClosedPort { port, held: None };
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn b13_a_closed_port_refuses_and_no_parallel_test_can_draw_it() {
+        let closed = closed_port().await;
+        let port = closed.port;
+        let refused = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
+        if cfg!(target_os = "macos") {
+            assert!(port < 49152, "{port} lies in the range port 0 draws from");
+        } else {
+            assert!(TcpListener::bind(("127.0.0.1", port)).await.is_err(), "another test could take the port");
+        }
+        // The old way, for contrast: the number of a dropped listener can be
+        // bound again at once, which is the race the flaky test lost.
+        let probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let free = probe.local_addr().unwrap().port();
+        drop(probe);
+        assert!(TcpListener::bind(("127.0.0.1", free)).await.is_ok());
+        drop(closed);
+    }
+
     /// The gate of these tests: loopback passes (that is where the stubs
     /// live), except the one port a test declares forbidden.
     static FORBIDDEN_PORT: AtomicUsize = AtomicUsize::new(0);
@@ -3637,14 +3705,13 @@ mod patient_lookup_tests {
     async fn a_refused_connection_is_tried_again_silently() {
         // Nobody listens at first. The server comes up while the first pause
         // runs, and the request then simply succeeds.
-        let probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = probe.local_addr().unwrap().port();
-        drop(probe);
+        let closed = closed_port().await;
+        let port = closed.port;
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen_task = seen.clone();
         tokio::spawn(async move {
             tokio::time::sleep(MS(500)).await;
-            let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+            let listener = closed.listen().await;
             stub(listener, OK_HEAD.to_string(), seen_task).await;
         });
         let url = format!("http://127.0.0.1:{port}/m.gguf");
@@ -3657,9 +3724,8 @@ mod patient_lookup_tests {
 
     #[tokio::test]
     async fn a_server_that_stays_away_ends_in_a_sentence_about_the_network() {
-        let probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = probe.local_addr().unwrap().port();
-        drop(probe);
+        let closed = closed_port().await;
+        let port = closed.port;
         let url = format!("http://127.0.0.1:{port}/m.gguf");
         let started = Instant::now();
         let err = send_download_request_with(&url, 5, 5, 2, |client, hop| client.get(hop), loopback_gate, PHONE_CONNECT_RETRY_PAUSES)
@@ -3676,9 +3742,8 @@ mod patient_lookup_tests {
     /// once, as in v3.0.5. No pause, no second attempt.
     #[tokio::test]
     async fn on_the_desktop_a_server_that_stays_away_is_reported_at_once() {
-        let probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = probe.local_addr().unwrap().port();
-        drop(probe);
+        let closed = closed_port().await;
+        let port = closed.port;
         let url = format!("http://127.0.0.1:{port}/m.gguf");
         // A refused connect is not instant everywhere: Windows itself tries a
         // closed port again for about two seconds. So the bound is one such

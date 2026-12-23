@@ -23,7 +23,7 @@ vi.mock('../backend', async (importOriginal) => {
 
 import { buildDynamicWorkflow } from '../dynamic-workflow'
 import { getAllNodeInfo } from '../comfyui-nodes'
-import { classifyModel, isI2VModel, isT2VCapable, wan22LowNoisePartner } from '../comfyui'
+import { classifyModel, isI2VModel, isT2VCapable, wan22LowNoiseName, wan22LowNoisePartner } from '../comfyui'
 import { COMPONENT_REGISTRY } from '../component-registry'
 import { localFetch } from '../backend'
 import { classTypes, nodeOf, nodesOf } from './graph-test-support'
@@ -162,11 +162,39 @@ describe('wan22LowNoisePartner — the half that finishes the clip', () => {
     expect(wan22LowNoisePartner('Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf', listed)).toBe(listed[1])
     expect(wan22LowNoisePartner('Wan2_2-I2V-A14B-HIGH_fp8_e4m3fn_scaled_KJ.safetensors', listed)).toBe(listed[2])
   })
-  it('none for a low half, a missing partner, another quant or a non-A14B file', () => {
+  it('finds it when each half sits in its own folder, as in the QuantStack repo (GH #365)', () => {
+    // The repo's own layout, and the one from the issue with a parent folder.
+    for (const sep of ['/', '\\']) {
+      const repo = [`HighNoise${sep}Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf`, `LowNoise${sep}Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf`]
+      expect(wan22LowNoisePartner(repo[0], repo)).toBe(repo[1])
+      const issue = repo.map((n) => `Wan2.2-I2V${sep}${n}`)
+      expect(wan22LowNoisePartner(issue[0], issue)).toBe(issue[1])
+    }
+    // Folders named just high/ and low/.
+    expect(wan22LowNoisePartner('high/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors', ['low/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors']))
+      .toBe('low/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors')
+  })
+  it('finds it by file name when the halves sit in unrelated folders', () => {
+    const apart = ['wan/a14b/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf', 'Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf']
+    expect(wan22LowNoisePartner(apart[0], apart)).toBe(apart[1])
+  })
+  it('takes a low half of the same task in another quant, the same file kind first', () => {
+    const mixed = ['Wan2.2-I2V-A14B-LowNoise-Q8_0.gguf', 'wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors', 'wan2.2_t2v_low_noise_14B_fp16.safetensors']
+    expect(wan22LowNoisePartner('wan2.2_i2v_high_noise_14B_fp16.safetensors', mixed)).toBe(mixed[1])
+    expect(wan22LowNoisePartner('Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf', mixed)).toBe(mixed[0])
+    // Never the other task.
+    expect(wan22LowNoisePartner('wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors', mixed)).toBe(mixed[2])
+    expect(wan22LowNoisePartner('wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors', mixed.slice(0, 2))).toBeNull()
+  })
+  it('none for a low half, a missing partner or a non-A14B file', () => {
     expect(wan22LowNoisePartner(listed[0], listed)).toBeNull()
     expect(wan22LowNoisePartner(REPORTED, [])).toBeNull()
-    expect(wan22LowNoisePartner('wan2.2_i2v_high_noise_14B_fp16.safetensors', listed)).toBeNull()
     expect(wan22LowNoisePartner('wan2.1_t2v_14B_fp8.safetensors', listed)).toBeNull()
+  })
+  it('names the low half a high half needs', () => {
+    expect(wan22LowNoiseName('Wan2.2-I2V/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf')).toBe('Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf')
+    expect(wan22LowNoiseName(REPORTED)).toBe('wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors')
+    expect(wan22LowNoiseName('Wan2_2-I2V-A14B-HIGH_fp8_e4m3fn_scaled_KJ.safetensors')).toBe('Wan2_2-I2V-A14B-LOW_fp8_e4m3fn_scaled_KJ.safetensors')
   })
 })
 
@@ -196,10 +224,22 @@ describe('the A14B pair runs high noise, then low noise', () => {
       .toEqual([nodesOf(wf, 'KSamplerAdvanced')[1][0], 0])
   })
 
-  it('without the partner the one file runs alone through a plain KSampler', async () => {
-    const wf = await buildDynamicWorkflow({ ...videoParams, model: 'wan2.2_i2v_high_noise_14B_fp16.safetensors', inputImage: 'start.png' } as never)
-    expect(classTypes(wf)).toContain('KSampler')
-    expect(classTypes(wf)).not.toContain('KSamplerAdvanced')
+  it('GH #365: the QuantStack folders load both halves', async () => {
+    const halves = ['Wan2.2-I2V/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf', 'Wan2.2-I2V/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf']
+    serveComfy({ ...NODES, UnetLoaderGGUF: { input: { required: { unet_name: [halves] } } } })
+    const wf = await buildDynamicWorkflow({ ...videoParams, steps: 30, model: halves[0], inputImage: 'start.png' } as never)
+    expect(nodesOf(wf, 'UnetLoaderGGUF').map(([, node]) => node.inputs.unet_name)).toEqual(halves)
+    const [high, low] = nodesOf(wf, 'KSamplerAdvanced').map(([, node]) => node)
+    expect(high.inputs).toMatchObject({ start_at_step: 0, end_at_step: 15 })
+    expect(low.inputs).toMatchObject({ start_at_step: 15 })
+    expect(classTypes(wf)).not.toContain('KSampler')
+  })
+
+  it('a high half with no low half anywhere stops and names the file it needs', async () => {
+    const alone = 'Wan2.2-I2V/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf'
+    serveComfy({ ...NODES, UNETLoader: { input: { required: { unet_name: [[]] } } }, UnetLoaderGGUF: { input: { required: { unet_name: [[alone]] } } } })
+    await expect(buildDynamicWorkflow({ ...videoParams, model: alone, inputImage: 'start.png' } as never))
+      .rejects.toThrow('Wan2.2-I2V-A14B-HighNoise-Q5_K_M.gguf is the first half of Wan 2.2 A14B and needs its second half, Wan2.2-I2V-A14B-LowNoise-Q5_K_M.gguf')
   })
 
   it('a picked low half runs alone', async () => {

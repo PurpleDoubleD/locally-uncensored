@@ -30,13 +30,14 @@
  * Run: npx vitest run src/components/chat/__tests__/the-code-composer-is-one-quiet-row.test.ts
  */
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readEnglishSource } from '../../../test-support/english-source'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const CHAT = resolve(here, '..')
-const read = (f: string) => readFileSync(resolve(CHAT, f), 'utf8')
+// GH #288: labels read back in English from i18n/en.ts.
+const read = (f: string) => readEnglishSource(resolve(CHAT, f))
 
 const CODEX = read('CodexView.tsx')
 const INPUT = read('ChatInput.tsx')

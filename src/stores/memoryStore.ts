@@ -4,7 +4,8 @@ import { v4 as uuid } from 'uuid'
 import type { MemoryCategory, MemoryFile, MemoryType, MemorySettings, MemoryBudgetTier } from '../types/agent-mode'
 import { MEMORY_MIGRATION_MAP, MEMORY_BUDGET_TIERS } from '../types/agent-mode'
 import { memoryPersistence } from '../lib/memory-persistence'
-import { generateEmbeddings } from '../api/rag'
+import { embedForMemory, memoryEmbedModel, memoryVectorIsCurrent, MEMORY_VECTOR_FORMAT } from '../lib/memory-embed'
+import type { EmbedTask } from '../lib/embed-task-prefix'
 import { singleModelSlot } from '../lib/capabilities'
 import { saveVector, loadVectors, deleteVector, clearAll as clearAllVectors, type MemoryVectorRecord } from '../lib/memoryEmbedDB'
 import { scoreMemoriesBlended, isStale, type BlendCandidate } from '../lib/memory-retrieval'
@@ -18,17 +19,38 @@ import type { MemorySyncBaseline } from '../lib/memory-sync-plan'
 import { forgetMark, isForgotten, liftForgotten, readForgotten, withForgotten, type ForgottenMemory } from '../lib/memory-forget'
 import { hasCjk as hasCjkQuery, searchTerms } from '../lib/search-terms'
 
-// ── Embedding model + dim (mirrors rag.ts default) ────────────────
-const MEMORY_EMBED_MODEL = 'nomic-embed-text'
+// ── Embedding model (GH #255: chosen in Memory settings) ─────────
+/** The model memories are embedded with right now. */
+function currentEmbedModel(): string {
+  return memoryEmbedModel(useMemoryStore.getState().settings)
+}
 
 // ── Embedding fn (dependency-injected so tests stub without Ollama) ──
 // Defaults to the real RAG embedder. Tests call __setMemoryEmbedFn to inject
-// a fake (or a thrower, to exercise the offline fallback).
-type MemoryEmbedFn = (texts: string[]) => Promise<number[][]>
-let _embedFn: MemoryEmbedFn = (texts) => generateEmbeddings(texts, MEMORY_EMBED_MODEL, { purpose: 'memory' })
+// a fake (or a thrower, to exercise the offline fallback). A memory is
+// embedded as a `document`, the question that should find it as a `query`
+// (GH #255, the task words of nomic-embed).
+type MemoryEmbedFn = (texts: string[], task: EmbedTask, model: string) => Promise<number[][]>
+let _embedFn: MemoryEmbedFn = embedForMemory
 /** Test hook, override the embedding function. Pass nothing to reset. */
 export function __setMemoryEmbedFn(fn?: MemoryEmbedFn): void {
-  _embedFn = fn ?? ((texts) => generateEmbeddings(texts, MEMORY_EMBED_MODEL, { purpose: 'memory' }))
+  _embedFn = fn ?? embedForMemory
+}
+
+/**
+ * One background re-embed per app run once retrieval meets vectors from an
+ * older format or another model (GH #255: the task words came in 3.1.9, and
+ * the model can be changed). Until then such vectors count as missing.
+ */
+let refreshScheduled = false
+function scheduleVectorRefresh(): void {
+  if (refreshScheduled) return
+  refreshScheduled = true
+  setTimeout(() => { void useMemoryStore.getState().ensureMemoryEmbeddings() }, 0)
+}
+/** Test hook: allow the next refresh again. */
+export function __resetVectorRefresh(): void {
+  refreshScheduled = false
 }
 
 // ── Content hashing (djb2, same trick as embedding-router) ───────
@@ -105,6 +127,9 @@ export function isToolResultMemory(m: Pick<MemoryFile, 'title' | 'content'>): bo
   const probe = `${m.title || ''}\n${m.content || ''}`
   return /\b[a-z][a-z0-9_]* result:/i.test(probe)
 }
+
+/** Longest project ID, as the fields in Memory settings allow. */
+export const MEMORY_SCOPE_MAX = 128
 
 export function memoryMatchesScope(memory: Pick<MemoryFile, 'scope'>, scope?: string): boolean {
   return memory.scope === undefined ||
@@ -190,17 +215,21 @@ async function enqueueEmbedding(entry: Pick<MemoryFile, 'id' | 'title' | 'conten
       return useMemoryStore.getState().memoryCollectionRevision === collectionRevision &&
         !!current && !current.sensitive && !isStale(current) && embedText(current) === text
     }
+    const model = currentEmbedModel()
     const existing = await loadVectors([entry.id])
     if (!isCurrent()) return
     const prior = existing.get(entry.id)
-    if (prior && prior.contentHash === contentHash && prior.model === MEMORY_EMBED_MODEL) return
-    const [vector] = await _embedFn([text])
+    if (prior && prior.contentHash === contentHash && memoryVectorIsCurrent(prior, model)) return
+    const [vector] = await _embedFn([text], 'document', model)
     if (!vector || vector.length === 0) return
+    // The model was changed while this one embedded: its vector is not wanted.
+    if (currentEmbedModel() !== model) return
     const record: MemoryVectorRecord = {
-      model: MEMORY_EMBED_MODEL,
+      model,
       dim: vector.length,
       vector,
       contentHash,
+      format: MEMORY_VECTOR_FORMAT,
     }
     await saveVector(entry.id, record, isCurrent)
   } catch {
@@ -564,6 +593,12 @@ interface MemoryState {
   removeMemory: (id: string) => MemoryRemoval | null
   /** Removes every listed id in one write. Null when none of them was there. */
   removeMemories: (ids: readonly string[]) => MemoryRemoval | null
+  /**
+   * GH #255: several memories into one project at once, blank for all chats.
+   * Outdated ones stay where they are, and so does one the project already
+   * holds word for word. Returns how many moved.
+   */
+  moveMemoriesToProject: (ids: readonly string[], project: string | undefined) => number
   /** Undo of a removal. False when the collection changed in between (other account). */
   restoreMemories: (removal: MemoryRemoval) => boolean
   confirmMemory: (id: string) => void
@@ -1068,6 +1103,25 @@ export const useMemoryStore = create<MemoryState>()(
 
       removeMemory: (id) => get().removeMemories([id]),
 
+      moveMemoriesToProject: (ids, project) => {
+        const scope = project?.trim().slice(0, MEMORY_SCOPE_MAX) || undefined
+        const wanted = new Set(ids)
+        const now = Date.now()
+        let moved = 0
+        const next = [...get().entries]
+        next.forEach((e, i) => {
+          if (!wanted.has(e.id) || isStale(e) || e.scope === scope) return
+          const there = { ...e, scope }
+          // Checked against the list as it is becoming, so two equal ones
+          // from different projects do not both land in this one.
+          if (next.some((o) => o.id !== e.id && isSameMemory(o, there))) return
+          moved++
+          next[i] = { ...there, updatedAt: now, confirmedAt: undefined }
+        })
+        if (moved > 0) set({ entries: next, lastSynced: now })
+        return moved
+      },
+
       removeMemories: (ids) => {
         const wanted = new Set(ids)
         const state = get()
@@ -1242,8 +1296,9 @@ export const useMemoryStore = create<MemoryState>()(
           // right before the chat request that needs the room. The keyword
           // path carries memory on its own there.
           if (singleModelSlot()) return fallback()
+          const model = currentEmbedModel()
           let queryVec: number[] = []
-          const [vec] = await _embedFn([query])
+          const [vec] = await _embedFn([query], 'query', model)
           if (vec && vec.length > 0) queryVec = vec
 
           // No usable query vector → fall back to keyword.
@@ -1255,11 +1310,18 @@ export const useMemoryStore = create<MemoryState>()(
           // Do not inject a deleted, edited or superseded snapshot after
           // asynchronous work. Recompute from the current store instead.
           if (get().entries !== snapshot) return fallback()
+          // GH #255: a vector of another model is not comparable even at the
+          // same length, so it counts as missing. One from before the task
+          // words still is, nomic finds with it as it did before; both get
+          // embedded again in the background.
+          let outdated = false
           const blendCandidates: BlendCandidate[] = candidates.map((memory) => {
             const rec = vecMap.get(memory.id)
-            const vector = rec && rec.dim === queryVec.length ? rec.vector : null
+            if (rec && !memoryVectorIsCurrent(rec, model)) outdated = true
+            const vector = rec && rec.model === model && rec.dim === queryVec.length ? rec.vector : null
             return { memory, vector }
           })
+          if (outdated) scheduleVectorRefresh()
 
           // If NOT A SINGLE candidate has a usable vector, the blend reduces to
           // keyword+recency with no semantic lift, the sync keyword path is
@@ -1382,8 +1444,9 @@ export const useMemoryStore = create<MemoryState>()(
           const missing = entries.filter((e) => {
             const rec = existing.get(e.id)
             if (!rec) return true
-            // Re-embed if the content hash drifted or model changed.
-            return rec.contentHash !== hashContent(embedText(e)) || rec.model !== MEMORY_EMBED_MODEL
+            // Re-embed if the content hash drifted, the model changed or the
+            // vector is from before the task words (GH #255).
+            return rec.contentHash !== hashContent(embedText(e)) || !memoryVectorIsCurrent(rec, currentEmbedModel())
           })
           for (let i = 0; i < missing.length; i += batchSize) {
             const slice = missing.slice(i, i + batchSize)
@@ -1402,10 +1465,15 @@ export const useMemoryStore = create<MemoryState>()(
 
       // ── Settings ────────────────────────────────────────────
 
-      updateMemorySettings: (updates) =>
+      updateMemorySettings: (updates) => {
+        const before = memoryEmbedModel(get().settings)
         set((state) => ({
           settings: { ...state.settings, ...updates },
-        })),
+        }))
+        // GH #255: a new embedding model embeds every memory again, in the
+        // background. Until then retrieval uses keywords for what is not done.
+        if (memoryEmbedModel(get().settings) !== before) void get().ensureMemoryEmbeddings()
+      },
 
       // ── Export / Import ─────────────────────────────────────
 

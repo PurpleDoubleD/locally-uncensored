@@ -26,6 +26,7 @@ import { isMediaFailureResult } from './media-result'
 import { log } from './logger'
 import { blockMessageFor, checkPromptSafety } from './render/safety'
 import { resolveRunSeed } from './run-seed'
+import { framesOnRange } from './video-length'
 import { FROM_YOUR_PHONE, type GalleryOut, type LaneCaps, type LaneInput, type LaneKind, type LaneWatch } from './remote-create-lanes'
 
 export const REMOTE_CREATE_EVENT = 'remote-create-job'
@@ -60,6 +61,8 @@ export interface RemoteCreateJob {
   factor?: number | null
   lyrics?: string | null
   duration?: number | null
+  /** GH #287: a clip's length in frames, set on the phone. Unset: the usual length. */
+  frames?: number | null
   /** A76: LoRAs picked on the phone, `[{name, strength}]`. */
   loras?: { name: string; strength: number }[]
 }
@@ -212,6 +215,19 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
     }
   }
 
+  /** GH #287: the phone's length on the model's grid and inside its range,
+   *  by this window's own list (the generation refuses more than the range
+   *  allows). Undefined: none set, or the model takes none from the phone. */
+  async function framesFor(job: RemoteCreateJob, model: string | null): Promise<number | undefined> {
+    if (typeof job.frames !== 'number' || !Number.isFinite(job.frames) || !model) return undefined
+    try {
+      const range = (await deps.listModels()).kinds[job.kind]?.models.find((m) => m.id === model)?.frames
+      return range ? framesOnRange(job.frames, range) : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   async function run(job: RemoteCreateJob): Promise<void> {
     const media = mediaOf(job.kind)
     const own: Current = { id: job.id, conversationId: job.conversation_id, media, cancelled: false, abort: new AbortController() }
@@ -274,6 +290,7 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
         // them through only for a picture without a character.
         const picks = (job.kind === 'image' || job.kind === 'image-to-image') && model && !job.character ? job.loras ?? [] : []
         const loras = picks.length && model ? await deps.checkLoras?.(model, picks).catch(() => []) ?? [] : []
+        const frames = media === 'video' ? await framesFor(job, model) : undefined
         for (index = 0; index < count; index++) {
           if (own.cancelled) break
           const label = count > 1 ? `${media === 'video' ? 'Clip' : 'Image'} ${index + 1} of ${count}` : 'Generating'
@@ -287,6 +304,7 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
           if (job.width) args.width = job.width
           if (job.height) args.height = job.height
           if (job.steps) args.steps = job.steps
+          if (frames !== undefined) args.frames = frames
           args.seed = baseSeed + index
           if (inputImage) args.inputImage = inputImage
           if (loras.length) {

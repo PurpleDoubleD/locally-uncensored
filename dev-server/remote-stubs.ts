@@ -93,7 +93,8 @@ export function registerRemoteStubs(routes: RouteMount): void {
   // Remove refusals (A14) as well: its runs are Python processes the Rust
   // side starts, reads and stops.
   // Dictation through an external transcription endpoint (N1) is a Rust
-  // multipart request as well.
+  // multipart request as well. So is Edit Audio (#308): the file dialog, the
+  // transcript and the new file are Rust and its Python worker.
   // The chat's workflow tools (C60-S5): the fetch with its host allowlist and
   // the node pack install by key are Rust; the tools say so before calling.
   // Watchers: the clock, the list and the notification live in Rust.
@@ -119,6 +120,8 @@ export function registerRemoteStubs(routes: RouteMount): void {
     '/local-api/bundled-model-delete-plan',
     '/local-api/trash-model-file', '/local-api/set-engine-idle-unload', '/local-api/transcribe-external',
     '/local-api/parakeet-status', '/local-api/parakeet-install', '/local-api/parakeet-cancel', '/local-api/parakeet-stop', '/local-api/parakeet-transcribe',
+    '/local-api/audio-edit-ready', '/local-api/audio-edit-pick', '/local-api/audio-edit-transcribe', '/local-api/audio-edit-render',
+    '/local-api/audio-edit-job', '/local-api/audio-edit-cancel', '/local-api/audio-edit-reveal',
     '/local-api/set-gpu-roles', '/local-api/describe-gpu-roles',
     '/local-api/memory-live',
     '/local-api/abliterate-plan', '/local-api/abliterate-start', '/local-api/abliterate-status',

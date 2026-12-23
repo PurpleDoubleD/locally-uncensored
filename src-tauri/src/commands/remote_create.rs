@@ -105,6 +105,9 @@ const MAX_LYRICS_CHARS: usize = 3000;
 /// Track length when the window names no bounds of its own.
 const MUSIC_MIN_SECS: u32 = 5;
 const MUSIC_MAX_SECS: u32 = 300;
+/// GH #287: the longest clip in frames a phone may ask for, whatever the
+/// window says (the bound of the chat tool's `frames`).
+const MAX_FRAMES: u32 = 2000;
 /// Largest side of an enhanced image (lib/local-upscale UPSCALE_MAX_SIDE).
 const UPSCALE_MAX_SIDE: u64 = 8192;
 const MAX_CHARACTERS: usize = 200;
@@ -458,6 +461,9 @@ pub struct JobSpec {
     pub lyrics: Option<String>,
     /// Music only, seconds.
     pub duration: Option<u32>,
+    /// GH #287: video only, the clip's length in frames, inside the range
+    /// the window gave the model. None: the window's usual length.
+    pub frames: Option<u32>,
     /// A76: picked on the phone from the LoRAs the computer lists for the model.
     pub loras: Vec<LoraPick>,
 }
@@ -482,6 +488,7 @@ impl JobSpec {
             factor: None,
             lyrics: None,
             duration: None,
+            frames: None,
             loras: Vec::new(),
         }
     }
@@ -1054,6 +1061,7 @@ impl CreateHub {
                 "factor": job.spec.factor,
                 "lyrics": job.spec.lyrics,
                 "duration": job.spec.duration,
+                "frames": job.spec.frames,
                 "loras": job.spec.loras.iter().map(LoraPick::view).collect::<Vec<_>>(),
                 "conversation_id": format!("remote-create:{}", job.id),
             });
@@ -1277,6 +1285,26 @@ impl CreateHub {
             }
             None => None,
         };
+        // GH #287: a clip's length, by the range of the model that runs (the
+        // first one when the phone names none). The window holds it to the
+        // model's grid again before the run.
+        let frames = match body.frames {
+            None => None,
+            Some(_) if !kind.is_video() => return Err(CreateError::Bad(format!("{name} takes no frames."))),
+            Some(f) => {
+                let (lo, hi) = match caps {
+                    None => (1, MAX_FRAMES),
+                    Some(c) => {
+                        let runs = model.clone().or_else(|| models_of(c, kind).into_iter().next().map(|(id, _)| id));
+                        runs.and_then(|m| frame_bounds(c, kind, &m)).ok_or_else(|| CreateError::Bad("This model takes no length from the phone on your computer.".to_string()))?
+                    }
+                };
+                if !(lo..=hi).contains(&f) {
+                    return Err(CreateError::Bad(format!("frames must be between {lo} and {hi} for this model.")));
+                }
+                Some(f)
+            }
+        };
         let loras = validate_loras(body.loras.unwrap_or_default(), kind, model.as_deref(), character.is_some(), caps)?;
         Ok(JobSpec {
             kind,
@@ -1294,6 +1322,7 @@ impl CreateHub {
             factor,
             lyrics,
             duration,
+            frames,
             loras,
         })
     }
@@ -2103,6 +2132,12 @@ fn sanitize_caps(raw: &Value) -> Value {
                         if let Some(note) = m.get("note").and_then(Value::as_str).map(|n| clean_text(n, 300)).filter(|n| !n.is_empty()) {
                             out["note"] = json!(note);
                         }
+                        // GH #287: a video model's Frames range for the phone.
+                        if kind.is_video() {
+                            if let Some(f) = m.get("frames").and_then(frame_range) {
+                                out["frames"] = f;
+                            }
+                        }
                         // A76: the LoRAs on the computer that fit this model.
                         // An empty list is kept: the model takes LoRAs, none fit.
                         if let Some(l) = m.get("loras").and_then(Value::as_array) {
@@ -2172,6 +2207,27 @@ fn sanitize_caps(raw: &Value) -> Value {
         "desktop_busy": raw.get("desktop_busy").and_then(Value::as_bool).unwrap_or(false),
         "engine_ready": raw.get("engine_ready").and_then(Value::as_bool),
     })
+}
+
+/// GH #287: a Frames range as the window sends it, `{min, max, step,
+/// default, fps}`, bounded; None when it is no range.
+fn frame_range(f: &Value) -> Option<Value> {
+    let num = |k: &str| f.get(k).and_then(Value::as_u64);
+    let min = num("min")?.clamp(1, MAX_FRAMES as u64);
+    let max = num("max")?.min(MAX_FRAMES as u64);
+    if max < min {
+        return None;
+    }
+    let step = num("step").unwrap_or(1).clamp(1, 64);
+    let default = num("default").map(|v| v.clamp(min, max));
+    let fps = num("fps").filter(|v| (1..=120).contains(v));
+    Some(json!({ "min": min, "max": max, "step": step, "default": default, "fps": fps }))
+}
+
+/// GH #287: the shortest and longest clip of a video model, by the window's word.
+fn frame_bounds(caps: &Value, kind: Kind, model: &str) -> Option<(u32, u32)> {
+    let f = model_entries(caps, kind).into_iter().find(|m| m["id"].as_str() == Some(model))?.get("frames")?.clone();
+    Some((f.get("min")?.as_u64()? as u32, f.get("max")?.as_u64()? as u32))
 }
 
 /// The models of a kind as the window gave them (cleaned): id, name and,
@@ -2911,6 +2967,8 @@ pub(crate) struct JobBody {
     lyrics: Option<String>,
     #[serde(default)]
     duration: Option<u32>,
+    #[serde(default)]
+    frames: Option<u32>,
     #[serde(default)]
     loras: Option<Vec<LoraIn>>,
     #[serde(default)]
@@ -4594,6 +4652,52 @@ pub(crate) mod tests {
         let long = "a".repeat(MAX_LYRICS_CHARS + 1);
         assert!(r.hub.validate(body(json!({"kind":"music","prompt":"lofi","lyrics":long})), Some(&caps)).is_err());
         assert!(r.hub.validate(body(json!({"kind":"music"})), Some(&caps)).is_err(), "music needs a style");
+    }
+
+    /// GH #287: the length of a clip from the phone, by the range the window
+    /// gave each video model, through to the window's run.
+    #[test]
+    fn a_clip_length_from_the_phone_is_checked_against_its_model_and_reaches_the_window() {
+        let r = rig();
+        let caps = sanitize_caps(&json!({"kinds":{
+            "video":{"models":[
+                {"id":"h3","name":"MiniMax H3","frames":{"min":5,"max":362,"step":17,"default":124,"fps":24}},
+                {"id":"plain","name":"Plain"},
+                {"id":"odd","name":"Odd","frames":{"min":50,"max":10,"step":1,"default":20,"fps":24}}
+            ]},
+            "image":{"models":[{"id":"flux","name":"FLUX","frames":{"min":1,"max":10,"step":1,"default":1,"fps":1}}]}
+        }}));
+        // The phone reads the range at the model.
+        let body_out = r.hub.capabilities_body(&caps, false);
+        let video = body_out["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "video").unwrap().clone();
+        assert_eq!(video["models"][0]["frames"], json!({"min":5,"max":362,"step":17,"default":124,"fps":24}));
+        assert!(video["models"][2].get("frames").is_none(), "a range that is no range is dropped");
+        let image = body_out["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "image").unwrap().clone();
+        assert!(image["models"][0].get("frames").is_none(), "a picture has no length");
+
+        let ok = r.hub.validate(body(json!({"kind":"video","prompt":"a cat","model":"h3","frames":362})), Some(&caps)).unwrap();
+        assert_eq!(ok.frames, Some(362));
+        // Without a model the first one runs, so its range counts.
+        assert_eq!(r.hub.validate(body(json!({"kind":"video","frames":243})), Some(&caps)).unwrap().frames, Some(243));
+        for bad in [
+            json!({"kind":"video","model":"h3","frames":363}),
+            json!({"kind":"video","model":"h3","frames":4}),
+            json!({"kind":"video","model":"plain","frames":81}),
+            json!({"kind":"image","prompt":"x","frames":5}),
+        ] {
+            assert!(r.hub.validate(body(bad.clone()), Some(&caps)).is_err(), "{bad} passed");
+        }
+        // Before the window has answered: only the outer bound; the window holds it to the model.
+        assert_eq!(r.hub.validate(body(json!({"kind":"video","frames":200})), None).unwrap().frames, Some(200));
+        assert!(r.hub.validate(body(json!({"kind":"video","frames":0})), None).is_err());
+        assert!(r.hub.validate(body(json!({"kind":"video","frames":MAX_FRAMES + 1})), None).is_err());
+
+        let (_, _) = r.hub.submit("dev", None, ok, 100).unwrap();
+        assert_eq!(r.host.actions("run")[0]["job"]["frames"], 362);
+        // Unset stays unset: the window makes its usual length.
+        let r2 = rig();
+        let (_, _) = r2.hub.submit("dev", None, JobSpec::text(Kind::Video, "a cat"), 100).unwrap();
+        assert!(r2.host.actions("run")[0]["job"]["frames"].is_null());
     }
 
     #[test]

@@ -72,6 +72,22 @@ const UPSCALE_METHODS: ReadonlySet<HiresUpscaleMethod> = new Set([
   'bislerp',
 ])
 
+const MASKED_EDIT_REFUSAL = 'Native HiRes runs on edits of the whole picture. Clear the mask, or turn Native HiRes off for this edit.'
+
+/** A node whose latent_image comes from a masked latent, also through the
+ *  RepeatLatentBatch of an edit batch. */
+function startsFromMaskedLatent(workflow: ComfyApiGraph, node: ComfyApiNode): boolean {
+  let ref = nodeInput(node, 'latent_image')
+  for (let hop = 0; hop < 2 && isComfyLinkRef(ref); hop++) {
+    const from = nodeAt(workflow, String(ref[0]))
+    if (!from) return false
+    if (MASKED_LATENT_NODES.has(from.class_type)) return true
+    if (from.class_type !== 'RepeatLatentBatch') return false
+    ref = nodeInput(from, 'samples')
+  }
+  return false
+}
+
 function cloneWorkflow(workflow: ComfyApiGraph): ComfyApiGraph {
   if (typeof structuredClone === 'function') return structuredClone(workflow)
   // Fallback for a runtime without structuredClone. The round-trip preserves
@@ -110,7 +126,7 @@ export function latentDownscale(modelType: string | undefined): number {
   // MiniMax H3 Image: a 16 px latent cell, but its node takes sizes on a
   // 32 px grid (CANVAS_MULTIPLE in comfy_extras/nodes_minimax_h3.py).
   if (modelType === 'minimaxh3image') return 32
-  return modelType === 'qwenimage' || modelType === 'flux2' || modelType === 'ernie_image' || modelType === 'wan22' ? 16 : 8
+  return modelType === 'qwenimage' || modelType === 'flux2' || modelType === 'flux3' || modelType === 'ernie_image' || modelType === 'wan22' ? 16 : 8
 }
 
 /** Python's round(): halves go to the even neighbour (LatentUpscaleBy). */
@@ -262,6 +278,13 @@ export function applyNativeHiresFix(
     throw new NativeHiresFixError('This workflow already contains LU Native HiRes nodes.')
   }
 
+  // W36: a masked Qwen-Image 2.1 edit saves through ImageCompositeMasked,
+  // so the decode scan below would not find its path and name the wrong
+  // reason. Any sampler that starts from a masked latent says the real one.
+  if (apiNodes(workflow).some(([, node]) => startsFromMaskedLatent(workflow, node))) {
+    throw new NativeHiresFixError(MASKED_EDIT_REFUSAL)
+  }
+
   const terminalDecodeIds = new Set<string>()
   for (const [, node] of apiNodes(workflow)) {
     if (!IMAGE_OUTPUT_NODES.has(node.class_type)) continue
@@ -322,9 +345,7 @@ export function applyNativeHiresFix(
     latentSource = isComfyLinkRef(repeated) ? nodeAt(workflow, String(repeated[0])) : undefined
   }
   if (latentSource && MASKED_LATENT_NODES.has(latentSource.class_type)) {
-    throw new NativeHiresFixError(
-      'Native HiRes runs on edits of the whole picture. Clear the mask, or turn Native HiRes off for this edit.',
-    )
+    throw new NativeHiresFixError(MASKED_EDIT_REFUSAL)
   }
 
   const upscaleNodeId = nextNodeId(workflow)

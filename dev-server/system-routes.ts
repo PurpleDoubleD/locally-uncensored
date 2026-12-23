@@ -2,6 +2,7 @@ import { execSync } from 'child_process'
 import { statfsSync } from 'fs'
 import os from 'os'
 import type { RouteMount } from './routes'
+import { ollamaTarget } from '../src/lib/ollama-address'
 import { errorText } from '../src/types/json-guards'
 
 /** Die vier Auskunfts-Endpunkte über den Rechner. Sie lesen nur. */
@@ -37,9 +38,7 @@ export function registerSystemRoutes(routes: RouteMount): void {
         return { status: 'unreachable', detail: errorText(e) || String(e), endpoint }
       }
     }
-    const ollamaBase = (process.env.OLLAMA_HOST && /^https?:/.test(process.env.OLLAMA_HOST))
-      ? process.env.OLLAMA_HOST.replace(/\/+$/, '')
-      : 'http://localhost:11434'
+    const ollamaBase = ollamaTarget(process.env.OLLAMA_HOST || '', 'env')
     const [ollama, comfyui, lm_studio] = await Promise.all([
       probe(`${ollamaBase}/api/tags`, ollamaBase),
       probe('http://localhost:8188/system_stats', 'http://localhost:8188'),

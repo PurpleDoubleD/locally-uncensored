@@ -21,9 +21,11 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readEnglishSource } from '../../../test-support/english-source'
 
 const LAYOUT = resolve(__dirname, '..')
-const SRC = readFileSync(resolve(LAYOUT, 'Header.tsx'), 'utf-8')
+// GH #288: labels read back in English from i18n/en.ts.
+const SRC = readEnglishSource(resolve(LAYOUT, 'Header.tsx'))
 const CODE = SRC.replace(/\{\/\*[\s\S]*?\*\/\}/g, ' ')
   .replace(/\/\*[\s\S]*?\*\//g, ' ')
   .replace(/^\s*\/\/.*$/gm, ' ')

@@ -86,10 +86,13 @@ export function extractSearchTerms(modelName: string, modelType: ModelType): str
 export function autoDetectParameterMap(workflow: ComfyApiGraph): ParameterMap {
   const map: ParameterMap = {}
 
+  // On a KSampler, or on the RandomNoise of a custom sampler.
+  const seed = detectSeed(workflow)
+  if (seed) map.seed = seed
+
   for (const [nodeId, node] of apiNodes(workflow)) {
     const ct = node.class_type
     if (ct === 'KSampler' || ct === 'KSamplerAdvanced') {
-      map.seed = detectSeed(workflow)
       map.steps = { nodeId, inputKey: 'steps' }
       map.cfgScale = { nodeId, inputKey: 'cfg' }
       map.sampler = { nodeId, inputKey: 'sampler_name' }

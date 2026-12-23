@@ -33,6 +33,8 @@ export interface CallCounts {
   promptEvalCount?: number
   evalCount?: number
   cachedPromptCount?: number
+  /** How long the backend took to write the answer (Ollama, LU Engine). */
+  evalDurationMs?: number
   billing?: ChatBilling
 }
 
@@ -53,13 +55,32 @@ export function addCallUsage(prev: RequestUsage | undefined, call: CallCounts): 
     base.billing === 'credits' || call.billing === 'credits' ? 'credits' : (call.billing ?? base.billing)
   const cached = Math.min(count(call.cachedPromptCount), input)
   const cachedSum = (base.cachedTokens ?? 0) + cached
+  const ms = typeof call.evalDurationMs === 'number' && Number.isFinite(call.evalDurationMs) && call.evalDurationMs > 0 ? call.evalDurationMs : 0
+  const timedTokens = (base.timedTokens ?? 0) + (ms > 0 ? output : 0)
+  const writeMs = (base.writeMs ?? 0) + (ms > 0 && output > 0 ? ms : 0)
   return {
     inputTokens: base.inputTokens + input,
     outputTokens: base.outputTokens + output,
     calls: base.calls + (reported ? 1 : 0),
     ...(billing ? { billing } : {}),
     ...(cachedSum > 0 ? { cachedTokens: cachedSum } : {}),
+    ...(timedTokens > 0 && writeMs > 0 ? { timedTokens, writeMs } : {}),
   }
+}
+
+/**
+ * GH #292: how fast the answer was written, in tokens per second, as the
+ * backend measured it (the writing only, not loading the model or reading
+ * the prompt). Null without a measurement, or one too short to mean anything.
+ */
+export function writeSpeed(u: RequestUsage | undefined): number | null {
+  if (!u?.timedTokens || !u.writeMs || u.writeMs < 100) return null
+  return u.timedTokens / (u.writeMs / 1000)
+}
+
+/** Whole numbers from 10 up, one decimal below, as the phone writes it. */
+export function speedText(tokensPerSecond: number): string {
+  return tokensPerSecond >= 10 ? tokensPerSecond.toFixed(0) : tokensPerSecond.toFixed(1)
 }
 
 /**
@@ -99,6 +120,11 @@ export function requestUsageLine(u: RequestUsage | undefined): { text: string; t
       const pct = Math.round((u.cachedTokens / u.inputTokens) * 100)
       parts.push(`${pct}% cached`)
       notes.push(`${fmt(u.cachedTokens)} of the input tokens came from the model's prompt cache.`)
+    }
+    const speed = writeSpeed(u)
+    if (speed !== null) {
+      parts.push(`${speedText(speed)} tok/s`)
+      notes.push(`Written at ${speedText(speed)} tokens per second, as the model's server measured it.`)
     }
   }
   if (u.billing === 'flash') {

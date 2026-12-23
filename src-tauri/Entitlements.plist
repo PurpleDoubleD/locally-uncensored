@@ -36,10 +36,12 @@
     the Hardened Runtime even with NSMicrophoneUsageDescription (Info.plist).
     macOS charges a child process's microphone use to the app that started
     it, so this one entry also covers the voice sidecar.
+  - device.camera: the camera of a voice session (GitHub #237), opened by the
+    web view after the user clicked the camera button. Required under the
+    Hardened Runtime even with NSCameraUsageDescription (Info.plist).
 
   Deliberately absent:
   - automation.apple-events: the app sends no Apple events (no osascript).
-  - device.camera: no camera use.
   - Computer control needs Accessibility and Screen Recording. Both are
     privacy permissions the user grants in System Settings; neither has an
     entitlement or a usage string.
@@ -60,6 +62,8 @@
     <true/>
 
     <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.security.device.camera</key>
     <true/>
 </dict>
 </plist>
