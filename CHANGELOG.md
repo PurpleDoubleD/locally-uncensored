@@ -14,6 +14,11 @@ its open models: seventeen video models and eight image models in the cloud
 catalogue.
 
 ### Added
+- **Muse Glimmer 1.5 30B.** Meta's open model with image input, tools and
+  thinking is in Models, for the LU Engine in 15 sizes (Meta's own Q4_K first)
+  and for Ollama 0.40.25 or newer. Think off really is off with this model,
+  and the Think budget holds. It is Apache-2.0 with a usage policy from Meta,
+  linked on its card. A phone uses it through Remote.
 - **Camera and screen in a voice call (#237).** Two buttons next to mute and
   stop switch on the camera or share the screen. Each time you speak, the chat
   model gets one fresh still of what you show. A small preview with a red dot
@@ -113,6 +118,8 @@ catalogue.
   and left out port 11434. An address saved this way is corrected at start.
 
 ### Changed
+- LU Engine is updated to llama.cpp b13547, which reads the pictures of Muse
+  Glimmer 1.5.
 - Pinned GitHub Actions moved to verified release tags; checked npm updates
   (vite 8.4, three r187, mammoth 1.13.1, playwright 1.65 and others).
 - Contributor guide uses the project type check and Node 22 (thanks to

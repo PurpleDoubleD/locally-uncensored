@@ -146,7 +146,9 @@ describe('D-S26 · was das Raster wirklich kostet', () => {
     // 59 -> 60: dieselbe Familie als GGUF, 23 Stufen auf einer Kachel.
     // 60 -> 61 am 07.12.2026 (3.1.6): Qwen 4 35B-A3B als GGUF, 22 Stufen auf
     // einer Kachel (api/qwen4-catalog.ts).
-    expect(messeReiter(getMainstreamTextModels()).kacheln).toBe(61)
+    // 61 -> 63 am 20.12.2026 (3.1.9): Muse Glimmer 1.5 30B als GGUF (15 Stufen
+    // auf einer Kachel) und ueber Ollama.
+    expect(messeReiter(getMainstreamTextModels()).kacheln).toBe(63)
     //
     // 56 -> 57 am 05.09.2026, vierte Bewegung. Der Inhaber: „orcarouter ist ein
     // muss." Die sechs Qwen-3.8-27B-Uncensored-Quants zeigen jetzt auf
@@ -185,7 +187,8 @@ describe('D-S26 · was das Raster wirklich kostet', () => {
       // Kacheln (rund 7500 Knoten) bei 1,1 ms gezeigt; die Grenze sagt nur
       // "Groessenordnung des Audits", und die steht.
       // 2200 -> 2300 am 21.11.2026: die GGUF-Kachel von Inkling 2 Mini, gemessen 2225.
-      expect(knoten).toBeLessThan(2300)
+      // 2300 -> 2400 am 20.12.2026: zwei Kacheln fuer Muse Glimmer 1.5, gemessen 2354.
+      expect(knoten).toBeLessThan(2400)
     }
   })
 

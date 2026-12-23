@@ -1,4 +1,13 @@
 {
+  "Muse-Glimmer-1.5-30B-INT4-Q4_K": {
+    "repo": "meta-models/Muse-Glimmer-1.5-30B-GGUF",
+    "file": "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+    "fileBytes": 15686273440,
+    "headBytes": 13123977,
+    "tensors": 731,
+    "keys": 39,
+    "droppedArrays": 3
+  },
   "gemma-4-12b-it-Q4_K_M": {
     "repo": "unsloth/gemma-4-12b-it-GGUF",
     "file": "gemma-4-12b-it-Q4_K_M.gguf",
@@ -88,6 +97,15 @@
     "tensors": 292,
     "keys": 33,
     "droppedArrays": 3
+  },
+  "mmproj-Muse-Glimmer-1.5-30B-INT4": {
+    "repo": "meta-models/Muse-Glimmer-1.5-30B-GGUF",
+    "file": "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf",
+    "fileBytes": 1664293760,
+    "headBytes": 45935,
+    "tensors": 810,
+    "keys": 20,
+    "droppedArrays": 0
   },
   "qwen3-30B-A3B-Q4_K_M": {
     "repo": "unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF",

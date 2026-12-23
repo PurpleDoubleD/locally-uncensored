@@ -49,13 +49,13 @@ set -euo pipefail
 # To bump, resolve the tag yourself and paste BOTH — llama.cpp tags are build
 # numbers and upstream SKIPS numbers whose CI failed, so the tag must exist:
 #   git ls-remote --tags https://github.com/ggml-org/llama.cpp.git 'refs/tags/<tag>'
-# Upstream also tags releases as versions (v1.1.1 is the same commit as
+# Upstream also tags releases as versions (v1.1.1 was the same commit as
 # b12977). Keep the build number here: the catalog tests compare it as a number.
 # CI reuses a cached checkout keyed on hashFiles('scripts/build-llama.sh')
 # (release.yml, sidecar-windows.yml), so both values below are inside the cache
 # key by construction — bumping one cannot silently reuse the old source tree.
-LLAMA_TAG="${LLAMA_TAG:-b12977}"
-LLAMA_COMMIT="${LLAMA_COMMIT:-1579b02545274244eb159d204218d8dfab37baf0}"
+LLAMA_TAG="${LLAMA_TAG:-b13547}"
+LLAMA_COMMIT="${LLAMA_COMMIT:-f8de65784b4bce0bf7e1782e15daa7f7e19c11aa}"
 LLAMA_REPO="${LLAMA_REPO:-https://github.com/ggml-org/llama.cpp.git}"
 
 # --- Paths -----------------------------------------------------------------
@@ -351,7 +351,13 @@ ensure_src() {
 # with 0xC000001D. It also reads LU_GGML_CPU_CAP, which engine.rs sets for a
 # second start after such a fault, so a smaller variant gets loaded. The Metal fix for macOS 14 and 15 (A40, upstream PR
 # 31360, c9daee1) is part of the pinned commit since b12608, so its backport
-# is gone. Everything else in the server binary is the pinned source unchanged.
+# is gone. 0006 is for Muse Glimmer: its template has no way to switch thinking
+# off and falls back to the highest level, and the server did not know where a
+# Muse thought starts and ends. It gives a request without thinking the lowest
+# level and no tokens for a thought, and makes the Think budget work. Upstream
+# has both only as open pull requests (35191, 35302): when one lands in a later
+# pin the patch no longer applies and the build says so. Everything else in the
+# server binary is the pinned source unchanged.
 #
 # P11 FEHLER 10 (David's test build, 31.10.2026): the vector tool aborted
 # on Qwen3.5 (GGML_ASSERT diff_filtered.size() == n_layers - 1): b9949 keeps

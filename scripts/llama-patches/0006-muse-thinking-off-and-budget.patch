@@ -1,0 +1,76 @@
+diff --git a/common/parsers/muse-glimmer.cpp b/common/parsers/muse-glimmer.cpp
+index a1ee40f..2cdc19a 100644
+--- a/common/parsers/muse-glimmer.cpp
++++ b/common/parsers/muse-glimmer.cpp
+@@ -11,10 +11,21 @@ common_chat_params common_chat_params_init_muse_glimmer(const common_chat_templa
+                                                                const autoparser::generation_params & inputs) {
+     common_chat_params data;
+ 
+-    data.prompt            = common_chat_template_direct_apply_impl(tmpl, inputs);
+-    data.generation_prompt = "<|start|>assistant";
+-    data.format            = COMMON_CHAT_FORMAT_PEG_NATIVE;
+-    data.supports_thinking = true;
++    // LU: the template knows no "off" and falls back to its highest level, so
++    // a request without thinking gets the lowest one (unless it names a level).
++    const bool thinking_off = !inputs.enable_thinking;
++    std::optional<json> additional_context;
++    if (thinking_off && !(inputs.extra_context.is_object() && inputs.extra_context.contains("reasoning_effort"))) {
++        additional_context = json{ { "reasoning_effort", "low" } };
++    }
++
++    data.prompt             = common_chat_template_direct_apply_impl(tmpl, inputs, std::nullopt, std::nullopt, additional_context);
++    data.generation_prompt  = "<|start|>assistant";
++    data.format             = COMMON_CHAT_FORMAT_PEG_NATIVE;
++    data.supports_thinking  = true;
++    // LU: without these the reasoning budget sampler never starts.
++    data.thinking_start_tag = " to=self<|message|>";
++    data.thinking_end_tags  = { "<|eom|>" };
+ 
+     data.preserved_tokens = {
+         "<|start|>", "<|message|>", "<|eom|>",
+diff --git a/common/parsers/muse-spark.cpp b/common/parsers/muse-spark.cpp
+index 74a393f..2944173 100644
+--- a/common/parsers/muse-spark.cpp
++++ b/common/parsers/muse-spark.cpp
+@@ -14,10 +14,21 @@ common_chat_params common_chat_params_init_muse_spark(const common_chat_template
+                                                                const autoparser::generation_params & inputs) {
+     common_chat_params data;
+ 
+-    data.prompt            = common_chat_template_direct_apply_impl(tmpl, inputs);
+-    data.generation_prompt = "<|start|>assistant";
+-    data.format            = COMMON_CHAT_FORMAT_PEG_NATIVE;
+-    data.supports_thinking = true;
++    // LU: the template knows no "off" and falls back to its highest level, so
++    // a request without thinking gets the lowest one (unless it names a level).
++    const bool thinking_off = !inputs.enable_thinking;
++    std::optional<json> additional_context;
++    if (thinking_off && !(inputs.extra_context.is_object() && inputs.extra_context.contains("reasoning_effort"))) {
++        additional_context = json{ { "reasoning_effort", "low" } };
++    }
++
++    data.prompt             = common_chat_template_direct_apply_impl(tmpl, inputs, std::nullopt, std::nullopt, additional_context);
++    data.generation_prompt  = "<|start|>assistant";
++    data.format             = COMMON_CHAT_FORMAT_PEG_NATIVE;
++    data.supports_thinking  = true;
++    // LU: without these the reasoning budget sampler never starts.
++    data.thinking_start_tag = " to=self<|message|>";
++    data.thinking_end_tags  = { "<|eom|>" };
+ 
+     data.preserved_tokens = {
+         "<|start|>", "<|message|>", "<|eom|>", "<|eot|>",
+diff --git a/tools/server/server-common.cpp b/tools/server/server-common.cpp
+index 6ccf520..31aa5a4 100644
+--- a/tools/server/server-common.cpp
++++ b/tools/server/server-common.cpp
+@@ -1741,6 +1741,11 @@ json oaicompat_chat_params_parse(
+         if (reasoning_budget == -1) {
+             reasoning_budget = opt.reasoning_budget;
+         }
++        // LU: the Muse templates cannot switch thinking off. A request without
++        // thinking gets no tokens for it, so a thought ends where it starts.
++        if (reasoning_budget == -1 && !inputs.enable_thinking && out_session.thinking_start_tag() == " to=self<|message|>") {
++            reasoning_budget = 0;
++        }
+ 
+         if (!out_session.thinking_end_tags().empty()) {
+             llama_params["reasoning_budget_tokens"] = reasoning_budget;
