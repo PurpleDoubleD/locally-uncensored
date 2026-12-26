@@ -245,6 +245,25 @@ export function modalitiesOf(m: Record<string, unknown>): string[] | undefined {
   return raw ? raw.filter((x): x is string => typeof x === 'string') : undefined
 }
 
+/** True only for TrustedRouter's own API host, never for a look-alike. */
+function isTrustedRouter(baseUrl: string): boolean {
+  return hostnameOf(baseUrl) === 'api.trustedrouter.com'
+}
+
+/**
+ * TrustedRouter lists every model it serves in one `/v1/models` answer: chat,
+ * image, speech, embeddings, each row with its `architecture.output_modalities`.
+ * On that one host, rows that do not answer in text stay out of the chat picker.
+ * Every other endpoint gets its rows unchanged.
+ */
+function chatRows(baseUrl: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  if (!isTrustedRouter(baseUrl)) return rows
+  return rows.filter((m) => {
+    const out = prop(m.architecture, 'output_modalities')
+    return !Array.isArray(out) || out.includes('text')
+  })
+}
+
 /**
  * Build a catalogue entry out of one `/v1/models` element, checking every
  * field on the way. `think` is validated against the three values the rest of
@@ -1133,6 +1152,11 @@ export class OpenAIProvider implements ProviderClient {
       h['HTTP-Referer'] = 'https://lu-labs.ai'
       h['X-Title'] = 'LU'
     }
+    // TrustedRouter reads the same two app headers
+    if (isTrustedRouter(this.config.baseUrl)) {
+      h['HTTP-Referer'] = 'https://lu-labs.ai'
+      h['X-Title'] = 'LU'
+    }
     return h
   }
 
@@ -1622,7 +1646,7 @@ export class OpenAIProvider implements ProviderClient {
     // some compat servers); anything that is not an array of objects yields
     // an empty catalogue instead of blowing up the model picker.
     const rawList = prop(body, 'data') ?? prop(body, 'models')
-    const models: OpenAIModelEntry[] = asRecordArray(rawList).map(toModelEntry)
+    const models: OpenAIModelEntry[] = chatRows(this.baseUrl, asRecordArray(rawList)).map(toModelEntry)
 
     // Bug K: fuer lokale Backends (LM Studio etc.) probe das wahre
     // Context-Limit vom Server. Sonst zeigen wir 8K obwohl das Modell 32K+
