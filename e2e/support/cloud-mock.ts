@@ -53,7 +53,7 @@ export interface CloudScenario {
   studioQuoteStatus?: 200 | 404 | 'unreachable'
   /**
    * 02.10.2026: the catalog of a server that ships `tier` and `weights` on
-   * every entry plus a Studio image model (Nucleus). Leaving it unset
+   * every entry plus a Studio image model (MOSS Image; Nucleus until the web retired it). Leaving it unset
    * reproduces the server of today: no entry carries either field, and the
    * pickers must stand there neutral (no mark, no "Older models" row).
    */
@@ -255,7 +255,7 @@ export async function routeCloud(page: Page, scenario: CloudScenario): Promise<v
               : []),
             ...(scenario.tierCatalog
               ? [{ id: 'z-image-turbo', label: 'Z-Image Turbo (fast)', kind: 'image' as const, edit: false, cfg: false, negative_prompt: false, credits: { base: 300 }, tier: 'best', weights: 'open' },
-                 { id: 'nucleus-image', label: 'Nucleus', kind: 'image' as const, adult: true, ops: ['studio'], quote_required: true, tier: 'standard', weights: 'open-family' }]
+                 { id: 'moss-image', label: 'MOSS Image', kind: 'image' as const, adult: true, ops: ['studio'], quote_required: true, tier: 'standard', weights: 'open-family' }]
               : []),
             ...(scenario.extraCatalogModels ?? []),
           ],

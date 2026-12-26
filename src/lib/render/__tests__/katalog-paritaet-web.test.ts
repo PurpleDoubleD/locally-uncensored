@@ -20,6 +20,14 @@
  * Ohne LU_WEB_REPO wird uebersprungen, mit einer Zeile auf stderr. Ein
  * gesetzter Pfad, der kein Web-Checkout ist, laesst den Lauf scheitern.
  *
+ * Seit 3.1.9 (22.12.2026) steht hier auch das Studio-Register: Desktop
+ * Create > Video zeigte 7 Cloud-Modelle, das Web 16, und nichts wurde rot.
+ * Der Waechter haelt die Studio-Modelle (Preis, Eingaben, Startwerte, Regeln,
+ * Name), ihre Felder und die Felder jeder klassischen Variante gegen den
+ * Browser-Katalog des Webs (studio-catalog.json). Was nur der Server kennt
+ * (Pfad beim Anbieter, eigene Kosten je Lauf), vergleicht er nicht, und auch keine
+ * Hinweistexte: die schreibt jede Seite fuer sich um.
+ *
  * Run: LU_WEB_REPO=/pfad/zum/web npx vitest run \
  *   src/lib/render/__tests__/katalog-paritaet-web.test.ts
  */
@@ -27,6 +35,9 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CLOUD_MODEL_SEED } from '../cloud-models'
+import studioModelle from '../studio-models.json'
+import anbieterSchemas from '../provider-schemas.json'
+import klassischeVarianten from '../provider-endpoints.json'
 import { CREATE_PRESETS } from '../create-presets'
 import { webCheckout } from '../../__tests__/web-checkout'
 import { DESKTOP_WORT, WEB_PLATZHALTER, alsDesktop, gezeigt, webNamen, webWort } from './web-freigabe-wort'
@@ -34,7 +45,10 @@ import { DESKTOP_WORT, WEB_PLATZHALTER, alsDesktop, gezeigt, webNamen, webWort }
 // Nur LU_WEB_REPO sagt, wo das Web liegt. Frueher wurden Nachbarordner
 // probiert, und ein stehen gebliebener (lu-300-web auf release/3.0.1) hielt
 // den Waechter am Mac dauerhaft rot. Siehe web-checkout.ts.
-const WEB = webCheckout('katalog-paritaet', ['apps/web/lib/render/cloud-models.ts', 'apps/web/lib/render/retired-models.ts', 'apps/web/lib/billing/credits.ts'])
+const WEB = webCheckout('katalog-paritaet', [
+  'apps/web/lib/render/cloud-models.ts', 'apps/web/lib/render/retired-models.ts', 'apps/web/lib/billing/credits.ts',
+  'apps/web/lib/render/studio-catalog.json',
+])
 
 /** Rechnet eine Zeile der Preistabelle in Credits um. */
 const CREDIT_USD = 1e-5
@@ -373,6 +387,63 @@ describe.skipIf(!WEB)('Katalogparitaet Desktop gegen Web', () => {
       expect(s!.label.endsWith(` ${MARKENWORT}`), w.id).toBe(true)
       expect(w.label.endsWith(` ${WEB_WORT}`), w.id).toBe(true)
       expect(s!.label, w.id).not.toMatch(/\bOpen\b/)
+    }
+  })
+})
+
+/** Was nur der Server und der Arbeiter eines Modells kennen. Der Desktop traegt
+ *  es im Abzug (studio-snapshot.mjs), der Browser-Katalog des Webs nicht. */
+const NUR_SERVER = new Set(['endpoint', 'baselineUsd', 'upstreamCase', 'upstreamFixed', 'minPictureSide'])
+
+/** Ein Schema ohne seine Hinweistexte: die schneidet jede Seite anders zu. */
+function ohneHinweise(wert: unknown): unknown {
+  if (Array.isArray(wert)) return wert.map(ohneHinweise)
+  if (!wert || typeof wert !== 'object') return wert
+  return Object.fromEntries(Object.entries(wert).filter(([k]) => k !== 'description' && k !== 'x-hint').map(([k, v]) => [k, ohneHinweise(v)]))
+}
+
+interface WebStudioKatalog {
+  models: Record<string, Record<string, unknown> & { label: string }>
+  schemas: Record<string, unknown>
+  classicFields: Record<string, Record<string, string[]>>
+}
+
+describe.skipIf(!WEB)('Studio-Register Desktop gegen Web (3.1.9)', () => {
+  const web = WEB ? JSON.parse(readFileSync(resolve(WEB, 'apps/web/lib/render/studio-catalog.json'), 'utf8')) as WebStudioKatalog : undefined
+  const modelle = studioModelle as Record<string, Record<string, unknown> & { label: string; endpoint: string }>
+  const schemas = anbieterSchemas as Record<string, { properties?: Record<string, unknown> }>
+  const varianten = klassischeVarianten as Record<string, Record<string, string>>
+
+  it('fuehrt dieselben Studio-Modelle wie das Web, keins mehr und keins weniger', () => {
+    expect(Object.keys(web!.models).length).toBeGreaterThan(150)
+    expect(Object.keys(modelle).sort()).toEqual(Object.keys(web!.models).sort())
+  })
+
+  it('jedes Modell rechnet, liest und startet wie im Web', () => {
+    const wort = webWort(WEB!)
+    for (const [id, w] of Object.entries(web!.models)) {
+      const d = modelle[id]
+      for (const feld of new Set([...Object.keys(w), ...Object.keys(d)])) {
+        if (NUR_SERVER.has(feld)) continue
+        if (feld === 'label') expect(d.label, id).toBe(alsDesktop(w.label, wort))
+        else expect(d[feld], `${id} ${feld}`).toEqual(w[feld])
+      }
+    }
+  })
+
+  it('jedes Modell hat die Felder des Webs, mit denselben Grenzen und Werten', () => {
+    for (const [id, w] of Object.entries(web!.schemas)) {
+      expect(ohneHinweise(schemas[modelle[id].endpoint]), id).toEqual(ohneHinweise(w))
+    }
+  })
+
+  it('jede klassische Variante kennt dieselben Felder wie im Web', () => {
+    expect(Object.keys(varianten).sort()).toEqual(Object.keys(web!.classicFields).sort())
+    for (const [id, wv] of Object.entries(web!.classicFields)) {
+      expect(Object.keys(varianten[id]).sort(), id).toEqual(Object.keys(wv).sort())
+      for (const [variante, felder] of Object.entries(wv)) {
+        expect(Object.keys(schemas[varianten[id][variante]]?.properties ?? {}).sort(), `${id} ${variante}`).toEqual([...felder].sort())
+      }
     }
   })
 })

@@ -144,8 +144,9 @@ describe('der Bildwaehler (neuer Server)', () => {
   it('nennt die Herkunft nur dort, wo die Familie offene Gewichte hat', () => {
     const { zeilen } = lies('image')
     const von = (name: string) => zeilen.find((z) => z.name === name)!
-    expect(von('Nucleus').familie).toBe(true)
-    expect(von('Nucleus').offen).toBe(false)
+    // Nucleus ist seit dem 19.11.2026 zurueckgezogen (retired-models.ts).
+    expect(von('JibMix Qwen').familie).toBe(true)
+    expect(von('JibMix Qwen').offen).toBe(false)
     expect(von('Qwen Image 2.1').offen).toBe(true)
     expect(von('Qwen Image 2.1').familie).toBe(false)
     expect(von('Z-Image Base').offen).toBe(true)
@@ -180,7 +181,10 @@ describe('die anderen Waehler (neuer Server)', () => {
     expect(zeilen[0].best).toBe(true)
     // Wan 3.0 mit Text zu Video seit dem 24.10.2026; LTX 2.3 und
     // HunyuanVideo 1.5 stehen seither in keinem Waehler mehr.
-    expect(zeilen.filter((z) => z.best).map((z) => z.name)).toEqual(['Wan 3.0', 'LTX 2.5', 'MiniMax H3'])
+    // 3.1.9 (Web-Stand 22.12.2026): MiniMax H3 Max, Wan 3.0 Pro, Kling 4.0
+    // und Seedance 2.6 stehen mit oben.
+    expect(zeilen.filter((z) => z.best).map((z) => z.name)).toEqual(['MiniMax H3', 'MiniMax H3 Max Uncensored', 'Wan 3.0',
+      'Wan 3.0 Pro Uncensored', 'Kling 4.0', 'LTX 2.5', 'Seedance 2.6 Uncensored'])
     const unten = zeilen.slice(-5).map((z) => z.name)
     expect(unten).toEqual(expect.arrayContaining(['Wan 2.2 720p', 'Wan 2.2 Fast']))
     expect(zeilen.map((z) => z.name)).not.toContain('LTX 2.3')

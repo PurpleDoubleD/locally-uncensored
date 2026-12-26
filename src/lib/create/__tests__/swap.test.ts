@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   SWAP_CONSENT_MISSING, SWAP_CONSENT_MODELS, SWAP_FRAME_MODEL, SWAP_KLING_MODEL, SWAP_LONG_MODEL, SWAP_MAIN_MODEL,
-  SWAP_OPENJUTSU_MODEL, SWAP_MODELS, SWAP_TIPS,
+  SWAP_OPENJUTSU_MODEL, SWAP_MODELS, SWAP_TIPS, SWAP_KLING_PROMPT, swapWritesPrompt,
   SWAP_DEFAULT_MODEL, swapBilledPhotos, swapClipCredits, swapClipLimits, swapClipSeconds, swapConsentRequired,
   swapCreditsPerSecond, swapDefaultOptions, swapFigureRoles, swapFixedOptions, swapFrameAspect, swapFrameKey,
   swapFrameOptions, swapFramePrompt, swapMarkRoles, swapMaxPeople, swapNeedsConsent, swapPanelFields,
@@ -22,7 +22,7 @@ import { runSwapFrame, swapConfirmedFrame, swapFrameCredits, swapFrameProblem, s
 import { presetModels, roleForModel } from '../../render/preset-models'
 import { useCloudCatalogStore } from '../../../stores/cloudCatalogStore'
 import { neuerServer } from '../../render/__tests__/fixtures/test-catalogs'
-import { STUDIO_MODELS, studioCredits, studioFields, studioOptions, studioPreviewCredits } from '../../render/studio-contract'
+import { STUDIO_MODELS, studioCredits, studioFields, studioOptions, studioPreviewCredits, studioSchema } from '../../render/studio-contract'
 import { createStudioCost } from '../../render/create-studio'
 
 const PHOTO = { url: 'data:image/png;base64,AA' }
@@ -275,7 +275,7 @@ describe('what a run sends', () => {
       source_path: 'u/frame', swap_step: 'video', clip_seconds: 8, swap_consent: true,
       studio_options: { character_orientation: 'video', keep_original_sound: true },
     })
-    expect(studioOptions(SWAP_KLING_MODEL, '', out.studio_options)).toMatchObject({ keep_original_sound: true })
+    expect(studioOptions(SWAP_KLING_MODEL, SWAP_KLING_PROMPT, out.studio_options)).toMatchObject({ keep_original_sound: true })
   })
 })
 
@@ -288,9 +288,11 @@ describe('two steps (14.11.2026): models and people', () => {
     expect(m.inputs).toEqual({ image: 'source_path', video: 'video_path' })
     expect(m.defaults).toEqual({ character_orientation: 'video', keep_original_sound: true })
     expect(m.price).toMatchObject({ mode: 'input', rates: { default: 0.168 }, minSeconds: 3, maxSeconds: 30 })
-    // No prompt needed, orientation by the video is valid.
-    expect(studioOptions(SWAP_KLING_MODEL, '', {}).character_orientation).toBe('video')
-    expect(() => studioOptions(SWAP_KLING_MODEL, '', { character_orientation: 'sideways' })).toThrow()
+    // A78 (web 27.11.2026): the service requires a prompt; orientation by the video is valid.
+    expect(studioSchema(SWAP_KLING_MODEL).required).toContain('prompt')
+    expect(() => studioOptions(SWAP_KLING_MODEL, '', {})).toThrow('Enter a prompt before starting')
+    expect(studioOptions(SWAP_KLING_MODEL, SWAP_KLING_PROMPT, {}).character_orientation).toBe('video')
+    expect(() => studioOptions(SWAP_KLING_MODEL, SWAP_KLING_PROMPT, { character_orientation: 'sideways' })).toThrow()
     // In Motion Control too, behind SCAIL 2 (on a server that lists it).
     useCloudCatalogStore.setState({ models: neuerServer() })
     expect(presetModels('motion').map((x) => x.id).slice(0, 2)).toEqual(['scail-2', SWAP_KLING_MODEL])
@@ -310,12 +312,15 @@ describe('two steps (14.11.2026): models and people', () => {
     expect(swapUsesFrame('motion', 'scail-2')).toBe(false)
   })
 
-  it('Kling: orientation of the video, original sound, no sentence; SCAIL 2: replace, 720p', () => {
+  it('Kling: orientation of the video, original sound, its own sentence; SCAIL 2: replace, 720p', () => {
     expect(swapFixedOptions('swap_character', SWAP_KLING_MODEL)).toEqual({ character_orientation: 'video', keep_original_sound: true })
     expect(swapFixedOptions('motion', SWAP_KLING_MODEL)).toEqual({})
     expect(swapDefaultOptions('swap_character', 'scail-2')).toEqual({ resolution: '720p' })
     expect(swapDefaultOptions('motion', 'scail-2')).toEqual({})
-    expect(swapPrompt('swap_character', SWAP_KLING_MODEL, 'make it nice')).toBe('')
+    // A78 (web 27.11.2026): Kling requires a sentence, the mode writes it.
+    expect(swapPrompt('swap_character', SWAP_KLING_MODEL, 'make it nice')).toBe(SWAP_KLING_PROMPT)
+    expect(swapWritesPrompt('swap_character', SWAP_KLING_MODEL)).toBe(true)
+    expect(swapWritesPrompt('swap_character', 'scail-2')).toBe(false)
     expect(swapPrompt('swap_character', 'scail-2', 'make it nice')).toBe('')
     expect(swapPrompt('swap_character', SWAP_OPENJUTSU_MODEL, 'make it nice')).toBe('make it nice')
   })
@@ -385,15 +390,15 @@ describe('the sentence of the frame step', () => {
 
 describe('prices (catalogue)', () => {
   it('Kling 6 s = 1.008 $; SCAIL 2 720p 6 s = 0.48 $', () => {
-    expect(studioCredits(SWAP_KLING_MODEL, studioOptions(SWAP_KLING_MODEL, '', {}), 6)).toBe(100800)
+    expect(studioCredits(SWAP_KLING_MODEL, studioOptions(SWAP_KLING_MODEL, SWAP_KLING_PROMPT, {}), 6)).toBe(100800)
     expect(studioCredits('scail-2', studioOptions('scail-2', '', { mode: 'replace', resolution: '720p' }), 6)).toBe(48000)
     expect(swapCreditsPerSecond(SWAP_KLING_MODEL, {})).toBe(16800)
     expect(swapCreditsPerSecond('scail-2', { resolution: '720p' })).toBe(8000)
     expect(swapClipCredits(SWAP_KLING_MODEL, {}, 6, 0)).toBe(100800)
     expect(swapClipCredits('scail-2', { resolution: '720p' }, 6, 0)).toBe(48000)
     // Kling: at least 3 s billed, at most 30 s.
-    expect(studioCredits(SWAP_KLING_MODEL, studioOptions(SWAP_KLING_MODEL, '', {}), 2)).toBe(50400)
-    expect(() => studioCredits(SWAP_KLING_MODEL, studioOptions(SWAP_KLING_MODEL, '', {}), 31)).toThrow()
+    expect(studioCredits(SWAP_KLING_MODEL, studioOptions(SWAP_KLING_MODEL, SWAP_KLING_PROMPT, {}), 2)).toBe(50400)
+    expect(() => studioCredits(SWAP_KLING_MODEL, studioOptions(SWAP_KLING_MODEL, SWAP_KLING_PROMPT, {}), 31)).toThrow()
   })
 
   it('the frame step costs what the catalogue names for Nano Banana Pro 2k', () => {

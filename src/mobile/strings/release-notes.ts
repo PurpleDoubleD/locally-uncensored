@@ -111,6 +111,9 @@ const ITEMS_317: readonly NoteItem[] = [
 ]
 
 export const MOBILE_RELEASE_NOTES: readonly MobileReleaseNote[] = [
+  // 3.1.9: a hotfix for Create on the computer; the phone gets the same
+  // models in its pickers and keeps the sheet of 3.1.8 under the new line.
+  note('3.1.9', 'Every LU Cloud model of the web is in Create.', [...ITEMS_317, ...ITEMS_315]),
   // 3.1.8: nothing of it is written for the phone. 3.1.7 was a pre-release
   // package only, so most phones come from 3.1.6 and get the 3.1.7 page here.
   note('3.1.8', 'The keyboard stays open in Create, and your credits are under the prompt.', [...ITEMS_317, ...ITEMS_315]),

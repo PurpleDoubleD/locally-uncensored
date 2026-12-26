@@ -251,14 +251,27 @@ describe('die neuen Studio-Modelle in Bild, Bearbeiten, Video und Animate', () =
     expect(submitted[0].params.source_path).toBeUndefined()
   })
 
-  it('Animate: eine alte Wahl aus dem Video-Waehler faellt auf ein Modell, das Bild zu Video kann', async () => {
+  it('Animate: die Wahl aus dem Video-Waehler laeuft als ihr Bild-zu-Video-Zwilling derselben Familie (22.12.2026)', async () => {
     const s = useCreateStore.getState()
     s.setIntent('animate')
     s.setCloudVideoModel('ltx-2.5-t2v')
     useCreateStore.setState({ source: BILD })
     await useCloudCreate().generate()
-    expect(submitted[0].model).not.toBe('ltx-2.5-t2v')
-    expect(submitted[0].model).toBe('minimax-h3')
+    expect(submitted[0].model).toBe('ltx-2.5-i2v')
+    // Die Wahl selbst bleibt stehen: zurueck in Video ist es wieder LTX 2.5 aus Text.
+    expect(useCreateStore.getState().cloudVideoModel).not.toBe('minimax-h3')
+  })
+
+  it('Video: ein Modell, das nur aus einem Bild startet und keinen Zwilling hat, laeuft nicht als ein anderes', async () => {
+    const s = useCreateStore.getState()
+    s.setIntent('animate')
+    s.setCloudVideoModel('seedance-2.5')
+    s.setIntent('video')
+    s.setPrompt('a wave breaking on rocks')
+    await useCloudCreate().generate()
+    expect(submitted).toHaveLength(0)
+    expect(useCreateStore.getState().error).toBe('Seedance 2.5 needs a start image. Pick a model for Video, or use it in Animate.')
+    expect(useCreateStore.getState().cloudVideoModel).toBe('seedance-2.5')
   })
 
   it('Enhance Image laeuft als Bild-Upscale auf dem festen Endpunkt und laesst die Bildwahl stehen', async () => {
@@ -307,8 +320,14 @@ describe('die neuen Studio-Modelle in Bild, Bearbeiten, Video und Animate', () =
     s.setCloudStudioOptions({ resolution: '1080p' })
     s.setCloudVideoModel('ltx-2.5-t2v')
     expect(useCreateStore.getState().cloudStudioOptions).toEqual({})
-    s.setCloudStudioOptions({ resolution: '1080p' })
+    s.setCloudStudioOptions({ resolution: '1080p', duration: 8, aspect_ratio: '9:16' })
+    // Von Video nach Animate laeuft der Zwilling derselben Familie: Aufloesung
+    // und Dauer gehen mit, das Seitenverhaeltnis kennt ltx-2.5-i2v nicht
+    // (es nimmt das des Bildes).
     s.setIntent('animate')
+    expect(useCreateStore.getState().cloudStudioOptions).toEqual({ resolution: '1080p', duration: 8 })
+    // Ein anderes Modell der Liste wirft sie weg.
+    s.setCloudVideoModel('wan-3.0')
     expect(useCreateStore.getState().cloudStudioOptions).toEqual({})
   })
 })

@@ -703,7 +703,8 @@ const HOME_SECRETS: &[&str] = &[
     ".netrc", "_netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass", ".my.cnf", ".password-store", ".azure", ".oci",
     ".terraform.d", ".mozilla", ".thunderbird", ".local/share/keyrings", ".local/share/kwalletd",
     ".local/share/TelegramDesktop", ".electrum", ".bitcoin", ".ethereum", ".pki", ".vault-token", ".var/app",
-    "Library/Nano", "Library/Cookies", "Library/WebKit", "Library/Safari", "Library/Mail",
+    // The Nano node keeps its wallets in ~/Nano on Linux (~/Library/Nano on a Mac).
+    "Nano", "Library/Nano", "Library/Cookies", "Library/WebKit", "Library/Safari", "Library/Mail",
     "Library/Messages", "Library/Containers", "Library/Group Containers", "Library/LaunchAgents",
 ];
 
@@ -4095,6 +4096,7 @@ mod agent_reach_tests {
             &["Library", "Application Support", "Signal"][..],
             &["Library", "Application Support", "nault", "Local Storage"][..],
             &["Library", "Nano", "wallets.ldb"][..],
+            &["Nano", "wallets.ldb"][..],
             &[".config", "google-chrome", "Default"][..],
             &[".config", "gh", "hosts.yml"][..],
             &[".config", "nault", "Local Storage"][..],

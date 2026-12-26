@@ -5,7 +5,7 @@ import { useCreateStore } from '../../../stores/createStore'
 import {
   useCloudCatalogStore, cloudModelById, defaultCloudModel, opPickerModels, modelCostHint, shortCount,
   editCapableModels, animatePickerModels, videoPickerModels, studioOnlyImageModels,
-  resolveCharacterModel, characterGenerationModels,
+  resolveCharacterModel, characterGenerationModels, videoTwin, videoPickOffLane,
 } from '../../../stores/cloudCatalogStore'
 import { DEFAULT_MODEL_IDS } from '../../../lib/render/cloud-models'
 import { groupForPicker, sortByTier, tierGroup, tierMarks } from '../../../lib/render/model-tier'
@@ -192,9 +192,16 @@ function CloudModelChip() {
   // Faellt die Wahl heraus, gilt das Standardmodell dieser Unterkategorie (wie in
   // modelForOp), und erst dahinter der erste Eintrag.
   const standard = intent === 'edit' ? DEFAULT_MODEL_IDS.edit : intent === 'animate' ? DEFAULT_MODEL_IDS.animate : (defaultCloudModel(kind)?.id ?? '')
+  // Video and Animate: the pick's twin of the same family first (modelForOp).
+  // A pick this tab cannot run and that has no twin stays shown, greyed, and
+  // the Create button waits for another pick (videoPickOffLane, Composer).
+  const videoOp = intent === 'animate' ? 'animate' as const : intent === 'video' ? 'generate' as const : null
+  const offLane = videoOp && !roleIntent && !characterUse ? videoPickOffLane(videoOp, current) : undefined
+  const twin = videoOp ? videoTwin(list, current) : undefined
   const value = roleIntent || characterUse
     ? (roleOrCharacterIds.some((m) => m.id === current) ? current : (roleOrCharacterIds[0]?.id ?? current))
-    : list.some((m) => m.id === current) ? current : list.some((m) => m.id === standard) ? standard : (list[0]?.id ?? current)
+    : list.some((m) => m.id === current) ? current : offLane ? offLane.id : twin ? twin
+    : list.some((m) => m.id === standard) ? standard : (list[0]?.id ?? current)
 
   // The op this picker's models will run as, so the sublabel prices correctly
   // (a trainer bills a training run, not an image).
@@ -255,6 +262,14 @@ function CloudModelChip() {
             ? noRefusalsBadge(contentPolicy === 'off')
             : CLOUD_BADGE,
         }))
+  if (offLane) {
+    options.unshift({
+      value: offLane.id,
+      label: offLane.label,
+      sublabel: videoOp === 'animate' ? 'No start image' : 'Needs a start image',
+      disabled: true,
+    })
+  }
 
   return (
     <Select

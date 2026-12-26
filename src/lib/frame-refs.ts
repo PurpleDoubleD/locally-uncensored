@@ -21,7 +21,7 @@
 //     krea2_style_reference: a STYLE reference, not pose or angle.
 //   - TextEncodeQwenImage21 has the reference slots image_1 to image_16.
 //   - FLUX.2 chains ReferenceLatent (image_flux2, the Klein edit templates).
-import { classifyModel, isFastH3, isWan22A14B, videoLaneModels, type ClassifiedModel, type ModelType } from '../api/comfyui'
+import { classifyModel, isFastH3, isWan22A14B, videoLaneModels, videoLaneTwin, type ClassifiedModel, type ModelType } from '../api/comfyui'
 import { MAX_EXTRA_REFERENCES } from './edit-references'
 
 /** Can the local graph of this video model take an end image as well? */
@@ -128,10 +128,27 @@ export function krea2ShiftCanvas(width: number, height: number): { width: number
 }
 
 /** The video model a local run of `intent` actually uses: the stored pick
- *  where the lane can run it, else the first one it can (useCreate does the
- *  same before it builds). */
+ *  where the lane can run it, else its twin of the same family (videoLaneTwin,
+ *  Video to Animate keeps the model), else the first one the lane can run.
+ *  The model chip, the settings and the run all ask here. */
 export function laneVideoModel(list: ClassifiedModel[], stored: string, intent: string): string {
   if (list.length === 0) return stored
   const lane = videoLaneModels(list, intent)
-  return lane.some((m) => m.name === stored) ? stored : (lane[0]?.name ?? stored)
+  if (lane.some((m) => m.name === stored)) return stored
+  return videoLaneTwin(lane, list, stored)?.name ?? lane[0]?.name ?? stored
+}
+
+/** Where the local lane runs another family than the stored pick, because
+ *  that pick cannot run here and has no twin: the line that says so. Null
+ *  while the lane runs the pick or its twin. A free local run is not held
+ *  (the first pick is the app's, not always the user's), but it is not
+ *  changed unseen either. */
+export function laneVideoSwapLine(list: ClassifiedModel[], stored: string, intent: string, label: (name: string) => string): string | null {
+  if (list.length === 0 || !stored || !list.some((m) => m.name === stored)) return null
+  const runs = laneVideoModel(list, stored, intent)
+  if (runs === stored || videoLaneModels(list, intent).length === 0) return null
+  if (videoLaneTwin(videoLaneModels(list, intent), list, stored)?.name === runs) return null
+  return intent === 'video'
+    ? `${label(stored)} needs a start image, so Video runs ${label(runs)}. Pick another model in the list.`
+    : `${label(stored)} can't start from an image, so ${intent === 'extend' ? 'Extend' : 'Animate'} runs ${label(runs)}. Pick another model in the list.`
 }
