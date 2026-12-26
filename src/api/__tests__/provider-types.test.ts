@@ -34,7 +34,7 @@ describe('PROVIDER_PRESETS', () => {
   })
 
   it('has all major cloud providers', () => {
-    const cloudNames = ['OpenRouter', 'Groq', 'Together', 'DeepSeek', 'Mistral', 'MiniMax', 'OpenAI', 'Anthropic']
+    const cloudNames = ['OpenRouter', 'Groq', 'Together', 'DeepSeek', 'Mistral', 'MiniMax', 'AI/ML API', 'OpenAI', 'Anthropic']
     for (const name of cloudNames) {
       const preset = PROVIDER_PRESETS.find(p => p.name === name)
       expect(preset, `Missing cloud preset: ${name}`).toBeDefined()
@@ -51,6 +51,20 @@ describe('PROVIDER_PRESETS', () => {
       baseUrl: 'https://api.minimax.io/v1',
       isLocal: false,
     })
+  })
+
+  it('uses the AI/ML API OpenAI-compatible endpoint', () => {
+    const aimlapi = PROVIDER_PRESETS.find(p => p.id === 'aimlapi')
+    expect(aimlapi).toMatchObject({
+      name: 'AI/ML API',
+      providerId: 'openai',
+      baseUrl: 'https://api.aimlapi.com/v1',
+      isLocal: false,
+    })
+  })
+
+  it('keeps the built-in engine as the first preset', () => {
+    expect(PROVIDER_PRESETS[0].id).toBe('builtin')
   })
 
   it('local presets have no API key placeholder', () => {
