@@ -62,7 +62,7 @@ Code signing for the Windows installers: free code signing provided by [SignPath
 
 Current release: **v3.1.9** (December 2026). Every change since 1.0.0 is in [CHANGELOG.md](CHANGELOG.md).
 
-3.1.9 is a small update for Create: every LU Cloud model the web lists is in the pickers now, Video and Animate Image keep the model you picked, and what a Create tab shows stands over the middle of the prompt window. Agent runs also stay out of the Nano (XNO) wallet folders.
+3.1.9 is a small update for Create: every LU Cloud model the web lists is in the pickers now, Video and Animate Image keep the model you picked, and what a Create tab shows stands over the middle of the prompt window.
 
 3.1.8 brings everything from 3.1.7, which came out only as a phone package, to Windows, Linux and macOS: the agent works on your whole computer, the main window no longer freezes on Windows after setup, the character trainer keeps the NVIDIA card, and the prompt window shows the credits you have left. On top of that HEIC photos work in the chat, a long open thought stays light, Linux starts without a tray, and Windows gets an agent sandbox (Beta, off by default). 3.1.6 loads Qwen 4 models and fixes the image model install on a Mac. 3.1.5 puts two or three of your trained characters in one picture, makes long videos from scenes, and frees the graphics card by itself before a run. 3.1.3 brought Scene to Video to the desktop app.
 
@@ -235,7 +235,6 @@ Updated 26 December 2026. Everything up to 3.1.9 has shipped; [Releases](https:/
 - Create shows every LU Cloud model the web shows
 - Video and Animate Image keep the model you picked
 - What a Create tab shows stands over the middle of the prompt window
-- Agent runs stay out of the Nano (XNO) wallet folders
 
 **3.1.8**
 
