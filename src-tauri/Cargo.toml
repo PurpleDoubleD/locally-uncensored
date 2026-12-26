@@ -177,7 +177,7 @@ serde_yaml = "0.9.34"
 # web_fetch (commands/search.rs) reads a page the way Firefox Reader View
 # does: a port of Mozilla Readability (MIT). 0.17 on purpose: it builds on
 # dom_query 0.27, which wry already brings, so no second copy of html5ever.
-dom_smoothie = "0.17"
+dom_smoothie = "0.20"
 # The native layer of the phones: secure storage, share and save, device
 # facts, lifecycle, deep links, the Remote transport, background downloads
 # (plugins/lu-native, mobile-docs/NATIVE-SCHICHT.md). It is only REGISTERED on
