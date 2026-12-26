@@ -88,7 +88,9 @@ describe('detectLocalBackends', () => {
     expect(ids).toContain('ollama')
     expect(ids).toContain('lmstudio')
     expect(ids).toContain('vllm')
-    expect(result.length).toBe(3)
+    // vLLM and Rapid-MLX share port 8000, as llama.cpp, LocalAI and TGI share 8080
+    expect(ids).toContain('rapid-mlx')
+    expect(result.length).toBe(4)
   })
 
   it('returned objects have correct DetectedBackend shape', async () => {
