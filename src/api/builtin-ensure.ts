@@ -23,7 +23,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { builtinSlotStatus, type SlotStatus } from '../lib/builtin-slot-status'
 import { baseUrlNeedingEnginePort } from '../lib/engine-port'
 import { AGENT_CONTEXT_CAP } from '../lib/context-window'
-import { ENGINE_DEFAULT_CTX, preservedSwapCtx } from '../lib/builtin-ctx'
+import { ENGINE_DEFAULT_CTX, clampCtxToTrain, preservedSwapCtx } from '../lib/builtin-ctx'
 import {
   bareBuiltinModelName,
   builtinModelMatches,
@@ -221,7 +221,7 @@ export async function builtinReloadNeeded(modelName: string): Promise<string | n
  * finding: llama-server answers whatever it holds, whatever the `model` field
  * says, so "the engine is healthy" was never enough to send.
  */
-export async function ensureBuiltinEngineAlive(modelName: string): Promise<void> {
+export async function ensureBuiltinEngineAlive(modelName: string, opts?: { keepCtxFrom?: number | null }): Promise<void> {
   // Switched off by hand: nothing here may start it again, and nothing may let
   // the send through either. Without this the request went to the dead port,
   // the proxy failure lost its race against the stream's end marker, and the
@@ -240,14 +240,14 @@ export async function ensureBuiltinEngineAlive(modelName: string): Promise<void>
   // the end of the load a reading does not start either (claimSlotForChatLoad).
   const loadDone = singleModelSlot() ? await claimSlotForChatLoad() : null
   try {
-    await ensureWithSlot(modelName)
+    await ensureWithSlot(modelName, opts?.keepCtxFrom)
   } finally {
     loadDone?.()
   }
 }
 
 /** `ensureBuiltinEngineAlive` once the slot is this caller's. */
-async function ensureWithSlot(modelName: string): Promise<void> {
+async function ensureWithSlot(modelName: string, keepCtxFrom?: number | null): Promise<void> {
   // Self-heal before an error message: a swap the app itself started is still
   // tearing down and restarting llama-server, and a send fired into that gap
   // is a guaranteed transport failure. Wait it out, then probe. The wait has a
@@ -263,7 +263,7 @@ async function ensureWithSlot(modelName: string): Promise<void> {
     // fight it for the one engine process. Its failure is its own caller's to
     // report, so it is swallowed here.
     if (earlier) await earlier.catch(() => undefined)
-    await loadBuiltinModel(modelName)
+    await loadBuiltinModel(modelName, keepCtxFrom)
   })()
   inflight = { key, promise: run }
   try {
@@ -274,7 +274,7 @@ async function ensureWithSlot(modelName: string): Promise<void> {
 }
 
 /** The body of `ensureBuiltinEngineAlive`, minus the coalescing. */
-async function loadBuiltinModel(modelName: string): Promise<void> {
+async function loadBuiltinModel(modelName: string, keepCtxFrom?: number | null): Promise<void> {
   let status: EngineStatusLite | null
   try {
     status = await backendCall<EngineStatusLite>('bundled_engine_status')
@@ -335,10 +335,11 @@ async function loadBuiltinModel(modelName: string): Promise<void> {
     // What the running engine was asked for, not what the plan gave it: a
     // context the plan raised because one model's card had room is no
     // promise for the next model (3.0.8, A25).
-    currentCtx: status?.ctxRequested ?? status?.ctx,
+    currentCtx: keepCtxFrom ?? status?.ctxRequested ?? status?.ctx,
     ctxTrain: hit.ctx_train,
   })
-  const tuning = keepCtx ? { ...(settingsTuning ?? {}), ctx: keepCtx } : settingsTuning
+  // A168: never above the trained length (lib/builtin-ctx.ts).
+  const tuning = clampCtxToTrain(keepCtx ? { ...(settingsTuning ?? {}), ctx: keepCtx } : settingsTuning, hit.ctx_train)
   // A running engine holding the WRONG model is a swap (stop, then start on
   // the same port). Everything else is a plain start, which is idempotent for
   // the same model and tuning, so an engine that is merely still warming up is
@@ -470,12 +471,71 @@ export async function ensureBuiltinAgentCtx(modelName: string): Promise<void> {
     try {
       syncBuiltinEnginePort(
         (await trackEngineSwap(
-          backendCall<EngineStartResult>('start_bundled_engine', { modelPath: hit.path, tuning }),
+          backendCall<EngineStartResult>('start_bundled_engine', { modelPath: hit.path, tuning: clampCtxToTrain(tuning, hit.ctx_train) }),
         ))?.port,
       )
       announceContextReload()
     } catch { /* the lazy self-heal on the next send takes over */ }
   }
+}
+
+// ── "Compute error.": the engine is alive, but its backend is not ────────────
+
+// One restart for the whole app at a time. Two sends that hit the same wedged
+// backend would otherwise each kill the engine, and the second stop would
+// land on the engine the first had just started.
+let computeRecovery: { key: string; promise: Promise<void> } | null = null
+
+/** Test-only: forget a recovery in flight so unit tests stay isolated. */
+export function __resetComputeRecoveryForTests(): void {
+  computeRecovery = null
+}
+
+/**
+ * The LU Engine answered "Compute error.": throw the wedged process away and
+ * start it again, so the caller can send its request once more.
+ *
+ * Only the app-managed engine is restarted; somebody else's llama.cpp is not
+ * ours to kill (the boolean return says whether anything was done). A plain
+ * `start_bundled_engine` would be answered "already_running" for the same
+ * model and argv while `/health` is green, so the stop has to come first -
+ * the process is where the stuck backend state lives.
+ *
+ * The context the engine ran with is carried into the restart: after the stop
+ * `bundled_engine_status` no longer knows it, and the retry of a long chat
+ * must not suddenly meet the 8K default (`keepCtxFrom` in loadBuiltinModel).
+ *
+ * Resolves when the engine is up again. Rejects with the start error when the
+ * restart fails - that is the honest sentence for the chat, not "Compute
+ * error." - and an abort while it runs is the caller's to notice.
+ */
+export async function recoverBuiltinEngineFromComputeError(modelName: string): Promise<boolean> {
+  if (builtinSlotSwitchedOff()) throw new Error(BUILTIN_SLOT_OFF_MESSAGE)
+  if (!isManagedBuiltinSlot()) return false
+  const key = bareBuiltinModelName(modelName)
+  if (computeRecovery?.key === key) {
+    await computeRecovery.promise
+    return true
+  }
+  const earlier = computeRecovery?.promise
+  const run = (async () => {
+    if (earlier) await earlier.catch(() => undefined)
+    await waitForEngineSwap()
+    let ctx: number | null | undefined
+    try {
+      const status = await backendCall<EngineStatusLite>('bundled_engine_status')
+      ctx = status?.ctxRequested ?? status?.ctx
+    } catch { /* no status is no ctx; the start below says what is wrong */ }
+    await trackEngineSwap(backendCall('stop_bundled_engine'))
+    await ensureBuiltinEngineAlive(modelName, { keepCtxFrom: ctx })
+  })()
+  computeRecovery = { key, promise: run }
+  try {
+    await run
+  } finally {
+    if (computeRecovery?.promise === run) computeRecovery = null
+  }
+  return true
 }
 
 // ── What the AI Backends row may say before anyone probed ────────────────────
@@ -589,7 +649,7 @@ export async function diagnoseBuiltinEngine(
     // from a button the user just pressed, so it is the likeliest of all to
     // overlap with a send.
     const started = await trackEngineSwap(
-      backendCall<EngineStartResult>('start_bundled_engine', { modelPath: pick.path, tuning }),
+      backendCall<EngineStartResult>('start_bundled_engine', { modelPath: pick.path, tuning: clampCtxToTrain(tuning, (pick as { ctx_train?: number | null }).ctx_train) }),
     )
     syncBuiltinEnginePort(started?.port)
     return { ok: true, reason: '', repaired: true }

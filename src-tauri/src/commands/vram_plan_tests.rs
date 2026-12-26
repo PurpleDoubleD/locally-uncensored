@@ -318,12 +318,18 @@ fn a_mac_keeps_every_layer_raises_only_the_default_context_and_warns_with_number
     // against the 10.7 GB Metal gives one program.
     let s = shape_of("qwen3-8B-Q4_K_M");
     let mac = Host { total_ram: 16 * GIB, mac: true };
+    // A168: the chosen 64K is shortened to the 32K that fits, and said.
     let d = decide(&s, &req(65536, "f16", true), Card::Unified { budget: mac_gpu_budget(16 * GIB, 0) }, mac, ImagePart::default(), Calibration::default());
-    assert_eq!((d.ngl, d.ctx), (None, 65536));
+    assert_eq!((d.ngl, d.ctx, d.ctx_fitted_from), (None, 32768, Some(65536)));
     let a = d.advice.expect("advice");
-    assert_eq!(a.text, "With 64K context this model needs about 14 GB, more than the 11 GB this Mac can give it without slowing down. 32K needs 9.0 GB.");
-    assert!(a.actions.iter().any(|x| x.ctx == Some(32768)), "{:?}", a.actions);
-    assert!(a.actions.iter().any(|x| x.kv == Some("q8_0")), "{:?}", a.actions);
+    assert_eq!(a.text, "64K context does not fit in the memory this Mac gives one program next to this model, so it runs with 32K, all of it in that memory.");
+    assert!(d.why.contains("the chosen context 65536 is shortened to 32768"), "{}", d.why);
+    // Even 8K too much: the old sentence with its numbers, the context kept.
+    let small = Host { total_ram: 8 * GIB, mac: true };
+    let d = decide(&s, &req(65536, "f16", true), Card::Unified { budget: 4 * GIB }, small, ImagePart::default(), Calibration::default());
+    assert_eq!((d.ctx, d.ctx_fitted_from), (65536, None));
+    let a = d.advice.expect("advice");
+    assert!(a.text.starts_with("With 64K context this model needs about "), "{}", a.text);
     // 48 GB: the default 8K grows, nothing to say.
     let big = Host { total_ram: 48 * GIB, mac: true };
     let d = decide(&s, &req(8192, "f16", false), Card::Unified { budget: mac_gpu_budget(48 * GIB, 0) }, big, ImagePart::default(), Calibration::default());
@@ -601,4 +607,29 @@ fn on_windows_a_card_keeps_two_gib_free_and_elsewhere_the_reserve_is_unchanged()
     let need = win.plan.as_ref().unwrap().card.total();
     assert!(need + 2 * GIB <= free, "need {} MiB of {} MiB free", need / MIB, free / MIB);
     assert_eq!(win.ctx, 8192, "the default context is not raised into the reserve");
+}
+
+#[test]
+fn a168_a_chosen_context_that_does_not_fit_the_card_is_shortened_to_the_largest_that_does_and_said() {
+    // Issue 381: 64K chosen for qwen3-8B on a card with 8 GB free. At 64K
+    // its f16 cache alone is 9 GB, so layers would go to the processor.
+    let s = shape_of("qwen3-8B-Q4_K_M");
+    let d = decide(&s, &req(65536, "f16", true), free(8192), pc(32), ImagePart::default(), Calibration::default());
+    assert_eq!(d.ngl, None, "every layer stays on the card: {}", d.why);
+    assert!(d.ctx < 65536 && d.ctx >= 8192, "{}", d.ctx);
+    assert_eq!(d.ctx_fitted_from, Some(65536));
+    let a = d.advice.expect("the shortening is said");
+    assert!(a.text.starts_with("64K context does not fit on the graphics card next to this model, so it runs with "), "{}", a.text);
+    assert!(d.why.contains("the chosen context 65536 is shortened to"), "{}", d.why);
+    // The next step up would not have kept the model whole.
+    let up = decide(&s, &req(d.ctx * 2, "f16", true), free(8192), pc(32), ImagePart::default(), Calibration::default());
+    assert_eq!(up.ctx, d.ctx, "the largest step that fits");
+
+    // A context that fits is left alone.
+    let ok = decide(&s, &req(16384, "f16", true), free(16000), pc(32), ImagePart::default(), Calibration::default());
+    assert_eq!((ok.ctx, ok.ctx_fitted_from), (16384, None));
+    // A card whose free memory was not measured: llama.cpp's own fit, as before.
+    let total = Card::Measured(Budget { bytes: 8192 * MIB, free: false, learned_overhead: 0, held_by_others: 0, devices: 1 });
+    let t = decide(&s, &req(65536, "f16", true), total, pc(32), ImagePart::default(), Calibration::default());
+    assert_eq!((t.ctx, t.ctx_fitted_from), (65536, None));
 }

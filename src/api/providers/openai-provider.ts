@@ -36,6 +36,7 @@ import { openAiSamplerFields } from './sampler-fields'
 import { openAiCustomFields } from '../../lib/custom-params'
 import { topPForTemperature } from '../../lib/sampling'
 import { ensureBuiltinEngineAlive, explainDeadEngine, explainEngineTransportMessage, isManagedBuiltinSlot } from '../builtin-ensure'
+import { isBuiltinComputeError } from '../../lib/engine-compute-error'
 import { bundledCtxTrain } from '../engine'
 import { isLocalTransportFailure, localBackendUnreachableMessage, remoteBackendUnreachableMessage } from '../../lib/local-backend-transport'
 import { applyTemplateContract } from './normalize-system'
@@ -649,31 +650,58 @@ export class OpenAIProvider implements ProviderClient {
   }
 
   /**
-   * Run a send and, when this slot is the app's own engine, translate a
-   * transport failure into a sentence about the engine. A refused connection
-   * to 127.0.0.1:8127 used to surface as the raw proxy error, which is how a
-   * fresh Windows install introduced itself to a user on 2026-08-01 before
-   * they moved to Ollama. Anything that reached an HTTP response is untouched.
+   * Run a send and, when this slot is the app's own engine, recover from the
+   * two failures a second send can fix.
+   *
+   *  - a transport failure: the engine went away between the health check and
+   *    the request (A81). A refused connection used to surface as the raw
+   *    proxy line, which is how a fresh Windows install introduced itself to
+   *    a user on 2026-08-01 before they moved to Ollama. LU starts the engine
+   *    again once and sends the same request.
+   *  - llama.cpp's "Compute error.": the backend failed while decoding
+   *    (`llama_process` < -1). On Metal that state is sticky (llama.cpp issue
+   *    #32759): `/health` stays green, the process stays alive, and every
+   *    later request gets the same 500 until it is replaced. LU stops the
+   *    wedged process, starts it again, and sends the request once more.
+   *
+   * A second failure is returned or thrown as before: one recovery per send.
+   * Anything else that reached an HTTP response is untouched.
    */
   private async sendOrExplain(send: () => Promise<Response>, model?: string, signal?: AbortSignal): Promise<Response> {
     const managed = this.config.managed === true
+    let computeError = false
     try {
       const res = await send()
       // The streaming path hands a refused connection back as a 503 whose
       // body is the proxy's line, not as a throw.
       if (!managed || !model || signal?.aborted || res.ok) return res
-      if (!isLocalTransportFailure(await res.clone().text().catch(() => ''), this.baseUrl)) return res
+      const said = await res.clone().text().catch(() => '')
+      if (isLocalTransportFailure(said, this.baseUrl)) {
+        // fall through: the engine went away between the check and the send
+      } else if (res.status === 500 && isBuiltinComputeError(said)) {
+        computeError = true
+      } else {
+        return res
+      }
     } catch (err) {
       if (!managed) throw err
       const message = err instanceof Error ? err.message : String(err ?? '')
       if (!model || signal?.aborted || !isLocalTransportFailure(message, this.baseUrl)) throw explainDeadEngine(err, this.baseUrl)
     }
-    // A81 (Discord, 25.11.2026): the engine was checked right before this
-    // send and still did not answer, so it went away in between (it crashed,
-    // or something stopped it). Nothing was sent, so LU starts it again once
-    // and sends the same request. A start that fails throws its own reason.
-    log.warn('[builtin-engine] the engine did not answer, starting it again once', { model })
-    await ensureBuiltinEngineAlive(model)
+    if (computeError) {
+      log.warn('[builtin-engine] llama-server answered "Compute error." — restarting the engine and trying once more', { model })
+      // Imported lazily: a test that mocks builtin-ensure without this new
+      // export must not break every other send (it never reaches this line).
+      const { recoverBuiltinEngineFromComputeError } = await import('../builtin-ensure')
+      await recoverBuiltinEngineFromComputeError(model)
+    } else {
+      // A81 (Discord, 25.11.2026): the engine was checked right before this
+      // send and still did not answer, so it went away in between (it crashed,
+      // or something stopped it). Nothing was sent, so LU starts it again once
+      // and sends the same request. A start that fails throws its own reason.
+      log.warn('[builtin-engine] the engine did not answer, starting it again once', { model })
+      await ensureBuiltinEngineAlive(model)
+    }
     try {
       return await send()
     } catch (err) {
@@ -2416,6 +2444,22 @@ export class OpenAIProvider implements ProviderClient {
         ? localBackendUnreachableMessage(this.config.name, this.baseUrl)
         : remoteBackendUnreachableMessage(this.config.name, this.baseUrl)
       code = 'network'
+    }
+
+    // Compute error (22.12.2026): llama.cpp's answer when a decode fails in the backend
+    // (`llama_process` < -1: an allocation that failed, or a GPU kernel that
+    // failed). `sendOrExplain` has already stopped the wedged process, started
+    // it again and sent the request once more; reaching this line means the
+    // same request failed the same way after that restart. On Metal the
+    // backend state is sticky (llama.cpp issue #32759), so retrying without a
+    // restart can never help. Mark it terminal - the agent loop must not
+    // restart the engine once more per attempt - and say what to do instead
+    // of two bare words.
+    if (this.config.managed === true && res.status === 500 && isBuiltinComputeError(message)) {
+      code = 'engine_compute'
+      message =
+        'The LU Engine could not compute this request (Compute error.). The engine was restarted and the request tried once more, but it failed again. ' +
+        'The model probably does not fit in the memory it can get: lower "Context window (LU Engine)" or the KV cache type in Settings, AI Backends, or choose a smaller model.'
     }
 
     return new ProviderError(message, 'openai', code, res.status, undefined, parseRetryAfter(res))

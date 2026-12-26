@@ -1168,6 +1168,30 @@ pub(crate) struct StartDecision {
     /// What the plan expects, for the check after the start.
     pub plan: Option<Split>,
     pub advice: Option<FitAdvice>,
+    /// A168: the chosen context this start could not give, when a shorter
+    /// one keeps the model whole in graphics memory. `ctx` is that shorter
+    /// one, and the advice says so.
+    pub ctx_fitted_from: Option<u32>,
+}
+
+/// A168: a chosen context that does not fit the card (or what a Mac gives one
+/// program) beside the model would put layers on the processor, a start
+/// several times slower than the person expects, or fail. The start takes the
+/// largest of the usual steps below it that keeps the model whole, and the
+/// sentence says so. `None` when it fits, or when even the shortest step does
+/// not keep the model whole: then the context is not the problem, and the
+/// layer split with its advice stays as before.
+fn fitted_ctx(cfg: &CacheConfig, chosen: bool, fits: impl Fn(&CacheConfig) -> bool) -> Option<u32> {
+    if !chosen || fits(cfg) {
+        return None;
+    }
+    CTX_STEPS.iter().rev().copied().filter(|s| *s < cfg.ctx).find(|s| fits(&CacheConfig { ctx: *s, ..*cfg }))
+}
+
+/// The sentence for a start whose chosen context was shortened.
+fn fitted_sentence(from: u32, to: u32, mac: bool) -> String {
+    let place = if mac { "in the memory this Mac gives one program" } else { "on the graphics card" };
+    format!("{} context does not fit {place} next to this model, so it runs with {}, all of it {}.", k_label(from), k_label(to), if mac { "in that memory" } else { "on the card" })
 }
 
 /// The default context of the LU Engine (engine.rs `effective_ctx`).
@@ -1233,6 +1257,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             why: format!("GPU layers was set to {typed} in Settings, so that is what the engine gets"),
             advice: ram_advice(&plan, host, typed.min(all) == 0, None).map(|text| FitAdvice { text, actions: vec![] }),
             plan: Some(plan),
+            ctx_fitted_from: None,
         };
     }
 
@@ -1249,6 +1274,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                 why: "no probe measured graphics memory on this machine, so every layer is requested exactly as before".into(),
                 plan: Some(plan),
                 advice: None,
+                ctx_fitted_from: None,
             }
         }
         Card::Unified { budget } => {
@@ -1265,9 +1291,16 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                     cfg.ctx = c;
                 }
             }
+            let fitted_from = fitted_ctx(&cfg, req.ctx_chosen, |c| need(c) <= limit).map(|to| {
+                let from = cfg.ctx;
+                cfg.ctx = to;
+                from
+            });
             let plan = shape.split(Placement { ngl: all, cpu_moe: 0, cpu_ffn: 0 }, &cfg, &part);
             let total = plan.card.total();
-            let advice = (total > limit).then(|| {
+            let advice = if let Some(from) = fitted_from {
+                Some(FitAdvice { text: fitted_sentence(from, cfg.ctx, true), actions: vec![] })
+            } else { (total > limit).then(|| {
                 let mut text = format!(
                     "With {} context this model needs about {}, more than the {} this Mac can give it without slowing down.",
                     k_label(cfg.ctx),
@@ -1283,7 +1316,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                     actions.push(a);
                 }
                 FitAdvice { text, actions }
-            });
+            }) };
             StartDecision {
                 ctx: cfg.ctx,
                 ngl: None,
@@ -1295,10 +1328,14 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                     "a Mac shares its memory with the graphics: model, cache and work buffers need about {} MiB of the {} MiB Metal gives one program{}",
                     total / MIB,
                     limit / MIB,
-                    raised.map(|r| format!(", so the context nobody chose is set to {r}, the most that fits")).unwrap_or_default()
+                    raised
+                        .map(|r| format!(", so the context nobody chose is set to {r}, the most that fits"))
+                        .or_else(|| fitted_from.map(|f| format!(", so the chosen context {f} is shortened to {}, the most that fits", cfg.ctx)))
+                        .unwrap_or_default()
                 ),
                 plan: Some(plan),
                 advice,
+                ctx_fitted_from: fitted_from,
                 // Prompt cache: unified memory is the same RAM.
             }
         }
@@ -1336,6 +1373,19 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                 }
             }
 
+            // A168: a chosen context that would push layers off the card.
+            // Against measured free memory only, like the raise above.
+            let fitted_from = if budget.free {
+                let keep = if req.image_first { part } else { none };
+                fitted_ctx(&cfg, req.ctx_chosen, |c| full(c, &keep)).map(|to| {
+                    let from = cfg.ctx;
+                    cfg.ctx = to;
+                    from
+                })
+            } else {
+                None
+            };
+
             let mut with_part = true;
             let mut use_part = part;
             let pushes_off = !req.image_first && !full(&cfg, &part) && full(&cfg, &none);
@@ -1359,6 +1409,9 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                 let mut w = format!("{what} need about {} MiB on the card and {vram_clause}, so every layer is requested", need_all / MIB);
                 if let Some(r) = raised {
                     w.push_str(&format!(", and the context nobody chose is set to {r}, the most that fits"));
+                }
+                if let Some(f) = fitted_from {
+                    w.push_str(&format!(", and the chosen context {f} is shortened to {}, the most that fits", cfg.ctx));
                 }
                 if part.bytes > 0 && !with_part {
                     w.push_str(&format!(", but the image part needs {} MiB more than that leaves, so the model is loaded without image input", (part.bytes + part.compute) / MIB));
@@ -1392,7 +1445,14 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             // llama.cpp's own fit (engine.rs, GH #156), so a layer count
             // worked out here against its total would be a number the engine
             // does not follow. Only the RAM half is said then.
-            let advice = if everything || !budget.free {
+            let advice = if let (Some(from), true) = (fitted_from, everything) {
+                let mut text = fitted_sentence(from, cfg.ctx, false);
+                if let Some(ram) = ram_advice(&plan, host, false, Some(())) {
+                    text.push(' ');
+                    text.push_str(&ram);
+                }
+                Some(FitAdvice { text, actions: vec![] })
+            } else if everything || !budget.free {
                 ram_advice(&plan, host, false, None).map(|text| FitAdvice { text, actions: vec![] })
             } else {
                 Some(card_advice(shape, req, &cfg, &use_part, usable, p, &plan, host, budget.devices))
@@ -1409,6 +1469,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                 why,
                 plan: Some(plan),
                 advice,
+                ctx_fitted_from: fitted_from,
             }
         }
     }

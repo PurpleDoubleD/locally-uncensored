@@ -480,6 +480,11 @@ pub(crate) fn model_is_short_of_memory(
     free_now: Option<&crate::commands::gpu::VramReading>,
     mac: bool,
 ) -> bool {
+    // A168: a chosen context that was shortened is short of memory too, so
+    // what LU itself holds on the card is let go before it is settled.
+    if decision.ctx_fitted_from.is_some() {
+        return true;
+    }
     if mac {
         return mac_shortfall(decision, free_now) > 0;
     }
@@ -865,6 +870,14 @@ fn ctx_in(args: &[String]) -> Option<u32> {
 /// chosen context has to match exactly.
 pub(crate) fn same_measured_request(running: &[String], requested: &[String], ctx_flexible: bool, running_asked: Option<u32>) -> bool {
     if !ctx_flexible {
+        // A168: a chosen context the plan shortened to fit runs with less
+        // than it asks for; the same ask again is the same request, or every
+        // check would restart the engine.
+        let fitted = running_asked.is_some() && running_asked == ctx_in(requested) && ctx_in(running) < ctx_in(requested);
+        if fitted {
+            let flags = ["-ngl", "--n-cpu-moe", "--n-cpu-ffn", "--cache-ram", "--ctx-size"];
+            return argv_without(running, &flags) == argv_without(requested, &flags);
+        }
         return argv_without_gpu_layers(running) == argv_without_gpu_layers(requested);
     }
     let flags = ["-ngl", "--n-cpu-moe", "--n-cpu-ffn", "--cache-ram", "--ctx-size"];
@@ -7937,10 +7950,11 @@ mod tests {
         let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
         let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.reserve();
         assert!(!plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768).with_image_part);
-        // With a picture waiting, the part stays and some layers move instead.
+        // With a picture waiting, the part stays. A168: the chosen 32K is
+        // shortened so model and part fit whole, instead of layers moving.
         let p = plan_for_picture(NINE_B, NINE_B_PART, Some(32), free, 32768);
         assert!(p.with_image_part, "{}", p.why);
-        assert!(p.ngl.is_some_and(|n| n > 0), "the model keeps most of its layers: {}", p.why);
+        assert_eq!((p.ngl, p.ctx, p.ctx_fitted_from), (None, 16384, Some(32768)), "{}", p.why);
         // A part that cannot fit at all is still left out: then the message
         // says so instead of a start that cannot work.
         let tiny = plan_for_picture(45_000_000_000, 5_356_846_528, Some(88), CARD_2_GB, 8192);
@@ -8258,6 +8272,12 @@ mod tests {
         assert!(same_measured_request(&running, &agent, true, Some(65536)));
         // A chosen context has to match exactly.
         assert!(!same_measured_request(&running, &default, false, Some(8192)));
+        // A168: a chosen 64K the plan shortened to 32K to fit the card: the
+        // same ask again is no restart, a new one is.
+        let chosen = |ctx: u32| build_server_args("/m.gguf", &EngineTuning { ctx, ctx_chosen: true, ..Default::default() }, 8127, None, None, None);
+        assert!(same_measured_request(&running, &chosen(65536), false, Some(65536)));
+        assert!(!same_measured_request(&running, &chosen(131072), false, Some(65536)));
+        assert!(!same_measured_request(&running, &chosen(16384), false, Some(65536)));
         // Anything else that differs is a different request.
         let q8 = build_server_args("/m.gguf", &EngineTuning { cache_type_k: "q8_0".into(), ..Default::default() }, 8127, None, None, None);
         assert!(!same_measured_request(&running, &q8, true, Some(8192)));

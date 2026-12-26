@@ -126,3 +126,24 @@ describe('R5-53: flash_timeout is terminal like credits_exhausted', () => {
     expect(isTerminalModelError(Object.assign(new Error('gateway timeout'), { statusCode: 504 }))).toBe(false)
   })
 })
+
+// ── "Compute error." after LU already restarted the engine once ────────
+//
+// The send path stops the wedged process, starts the engine again and sends
+// the request once more (api/providers/openai-provider.ts, sendOrExplain). A
+// failure that comes back AFTER that has proven its point; on Metal the
+// backend stays in its error state until the process is replaced (llama.cpp
+// #32759), so an agent loop retry would only restart the engine again and
+// meet the same 500. It has to be terminal, or it is a restart storm.
+describe('a compute error after the one restart is terminal', () => {
+  it('ProviderError code engine_compute stops the agent loop', () => {
+    expect(isTerminalModelError(new ProviderError(
+      'The LU Engine could not compute this request (Compute error.).',
+      'openai', 'engine_compute', 500,
+    ))).toBe(true)
+  })
+
+  it('NEGATIVE CONTROL: a plain 500 without that code is still retried', () => {
+    expect(isTerminalModelError(new ProviderError('Internal server error', 'openai', 'network', 500))).toBe(false)
+  })
+})
