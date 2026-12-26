@@ -121,7 +121,7 @@ qrcode = "0.14"
 # was picked (PNG, JPG or WebP). It adds image-webp (MIT OR Apache-2.0).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 rand = "0.8"
-sha2 = "0.10"
+sha2 = "0.11"
 # The git object id of a gated Hugging Face file (commands/mesh3d_sf3d.rs).
 # RustCrypto, the sibling of sha2, already in Cargo.lock at 0.10.6 through
 # other crates, so this adds no crate to the build.
