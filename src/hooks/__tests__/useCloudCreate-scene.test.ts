@@ -167,7 +167,9 @@ describe('Scene to Video from the Create tab (LU Cloud)', () => {
     const run = submitted[0]
     expect(run.model).toBe('wan-2.1-vace')
     expect(run.prompt).toBe('a rainy neon street at night')
-    expect(run.params.studio_options).toMatchObject({ size: '720*1280', duration: 7 })
+    // VACE books 5 or 10 seconds since the web state of 22.12.2026 (the
+    // service's own steps), so a clip of seven seconds runs its first five.
+    expect(run.params.studio_options).toMatchObject({ size: '720*1280', duration: 5 })
   })
 
   it('an own first frame goes where the model reads a picture, and the prompt names it', async () => {
@@ -220,7 +222,7 @@ describe('Scene to Video from the Create tab (LU Cloud)', () => {
   })
 
   it('a server without the scene models says so instead of sending a classic job', async () => {
-    useCloudCatalogStore.setState({ models: neuerServer().filter((m) => !['wan-3.0-video-edit', 'seedance-2.5-flash-video-edit', 'wan-2.1-vace', 'aleph-2', 'flux-3-video-edit'].includes(m.id)) })
+    useCloudCatalogStore.setState({ models: neuerServer().filter((m) => !['wan-3.0-video-edit', 'seedance-2.5-flash-video-edit', 'wan-2.1-vace', 'aleph-2', 'flux-3-video-edit', 'wan-2.7-video-edit'].includes(m.id)) })
     withClip()
     await useCloudCreate().generate()
     expect(useCreateStore.getState().error).toBe('Scene to Video needs a newer LU Cloud. Try again later.')

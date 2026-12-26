@@ -1138,7 +1138,30 @@ const NOTE_318: ReleaseNote = {
   ],
 }
 
+// 3.1.9, a hotfix of 3.1.8 for Create. The sheet of 3.1.8 stays under it.
+const NOTE_319: ReleaseNote = {
+  ...NOTE_318,
+  version: '3.1.9',
+  headline: 'Create lists every LU Cloud model, and Video and Animate keep your pick.',
+  lines: [
+    {
+      title: 'All LU Cloud models in Create.',
+      detail: 'Seedance 2.6, Kling 4.0, MiniMax H3 Max, Wan 3.0 Pro, FLUX 3.1, Nano Banana 3, GPT Image 2.6 and the other models the web lists are in the pickers, with the prices LU Cloud books.',
+    },
+    {
+      title: 'Video and Animate keep your model.',
+      detail: 'Switching between the two runs the same model, or its own version for a start image. A cloud model that cannot run in a tab says so instead of being swapped for another one.',
+    },
+    {
+      title: 'Small fixes.',
+      detail: 'What a Create tab shows stands over the middle of the prompt window, and Kling Motion Control asks for the words the service needs.',
+    },
+    ...NOTE_318.lines,
+  ],
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  NOTE_319,
   NOTE_318,
   NOTE_317,
   NOTE_316,

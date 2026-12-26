@@ -10,6 +10,7 @@
 // per Bauart dieselbe Menge, und der Vertragstest in preset-models.test.ts
 // deckt beide Oberflaechen ab.
 
+import { carriedValue } from './renamed-values'
 import { STUDIO_MODELS, studioBaseCredits, studioFields, studioPreviewCredits, studioSchema } from './studio-contract'
 import { presetModels, requiredRoleInputs, type PresetModel, type StepRole } from './preset-models'
 import { cloudModelById, defaultCloudModel, modelForOp, opPickerModels, resolveCharacterModel, resolveOpPick } from '../../stores/cloudCatalogStore'
@@ -193,7 +194,18 @@ export function studioShownValue(model: string, options: Record<string, unknown>
   const studio = STUDIO_MODELS[model]
   // A classic model has no schema of its own: its control shows what was set.
   if (!studio) return options[key]
-  return options[key] ?? studio.defaults[key] ?? studioFields(model)[key]?.default
+  // A86 (web 28.11.2026): without lyrics a song model runs with its own
+  // lyrics writer on (StudioModel.lyrics), whatever the switch was set to.
+  const rule = studio.lyrics
+  if (rule && key === rule.auto) {
+    const written = typeof options[rule.field] === 'string' && (options[rule.field] as string).trim() !== ''
+    const instrumental = rule.instrumental !== undefined && studioShownValue(model, options, rule.instrumental) === true
+    if (!written && !instrumental) return true
+  }
+  // A stored choice the upstream renamed or dropped shows as what goes out
+  // (renamed-values.ts), never as a value the list does not hold.
+  const field = studioFields(model)[key]
+  return carriedValue(model, key, options[key] ?? studio.defaults[key] ?? field?.default, field).value
 }
 
 /** Mehr als so viele eigene Fotos nimmt die Oberflaeche in einem Lauf nicht an,

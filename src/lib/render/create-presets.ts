@@ -20,7 +20,7 @@ const studio = (model:string,title:string,role:StepRole): PresetStep => ({model,
 // statt Szene und stehen hier deshalb nicht, obwohl sie offen sind. Die vier
 // neuen stellen die Szene fotorealistisch und weichen sie nicht auf; FLUX SRPO
 // lehnte denselben Prompt ab, Anima liefert Stilbild statt Foto.
-const HORROR_IMAGE = ['preset-chroma', 'z-image', 'nucleus-image', 'jib-mix-qwen', 'wan-2.2-realism']
+const HORROR_IMAGE = ['preset-chroma', 'z-image', 'jib-mix-qwen', 'wan-2.2-realism']
 export const CREATE_PRESETS: CreatePreset[] = [
   {id:'spicy-character',title:'Uncensored Character Clip',summary:'Create a character, animate the scene, then add sound.',category:'Character',adult:true,accent:'rose',steps:[image('prefect-pony'),animate('wan-2.2-spicy'),studio('mmaudio-v2','Add a soundtrack','soundtrack')]},
   {id:'horror-creature',title:'Horror Creature',summary:'From creature concept to a cinematic clip with native audio.',category:'Horror',adult:true,accent:'emerald',steps:[image('chroma',HORROR_IMAGE),studio('open-video','Animate with native audio','animate')]},

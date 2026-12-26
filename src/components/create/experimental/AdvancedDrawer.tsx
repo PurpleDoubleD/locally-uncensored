@@ -6,8 +6,8 @@ import {
   classifyModel,
   resolveLocalOpPick,
   sceneLaneModels,
-  videoLaneModels,
 } from '../../../api/comfyui'
+import { laneVideoModel } from '../../../lib/frame-refs'
 import { ParamGroups } from './ParamGroups'
 import { StudioParams } from './StudioParams'
 import { ImproveToggle } from './ImproveToggle'
@@ -53,24 +53,8 @@ export function AdvancedDrawer({
 
   // Match the model coercion used by the visible picker and generation path.
   // Animate/Extend require I2V-capable models; ordinary Video requires T2V.
-  let effectiveVideoModel = videoModel
-
-  if (videoModels.length > 0) {
-    const compatibleModels = videoLaneModels(videoModels, intent)
-
-    const storedModelIsCompatible =
-      compatibleModels.some(
-        (model) => model.name === videoModel,
-      )
-
-    if (
-      compatibleModels.length > 0 &&
-      !storedModelIsCompatible
-    ) {
-      effectiveVideoModel =
-        compatibleModels[0].name
-    }
-  }
+  // The pick's twin of the same family comes before the first one (laneVideoModel).
+  const effectiveVideoModel = laneVideoModel(videoModels, videoModel, intent)
 
   // Motion Control runs its own model list, and a workflow of the user's own
   // is picked for THAT model (useCreate runs it in place of LU's graph).

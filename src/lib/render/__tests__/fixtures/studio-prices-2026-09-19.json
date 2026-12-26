@@ -1341,7 +1341,7 @@
     },
     "seconds": 11.096875,
     "promptLength": 100,
-    "usd": 1.44
+    "usd": 1.68
   },
   {
     "model": "wan-2.2-animate-2",
@@ -1399,7 +1399,7 @@
     },
     "seconds": 3.041667,
     "promptLength": 100,
-    "usd": 15.4
+    "usd": 18.7
   },
   {
     "model": "seedream-5-edit",
@@ -1471,7 +1471,7 @@
     },
     "seconds": 3.041667,
     "promptLength": 100,
-    "usd": 0.28
+    "usd": 0.32
   },
   {
     "model": "ultimate-video-upscaler",
@@ -1480,7 +1480,7 @@
     },
     "seconds": 3.041667,
     "promptLength": 100,
-    "usd": 0.12
+    "usd": 0.16
   },
   {
     "model": "ultimate-video-upscaler",
@@ -1514,7 +1514,7 @@
     "options": {},
     "seconds": 3.041667,
     "promptLength": 100,
-    "usd": 3.16
+    "usd": 3.32
   },
   {
     "model": "z-image",

@@ -53,10 +53,10 @@
     "i2Lora": "base/ltx-2-19b/image-to-video-lora"
   },
   "ltx-2.3": {
-    "t2": "base/ltx-2.3/text-to-video",
-    "i2": "base/ltx-2.3/image-to-video",
-    "t2Lora": "base/ltx-2.3/text-to-video-lora",
-    "i2Lora": "base/ltx-2.3/image-to-video-lora"
+    "t2": "lightricks/ltx-2.3/text-to-video",
+    "i2": "lightricks/ltx-2.3/image-to-video",
+    "t2Lora": "lightricks/ltx-2.3/text-to-video-lora",
+    "i2Lora": "lightricks/ltx-2.3/image-to-video-lora"
   },
   "flux-lora-trainer": {
     "t2": "base/flux-dev-lora-trainer"

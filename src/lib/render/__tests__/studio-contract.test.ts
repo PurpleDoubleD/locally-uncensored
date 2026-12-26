@@ -95,7 +95,8 @@ describe('Cloud studio contracts', () => {
       const getauscht = zeilen.map((z) => (/^\s*"label": /.test(z) ? alsDesktop(z, wort) : z)).join('\n')
       expect(desktop).toBe(getauscht)
       // Und die Traeger sind genau die offenen Eintraege mit dem Wort des Desktops.
-      const traeger = Object.entries(STUDIO_MODELS).filter(([, m]) => m.label.includes(DESKTOP_WORT))
+      // Die Datei fuehrt auch die zurueckgezogenen Modelle (retired-models.ts).
+      const traeger = Object.entries(STUDIO_MODELS_WITH_RETIRED).filter(([, m]) => m.label.includes(DESKTOP_WORT))
       expect(traeger.length).toBe(namen.length)
       for (const [id, m] of traeger) expect(m.adult, id).toBe(true)
     })
@@ -112,7 +113,9 @@ describe('Cloud studio contracts', () => {
     it('jedes Modell hat dieselben Felder, dieselben Vorgaben und denselben Preis', async () => {
       const web = await webRegeln()
       const ids = Object.keys(STUDIO_MODELS)
-      expect(Object.keys(web.STUDIO_MODELS)).toEqual(ids)
+      // Das Web laesst ein noch nicht gemessenes Modell schon in seiner Liste
+      // weg (unmeasured-models.ts), der Desktop erst am Katalog (unmeasuredHidden).
+      expect(Object.keys(web.STUDIO_MODELS)).toEqual(ids.filter((id) => !STUDIO_MODELS[id].unmeasured))
       // Positivkontrolle: ein leerer Vergleich waere auch gleich.
       expect(ids.length).toBeGreaterThan(40)
       let bepreist = 0
@@ -159,8 +162,10 @@ describe('Cloud studio contracts', () => {
         if (namen.desktopName(w.label) !== null) mitFeld++
       }
       // Fuenf seit dem 08.10.2026, dazu die zwei MiniMax H3 Singularity
-      // (Web 3b5d5980, 3.1.0).
-      expect(mitFeld).toBe(7)
+      // (Web 3b5d5980, 3.1.0); seit dem Web-Stand vom 22.12.2026 traegt jedes
+      // offene Modell mit dem Wort im Namen das Feld.
+      expect(mitFeld).toBe(Object.values(STUDIO_MODELS_WITH_RETIRED).filter((m) => m.label.includes(DESKTOP_WORT)).length)
+      expect(mitFeld).toBeGreaterThan(7)
     })
   })
 
@@ -174,7 +179,7 @@ describe('Cloud studio contracts', () => {
     it('jedes Modell und jede Variante findet ihr Schema, und keine Zeile traegt den Namen', () => {
       expect(() => checkSnapshot(texte)).not.toThrow()
       // Positivkontrolle: die neutralen Schluessel gibt es wirklich.
-      expect(Object.values(STUDIO_MODELS).filter((m) => m.endpoint.startsWith(`${HOUSE}/`)).length).toBeGreaterThan(30)
+      expect(Object.values(STUDIO_MODELS).filter((m) => m.endpoint?.startsWith(`${HOUSE}/`)).length).toBeGreaterThan(30)
     })
 
     it('der Abgleich schreibt einen Pfad um und laesst jeden anderen Wert stehen', () => {

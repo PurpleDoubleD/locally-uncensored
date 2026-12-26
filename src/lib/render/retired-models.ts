@@ -46,7 +46,9 @@ export const RETIRED_MEDIA_MODELS: Readonly<Record<string, RetiredMediaModel>> =
   // Motion and music: the successors are dearer or a different kind of
   // model, so a saved pick keeps its old route.
   'wan-2.2-animate': { since: '2026-10-24', successor: 'wan-2.2-animate-2' },
-  'ace-step': { since: '2026-10-24', successor: 'ace-step-1.5' },
+  // 19.11.2026: its route answers 404 now (schema watcher). ACE-Step 1.5 is
+  // dearer, so the run is refused rather than moved.
+  'ace-step': { since: '2026-10-24', successor: 'ace-step-1.5', refused: true },
   // Speech: v4 takes the same text and voice and costs less per character.
   'eleven-v3': { since: '2026-10-24', successor: 'eleven-v4', runsAs: 'eleven-v4' },
   // Extend. ltx-2-extend timed out on 7 of its last 7 runs, pixverse-extend
@@ -56,6 +58,17 @@ export const RETIRED_MEDIA_MODELS: Readonly<Record<string, RetiredMediaModel>> =
   // sent there comes back flagged again (08.11.2026).
   'ltx-2-extend': { since: '2026-10-24', successor: 'preset-wan-2.2-spicy-extend', refused: true },
   'pixverse-extend': { since: '2026-10-24', successor: 'preset-wan-2.2-spicy-extend', refused: true },
+  // Text to image. Nucleus Image is gone at its provider (404 "not found",
+  // schema watcher 19.11.2026), no run in 14 days. Z-Image is the open model
+  // beside it in the same lists, at the same price.
+  'nucleus-image': { since: '2026-11-19', successor: 'z-image', refused: true },
+  // Clips (19.12.2026, David). The provider's own content filter turned down
+  // every customer run of the two (0 of 21 delivered, all refunded), under a
+  // name that promises the opposite. A harmless run does come back, so this is
+  // the filter and not our request. H3 Max does the same jobs and delivers;
+  // it has no 2K, so a run is refused rather than moved.
+  'minimax-h3-enhanced-t2v': { since: '2026-12-19', successor: 'minimax-h3-max-t2v', refused: true },
+  'minimax-h3-enhanced-ref': { since: '2026-12-19', successor: 'minimax-h3-max-ref', refused: true },
 }
 
 export function retiredMediaModel(id: string): RetiredMediaModel | undefined {
