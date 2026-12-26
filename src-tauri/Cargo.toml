@@ -107,7 +107,7 @@ urlencoding = "2"
 url = "2"
 # Remote Access
 axum = { version = "0.8", features = ["ws"] }
-tokio-tungstenite = "0.26"
+tokio-tungstenite = "0.28"
 tower-http = { version = "0.6", features = ["cors", "fs"] }
 # The sealed remote channel runs an inner request through the router in this
 # process (commands/remote.rs, `dispatch_sealed`). tower 0.5 with "util" is
