@@ -813,6 +813,43 @@ describe('OpenAIProvider', () => {
     })
   })
 
+  describe('TrustedRouter', () => {
+    // One listing carries every kind of model, told apart by output_modalities.
+    const listing = {
+      data: [
+        { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', context_length: 1000000, architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
+        { id: 'google/gemini-3-pro-image', architecture: { output_modalities: ['image', 'text'] } },
+        { id: 'baai/bge-m3-multi', architecture: { output_modalities: ['embeddings'] } },
+        { id: 'no-modalities-stated' },
+      ],
+    }
+    const list = async (baseUrl: string) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify(listing), { status: 200 })
+      )
+      const models = await new OpenAIProvider(makeConfig({ baseUrl })).listModels()
+      const [url, init] = fetchSpy.mock.calls[0]
+      vi.restoreAllMocks()
+      return { models, url: String(url), headers: init?.headers as Record<string, string> }
+    }
+
+    it('lists the models that answer in text and names the app', async () => {
+      const { models, url, headers } = await list('https://api.trustedrouter.com/v1')
+      expect(url).toBe('https://api.trustedrouter.com/v1/models')
+      expect(models.map(m => m.id)).toEqual(['anthropic/claude-sonnet-5.5', 'google/gemini-3-pro-image', 'no-modalities-stated'])
+      expect(models[0]).toMatchObject({ name: 'Claude Sonnet 5.5', contextLength: 1000000, supportsVision: true })
+      expect(headers['HTTP-Referer']).toBe('https://lu-labs.ai')
+      expect(headers['X-Title']).toBe('LU')
+    })
+
+    it('leaves other hosts alone, look-alikes included', async () => {
+      const { models, headers } = await list('https://api.trustedrouter.com.example.net/v1')
+      expect(models).toHaveLength(4)
+      expect(headers['HTTP-Referer']).toBeUndefined()
+      expect(headers['X-Title']).toBeUndefined()
+    })
+  })
+
   // 2.5.8 — a model without function calling that gets a tool-augmented request
   // makes LU Cloud answer 405 (some servers 400/422 with a
   // tool/function message). parseError must tag that 'tools_unsupported' so the
