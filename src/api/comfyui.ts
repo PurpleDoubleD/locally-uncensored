@@ -364,14 +364,21 @@ export function isWan22A14B(name: string): boolean {
 /** The low noise half that finishes what this high noise A14B file starts,
  *  from the names the loader lists, or null. Same name with the one "high"
  *  turned into "low": high_noise → low_noise (Comfy-Org), HighNoise →
- *  LowNoise (QuantStack GGUF), HIGH → LOW (Kijai). */
+ *  LowNoise (QuantStack GGUF), HIGH → LOW (Kijai). QuantStack's repo also
+ *  keeps each half in its own folder (Wan2.2-I2V/HighNoise/…-HighNoise-…gguf),
+ *  so every "high" in the path turns into "low" first; the name with only
+ *  its first "high" turned is the fallback. */
 export function wan22LowNoisePartner(name: string, listed: string[]): string | null {
   if (!isWan22A14B(name)) return null
   const lower = name.toLowerCase()
-  const at = lower.search(/high(?=[._-]?noise|[._-])/)
-  if (at < 0) return null
-  const want = lower.slice(0, at) + 'low' + lower.slice(at + 4)
-  return listed.find((n) => n.toLowerCase() === want) ?? null
+  const high = /high(?=[._-]?noise|[._-])/
+  if (!high.test(lower)) return null
+  const wants = [lower.replace(new RegExp(high.source, 'g'), 'low'), lower.replace(high, 'low')]
+  for (const want of wants) {
+    const found = listed.find((n) => n.toLowerCase() === want)
+    if (found) return found
+  }
+  return null
 }
 
 export function classifyModel(name: string | null | undefined): ModelType {
