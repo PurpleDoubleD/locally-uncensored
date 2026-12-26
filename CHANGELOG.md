@@ -6,7 +6,7 @@ All notable changes to Locally Uncensored are documented here.
 
 A small update for Create: every LU Cloud model the web lists is in the
 pickers now, and Video and Animate Image keep the model you picked. LU Cloud
-keeps its open models: seventeen video models and eight image models in the
+keeps its open models: thirty-five video models and eleven image models in the
 cloud catalogue.
 
 ### Fixed

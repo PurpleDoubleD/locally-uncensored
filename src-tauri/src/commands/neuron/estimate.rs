@@ -60,7 +60,7 @@ pub fn estimate(model_bytes: u64, pairs: usize, measured: Option<f64>) -> Estima
 /// What one finished tool run says about this PC.
 pub fn speed_of_run(secs: f64, model_bytes: u64, pairs: usize) -> Option<f64> {
     let work = model_bytes as f64 / 1e9 * pairs as f64;
-    (work > 0.0 && secs > 0.0).then(|| secs / work)
+    (work > 0.0 && secs > 0.0).then_some(secs / work)
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
