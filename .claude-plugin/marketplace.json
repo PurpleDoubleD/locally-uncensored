@@ -1,0 +1,25 @@
+{
+  "name": "locally-uncensored",
+  "description": "Agent skills for contributing to Locally Uncensored, the all-in-one local AI desktop studio.",
+  "owner": {
+    "name": "PurpleDoubleD",
+    "url": "https://github.com/PurpleDoubleD"
+  },
+  "plugins": [
+    {
+      "name": "locally-uncensored",
+      "source": "./",
+      "description": "Dev setup, local backends, ComfyUI workflows, MCP/agent tools, and release pin bumps for Locally Uncensored.",
+      "category": "development",
+      "keywords": [
+        "locally-uncensored",
+        "tauri",
+        "ollama",
+        "comfyui",
+        "mcp",
+        "local-ai",
+        "agent-skills"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "locally-uncensored",
+  "description": "Agent skills for contributing to Locally Uncensored, the all-in-one local AI desktop studio (Tauri 2 + React/TypeScript + Rust).",
+  "owner": {
+    "name": "PurpleDoubleD",
+    "url": "https://github.com/PurpleDoubleD"
+  },
+  "version": "3.1.6",
+  "homepage": "https://locallyuncensored.com",
+  "repository": "https://github.com/PurpleDoubleD/locally-uncensored",
+  "license": "AGPL-3.0-only",
+  "interface": {
+    "displayName": "Locally Uncensored"
+  },
+  "plugins": [
+    {
+      "name": "locally-uncensored",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Coding",
+      "description": "Dev setup, local backends, ComfyUI workflows, MCP/agent tools, and release pin bumps for Locally Uncensored.",
+      "keywords": [
+        "locally-uncensored",
+        "tauri",
+        "ollama",
+        "comfyui",
+        "mcp",
+        "local-ai",
+        "agent-skills"
+      ]
+    }
+  ]
+}
