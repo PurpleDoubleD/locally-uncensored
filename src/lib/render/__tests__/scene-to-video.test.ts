@@ -22,8 +22,9 @@ beforeEach(() => {
 })
 
 describe('the scene role and its catalogue', () => {
-  it('carries the five models of the web, in the web order, Wan 3.0 Scene first', () => {
-    expect(SCENE_ROLE_MODELS).toEqual(['wan-3.0-video-edit', 'seedance-2.5-flash-video-edit', 'wan-2.1-vace', 'aleph-2', 'flux-3-video-edit'])
+  it('carries the six models of the web, in the web order, Wan 3.0 Scene first', () => {
+    // 3.1.9: Wan 2.7 Scene, the open one of the role (web 21.12.2026).
+    expect(SCENE_ROLE_MODELS).toEqual(['wan-3.0-video-edit', 'seedance-2.5-flash-video-edit', 'wan-2.1-vace', 'aleph-2', 'flux-3-video-edit', 'wan-2.7-video-edit'])
     expect(SCENE_DEFAULT_MODEL).toBe('wan-3.0-video-edit')
     for (const id of SCENE_ROLE_MODELS) {
       expect(STUDIO_MODELS[id], id).toBeDefined()

@@ -85,7 +85,8 @@ describe('jedes Cloud-Modell traegt Stufe und Herkunft', () => {
     // Am 24.10.2026 hat das Web neun Modelle aus den Waehlern genommen
     // (retired-models.ts). Nur die duerfen fehlen, und sie muessen fehlen.
     for (const id of katalogVor) expect(jetzt.has(id), id).toBe(!isRetiredMediaModel(id))
-    expect(katalogVor.filter((id) => isRetiredMediaModel(id))).toHaveLength(9)
+    // Am 19.11.2026 kam nucleus-image dazu (Nachfolger z-image).
+    expect(katalogVor.filter((id) => isRetiredMediaModel(id))).toHaveLength(10)
   })
 })
 

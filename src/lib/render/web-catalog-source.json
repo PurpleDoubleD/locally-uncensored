@@ -2,18 +2,20 @@
   "generator": "scripts/studio-snapshot.mjs",
   "note": "Generated files. Do not edit them by hand: run the generator against the web commit this release ships with.",
   "web": {
-    "ref": "8c6c76de",
-    "commit": "8c6c76de92afbc592c3cd92bcbbd87944a01d2ce",
-    "committed": "2026-11-18T16:36:37-08:00",
+    "ref": "adbc965d7fc34b9ce3ec1c0408208c0690ed20f3",
+    "commit": "adbc965d7fc34b9ce3ec1c0408208c0690ed20f3",
+    "committed": "2026-12-22T05:47:11-08:00",
     "dirty": false
   },
   "files": {
-    "studio-models.json": "f8bcd020cc2636fdf57543e42bde291341f9e5e39cb41fe62ab30d079836e9cc",
-    "provider-schemas.json": "dd923bbfed7ac9d56ef29899330ad162cbc689bc4c10411dd04e3b24fcef19f7",
-    "provider-endpoints.json": "54970333dd8c743c3dae2e3cc489e4fd4e702af51253d9aae21166869d9ff7f7",
+    "studio-models.json": "7743e608552011d7de121ac2e904bd9860a7ea1c256ccdc3f4686285f699cb61",
+    "provider-schemas.json": "0898c06038390d01e094717deed368da4b7d9e4a53bdfa60f9c47283f00dbad3",
+    "provider-endpoints.json": "d7abbf4483ee0782bb316a68a4a715e845f92be1fe1a77863e8b678528d4bdbc",
     "video-durations.json": "131f8dcf8a075066a640175f536847e870b0b45d402d7884d60fc65c33cf1595",
-    "retired-models.ts": "fc9f494bcbfc640c555bd216819d0b00574a6e31aaa1d30f557f15a26f078de6",
-    "studio-roles.ts": "afab37d0f29e57cb199c0bcfd11b1bdc68399206c123ce7ba5b12a6bd428b9a8"
+    "retired-models.ts": "52c76db7abd65d4849f5218f4345622f2c831427760119988210ec45b706222e",
+    "studio-roles.ts": "d16d501a89654de29c0c164b6cf4248385dab580dd7825df522b4debc7f65967",
+    "studio-rules.ts": "1ce51d73105ba6f61835c19871951910f29771fb8475e395ef1b1f6e7b984d59",
+    "renamed-values.ts": "2f059618de7caa7232f7c31669d830f9f909829d2ed32f82bb7b48a665ceb95c"
   },
   "gate": {
     "from": "https://lu-labs.ai/api/public/cloud-catalog",

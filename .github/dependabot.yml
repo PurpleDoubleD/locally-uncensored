@@ -19,6 +19,10 @@ updates:
       npm-patch-and-minor:
         update-types: [patch, minor]
 
+  # The app and its path dependency plugins/lu-native are read together from
+  # here. lu-native names its build script in Cargo.toml (`build = "build.rs"`),
+  # otherwise this check stops on its `links` key: Dependabot copies only the
+  # Cargo.toml of a path dependency.
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:

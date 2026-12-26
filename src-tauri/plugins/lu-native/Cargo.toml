@@ -7,6 +7,11 @@ edition = "2021"
 license = "AGPL-3.0-only"
 publish = false
 links = "tauri-plugin-lu-native"
+# Named on purpose although cargo finds build.rs by itself. Dependabot only
+# copies the Cargo.toml of a path dependency, without build.rs; cargo then
+# rejects `links` without a build script and the weekly cargo check fails.
+# With the name written here cargo accepts the manifest without the file.
+build = "build.rs"
 exclude = ["/android/build", "/android/.tauri", "/ios/.build", "/.tauri"]
 
 [features]

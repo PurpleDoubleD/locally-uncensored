@@ -105,6 +105,7 @@ import { useCloudCatalogStore } from '../../stores/cloudCatalogStore'
 import { useCharacterHubReleaseStore } from '../../lib/create/character-hub-release'
 import { neuerServer } from '../../lib/render/__tests__/fixtures/test-catalogs'
 import { SWAP_CONSENT_MISSING } from '../../lib/render/swap'
+import { SWAP_KLING_PROMPT } from '../../lib/render/swap'
 
 const FOTO = { filename: 'face.png', url: 'data:image/png;base64,AA', width: 512, height: 768 }
 const CLIP = { name: 'dance.mp4', url: 'blob:dance', blob: new Blob(['x'], { type: 'video/mp4' }) }
@@ -247,7 +248,7 @@ describe('Swap Character from the Create tab', () => {
     expect(hoisted.studioQuote.mock.calls[0][2]).toMatchObject({ swap_step: 'video', clip_seconds: 6, source_path: p.source_path })
   })
 
-  it('Kling runs on the confirmed first frame without a prompt, orientation by the video, original sound', async () => {
+  it('Kling runs on the confirmed first frame with its own sentence, orientation by the video, original sound', async () => {
     useCreateStore.getState().setCloudOpModel('kling-v3-pro-motion-control')
     const figures = [{ image: FOTO, role: '' }]
     useCreateStore.setState({
@@ -258,7 +259,8 @@ describe('Swap Character from the Create tab', () => {
     expect(submitted).toHaveLength(1)
     const p = submitted[0].params
     expect(submitted[0].model).toBe('kling-v3-pro-motion-control')
-    expect(submitted[0].prompt).toBe('')
+    // A78 (web 27.11.2026): the service requires a sentence, the mode writes it.
+    expect(submitted[0].prompt).toBe(SWAP_KLING_PROMPT)
     expect(p.studio_options).toEqual({ character_orientation: 'video', keep_original_sound: true })
     expect(p.clip_seconds).toBe(4)
     expect(p.swap_step).toBe('video')

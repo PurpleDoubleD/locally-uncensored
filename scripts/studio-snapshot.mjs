@@ -64,7 +64,13 @@ export const SNAPSHOT_FILES = ['studio-models.json', 'provider-schemas.json', 'p
 
 /** The files that come over as the web has them, up to the import line in
  *  COPY_LINES. */
-export const COPIED_FILES = ['video-durations.json', 'retired-models.ts', 'studio-roles.ts']
+export const COPIED_FILES = ['video-durations.json', 'retired-models.ts', 'studio-roles.ts', 'studio-rules.ts', 'renamed-values.ts']
+
+/** A copied file the desktop keeps under another name. The web's
+ *  studio-contract.ts holds the studio rules and no data (22.12.2026); the
+ *  desktop's studio-contract.ts binds them to its snapshot, so the rules come
+ *  over as studio-rules.ts and prices and limits follow the web. */
+const COPY_SOURCE = { 'studio-rules.ts': 'studio-contract.ts' }
 
 /** Every file this script writes, in the order the source lists them. */
 export const GENERATED_FILES = [...SNAPSHOT_FILES, ...COPIED_FILES]
@@ -73,9 +79,13 @@ export const GENERATED_FILES = [...SNAPSHOT_FILES, ...COPIED_FILES]
 export const SOURCE_FILE = 'web-catalog-source.json'
 
 /** The one line a copied file changes: the web reads the studio rules from its
- *  browser catalogue, the desktop from its own contract file. */
+ *  browser catalogue, the desktop from its own contract file. renamed-values.ts
+ *  takes its Schema type from studio-rules.ts, where the desktop keeps the web's
+ *  contract: studio-contract.ts imports renamed-values.ts, and the web's line
+ *  made the two a ring that `npm run cycles` stops CI on. */
 const COPY_LINES = {
   'studio-roles.ts': ["from './studio-catalog'", "from './studio-contract'"],
+  'renamed-values.ts': ["from './studio-contract'", "from './studio-rules'"],
 }
 
 /** What stands in front of a path instead of the name of the service. */
@@ -121,6 +131,13 @@ export function desktopLabels(text, webWord, desktopWord) {
 /** A copied file as the desktop carries it.
  *  @param {string} name @param {string} text @returns {string} */
 export function copiedText(name, text) {
+  // The rules of the web say in their comments which service a measurement
+  // was taken at. The app names no service (scripts/check-silent.mjs): such a
+  // word in a comment line reads "the service" here. Code lines stay as they are.
+  if (name === 'studio-rules.ts') {
+    const service = new RegExp(SERVICE.source, 'gi')
+    text = text.split('\n').map((line) => (/^\s*(\/\/|\*|\/\*)/.test(line) ? line.replace(service, 'the service') : line)).join('\n')
+  }
   const swap = COPY_LINES[name]
   if (!swap) return text
   if (text.split(swap[0]).length !== 2) throw new Error(`studio-snapshot: ${name} of the web does not import ${swap[0]} exactly once`)
@@ -209,7 +226,7 @@ export function snapshotFromWeb(webRepo, desktopRoot = DESKTOP_ROOT, ref) {
     const neutral = neutralText(name, text)
     texts[name] = name === 'studio-models.json' ? desktopLabels(neutral, webWord, desktopWord) : neutral
   }
-  for (const name of COPIED_FILES) texts[name] = copiedText(name, web.read(`${WEB_DIR}/${name}`))
+  for (const name of COPIED_FILES) texts[name] = copiedText(name, web.read(`${WEB_DIR}/${COPY_SOURCE[name] ?? name}`))
   checkSnapshot(texts, sourceKeys)
   return texts
 }

@@ -146,7 +146,8 @@ describe('both render paths gate the same fields', () => {
     // The local path also counts Motion Control's optional field (intents.ts
     // intentTakesOptionalPrompt), which shows on the local lanes only.
     expect(local).toMatch(/const typedPrompt = intentTakesPrompt\([^\n]+\)\n\s+\|\| intentTakesOptionalPrompt\(state\.intent\(\), 'local'\)\n\s+\? state\.prompt\n\s+: ''/)
-    expect(cloud).toMatch(/const prompt = intentTakesPrompt\(intent, characterUse, s\.threeDWay\) \? s\.prompt : ''/)
+    // A78: the cloud also passes the run's model (Motion Control on Kling).
+    expect(cloud).toMatch(/const prompt = intentTakesPrompt\(intent, characterUse, s\.threeDWay, studioModel\) \? s\.prompt : ''/)
   })
 
   it('3D also gates where its pictures came from, on both paths (C3D 2.8)', () => {
