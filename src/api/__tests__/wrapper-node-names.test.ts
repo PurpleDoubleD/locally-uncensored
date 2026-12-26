@@ -184,7 +184,9 @@ const CUSTOM_PACK_NODES: Record<string, Set<string>> = {
   // ckpt_name incl. depth_anything_v2_vits.pth, resolution; read 19.11.2026).
   'comfyui_controlnet_aux': new Set(['DWPreprocessor', 'DepthAnythingV2Preprocessor']),
   // city96/ComfyUI-GGUF
-  'ComfyUI-GGUF': new Set(['UnetLoaderGGUF']),
+  // CLIPLoaderGGUF: LTX 2.5's GGUF Gemma 4 encoder (nodes.py NODE_CLASS_MAPPINGS,
+  // inputs clip_name and CLIPLoader's type list incl. ltxv; read 17.12.2026).
+  'ComfyUI-GGUF': new Set(['UnetLoaderGGUF', 'CLIPLoaderGGUF']),
 }
 
 /** Names proven not to exist in any release of the pack LU pointed at. */
