@@ -33,10 +33,11 @@ const OFFER = /\b(if you|would you like|want me to|let me know|wenn du|wenn sie|
 const NEXT_ACTION = new RegExp(
   [
     // English. "let me know" and "let me explain" are no work, the verb list keeps them out.
-    "\\b(now|next|then|first)?,?\\s*(let me|let's|i'll|i will|i am going to|i'm going to|i'm now going to|time to)\\s+(now\\s+)?(also\\s+)?" +
-      '(create|write|add|build|implement|continue|finish|complete|fix|update|edit|run|test|check|read|make|start|move on|proceed|set up|style|save|generate|install|open|search|look|do)\\b',
+    "\\b(now|next|then|first)?,?\\s*(let me|let's|i'll|i will|(?:i am|i'm)(?: now)? going to|time to)\\s+(now\\s+)?(also\\s+)?" +
+      '(create|write|add|build|implement|continue|finish|complete|fix|update|edit|run|test|check|read|make|start|begin|move on|proceed|set up|style|save|generate|install|open|search|look|prepare|verify|inspect|examine|review|refactor|design|do)\\b',
     '\\b(moving on|proceeding|continuing|next up|up next)\\b',
     '^(now|next)\\s*(,|:)?\\s*(the|for the|on to)\\s+\\w+',
+    '^(now|next)\\s+step\\s*:',
     // German.
     '\\b(jetzt|nun|als n(ä|ae)chstes|danach|weiter mit)\\b[^.!?\\n]{0,40}\\b(erstelle|schreibe|baue|f(ü|ue)ge|mache|starte|pr(ü|ue)fe|lese|teste|speichere)\\b',
     '\\b(ich werde|ich erstelle|ich schreibe|ich baue|lass mich)\\b[^.!?\\n]{0,40}\\b(jetzt|nun|als n(ä|ae)chstes|weiter)\\b',
@@ -53,7 +54,7 @@ export function announcesMoreWork(content: string): boolean {
   const t = (content || '').replace(/[\u2018\u2019]/g, "'").trim()
   if (!t) return false
   const tail = t.slice(-TAIL_CHARS)
-  const lastLine = tail.split('\n').map((l) => l.trim()).filter(Boolean).pop() ?? ''
+  const lastLine = tail.split('\n').map((l) => l.trim()).filter((l) => l && !/^(--!?>|\*\/)$/.test(l)).pop() ?? ''
   if (!lastLine) return false
   if (/:$/.test(lastLine) || /(\.\.\.|…)$/.test(lastLine)) return true
   if (CONTINUED_WORD.test(lastLine)) return true
