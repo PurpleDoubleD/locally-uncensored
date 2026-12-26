@@ -3155,7 +3155,7 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha1",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "snow",
  "socket2 0.5.10",
  "sysinfo",
