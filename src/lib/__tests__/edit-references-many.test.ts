@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  FULL_SIZE_IMAGES, MAX_CHARACTER_PHOTOS, MAX_EXTRA_REFERENCES, MAX_STORED_REFERENCES, extraReferenceSlots, referenceSide,
+  FULL_SIZE_IMAGES, MAX_CHARACTER_PHOTOS, MAX_EXTRA_REFERENCES, MAX_STORED_REFERENCES, extraReferenceSlots, firstReferenceNumber, referenceSide,
 } from '../edit-references'
 import { MAX_STUDIO_PHOTOS, studioExtraPhotoSlots } from '../render/create-studio'
 
@@ -29,6 +29,15 @@ describe('the limit per lane', () => {
   it('the store keeps enough for the largest lane, trained characters hand out three', () => {
     expect(MAX_STORED_REFERENCES).toBe(MAX_EXTRA_REFERENCES)
     expect(MAX_CHARACTER_PHOTOS).toBe(3)
+  })
+})
+
+describe('the number the first added reference carries', () => {
+  it('Qwen edits number only the added images from 1; other edits count the source', () => {
+    expect(firstReferenceNumber('qwenimage', 'qwen_image_2.1_int8_convrot.safetensors')).toBe(1)
+    expect(firstReferenceNumber('qwenimage1', 'qwen_image_edit_2511_fp8.safetensors')).toBe(1)
+    expect(firstReferenceNumber('minimaxh3image', 'minimax_h3_image.safetensors')).toBe(2)
+    expect(firstReferenceNumber('sdxl', 'juggernautXL.safetensors')).toBe(2)
   })
 })
 

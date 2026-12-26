@@ -211,15 +211,15 @@ describe('Edit on the Mac hands the engine the image on the Stage', () => {
   // Discord help-18, 23.10.2026: mflux labels the images <image1>, <image2>
   // (qwen21 prompt_encoder.py), so every spelling reaches it in that form,
   // while the gallery keeps the prompt as it was typed.
-  it('names the images as the engine labels them, and the gallery keeps the typed prompt', async () => {
+  it('numbers the added images from 1, as the strip does, and the gallery keeps the typed prompt', async () => {
     arrange('edit', [QWEN], QWEN)
-    useCreateStore.setState({ source: img('a'), references: [img('b')], negativePrompt: 'two of IMAGE 2' } as never)
-    state().setPrompt('the person in Image 1 takes the pose of IMAGE 2., not image 3')
+    useCreateStore.setState({ source: img('a'), references: [img('b')], negativePrompt: 'two of IMAGE 1' } as never)
+    state().setPrompt('the person in Image 1 takes the pose, not image 2')
     const { result } = renderHook(() => useCreate())
     await result.current.generate()
-    expect(mlx.runs[0].prompt).toBe('the person in <image1> takes the pose of <image2>., not image 3')
+    expect(mlx.runs[0].prompt).toBe('the person in <image2> takes the pose, not image 2')
     expect(mlx.runs[0].negativePrompt).toBe('two of <image2>')
-    expect(state().gallery[0]).toMatchObject({ prompt: 'the person in Image 1 takes the pose of IMAGE 2., not image 3' })
+    expect(state().gallery[0]).toMatchObject({ prompt: 'the person in Image 1 takes the pose, not image 2' })
   })
 
   // Discord D7 (3.0.8): mflux reads ten images (MAX_REFERENCES = 10). Past

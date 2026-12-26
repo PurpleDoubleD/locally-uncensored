@@ -11,6 +11,8 @@ import { canonicalImageRef, canonicalImageRefs, imageRefWords, withImageRef } fr
 
 const q21 = (prompt: string, count = 3) => canonicalImageRefs(prompt, count, 'qwen21')
 const plus = (prompt: string, count = 3) => canonicalImageRefs(prompt, count, 'qwenEditPlus')
+const q21refs = (prompt: string, count = 3) => canonicalImageRefs(prompt, count, 'qwen21', 1)
+const plusRefs = (prompt: string, count = 3) => canonicalImageRefs(prompt, count, 'qwenEditPlus', 1)
 
 describe('the label each encoder uses', () => {
   it('Qwen-Image 2.1 tags, Qwen-Image-Edit Picture N', () => {
@@ -67,6 +69,23 @@ describe('every spelling of an image that is there', () => {
   })
 })
 
+describe('the strip numbers only the added images, from 1', () => {
+  it('the first added image lands on the encoder slot after the source', () => {
+    expect(q21refs('the hat from image 1', 1)).toBe('the hat from <image2>')
+    expect(q21refs('image 1, then image 2', 2)).toBe('<image2>, then <image3>')
+    expect(plusRefs('the hat from image 1', 1)).toBe('the hat from Picture 2')
+  })
+
+  it('a number past the added images stays as typed', () => {
+    expect(q21refs('image 2', 1)).toBe('image 2')
+    expect(q21refs('image 3', 2)).toBe('image 3')
+  })
+
+  it('the tags the prompt enhancer writes keep the encoder numbering', () => {
+    expect(q21refs('<image2> and <image1>', 2)).toBe('<image2> and <image1>')
+  })
+})
+
 describe('no false hits', () => {
   it('numbers past the images there are stay as typed', () => {
     expect(q21('image 4', 3)).toBe('image 4')
@@ -85,6 +104,12 @@ describe('no false hits', () => {
     expect(canonicalImageRefs('a photo 2 meters wide, image 2 at 3 cm', 3, 'qwen21')).toBe('a photo 2 meters wide, image 2 at 3 cm'.replace('image 2', '<image2>'))
     expect(canonicalImageRefs('picture 2 px offset, pic 2 x larger, image 2%', 2, 'qwenEditPlus')).toBe('picture 2 px offset, pic 2 x larger, image 2%')
     expect(canonicalImageRefs('image 2 extra', 2, 'qwenEditPlus')).toBe('Picture 2 extra')
+  })
+
+  it('a unit only counts as a whole word, not the start of the next word', () => {
+    expect(q21('put the person from image 1 into the scene')).toBe('put the person from <image1> into the scene')
+    expect(q21('the hat from image 2 in the corner')).toBe('the hat from <image2> in the corner')
+    expect(q21('a photo 2 meters wide', 2)).toBe('a photo 2 meters wide')
   })
 
   it('counts and plurals are left alone', () => {

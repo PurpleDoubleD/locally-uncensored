@@ -201,7 +201,7 @@ export const HOWTO: Record<string, HowtoTopic> = {
         steps: [
           { from: 0.3, text: 'In Edit with Qwen-Image 2.1, the reference strip has a row Trained characters.' },
           { from: 2.1, text: 'A click adds up to three photos the character was trained on, at most 1024 pixels each.' },
-          { from: 5.28, text: 'The prompt names them as image 2 to image 4.' },
+          { from: 5.28, text: 'The prompt names them as image 1 to image 3.' },
           { from: 9.27, text: 'A character trained before 3.0.7 kept no photos, so the row leaves it out.' },
         ],
       },

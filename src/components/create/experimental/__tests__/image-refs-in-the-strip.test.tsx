@@ -61,37 +61,37 @@ beforeEach(() => { host.mac = false })
 afterEach(cleanup)
 
 describe('each reference tile names itself', () => {
-  it('shows Image 2 and Image 3, with the hint, and the source is named image 1', () => {
+  it('Qwen numbers the added images from 1, the source staying the picture being edited', () => {
     editWith(QWEN21, 'qwenimage', 2)
     render(<ReferenceStrip />)
-    const two = screen.getByRole('button', { name: 'Add image 2 to the prompt' })
-    expect(two.textContent).toBe('Image 2')
-    expect(two.getAttribute('title')).toBe('Refer to it as image 2 in your prompt. Click to add it.')
-    expect(screen.getByRole('button', { name: 'Add image 3 to the prompt' }).textContent).toBe('Image 3')
-    expect(screen.getByText('Name them in the prompt as image 2, image 3. The image above is image 1.')).toBeTruthy()
+    const one = screen.getByRole('button', { name: 'Add image 1 to the prompt' })
+    expect(one.textContent).toBe('Image 1')
+    expect(one.getAttribute('title')).toBe('Refer to it as image 1 in your prompt. Click to add it.')
+    expect(screen.getByRole('button', { name: 'Add image 2 to the prompt' }).textContent).toBe('Image 2')
+    expect(screen.getByText('Name them in the prompt as image 1, image 2.')).toBeTruthy()
   })
 
   it('a click adds the name to the end of the prompt, a space between', () => {
     editWith(QWEN21, 'qwenimage', 2)
-    useCreateStore.setState({ prompt: 'the person in image 1 takes the pose of the person in' })
+    useCreateStore.setState({ prompt: 'the person in image 1 takes the pose of' })
     render(<ReferenceStrip />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add image 1 to the prompt' }))
+    expect(useCreateStore.getState().prompt).toBe('the person in image 1 takes the pose of image 1')
     fireEvent.click(screen.getByRole('button', { name: 'Add image 2 to the prompt' }))
-    expect(useCreateStore.getState().prompt).toBe('the person in image 1 takes the pose of the person in image 2')
-    fireEvent.click(screen.getByRole('button', { name: 'Add image 3 to the prompt' }))
-    expect(useCreateStore.getState().prompt).toBe('the person in image 1 takes the pose of the person in image 2 image 3')
+    expect(useCreateStore.getState().prompt).toBe('the person in image 1 takes the pose of image 1 image 2')
   })
 
   it('on an empty prompt the name is the whole prompt', () => {
     editWith(EDIT_PLUS, 'qwenimage1', 1)
     render(<ReferenceStrip />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add image 2 to the prompt' }))
-    expect(useCreateStore.getState().prompt).toBe('image 2')
+    fireEvent.click(screen.getByRole('button', { name: 'Add image 1 to the prompt' }))
+    expect(useCreateStore.getState().prompt).toBe('image 1')
   })
 
   it('removing a tile still works next to the name', () => {
     editWith(QWEN21, 'qwenimage', 2)
     render(<ReferenceStrip />)
-    fireEvent.click(screen.getByLabelText('Remove image 2'))
+    fireEvent.click(screen.getByLabelText('Remove image 1'))
     expect(useCreateStore.getState().references).toHaveLength(1)
     expect(useCreateStore.getState().prompt).toBe('')
   })
@@ -146,6 +146,6 @@ describe('the line under the strip', () => {
     const line = screen.getByTestId('reference-strip-names')
     // t-label sets text-transform: uppercase (index.css).
     expect(line.className).not.toMatch(/\bt-label\b/)
-    expect(line.textContent).toBe('Name them in the prompt as image 2. The image above is image 1.')
+    expect(line.textContent).toBe('Name them in the prompt as image 1.')
   })
 })
