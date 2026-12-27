@@ -23,6 +23,18 @@ Zwei Debug-Apps vom Stand `60adbc840` mit eigener Test-Kennung und eigenem Daten
 | Klick auf „Settings…“ | Eintrag fehlt | Einstellungen offen |
 | Fenster geschlossen, dann Cmd+, | bleibt zu | Fenster kommt zurück, Einstellungen offen |
 
+### Gegenprobe mit dem veröffentlichten Stand v3.1.9
+Dieselbe Art Test-App, gebaut vom Tag `v3.1.9`. Einzige Abweichung: die Oberfläche wurde mit den etwas neueren Paketen des Kandidaten gebaut (3D-Ansicht, Word-Import, Bauwerkzeuge).
+
+| Prüfung | v3.1.9 |
+|---|---|
+| Cmd+, mit Cursor im Chatfeld | Einstellungen offen |
+| Cmd+, ohne Cursor in einem Feld | Einstellungen offen |
+| App-Menü | kein „Settings…“ |
+| Fenster geschlossen, dann Cmd+, | bleibt zu |
+
+Der gemeldete Fehler ist also schon in v3.1.9 weg. v4.0.0 ergänzt den Menüeintrag und den Fall mit geschlossenem Fenster.
+
 ## Tests, die es absichern
 - `src/hooks/__tests__/cmd-comma-opens-settings.test.ts`
 - `src/hooks/__tests__/mac-menu-settings-342.test.ts`
