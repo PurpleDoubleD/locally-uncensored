@@ -126,7 +126,7 @@ export const ALLOWED = [
   { rule: 'money', files: /^scripts\/check-cloud-sales\.mjs$/, text: /tokensForMoney/, why: 'The pattern that keeps "tokens for money" sentences off the site.' },
   // Parity tools: they read a checkout of the web app and need its paths and
   // the names of its tables to do that. Code only; their comments are clean.
-  { rule: 'server-path', files: /^scripts\/(check-cloud-sales|create-chat-mirror|create-chat-stack-probe|studio-snapshot)\.mjs$/, text: /['"`]/, why: 'Reads the web checkout by path.' },
+  { rule: 'server-path', files: /^scripts\/(check-cloud-sales|create-chat-mirror|create-chat-stack-probe|site-numbers|studio-snapshot)\.mjs$/, text: /['"`]/, why: 'Reads the web checkout by path.' },
   { rule: 'server-constant', files: /^scripts\/check-cloud-sales\.mjs$/, text: /['"`/]/, why: 'Reads the web price tables by name.' },
   { rule: 'server-path', files: /^src\/.*__tests__\/[\w.-]+\.tsx?$/, text: /['"]apps\/web[\w./-]*['"]|web\('lib\/billing/, why: 'A parity test that reads the web checkout by path (skipped without LU_WEB_REPO).' },
   { rule: 'server-constant', files: /^src\/lib\/(create\/__tests__\/web-parity|render\/__tests__\/(katalog-paritaet-web|sota-models))\.test\.ts$/, text: /^(?!\s*(\/\/|\*|\/\*))/, why: 'A parity test that reads the web price table by its names. Code lines only.' },
