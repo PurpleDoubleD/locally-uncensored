@@ -40,12 +40,20 @@ export function plainCommandOf(args: Record<string, unknown> | undefined, window
   return loud.length === 0 ? args.command.trim() : null
 }
 
+/** The keys are in the right panel, in its shell for one, or in a field with
+ *  text in it. They stay there: the Enter meant for that would run the command. */
+function typesElsewhere(): boolean {
+  const at = document.activeElement
+  return !!at?.closest('[data-testid="panel-frame"], [data-testid="panel-overlay"]') || ((at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value.trim() !== '')
+}
+
 export function CodexConfirmDialog() {
   const pending = useCodexConfirmStore((s) => s.pending)
   const answer = useCodexConfirmStore((s) => s.answer)
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const allowRule = useCommandRulesStore((s) => s.allow)
   const card = useRef<HTMLDivElement>(null)
+  const yes = useRef<HTMLButtonElement>(null)
 
   // The card is the one thing the run waits for, so it must be on screen the
   // moment it exists. The transcript's auto-scroll only follows while the
@@ -53,6 +61,9 @@ export function CodexConfirmDialog() {
   // never saw the card and the run looked stuck (t10, 2026-09-06).
   useEffect(() => {
     if (pending) card.current?.scrollIntoView({ block: 'nearest' })
+  }, [pending])
+  useEffect(() => {
+    if (pending && !typesElsewhere()) yes.current?.focus()
   }, [pending])
 
   if (!pending) return null
@@ -107,8 +118,8 @@ export function CodexConfirmDialog() {
 
         <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2 pb-2.5">
           <button
+            ref={yes}
             onClick={() => answer(true)}
-            autoFocus
             className="lu-control lu-primary inline-flex items-center gap-1.5 px-3 t-control font-medium"
           >
             Run <kbd className="t-micro opacity-60 font-sans">⏎</kbd>
