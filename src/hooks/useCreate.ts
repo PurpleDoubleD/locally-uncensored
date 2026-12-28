@@ -2192,12 +2192,14 @@ export function useCreate() {
       // GH #146: the stack is checked against what ComfyUI lists right now.
       // A deleted file or a Z-Image character on another model is left out
       // with a line, instead of ComfyUI refusing the whole graph.
-      let runLoras = selectedLoras
+      // Scene to Video builds its own graph without LoRAs, so the result may
+      // not name any (GH #375).
+      let runLoras = localOp === 'scene' ? [] : selectedLoras
       // The progress line is gone a second later, so the result keeps it
       // too (3.0.4 Gegenprobe 8: a deleted LoRA was left out "silently").
       let skippedNote: string | undefined
       // Enhance runs no diffusion model, so the LoRA stack has nothing to say.
-      if (selectedLoras.length && !isUpscale) {
+      if (runLoras.length && !isUpscale) {
         const listed = await listedLoras().catch(() => null)
         const pick = lorasForRun(selectedLoras, listed, imageModelType)
         if (listed && pick.missing.length) useCreateStore.getState().keepListedLoras(listed)

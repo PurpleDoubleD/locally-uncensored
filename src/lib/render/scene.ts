@@ -402,6 +402,16 @@ export function sceneLocalTrimNote(seconds: number | undefined): string | null {
   return `Longer than ${SCENE_LOCAL_MAX_SECONDS} s: your PC renders the first ${SCENE_LOCAL_MAX_SECONDS} s.`
 }
 
+/** What a local scene run comes out at, for the settings: they show no size,
+ *  length or FPS there, because the run reads none of them (GH #375). "Up to"
+ *  16 fps: a slower clip keeps its own rate. */
+export function sceneLocalRunLine(clip: { seconds: number; width: number; height: number } | null): string {
+  if (!clip) return `On your PC a scene comes out at 480p, up to ${SCENE_LOCAL_FPS} fps and ${SCENE_LOCAL_MAX_SECONDS} s long. Its shape follows the video.`
+  const { width, height } = sceneLocalSize(clip.width, clip.height)
+  const seconds = (sceneLocalFrames(clip.seconds) / SCENE_LOCAL_FPS).toFixed(1)
+  return `On your PC this scene comes out at ${width}×${height} px, up to ${SCENE_LOCAL_FPS} fps and ${seconds} s long.`
+}
+
 /** What stops a local scene run before anything is uploaded, or null. */
 export function sceneLocalProblem(c: { hasVideo: boolean; seconds?: number; prompt: string }): string | null {
   if (!c.hasVideo) return 'Add your scene video first.'
