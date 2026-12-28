@@ -72,6 +72,11 @@ const CORE_NODES = new Set([
   'LoadBackgroundRemovalModel', 'RemoveBackground', 'ImageCropToMask', 'CFGOverride', 'RescaleCFG',
   'RemeshMesh', 'DecimateMesh', 'MeshSmoothNormals', 'UnwrapMesh', 'BakeTextureFromVoxel',
   'BakeNormalMapFromMesh', 'BakeAmbientOcclusion', 'ApplyTextureToMesh', 'SaveGLB',
+  // Remove Background without ComfyUI-RMBG (GH #436): the two cutout nodes
+  // above plus InvertMask (comfy_extras/nodes_mask.py) and JoinImageWithAlpha
+  // (comfy_extras/nodes_compositing.py), schema node_id of each read in
+  // ComfyUI v0.50.0 on 2026-12-28.
+  'InvertMask', 'JoinImageWithAlpha',
   // latents
   'EmptyLatentImage', 'EmptyLTXVLatentVideo', 'Wan22ImageToVideoLatent', 'TrimVideoLatent',
   'WanSoundImageToVideo', 'WanAnimateToVideo', 'WanVaceToVideo',
