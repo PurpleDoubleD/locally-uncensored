@@ -716,6 +716,16 @@ button:not(:disabled) {
   scrollbar-color: rgba(0, 0, 0, 0.28) transparent;
 }
 
+/* GH #336: a text area wraps, so it never needs a sideways scrollbar. WebKit
+   of macOS 27 lays the placeholder's box out wider than the field by the app
+   zoom (--ui-scale, 663 px became 763), and with "Show scroll bars: Always"
+   the empty field got a horizontal bar. That bar took 11 of the field's 19 px,
+   cut the placeholder, and brought the vertical bar with it. Typed text wraps
+   at the real width, so nothing is hidden by this. */
+textarea {
+  overflow-x: hidden;
+}
+
 /* Range slider */
 input[type="range"] {
   -webkit-appearance: none;
