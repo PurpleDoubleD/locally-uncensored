@@ -151,7 +151,7 @@ describe('Stop never opens a second line', () => {
 describe('the action bar is one quiet row', () => {
   const bar = INPUT.indexOf('flex flex-nowrap items-center gap-1 px-2 py-1.5')
 
-  it('does not wrap in any state; by width only below 26rem, and then always the same way', () => {
+  it('does not wrap in any state; by width only below 28rem, and then always the same way', () => {
     expect(bar).toBeGreaterThan(-1)
     // Only the image-preview strip above the textarea may wrap freely. The
     // action row may only wrap in a phone-wide composer (P2, LU 3.0.9: at
@@ -161,9 +161,9 @@ describe('the action bar is one quiet row', () => {
     const wrappers = [...INPUT.matchAll(/className="([^"]*\bflex-wrap\b[^"]*)"/g)].map((m) => m[1])
     expect(wrappers).toEqual([
       'flex gap-1.5 mb-1.5 flex-wrap',
-      'flex flex-nowrap items-center gap-1 px-2 py-1.5 min-h-[38px] border-t border-gray-200 dark:border-white/[0.05] @max-[26rem]:flex-wrap',
+      'flex flex-nowrap items-center gap-1 px-2 py-1.5 min-h-[38px] border-t border-gray-200 dark:border-white/[0.05] @max-[28rem]:flex-wrap',
     ])
-    expect(INPUT).toMatch(/className="contents @max-\[26rem\]:flex @max-\[26rem\]:basis-full[^"]*" data-testid="composer-right-cluster"/)
+    expect(INPUT).toMatch(/className="contents @max-\[28rem\]:flex @max-\[28rem\]:basis-full[^"]*" data-testid="composer-right-cluster"/)
   })
 
   it('keeps a fixed row height whether a run is in flight or not', () => {

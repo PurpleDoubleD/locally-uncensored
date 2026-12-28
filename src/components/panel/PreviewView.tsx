@@ -117,7 +117,7 @@ function ServerPage({ url, onGo, actions }: { url: string; onGo: (url: string) =
   const size = VIEWPORTS[viewport]
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-server-page">
-      <SheetHead title={<AddressField shown={shortAddress(url)} url={shortAddress(url)} onGo={onGo} />}>
+      <SheetHead title={<AddressField shown={shortAddress(url)} url={shortAddress(url)} onGo={(next) => (next === url ? setReload((n) => n + 1) : onGo(next))} />}>
         <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
         <PanelIconButton icon={RotateCw} label={tr('panel.reload')} onClick={() => setReload((n) => n + 1)} />
         <PanelIconButton icon={ExternalLink} label={tr('panel.openInBrowser')} onClick={() => void openExternal(url)} />
