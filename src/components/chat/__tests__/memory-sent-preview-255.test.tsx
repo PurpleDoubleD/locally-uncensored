@@ -56,10 +56,21 @@ describe('brain icon: the last request of this chat', () => {
   })
 
   it('names the ones the budget left out', async () => {
-    useMemoryStore.setState({ settings: { ...SETTINGS, memoryTokenBudget: 120 } })
+    useMemoryStore.setState({ settings: { ...SETTINGS, memoryTokenBudget: 60 } })
     await useMemoryStore.getState().getMemoryContextAsync('', 8192, { conversationId: convId })
     openPopover()
     expect(screen.getByTestId('memory-sent-preview').textContent).toContain('Left out: Umbrella day')
+  })
+
+  it('names a cut memory and both limits that can cut it, the token budget too', async () => {
+    const id = useMemoryStore.getState().entries.find((e) => e.title === 'Umbrella day')!.id
+    useMemoryStore.getState().updateMemory(id, { content: 'It rained all day. '.repeat(60) + 'The umbrella stayed.' })
+    useMemoryStore.setState({ settings: { ...SETTINGS, memoryTokenBudget: 150 } })
+    await useMemoryStore.getState().getMemoryContextAsync('umbrella', 8192, { conversationId: convId })
+    openPopover()
+    const text = screen.getByTestId('memory-sent-preview').textContent
+    expect(text).toContain('Cut to fit the token budget or the characters per memory in Settings > Memory: Umbrella day')
+    expect(text).toMatch(/\[cut: \d+ of \d+ characters\]/)
   })
 
   it('says so when this chat sends no memories', async () => {

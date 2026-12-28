@@ -50,6 +50,17 @@ describe('Memory quick menu: read and edit the whole memory', () => {
     expect(screen.getByTestId('memory-full').textContent).toContain('gluten free on Mondays.')
   })
 
+  it('a rewritten automatic memory is the words of the user, the extractor leaves it alone (GH #255)', () => {
+    useMemoryStore.setState({ entries: [] })
+    const targetId = useMemoryStore.getState().addMemory({ type: 'user', title: 'Bakery', description: '', content: 'The user has a bakery.', tags: [], source: 'conv-1', sourceKind: 'chat' }, { auto: true })
+    open()
+    fireEvent.click(screen.getByLabelText('Edit Bakery'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Memory' }), { target: { value: LONG } })
+    fireEvent.click(screen.getByTestId('memory-save'))
+    useMemoryStore.getState().applyWriteDecision({ action: 'UPDATE', targetId, mergedContent: 'The user bakes.' })
+    expect(useMemoryStore.getState().entries.map((e) => e.content)).toEqual([LONG])
+  })
+
   it('Cancel leaves the memory as it was', () => {
     open()
     fireEvent.click(screen.getByLabelText('Edit Bakery'))

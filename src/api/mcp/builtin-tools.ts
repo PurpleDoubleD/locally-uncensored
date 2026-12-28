@@ -2748,7 +2748,7 @@ async function executeMemory(args: ToolArgs, run?: AgentRunContext): Promise<str
   const out = runMemoryTool(args as Record<string, unknown>, {
     entries: () => useMemoryStore.getState().entries,
     add: (m) => store.addMemory(m),
-    update: (id, u) => store.updateMemory(id, u),
+    update: (id, u) => store.updateMemory(id, u, { auto: true }),
     remove: (id) => !!store.removeMemory(id),
     search: (q, limit) => store.searchMemories(q, { limit }),
   }, { convId, scope })

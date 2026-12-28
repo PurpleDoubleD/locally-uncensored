@@ -53,6 +53,22 @@ describe('1. a memory reaches the model whole, a cut is marked', () => {
     expect(ja.text).toMatch(/。 \[cut: \d+ of 360 characters\]$/)
   })
 
+  it('a memory longer than the token budget goes cut, it is never dropped whole', () => {
+    const mixed = '朝は雨だった。'.repeat(60) + 'It rained all day long. '.repeat(400)
+    const texts = { en: 'It rained all day. '.repeat(400), ja: '朝は雨で、二人は喫茶店で待ち合わせた。'.repeat(200), numbers: 'On 2024-11-21 at 18:30 it was 12 C. '.repeat(200), mixed }
+    const dropped: string[] = []
+    for (const [name, content] of Object.entries(texts)) {
+      for (const title of ['Rain', '2024年11月21日 木曜日']) {
+        for (let budget = 300; budget <= 1000; budget += 10) {
+          const out = renderMemoryContext([mem('d', { title, content })], budget, budget, 20_000)
+          if (out.leftOut.length > 0) dropped.push(`${name} ${title} ${budget}`)
+          else expect(out.shortened).toEqual(['d'])
+        }
+      }
+    }
+    expect(dropped).toEqual([])
+  })
+
   it('the limit is the setting "Characters per memory", which nothing read before', () => {
     useMemoryStore.setState({ settings: { ...SETTINGS, maxMemoryChars: 400, memoryTokenBudget: 8000 } })
     useMemoryStore.setState({ entries: [mem('d', { content: DAY_1121 })] })
@@ -171,7 +187,7 @@ describe('6. switches, persona and language, and nothing dropped without a word'
 
   it('memories over the budget are named in the report', () => {
     const big = (id: string) => mem(id, { title: id, content: 'word '.repeat(400) })
-    useMemoryStore.setState({ entries: [big('one'), big('two'), big('three')], settings: { ...SETTINGS, memoryTokenBudget: 1200 } })
+    useMemoryStore.setState({ entries: [big('one'), big('two'), big('three')], settings: { ...SETTINGS, memoryTokenBudget: 1030 } })
     useMemoryStore.getState().getMemoriesForPrompt('', 262144, { conversationId: 'c' })
     const report = useMemoryStore.getState().lastInjection.c
     expect(report.sent.length).toBeGreaterThan(0)
