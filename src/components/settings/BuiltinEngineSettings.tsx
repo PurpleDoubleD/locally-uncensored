@@ -171,7 +171,7 @@ export function BuiltinEngineSettings() {
         </div>
       ) : null}
 
-      {/* A168 (3.1.9): the context is set in one place, Settings, Context
+      {/* A168 (3.1.10): the context is set in one place, Settings, Context
           window, for Ollama and the LU Engine alike (lib/local-context.ts). */}
 
       {/* Flash attention */}

@@ -176,7 +176,7 @@ test('expert panel shows live engine status and Apply & Restart uses the edited 
   await expect(page.getByText(/ctx 8192/)).toBeVisible()
 
   // Change a setting of the section, then Apply & Restart → swap with the
-  // new tuning. The context is no longer set here (A168, 3.1.9): it has one
+  // new tuning. The context is no longer set here (A168, 3.1.10): it has one
   // place, Settings, Context window.
   await expect(page.locator('input[placeholder="8192"]')).toHaveCount(0)
   await page.getByRole('button', { name: /^on$/ }).first().click()

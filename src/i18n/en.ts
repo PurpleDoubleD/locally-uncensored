@@ -231,7 +231,7 @@ export const en = {
   'settings.thinkBudgetNote': '0 = auto. Only the LU Engine and Anthropic take a thinking budget; other backends do not support one.',
   'settings.contextWindow': 'Context window',
   'settings.contextWindowTitle': "The context Ollama and the LU Engine run local models with, in tokens. 0 = automatic: Ollama gets 16K for chat, the LU Engine as much as fits on this machine. A model never gets more than it was trained for, and a running LU Engine loads its model again. LM Studio keeps its own size per model, set from the context button in the chat. Cloud providers ignore it.",
-  'settings.contextWindowNote': '0 = automatic. A size that does not fit in graphics memory runs as large as fits, and the chat says so.',
+  'settings.contextWindowNote': '0 = automatic. A size that does not fit in graphics memory runs shorter, down to 32K, or partly on the processor, which is slower. The context button in the chat says which.',
   'settings.autoCompact': 'Auto-compact',
   'settings.compactAt': 'Compact at',
   'settings.compactAtTitle': "When the conversation or a running tool chain fills this much of the window, the model writes a summary of the older part and that part stops being sent. 0 = fit the model's context window, from 32K up. The full history stays in the chat either way; only what is sent changes.",

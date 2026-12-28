@@ -230,7 +230,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'settings.thinkBudgetNote': '0 = automatico. Solo LU Engine e Anthropic accettano un budget di ragionamento; gli altri backend non lo supportano.',
   'settings.contextWindow': 'Finestra di contesto',
   'settings.contextWindowTitle': "Il contesto con cui Ollama e LU Engine eseguono i modelli locali, in token. 0 = automatico: Ollama riceve 16K per la chat, LU Engine quanto entra in questa macchina. Un modello non riceve mai più di quanto è stato addestrato, e un LU Engine in esecuzione ricarica il modello. LM Studio tiene una dimensione per ogni modello, impostala dal pulsante del contesto nella chat. I provider cloud lo ignorano.",
-  'settings.contextWindowNote': '0 = automatico. Una dimensione che non entra nella memoria grafica gira grande quanto entra, e la chat lo dice.',
+  'settings.contextWindowNote': '0 = automatico. Una dimensione che non entra nella memoria grafica viene ridotta, fino a 32K, oppure gira in parte sul processore, più lento. Il pulsante del contesto nella chat dice quale.',
   'settings.autoCompact': 'Compattazione automatica',
   'settings.compactAt': 'Compatta al',
   'settings.compactAtTitle': "Quando la conversazione o una catena di strumenti in corso riempie questa parte della finestra, il modello scrive un riassunto della parte più vecchia e quella parte non viene più inviata. 0 = adatta alla finestra di contesto del modello, da 32K in su. La cronologia completa resta comunque nella chat; cambia solo ciò che viene inviato.",

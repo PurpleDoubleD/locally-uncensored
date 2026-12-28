@@ -64,7 +64,7 @@ export function withLocalContext(current: Settings, partial: Partial<Settings>):
 }
 
 /**
- * A profile from before 3.1.9 whose Ollama field holds a size and whose
+ * A profile from before 3.1.10 whose Ollama field holds a size and whose
  * engine never had one chosen: the engine takes the size the person typed.
  * Undefined when nothing moves. The other direction does not move: an
  * engine size chosen in its expert panel was never meant for Ollama.

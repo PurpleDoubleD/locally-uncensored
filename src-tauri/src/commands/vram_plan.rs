@@ -1175,18 +1175,24 @@ pub(crate) struct StartDecision {
 }
 
 /// A168: a chosen context that does not fit the card (or what a Mac gives one
-/// program) beside the model would put layers on the processor, a start
-/// several times slower than the person expects, or fail. The start takes the
-/// largest of the usual steps below it that keeps the model whole, and the
-/// sentence says so. `None` when it fits, or when even the shortest step does
-/// not keep the model whole: then the context is not the problem, and the
-/// layer split with its advice stays as before.
-fn fitted_ctx(cfg: &CacheConfig, chosen: bool, fits: impl Fn(&CacheConfig) -> bool) -> Option<u32> {
+/// program) beside the model would put layers on the processor, or fail. The
+/// start takes the largest of the usual steps below it, down to `least`, that
+/// keeps the model whole, and the sentence says so. `None` when it fits, or
+/// when no such step keeps the model whole: then the context stays as chosen,
+/// and the layer split with its advice stays as before.
+fn fitted_ctx(cfg: &CacheConfig, chosen: bool, least: u32, fits: impl Fn(&CacheConfig) -> bool) -> Option<u32> {
     if !chosen || fits(cfg) {
         return None;
     }
-    CTX_STEPS.iter().rev().copied().filter(|s| *s < cfg.ctx).find(|s| fits(&CacheConfig { ctx: *s, ..*cfg }))
+    CTX_STEPS.iter().rev().copied().filter(|s| *s >= least && *s < cfg.ctx).find(|s| fits(&CacheConfig { ctx: *s, ..*cfg }))
 }
+
+/// GH #381: a card shortens a choice no further than the context the engine
+/// takes on its own when there is room. Below that a shortened 64K is the 8K
+/// or 16K the engine had picked without the person, and the chat forgets as
+/// if nothing had been chosen; a slower answer that knows the chat is what
+/// they asked for, and the advice offers the size that fits.
+const FITTED_CTX_FLOOR_CARD: u32 = AUTO_CTX_CAP;
 
 /// The sentence for a start whose chosen context was shortened.
 fn fitted_sentence(from: u32, to: u32, mac: bool) -> String {
@@ -1234,9 +1240,11 @@ pub(crate) struct Host {
 /// the processor, whether the image part comes along, how much RAM the
 /// prompt cache may take, and what to tell the person.
 ///
-/// The person's settings are never changed behind their back: a chosen
-/// context and the KV type stay as they are, and when they cost layers the
-/// advice says how many and offers the change as a button. Only the default
+/// The person's settings are never changed behind their back: the KV type
+/// stays as it is, and so does a chosen context, unless a step from 32K up
+/// (any step on a Mac) keeps the model whole; then the start takes that step
+/// and says so. When they cost layers the advice says how many and offers the
+/// change as a button. Only the default
 /// context, which nobody chose, is raised by the plan when the card has room.
 pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, part: ImagePart, calibration: Calibration) -> StartDecision {
     let all = shape.all_layers();
@@ -1291,7 +1299,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                     cfg.ctx = c;
                 }
             }
-            let fitted_from = fitted_ctx(&cfg, req.ctx_chosen, |c| need(c) <= limit).map(|to| {
+            let fitted_from = fitted_ctx(&cfg, req.ctx_chosen, DEFAULT_CTX, |c| need(c) <= limit).map(|to| {
                 let from = cfg.ctx;
                 cfg.ctx = to;
                 from
@@ -1377,7 +1385,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             // Against measured free memory only, like the raise above.
             let fitted_from = if budget.free {
                 let keep = if req.image_first { part } else { none };
-                fitted_ctx(&cfg, req.ctx_chosen, |c| full(c, &keep)).map(|to| {
+                fitted_ctx(&cfg, req.ctx_chosen, FITTED_CTX_FLOOR_CARD, |c| full(c, &keep)).map(|to| {
                     let from = cfg.ctx;
                     cfg.ctx = to;
                     from

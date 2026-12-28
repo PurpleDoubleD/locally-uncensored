@@ -8181,11 +8181,10 @@ mod tests {
         let alone = shape.split(all, &cfg, &ImagePart::default()).card.total();
         let free = alone + 200 * MIB + Budget { bytes: 0, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 }.reserve();
         assert!(!plan_with_part(NINE_B, NINE_B_PART, Some(32), Some(free), 32768).with_image_part);
-        // With a picture waiting, the part stays. A168: the chosen 32K is
-        // shortened so model and part fit whole, instead of layers moving.
+        // With a picture waiting, the part stays and some layers move instead.
         let p = plan_for_picture(NINE_B, NINE_B_PART, Some(32), free, 32768);
         assert!(p.with_image_part, "{}", p.why);
-        assert_eq!((p.ngl, p.ctx, p.ctx_fitted_from), (None, 16384, Some(32768)), "{}", p.why);
+        assert!(p.ngl.is_some_and(|n| n > 0), "the model keeps most of its layers: {}", p.why);
         // A part that cannot fit at all is still left out: then the message
         // says so instead of a start that cannot work.
         let tiny = plan_for_picture(45_000_000_000, 5_356_846_528, Some(88), CARD_2_GB, 8192);

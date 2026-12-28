@@ -2176,7 +2176,7 @@ export function SettingsPage() {
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
               {tr('settings.thinkBudgetNote')}
             </div>
-            {/* Bug AA v2.5.0, Ollama num_ctx; since A168 (3.1.9) also the LU
+            {/* Bug AA v2.5.0, Ollama num_ctx; since A168 (3.1.10) also the LU
                 Engine's chosen context. 0 = automatic. Ignored by cloud
                 providers; LM Studio keeps its own size per model. */}
             <div className="flex items-center justify-between">

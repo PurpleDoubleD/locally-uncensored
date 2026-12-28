@@ -245,7 +245,7 @@ export const useSettingsStore = create<SettingsState>()(
         // must not send a half pick to the backend.
         state.settings.backgroundMediaTools = state.settings.backgroundMediaTools !== false
         state.settings.gpuRoles = normalizeGpuRoles(state.settings.gpuRoles)
-        // A168 (3.1.9): the size typed into the Ollama field before 3.1.9 now
+        // A168 (3.1.10): the size typed into the Ollama field before 3.1.10 now
         // also starts the LU Engine, which never read it (lib/local-context).
         const engineCtx = engineContextFromOldProfile(state.settings)
         if (engineCtx) state.settings.builtinEngine = engineCtx

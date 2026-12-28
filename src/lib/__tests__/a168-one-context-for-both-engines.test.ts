@@ -48,7 +48,7 @@ describe('one context window for Ollama and the LU Engine', () => {
     expect(withLocalContext(s, partial)).toEqual(partial)
   })
 
-  it('a profile from before 3.1.9 with 64K in the Ollama field starts the engine with 64K', () => {
+  it('a profile from before 3.1.10 with 64K in the Ollama field starts the engine with 64K', () => {
     const s = base()
     s.contextWindowOverride = 65536
     expect(engineContextFromOldProfile(s)).toMatchObject({ ctx: 65536, ctxChosen: true })

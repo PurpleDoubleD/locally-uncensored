@@ -611,19 +611,16 @@ fn on_windows_a_card_keeps_two_gib_free_and_elsewhere_the_reserve_is_unchanged()
 
 #[test]
 fn a168_a_chosen_context_that_does_not_fit_the_card_is_shortened_to_the_largest_that_does_and_said() {
-    // Issue 381: 64K chosen for qwen3-8B on a card with 8 GB free. At 64K
+    // Issue 381: 64K chosen for qwen3-8B on a card with 12 GB free. At 64K
     // its f16 cache alone is 9 GB, so layers would go to the processor.
     let s = shape_of("qwen3-8B-Q4_K_M");
-    let d = decide(&s, &req(65536, "f16", true), free(8192), pc(32), ImagePart::default(), Calibration::default());
+    let d = decide(&s, &req(65536, "f16", true), free(12288), pc(32), ImagePart::default(), Calibration::default());
     assert_eq!(d.ngl, None, "every layer stays on the card: {}", d.why);
-    assert!(d.ctx < 65536 && d.ctx >= 8192, "{}", d.ctx);
+    assert_eq!(d.ctx, 32768, "{}", d.why);
     assert_eq!(d.ctx_fitted_from, Some(65536));
     let a = d.advice.expect("the shortening is said");
     assert!(a.text.starts_with("64K context does not fit on the graphics card next to this model, so it runs with "), "{}", a.text);
     assert!(d.why.contains("the chosen context 65536 is shortened to"), "{}", d.why);
-    // The next step up would not have kept the model whole.
-    let up = decide(&s, &req(d.ctx * 2, "f16", true), free(8192), pc(32), ImagePart::default(), Calibration::default());
-    assert_eq!(up.ctx, d.ctx, "the largest step that fits");
 
     // A context that fits is left alone.
     let ok = decide(&s, &req(16384, "f16", true), free(16000), pc(32), ImagePart::default(), Calibration::default());
@@ -632,4 +629,33 @@ fn a168_a_chosen_context_that_does_not_fit_the_card_is_shortened_to_the_largest_
     let total = Card::Measured(Budget { bytes: 8192 * MIB, free: false, learned_overhead: 0, held_by_others: 0, devices: 1 });
     let t = decide(&s, &req(65536, "f16", true), total, pc(32), ImagePart::default(), Calibration::default());
     assert_eq!((t.ctx, t.ctx_fitted_from), (65536, None));
+}
+
+#[test]
+fn issue_381_a_chosen_64k_never_runs_with_the_8k_the_engine_would_have_picked_anyway() {
+    // The report: 16 GB card, 64K chosen, older turns gone from about 7K on.
+    // The engine only stays at 8K on its own when 16K does not keep the model
+    // whole. Shortening the choice to what keeps it whole lands on that same
+    // 8K, and the chat forgets exactly as before.
+    let mut met = 0;
+    for name in MODELS {
+        let s = shape_of(name);
+        for free_mib in (4096..=15360).step_by(512) {
+            let auto = decide(&s, &req(8192, "f16", false), free(free_mib), pc(32), ImagePart::default(), Calibration::default());
+            let chosen = decide(&s, &req(65536, "f16", true), free(free_mib), pc(32), ImagePart::default(), Calibration::default());
+            if auto.ctx <= 16384 && auto.ngl.is_none() && auto.cpu_moe == 0 {
+                met += 1;
+                println!("{name} {free_mib} MiB free: auto {}, 64K chosen runs {} ngl {:?} moe {}", auto.ctx, chosen.ctx, chosen.ngl, chosen.cpu_moe);
+            }
+            assert!(chosen.ctx >= 32768, "{name} with {free_mib} MiB free: 64K chosen runs with {}: {}", chosen.ctx, chosen.why);
+            // Shortened only while that keeps the model whole; else the
+            // choice stands and the advice says what it costs.
+            if chosen.ctx < 65536 {
+                assert_eq!((chosen.ngl, chosen.cpu_moe, chosen.ctx_fitted_from), (None, 0, Some(65536)), "{name} {free_mib}");
+            } else if chosen.ngl.is_some() {
+                assert!(chosen.advice.is_some(), "{name} {free_mib}: the slower layers are said");
+            }
+        }
+    }
+    assert!(met > 0, "no model of the fixtures meets the report's case");
 }
