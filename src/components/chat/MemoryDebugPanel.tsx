@@ -409,7 +409,7 @@ function SentPreview({ report, entries }: { report: MemoryInjectionReport; entri
         <span className="t-micro text-gray-500 ml-auto" data-testid="memory-sent-summary">{summary}</span>
       </div>
       {leftOut && <p className="t-micro text-gray-500 wrap-anywhere">Left out: {leftOut}</p>}
-      {shortened && <p className="t-micro text-gray-500 wrap-anywhere">Cut at the length limit: {shortened}</p>}
+      {shortened && <p className="t-micro text-gray-500 wrap-anywhere">Cut to fit the token budget or the characters per memory in Settings &gt; Memory: {shortened}</p>}
       {report.text && (
         <pre className="text-[0.5rem] text-gray-600 dark:text-gray-400 font-mono whitespace-pre-wrap max-h-40 overflow-y-auto scrollbar-thin leading-relaxed">{report.text}</pre>
       )}
