@@ -7,11 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const disk = vi.hoisted(() => ({ entries: [] as object[] }))
+const disk = vi.hoisted(() => ({ entries: [] as object[], read: (): unknown => ({ content: 'hello' }) }))
 vi.mock('../../../api/backend', async (orig) => ({
   ...(await orig<typeof import('../../../api/backend')>()),
   isTauri: () => false,
-  backendCall: async (cmd: string) => (cmd === 'fs_list' ? { entries: disk.entries, truncated: false } : cmd === 'fs_read' ? { content: 'hello' } : null),
+  backendCall: async (cmd: string) => (cmd === 'fs_list' ? { entries: disk.entries, truncated: false } : cmd === 'fs_read' ? disk.read() : null),
 }))
 
 import { SidePanel } from '../SidePanel'
@@ -43,6 +43,7 @@ const folded = () => useSidePanelStore.setState({ open: { code: false, chat: fal
 Element.prototype.scrollIntoView = () => {}
 
 beforeEach(() => {
+  disk.read = () => ({ content: 'hello' })
   disk.entries = [{ name: 'src', path: '/w/src', isDir: true }, { name: 'README.md', path: '/w/README.md', isDir: false }]
   useUIStore.setState({ viewportWidth: 1400 })
   useChatStore.setState({ activeConversationId: ID, conversations: [] })
@@ -314,5 +315,40 @@ describe('the keys and a command that waits in the conversation', () => {
     enter()
     expect(chat.yes).not.toHaveBeenCalled()
     chat.stop()
+  })
+})
+
+describe('a file or a comparison that is not the usual', () => {
+  const open = (path: string, line?: number) => act(async () => { useSidePanelStore.getState().showFile('code', ID, path, line) })
+
+  it('says that a file is gone, and passes on every other reason of the backend', async () => {
+    // Rust answers with a sentence, not with an Error.
+    disk.read = () => { throw 'File not found: /w/gone.ts' }
+    show({ surface: 'code' })
+    await open('gone.ts')
+    expect((await screen.findByText('There is no file at this path.'))).toBeTruthy()
+    disk.read = () => { throw 'Permission denied' }
+    await open('locked.ts')
+    expect(await screen.findByText('Permission denied')).toBeTruthy()
+  })
+
+  it('says when the line that was asked for is behind the end of the preview', async () => {
+    disk.read = () => ({ content: 'const a = 1\n'.repeat(30_000), encoding: 'utf8' })
+    useSidePanelStore.setState({ view: { [ID]: 'file' }, file: { [ID]: { path: 'big.ts', line: 29_000, seq: 1 } } })
+    show({ surface: 'code' })
+    expect(await screen.findByText(/^Line 29.?000 is further down than this preview goes\.$/, undefined, { timeout: 20_000 })).toBeTruthy()
+  }, 30_000)
+
+  it('draws a new file of thousands of lines in steps', async () => {
+    const now = Array.from({ length: 3000 }, (_, i) => `l${i}\n`).join('')
+    disk.read = () => ({ content: now, encoding: 'utf8' })
+    useCheckpointStore.setState({ byConv: { [ID]: [{ messageId: 'm', at: 1, files: { '/w/big.txt': { target: { path: '/w/big.txt', workingDirectory: '/w' }, before: { kind: 'missing' } } } }] } } as never)
+    useSidePanelStore.setState({ view: { [ID]: 'changes' } })
+    show({ surface: 'code' })
+    const drawn = () => document.querySelectorAll('[data-kind]').length
+    await waitFor(() => expect(drawn()).toBe(200))
+    fireEvent.click(screen.getByText(/^Show 2.?000 more lines$/))
+    expect(drawn()).toBe(2200)
+    act(() => useCheckpointStore.setState({ byConv: {} }))
   })
 })

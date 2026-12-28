@@ -58,7 +58,7 @@ export function useFileTree(folder: PanelFolder): FileTree {
     } catch (e) {
       // A sandbox that no run has written to yet is not on disk. That is an
       // empty folder and not a failure.
-      if (dir === root && !sandboxChat) setError({ key, text: e instanceof Error ? e.message : 'Failed to read directory' })
+      if (dir === root && !sandboxChat) setError({ key, text: e instanceof Error ? e.message : typeof e === 'string' && e ? e : 'Failed to read directory' })
       patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: EMPTY_LISTING } }))
     } finally {
       setBusy((b) => b.filter((p) => p !== dir))

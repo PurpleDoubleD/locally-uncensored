@@ -37,6 +37,7 @@ import {
   previewLanguageFor,
 } from '../../lib/file-preview'
 import { isWithinRoot, type ExplorerNode } from '../../lib/explorer-tree'
+import { beforeFromError } from '../../lib/agent-core/checkpoints'
 import { formatCount } from '../../lib/formatters'
 import { Hinweis } from '../ui/Hinweis'
 
@@ -63,6 +64,9 @@ type PreviewState =
   | { status: 'html'; doc: string }
   | { status: 'image'; url: string }
   | { status: 'binary'; bytes: number }
+
+/** Rust says why as a plain sentence, everything else as an Error. */
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : typeof e === 'string' ? e : '')
 
 export function base64ToBlobUrl(base64: string, mime: string): string {
   const binary = atob(base64)
@@ -170,7 +174,7 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
         setState({ status: 'text', text: capped.text, truncated: capped.truncated })
       } catch (e) {
         if (cancelled) return
-        setState({ status: 'error', message: e instanceof Error ? e.message : 'Preview failed' })
+        setState({ status: 'error', message: beforeFromError(e).kind === 'missing' ? 'There is no file at this path.' : errorText(e) || 'Preview failed' })
       }
     }
 
@@ -237,6 +241,10 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
 
         {state.status === 'text' && (
           <>
+            {source && line && state.truncated && line > state.text.split('\n').length && (
+              // It opens at the top then, and would look like the wrong place.
+              <Hinweis className="px-3 pt-2">Line {formatCount(line)} is further down than this preview goes.</Hinweis>
+            )}
             {source ? (
               <CodeText text={state.text} language={previewLanguageFor(node.name)} line={line} lineSeq={lineSeq} />
             ) : (
