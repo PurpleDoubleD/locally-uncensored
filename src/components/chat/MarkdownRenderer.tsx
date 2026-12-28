@@ -14,6 +14,7 @@ import { log } from '../../lib/logger'
 import type { Components, Options } from 'react-markdown'
 import { rehypeQuoteHighlight } from '../../lib/chat-highlight'
 import { useChatHighlight } from './ChatLookScope'
+import { useT } from '../../i18n'
 
 interface Props {
   content: string
@@ -198,10 +199,11 @@ const components: Components = {
 
 /** A file the answer names, one click away while a panel with a folder is there. */
 function FileRef({ path, line, children }: { path: string; line?: number; children: ReactNode }) {
+  const tr = useT()
   const files = useSidePanelStore((s) => !!s.mounted?.files)
   if (!files) return children
   return (
-    <button type="button" onClick={() => jumpToFile(path, line)} title="Open in the panel" data-testid="file-ref" className="inline cursor-pointer text-left hover:underline">
+    <button type="button" onClick={() => jumpToFile(path, line)} title={tr('panel.openInPanel')} data-testid="file-ref" className="inline cursor-pointer text-left hover:underline">
       {children}
     </button>
   )

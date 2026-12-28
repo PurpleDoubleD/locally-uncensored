@@ -17,6 +17,7 @@ import { EMPTY_LISTING, flattenTree, loadChildren, parseListing, toggleExpanded,
 import { mentionIndexFor, rankMentions, type MentionEntry } from '../../lib/file-mentions'
 import { workspacePickRefusedMessage } from '../../lib/workspace-rejected'
 import type { PanelFolder } from './folder'
+import { t } from '../../i18n'
 
 const fsList: FsList = (args) => backendCall('fs_list', args as unknown as Record<string, unknown>)
 
@@ -54,13 +55,13 @@ export function useFileTree(folder: PanelFolder): FileTree {
       const listing = sandboxChat
         ? parseListing(await backendCall('fs_list', { path: dir, recursive: false, pattern: null, chatId: sandboxChat }))
         : await loadChildren(dir, root, fsList)
-      if (JSON.stringify(listing) !== JSON.stringify(useTrees.getState().byKey[key]?.listings[dir])) patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: listing } }))
+      if (JSON.stringify(listing) !== JSON.stringify(useTrees.getState().byKey[key]?.listings[dir])) patch(key, (tree) => ({ ...tree, listings: { ...tree.listings, [dir]: listing } }))
       if (dir === root) setError(null)
     } catch (e) {
       // A sandbox that no run has written to yet is not on disk. That is an
       // empty folder and not a failure.
-      if (dir === root && !sandboxChat) setError({ key, text: e instanceof Error ? e.message : typeof e === 'string' && e ? e : 'Failed to read directory' })
-      patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: EMPTY_LISTING } }))
+      if (dir === root && !sandboxChat) setError({ key, text: e instanceof Error ? e.message : typeof e === 'string' && e ? e : t('panel.folderUnread') })
+      patch(key, (tree) => ({ ...tree, listings: { ...tree.listings, [dir]: EMPTY_LISTING } }))
     } finally {
       setBusy((b) => b.filter((p) => p !== dir))
     }
@@ -97,7 +98,7 @@ export function useFileTree(folder: PanelFolder): FileTree {
 
   const toggle = (node: ExplorerNode) => {
     const next = toggleExpanded(tree.expanded, node.path)
-    patch(key, (t) => ({ ...t, expanded: next }))
+    patch(key, (tree) => ({ ...tree, expanded: next }))
     if (next.includes(node.path) && !tree.listings[node.path]) void load(node.path)
   }
 

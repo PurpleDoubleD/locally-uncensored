@@ -2,6 +2,7 @@ import { useStagedChangesStore } from '../../stores/stagedChangesStore'
 import { useCodexStore } from '../../stores/codexStore'
 import { useAgentTaskStore } from '../../stores/agentTaskStore'
 import { useTerminalStore } from './terminal-session'
+import { t } from '../../i18n'
 
 /** What the panel has to say while it is folded. */
 export interface PanelMarks {
@@ -20,13 +21,13 @@ export function usePanelMarks(conversationId: string | null): PanelMarks {
   const plan = useCodexStore((s) => !!conversationId && !!s.planApprovalByConversation[conversationId])
   const byConv = useAgentTaskStore((s) => s.byConv)
   const shell = useTerminalStore((s) => !!conversationId && s.sessions[conversationId]?.status === 'running')
-  const all = Object.entries(byConv).flatMap(([id, list]) => list.map((t) => ({ here: id === conversationId, status: t.status })))
+  const all = Object.entries(byConv).flatMap(([id, list]) => list.map((task) => ({ here: id === conversationId, status: task.status })))
   return {
     waiting: changes + (plan ? 1 : 0),
     plan,
-    running: all.filter((t) => t.here && t.status === 'running').length,
-    elsewhere: all.filter((t) => !t.here && t.status === 'running').length,
-    failed: all.filter((t) => t.here && t.status === 'failed').length,
+    running: all.filter((a) => a.here && a.status === 'running').length,
+    elsewhere: all.filter((a) => !a.here && a.status === 'running').length,
+    failed: all.filter((a) => a.here && a.status === 'failed').length,
     shell,
   }
 }
@@ -35,11 +36,11 @@ export function usePanelMarks(conversationId: string | null): PanelMarks {
 export function marksInWords(m: PanelMarks): string {
   const changes = m.waiting - (m.plan ? 1 : 0)
   return [
-    m.plan ? 'A plan is waiting for your approval' : '',
-    changes ? `${changes} ${changes === 1 ? 'change' : 'changes'} waiting for you` : '',
-    m.running ? `${m.running} background ${m.running === 1 ? 'agent' : 'agents'} running` : '',
-    m.elsewhere ? `${m.elsewhere} running in other chats, costs credits` : '',
-    m.failed ? `${m.failed} failed` : '',
-    m.shell ? 'Your terminal is open' : '',
+    m.plan ? t('panel.planWaits') : '',
+    changes ? t(changes === 1 ? 'panel.changeWaits' : 'panel.changesWait', { n: changes }) : '',
+    m.running ? t(m.running === 1 ? 'panel.agentRuns' : 'panel.agentsRun', { n: m.running }) : '',
+    m.elsewhere ? t('panel.runningElsewhere', { n: m.elsewhere }) : '',
+    m.failed ? t('panel.failedCount', { n: m.failed }) : '',
+    m.shell ? t('panel.shellIsOpen') : '',
   ].filter(Boolean).join(', ')
 }

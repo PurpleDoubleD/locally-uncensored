@@ -2,6 +2,7 @@ import { createContext, useContext, type ButtonHTMLAttributes, type ComponentTyp
 import { ArrowLeft, ChevronDown, Square, X } from 'lucide-react'
 import { useSidePanelStore, type PanelSection } from '../../stores/sidePanelStore'
 import { ICON_SM } from '../ui/icon-size'
+import { useT } from '../../i18n'
 
 type Icon = ComponentType<{ size?: number | string; className?: string }>
 type Data = { [key: `data-${string}`]: string | undefined }
@@ -119,12 +120,13 @@ export function PanelSectionBox({ section, title, brief, meta, actions, children
   actions?: ReactNode
   children: ReactNode
 } & HTMLAttributes<HTMLElement> & Data) {
+  const tr = useT()
   const folded = useSidePanelStore((s) => s.folded.includes(section))
   const toggle = useSidePanelStore((s) => s.toggleSection)
   return (
     <section {...rest} aria-label={title} className={`group/section ${folded ? 'pb-1.5' : 'pb-3'}`}>
       <div className="flex h-7 items-center gap-1 pl-3.5 pr-2" data-section-head={folded ? undefined : ''}>
-        <button type="button" onClick={() => toggle(section)} aria-expanded={!folded} title={folded ? `Show ${title.toLowerCase()}` : `Fold ${title.toLowerCase()}`} data-panel-row="" className="flex min-w-0 flex-1 items-center gap-1 self-stretch text-left">
+        <button type="button" onClick={() => toggle(section)} aria-expanded={!folded} title={tr(folded ? 'panel.unfoldPart' : 'panel.foldPart', { part: title.toLowerCase() })} data-panel-row="" className="flex min-w-0 flex-1 items-center gap-1 self-stretch text-left">
           <span className={`t-control shrink-0 ${TITLE}`}>{title}</span>
           <ChevronDown size={ICON_SM} className={`shrink-0 ${NOTE} transition ${folded ? '-rotate-90' : 'opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100'}`} />
           {folded && brief && <span className="t-control flex min-w-0 flex-1 pl-1"><span className={`${ROW_TEXT} min-w-0 truncate ${NOTE}`}>{brief}</span></span>}
@@ -142,7 +144,7 @@ export function PanelSectionBox({ section, title, brief, meta, actions, children
 export const SheetFrame = createContext<{ onBack?: () => void; onClose?: () => void; line?: ReactNode }>({})
 
 /** The one line over a sheet: back, what it is, what can be done with it. */
-export function SheetHead({ title, note, hint, onBack, backLabel = 'Back to the overview', children }: {
+export function SheetHead({ title, note, hint, onBack, backLabel, children }: {
   title: ReactNode
   note?: ReactNode
   /** The whole path or name, on hover. */
@@ -152,6 +154,7 @@ export function SheetHead({ title, note, hint, onBack, backLabel = 'Back to the 
   backLabel?: string
   children?: ReactNode
 }) {
+  const tr = useT()
   const frame = useContext(SheetFrame)
   const back = onBack ?? frame.onBack
   return (
@@ -159,7 +162,7 @@ export function SheetHead({ title, note, hint, onBack, backLabel = 'Back to the 
     {/* As high as the head of the Code view beside it, built the same way, so
         the two hairlines are one. */}
     <div className={`flex shrink-0 items-center gap-1 border-b py-0.5 pr-2 before:h-[var(--control-h-sm)] ${back ? 'pl-1' : 'pl-2.5'} ${LINE}`}>
-      {back && <PanelIconButton icon={ArrowLeft} label={onBack ? backLabel : 'Back to the overview'} onClick={back} data-testid="panel-back" />}
+      {back && <PanelIconButton icon={ArrowLeft} label={(onBack && backLabel) || tr('panel.backToOverview')} onClick={back} data-testid="panel-back" />}
       {typeof title === 'string' ? (
         <span className="flex min-w-0 flex-1 items-baseline gap-2 pl-0.5" title={hint}>
           <span className={`t-control min-w-0 truncate py-1 ${TITLE}`}>{title}</span>
@@ -167,7 +170,7 @@ export function SheetHead({ title, note, hint, onBack, backLabel = 'Back to the 
         </span>
       ) : title}
       {children}
-      {frame.onClose && <PanelIconButton icon={X} label="Close" onClick={frame.onClose} data-testid="sheet-close" />}
+      {frame.onClose && <PanelIconButton icon={X} label={tr('common.close')} onClick={frame.onClose} data-testid="sheet-close" />}
     </div>
     {frame.line}
     </>

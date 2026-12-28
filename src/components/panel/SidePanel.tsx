@@ -52,6 +52,7 @@ import { useChatResults } from './results'
 import { useSessionChanges, type SessionChange } from './session-changes'
 import { usePanelSlot } from './slot'
 import { TerminalDrawer } from './TerminalDrawer'
+import { useT } from '../../i18n'
 
 /** The room between two panes of the app frame (gap-2 in AppShell). */
 const GAP = 8
@@ -73,6 +74,7 @@ interface Props {
 }
 
 export function SidePanel({ surface, agent = false, asked: approval = false, onApprovePlan }: Props) {
+  const tr = useT()
   const conversationId = useChatStore((s) => s.activeConversationId)
   const wanted = usePanelOpen(conversationId)
   const view = usePanelView(conversationId)
@@ -161,7 +163,7 @@ export function SidePanel({ surface, agent = false, asked: approval = false, onA
     <aside
       ref={box}
       tabIndex={-1}
-      aria-label="Panel"
+      aria-label={tr('panel.name')}
       data-testid="side-panel"
       data-view={view}
       onClickCapture={onClickCapture}
@@ -237,6 +239,7 @@ function Sheet({ view, conversationId, folder, changes, loading, results }: {
 
 /** One file of the folder. What the agent changed in it is one click away. */
 function FileSheet({ conversationId, folder, changes }: { conversationId: string | null; folder: PanelFolder; changes: SessionChange[] }) {
+  const tr = useT()
   const focus = useSidePanelStore((s) => s.file[conversationId ?? ''])
   const version = useCodexStore((s) => s.fileTreeVersion)
   if (!focus) return null
@@ -255,7 +258,7 @@ function FileSheet({ conversationId, folder, changes }: { conversationId: string
       lineSeq={focus.seq}
       version={version}
       actions={change && conversationId ? (
-        <button type="button" onClick={() => useSidePanelStore.getState().showChange(conversationId, path)} title="Show the changes" data-testid="file-changes" className="t-mono flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 transition-colors hover:bg-gray-200/70 dark:hover:bg-white/[0.08]">
+        <button type="button" onClick={() => useSidePanelStore.getState().showChange(conversationId, path)} title={tr('panel.showChanges')} data-testid="file-changes" className="t-mono flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 transition-colors hover:bg-gray-200/70 dark:hover:bg-white/[0.08]">
           <ChangeCounts added={change.added} removed={change.removed} />
         </button>
       ) : undefined}
@@ -264,11 +267,12 @@ function FileSheet({ conversationId, folder, changes }: { conversationId: string
 }
 
 function WaitingLine({ text, onShow }: { text: string; onShow: () => void }) {
+  const tr = useT()
   return (
     <button type="button" onClick={onShow} data-testid="panel-waiting-line" className={`t-control flex h-8 shrink-0 items-center gap-2 border-b bg-lu-accent/10 px-3.5 text-left transition-colors hover:bg-lu-accent/20 ${LINE}`}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
       <span className={`min-w-0 flex-1 truncate py-1 ${TITLE}`}>{text}</span>
-      <span className="shrink-0 text-lu-accent-ink dark:text-lu-accent">Show</span>
+      <span className="shrink-0 text-lu-accent-ink dark:text-lu-accent">{tr('panel.showIt')}</span>
     </button>
   )
 }
@@ -379,6 +383,7 @@ function useKeysStayInside(box: React.RefObject<HTMLElement | null>, slot: HTMLE
 
 /** The gap to the conversation: drag it, or move it with the arrow keys. */
 function Handle({ width, room, scale, sheet, onDrag }: { width: number; room: number; scale: number; sheet: boolean; onDrag: (on: boolean) => void }) {
+  const tr = useT()
   const set = (next: number) => {
     const s = useSidePanelStore.getState()
     if (sheet) s.setSheetWidth(next, room)
@@ -388,10 +393,10 @@ function Handle({ width, room, scale, sheet, onDrag }: { width: number; room: nu
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Panel width"
+      aria-label={tr('panel.width')}
       aria-valuenow={width}
       tabIndex={0}
-      title="Drag to resize"
+      title={tr('sidebar.dragToResize')}
       data-testid="panel-resize-handle"
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return

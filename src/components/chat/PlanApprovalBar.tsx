@@ -23,11 +23,13 @@ import { ChevronDown } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { useCodexStore } from '../../stores/codexStore'
 import { useGenerationStore } from '../../stores/generationStore'
-import { resolveApproveTargetMode, CODEX_MODE_SHORT, CODEX_MODE_DESCRIPTIONS } from '../../lib/codex-mode'
+import { resolveApproveTargetMode, CODEX_MODE_SHORT } from '../../lib/codex-mode'
 import { CODEX_PLAN_APPROVED_INSTRUCTION } from '../../lib/codex-plan-prompt'
 import { LINE, NAME, NOTE, ROW_TEXT, TITLE } from '../panel/parts'
+import { useT } from '../../i18n'
 
 export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string) => void }) {
+  const tr = useT()
   const [expanded, setExpanded] = useState(true)
   const activeConversationId = useChatStore((s) => s.activeConversationId)
   const approval = useCodexStore((s) =>
@@ -64,25 +66,25 @@ export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string
         <button
           onClick={() => setExpanded(!expanded)}
           aria-expanded={expanded}
-          title={expanded ? 'Hide the full plan' : 'Show the full plan'}
+          title={tr(expanded ? 'panel.hidePlan' : 'panel.showPlan')}
           className="flex min-h-8 min-w-24 flex-1 items-center gap-1 text-left"
         >
-          <span className={`t-control truncate py-1 ${TITLE}`}>Plan ready</span>
+          <span className={`t-control truncate py-1 ${TITLE}`}>{tr('panel.planReady')}</span>
           <ChevronDown size={12} className={`shrink-0 transition-transform ${NOTE} ${expanded ? '' : '-rotate-90'}`} />
         </button>
         <button
           onClick={() => setPlanApproval(activeConversationId, null)}
-          title="Dismiss the plan without running it"
+          title={tr('panel.dismissPlan')}
           className="lu-control"
         >
-          Dismiss
+          {tr('common.dismiss')}
         </button>
         {expanded && <button
           onClick={approve}
-          title={`Runs the plan in ${CODEX_MODE_SHORT[target]} mode. ${CODEX_MODE_DESCRIPTIONS[target]}`}
+          title={tr('panel.runsPlan', { mode: CODEX_MODE_SHORT[target], what: tr(`panel.mode.${target}`) })}
           className="lu-control lu-primary"
         >
-          {`Approve and run (${CODEX_MODE_SHORT[target]})`}
+          {tr('panel.approveAndRun', { mode: CODEX_MODE_SHORT[target] })}
         </button>}
       </div>
       {expanded && (

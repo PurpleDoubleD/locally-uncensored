@@ -22,6 +22,7 @@ import { CodeText } from './CodeText'
 import { dirName, type PanelFolder } from './folder'
 import { LINE, NOTE, PanelEmpty, PanelIconButton, PanelRow, PanelSectionBox, SheetHead } from './parts'
 import type { ChatResult } from './results'
+import { useT } from '../../i18n'
 
 type MediaResult = Extract<ChatResult, { url: string }>
 
@@ -76,22 +77,24 @@ function DocumentRows({ results, folder, onPick }: ListProps & PickProps) {
 
 /** What the chat made, as a part of the overview: the newest of it. */
 export function ResultsSection({ results, folder, onAll }: ListProps & { onAll: () => void }) {
+  const tr = useT()
   if (results.length === 0) return null
   const media = results.filter(isMedia)
   const rest = results.filter((r) => !isMedia(r))
   const more = media.length > THUMBS || rest.length > DOCS
   return (
-    <PanelSectionBox section="results" title="Results" data-testid="overview-results">
+    <PanelSectionBox section="results" title={tr('panel.results')} data-testid="overview-results">
       {media.length > 0 && (
         <div className="grid grid-cols-5 gap-1.5 px-3.5 pb-1.5 pt-0.5"><Thumbs results={media.slice(0, THUMBS)} /></div>
       )}
       <DocumentRows results={rest.slice(0, DOCS)} folder={folder} />
-      {more && <PanelRow name={`All ${results.length} results`} quiet onClick={onAll} />}
+      {more && <PanelRow name={tr('panel.allResults', { n: results.length })} quiet onClick={onAll} />}
     </PanelSectionBox>
   )
 }
 
 export function ResultsView({ results, folder }: ListProps) {
+  const tr = useT()
   const conversationId = useChatStore((s) => s.activeConversationId)
   // Which one is open is kept per chat in the store: a click in the
   // conversation opens one too.
@@ -104,10 +107,10 @@ export function ResultsView({ results, folder }: ListProps) {
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="results-view">
-      <SheetHead title="Results" note={results.length > 0 ? 'made in this chat' : undefined} />
+      <SheetHead title={tr('panel.results')} note={results.length > 0 ? tr('panel.madeHere') : undefined} />
       {results.length === 0 ? (
-        <PanelEmpty title="Nothing made in this chat yet" testid="results-empty">
-          Pictures, videos and documents from this chat are collected here.
+        <PanelEmpty title={tr('panel.noResults')} testid="results-empty">
+          {tr('panel.resultsHow')}
         </PanelEmpty>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto py-1.5 scrollbar-thin">
@@ -124,12 +127,13 @@ export function ResultsView({ results, folder }: ListProps) {
 /** A picture or clip of the chat: a ComfyUI address, a file the Mac engine
  *  wrote, or a cloud result. */
 function Media({ result, thumb }: { result: MediaResult; thumb?: boolean }) {
+  const tr = useT()
   const local = useDisplayableMediaUrl(result.url)
   const [failed, setFailed] = useState(false)
   const rescue = useComfyViewRescueState(isRescuableComfyView(result.url) ? result.url : null, failed)
   const src = rescue.url ?? local.url
   const gone = local.missing || (failed && !rescue.url && !rescue.waiting)
-  if (gone) return <span className="t-micro flex h-full items-center justify-center p-2 text-center text-gray-500 dark:text-gray-400">No longer on disk</span>
+  if (gone) return <span className="t-micro flex h-full items-center justify-center p-2 text-center text-gray-500 dark:text-gray-400">{tr('panel.notOnDisk')}</span>
   if (!src || rescue.waiting) return <span className="flex h-full items-center justify-center"><Loader2 size={ICON_SM} className="animate-spin text-gray-500" /></span>
   const fit = thumb ? 'h-full w-full object-cover' : 'max-h-full max-w-full object-contain'
   if (result.kind === 'audio') return <audio src={src} controls className="w-full" onError={() => setFailed(true)} />
@@ -145,6 +149,7 @@ function Media({ result, thumb }: { result: MediaResult; thumb?: boolean }) {
 }
 
 function ResultPage({ result, onBack }: { result: Exclude<ChatResult, { kind: 'file' }>; onBack?: () => void }) {
+  const tr = useT()
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState<ArtifactSaveState>('idle')
   const text = result.kind === 'text' ? result.artifact.content : result.prompt ?? ''
@@ -171,10 +176,10 @@ function ResultPage({ result, onBack }: { result: Exclude<ChatResult, { kind: 'f
   const canSave = result.kind === 'text' || !!comfy
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="result-page">
-      <SheetHead title={result.name} hint={result.name} onBack={onBack} backLabel="Back to the results">
-        {saved === 'failed' && <span className="t-micro shrink-0 text-red-600 dark:text-red-400">Not saved</span>}
-        {text && <PanelIconButton icon={copied ? Check : Copy} label={copied ? 'Copied' : result.kind === 'text' ? 'Copy' : 'Copy the prompt'} onClick={copy} />}
-        {canSave && <PanelIconButton icon={saved === 'done' ? Check : Download} label={saved === 'done' ? 'Saved' : 'Download'} disabled={saved === 'saving'} onClick={() => void save()} />}
+      <SheetHead title={result.name} hint={result.name} onBack={onBack} backLabel={tr('panel.backToResults')}>
+        {saved === 'failed' && <span className="t-micro shrink-0 text-red-600 dark:text-red-400">{tr('panel.notSaved')}</span>}
+        {text && <PanelIconButton icon={copied ? Check : Copy} label={tr(copied ? 'sidebar.copied' : result.kind === 'text' ? 'panel.copy' : 'panel.copyPrompt')} onClick={copy} />}
+        {canSave && <PanelIconButton icon={saved === 'done' ? Check : Download} label={tr(saved === 'done' ? 'panel.saved' : 'panel.download')} disabled={saved === 'saving'} onClick={() => void save()} />}
       </SheetHead>
       {result.kind === 'text' ? (
         <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">

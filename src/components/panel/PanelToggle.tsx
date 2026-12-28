@@ -4,6 +4,7 @@ import { panelCovers, usePanelOpen, useSidePanelStore } from '../../stores/sideP
 import { useUIStore } from '../../stores/uiStore'
 import { shortcutKeys } from '../../hooks/useKeyboardShortcuts'
 import { marksInWords, usePanelMarks } from './marks'
+import { useT } from '../../i18n'
 
 /**
  * The switch of the right panel, at the right end of the header like the
@@ -13,6 +14,7 @@ import { marksInWords, usePanelMarks } from './marks'
  * once the panel has something to show.
  */
 export function PanelToggle() {
+  const tr = useT()
   const mounted = useSidePanelStore((s) => s.mounted)
   const toggle = useSidePanelStore((s) => s.toggle)
   const conversationId = useChatStore((s) => s.activeConversationId)
@@ -24,7 +26,7 @@ export function PanelToggle() {
 
   const words = open ? '' : marksInWords(marks)
   const busy = marks.running + marks.elsewhere
-  const label = held ? 'The chat asks you something first' : open ? 'Hide the panel' : 'Show the panel'
+  const label = held ? tr('panel.askedFirst') : open ? tr('panel.hide') : tr('panel.show')
   const ask = !open && marks.waiting > 0
   return (
     <button
@@ -45,7 +47,7 @@ export function PanelToggle() {
       }`}
     >
       {ask ? (
-        <span className="t-control whitespace-nowrap" data-testid="panel-mark" data-tone="ask">{marks.waiting} waiting</span>
+        <span className="t-control whitespace-nowrap" data-testid="panel-mark" data-tone="ask">{tr('panel.waitingShort', { n: marks.waiting })}</span>
       ) : !open && busy > 0 ? (
         <span className="t-mono flex items-center gap-1" data-testid="panel-mark" data-tone="busy">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />{busy}

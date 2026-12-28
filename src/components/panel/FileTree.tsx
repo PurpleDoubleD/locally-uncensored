@@ -12,6 +12,7 @@ import { baseName, dirName, sameFile, type PanelFolder } from './folder'
 import { NOTE, PanelRow } from './parts'
 import { ChangeCounts } from './ChangesView'
 import type { SessionChange } from './session-changes'
+import { useT } from '../../i18n'
 
 /** Room per level of depth. */
 const STEP = 12
@@ -23,6 +24,7 @@ export function FileRows({ tree, folder, changes, openPath, onOpen }: {
   openPath?: string
   onOpen: (path: string) => void
 }) {
+  const tr = useT()
   // By name, so a folder of hundreds is not compared with every change; and
   // the folders something changed in, for the ones that are closed.
   const { byName, dirs } = useMemo(() => {
@@ -59,7 +61,7 @@ export function FileRows({ tree, folder, changes, openPath, onOpen }: {
               lead={!node.isDirectory ? null : tree.busy.includes(node.path) ? <Loader2 size={ICON_SM} className="animate-spin" /> : <ChevronRight size={ICON_SM} className={`transition-transform ${expanded ? 'rotate-90' : ''}`} />}
               name={node.name}
               title={node.path}
-              meta={change ? <ChangeCounts added={change.added} removed={change.removed} /> : inside ? <span className="h-1 w-1 rounded-full bg-emerald-600 dark:bg-emerald-400" title="Something in here changed" /> : undefined}
+              meta={change ? <ChangeCounts added={change.added} removed={change.removed} /> : inside ? <span className="h-1 w-1 rounded-full bg-emerald-600 dark:bg-emerald-400" title={tr('panel.changedInside')} /> : undefined}
               selected={!!openPath && !node.isDirectory && sameFile(folder, openPath, node.path)}
               expanded={node.isDirectory ? expanded : undefined}
               onClick={() => (node.isDirectory ? tree.toggle(node) : onOpen(node.path))}
@@ -75,10 +77,11 @@ export function FileRows({ tree, folder, changes, openPath, onOpen }: {
 }
 
 export function FileHits({ hits, onOpen }: { hits: MentionEntry[] | null; onOpen: (path: string) => void }) {
-  if (!hits) return <p className={`t-micro px-3.5 py-2 ${NOTE}`}>Looking...</p>
+  const tr = useT()
+  if (!hits) return <p className={`t-micro px-3.5 py-2 ${NOTE}`}>{tr('panel.looking')}</p>
   return (
     <div className="py-1.5" data-testid="files-hits">
-      {hits.length === 0 && <p className={`t-micro px-3.5 py-2 ${NOTE}`}>No file matches.</p>}
+      {hits.length === 0 && <p className={`t-micro px-3.5 py-2 ${NOTE}`}>{tr('panel.noMatch')}</p>}
       {hits.map((e) => (
         <PanelRow key={e.rel} name={baseName(e.rel)} note={e.rel.includes('/') ? e.rel.slice(0, e.rel.lastIndexOf('/')) : ''} title={e.rel} onClick={() => onOpen(e.abs)} />
       ))}
@@ -89,11 +92,12 @@ export function FileHits({ hits, onOpen }: { hits: MentionEntry[] | null; onOpen
 /** The two things a listing has to admit: the backend cut it off at 500, and
  *  the filter took entries out. */
 function ListingHints({ listing, depth }: { listing: ExplorerListing; depth: number }) {
+  const tr = useT()
   if (!listing.truncated && listing.hidden === 0) return null
   return (
     <div style={{ paddingLeft: depth * STEP + 34 }} className={`t-micro py-1 pr-3 ${NOTE}`}>
-      {listing.truncated && <p data-testid="explorer-truncated">shortened, first {FS_LIST_CAP} entries only</p>}
-      {listing.hidden > 0 && <p title={EXPLORER_IGNORED.join(', ')}>{listing.hidden} hidden ({EXPLORER_IGNORED.join(', ')})</p>}
+      {listing.truncated && <p data-testid="explorer-truncated">{tr('panel.shortened', { n: FS_LIST_CAP })}</p>}
+      {listing.hidden > 0 && <p title={EXPLORER_IGNORED.join(', ')}>{tr('panel.hidden', { n: listing.hidden, names: EXPLORER_IGNORED.join(', ') })}</p>}
     </div>
   )
 }

@@ -5,9 +5,10 @@ import { useAgentModeStore } from '../../stores/agentModeStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useChatStore } from '../../stores/chatStore'
 import type { PanelSurface } from '../../stores/sidePanelStore'
-import { CODEX_WORKDIR_LOCK_TITLE, codexBusyReason, codexFallbackLabel } from '../../lib/codex-workdir'
+import { codexBusyReason, codexFallbackLabel } from '../../lib/codex-workdir'
 import { resolveWorkspacePath } from '../../api/agents/workspace-resolve'
 import { useMentionRoot } from '../../hooks/useMentionRoot'
+import { useT } from '../../i18n'
 
 /** The root of a chat without a real folder: its own sandbox, which only the
  *  Rust side knows the place of. */
@@ -34,6 +35,7 @@ export interface PanelFolder {
 
 export function usePanelFolder(surface: PanelSurface): PanelFolder {
   const conversationId = useChatStore((s) => s.activeConversationId)
+  const tr = useT()
   const isCode = surface === 'code'
   const picked = useCodexStore((s) => s.workingDirectory)
 
@@ -63,7 +65,7 @@ export function usePanelFolder(surface: PanelSurface): PanelFolder {
     root: path || (sandboxChat ? SANDBOX_ROOT : ''),
     key: `${path}|${sandboxChat ?? ''}`,
     fallbackLabel: codexFallbackLabel(resolveWorkspacePath({ perChat: perChatWorkspace, defaultWorkspace }), sandboxSlug),
-    lockTitle: lockReason ? CODEX_WORKDIR_LOCK_TITLE[lockReason] : null,
+    lockTitle: lockReason ? tr(lockReason === 'loop' ? 'panel.heldByLoop' : 'panel.heldByRun') : null,
   }
 }
 

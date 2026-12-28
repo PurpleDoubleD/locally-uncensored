@@ -49,6 +49,7 @@ import { fileUrlToPath, readLocalFileAsBlobUrl, displayableMedia, type MediaRead
 import { hiddenFromTranscript } from '../../lib/transcript-visibility'
 import { MOTION_S } from '../ui/motion'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
+import { useT } from '../../i18n'
 
 // F1 (konata3602 commitment 2026-05-23) + render fix (konata3602 bug 2026-06-07)
 // — when image_generate / video_generate / screenshot produce a ComfyUI output,
@@ -326,6 +327,7 @@ function ShellCallExtras({ args }: { args: Record<string, unknown> | undefined }
 }
 
 function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
+  const tr = useT()
   // Default: collapsed (closed)
   const [open, setOpen] = useState(toolCall.status === 'pending_approval')
 
@@ -529,8 +531,8 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
           <button
             type="button"
             onClick={() => (stat ? jumpToChange(filePath) : jumpToFile(filePath, fileLine))}
-            title={stat ? 'Show the changes' : 'Open the file'}
-            aria-label={stat ? 'Show the changes' : 'Open the file'}
+            title={tr(stat ? 'panel.showChanges' : 'panel.openFile')}
+            aria-label={tr(stat ? 'panel.showChanges' : 'panel.openFile')}
             data-testid="tool-open-in-panel"
             className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-400 transition-opacity hover:text-gray-900 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover/tool:opacity-100 dark:text-gray-500 dark:hover:text-gray-100"
           >

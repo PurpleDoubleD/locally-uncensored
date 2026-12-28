@@ -20,6 +20,7 @@ import { useChatStore } from '../stores/chatStore'
 import { resolveChatWorkspaceSlug } from '../api/workspace-slug'
 import { mergeThreeWay } from './three-way-merge'
 import { contentWithDecisions, describeHunk } from './hunks'
+import { t } from '../i18n'
 
 /**
  * Line endings, the difference between "merged" and "we refused your own edit".
@@ -97,7 +98,7 @@ async function reconcile(
   // empty base and was overwritten without the drift check ever seeing it.
   if (typeof res?.content !== 'string' && (res?.encoding === 'binary' || res?.encoding === 'base64')) {
     throw new Error(
-      `${change.path} is not a UTF-8 text file on disk, so this edit cannot be checked against it and was not applied. Reject this one and let the model read the file again.`,
+      t('panel.notText', { path: change.path }),
     )
   }
   const current = res?.content ?? ''
@@ -115,7 +116,7 @@ async function reconcile(
     return { content: withEol(merged.content, eol), merged: merged.mergedRegions, before }
   }
   throw new Error(
-    `${change.path} changed on disk in the same ${merged.conflicts === 1 ? 'place' : 'places'} this edit touches, so applying it would drop those changes. Everything else was left alone. Reject this one and let the model read the file again.`,
+    t(merged.conflicts === 1 ? 'panel.conflictOne' : 'panel.conflictMore', { path: change.path }),
   )
 }
 

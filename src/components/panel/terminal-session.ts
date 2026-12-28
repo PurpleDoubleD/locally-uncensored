@@ -11,6 +11,7 @@ import { create } from 'zustand'
 import { backendCall, isTauri } from '../../api/backend'
 import { useChatStore } from '../../stores/chatStore'
 import { folderMayHaveChanged } from './folder-watch'
+import { t } from '../../i18n'
 
 export interface TerminalSession {
   conversationId: string
@@ -90,7 +91,7 @@ export async function startTerminal(conversationId: string, where: { workingDire
   measured.delete(conversationId)
   useTerminalStore.setState((s) => ({ sessions: { ...s.sessions, [conversationId]: { conversationId, id: null, cwd: '', status: 'starting' } } }))
   try {
-    if (!isTauri()) throw new Error('The terminal is a part of the desktop app.')
+    if (!isTauri()) throw new Error(t('panel.terminalDesktop'))
     const { Channel } = await import('@tauri-apps/api/core')
     const onEvent = new Channel<PtyEvent>()
     onEvent.onmessage = (e) => {

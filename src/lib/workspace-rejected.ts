@@ -15,6 +15,8 @@
  * Wortlaut pruefbar ist. Ohne Renderer im Testlauf waere er sonst die einzige
  * Stelle dieser Reparatur, die niemand messen kann.
  */
+import { t } from '../i18n'
+
 /**
  * Der Grund aus einem geworfenen Ding. `backendCall` wirft nicht immer ein
  * Error. Ein roher String muss genauso durchkommen wie eine Message, sonst
@@ -50,11 +52,7 @@ export function workspaceRejectedMessage(pfad: string, fehler: unknown): string 
  * hat.
  */
 export function workspacePickRefusedMessage(fehler: unknown): string {
-  return (
-    `That folder cannot be the workspace: ${grundText(fehler)}. `
-    + `The folder was not taken. `
-    + `Pick a project folder, not a drive root, a home directory or a system folder.`
-  )
+  return t('panel.folderRefused', { reason: grundText(fehler) })
 }
 
 /**
@@ -76,9 +74,5 @@ export function workspacePickRefusedMessage(fehler: unknown): string {
  * nennt nur den Knopf, der den Dialog oeffnet.
  */
 export function rememberedWorkspaceRefusedMessage(pfad: string, fehler: unknown): string {
-  return (
-    `Cannot use "${pfad}" as the workspace: ${grundText(fehler)}. `
-    + `The folder was not taken. `
-    + `Choose one with "Pick a folder…" instead.`
-  )
+  return t('panel.folderRemembered', { path: pfad, reason: grundText(fehler) })
 }

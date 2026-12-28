@@ -17,6 +17,7 @@
 
 import { diffLines } from './diff'
 import { formatCount } from './formatters'
+import { t } from '../i18n'
 
 export interface HunkLine {
   kind: 'context' | 'add' | 'remove'
@@ -195,8 +196,8 @@ export function hunksUpTo(hunks: readonly Hunk[], max: number): { shown: Hunk[];
 
 /** The button behind them. */
 export function moreLabel({ parts, lines }: { parts: number; lines: number }): string {
-  if (lines > 0) return `Show ${formatCount(Math.min(lines, MORE_LINES))} more ${lines === 1 ? 'line' : 'lines'}`
-  return parts > 0 ? `Show ${parts} more ${parts === 1 ? 'part' : 'parts'}` : ''
+  if (lines > 0) return t(lines === 1 ? 'panel.moreLine' : 'panel.moreLines', { n: formatCount(Math.min(lines, MORE_LINES)) })
+  return parts > 0 ? t(parts === 1 ? 'panel.morePart' : 'panel.moreParts', { n: parts }) : ''
 }
 
 function isLastWithoutEol(lines: string[], i: number): boolean {

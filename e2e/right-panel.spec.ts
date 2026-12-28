@@ -701,3 +701,95 @@ test('the preview is cleared again', async ({ page }) => {
   await page.getByTestId('panel-back').click()
   await expect(page.getByTestId('preview-open')).toHaveText('Preview')
 })
+
+/** What a person can read in the panel, and what a screen reader or a
+ *  resting pointer says there. */
+const said = (page: Page) => page.evaluate(() => {
+  const out = new Set<string>()
+  for (const root of document.querySelectorAll('[data-testid="side-panel"], [data-testid="panel-toggle"]')) {
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      if (el.closest('.xterm')) continue
+      for (const a of ['title', 'aria-label', 'placeholder']) out.add(el.getAttribute(a) ?? '')
+      out.add([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim())
+    }
+  }
+  return [...out].filter((t) => /[a-z]{2,}/i.test(t))
+})
+
+test('the panel speaks the language of the app', async ({ page }) => {
+  await boot(page)
+  await openCode(page)
+  const heard = new Set<string>()
+  const listen = async () => { for (const t of await said(page)) heard.add(t) }
+  await run(page)
+  await appModules(page, ['/src/stores/settingsStore.ts', '/src/stores/stagedChangesStore.ts', '/src/i18n/en.ts', '/src/i18n/it.ts'])
+  const speak = (language: string) => page.evaluate((l) => (window as unknown as AppWindow).__APP__['/src/stores/settingsStore.ts'].useSettingsStore.getState().updateSettings({ language: l }), language)
+  await speak('it')
+  await listen()
+  await agents(page)
+  await pictures(page)
+  await listen()
+  const show = async (view: string) => {
+    await page.evaluate((v) => {
+      const app = (window as unknown as AppWindow).__APP__
+      app['/src/stores/sidePanelStore.ts'].useSidePanelStore.getState().show(app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId, v)
+    }, view)
+    await still(page)
+    await listen()
+  }
+  for (const one of ['changes', 'results']) await show(one)
+  await show('overview')
+  await page.getByTestId('overview-change').first().click()
+  await still(page)
+  await listen()
+  await page.getByTestId('panel-back').click()
+  await page.evaluate(() => {
+    const app = (window as unknown as AppWindow).__APP__
+    const id = app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId
+    app['/src/stores/codexStore.ts'].useCodexStore.getState().setPlanApproval(id, { planText: '1. x' })
+    const lines = (n: string) => Array.from({ length: 40 }, (_, i) => `${i % 20 ? i : n + i}`).join('\n')
+    for (const f of ['a.ts', 'b.ts']) app['/src/stores/stagedChangesStore.ts'].useStagedChangesStore.getState().stage(id, { path: `/Users/e2e/shop/${f}`, oldContent: lines('o'), newContent: lines('n'), sourceTool: 'file_write' })
+  })
+  await still(page)
+  await listen()
+  await show('changes')
+  await sheet(page).getByTestId('staged-hunk').first().hover()
+  await sheet(page).getByTestId('hunk-reject').first().click()
+  await listen()
+  await page.getByTestId('panel-back').click()
+  for (const file of ['README.md', 'index.html']) {
+    await row(page, file).click()
+    await expect(page.getByTestId('file-preview')).toBeVisible()
+    await still(page)
+    await listen()
+    await page.getByTestId('panel-back').click()
+  }
+  await page.getByTestId('preview-open').click()
+  await still(page)
+  await listen()
+  await page.getByTestId('terminal-toggle').click()
+  await still(page)
+  await listen()
+  // And where nothing is yet.
+  await speak('en')
+  await openNewChat(page)
+  await speak('it')
+  for (const one of ['preview', 'results', 'changes', 'overview']) await show(one)
+  await speak('en')
+  await page.getByRole('button', { name: 'Chat', exact: true }).first().click()
+  await openNewChat(page)
+  await speak('it')
+  for (const one of ['documents', 'preview', 'results']) await show(one)
+
+  const english = await page.evaluate((texts) => {
+    const app = (window as unknown as AppWindow).__APP__
+    const en: Record<string, string> = app['/src/i18n/en.ts'].en
+    const it: Record<string, string> = app['/src/i18n/it.ts'].it
+    const as = (text: string) => new RegExp(`^${text.split(/\{\w+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`)
+    const own = Object.values(it).map(as)
+    const foreign = Object.keys(en).filter((k) => en[k] !== it[k] && /[a-z]{2,}/i.test(en[k].replace(/\{\w+\}/g, ''))).map((k) => as(en[k]))
+    return texts.filter((t) => !own.some((r) => r.test(t)) && foreign.some((r) => r.test(t)))
+  }, [...heard])
+  expect(heard.size).toBeGreaterThan(60)
+  expect(english).toEqual([])
+})

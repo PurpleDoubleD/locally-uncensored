@@ -81,7 +81,7 @@ describe('settings sections have a heading key', () => {
 })
 
 // Names that are the same in every language.
-const NAMES = new Set(['LU', 'LIVE', 'LAN', 'Internet', 'Cloud', 'QR', '/compact'])
+const NAMES = new Set(['LU', 'LIVE', 'LAN', 'Internet', 'Cloud', 'QR', '/compact', 'localhost:5173'])
 const hasWords = (s: string) => /[A-Za-z]{2,}/.test(s) && !NAMES.has(s.trim())
 
 /** Comments say why, in any language, and are not shown. */
@@ -111,6 +111,26 @@ describe('no new plain English in the translated files', () => {
     'components/layout/Sidebar.tsx',
     'components/chat/ChatInput.tsx',
     'components/ui/ErrorBoundary.tsx',
+    // The right panel and its pages.
+    'components/panel/ChangesView.tsx',
+    'components/panel/CodeText.tsx',
+    'components/panel/FileTree.tsx',
+    'components/panel/Overview.tsx',
+    'components/panel/PaneRow.tsx',
+    'components/panel/PanelToggle.tsx',
+    'components/panel/PreviewView.tsx',
+    'components/panel/ResultsView.tsx',
+    'components/panel/SidePanel.tsx',
+    'components/panel/Tasks.tsx',
+    'components/panel/TerminalDrawer.tsx',
+    'components/panel/TerminalScreen.tsx',
+    'components/panel/parts.tsx',
+    'components/chat/FilePreview.tsx',
+    'components/chat/HtmlPreviewFrame.tsx',
+    'components/chat/HtmlPreviewPanel.tsx',
+    'components/chat/PlanApprovalBar.tsx',
+    'components/chat/RAGPanel.tsx',
+    'components/chat/StagedChangesPanel.tsx',
   ]
   const read = (rel: string) => readFileSync(resolve(__dirname, '..', '..', rel), 'utf8')
 
