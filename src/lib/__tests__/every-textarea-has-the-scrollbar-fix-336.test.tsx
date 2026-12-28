@@ -74,6 +74,16 @@ afterAll(() => {
 })
 afterEach(() => { cleanup(); document.body.innerHTML = '' })
 
+describe('no text area can scroll sideways', () => {
+  // The trigger on macOS 27: WebKit makes the placeholder's box wider than the
+  // field by the app zoom, and the horizontal bar covered the placeholder.
+  it('index.css takes the horizontal bar from every textarea', () => {
+    const css = readFileSync(join(ROOT, 'src/index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules = [...css.matchAll(/(?:^|[{}])\s*textarea\s*\{([^}]*)\}/g)].map((m) => m[1])
+    expect(rules.some((r) => /overflow-x:\s*hidden/.test(r))).toBe(true)
+  })
+})
+
 describe('settleScrollbar', () => {
   it('an empty field a fraction shorter than its line cannot scroll', () => {
     const el = document.createElement('textarea')
