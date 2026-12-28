@@ -12,7 +12,7 @@ Stand: 28.12.2026, Zweig `fix-400-issue-436`, Basis `kandidat/319` (60adbc840).
 | Ohne ComfyUI-RMBG bricht LU ab | stimmt, `dynamic-workflow.ts`, Zweig `removebg` |
 | ComfyUI hat eigene Freistell-Bausteine, LU nutzt sie schon für 3D | stimmt, gelesen in 0.46.0 (die Fassung, die LU einrichtet) und 0.50.0 (die des Melders) |
 | RMBG stuft protobuf zurück | stimmt: `requirements.txt` am gepinnten Stand 58f1947a verlangt `protobuf<6.0.0`. Die höchste Fassung darunter ist laut PyPI 5.29.6. Nichts installiert |
-| Sein Graph LoadImage → Loader → RemoveBackground → SaveImage | reicht nicht. RemoveBackground liefert nur eine Maske, kein Bild |
+| Sein Graph LoadImage → Loader → RemoveBackground → SaveImage | reicht so nicht, RemoveBackground liefert nur eine Maske. In seinem PR #437 hat er das selbst ergänzt |
 
 Die Maske ist 1 auf dem Motiv. Der Baustein, der sie ins Bild setzt (`JoinImageWithAlpha`), schreibt 1 minus Maske. Ohne `InvertMask` dazwischen wäre das Motiv weg und der Hintergrund bliebe stehen. LU dreht die Maske deshalb vorher um.
 
@@ -57,6 +57,31 @@ Vitest startet auf dem Mac gerade nicht (siehe unten). Die Testdateien liefen de
 
 Rust ist nicht geändert.
 
+## Fremder PR #437 (für David)
+
+Der Melder hat am 28.12. einen eigenen PR gegen `master` geöffnet: 4 Dateien, +155/−6, ein Commit (96ed54f25). Ganz gelesen auf GitHub, nichts ausgecheckt, nichts ausgeführt, nichts übernommen. Der Fix hier war vorher fertig und gepusht.
+
+**Was er macht:** Fehlt RMBG und liegt schon ein Freistell-Modell in ComfyUI, baut LU denselben Graphen aus sechs Bausteinen wie hier, mit umgedrehter Maske. Die Einrichtungskarte erscheint dann nicht mehr.
+
+**Auffälliges:** nichts. Keine Netzaufrufe, keine neuen Pakete, keine Shell, kein Rust, keine Workflows oder Skripte. Alle vier Dateien gehören zum Thema. Laut Commit hat Claude mitgeschrieben.
+
+| | #437 | dieser PR |
+|---|---|---|
+| Modell liegt schon in ComfyUI | läuft ohne RMBG | läuft ohne RMBG |
+| Modell fehlt | Karte installiert weiter RMBG, also auch die Zurückstufung von protobuf | Karte lädt nur die Modelldatei |
+| Freistellen vom Handy aus | meldet weiter, dass RMBG fehlt | geht |
+| Andere Datei im Modellordner | nimmt die erste aus der Liste, auch wenn ComfyUI sie nicht laden kann | nimmt nur `birefnet.safetensors` |
+| Text beim Lauf, Modell unter dem Bild | fehlt | da |
+| Basis | `master` | `kandidat/319` |
+
+Dazu ein kleiner Fehler in #437: Nach einem Modell-Paket, das ein Node-Paket mitbringt, prüft LU die Bausteine ohne die Dateiliste (`installModelBundle` ruft `capsFromNodes(names)` weiter ohne sie auf). Die RMBG-Karte kann dann wieder erscheinen, bis die Listen neu gelesen werden.
+
+**Sein echter Lauf:** ComfyUI 0.50.0, Linux, RX 7900 XTX, RMBG ausgeblendet, 3 s. Der Anteil durchsichtiger und deckender Pixel sei gleich wie bei RMBG-2.0 (83 % und 14 %). Der Graph ist derselbe wie hier. Das spricht für diesen Fix, ist aber seine Angabe und kein eigener Nachweis. Wie die Kanten aussehen, sagt sie nicht.
+
+**Übernehmbar?** Sicher ja, vollständig nein. Der Code ist sauber, löst aber gerade den Fall nicht, um den es im Issue geht: jemand ohne Modell bekommt weiter das Zusatzpaket. Mit „Fixes #436“ würde ein Merge das Issue trotzdem schließen. Beide PRs ändern dieselben Stellen, deshalb nur einen nehmen.
+
+Vorschlag: diesen PR nehmen, #437 mit Dank schließen und den Melder im Changelog nennen. Die Entscheidung liegt bei David.
+
 ## Aufgaben für die Windows- und Beweis-Session
 
 1. `npx vitest run` ganz, einmal nach einem Neustart des Macs.
@@ -77,4 +102,4 @@ Danach ist das Issue schließbar.
 
 > thanks for the detailed report, you were right. in 4.0.0 remove background also works without the extra pack. lu then uses what comfyui already has and only downloads one model file, 444 mb. if you set up local 3d before, that file is already there. your python packages stay as they are.
 >
-> if you have the pack installed, lu keeps using it like before. could you tell me how the edges look on hair and fine details compared to the pack?
+> if you have the pack installed, lu keeps using it like before. thanks for your pull request and for the test on your card too. could you tell me how the edges look on hair and fine details compared to the pack?
