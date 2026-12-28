@@ -90,6 +90,7 @@ import { MIN_TRAIN_IMAGES, maxTrainImages, tooFewTrainPhotosLine } from '../lib/
 import { improveKindForIntent, IMPROVING_PROMPT, type ImproveOutcome } from '../lib/render/improve-prompt'
 import { elapsedLine } from '../lib/elapsed-line'
 import { comfyNodeOf, cpuMemoryFailureText, isCpuAllocatorError, nodeTypeInMessage, withComfyNode } from '../lib/comfy-cpu-memory'
+import { amdInt8FailureText, isAmdInt8Error } from '../lib/amd-int8'
 import { comfyCpuFacts, planCpuRun } from '../api/comfy-cpu-plan'
 import { ownWorkflowPictureSlots } from '../lib/own-workflow-pictures'
 import { CANCEL_ANSWER_LIMIT_MS, comfyBusyLabel, settleWithin } from '../lib/comfy-busy-line'
@@ -3118,7 +3119,8 @@ export function useCreate() {
         // processor ran out of memory, and the plan says by how much.
         const msg = isCpuAllocatorError(raw)
           ? cpuMemoryFailureText({ nodeType: comfyNodeOf(err) ?? nodeTypeInMessage(raw), onCpu: cpuFacts?.onCpu === true, plan: cpuPlan, isWindows: isWindows() })
-          : raw
+          // GH #400: nor does AMD's line about int8.
+          : isAmdInt8Error(raw) ? amdInt8FailureText(localOp ? 'other' : mode) : raw
         useCreateStore.getState().setError(`Generation failed: ${msg}`)
         console.error('[useCreate] Generation error:', err)
       }
