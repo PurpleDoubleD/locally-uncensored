@@ -32,6 +32,7 @@ import { LoraOrder } from './LoraOrder'
 import { cfgHint, loraStrengthHint } from '../../../lib/param-hints'
 import { sceneLocalRunLine } from '../../../lib/render/scene'
 import { MOTION_OWN_WORKFLOW_NOTE, useMotionOwnWorkflow } from './motionWorkflow'
+import { useExtendSizeLine } from './extendWholeClip'
 import { supportsTransparent } from '../../../lib/transparent-image'
 import { isQwenImage21Turbo } from '../../../lib/render/qwen21-turbo'
 import { QWEN_ENCODER_HELP, pickQwenEncoder, qwenEncoderOptions, type QwenEncoderVariant } from '../../../lib/render/qwen-text-encoder'
@@ -86,6 +87,8 @@ export function ParamGroups() {
   // what comes out instead of controls that set nothing.
   const localScene = meta.id === 'scene' && !isCloud
   const sceneClip = localScene && s.scene.clip && s.scene.clip.videoUrl === s.videoInput?.url ? s.scene.clip : null
+  // GH #375: an extended clip keeps its size, and Frames sets nothing there.
+  const extendSizeLine = useExtendSizeLine()
   // The Mac's video model this lane runs: the stored pick where the lane can
   // run it, else the first one it can (api/mlx-video mlxVideoLaneEntry).
   const macVideo = isMlxLocal && isVideo
@@ -392,6 +395,9 @@ export function ParamGroups() {
         {localScene && (
           <p className="t-micro text-gray-500" data-testid="scene-local-run">{sceneLocalRunLine(sceneClip)}</p>
         )}
+        {extendSizeLine && (
+          <p className="t-micro text-gray-500" data-testid="extend-size">{extendSizeLine} Width and Height set what the new part is made at.</p>
+        )}
         {macSize && macClip && macRunSize && (
           // The size the run makes: the fields on the model's grid and inside
           // its own pixels (api/mlx-video mlxVideoRunSize, run_size in Rust).
@@ -608,7 +614,7 @@ export function ParamGroups() {
             {showScenes && s.videoScenes.length > 0 ? (
               // Each scene has its own length above; the rate still counts.
               <div className="t-micro text-gray-500 self-end pb-1">Length per scene above</div>
-            ) : (
+            ) : !extendSizeLine && (
               <Slider
                 label="Frames"
                 min={frameRange.min}
@@ -619,10 +625,10 @@ export function ParamGroups() {
               />
             )}
             <Slider label="FPS" min={1} max={60} step={1} value={s.fps} onChange={s.setFps} />
-            {framesHint && (
+            {framesHint && !extendSizeLine && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-length-hint">{framesHint}</p>
             )}
-            {videoGridLine && (
+            {videoGridLine && !extendSizeLine && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-grid-line">{videoGridLine}</p>
             )}
             {!isCloud && (

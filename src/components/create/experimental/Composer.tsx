@@ -46,6 +46,7 @@ import { useLocalEditMask } from './useLocalEditMask'
 import { MASK_PROMPT_PLACEHOLDER } from '../../../lib/local-edit-mask'
 import { ModelChip } from './ModelChip'
 import { MOTION_OWN_WORKFLOW_NOTE, useMotionOwnWorkflow } from './motionWorkflow'
+import { useExtendSizeLine } from './extendWholeClip'
 import { ImageCountChip } from './ImageCountChip'
 import { CharacterChip, CharacterNote, characterMakesStart } from './CharacterChip'
 import { CastPanel } from './CastPanel'
@@ -946,6 +947,9 @@ export function LaneControls() {
   // Motion Control with a workflow of the user's own runs that workflow's
   // steps, size and length: the sliders below would set nothing.
   const motionWorkflow = useMotionOwnWorkflow()
+  // Extend Video joins the new part to the clip: its size stays, and its
+  // length is set by "Add" (GH #375).
+  const extendSizeLine = useExtendSizeLine()
 
   const base = MODEL_TYPE_DEFAULTS[imageModelType]?.steps ?? 25
   // The button shown as picked is the one whose step count is nearest to the
@@ -1202,7 +1206,9 @@ export function LaneControls() {
         // but showing a working-looking slider for a cloud pick that can
         // only ever fail books nothing, so a plain notice is honest instead.
         <span className="t-label text-gray-600">clip length is not available for this model yet</span>
-      ) : scenesSet ? scenesLine : showFrames ? (
+      ) : scenesSet ? scenesLine : extendSizeLine ? (
+        <span className="t-micro text-gray-500" data-testid="extend-size-line">{extendSizeLine} Length is in Advanced settings.</span>
+      ) : showFrames ? (
         <div className="w-44">
           <Slider label="Frames" min={frameRange.min} max={frameRange.max} step={frameRange.step} value={framesOnRange(frames, frameRange)} onChange={setFrames} format={(v) => `${v}f · ${(v / (fps || 16)).toFixed(1)}s`} />
         </div>

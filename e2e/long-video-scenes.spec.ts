@@ -385,3 +385,37 @@ test('Mac: a model that only makes clips from words shows no Scenes', async ({ p
   await expect(scenes(page)).toHaveCount(0)
   await shoot(page, 'mac-06-no-start-image')
 })
+
+// GH #375: 720p on Extend came out at the size of the clip that was extended,
+// and Frames set nothing. The tab says so now.
+test('ComfyUI: Extend says that the result keeps the size of the clip, and shows no Frames it does not read (#375)', async ({ page }) => {
+  await openComfy(page, { models: [I2V_HIGH, I2V_LOW] })
+  await page.getByRole('radio', { name: 'Extend Video', exact: true }).click()
+  await page.locator('input[type="file"][accept^="video/"]').setInputFiles({ name: 'fox.webm', mimeType: 'video/webm', buffer: CLIP })
+  await expect(page.getByText('Continues: fox.webm')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('radio', { name: '720p', exact: true }).click()
+  await promptField(page).fill('the fox keeps running')
+  await shoot(page, 'extend-01-row')
+  await expect(page.getByTestId('extend-size-line')).toHaveText("The result keeps your clip's size, 320×180 px. Length is in Advanced settings.")
+  await expect(page.getByText('Frames', { exact: true })).toHaveCount(0)
+
+  await openDrawer(page)
+  await shoot(page, 'extend-02-settings')
+  await expect(drawer(page).getByTestId('extend-size')).toHaveText("The result keeps your clip's size, 320×180 px. Width and Height set what the new part is made at.")
+  await expect(drawer(page).getByText('Frames', { exact: true })).toHaveCount(0)
+  // What the run reads stays.
+  for (const live of ['Steps', 'Width', 'Height', 'FPS', 'Add']) await expect(drawer(page).getByText(live, { exact: true })).toBeVisible()
+  await closeDrawer(page)
+
+  // The graph does what the line says: the new part at 720p, joined behind
+  // the clip. ComfyUI brings the second batch to the size of the first.
+  await createButton(page).click()
+  await expect.poll(async () => (await posted(page)).length, { timeout: 30_000 }).toBe(1)
+  const graph = (await posted(page))[0]
+  const of = (t: string) => Object.entries(graph).filter(([, n]) => n.class_type === t)
+  expect(of('WanImageToVideo')[0][1].inputs).toMatchObject({ width: 1280, height: 720, length: 81 })
+  const [clip] = of('GetVideoComponents')[0]
+  const [join, joined] = of('BatchImagesNode')[0]
+  expect(joined.inputs['images.image0']).toEqual([clip, 0])
+  expect(of('CreateVideo')[0][1].inputs.images).toEqual([join, 0])
+})

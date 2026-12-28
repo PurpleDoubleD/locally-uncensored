@@ -31,10 +31,39 @@ Testclip: 5,0 s, 16:9. Vorher und nachher, dunkel und hell:
 - Ganze vitest-Reihe: 29552 bestanden, 127 übersprungen, 0 Fehler.
 - `tsc -b` und eslint der geänderten Dateien: grün.
 
-## Offen: Extend (Kommentar im selben Issue)
-Der Melder schreibt, dass auch Extend bei 720p in 480p herauskommt. **Das ist hier nicht behoben**, deshalb steht im PR „Refs“ und nicht „Fixes“.
+## Extend (Kommentar im selben Issue)
+Eigener PR, baut auf #425 auf. Der Melder schreibt, dass auch Extend bei 720p in 480p herauskommt. Das stimmt.
 
-Nur im Code gelesen, nicht gemessen: Extend rechnet das neue Stück und hängt es an den vorhandenen Clip (`addStitch` in `src/api/video-continue.ts`). ComfyUI (0.46.0, `batch_images`) bringt dabei alle Bilder auf die Größe des ersten, also des vorhandenen Clips. Der Größenregler ändert die Ausgabegröße deshalb nicht. Dasselbe Vorgehen wie hier wäre ein kleiner Folgeauftrag.
+**Gemessen** wie oben, mit Wan 2.2 A14B I2V. Clip 320×180 px, eingestellt: 720p, 49 Frames, 22 FPS. v3.1.9 und `kandidat/319` (60adbc840) schicken dasselbe ab:
+
+| Einstellung | Abgeschickt | Wirkung |
+|---|---|---|
+| 1280×720 | neues Stück 1280×720 | nur das neue Stück wird so gerechnet |
+| 49 Frames | 81 Bilder | keine, die Länge kommt aus „Add“ |
+| 22 FPS | 22 | gilt für den ganzen Clip |
+
+Danach hängt LU das neue Stück hinter den vorhandenen Clip. ComfyUI bringt dabei alles auf die Größe des ersten Teils, also des Clips (`batch_images`, gelesen in 0.46.0 und in 0.49.3, der Fassung des Melders). 720p kostet also Zeit und Speicher, die fertige Datei bleibt so groß wie der Clip.
+
+**Änderung:**
+- Über dem Prompt steht statt „Frames“: „The result keeps your clip's size, 320×180 px. Length is in Advanced settings.“
+- In „Advanced settings“ ist „Frames“ weg. Unter Width und Height steht: „The result keeps your clip's size, 320×180 px. Width and Height set what the new part is made at.“
+- Die Größenregler bleiben. Sie wirken auf das neue Stück, und wer einen Hochkantclip verlängert, muss die Größe dafür drehen.
+- Was gerechnet wird, ist unverändert. Cloud, Mac und Modelle, die nur ein einzelnes neues Stück machen (zum Beispiel SVD), sind unberührt.
+
+Vorher und nachher, dunkel und hell. Auf den Vorher-Bildern stehen 22 FPS, auf den Nachher-Bildern 16, daher die andere Zahl bei „Add“:
+![Extend](issue-375-extend.png)
+
+**Tests:**
+- `local-extend-says-its-size-375.test.tsx` (neu): v3.1.9 und Kandidat je 2 von 6 rot, mit Fix 6 von 6 grün. Die anderen vier sind Gegenproben (SVD, Bild ohne Clip, Video-Tab, Cloud und Mac).
+- `e2e/long-video-scenes.spec.ts`, neuer Fall „#375“: v3.1.9 und Kandidat rot, mit Fix grün. Er prüft die Zeilen und den abgeschickten Graphen. Die Datei und `scene-to-video.spec.ts` zusammen: 15 von 15 grün.
+- vitest für `src/components`, `src/stores`, `src/hooks`, `src/api`: 14735 bestanden, 50 übersprungen, 0 Fehler. Ohne `build-llama-script.test.ts`, das auf dem Mac gerade hängt. Dazu 103 Testdateien aus `src/lib` und `src/mobile`, die Oberflächen lesen: 1349 bestanden.
+- `tsc -b` und eslint der geänderten Dateien: grün.
+
+**Beim Prüfen aufgefallen, nicht geändert** (aus Graph und Code, nicht an fertigen Videos):
+- Der FPS-Regler bestimmt bei Extend das Tempo des ganzen Clips. Ein Clip mit 24 FPS läuft nach einem Extend mit 16 FPS langsamer.
+- Bei Wan geht der Ton des Clips beim Verlängern nicht mit in die Datei.
+- Extend startet immer im Querformat. Bei einem Hochkantclip wird das neue Stück deshalb beschnitten, wenn man die Größe nicht selbst dreht.
+- Die Zeitschätzung zählt bei Extend einen Abschnitt zu viel.
 
 ## Ausbau (nicht gebaut, Davids Entscheidung)
 720p mit VACE 14B ist mittlerer Aufwand, weil Größe, Speicherbedarf und Zeit auf echten Karten gemessen werden müssen. Abschnitte über das ganze Video sind großer Aufwand, weil jedes Stück am Ende des vorigen weiterlaufen muss, ohne dass Kamera, Farben oder Tiefe springen.
@@ -46,7 +75,9 @@ Braucht: Windows, ComfyUI, `comfyui_controlnet_aux`, ein Wan 2.1 VACE (1.3B reic
 3. Create. Danach die Datei mit `ffprobe` prüfen: 832×480, 16 fps, etwa 5,1 s.
 4. Dasselbe mit einem Hochkantclip: 480×832.
 5. Tab Video öffnen: alle Regler sind wieder da.
-6. Extend mit einem 480p-Clip und 720p: Ausgabegröße mit `ffprobe` messen, damit der Kommentar geklärt ist.
+6. v4.0.0, Tab Extend (braucht ein Wan I2V, Wan 2.2 5B oder LTX 2.5): einen 832×480-Clip wählen, 720p anklicken. Erwartet: die Zeile nennt 832×480, „Frames“ fehlt.
+7. Create. Mit `ffprobe` prüfen: 832×480, und länger als vorher um etwa den Wert bei „Add“. Im ComfyUI-Graphen steht das neue Stück mit 1280×720.
+8. Den Ton und das Tempo des alten Teils ansehen, siehe „Beim Prüfen aufgefallen“.
 
 ## Restzweifel
 - Kein echter Lauf mit ComfyUI. Die Zahlen kommen aus dem abgeschickten Graphen, nicht aus einem fertigen Video.
@@ -55,4 +86,8 @@ Braucht: Windows, ComfyUI, `comfyui_controlnet_aux`, ein Wan 2.1 VACE (1.3B reic
 - Dass eine LoRA bei Scene nicht wirkt, wusste der Melder wohl nicht: er nennt eine in seinem Aufbau.
 
 ## Antwortentwurf #375
-> thank you for looking so closely, you are right. on your own computer scene makes a short clip in 480p, and the settings for size, length and fps did nothing there. loras did nothing there either. in 4.0.0 they are gone from scene and the app tells you what will come out before you start. scene in 720p and over the whole video is not in yet, i noted it as a wish. extend is a separate problem and i am still looking at that one.
+> thank you for looking so closely, you are right about both. on your own computer scene makes a short clip in 480p, and the settings for size, length and fps did nothing there. loras did nothing there either. in 4.0.0 they are gone from scene and the app tells you what will come out before you start.
+>
+> extend adds the new part to the clip you picked, so the result keeps the size of that clip. 720p only changed how the new part is made. the app now says that and shows the size you will get. if you want a longer clip in 720p, start from a clip that is already 720p and pick 720p for the new part too.
+>
+> scene in 720p and over the whole video is not in yet, i noted it as a wish.
