@@ -7,7 +7,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { bgStatus, shellTasksOf, type BgTaskStatus } from '../../api/agents/bg-tasks'
 import { serversIn } from '../../lib/local-server-url'
-import { terminalOutputOf } from './terminal-session'
+import { terminalOutputOf, useTerminalStore } from './terminal-session'
 
 const POLL_MS = 1500
 const NONE: BgTaskStatus[] = []
@@ -24,7 +24,9 @@ async function read(): Promise<void> {
   const all = await Promise.all(shellTasksOf(id).map((t) => bgStatus(t).catch(() => null)))
   if (id !== watched || watchers === 0) return
   const tasks = all.filter((t): t is BgTaskStatus => !!t?.id).reverse()
-  const servers = [...new Set([...tasks.filter((t) => t.running).flatMap((t) => serversIn(t.output_tail || '')), ...serversIn(terminalOutputOf(id))])].slice(-4)
+  // What runs in a shell ends with it, its text stays.
+  const shell = id && useTerminalStore.getState().sessions[id]?.status === 'running' ? terminalOutputOf(id) : ''
+  const servers = [...new Set([...tasks.filter((t) => t.running).flatMap((t) => serversIn(t.output_tail || '')), ...serversIn(shell)])].slice(-4)
   const old = useShellTaskStore.getState()
   const same = old.id === id && old.tasks.length === 0 && tasks.length === 0 && old.servers.join() === servers.join()
   if (!same) useShellTaskStore.setState({ id, tasks, servers })
