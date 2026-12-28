@@ -38,7 +38,11 @@ import { useChatResults } from './results'
 import { useTerminalStore } from './terminal-session'
 
 // The terminal brings a third of a megabyte along, for the few who open it.
-const TerminalView = lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })))
+// A phone has no shell of the user and never shows this panel, so its bundle
+// leaves the view and xterm out.
+const TerminalView = import.meta.env.VITE_LU_BUILD_TARGET === 'mobile'
+  ? () => null
+  : lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })))
 
 const TABS: Record<PanelTab, { label: string; icon: ComponentType<{ size?: number | string; className?: string }> }> = {
   files: { label: 'Files', icon: FolderOpen },

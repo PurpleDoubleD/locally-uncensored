@@ -9,6 +9,7 @@
  */
 import { create } from 'zustand'
 import { backendCall, isTauri } from '../../api/backend'
+import { useChatStore } from '../../stores/chatStore'
 
 export interface TerminalSession {
   conversationId: string
@@ -38,25 +39,58 @@ function patch(conversationId: string, next: Partial<TerminalSession>): void {
   })
 }
 
+interface Size { cols: number; rows: number }
+
+/** The size the view measured. A shell that starts at another width draws its
+ *  first prompt for that one, and zsh leaves a stray % above it. */
+const measured = new Map<string, Size>()
+
+async function sizeOf(conversationId: string): Promise<Size> {
+  for (let i = 0; i < 10 && !measured.has(conversationId); i++) await new Promise((done) => setTimeout(done, 20))
+  return measured.get(conversationId) ?? { cols: 80, rows: 24 }
+}
+
+/** The shells of this page, for the page after a reload: it has no way back
+ *  to them, so it ends them. A quit of LU ends them itself. */
+const OPEN_KEY = 'lu-terminals-open'
+function rememberOpen(): void {
+  const ids = Object.values(useTerminalStore.getState().sessions).flatMap((s) => (s?.id ? [s.id] : []))
+  try { sessionStorage.setItem(OPEN_KEY, JSON.stringify(ids)) } catch { /* no storage: they end with LU */ }
+}
+function endLeftOvers(): void {
+  try {
+    const ids = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? '[]') as string[]
+    sessionStorage.removeItem(OPEN_KEY)
+    for (const id of ids) void backendCall('pty_close', { id }).catch(() => {})
+  } catch { /* nothing to end */ }
+}
+if (isTauri()) endLeftOvers()
+
 type PtyEvent = { kind: 'data'; text: string } | { kind: 'exit'; code: number | null }
 
 /** Start the shell of this chat, or a new one after it ended. */
-export async function startTerminal(conversationId: string, where: { workingDirectory?: string; chatId?: string }, size: { cols: number; rows: number }): Promise<void> {
+export async function startTerminal(conversationId: string, where: { workingDirectory?: string; chatId?: string }): Promise<void> {
   const old = useTerminalStore.getState().sessions[conversationId]
   if (old && (old.status === 'running' || old.status === 'starting')) return
   output.set(conversationId, '')
+  measured.delete(conversationId)
   useTerminalStore.setState((s) => ({ sessions: { ...s.sessions, [conversationId]: { conversationId, id: null, cwd: '', status: 'starting' } } }))
   try {
     if (!isTauri()) throw new Error('The terminal is a part of the desktop app.')
     const { Channel } = await import('@tauri-apps/api/core')
     const onEvent = new Channel<PtyEvent>()
     onEvent.onmessage = (e) => {
-      if (e.kind === 'exit') { patch(conversationId, { status: 'ended', id: null }); return }
+      if (!useTerminalStore.getState().sessions[conversationId]) return
+      if (e.kind === 'exit') { patch(conversationId, { status: 'ended', id: null }); rememberOpen(); return }
       output.set(conversationId, ((output.get(conversationId) ?? '') + e.text).slice(-KEEP_CHARS))
       listeners.get(conversationId)?.(e.text)
     }
-    const r = await backendCall<{ id: string; cwd: string }>('pty_open', { ...where, cols: size.cols, rows: size.rows, onEvent })
+    const size = await sizeOf(conversationId)
+    const r = await backendCall<{ id: string; cwd: string }>('pty_open', { ...where, ...size, onEvent })
+    // The chat went while the shell started, or while the system asked.
+    if (!useTerminalStore.getState().sessions[conversationId]) { void backendCall('pty_close', { id: r.id }).catch(() => {}); return }
     patch(conversationId, { id: r.id, cwd: r.cwd, status: 'running' })
+    rememberOpen()
   } catch (e) {
     patch(conversationId, { status: 'failed', error: e instanceof Error ? e.message : String(e) })
   }
@@ -64,12 +98,28 @@ export async function startTerminal(conversationId: string, where: { workingDire
 
 const idOf = (conversationId: string) => useTerminalStore.getState().sessions[conversationId]?.id
 
+/** Keys that wait for the write before them. Two calls at once may overtake
+ *  each other on the way to the shell, and then fast typing swaps letters. */
+const waiting = new Map<string, string>()
+
 export function writeTerminal(conversationId: string, data: string): void {
   const id = idOf(conversationId)
-  if (id) void backendCall('pty_write', { id, data }).catch(() => {})
+  if (!id) return
+  const before = waiting.get(id)
+  waiting.set(id, (before ?? '') + data)
+  if (before === undefined) void sendKeys(id)
 }
 
-export function resizeTerminal(conversationId: string, size: { cols: number; rows: number }): void {
+async function sendKeys(id: string): Promise<void> {
+  for (let data = waiting.get(id); data; data = waiting.get(id)) {
+    waiting.set(id, '')
+    await backendCall('pty_write', { id, data }).catch(() => {})
+  }
+  waiting.delete(id)
+}
+
+export function resizeTerminal(conversationId: string, size: Size): void {
+  measured.set(conversationId, size)
   const id = idOf(conversationId)
   if (id) void backendCall('pty_resize', { id, ...size }).catch(() => {})
 }
@@ -84,3 +134,20 @@ export function listenTerminal(conversationId: string, fn: (text: string) => voi
   listeners.set(conversationId, fn)
   return () => { if (listeners.get(conversationId) === fn) listeners.delete(conversationId) }
 }
+
+/** A chat that is deleted takes its shell along: nothing leads back to it. */
+useChatStore.subscribe((now, old) => {
+  if (now.conversations === old.conversations) return
+  const { sessions } = useTerminalStore.getState()
+  const gone = Object.keys(sessions).filter((id) => old.conversations.some((c) => c.id === id) && !now.conversations.some((c) => c.id === id))
+  if (!gone.length) return
+  const left = { ...sessions }
+  for (const id of gone) {
+    closeTerminal(id)
+    output.delete(id)
+    measured.delete(id)
+    delete left[id]
+  }
+  useTerminalStore.setState({ sessions: left })
+  rememberOpen()
+})

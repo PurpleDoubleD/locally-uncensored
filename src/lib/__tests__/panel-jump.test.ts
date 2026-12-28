@@ -52,7 +52,7 @@ describe('an address on this computer', () => {
     ['http://0.0.0.0:8000/', 'http://localhost:8000/'],
   ])('%s', (typed, want) => expect(localServerUrl(typed)).toBe(want))
 
-  it.each(['', 'example.com', 'https://localhost:3000', 'http://localhost.evil.com', 'http://127.0.0.1@evil.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'http://192.168.1.5:3000'])('refuses %s', (typed) => {
+  it.each(['', 'example.com', 'https://localhost:3000', 'http://localhost.evil.com', 'http://127.0.0.1' + '@evil.com/', 'javascript:alert(1)', 'file:///etc/passwd', 'http://192.168.1.5:3000'])('refuses %s', (typed) => {
     expect(localServerUrl(typed)).toBeNull()
   })
 

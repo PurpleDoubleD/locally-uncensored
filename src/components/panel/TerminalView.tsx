@@ -46,7 +46,7 @@ export function TerminalView({ surface }: { surface: PanelSurface }) {
   if (!conversationId) {
     return <PanelEmpty icon={TerminalSquare} title="No chat open" testid="terminal-empty">Open a chat, its terminal starts in the folder that chat works in.</PanelEmpty>
   }
-  const start = () => void startTerminal(conversationId, where, { cols: 80, rows: 24 })
+  const start = () => void startTerminal(conversationId, where)
   if (!session || session.status === 'failed') {
     return (
       <PanelEmpty
@@ -101,7 +101,7 @@ function Screen({ conversationId, live }: { conversationId: string; live: boolea
     const resize = () => {
       if (!el.offsetWidth || !el.offsetHeight) return
       fit.fit()
-      if (live) resizeTerminal(conversationId, { cols: t.cols, rows: t.rows })
+      resizeTerminal(conversationId, { cols: t.cols, rows: t.rows })
     }
     resize()
     t.write(terminalOutputOf(conversationId))

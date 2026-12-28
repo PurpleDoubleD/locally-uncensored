@@ -232,7 +232,8 @@ tauri-plugin-global-shortcut = ">=2.3, <2.4"
 tauri-plugin-notification = "=2.4.0"
 # The Terminal view of the right panel (commands/pty.rs): openpty on macOS and
 # Linux, ConPTY on Windows. From wezterm, MIT, crates.io since 05/2019. Pinned
-# and read in full for the parts LU uses.
+# and read in full for the parts LU uses. Its serial2 (for serial ports, LU
+# opens none) stays at 0.2.37 in Cargo.lock: 0.2.41 was days old on 28.12.2026.
 portable-pty = "=0.9.0"
 
 # ── Android and iOS ──────────────────────────────────────────────────────────
