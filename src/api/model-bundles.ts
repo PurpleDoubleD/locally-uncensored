@@ -925,6 +925,9 @@ export const CUSTOM_NODE_REGISTRY: Record<string, CustomNodeEntry> = {
   // into ComfyUI/models/RMBG on first use. So the one-click action only needs to
   // install the node; the model lands on the first cutout run.
   //
+  // Since 4.0.0 only for a ComfyUI without its own cutout nodes, or where the
+  // pack is there already (lib/cutout-way, GH #436).
+  //
   // Pinned on 03.10.2026 to 58f1947a (21.08.2026, pack version 3.1.0), the last
   // commit before the pack's 3.2.0 uploads of 30.09.2026. From 54e62337 on,
   // the pack's own loader dies on the first node file that fails to import
@@ -2154,6 +2157,15 @@ export const TRELLIS2_FILES = {
 
 const GIB = 1_073_741_824
 const gib = (bytes: number) => Math.round((bytes / GIB) * 10000) / 10000
+
+/** The BiRefNet file of local 3D on its own, for Remove Background on
+ *  ComfyUI's own nodes (lib/cutout-way). The same entry, so one download
+ *  serves both. */
+export function cutoutBundle(): ModelBundle {
+  const [threeD] = getThreeDBundles()
+  const files = threeD.files.filter((f) => f.filename === TRELLIS2_FILES.cutout)
+  return { ...threeD, name: 'BiRefNet (Remove Background)', files, totalSizeGB: files[0].sizeGB ?? 0 }
+}
 
 export function getThreeDBundles(): ModelBundle[] {
   const files: DiscoverModel[] = [

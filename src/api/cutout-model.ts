@@ -8,6 +8,7 @@
 
 import { backendCall } from './backend'
 import { comfyModelTarget } from './discover'
+import { cutoutBundle } from './model-bundles'
 import { apiNodes, type ComfyApiGraph } from '../types/comfy-graph'
 
 interface CutoutModelFile {
@@ -29,12 +30,18 @@ export const DEFAULT_CUTOUT_MODEL = 'RMBG-2.0'
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`
 
+/** "444 MB", BiRefNet on ComfyUI's own nodes, for the setup card. */
+export const CORE_CUTOUT_MODEL_SIZE = megabytes(cutoutBundle().files[0].sizeBytes ?? 0)
+
 /** "885 MB", for the setup card. */
 export const DEFAULT_CUTOUT_MODEL_SIZE = megabytes(CUTOUT_MODEL_FILES[DEFAULT_CUTOUT_MODEL].bytes)
 
-/** The model a cutout graph runs on: the RMBG node's own `model` widget. */
+/** The model a cutout graph runs on: the RMBG node's own `model` widget, or
+ *  BiRefNet on ComfyUI's own nodes. That one is on the drive before the run
+ *  (the setup card fetches it), so the waiting line below says nothing. */
 export function cutoutModelOf(workflow: ComfyApiGraph): string | undefined {
   for (const [, node] of apiNodes(workflow)) {
+    if (node.class_type === 'LoadBackgroundRemovalModel') return 'BiRefNet'
     if (node.class_type !== 'RMBG') continue
     const model = node.inputs?.model
     return typeof model === 'string' && model ? model : undefined

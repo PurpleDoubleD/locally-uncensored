@@ -72,6 +72,7 @@ import { canonicalImageRefs } from '../lib/image-ref-names'
 import { KREA2_STYLE_LORA, krea2ShiftCanvas, LOCAL_END_FRAME_MODELS, createReferenceSupport, localAnimateReferenceSlots, localEndFrame, CREATE_REFERENCE_MODELS } from '../lib/frame-refs'
 import { nativeUpscaleScale, upscaleTarget, type UpscaleFactor } from '../lib/local-upscale'
 import { TRELLIS2_FILES } from './model-bundles'
+import { cutoutWay } from '../lib/cutout-way'
 import { WAN_FAST, findWanSpeedLora, isFastSampling, isWanSpeedLoraName, wanSamplingFor, wanSpeedKind, wanSpeedLoraNames } from '../lib/wan-speed'
 import { unetWeightDtype } from './weight-dtype'
 import { addAudioStitch, addContextWindows, addContinueSource, addStitch, CONTINUE_NEEDS_UPDATE, type ContinueSource } from './video-continue'
@@ -698,18 +699,26 @@ export async function buildDynamicWorkflow(
   // ComfyUI-RMBG (node class "RMBG"): LoadImage → RMBG → SaveImage. We read the
   // node's REAL input schema live and default every widget from it, so we never
   // hard-code an enum spelling a future RMBG version could reject with a ComfyUI
-  // 400 ("Value not in list"). Gated upstream by caps.rmbg.
+  // 400 ("Value not in list"). Without the pack ComfyUI's own nodes do it
+  // (lib/cutout-way, GH #436). Gated upstream by caps.rmbg.
   const gp = params as GenerateParams
   if (!isVideo && gp.removebg && gp.inputImage) {
-    const rmbgMeta = allNodes['RMBG']
-    if (!rmbgMeta) {
+    const way = cutoutWay(allNodes)
+    if (way.kind === 'core') {
+      if (way.model) return buildCoreCutoutWorkflow(gp, way.model)
+      throw new WorkflowUnavailableError(
+        'The background-removal model (BiRefNet) is not in ComfyUI. Download it from the Remove Background tab, then try again.',
+        'unavailable',
+      )
+    }
+    if (way.kind === 'none') {
       throw new WorkflowUnavailableError(
         'The background-removal node (ComfyUI-RMBG) is not installed in ComfyUI. Install it from the Remove Background tab, then try again.',
         'unavailable',
         { pack: 'ComfyUI-RMBG', url: 'https://github.com/1038lab/ComfyUI-RMBG' },
       )
     }
-    return buildRemoveBgWorkflow(gp, rmbgMeta)
+    return buildRemoveBgWorkflow(gp, allNodes['RMBG'])
   }
 
   // ─── Reference to video (Animate with a Ref2V model, D24) ───
@@ -2227,6 +2236,22 @@ export async function buildDynamicWorkflow(
 }
 
 // ─── Wrapper Workflow Builders ───
+
+// Background removal on ComfyUI's own nodes (GH #436). RemoveBackground gives
+// a mask that is 1 on the object, and JoinImageWithAlpha writes 1 minus its
+// mask into the alpha channel, so the mask is turned around in between.
+// Without InvertMask the object would be the part that is cut away
+// (comfy_extras/nodes_bg_removal.py, nodes_compositing.py, nodes_mask.py).
+function buildCoreCutoutWorkflow(params: GenerateParams, model: string): ComfyApiGraph {
+  return {
+    '1': { class_type: 'LoadImage', inputs: { image: params.inputImage } },
+    '2': { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: model } },
+    '3': { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['2', 0], image: ['1', 0] } },
+    '4': { class_type: 'InvertMask', inputs: { mask: ['3', 0] } },
+    '5': { class_type: 'JoinImageWithAlpha', inputs: { image: ['1', 0], alpha: ['4', 0] } },
+    '6': { class_type: 'SaveImage', inputs: { images: ['5', 0], filename_prefix: promptFilenamePrefix(params.prompt, false) } },
+  }
+}
 
 // Background removal (ComfyUI-RMBG). Self-contained LoadImage → RMBG → SaveImage
 // graph. Every RMBG widget is defaulted from the node's LIVE object_info schema
