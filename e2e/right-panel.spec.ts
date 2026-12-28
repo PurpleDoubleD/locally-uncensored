@@ -638,10 +638,13 @@ test('code: a plan that waits keeps its text beside its button, wherever the poi
     const seen = await card.locator('pre').evaluate((el) => {
       const box = el.getBoundingClientRect()
       const at = document.elementFromPoint(box.left + 20, box.top + 12)
-      return { height: box.height, onTop: !!at && el.contains(at) }
+      const files = document.querySelector('[data-testid="panel-overview"] .overflow-y-auto.flex-1:not(pre)')!.getBoundingClientRect()
+      return { height: box.height, onTop: !!at && el.contains(at), over: box.bottom - files.top }
     })
     expect(seen.height).toBeGreaterThan(40)
     expect(seen.onTop).toBe(true)
+    // And it never runs into the files under it.
+    expect(seen.over).toBeLessThan(1)
   }
   await together()
   // And the file under the pointer is still the one it was.
@@ -651,6 +654,9 @@ test('code: a plan that waits keeps its text beside its button, wherever the poi
   // The terminal takes most of the room, the text keeps some.
   await page.getByTestId('terminal-toggle').click()
   await together()
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await together()
+  await page.setViewportSize({ width: 1440, height: 620 })
   await card.getByTitle('Hide the full plan').click()
   await expect(yes).toHaveCount(0)
 })

@@ -82,7 +82,7 @@ export function Overview({ surface, conversationId, withFolder, folder, changes,
 
       {/* Over the page and not on it, so its button never stands without the
           text: neither a scroll nor the pointer on the files moves it away. */}
-      <div ref={plan} className="flex max-h-[60%] shrink-0 flex-col">
+      <div ref={plan} className="flex max-h-[max(60%,8.5rem)] shrink-0 flex-col">
         {onApprovePlan && <PlanApprovalBar onApprove={onApprovePlan} />}
       </div>
 

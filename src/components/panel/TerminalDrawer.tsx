@@ -80,7 +80,7 @@ export function TerminalDrawer({ surface, conversationId, terminal, previewOpen,
   const running = session?.status === 'running'
   const shown = target ? (target.kind === 'page' ? target.title : shortAddress(target.url)) : server ? shortAddress(server) : ''
   return (
-    <div className={`relative flex max-h-[66%] shrink-0 flex-col border-t ${LINE}`} style={up ? { height } : undefined} data-testid="panel-foot">
+    <div className={`relative flex max-h-[min(66%,calc(100%-12rem))] shrink-0 flex-col border-t ${LINE}`} style={up ? { height } : undefined} data-testid="panel-foot">
       {up && <DrawerHandle height={height} scale={scale} />}
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         {terminal && (
