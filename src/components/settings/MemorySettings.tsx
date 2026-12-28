@@ -488,7 +488,7 @@ function MemorySettingsPanel() {
           on this machine neither (useMemory.resolveSilentCall). */}
       <InlineToggle
         label="Auto-extract memories"
-        hint={settings.autoExtractEnabled ? `One extra call to the model after an answer, on out of the box. ${extraktionsKosten}` : 'One extra call to the model after an answer, on out of the box.'}
+        hint={settings.autoExtractEnabled && extraktionsKosten ? `One extra call to the model after an answer, on out of the box. ${extraktionsKosten}` : 'One extra call to the model after an answer, on out of the box.'}
         enabled={settings.autoExtractEnabled}
         onChange={() => updateMemorySettings({ autoExtractEnabled: !settings.autoExtractEnabled })}
       />

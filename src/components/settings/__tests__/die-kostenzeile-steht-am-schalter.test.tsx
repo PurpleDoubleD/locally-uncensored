@@ -91,6 +91,14 @@ describe('R5-41: die Kostenzeile steht am Schalter', () => {
     expect(text()).toContain('Auto-extract memories')
   })
 
+  it('ohne gewaehltes Modell steht kein "null" im Hinweis', () => {
+    // 4.0.0 (PR 382): der Hinweis wurde zur Zeichenkette, und null wurde dort
+    // zum Wort "null", im Testbau unter "Auto-extract memories" zu sehen.
+    zeige(null)
+    expect(text()).toContain('on out of the box.')
+    expect(text()).not.toContain('out of the box. null')
+  })
+
   it('waehlt den Satz am Anbieter des aktiven Modells, nicht am Schluesselzweig', () => {
     const lokal = (id: string) => id === 'ollama' || id === 'openai'
     expect(extraktionskostenFuer('lu-cloud::x', lokal)).toBe(EXTRAKTIONSKOSTEN.cloud)
