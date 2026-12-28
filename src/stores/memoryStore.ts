@@ -108,7 +108,8 @@ export interface MemoryInjectionReport {
 /**
  * A memory the user wrote or imported, not one the extractor wrote. Only an
  * automatic writer sets `sourceKind` without the source "manual" (useMemory);
- * the phone's "remember this" sets both and is the user's own words. A record
+ * the phone's "remember this" sets both and is the user's own words, and so
+ * does updateMemory when the user rewrites an extracted text. A record
  * from before `sourceKind` existed counts as written by hand, so the doubt
  * always protects the text (GH #255: the merge step turned a hand-written
  * story day of 1,200 characters into two English sentences).
@@ -523,10 +524,15 @@ export function renderMemoryContext(ordered: MemoryFile[], budgetTokens: number,
         // The rest of the budget holds part of it: that part goes, cut at a
         // sentence and marked, rather than nothing.
         const before = result + section
-        const room = Math.floor(cappedTokens * charsPerToken(before + line)) - before.length - item.title.length - 48
-        if (room >= MEMORY_CHARS_MIN) {
+        let room = Math.floor(cappedTokens * charsPerToken(before + line)) - before.length - item.title.length - 48
+        // The room is an estimate from the whole text. The digits of the mark,
+        // or a head in another script than the rest, can weigh more, and the
+        // memory was then dropped whole. A little less text each time instead.
+        while (room >= MEMORY_CHARS_MIN) {
           fitted = fitMemoryText(clean, Math.min(maxChars, room))
           line = lineOf(fitted)
+          if (!overBudget(before + line)) break
+          room = Math.floor(room * 0.9)
         }
       }
       // A memory that does not fit is left out and named in the report; a
@@ -589,7 +595,11 @@ interface MemoryState {
   // CRUD
   /** `auto`: the writer is the extractor, not the user, so a deleted fact is refused. */
   addMemory: (memory: Omit<MemoryFile, 'id' | 'createdAt' | 'updatedAt'>, opts?: { auto?: boolean }) => string
-  updateMemory: (id: string, updates: Partial<Pick<MemoryFile, 'title' | 'description' | 'content' | 'type' | 'tags' | 'sensitive' | 'scope'>>) => void
+  /**
+   * A new text is the user's own from then on, so the extractor never rewrites
+   * it (isHandWritten). `auto`: the writer is a model, not the user.
+   */
+  updateMemory: (id: string, updates: Partial<Pick<MemoryFile, 'title' | 'description' | 'content' | 'type' | 'tags' | 'sensitive' | 'scope'>>, opts?: { auto?: boolean }) => void
   removeMemory: (id: string) => MemoryRemoval | null
   /** Removes every listed id in one write. Null when none of them was there. */
   removeMemories: (ids: readonly string[]) => MemoryRemoval | null
@@ -1077,11 +1087,15 @@ export const useMemoryStore = create<MemoryState>()(
         return id
       },
 
-      updateMemory: (id, updates) => {
+      updateMemory: (id, updates, opts) => {
         if (updates.scope !== undefined && !updates.scope.trim()) return
         set((state) => ({
           entries: state.entries.map((e) =>
             e.id === id ? { ...e, ...updates, updatedAt: Date.now(),
+              // GH #255: an extracted memory the user rewrote holds the
+              // user's words now. It still counted as the extractor's, and
+              // the next UPDATE replaced the text.
+              ...(!opts?.auto && updates.content !== undefined && updates.content.trim() !== e.content.trim() ? { source: 'manual' } : {}),
               confirmedAt: Object.keys(updates).some(key => key !== 'sensitive' && Reflect.get(e, key) !== Reflect.get(updates, key)) ? undefined : e.confirmedAt,
             } : e
           ),
