@@ -105,7 +105,7 @@ export function ParakeetSetting() {
         {status.supported && !status.installed && !running && (
           <button
             onClick={() => void install()}
-            className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded t-micro font-medium bg-blue-500/15 text-blue-400 border border-blue-500/30 hover:bg-blue-500/25 transition-colors"
+            className="set-btn ml-auto"
             title="Download Parakeet and NVIDIA's runtime for it, checked by checksum"
           >
             <Download size={9} />
@@ -115,7 +115,7 @@ export function ParakeetSetting() {
         {running && (
           <span className="ml-auto inline-flex items-center gap-1.5 text-gray-500 tabular-nums">
             {live && `${percentOf(live.progress, live.total)} %`}
-            <button onClick={() => void cancel()} title="Stop the download" aria-label="Stop the download" className="text-gray-500 hover:text-gray-300">
+            <button onClick={() => void cancel()} title="Stop the download" aria-label="Stop the download" className="text-gray-500 hover:text-gray-800 dark:hover:text-gray-200">
               <X size={10} />
             </button>
           </span>

@@ -154,7 +154,7 @@ describe('keine Grenze fuer die Zahl der Suchen', () => {
   })
 })
 
-describe('Settings, Search Provider', () => {
+describe('Settings, Web search', () => {
   it('jede Stufe ist waehlbar, kurz benannt, und Rust kennt jede', () => {
     const ids = SEARCH_PROVIDERS.map((p) => p.id)
     const all: SearchProvider[] = ['auto', 'exa', 'you', 'searxng', 'duckduckgo', 'wikipedia', 'brave', 'tavily']
@@ -189,8 +189,8 @@ describe('Settings, Search Provider', () => {
   })
 
   it('die Seite zeigt alle Stufen und ein Feld fuer den Exa-Schluessel', () => {
-    expect(settingsPage).toContain('SEARCH_PROVIDERS.map(p =>')
-    expect(settingsPage).toContain('updateSettings({ searchProvider: p.id })')
+    expect(settingsPage).toContain('SEARCH_PROVIDERS.map((p) =>')
+    expect(settingsPage).toContain('updateSettings({ searchProvider: normalizeSearchProvider(e.target.value) })')
     expect(settingsPage).toContain('id="search-exa-key"')
     expect(settingsPage).toContain('updateSettings({ exaApiKey: e.target.value })')
     expect(settingsPage).toContain('type="password"')

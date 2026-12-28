@@ -1,7 +1,7 @@
 /**
  * C80 (3.1.0, GitHub #230): "Install a separate ComfyUI…" next to a ComfyUI
  * LU already found. Pick a folder, see where the new install goes, confirm.
- * Used in Settings → ComfyUI and in the onboarding's ComfyUI step.
+ * Used in Settings → Pictures and video → ComfyUI and in the onboarding's ComfyUI step.
  */
 import { useState } from 'react'
 import { FolderPlus } from 'lucide-react'
@@ -61,7 +61,7 @@ export function SeparateComfyInstall({ currentPath, onInstall, disabled, buttonC
               type="button"
               disabled={disabled}
               onClick={() => { const t = target; setTarget(null); onInstall(t) }}
-              className="px-2 py-1 rounded t-micro bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors disabled:opacity-30"
+              className="set-btn"
               data-testid="separate-comfy-confirm"
             >
               Install here
@@ -69,7 +69,7 @@ export function SeparateComfyInstall({ currentPath, onInstall, disabled, buttonC
             <button
               type="button"
               onClick={() => setTarget(null)}
-              className="px-2 py-1 rounded t-micro bg-white/5 text-gray-400 hover:bg-white/10 transition-colors"
+              className="set-btn"
             >
               Cancel
             </button>

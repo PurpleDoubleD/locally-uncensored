@@ -560,6 +560,44 @@ test('agent chat: Enter after the end of the shell answers no question of the ch
   await expect(yes).toBeVisible()
 })
 
+test('agent chat: Escape in the shell belongs to the shell and rejects nothing', async ({ page }) => {
+  const yes = await agentAsksBesideTheShell(page)
+  await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('%')
+  await page.getByTestId('terminal-screen').click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  await expect(yes).toBeVisible()
+  expect(await page.evaluate(() => ((window as unknown as { __E2E_PTY_INPUT__?: string[] }).__E2E_PTY_INPUT__ ?? []).join(''))).toContain('\u001b')
+  // From the empty message field it is the no.
+  await composer(page).focus()
+  await page.keyboard.press('Escape')
+  await expect(yes).toHaveCount(0)
+})
+
+test('code: Escape and Enter in the shell answer no command card, Escape in the message rejects it', async ({ page }) => {
+  await boot(page, { turns: COMMAND, options: { replyChunkDelayMs: 120 } })
+  await openCode(page)
+  await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await run(page, 'go', false)
+  const card = page.getByText('Run this command?')
+  await expect(card).toBeVisible({ timeout: 20_000 })
+  // It took no focus: a space or an Enter meant for the message runs nothing.
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await page.getByTestId('terminal-screen').click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  await expect(card).toBeVisible()
+  await composer(page).focus()
+  await composer(page).fill('')
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+})
+
 test('agent chat: Enter on the switch of the panel folds it and answers no question', async ({ page }) => {
   const yes = await agentAsksBesideTheShell(page)
   await page.getByTestId('panel-toggle').press('Enter')

@@ -367,7 +367,7 @@ export function lmStudioLineText(modelCount: number, starting: boolean, failed: 
  *  Studio takes that slot over. */
 export function lmStudioStartTitle(replacesBuiltinEngine: boolean): string {
   return replacesBuiltinEngine
-    ? 'Start the LM Studio server to pick its models here. This also makes LM Studio your local chat backend in place of the LU Engine. You can switch back under Settings, AI Backends, Providers.'
+    ? 'Start the LM Studio server to pick its models here. This also makes LM Studio your local chat backend in place of the LU Engine. You can switch back under Settings, Models, Providers.'
     : 'Start the LM Studio server to pick its models here.'
 }
 
@@ -1749,10 +1749,10 @@ export function ModelSelector({ openUpward = false, surface = 'chat', answeredBy
       {noBackendEnabled ? (
         <>
           <p className={`mt-1 t-micro leading-snug text-left ${HINWEIS_TEXT.ruhig}`}>
-            No AI backend is enabled, so there is nothing to list. Open Settings, go to AI Backends, and press Enable on the backend you switched off, or Add Provider.
+            No AI backend is enabled, so there is nothing to list. Open Settings, go to Providers, and press Enable on the backend you switched off, or Add Provider.
           </p>
           <button
-            onClick={() => { setOpen(false); openSettingsAt({ tab: 'backends' }) }}
+            onClick={() => { setOpen(false); openSettingsAt({ page: 'providers' }) }}
             className="mt-2 inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 border border-white/10 t-micro text-gray-300 hover:bg-white/10 transition-colors"
           >
             <SettingsIcon size={10} /> Open Settings
@@ -1975,10 +1975,10 @@ export function ModelSelector({ openUpward = false, surface = 'chat', answeredBy
                   LU Engine is missing from your providers.{' '}
                   <button
                     data-testid="picker-engine-missing-open"
-                    onClick={() => { setOpen(false); openSettingsAt({ tab: 'backends' }) }}
+                    onClick={() => { setOpen(false); openSettingsAt({ page: 'providers' }) }}
                     className="text-lu-accent underline underline-offset-2"
                   >
-                    Open AI Backends
+                    Open providers
                   </button>
                 </span>
                 <button

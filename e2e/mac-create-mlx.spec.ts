@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { routeCloud, seedOnboardingDone, cloudSwitch } from './support/cloud-mock'
 import { mlxCalls, comfyCalls, hfToken, requireCall } from './support/recorded'
@@ -37,9 +38,7 @@ test('mac settings: Local Media is about the engines, and its models live in the
   await routeCloud(page, { license: 'active', access: true, mediaLive: true })
   await page.goto('/')
   await expect(cloudSwitch(page)).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: /^Settings$/ }).click()
-  await page.getByRole('button', { name: /AI Backends/i }).click()
-  await page.getByRole('button', { name: /Local Media \(Apple MLX\)/i }).click()
+  await openSettingsPage(page, 'media')
 
   const panel = page.getByTestId('mlx-media-settings')
   await expect(panel.locator('[data-mlx-engine="image"]')).toHaveAttribute('data-engine-state', 'ready')
@@ -778,14 +777,11 @@ test('fresh mac: Local Media sets the engine up, and the model is installed in t
   await page.goto('/')
   await expect(cloudSwitch(page)).toBeVisible({ timeout: 20_000 })
 
-  await page.getByRole('button', { name: /^Settings$/ }).click()
-  await page.getByRole('button', { name: /AI Backends/i }).click()
+  await openSettingsPage(page, 'media')
 
   // The Mac gets the MLX panel where other platforms get the ComfyUI panel.
-  const section = page.getByRole('button', { name: /Local Media \(Apple MLX\)/i })
-  await expect(section).toBeVisible({ timeout: 15_000 })
-  await section.click()
-  await expect(page.getByRole('button', { name: /ComfyUI/i })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Local Media (Apple MLX)' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: /ComfyUI/i })).toHaveCount(0)
 
   // The engine is a setting: it is set up here.
   const panel = page.getByTestId('mlx-media-settings')
@@ -1130,9 +1126,7 @@ test('mac settings: Local Media names the LoRA folder and opens it', async ({ pa
   await routeCloud(page, { license: 'active', access: true, mediaLive: true })
   await page.goto('/')
   await expect(cloudSwitch(page)).toBeVisible({ timeout: 20_000 })
-  await page.getByRole('button', { name: /^Settings$/ }).click()
-  await page.getByRole('button', { name: /AI Backends/i }).click()
-  await page.getByRole('button', { name: /Local Media \(Apple MLX\)/i }).click()
+  await openSettingsPage(page, 'media')
   const row = page.getByTestId('mlx-media-settings').locator('[data-mlx-row="loras"]')
   await expect(row).toContainText('2 LoRAs in this folder')
   await expect(row).toContainText('/tmp/lu-e2e/loras')
@@ -1150,14 +1144,12 @@ test('mac: saving the HuggingFace token in Settings pushes it to Rust', async ({
   await page.goto('/')
   await expect(cloudSwitch(page)).toBeVisible({ timeout: 20_000 })
 
-  await page.getByRole('button', { name: /^Settings$/ }).click()
-  await page.getByRole('button', { name: /AI Backends/i }).click()
-  // 2.6.8: the field left the Mac media panel for a section of its own that
-  // every platform has, because the GGUF downloader sends the token now too.
-  await page.getByRole('button', { name: 'Hugging Face token', exact: true }).click()
+  // 2.6.8: the token has a place of its own that every platform has, because
+  // the GGUF downloader sends it too.
+  await openSettingsPage(page, 'keys')
 
-  await page.getByLabel('Hugging Face token').fill('hf_e2e_probe')
-  await page.getByRole('button', { name: /^Save$/ }).click()
+  await page.getByRole('textbox', { name: 'Hugging Face token' }).fill('hf_e2e_probe')
+  await page.getByRole('region', { name: 'Hugging Face token' }).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('button', { name: /Saved/i })).toBeVisible({ timeout: 10_000 })
 
   expect(await hfToken(page)).toBe('hf_e2e_probe')

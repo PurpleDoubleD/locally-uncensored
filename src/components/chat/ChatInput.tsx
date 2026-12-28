@@ -69,8 +69,8 @@ interface Props {
    */
   waitingForLocalLane?: boolean
   pendingApproval?: AgentToolCall | null
-  onApprove?: () => void
-  onReject?: () => void
+  onApprove?: (toolCallId: string) => void
+  onReject?: (toolCallId: string) => void
   disabled?: boolean
   /**
    * Does a send have a chat model to run on right now? Asked at the moment of

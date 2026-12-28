@@ -1373,7 +1373,7 @@ fn graceful_error(msg: &str) -> Response {
 /// and the server ignores a permissions write from a paired device.
 fn graceful_perm_error(tool: &str, permission: &str) -> Response {
     let msg = format!(
-        "Tool `{}` is gated behind the `{}` permission. Turn it on in the LU desktop app under Settings, Voice & Remote, Remote Access, Permissions. The phone can show this setting but not change it.",
+        "Tool `{}` is gated behind the `{}` permission. Turn it on in the LU desktop app under Settings, Remote, Phone and remote access. The phone can show this setting but not change it.",
         tool, permission
     );
     eprintln!("[Remote agent] tool `{}` blocked: missing permission `{}`", tool, permission);

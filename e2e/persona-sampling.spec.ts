@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { openNewChat } from './support/ui'
+import { openNewChat, openSettingsPage } from './support/ui'
 
 /**
  * GH #175: sampling values stored per persona, and per group member.
@@ -71,14 +71,6 @@ async function send(page: Page, text: string) {
   await page.getByRole('button', { name: /Send message/i }).click()
 }
 
-async function goToSettings(page: Page) {
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  const direct = nav.getByRole('button', { name: 'Settings', exact: true })
-  if (await direct.isVisible().catch(() => false)) return direct.click()
-  await nav.getByRole('button', { name: 'Main navigation' }).click()
-  await nav.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-}
-
 test('a persona made with its own sampling values runs on them, and the chat can still override', async ({ page }) => {
   const opts: TauriMockOptions = { assistantReply: 'Hello.', modelName: DEFAULT_MODEL_NAME, platform: 'mac' }
   await page.addInitScript(tauriMockInit, opts)
@@ -87,10 +79,8 @@ test('a persona made with its own sampling values runs on them, and the chat can
   await expect(page.getByRole('banner')).toBeVisible()
 
   // Settings, Agent, Personas: a new persona with three sampling values.
-  await goToSettings(page)
-  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+  await openSettingsPage(page, 'memory')
   const custom = page.getByRole('button', { name: 'Custom', exact: true })
-  if (!(await custom.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Personas', exact: true }).click()
   await custom.click()
   await page.getByPlaceholder('Persona name...').fill('Baron')
   await page.getByPlaceholder('System prompt...').fill('You are Baron.')

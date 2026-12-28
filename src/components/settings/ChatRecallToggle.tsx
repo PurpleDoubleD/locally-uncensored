@@ -3,12 +3,10 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useRAGStore } from '../../stores/ragStore'
 import { useEmbedLane } from '../../hooks/useEmbedLane'
 import { laneIsOnThisMachine } from '../../api/embed-availability'
-import { InlineToggle, ROW_LABEL } from './InlineToggle'
+import { InlineToggle } from './InlineToggle'
+import { SettingRow } from './SettingRow'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
 import { RECALL_DEPTH_CHOICES, RECALL_PIECE_CHOICES } from '../../lib/chat-recall-choices'
-
-const selectCls =
-  'px-1.5 py-0.5 rounded bg-transparent border border-gray-300 dark:border-white/8 text-[0.65rem] text-gray-700 dark:text-gray-300 focus:outline-none focus:border-white/20 [&>option]:bg-gray-900'
 
 /** Names of Ollama models that embed rather than chat. */
 const EMBEDDER_RE = /embed|bge|minilm|arctic|gte|e5-/i
@@ -57,38 +55,35 @@ export function ChatRecallToggle() {
   const modelChoices = [...new Set([...embedders, ...(model ? [model] : [])])].filter((n) => n !== docModel)
 
   return (
-    <div data-testid="chat-recall-setting" data-usable={usable ? 'yes' : 'no'}>
+    <div className="set-group" data-testid="chat-recall-setting" data-usable={usable ? 'yes' : 'no'}>
       <InlineToggle
         label="Recall older messages"
         enabled={on && usable}
         onChange={() => { if (usable || on) updateSettings({ chatRecall: !on }) }}
+        hint={<>
+          Older messages a compaction or the context limit leaves out are indexed on this computer. With each new message, the few that relate to it most are sent along word for word, so their details are not lost.
+          {why && <span className={`block ${HINWEIS_TEXT.ruhig}`}>{why}</span>}
+        </>}
       />
-      <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-        Older messages a compaction or the context limit leaves out are indexed on this computer. With each new message, the few that relate to it most are sent along word for word, so their details are not lost.
-        {why && <span className={`block pt-0.5 ${HINWEIS_TEXT.ruhig}`}>{why}</span>}
-      </div>
       {on && usable && (
-        <div className="space-y-1 pt-1.5" data-testid="chat-recall-options">
-          <div className="flex items-center justify-between">
-            <span className={ROW_LABEL} title="How many older pieces one message may bring back">Depth</span>
-            <select value={depth} onChange={(e) => updateSettings({ chatRecallDepth: Number(e.target.value) })} className={selectCls} data-testid="chat-recall-depth">
+        <div className="set-group pl-4" data-testid="chat-recall-options">
+          <SettingRow label="Depth" htmlFor="chat-recall-depth" hint="How many older pieces one message may bring back.">
+            <select id="chat-recall-depth" value={depth} onChange={(e) => updateSettings({ chatRecallDepth: Number(e.target.value) })} className="set-field" data-testid="chat-recall-depth">
               {RECALL_DEPTH_CHOICES.map((n) => <option key={n} value={n}>{n} pieces</option>)}
             </select>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className={ROW_LABEL} title="Long messages are indexed in pieces of this size">Piece size</span>
-            <select value={pieceChars} onChange={(e) => updateSettings({ chatRecallPieceChars: Number(e.target.value) })} className={selectCls} data-testid="chat-recall-piece">
+          </SettingRow>
+          <SettingRow label="Piece size" htmlFor="chat-recall-piece" hint="Long messages are indexed in pieces of this size.">
+            <select id="chat-recall-piece" value={pieceChars} onChange={(e) => updateSettings({ chatRecallPieceChars: Number(e.target.value) })} className="set-field" data-testid="chat-recall-piece">
               {RECALL_PIECE_CHOICES.map((n) => <option key={n} value={n}>{n} characters</option>)}
             </select>
-          </div>
+          </SettingRow>
           {onOllama && (
-            <div className="flex items-center justify-between">
-              <span className={ROW_LABEL}>Embedding model</span>
-              <select value={model} onChange={(e) => updateSettings({ chatRecallEmbeddingModel: e.target.value })} className={selectCls} data-testid="chat-recall-model">
+            <SettingRow label="Embedding model" htmlFor="chat-recall-model">
+              <select id="chat-recall-model" value={model} onChange={(e) => updateSettings({ chatRecallEmbeddingModel: e.target.value })} className="set-field" data-testid="chat-recall-model">
                 <option value="">{docModel} (as Document Chat)</option>
                 {modelChoices.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
-            </div>
+            </SettingRow>
           )}
         </div>
       )}

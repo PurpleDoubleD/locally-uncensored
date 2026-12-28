@@ -14,6 +14,12 @@ its open models: seventeen video models and eight image models in the cloud
 catalogue.
 
 ### Added
+- **New settings.** Every topic has a page of its own, named in a list on the
+  left, with your account at the bottom of it. Nothing has to be unfolded to
+  see what a page holds. The search finds each setting by its name and by the
+  words of its description and goes to it. No setting was removed. The step
+  limit and the tool call limit of the agent, which a halted run always named,
+  can now be set under Settings, Limits.
 - **Camera and screen in a voice call (#237).** Two buttons next to mute and
   stop switch on the camera or share the screen. Each time you speak, the chat
   model gets one fresh still of what you show. A small preview with a red dot
@@ -36,10 +42,11 @@ catalogue.
 - **MCP in the chat (#363) and at start (#293).** The Plugins menu turns all or
   single MCP servers on and off. Each saved server has "Connect when LU
   starts"; one that cannot connect stays off and says why in Settings, MCP.
-- **Threads and batch size for the LU Engine (#292).** Settings, LU Engine
-  (expert). Both stay on Auto unless you pick a value. The line under an
-  answer shows tokens per second when the server measures them.
-- **Load the chat model at start** can be switched off (Settings, AI Backends).
+- **Threads and batch size for the LU Engine (#292).** Settings,
+  Engine and hardware, LU Engine (expert). Both stay on Auto unless you pick a
+  value. The line under an answer shows tokens per second when the server measures them.
+- **Load the chat model at start** can be switched off (Settings,
+  Engine and hardware).
 - **Two more output shapes for edits (#313).** "Same as input" keeps the size
   and only shrinks a bigger picture; "Scale up to fit" grows it until one side
   meets your width or height.

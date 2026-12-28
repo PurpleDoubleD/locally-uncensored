@@ -1,5 +1,5 @@
 // 3.1.2 (A39, GitHub #257): the clock line of agent runs, behind the switch
-// "Share date and time with the model" (Settings → Agent → Agent Permissions).
+// "Share date and time with the model" (Settings → Agent → Permissions).
 //
 // A user writing a story with the agent on saw the model read the run's date,
 // time and timezone as facts of the story, and quote them. The line stays on

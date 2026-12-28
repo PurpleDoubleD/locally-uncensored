@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 
@@ -33,17 +34,14 @@ async function boot(page: Page, invokeOverrides: Record<string, unknown>) {
   await page.goto('/')
 }
 
-async function openSection(page: Page, title: string, tab = 'General') {
-  await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click()
-  if (tab !== 'General') await page.getByRole('button', { name: tab, exact: true }).first().click()
-  const section = page.getByRole('button', { name: title })
-  await expect(section.first()).toBeVisible({ timeout: 15_000 })
-  if ((await section.first().getAttribute('aria-expanded')) === 'false') await section.first().click()
+async function openSection(page: Page, title: string, id: string) {
+  await openSettingsPage(page, id)
+  await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 })
 }
 
 test('C74: an empty card list on Linux without lspci names pciutils', async ({ page }) => {
   await boot(page, { detect_gpus: [], gpu_probe_hint: PCIUTILS })
-  await openSection(page, 'Hardware (GPU picker)')
+  await openSection(page, 'Hardware (GPU picker)', 'engine')
   const hint = page.getByTestId('gpu-probe-hint')
   await expect(hint).toHaveText(PCIUTILS)
   await hint.scrollIntoViewIfNeeded()
@@ -52,7 +50,7 @@ test('C74: an empty card list on Linux without lspci names pciutils', async ({ p
 
 test('C74: a card found through sysfs is listed with its note', async ({ page }) => {
   await boot(page, { detect_gpus: [SYSFS_CARD], gpu_probe_hint: PCIUTILS })
-  await openSection(page, 'Hardware (GPU picker)')
+  await openSection(page, 'Hardware (GPU picker)', 'engine')
   await expect(page.getByText(/Navi 21/).first()).toBeVisible()
   await expect(page.getByTestId('gpu-probe-hint')).toHaveCount(0)
   await page.getByText(/Navi 21/).first().scrollIntoViewIfNeeded()
@@ -73,7 +71,7 @@ test('C81: the engine death is named on the engine line and in Settings', async 
   }, { timeout: 15_000 }).toBeGreaterThan(0)
   await expect(page.getByTestId('lu-engine-switch-note').first()).toContainText('The LU Engine stopped unexpectedly (signal 6, SIGABRT).')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/c81-1-engine-zeile.png` })
-  await openSection(page, 'LU Engine (expert)', 'AI Backends')
+  await openSection(page, 'LU Engine (expert)', 'engine')
   await expect(page.getByTestId('builtin-engine-last-exit')).toHaveText(DIED)
   await page.getByTestId('builtin-engine-last-exit').scrollIntoViewIfNeeded()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/c81-2-settings-engine.png` })
@@ -84,7 +82,7 @@ test('C80: a separate ComfyUI next to the found one', async ({ page }) => {
     comfyui_status: { running: false, found: true, complete: true, path: 'C:\\Users\\Sam\\ComfyUI', port: 8188, isLocal: true },
     pick_folder: 'D:\\AI',
   })
-  await openSection(page, 'ComfyUI (Image & Video)', 'AI Backends')
+  await openSection(page, 'ComfyUI (Image & Video)', 'media')
   const open = page.getByTestId('separate-comfy-open')
   await page.waitForTimeout(400)
   await open.scrollIntoViewIfNeeded()

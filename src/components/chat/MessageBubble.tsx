@@ -78,8 +78,8 @@ interface Props {
    *  this message has that id, ToolCallBlock renders Approve/Reject
    *  inline instead of a popup over the chat input. */
   pendingApprovalId?: string | null
-  onApprove?: () => void
-  onReject?: () => void
+  onApprove?: (toolCallId: string) => void
+  onReject?: (toolCallId: string) => void
   /** True for the last visible message — gates the VRAM hand-off card so it
    *  only renders in the active assistant turn, not in every historical one. */
   isLast?: boolean

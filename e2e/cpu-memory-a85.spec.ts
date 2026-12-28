@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 import { gradientPng } from './support/png'
@@ -12,7 +13,7 @@ import { gradientPng } from './support/png'
  *   1. Create says the processor, and before the run whether the model fits
  *      (too big, tight, fits).
  *   2. A run that fails in the allocator shows words, not the allocator line.
- *   3. Settings → Hardware says what a list without a render card means.
+ *   3. Settings → Engine and hardware says what a list without a render card means.
  *
  * Every state in LU Light and LU Dark. LU_SHOTS=<folder> writes the screenshots.
  */
@@ -135,10 +136,9 @@ for (const theme of THEMES) {
       await shot(page, 'a85-4-fehler-in-worten', theme)
     })
 
-    test(`Settings → Hardware: no render card, and what it means (${theme})`, async ({ page }) => {
+    test(`Settings → Engine and hardware: no render card, and what it means (${theme})`, async ({ page }) => {
       await boot(page, theme, { model: SD15, freeGb: 24 })
-      await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-      await page.getByRole('button', { name: 'Hardware (GPU picker)' }).click()
+      await openSettingsPage(page, 'engine')
       const line = page.getByTestId('no-render-card')
       await expect(line).toHaveText('No graphics card LU can render on was found (only Intel(R) UHD Graphics 770, which shares the system memory). Create runs images and video on the processor: many times slower, and each model has to fit into system memory, where it takes about twice its file size. Local 3D needs a graphics card.', { timeout: 20_000 })
       await line.scrollIntoViewIfNeeded()

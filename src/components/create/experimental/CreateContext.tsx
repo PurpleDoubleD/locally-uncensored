@@ -348,10 +348,10 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
       if (lastLog) onProgress?.(lastLog)
       if (st?.status === 'complete') return
       if (st?.status === 'error' || st?.status === 'cancelled') {
-        throw new Error(lastLog || 'The environment repair failed. See Settings, AI Backends for details.')
+        throw new Error(lastLog || 'The environment repair failed. See Settings, Pictures and video for details.')
       }
     }
-    throw new Error('The environment repair did not finish. See Settings, AI Backends for details.')
+    throw new Error('The environment repair did not finish. See Settings, Pictures and video for details.')
   }, [])
 
   // Start ComfyUI and wait for its port, reporting 'crashed' the moment the
@@ -433,7 +433,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
           if (lastLog) onProgress?.(lastLog)
           if (st?.status === 'complete') break
           if (st?.status === 'error') {
-            throw new Error(lastLog || 'ComfyUI install failed. See Settings → AI Backends for details.')
+            throw new Error(lastLog || 'ComfyUI install failed. See Settings → Pictures and video for details.')
           }
         }
         r = await startAndAwait(60, onProgress, signal)

@@ -43,7 +43,7 @@ pub(crate) fn lu_node_pack(key: &str) -> Result<&'static LuNodePack, String> {
         .iter()
         .find(|p| p.key == key)
         .ok_or_else(|| format!(
-            "Refusing to install: \"{}\" is not in LU's own node pack list. Packs outside the list are installed by the user in Settings, ComfyUI node packs.",
+            "Refusing to install: \"{}\" is not in LU's own node pack list. Packs outside the list are installed by the user in Settings, Pictures and video, ComfyUI node packs.",
             key.chars().take(64).collect::<String>()
         ))
 }

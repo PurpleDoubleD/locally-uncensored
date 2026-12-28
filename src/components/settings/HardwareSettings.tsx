@@ -160,7 +160,7 @@ export function HardwareSettings() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Eine Zeile, kein Kasten: das hier erklaert nur, wofuer der Abschnitt
           gut ist. Frueher stand derselbe Satz in einem gelben Rahmen mit
           gelber Fuellung und trug damit das Gewicht eines Absturzes. Regel:
@@ -171,11 +171,11 @@ export function HardwareSettings() {
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[0.7rem] text-gray-700 dark:text-gray-300 font-medium">Vendor</span>
+          <span className="t-body text-gray-700 dark:text-gray-300 font-medium">Vendor</span>
           <button
             onClick={detect}
             disabled={loading}
-            className="text-[0.6rem] text-gray-500 hover:text-gray-300 inline-flex items-center gap-1 disabled:opacity-50"
+            className="t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 inline-flex items-center gap-1 disabled:opacity-50"
             aria-label="Re-detect GPUs"
           >
             <RefreshCw size={10} className={loading ? 'animate-spin' : ''} />
@@ -184,7 +184,7 @@ export function HardwareSettings() {
         </div>
         <div className="grid grid-cols-1 gap-1">
           {(Object.keys(VENDOR_LABELS) as GpuVendor[]).map(v => (
-            <label key={v} className="flex items-start gap-2 cursor-pointer p-1.5 rounded hover:bg-white/[0.04] border border-transparent has-[input:checked]:border-white/10 has-[input:checked]:bg-white/[0.03]">
+            <label key={v} className="flex items-start gap-2 cursor-pointer py-1.5">
               <input
                 type="radio"
                 name="gpu-vendor"
@@ -193,8 +193,8 @@ export function HardwareSettings() {
                 className="mt-0.5"
               />
               <div className="flex-1 min-w-0">
-                <div className="text-[0.65rem] text-gray-300">{VENDOR_LABELS[v]}</div>
-                <div className="text-[0.55rem] text-gray-500 mt-0.5 leading-relaxed">{VENDOR_HELP[v]}</div>
+                <div className="t-body text-gray-700 dark:text-gray-300">{VENDOR_LABELS[v]}</div>
+                <div className="t-micro text-gray-500 mt-0.5 leading-relaxed">{VENDOR_HELP[v]}</div>
               </div>
             </label>
           ))}
@@ -202,7 +202,7 @@ export function HardwareSettings() {
       </div>
 
       <div>
-        <div className="text-[0.7rem] text-gray-700 dark:text-gray-300 font-medium mb-1">Detected GPUs</div>
+        <div className="t-body text-gray-700 dark:text-gray-300 font-medium mb-1">Detected GPUs</div>
         {error && (
           <Hinweis ton="fehler" className="mb-1.5" icon={<AlertTriangle size={11} className="shrink-0 mt-[3px]" />}>
             {error}
@@ -244,10 +244,10 @@ export function HardwareSettings() {
                     onChange={() => toggleIndex(g.index)}
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[0.65rem] text-gray-200 truncate">
+                    <div className="t-micro text-gray-700 dark:text-gray-300 truncate">
                       <span className="font-mono text-gray-500">#{g.index}</span> {g.name}
                     </div>
-                    <div className="text-[0.55rem] text-gray-500">
+                    <div className="t-micro text-gray-500">
                       {g.vendor}
                       {g.memory_mib ? ` · ${(g.memory_mib / 1024).toFixed(1)} GB` : ''}
                       {` · via ${g.source}`}
@@ -266,7 +266,7 @@ export function HardwareSettings() {
                         und die Schwere vom Backend wird hier nicht mehr
                         gelesen. Regel: lib/hinweis.ts. */}
                     {g.note && (
-                      <div className={`text-[0.55rem] mt-0.5 leading-relaxed ${HINWEIS_TEXT.ruhig}`}>
+                      <div className={`t-micro mt-0.5 leading-relaxed ${HINWEIS_TEXT.ruhig}`}>
                         {g.note}
                       </div>
                     )}
@@ -294,15 +294,15 @@ export function HardwareSettings() {
       {/* ComfyUI GPU selection is meaningless on the Mac — MLX runs on Metal and
           ComfyUI never launches there. */}
       {!isMlxImageHost() && (
-      <div className="pt-2 border-t border-white/[0.06]">
-        <div className="text-[0.7rem] text-gray-700 dark:text-gray-300 font-medium mb-1">ComfyUI GPU (image / video)</div>
+      <div className="set-block">
+        <div className="t-body text-gray-700 dark:text-gray-300 font-medium mb-1">ComfyUI GPU (image / video)</div>
         <div className="grid grid-cols-1 gap-1">
           {([
             ['auto', 'Auto (recommended)', 'NVIDIA runs on the GPU. On an AMD, Intel Arc or other card LU checks whether your ComfyUI has a GPU-capable torch (ROCm, ZLUDA or Intel XPU) and uses it, otherwise falls back to CPU.'],
             ['gpu', 'Force GPU', 'Never fall back to CPU. Use if you run a ComfyUI of your own whose GPU torch LU cannot detect. If your ComfyUI has no working GPU torch it will fail to start. The ComfyUI log then says why and what fixes it.'],
             ['cpu', 'Force CPU', 'Always run image / video on the CPU. Slow but stable, useful if generation crashes your GPU by running out of VRAM.'],
           ] as const).map(([val, label, help]) => (
-            <label key={val} className="flex items-start gap-2 cursor-pointer p-1.5 rounded hover:bg-white/[0.04] border border-transparent has-[input:checked]:border-white/10 has-[input:checked]:bg-white/[0.03]">
+            <label key={val} className="flex items-start gap-2 cursor-pointer py-1.5">
               <input
                 type="radio"
                 name="comfy-gpu-mode"
@@ -311,8 +311,8 @@ export function HardwareSettings() {
                 className="mt-0.5"
               />
               <div className="flex-1 min-w-0">
-                <div className="text-[0.65rem] text-gray-300">{label}</div>
-                <div className="text-[0.55rem] text-gray-500 mt-0.5 leading-relaxed">{help}</div>
+                <div className="t-body text-gray-700 dark:text-gray-300">{label}</div>
+                <div className="t-micro text-gray-500 mt-0.5 leading-relaxed">{help}</div>
               </div>
             </label>
           ))}
@@ -324,31 +324,31 @@ export function HardwareSettings() {
             wheel carries kernels for are named too, because staying on the
             processor there is a decision and not a failure. */}
         {torchPlan && (
-          <div className="text-[0.55rem] text-gray-400 mt-1 leading-relaxed" data-testid="comfy-torch-plan">
-            <span className="text-gray-300">What LU installs on this machine:</span> {torchPlan.summary}
+          <div className="t-micro text-gray-700 dark:text-gray-300 mt-1 leading-relaxed" data-testid="comfy-torch-plan">
+            <span className="text-gray-700 dark:text-gray-300">What LU installs on this machine:</span> {torchPlan.summary}
           </div>
         )}
-        <div className="text-[0.55rem] text-gray-500 mt-1 leading-relaxed">
+        <div className="t-micro text-gray-500 mt-1 leading-relaxed">
           AMD image / video: on Linux LU installs the ROCm build of PyTorch, except for the cards
           no ROCm wheel carries kernels for, which stay on the processor build on purpose. On
           Windows LU installs AMD's own ROCm build for RX 7000 and RX 9000 cards (also Radeon PRO
           W7000, AI PRO R9700 and Ryzen AI APUs), and the processor build for everything else.
           Intel Arc gets the XPU build of PyTorch. This applies when the ComfyUI environment is
-          built: Install ComfyUI, or Repair environment in Settings, ComfyUI for an environment
+          built: Install ComfyUI, or Repair environment in Settings, Pictures and video, for an environment
           that already exists. Takes effect on next ComfyUI start.
         </div>
         {comfyModeChanged && (
           <div className="mt-2 space-y-1" data-testid="comfy-gpu-restart-hint">
             <p className={`t-micro leading-relaxed ${HINWEIS_TEXT.ruhig}`}>
               ComfyUI only reads this when it starts, so the ComfyUI that is running now keeps its old mode.
-              Restart ComfyUI to apply it. After the restart, the Device line under Status in AI Backends,
+              Restart ComfyUI to apply it. After the restart, the Device line under Status in Pictures and video,
               ComfyUI (Image &amp; Video) shows what ComfyUI runs on: cuda or xpu is the card, cpu is the processor.
             </p>
             {isTauri() && (
               <button
                 onClick={() => { void restartComfy() }}
                 disabled={comfyRestart.busy}
-                className="px-2 py-1 rounded t-micro bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors disabled:opacity-30 inline-flex items-center gap-1"
+                className="set-btn"
               >
                 <RotateCcw size={10} className={comfyRestart.busy ? 'animate-spin' : ''} />
                 {comfyRestart.busy ? 'Restarting ComfyUI' : 'Restart ComfyUI'}
@@ -368,15 +368,15 @@ export function HardwareSettings() {
       {/* B27 (3.0.9): give ComfyUI's memory back after a render. Not on the
           Mac: its image engine lets go of its model when the picture is out. */}
       {!isMlxImageHost() && (
-      <div className="pt-2 border-t border-white/[0.06]" data-testid="free-after-render">
-        <div className="t-label text-gray-700 dark:text-gray-300 font-medium mb-1">After a render</div>
+      <div className="set-block" data-testid="free-after-render">
+        <div className="t-body text-gray-700 dark:text-gray-300 font-medium mb-1">After a render</div>
         <div className="grid grid-cols-1 gap-1">
           {([
             ['idle', 'Free memory after 5 minutes (recommended)', 'Renders in a row stay fast. When nothing renders for 5 minutes, the image and video models leave the graphics card and the RAM.'],
             ['now', 'Free memory right away', 'The models leave the graphics card and the RAM a few seconds after each render. The next render loads them again, which can take a minute.'],
             ['keep', 'Keep the models loaded', 'The fastest next render. The memory stays taken until ComfyUI stops.'],
           ] as const).map(([val, label, help]) => (
-            <label key={val} className="flex items-start gap-2 cursor-pointer p-1.5 rounded hover:bg-white/[0.04] border border-transparent has-[input:checked]:border-white/10 has-[input:checked]:bg-white/[0.03]">
+            <label key={val} className="flex items-start gap-2 cursor-pointer py-1.5">
               <input
                 type="radio"
                 name="free-after-render"
@@ -385,7 +385,7 @@ export function HardwareSettings() {
                 className="mt-0.5"
               />
               <div className="flex-1 min-w-0">
-                <div className="t-micro text-gray-300">{label}</div>
+                <div className="t-body text-gray-700 dark:text-gray-300">{label}</div>
                 <div className="t-micro text-gray-500 mt-0.5 leading-relaxed">{help}</div>
               </div>
             </label>
@@ -396,7 +396,7 @@ export function HardwareSettings() {
 
       {showRestartHint && (vendor !== 'auto' || indices.length > 0) && (
         <Hinweis className="italic">
-          GPU pick takes effect on next Ollama / ComfyUI spawn. Restart ComfyUI under AI Backends, ComfyUI (Image &amp; Video), or close LU to apply it to both.
+          GPU pick takes effect on next Ollama / ComfyUI spawn. Restart ComfyUI under Pictures and video, ComfyUI (Image &amp; Video), or close LU to apply it to both.
         </Hinweis>
       )}
     </div>

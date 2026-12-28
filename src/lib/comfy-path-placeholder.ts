@@ -5,7 +5,7 @@
  * T8 hat es auf Ubuntu 22.04 und 26.04 gesehen: Schritt 2 von 4 des
  * Assistenten ("Image & Video Generation") bot als Platzhalter `C:\ComfyUI` an,
  * also einen Pfad, den es auf dieser Maschine gar nicht geben kann. Dasselbe
- * Feld steht ein zweites Mal in Settings > ComfyUI, mit demselben Platzhalter.
+ * Feld steht ein zweites Mal in Settings > Pictures and video > ComfyUI, mit demselben Platzhalter.
  * Ein Platzhalter ist ein Beispiel, und ein Beispiel, das auf der Plattform des
  * Lesers unmoeglich ist, hilft nicht beim Ausfuellen, sondern beim Zweifeln.
  *

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { openNewChat } from './support/ui'
+import { openNewChat, openSettingsPage } from './support/ui'
 
 /**
  * A local chat model with image input comes with its image part.
@@ -174,15 +174,7 @@ for (const theme of ['dark', 'light'] as const) {
     await shot(page, '04-chat-offer-at-the-top', theme)
 
     // 2. Not in the Computer control settings.
-    await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-    await page.getByRole('button', { name: 'Agent', exact: true }).click()
-    const section = page.getByTestId('computer-control-settings')
-    if (!(await section.isVisible().catch(() => false))) {
-      await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-    }
-    if (!(await page.getByTestId('computer-screen-model').isVisible().catch(() => false))) {
-      await section.getByRole('button', { name: 'Computer control' }).click()
-    }
+    await openSettingsPage(page, 'computer')
     const screenModel = page.getByTestId('computer-screen-model')
     await screenModel.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     // No offer here: how computer control runs follows the model, and the

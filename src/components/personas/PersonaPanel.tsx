@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { InlineToggle } from '../settings/InlineToggle'
 import type { ChangeEvent } from 'react'
 import { Plus, Trash2, Pencil, Upload, Download } from 'lucide-react'
 import { v4 as uuid } from 'uuid'
@@ -61,7 +62,7 @@ export function PersonaPanel() {
   }
 
   return (
-    <div className="w-full max-w-2xl">
+    <div className="w-full">
       {/* Master switch — controls whether any persona system prompt is
           applied at all. When off, every new chat runs the raw model. The
           picker below stays interactive so the user can pre-select a persona
@@ -71,38 +72,20 @@ export function PersonaPanel() {
           false`, so a globally chosen persona is prepared, never applied
           on its own. Two testers in a row read the old wording as a
           promise and filed the missing persona as a bug (T13d). */}
-      <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100 dark:border-white/[0.04]">
-        <div className="flex flex-col">
-          <span className="text-[0.7rem] font-medium text-gray-800 dark:text-gray-200">
-            Use personas
-          </span>
-          <span className="text-[0.55rem] text-gray-500 dark:text-gray-500">
-            {personasEnabled
-              ? 'Active persona is available in every chat. Switch it on per chat in the Plugins menu.'
-              : 'Off: raw model, no persona prompt.'}
-          </span>
-        </div>
-        <button
-          onClick={() => updateSettings({ personasEnabled: !personasEnabled })}
-          className={
-            'relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full transition-colors ' +
-            (personasEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-white/10')
-          }
-          aria-pressed={personasEnabled}
-          aria-label="Toggle personas master switch"
-        >
-          <span
-            className={
-              'pointer-events-none absolute top-0.5 h-3 w-3 transform rounded-full bg-white shadow transition-transform ' +
-              (personasEnabled ? 'translate-x-3.5' : 'translate-x-0.5')
-            }
-          />
-        </button>
+      <div className="mb-3">
+        <InlineToggle
+          label="Use personas"
+          hint={personasEnabled
+            ? 'Active persona is available in every chat. Switch it on per chat in the Plugins menu.'
+            : 'Off: raw model, no persona prompt.'}
+          enabled={personasEnabled}
+          onChange={() => updateSettings({ personasEnabled: !personasEnabled })}
+        />
       </div>
 
       <div
         className={
-          'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 mb-4 max-h-[300px] overflow-y-auto scrollbar-thin pr-1 transition-opacity ' +
+          'grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5 mb-4 transition-opacity ' +
           (personasEnabled ? '' : 'opacity-50 pointer-events-none')
         }
       >
@@ -146,22 +129,22 @@ export function PersonaPanel() {
         ))}
         <button
           onClick={() => { setShowEditor(!showEditor); setEditingId(null) }}
-          className="flex flex-col items-center gap-2 p-4 rounded-xl bg-gray-50 dark:bg-white/[0.02] border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/15 transition-colors cursor-pointer"
+          className="flex flex-col items-center justify-center gap-1 h-[72px] rounded-lg bg-gray-50 dark:bg-white/[0.02] border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/15 transition-colors cursor-pointer"
         >
-          <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-white/5">
-            <Plus size={20} className="text-gray-500" />
+          <div className="flex items-center justify-center">
+            <Plus size={16} className="text-gray-500" />
           </div>
-          <span className="text-xs text-gray-500">Custom</span>
+          <span className="t-micro text-gray-500">Custom</span>
         </button>
         <button
           onClick={() => cardFileRef.current?.click()}
           title="Import a character card (PNG or JSON)"
-          className="flex flex-col items-center gap-2 p-4 rounded-xl bg-gray-50 dark:bg-white/[0.02] border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/15 transition-colors cursor-pointer"
+          className="flex flex-col items-center justify-center gap-1 h-[72px] rounded-lg bg-gray-50 dark:bg-white/[0.02] border border-gray-300 dark:border-white/10 hover:border-gray-400 dark:hover:border-white/15 transition-colors cursor-pointer"
         >
-          <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-white/5">
-            <Upload size={20} className="text-gray-500" />
+          <div className="flex items-center justify-center">
+            <Upload size={16} className="text-gray-500" />
           </div>
-          <span className="text-xs text-gray-500 text-center leading-tight">Import card</span>
+          <span className="t-micro text-gray-500 text-center leading-tight">Import card</span>
         </button>
         <input
           ref={cardFileRef}
@@ -183,10 +166,10 @@ export function PersonaPanel() {
           never part of the prompt. */}
       {activePersona?.card?.creatorNotes?.trim() && !editingPersona && !showEditor && (
         <div className="mb-3 rounded-lg border border-gray-200 dark:border-white/[0.06] p-2" data-testid="card-creator-notes">
-          <div className="text-[0.6rem] font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <div className="t-micro font-medium text-gray-700 dark:text-gray-300 mb-1">
             Creator notes for {activePersona.name}
           </div>
-          <div className="text-[0.6rem] text-gray-500 dark:text-gray-400 whitespace-pre-wrap break-words max-h-32 overflow-y-auto scrollbar-thin">
+          <div className="t-micro text-gray-500 dark:text-gray-400 whitespace-pre-wrap break-words max-h-32 overflow-y-auto scrollbar-thin">
             {activePersona.card.creatorNotes.trim()}
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_MODEL_NAME, DEFAULT_ASSISTANT_REPLY, type TauriMockOptions } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { appModules, type AppWindow } from './support/ui'
+import { appModules, type AppWindow, openSettingsPage } from './support/ui'
 
 /**
  * Computer control as the user meets it: the switch in the permission
@@ -48,13 +48,8 @@ async function shot(page: Page, name: string) {
 }
 
 async function openPermissions(page: Page) {
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+  await openSettingsPage(page, 'computer')
   const section = page.getByTestId('computer-control-settings')
-  // The section is folded until the user opens it.
-  if (!(await section.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-  }
   await section.scrollIntoViewIfNeeded()
   await expect(section).toBeVisible()
   return section
@@ -62,7 +57,7 @@ async function openPermissions(page: Page) {
 
 async function turnOn(page: Page) {
   const section = await openPermissions(page)
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   await page.getByRole('banner').getByRole('button', { name: 'Chat' }).click()
 }
 
@@ -98,10 +93,10 @@ test('computer control is off until the user turns it on in the permission setti
   await expect(section).toContainText('None. An app lands here when you choose "Always allow"')
   await shot(page, '01-settings-off.png')
 
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   expect(await offered(page)).toContain('computer_use')
   await shot(page, '02-settings-on.png')
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   expect(await offered(page)).not.toContain('computer_use')
   await expect(page.getByTestId('computer-control-bar')).toHaveCount(0)
 })

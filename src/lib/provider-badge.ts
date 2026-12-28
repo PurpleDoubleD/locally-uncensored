@@ -1,4 +1,4 @@
-// The small marks beside a backend in Settings, AI Backends: DEFAULT, LOCAL,
+// The small marks beside a backend in Settings, Providers: DEFAULT, LOCAL,
 // CLOUD.
 //
 // They were written for the dark theme: purple 300, green 400 and blue 400 on

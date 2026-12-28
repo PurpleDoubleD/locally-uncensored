@@ -20,7 +20,7 @@
  * says so and names it, so nobody believes it sits in a keyring.
  */
 import { useEffect, useState } from 'react'
-import { KeyRound, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { secretGet, secretSet, secretStoreInfo, openExternal, type SecretStoreInfo } from '../../api/backend'
 import { applyHfToken, HF_TOKEN_ACCOUNT } from '../../api/mlx-image'
 import { Hinweis } from '../ui/Hinweis'
@@ -61,13 +61,8 @@ export function HfTokenSetting() {
 
   return (
     <div className="space-y-2 py-1">
-      <div className="flex items-center gap-1.5">
-        <KeyRound size={12} className="text-gray-500" />
-        <span className="t-micro text-gray-800 dark:text-gray-200">Hugging Face token</span>
-        <span className="t-micro text-gray-500">optional</span>
-      </div>
       <div className="t-micro text-gray-500 leading-relaxed">
-        Sent to huggingface.co with every model download, and nowhere else. Without it downloads go out
+        Optional. Sent to huggingface.co with every model download, and nowhere else. Without it downloads go out
         anonymous, which the hub throttles, and a gated repository (one whose licence you have to accept
         on its page) refuses the download with HTTP 401. A free read token is enough. It goes into your
         system credential store (on Linux the Secret Service: GNOME Keyring, KWallet, KeePassXC) and
@@ -82,11 +77,11 @@ export function HfTokenSetting() {
           spellCheck={false}
           autoComplete="off"
           aria-label="Hugging Face token"
-          className="flex-1 min-w-0 px-2 py-1 rounded bg-transparent border border-white/8 t-micro text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20"
+          className="set-field flex-1 min-w-0 font-mono"
         />
         <button
           onClick={() => { void commit(draft.trim()) }}
-          className="px-2.5 py-1 rounded-md t-micro font-medium inline-flex items-center gap-1 bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
+          className="set-btn"
         >
           {saved && <Check size={11} />}
           {saved ? 'Saved' : 'Save'}
@@ -113,7 +108,7 @@ export function HfTokenSetting() {
       )}
       <button
         onClick={() => { void openExternal(HF_TOKEN_PAGE) }}
-        className="t-micro text-purple-500 hover:text-purple-400 transition-colors"
+        className="t-micro text-gray-600 dark:text-gray-400 underline hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
       >
         Get a Hugging Face token
       </button>

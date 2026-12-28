@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from '../support/ui'
 import { readFileSync } from 'fs'
 import { Rec } from './rec'
 import { openChat } from './model'
@@ -39,19 +40,14 @@ test('local entries', async ({ page }) => {
     },
   })
 
-  // Settings, General, Onboarding, then AI Backends, Storage.
-  await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: 'Onboarding' }).click()
+  // Settings, General, Onboarding, then Models, Storage.
+  await openSettingsPage(page, 'help')
   await openCard(page, 'beginners', 'settings-onboarding')
-  await page.getByRole('button', { name: 'AI Backends' }).first().click()
-  const storage = page.getByRole('button', { name: 'Storage' })
-  if ((await storage.getAttribute('aria-expanded')) !== 'true') await storage.click()
+  await openSettingsPage(page, 'storage')
   await openCard(page, 'storage', 'settings-storage')
-  await page.getByRole('button', { name: 'Voice & Remote' }).first().click()
+  await openSettingsPage(page, 'dictation')
   await openCard(page, 'dictation', 'settings-speech')
-  await page.getByRole('button', { name: 'Agent' }).first().click()
-  const personas = page.getByRole('button', { name: 'Personas' })
-  if ((await personas.getAttribute('aria-expanded')) !== 'true') await personas.click()
+  await openSettingsPage(page, 'memory')
   await openCard(page, 'persona-sampling', 'settings-personas')
 
   // The Remote tab of the sidebar.

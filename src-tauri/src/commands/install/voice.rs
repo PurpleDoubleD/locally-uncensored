@@ -100,7 +100,7 @@ fn install_whisper_blocking(app: tauri::AppHandle, state: &AppState) -> Result<s
         let mut install = state.whisper_install.lock().unwrap();
         install.status = "error".to_string();
         install.logs.push(
-            "No Python found. Install Python first (Settings → ComfyUI → Install Python), \
+            "No Python found. Install Python first (Settings → Pictures and video → ComfyUI → Install Python), \
              then retry the Whisper install."
                 .to_string(),
         );

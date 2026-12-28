@@ -7,6 +7,7 @@ import { ComputerChatPermission } from '../computer/ComputerChatPermission'
 import { ComputerNote } from '../computer/ComputerNote'
 import { ToolCallBand } from '../chat/ToolCallBand'
 import { useAutoScroll } from '../../hooks/useAutoScroll'
+import { useEscapeRejects } from '../../hooks/useEscapeRejects'
 import { VoiceThought } from './VoiceThought'
 import { VoiceWaves } from './VoiceWaves'
 import { VoiceSightButton, VoiceSightPreview } from './VoiceSight'
@@ -164,19 +165,15 @@ export function VoiceSessionPanel() {
   const lastUserLine = lines.findLast((line) => line.role === 'user')?.id
   const { ref: scroller, contentRef: transcript } = useAutoScroll(`${lines.length}:${tools.length}`, lastUserLine)
 
-  // Same keys as the approval strip in the chat: Enter allows, Escape denies.
-  useEffect(() => {
-    if (!approval) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest?.('[role="dialog"], button, a, input, select, textarea')) return
-      if (event.key === 'Enter') { event.preventDefault(); answerVoiceApproval(true) }
-      else if (event.key === 'Escape') { event.preventDefault(); answerVoiceApproval(false) }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [approval])
+  // Both answer the call they were shown with. A strip on its way out answers
+  // nothing: the session may already wait on the next call.
+  const answer = (id: string, yes: boolean) => {
+    if (useVoiceSessionStore.getState().approval?.id === id) answerVoiceApproval(yes)
+  }
+  const approve = (id: string) => answer(id, true)
+  const deny = (id: string) => answer(id, false)
+  // As in the chat: Escape denies, no key allows.
+  useEscapeRejects(approval?.id ?? null, deny)
 
   // Push to talk (W52): Space held anywhere on the surface, except where Space
   // types. Letting go of the window counts as letting go of the key.
@@ -235,8 +232,6 @@ export function VoiceSessionPanel() {
   const empty = timeline.length === 0
   // The call that waits, in the chat's shape, for the strip above the waves.
   const waiting = approval ? tools.find((tool) => tool.id === approval.id) : undefined
-  const approve = () => answerVoiceApproval(true)
-  const deny = () => answerVoiceApproval(false)
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-testid="voice-session" data-phase={phase} data-activity={live ? activity : undefined}>

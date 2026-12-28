@@ -594,15 +594,13 @@ pub async fn mcp_sandbox_exempt(
         if let Some(why) = agent_sandbox::ask_window_missing() {
             return Err(why);
         }
-        let answer = rfd::AsyncMessageDialog::new()
-            .set_level(rfd::MessageLevel::Warning)
-            .set_title("Run this MCP server outside the sandbox?")
-            .set_description(what)
-            .set_buttons(rfd::MessageButtons::OkCancelCustom("Run outside".to_string(), "Cancel".to_string()))
-            .show()
-            .await;
-        let yes = matches!(&answer, rfd::MessageDialogResult::Ok)
-            || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Run outside");
+        let yes = crate::system_ask::system_yes(
+            "Run this MCP server outside the sandbox?",
+            &what,
+            "Run outside",
+            "Cancel",
+        )
+        .await;
         if yes {
             let (id, fp) = (server_id.clone(), fp.clone());
             tokio::task::spawn_blocking(move || set_exception(&exceptions_path(), &id, Some(&fp)))

@@ -141,7 +141,7 @@ export function SystemPromptEditor({
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="Persona name..."
-        className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-white/20 text-sm"
+        className="set-field w-full"
       />
       {/* GH #197: drags taller, remembers it, opens large with search. */}
       <LongTextField
@@ -155,10 +155,10 @@ export function SystemPromptEditor({
         className="block w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-white/20 text-sm"
       />
       <fieldset data-testid="persona-sampling" className="rounded-lg border border-white/10 px-3 pb-2 pt-1">
-        <legend className="px-1 text-[0.6rem] text-gray-400">Sampling for this persona</legend>
+        <legend className="px-1 t-micro text-gray-700 dark:text-gray-300">Sampling for this persona</legend>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5">
           {PERSONA_SAMPLING_FIELDS.map((f) => (
-            <label key={f.key} className="flex flex-col gap-0.5 text-[0.6rem] text-gray-400">
+            <label key={f.key} className="flex flex-col gap-0.5 t-micro text-gray-700 dark:text-gray-300">
               <span className="flex items-center gap-1">
                 {f.label}
                 {f.key === 'temperature' && (
@@ -181,7 +181,7 @@ export function SystemPromptEditor({
                 placeholder="chat default"
                 value={sampling[f.key] ?? ''}
                 onChange={(e) => setSampling((d) => ({ ...d, [f.key]: e.target.value }))}
-                className="w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-white placeholder-gray-600 focus:outline-none focus:border-white/20 text-xs"
+                className="set-field w-full"
               />
             </label>
           ))}
@@ -195,19 +195,19 @@ export function SystemPromptEditor({
             onReset={() => setSampling((d) => ({ ...d, temperature: '' }))}
           />
         </div>
-        <p className="mt-1.5 text-[0.55rem] text-gray-500">
+        <p className="mt-1.5 t-micro text-gray-500">
           Empty fields follow the chat. A value moved in the chat's Sampling popup still wins. Each value only reaches a backend that reads it.
         </p>
       </fieldset>
-      <fieldset data-testid="persona-custom-params" className="rounded-lg border border-white/10 px-3 pb-2 pt-1 text-xs text-gray-200">
-        <legend className="px-1 t-micro text-gray-400">{CUSTOM_PARAMS_LABEL}</legend>
+      <fieldset data-testid="persona-custom-params" className="rounded-lg border border-white/10 px-3 pb-2 pt-1 text-xs text-gray-700 dark:text-gray-300">
+        <legend className="px-1 t-micro text-gray-700 dark:text-gray-300">{CUSTOM_PARAMS_LABEL}</legend>
         <CustomParamsEditor rows={customParams} onChange={setCustomParams} testId="persona-custom-param-list" />
         <p className="mt-1 t-micro text-gray-500">
           For samplers without a field above, e.g. dry_base, xtc_threshold, logit_bias. A chat's own row with the same name wins.
         </p>
       </fieldset>
       <fieldset data-testid="persona-note" className="rounded-lg border border-white/10 px-3 pb-2 pt-1">
-        <legend className="px-1 t-micro text-gray-400">Reminder</legend>
+        <legend className="px-1 t-micro text-gray-700 dark:text-gray-300">Reminder</legend>
         <LongTextField
           value={note}
           onChange={setNote}
@@ -218,7 +218,7 @@ export function SystemPromptEditor({
           testId="persona-reminder"
           className="block w-full px-2 py-1 rounded bg-white/5 border border-white/10 text-white placeholder-gray-600 focus:outline-none focus:border-white/20 text-xs"
         />
-        <label className="mt-1.5 flex items-center gap-2 t-micro text-gray-400">
+        <label className="mt-1.5 flex items-center gap-2 t-micro text-gray-700 dark:text-gray-300">
           <span>Messages from the end</span>
           <input
             type="number"
@@ -229,7 +229,7 @@ export function SystemPromptEditor({
             max={MAX_NOTE_DEPTH}
             value={noteDepth}
             onChange={(e) => setNoteDepth(e.target.value)}
-            className="w-16 px-2 py-1 rounded bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/20 text-xs"
+            className="set-field w-16"
           />
         </label>
         <p className="mt-1.5 t-micro text-gray-500">
@@ -243,7 +243,7 @@ export function SystemPromptEditor({
         {onDone && (
           <button
             onClick={onDone}
-            className="px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-gray-300 border border-white/10 hover:border-white/20 transition-colors"
+            className="set-btn"
           >
             Cancel
           </button>

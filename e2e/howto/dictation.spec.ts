@@ -7,7 +7,7 @@ import { Rec, HOWTO_OUT } from './rec'
 //    "Start voice input" / "Stop recording" (aria-pressed while recording).
 //    Greyed out with micUnavailableHint when speech-to-text is missing:
 //    "Speech-to-text is not installed. Install faster-whisper in Settings →
-//    Voice & Remote." (Local mode).
+//    Voice." (Local mode).
 //  - hooks/useVoice.ts startRecording: in Local mode the audio so far is
 //    transcribed about every 1.4 s and written into the field while you talk;
 //    stopRecording transcribes the whole take once more at the end.
@@ -22,7 +22,7 @@ import { Rec, HOWTO_OUT } from './rec'
 //    through the Tauri command `transcribe`. This is not the Voice engine
 //    (Voice, beta, English, Whisper base.en in the voice loop): dictation has
 //    its own Speech-to-Text row in Settings.
-//  - components/settings/SpeechSettings.tsx: Settings, Voice & Remote, Speech
+//  - components/settings/SpeechSettings.tsx: Settings, Voice, Speech
 //    lists "Speech-to-Text faster-whisper" with Download & Install when it is
 //    missing; MicrophoneSetting.tsx: "Microphone", "Used for dictation in chat
 //    and for Voice."
@@ -124,15 +124,15 @@ test('dictation', async ({ page }) => {
   })
   rec.hold(0.6)
 
-  // Settings, Voice & Remote: Speech-to-Text and the microphone.
-  rec.scene('Dictation runs on your computer with faster-whisper, set up under Settings, Voice & Remote.')
+  // Settings, Voice: Speech-to-Text and the microphone.
+  rec.scene('Dictation runs on your computer with faster-whisper, set up under Settings, Voice.')
   await rec.click(page.getByRole('button', { name: 'Settings' }).first(), { dur: 0.7, after: 0.2 })
-  await rec.click(page.getByRole('button', { name: 'Voice & Remote', exact: true }).first(), {
+  await rec.click(page.locator('[data-settings-page="dictation"]'), {
     dur: 0.7, after: 0.2,
     until: () => expect(page.getByTestId('settings-microphone')).toBeVisible(),
   })
   const sel = page.getByTestId('settings-microphone')
-  const stt = page.getByText('Speech-to-Text', { exact: true })
+  const stt = page.getByText('Dictation runs on', { exact: true })
   await expect(page.getByTestId('settings-microphone-hint')).toHaveText('Used for dictation in chat and for Voice.')
   await rec.cam({ x: 820, y: 210 }, 1.6, 0.9)
   await rec.move(stt, { dur: 0.6, at: { fx: 1, dx: 40 } })

@@ -50,7 +50,7 @@ beforeEach(() => {
 afterEach(() => { cleanup() })
 
 describe('R5-41: die Kostenzeile steht am Schalter', () => {
-  it('laesst keine zweite, unerreichbare Kopie in AI Backends zurueck', () => {
+  it('laesst keine zweite, unerreichbare Kopie in Models zurueck', () => {
     // Wortgleich mit dem Waechter im Web. Zwei Kostenzeilen driften
     // auseinander, und die alte nannte "every 3rd turn" fuer einen Weg, den
     // sie gar nicht abdeckte.
@@ -89,6 +89,14 @@ describe('R5-41: die Kostenzeile steht am Schalter', () => {
     for (const satz of Object.values(EXTRAKTIONSKOSTEN)) expect(text()).not.toContain(satz)
     // Positivkontrolle: der Schalter selbst ist trotzdem da.
     expect(text()).toContain('Auto-extract memories')
+  })
+
+  it('ohne gewaehltes Modell steht kein "null" im Hinweis', () => {
+    // 4.0.0 (PR 382): der Hinweis wurde zur Zeichenkette, und null wurde dort
+    // zum Wort "null", im Testbau unter "Auto-extract memories" zu sehen.
+    zeige(null)
+    expect(text()).toContain('on out of the box.')
+    expect(text()).not.toContain('out of the box. null')
   })
 
   it('waehlt den Satz am Anbieter des aktiven Modells, nicht am Schluesselzweig', () => {
