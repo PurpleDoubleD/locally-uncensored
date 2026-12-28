@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 import { gradientPng } from './support/png'
-import { appModules, type AppWindow } from './support/ui'
+import { appModules, type AppWindow, openSettingsPage } from './support/ui'
 
 /**
  * 3.1.4, Create and ComfyUI, on a Windows desktop with a stand-in ComfyUI:
@@ -214,10 +214,7 @@ for (const theme of THEMES) {
 
     test(`W66: folders left out of the gallery restore (${theme})`, async ({ page }) => {
       await boot(page, theme)
-      await page.getByRole('button', { name: 'Settings' }).first().click()
-      await page.getByRole('button', { name: 'AI Backends' }).first().click()
-      const section = page.getByRole('button', { name: /ComfyUI \(Image & Video\)/ }).first()
-      await section.click()
+      await openSettingsPage(page, 'media')
       const setting = page.getByTestId('gallery-restore-skip')
       await setting.scrollIntoViewIfNeeded()
       await expect(setting).toBeVisible({ timeout: 15_000 })
@@ -235,7 +232,7 @@ for (const theme of THEMES) {
       await page.getByRole('button', { name: 'Open the gallery' }).click()
       await page.getByRole('button', { name: 'Restore from the output folder' }).click()
       const dialog = page.getByTestId('gallery-restore')
-      await expect(dialog.getByTestId('gallery-restore-leaves-out')).toHaveText('Leaves out my_workflows, tests/old. Change this in Settings, ComfyUI.')
+      await expect(dialog.getByTestId('gallery-restore-leaves-out')).toHaveText('Leaves out my_workflows, tests/old. Change this in Settings, Pictures and video, ComfyUI.')
       await shot(page, 'w66-3-dialog-vorher', theme)
       await dialog.getByRole('button', { name: 'Look now' }).click()
       await expect(dialog.getByRole('status')).toContainText('Found 2 files')

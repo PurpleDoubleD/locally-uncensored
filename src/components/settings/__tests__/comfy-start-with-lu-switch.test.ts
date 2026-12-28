@@ -17,7 +17,7 @@ describe('the switch for starting ComfyUI with LU', () => {
     const ui = lies('src', 'components', 'settings', 'SettingsPage.tsx')
     expect(ui).toContain('Start ComfyUI when LU starts')
     expect(ui).toMatch(/backendCall\('set_comfyui_autostart', \{ enabled \}\)/)
-    expect(ui).toMatch(/checked=\{status\?\.autostart === true\}/)
+    expect(ui).toMatch(/enabled=\{status\?\.autostart === true\}/)
     const lib = lies('src-tauri', 'src', 'lib.rs')
     expect(lib).toContain('commands::process::set_comfyui_autostart')
   })

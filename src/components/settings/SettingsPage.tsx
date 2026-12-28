@@ -1,18 +1,20 @@
 import { SkillsSettings } from './SkillsSettings'
 import { CreditLimitSettings, RunTokenLimitSettings } from './CreditLimitSettings'
 import { CommandRulesSettings } from './CommandRulesSettings'
-import { useState, useEffect, useLayoutEffect, useRef, type ReactNode, type ChangeEvent } from 'react'
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef, type ReactNode, type ChangeEvent } from 'react'
 import { withDetail } from '../../lib/error-text'
-// `X` steht hier weiterhin, obwohl der Sprachabschnitt mit seinen Symbolen
-// nach ./SpeechSettings.tsx gezogen ist: der Dismiss-Knopf der ComfyUI-Notiz
-// traegt ihn neben dem Wort.
-import { ArrowLeft, RotateCcw, Sun, Moon, Check, X, Loader2, Shield, ChevronRight, GraduationCap, BookOpen, Lock, Sliders, Plug, Bot, Phone, User, Download, AlertTriangle } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { ArrowLeft, RotateCcw, Sun, Moon, Check, X, Loader2, Shield, Lock, User, Download, AlertTriangle, Search } from 'lucide-react'
 import { type SettingsTab } from '../../lib/settings-reset'
 import { runSettingsReset } from '../../lib/run-settings-reset'
 import { armedScopeFor, type ResetArm, type ResetArmScope } from '../../lib/reset-arming'
-import { sectionAnchorId, sectionLabel, sectionsFor, type SettingsSectionFlags } from './settings-nav'
-import { useT, t as translateNow, UI_LANGUAGES, UI_LANGUAGE_NAMES, uiLanguage, type MessageKey } from '../../i18n'
+import {
+  PAGE_LABEL_KEYS, SETTINGS_GROUPS, SETTINGS_PAGE_IDS, firstPageOf, groupOf, pagesOf, sectionAnchorId, sectionLabel, sectionsFor,
+  type SettingsPageId, type SettingsSectionFlags,
+} from './settings-nav'
+import { searchSettings, type SettingsHit } from './settings-search'
+import { MoreSettings, Segmented, SettingRow, SettingsSubhead } from './SettingRow'
+import type { Settings } from '../../types/settings'
+import { useT, t as translateNow, UI_LANGUAGES, UI_LANGUAGE_NAMES, uiLanguage } from '../../i18n'
 import { AgentChangeLog } from './AgentChangeLog'
 import { WatcherSettings } from './WatcherSettings'
 import { ChatReplyTimeoutSettings } from './ChatReplyTimeoutSettings'
@@ -29,10 +31,11 @@ import { AgentSandboxSetting } from './AgentSandboxSetting'
 import { AgentApprovalSetting } from './AgentApprovalSetting'
 import { ChatRecallToggle } from './ChatRecallToggle'
 import { composerHint, enterKeyMode } from '../../lib/enter-key'
-import { SpeechSettings } from './SpeechSettings'
+import { DictationSettings, ReadAloudSettings } from './SpeechSettings'
+import { VoiceCallSettings } from './VoiceMicSettings'
 import { LogFileSettings } from './LogFileSettings'
 import { PersonaPanel } from '../personas/PersonaPanel'
-import { AccountPanel } from '../auth/AccountPanel'
+import { AccountLine, AccountPanel, AccountStrip } from '../auth/AccountPanel'
 import { downloadSuffix } from '../../lib/formatters'
 // Der Satz zum Startfehler kommt fuer beide Oberflaechen aus dieser Stelle
 // (Ticket 007). Statisch geladen, weil ihn der Beobachter unten in dem
@@ -42,8 +45,6 @@ import { comfyStartupError, comfyCrashAdvice, comfyStartThrowText, comfyDeviceLi
 import { Modal } from '../ui/Modal'
 import { ModalActions, ModalButton } from '../ui/ModalActions'
 
-// AS-09: PIPER_VOICES und CLOUD_TTS_VOICES sind mit dem Abschnitt, der sie
-// benutzt, nach ./SpeechSettings.tsx gezogen.
 import { useAgentModeStore } from '../../stores/agentModeStore'
 import { DEFAULT_SETTINGS, FEATURE_FLAGS } from '../../lib/constants'
 import { MemorySettings } from './MemorySettings'
@@ -67,8 +68,8 @@ import { IdleUnloadSetting, LoadAtStartSetting } from './IdleUnloadSetting'
 import { MlxMediaSettings } from './MlxMediaSettings'
 import { CustomNodesSettings } from './CustomNodesSettings'
 import { useProviderStore } from '../../stores/providerStore'
-import { useComfyInstallStore, comfySectionShouldOpen } from '../../stores/comfyInstallStore'
-import { PermissionSettings } from './PermissionSettings'
+import { useComfyInstallStore } from '../../stores/comfyInstallStore'
+import { ComputerControlSettings, PermissionSettings } from './PermissionSettings'
 import { MCPServerSettings } from './MCPServerSettings'
 import { WorkflowList } from '../agents/WorkflowList'
 import { WorkflowBuilder } from '../agents/WorkflowBuilder'
@@ -102,7 +103,7 @@ import { isLmStudioProvider } from '../../lib/hf-to-provider'
 import { TEMPERATURE_MAX, TEMPERATURE_HELP, TEMPERATURE_HELP_LABEL } from '../../lib/sampling'
 import { HighTemperatureWarning } from '../chat/HighTemperatureWarning'
 import { BoundedNumberInput } from './BoundedNumberInput'
-import { CONTEXT_WINDOW_MAX, MAX_TOKENS_MAX, SUB_AGENT_LIMIT_MAX } from '../../lib/number-limits'
+import { CONTEXT_WINDOW_MAX, MAX_TOKENS_MAX, SUB_AGENT_LIMIT_MAX, AGENT_LIMIT_MAX } from '../../lib/number-limits'
 import { usePageMemoryStore } from '../../stores/pageMemoryStore'
 import { SeparateComfyInstall, COMFY_PATH_CONNECT_HINT } from './SeparateComfyInstall'
 import { GitInstallButton } from '../ui/GitInstallButton'
@@ -145,31 +146,20 @@ function AvatarSetting() {
   }
 
   return (
-    <div className="flex items-center justify-between pt-2">
-      <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Profile picture</span>
-      <div className="flex items-center gap-2">
-        {userAvatarDataUrl ? (
-          <img src={userAvatarDataUrl} alt="" className="w-7 h-7 rounded-md object-cover border border-gray-200 dark:border-white/10" />
-        ) : (
-          <div className="w-7 h-7 rounded-md bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 flex items-center justify-center">
-            <User size={12} className="text-gray-400" />
-          </div>
-        )}
-        <button
-          onClick={() => inputRef.current?.click()}
-          className="px-2 py-1 rounded text-[0.65rem] bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white hover:bg-gray-300 dark:hover:bg-white/15 transition-colors"
-        >
-          {userAvatarDataUrl ? 'Change' : 'Upload'}
-        </button>
-        {userAvatarDataUrl && (
-          <button
-            onClick={() => updateSettings({ userAvatarDataUrl: '' })}
-            className="px-2 py-1 rounded text-[0.65rem] text-gray-500 hover:text-red-400 transition-colors"
-          >
-            Remove
-          </button>
-        )}
-      </div>
+    <SettingRow label="Profile picture" hint="Shown next to your messages. It stays on this computer.">
+      {userAvatarDataUrl ? (
+        <img src={userAvatarDataUrl} alt="" className="w-7 h-7 rounded-md object-cover" />
+      ) : (
+        <div className="w-7 h-7 rounded-md bg-gray-100 dark:bg-white/5 flex items-center justify-center">
+          <User size={13} className="text-gray-700 dark:text-gray-300" />
+        </div>
+      )}
+      <button type="button" onClick={() => inputRef.current?.click()} className="set-btn">
+        {userAvatarDataUrl ? 'Change' : 'Upload'}
+      </button>
+      {userAvatarDataUrl && (
+        <button type="button" onClick={() => updateSettings({ userAvatarDataUrl: '' })} className="set-btn">Remove</button>
+      )}
       <input
         ref={inputRef}
         type="file"
@@ -177,110 +167,37 @@ function AvatarSetting() {
         onChange={onPick}
         className="hidden"
       />
-    </div>
+    </SettingRow>
   )
 }
 
-// ── Collapsible Section ─────────────────────────────────────────
+// ── Pages and sections ──────────────────────────────────────────
 
 /** The how-to line of a settings section. Renders nothing for a topic that
  *  has no film yet. */
 function HowtoRow({ topic }: { topic: string }) {
   if (!HOWTO[topic]) return null
-  return <div className="pt-1 pb-1.5"><HowItWorks topic={topic} variant="line" placement="above-start" /></div>
+  return <div className="py-1"><HowItWorks topic={topic} variant="line" placement="above-start" /></div>
 }
 
-function Section({ title, children, defaultOpen = false }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
+/** The page that shows, and whether it holds one section only: then the page
+ *  title is its heading already and the section does not repeat it. */
+const PageContext = createContext<{ current: SettingsPageId; single: boolean }>({ current: 'appearance', single: false })
+
+function Page({ id, children }: { id: SettingsPageId; children: ReactNode }) {
+  return useContext(PageContext).current === id ? <>{children}</> : null
+}
+
+/** A heading and its settings. Always open: a page is short enough to read
+ *  (3.1.9), and the `id` is where a link and the search jump to. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
   const tr = useT()
-  // C22: a section the user opened or closed stays so on the next visit of
-  // this session, instead of folding back each time Chat was looked at.
-  const [open, setOpenState] = useState(() => usePageMemoryStore.getState().settingsSections[title] ?? defaultOpen)
-  const setOpen = (v: boolean) => {
-    setOpenState(v)
-    usePageMemoryStore.getState().setSettingsSection(title, v)
-  }
-  const [animating, setAnimating] = useState(false)
+  const { single } = useContext(PageContext)
   return (
-    // D-S27: `id` + `scroll-mt` machen die Sektion zum Sprungziel der Rail.
-    // Der Abstand nach oben haelt den Kopf unter dem klebenden Seitenkopf.
-    <div id={sectionAnchorId(title)} className="scroll-mt-16 border-b border-gray-100 dark:border-white/[0.04]">
-      <button
-        onClick={() => { setOpen(!open); setAnimating(true) }}
-        // Ein Aufklapp-Knopf, der seinen Zustand nicht meldet, ist fuer eine
-        // Vorlesehilfe ein Knopf ohne Wirkung: sie sagt „Local API, Schalter"
-        // und nie, ob der Abschnitt offen ist. Das Kind traegt die Kennung,
-        // die der Knopf hier steuert.
-        aria-expanded={open}
-        aria-controls={`${sectionAnchorId(title)}-body`}
-        className="w-full flex items-center justify-between py-2.5 group"
-      >
-        {/* D-S28: zwoelfmal 11,96px/600 uppercase gray-500 war kein Rang,
-            sondern zwoelfmal dieselbe Betonung, und im Dunkelmodus mit
-            3.37:1 (gray-500 #6b7280 auf #202020) unter WCAG AA. Der Kopf ist
-            jetzt eine echte Ueberschrift auf der Stufe darunter: 0.82rem =
-            15,1px bei 18,4px Wurzelmass, Satzstellung statt Versalien,
-            17.74:1 hell / 13.16:1 dunkel. Den Rang traegt die Rail. */}
-        <span className="text-[0.82rem] font-semibold text-gray-900 dark:text-gray-200 group-hover:text-black dark:group-hover:text-white transition-colors">
-          {sectionLabel(title, tr)}
-        </span>
-        <ChevronRight size={12} className={`text-gray-400 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
-      </button>
-      {/* initial={false}: a section that is open when the page mounts (its
-          default, or remembered from the last visit, C22) is simply there,
-          so the scroll position can be put back at once. */}
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            id={`${sectionAnchorId(title)}-body`}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            onAnimationComplete={() => setAnimating(false)}
-            className={animating ? 'overflow-hidden' : 'overflow-visible'}
-          >
-            <div className="pb-3 space-y-2">
-              {children}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
-// ── Disclosure ──────────────────────────────────────────────────
-// Lightweight nested collapsible for use *inside* a Section (e.g. the
-// Remote Access "How it works" docs). Unlike Section it uses sentence-case
-// and a smaller chevron so it reads as a sub-item, not a top-level heading.
-
-function Disclosure({ label, children, defaultOpen = false }: { label: string; children: ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div className="mt-2 pt-2 border-t border-gray-100 dark:border-white/[0.04]">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-1.5 group"
-      >
-        <ChevronRight size={11} className={`text-gray-400 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
-        <span className="text-[0.65rem] font-medium text-gray-600 dark:text-gray-400 group-hover:text-gray-800 dark:group-hover:text-gray-200 transition-colors">
-          {label}
-        </span>
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="overflow-hidden"
-          >
-            <div className="pt-2">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    <section id={sectionAnchorId(title)} aria-label={sectionLabel(title, tr)} className="scroll-mt-16 not-first:pt-7">
+      {!single && <h2 className="t-title pb-1.5 text-gray-900 dark:text-gray-100">{sectionLabel(title, tr)}</h2>}
+      {children}
+    </section>
   )
 }
 
@@ -463,9 +380,9 @@ export function HfDownloadPathSetting() {
   }
 
   return (
-    <div className="space-y-2 py-1">
-      <p className="t-micro font-semibold text-gray-700 dark:text-gray-300">LU Engine folder</p>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
+    <div className="set-block space-y-2" data-testid="builtin-folder-setting">
+      <p className="t-body text-gray-700 dark:text-gray-300">LU Engine folder</p>
+      <div className="t-micro text-gray-500 leading-relaxed">
         LU downloads GGUFs here and reads every <code className="font-mono">.gguf</code> in a folder you set, up to four levels down. Models here run on the LU Engine. Leave it empty and LU uses its own folder, which it reads two levels down.
       </div>
       <div className="flex items-center gap-2">
@@ -477,18 +394,18 @@ export function HfDownloadPathSetting() {
           onKeyDown={(e) => { if (e.key === 'Enter') apply(draft.trim()) }}
           placeholder={luEngineFolderPlaceholder(autoDir)}
           aria-label="LU Engine folder"
-          className="flex-1 px-2 py-1 rounded bg-transparent border border-white/8 text-[0.65rem] text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20"
+          className="set-field flex-1 font-mono"
         />
         <button
           onClick={pickFolder}
-          className="px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
+          className="set-btn"
         >
           Browse…
         </button>
         {override && (
           <button
             onClick={() => apply('')}
-            className="px-2.5 py-1 rounded-md text-[0.6rem] text-gray-500 hover:text-red-400 transition-colors"
+            className="px-2.5 py-1 rounded-md t-micro text-gray-500 hover:text-red-400 transition-colors"
           >
             Reset
           </button>
@@ -515,7 +432,7 @@ export function HfDownloadPathSetting() {
       )}
       {override && comfy !== null && !scanHidesHandoff && <CustomModelDirNote result={comfy} />}
       {pickError && (
-        <p role="alert" className="text-[0.55rem] text-red-500 dark:text-red-400 leading-snug whitespace-pre-line">
+        <p role="alert" className="t-micro text-red-500 dark:text-red-400 leading-snug whitespace-pre-line">
           {pickError}
         </p>
       )}
@@ -633,10 +550,10 @@ export function LmStudioFolderSetting() {
 
   const path = lmStudioFolderPath(dir)
   return (
-    <div className="space-y-1 py-1 border-t border-white/5 mt-2 pt-2">
-      <p className="t-micro font-semibold text-gray-700 dark:text-gray-300">LM Studio folder</p>
+    <div className="set-block space-y-1">
+      <p className="t-body text-gray-700 dark:text-gray-300">LM Studio folder</p>
       {path && (
-        <code data-testid="lmstudio-folder-path" className="block t-micro text-gray-400 font-mono break-all select-text">{path}</code>
+        <code data-testid="lmstudio-folder-path" className="block t-micro text-gray-700 dark:text-gray-300 font-mono break-all select-text">{path}</code>
       )}
       <div data-testid="lmstudio-folder-note" className="t-micro text-gray-500 leading-relaxed">
         {lmStudioFolderNote(dir)}
@@ -688,22 +605,22 @@ export function ImportLocalModels() {
   }
 
   return (
-    <div className="space-y-2 py-1 border-t border-white/5 mt-2 pt-2">
-      <p className="t-micro font-semibold text-gray-700 dark:text-gray-300">Ollama</p>
+    <div className="set-block space-y-2">
+      <p className="t-body text-gray-700 dark:text-gray-300">Ollama</p>
       <div data-testid="ollama-store-note" className="t-micro text-gray-500 leading-relaxed">
         Ollama keeps its own model store. LU pulls Ollama models with <code className="font-mono">ollama pull</code>; a folder cannot be set here.
       </div>
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed">
+      <div className="t-micro text-gray-500 leading-relaxed">
         Already have models in Ollama or LM Studio? Link them into LU without downloading or copying anything. The file stays where it is; both apps keep working.
       </div>
       <button
         onClick={scan}
         disabled={scanning}
-        className="px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors disabled:opacity-50"
+        className="set-btn"
       >
         {scanning ? 'Scanning…' : 'Scan for local models'}
       </button>
-      {errors.scan && <div className="text-[0.6rem] text-red-400">{errors.scan}</div>}
+      {errors.scan && <div className="t-micro text-red-400">{errors.scan}</div>}
       {/* Welle 3, Listen-Ladezustand 4 von 4: waehrend des Scans stand hier
           nichts, der Knopf sagte „Scanning…" und darunter blieb es leer, bis
           die Liste da war und den Rest der Sektion nach unten schob. Das
@@ -711,28 +628,28 @@ export function ImportLocalModels() {
       {scanning && <ImportScanSkeleton />}
       {candidates !== null && !errors.scan && !scanning && (
         candidates.length === 0 ? (
-          <div className="text-[0.6rem] text-gray-500">No importable models found. Looked in the Ollama store and the LM Studio models folder.</div>
+          <div className="t-micro text-gray-500">No importable models found. Looked in the Ollama store and the LM Studio models folder.</div>
         ) : (
           <div className="space-y-1">
             {candidates.map((c) => (
               <div key={c.path}>
                 <div className="flex items-center gap-2">
-                  <span className="flex-1 text-[0.65rem] text-gray-700 dark:text-gray-300 font-mono truncate" title={c.path}>{c.name}</span>
-                  <span className="text-[0.55rem] text-gray-500 uppercase">{c.source}</span>
-                  <span className="text-[0.55rem] text-gray-500">{formatBytes(c.size)}</span>
+                  <span className="flex-1 t-micro text-gray-700 dark:text-gray-300 font-mono truncate" title={c.path}>{c.name}</span>
+                  <span className="t-micro text-gray-500 uppercase">{c.source}</span>
+                  <span className="t-micro text-gray-500">{formatBytes(c.size)}</span>
                   {c.already_imported ? (
-                    <span className="text-[0.6rem] text-green-500">Imported</span>
+                    <span className="t-micro text-green-500">Imported</span>
                   ) : (
                     <button
                       onClick={() => doImport(c)}
                       disabled={busyPath === c.path}
-                      className="px-2 py-0.5 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors disabled:opacity-50"
+                      className="set-btn"
                     >
                       {busyPath === c.path ? 'Linking…' : 'Import'}
                     </button>
                   )}
                 </div>
-                {errors[c.path] && <div className="text-[0.6rem] text-red-400 leading-snug">{errors[c.path]}</div>}
+                {errors[c.path] && <div className="t-micro text-red-400 leading-snug">{errors[c.path]}</div>}
               </div>
             ))}
           </div>
@@ -827,8 +744,8 @@ function ComfyUpdateConfirmModal({
 }) {
   return (
     <Modal open={open} onClose={onClose} title="Update ComfyUI?">
-      <div className="space-y-4 text-sm text-gray-200">
-        <p className="t-body leading-relaxed text-gray-300">
+      <div className="space-y-4 text-sm text-gray-700 dark:text-gray-300">
+        <p className="t-body leading-relaxed text-gray-700 dark:text-gray-300">
           This pulls the latest ComfyUI and reinstalls its Python packages. It can take a few minutes. If ComfyUI is running and this app started it, it will be stopped first; a ComfyUI this app did not start blocks the update instead. ComfyUI starts again when the update is done.
         </p>
         {path && <p className="t-label text-gray-500 text-center">ComfyUI folder: {path}</p>}
@@ -1140,14 +1057,14 @@ export function ComfyUISettings() {
   }
 
   if (loading) {
-    return <div className="flex items-center gap-2 text-[0.65rem] text-gray-500"><Loader2 size={12} className="animate-spin" /> Checking...</div>
+    return <div className="flex items-center gap-2 t-micro text-gray-500"><Loader2 size={12} className="animate-spin" /> Checking...</div>
   }
 
   return (
-    <div className="space-y-2">
+    <div>
       {/* Status */}
-      <div className="flex items-center justify-between">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Status</span>
+      <div className="set-row">
+        <span className="t-body text-gray-700 dark:text-gray-300">Status</span>
         <div className="flex items-center gap-1.5">
           {/* Derselbe Punkt wie ueberall (lib/hinweis.ts): laeuft ist gruen,
               antwortet nicht mehr ist rot, alles andere grau. Der Punkt stand
@@ -1155,7 +1072,7 @@ export function ComfyUISettings() {
               und hat damit ein installiertes, gestopptes ComfyUI wie einen
               Zwischenfall aussehen lassen. */}
           <div className={`w-1.5 h-1.5 rounded-full ${status?.running ? PUNKT_FARBE.an : status?.stalled ? PUNKT_FARBE.kaputt : PUNKT_FARBE.aus}`} />
-          <span className="text-[0.65rem] text-gray-500">
+          <span className="t-micro text-gray-500">
             {/* box-gruen/n9 Punkt 87 (ENG-18): "Running" alone does not say
                 WHOSE ComfyUI is on the port. `ownedByApp === false` while
                 `running` is true means a copy started outside LU, exactly
@@ -1183,28 +1100,28 @@ export function ComfyUISettings() {
       )}
 
       {startError && (
-        <pre role="alert" className="whitespace-pre-wrap break-words text-[0.55rem] leading-relaxed text-red-400 bg-red-500/[0.06] border border-red-500/20 rounded p-2 max-h-40 overflow-y-auto">
+        <pre role="alert" className="whitespace-pre-wrap break-words t-micro leading-relaxed text-red-400 bg-red-500/[0.06] border border-red-500/20 rounded p-2 max-h-40 overflow-y-auto">
           {startError}
         </pre>
       )}
       {/* Ein Start, der nicht ankommt, ist der Fehlerton und nicht der halbe:
           hier muss jemand ins Protokoll sehen, sonst bleibt ComfyUI stehen. */}
       {status?.stalled && !startError && (
-        <p role="alert" className={`text-[0.55rem] ${HINWEIS_TEXT.fehler}`}>
+        <p role="alert" className={`t-micro ${HINWEIS_TEXT.fehler}`}>
           ComfyUI has been starting for a while without answering on its port. Use Show output below to see what it printed.
         </p>
       )}
 
       {/* Host - editable (supports remote ComfyUI: Docker, LAN, homelab) */}
-      <div className="space-y-1">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Host</span>
+      <div className="set-block space-y-1">
+        <span className="t-body text-gray-700 dark:text-gray-300">Host</span>
         <div className="flex gap-1.5">
           <input
             type="text"
             value={customHost || status?.host || 'localhost'}
             onChange={e => { setCustomHost(e.target.value); setHostError(''); setHostSuccess(false) }}
             placeholder="localhost or server-ip"
-            className="flex-1 px-2 py-1 rounded-lg border text-[0.6rem] font-mono bg-transparent border-white/10 text-gray-300 focus:outline-none focus:border-white/25"
+            className="set-field flex-1 font-mono"
           />
           <button
             onClick={async () => {
@@ -1224,36 +1141,36 @@ export function ComfyUISettings() {
               }
             }}
             disabled={!customHost.trim() || customHost.trim() === status?.host}
-            className="px-2 py-1 rounded text-[0.6rem] bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors disabled:opacity-30"
+            className="set-btn"
           >
             Set
           </button>
         </div>
-        {hostError && <p className="text-[0.55rem] text-red-400">{hostError}</p>}
-        {hostSuccess && <p className="text-[0.55rem] text-green-400">Host saved. Restart ComfyUI to apply.</p>}
+        {hostError && <p className="t-micro text-red-400">{hostError}</p>}
+        {hostSuccess && <p className="t-micro text-green-400">Host saved. Restart ComfyUI to apply.</p>}
         {/* Nichts ist kaputt: der Nutzer hat einen fremden Host eingetragen
             und erfaehrt, was LU dort nicht kann. Ruhiger Ton. */}
         {status?.host && !status?.isLocal && (
-          <p className={`text-[0.55rem] ${HINWEIS_TEXT.ruhig}`}>Remote ComfyUI, start/stop/install not available from LU. Manage the process on the server.</p>
+          <p className={`t-micro ${HINWEIS_TEXT.ruhig}`}>Remote ComfyUI, start/stop/install not available from LU. Manage the process on the server.</p>
         )}
       </div>
 
       {/* Path - editable (LOCAL ONLY: remote ComfyUI manages its own path) */}
       {status?.isLocal !== false && (
-      <div className="space-y-1">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Path</span>
+      <div className="set-block space-y-1">
+        <span className="t-body text-gray-700 dark:text-gray-300">Path</span>
         <div className="flex gap-1.5">
           <input
             type="text"
             value={customPath || status?.path || ''}
             onChange={e => { setCustomPath(e.target.value); setPathError(''); setPathSuccess(false) }}
             placeholder={comfyPathPlaceholder(isWindows())}
-            className="flex-1 px-2 py-1 rounded-lg border text-[0.6rem] font-mono bg-transparent border-white/10 text-gray-300 focus:outline-none focus:border-white/25"
+            className="set-field flex-1 font-mono"
           />
           <button
             onClick={handleSetPath}
             disabled={!customPath.trim() || customPath.trim() === status?.path}
-            className="px-2 py-1 rounded text-[0.6rem] bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors disabled:opacity-30"
+            className="set-btn"
           >
             Connect
           </button>
@@ -1262,8 +1179,8 @@ export function ComfyUISettings() {
         {customPath.trim() && customPath.trim() !== status?.path && !pathError && !pathSuccess && (
           <p className={`t-micro ${HINWEIS_TEXT.ruhig}`} data-testid="comfy-path-connect-hint">{COMFY_PATH_CONNECT_HINT}</p>
         )}
-        {pathError && <p className="text-[0.55rem] text-red-400">{pathError}</p>}
-        {pathSuccess && <p className="text-[0.55rem] text-green-400">Path set successfully</p>}
+        {pathError && <p className="t-micro text-red-400">{pathError}</p>}
+        {pathSuccess && <p className="t-micro text-green-400">Path set successfully</p>}
       </div>
       )}
 
@@ -1271,8 +1188,8 @@ export function ComfyUISettings() {
       {status?.isLocal !== false && <ComfyFolderTargets path={status?.path} running={status?.running} />}
 
       {/* Port - editable */}
-      <div className="space-y-1">
-        <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Port</span>
+      <div className="set-block space-y-1">
+        <span className="t-body text-gray-700 dark:text-gray-300">Port</span>
         <div className="flex gap-1.5">
           <input
                 aria-label="Port"
@@ -1280,7 +1197,7 @@ export function ComfyUISettings() {
             value={customPort || status?.port || 8188}
             onChange={e => { setCustomPort(e.target.value); setPortSuccess(false) }}
             placeholder="8188"
-            className="w-24 px-2 py-1 rounded-lg border text-[0.6rem] font-mono bg-transparent border-white/10 text-gray-300 focus:outline-none focus:border-white/25"
+            className="set-field w-24 font-mono"
           />
           <button
             onClick={async () => {
@@ -1301,14 +1218,14 @@ export function ComfyUISettings() {
               }
             }}
             disabled={!customPort || parseInt(customPort) === (status?.port || 8188)}
-            className="px-2 py-1 rounded text-[0.6rem] bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors disabled:opacity-30"
+            className="set-btn"
           >
             Set
           </button>
         </div>
-        {portSuccess && <p className="text-[0.55rem] text-green-400">Port saved. Restart ComfyUI to apply.</p>}
+        {portSuccess && <p className="t-micro text-green-400">Port saved. Restart ComfyUI to apply.</p>}
         {portError && (
-          <p role="alert" className="text-[0.55rem] text-red-500 dark:text-red-400 leading-snug whitespace-pre-line">
+          <p role="alert" className="t-micro text-red-500 dark:text-red-400 leading-snug whitespace-pre-line">
             {portError}
           </p>
         )}
@@ -1318,47 +1235,36 @@ export function ComfyUISettings() {
           Box click-through 27.10.2026: it used to start whatever install the
           disk search found, the user's own included, without asking. */}
       {status?.isLocal !== false && status?.found && (
-        <label className="flex items-start justify-between gap-3 cursor-pointer">
-          <span>
-            <span className="block t-micro text-gray-300">Start ComfyUI when LU starts</span>
-            <span className={`block t-micro leading-relaxed ${HINWEIS_TEXT.ruhig}`}>
-              Off: LU uses a ComfyUI that is already running and starts this one only when you click Start or create something.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            aria-label="Start ComfyUI when LU starts"
-            checked={status?.autostart === true}
-            onChange={async (e) => {
-              const enabled = e.target.checked
-              const { backendCall } = await import('../../api/backend')
-              try {
-                await backendCall('set_comfyui_autostart', { enabled })
-                setStatus(prev => prev ? { ...prev, autostart: enabled } : prev)
-              } catch { /* the next status poll shows what was actually saved */ }
-            }}
-            className="mt-0.5 accent-emerald-500"
-          />
-        </label>
+        <InlineToggle
+          label="Start ComfyUI when LU starts"
+          hint="Off: LU uses a ComfyUI that is already running and starts this one only when you click Start or create something."
+          enabled={status?.autostart === true}
+          onChange={() => {
+            const enabled = status?.autostart !== true
+            void import('../../api/backend').then(({ backendCall }) => backendCall('set_comfyui_autostart', { enabled }))
+              .then(() => setStatus(prev => prev ? { ...prev, autostart: enabled } : prev))
+              .catch(() => { /* the next status poll shows what was actually saved */ })
+          }}
+        />
       )}
 
       {/* Controls, local host only (can't manage a remote process) */}
       {status?.isLocal !== false && (
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         {status?.found && !status.running && (
-          <button onClick={handleStart} className="px-2 py-1 rounded text-[0.6rem] bg-green-500/10 text-green-400 hover:bg-green-500/20 transition-colors">
+          <button onClick={handleStart} className="set-btn">
             Start
           </button>
         )}
         {status?.running && (
-          <button onClick={handleStop} className="px-2 py-1 rounded text-[0.6rem] bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors">
+          <button onClick={handleStop} className="set-btn text-red-600 dark:text-red-400">
             Stop
           </button>
         )}
         {status?.running && (
           <button
             onClick={async () => { await handleStop(); setTimeout(handleStart, 2000) }}
-            className="px-2 py-1 rounded text-[0.6rem] bg-white/5 text-gray-400 hover:bg-white/10 transition-colors"
+            className="set-btn"
           >
             Restart
           </button>
@@ -1372,7 +1278,7 @@ export function ComfyUISettings() {
             das hier stand, war keine Warnung, sondern nur die naechste freie
             Farbe, und es hat den Knopf wie einen Notfall aussehen lassen. */}
         {status?.found && !status?.running && installIdle && (
-          <button onClick={handleRepair} title="Rebuild the Python environment in an isolated venv (~2 GB). Models, outputs and custom nodes are left alone." className="px-2 py-1 rounded text-[0.6rem] bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors">
+          <button onClick={handleRepair} title="Rebuild the Python environment in an isolated venv (~2 GB). Models, outputs and custom nodes are left alone." className="set-btn">
             Repair environment
           </button>
         )}
@@ -1386,7 +1292,7 @@ export function ComfyUISettings() {
               // repair happens where the broken install lives.
               void useComfyInstallStore.getState().runInstall(customPath.trim() || status?.path || '')
             }}
-            className="px-2 py-1 rounded text-[0.6rem] bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors"
+            className="set-btn"
           >
             {/* "Re-install" only for a folder that is there and broken. With
                 no ComfyUI at all the status also says complete: false, and the
@@ -1402,13 +1308,13 @@ export function ComfyUISettings() {
           // to. Reuses the installer's status channel and log panel.
           <button
             onClick={handleUpdateClick}
-            className="px-2 py-1 rounded text-[0.6rem] bg-white/5 text-gray-400 hover:text-gray-200 hover:bg-white/10 transition-colors"
+            className="set-btn"
           >
             Update ComfyUI
           </button>
         )}
         {(!status?.found || status?.complete === false) && installIdle && (
-          <p className="w-full t-micro text-gray-600">
+          <p className="w-full t-micro text-gray-500">
             Installs to your home folder by default. Set Path above (e.g. D:\ComfyUI) to install on another drive.
           </p>
         )}
@@ -1444,7 +1350,7 @@ export function ComfyUISettings() {
               onClick={clearInstallNotice}
               aria-label="Dismiss this message"
               title="Dismiss"
-              className="shrink-0 inline-flex items-center gap-1 px-1.5 py-[1px] rounded border border-white/15 t-micro text-gray-400 hover:text-gray-200 hover:bg-white/10 transition-colors"
+              className="set-btn shrink-0"
             >
               <X size={9} /> Dismiss
             </button>
@@ -1452,7 +1358,7 @@ export function ComfyUISettings() {
         )}
         {installPhase !== 'idle' && (
           <div className="w-full mt-2 space-y-1">
-            <div className="flex items-center gap-1.5 text-[0.6rem] text-gray-400">
+            <div className="flex items-center gap-1.5 t-micro text-gray-700 dark:text-gray-300">
               {installPhase !== 'error' && <Loader2 size={10} className="animate-spin" />}
               <span>
                 {cancelling && installPhase !== 'error'
@@ -1469,7 +1375,7 @@ export function ComfyUISettings() {
                 <button
                   onClick={() => useComfyInstallStore.getState().reset()}
                   title="Clear this message"
-                  className="ml-auto px-1.5 py-[1px] rounded border border-white/15 t-micro text-gray-400 hover:text-gray-200 hover:bg-white/10 transition-colors"
+                  className="set-btn ml-auto"
                 >
                   Dismiss
                 </button>
@@ -1479,14 +1385,14 @@ export function ComfyUISettings() {
                   onClick={handleCancelInstall}
                   disabled={cancelling}
                   title={installPhase === 'repair' ? 'Stop the repair' : 'Stop the ComfyUI install'}
-                  className="ml-auto px-1.5 py-[1px] rounded border border-red-500/40 t-micro text-red-500 dark:text-red-300 hover:bg-red-500/10 transition-colors disabled:opacity-50 disabled:cursor-default"
+                  className="set-btn ml-auto text-red-600 dark:text-red-400"
                 >
                   {cancelling ? 'Cancelling…' : 'Cancel'}
                 </button>
               )}
             </div>
             {installLogs.length > 0 && (
-              <div className="bg-black/50 rounded p-1.5 max-h-24 overflow-y-auto font-mono text-[0.5rem] text-gray-500 space-y-0.5">
+              <div className="bg-black/50 rounded p-1.5 max-h-24 overflow-y-auto font-mono t-micro text-gray-500 space-y-0.5">
                 {installLogs.slice(-6).map((log, i) => <div key={i} className="truncate">{log}</div>)}
               </div>
             )}
@@ -1527,50 +1433,42 @@ export function ComfyUISettings() {
 function CodexAgentSettings() {
   const { settings, updateSettings } = useSettingsStore()
   return (
-    <div className="space-y-3">
-      <div className="text-[0.6rem] text-gray-500 leading-relaxed pb-1">
-        v2.5.0 coding-agent capabilities ported from the companion repo. All
-        local-first by default. Cloud usage requires the explicit toggle below.
-      </div>
+    <>
+      <p className="t-micro text-gray-500 pb-1">
+        For the Coding agent. Everything stays on this computer unless a switch below allows the cloud.
+      </p>
 
       {/* Architect / Editor split */}
       <InlineToggle
         label="Architect / Editor split"
         enabled={settings.codexArchitectMode}
         onChange={() => updateSettings({ codexArchitectMode: !settings.codexArchitectMode })}
+        hint="One model plans the change, another one writes it."
       />
-      <div className="space-y-1 pl-1">
-        <label className="text-[0.6rem] text-gray-500 block">Architect model</label>
+      <SettingRow label="Architect model" htmlFor="architect-model" hint="Empty = use the active coding agent model.">
         <input
+          id="architect-model"
           type="text"
           value={settings.codexArchitectModel}
           onChange={(e) => updateSettings({ codexArchitectModel: e.target.value })}
           disabled={!settings.codexArchitectMode}
           placeholder="ollama::qwen-coder:32b"
-          className="w-full px-2 py-1 rounded bg-transparent border border-white/8 text-[0.65rem] text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20 disabled:opacity-40"
+          className="set-field w-[230px]"
         />
-        <p className="text-[0.55rem] text-gray-500">Empty = use the active coding agent model.</p>
-      </div>
+      </SettingRow>
       <InlineToggle
         label="Allow cloud architect models"
         enabled={settings.codexArchitectAllowCloud}
         onChange={() => updateSettings({ codexArchitectAllowCloud: !settings.codexArchitectAllowCloud })}
-        // Cloud erlaubt ist kein Fehler, sondern eine Wahl des Nutzers, also
-        // der ruhige Ton statt des Gelbs, das hier stand. Gruen bleibt die
-        // Aussage "bleibt vollstaendig auf diesem Rechner".
-        icon={<Shield size={10} className={settings.codexArchitectAllowCloud ? HINWEIS_TEXT.ruhig : 'text-emerald-500'} />}
+        hint="Off keeps the architect step fully local. On allows third-party endpoints (Anthropic, OpenAI, OpenRouter)."
       />
-      <p className="text-[0.55rem] text-gray-500 leading-relaxed pl-1">
-        Off keeps the architect step fully local. On allows third-party
-        endpoints (Anthropic, OpenAI, OpenRouter).
-      </p>
 
       {/* Repo-Map */}
-      <div className="pt-1.5 border-t border-white/[0.04]" />
       <InlineToggle
         label="Repo-Map injection"
         enabled={settings.codexRepoMapEnabled}
         onChange={() => updateSettings({ codexRepoMapEnabled: !settings.codexRepoMapEnabled })}
+        hint="Gives the model an overview of the files in the project before it starts."
       />
       <div className={settings.codexRepoMapEnabled ? '' : 'opacity-40 pointer-events-none'}>
         <SliderControl
@@ -1586,41 +1484,36 @@ function CodexAgentSettings() {
       {/* /loop, unlimited by default. The stop button and the loop bar above
           the composer are the brake; a number here is only for people who want
           a hard stop after N passes. */}
-      <div className="pt-1.5 border-t border-white/[0.04]" />
-      <div className="flex items-center justify-between gap-3 py-1">
-        <div className="min-w-0">
-          <div className="text-[0.7rem] text-gray-700 dark:text-gray-300">Maximum /loop passes</div>
-          <div className="text-[0.6rem] text-gray-500">
-            0 means unlimited: the loop keeps checking until it reports done or you stop it.
-          </div>
-        </div>
+      <SettingRow label="Maximum /loop passes" hint="0 means unlimited: the loop keeps checking until it reports done or you stop it.">
         <input
-                aria-label="Maximum /loop passes"
+          aria-label="Maximum /loop passes"
           type="number"
           min={0}
           value={settings.loopMaxPasses}
           onChange={(e) => updateSettings({ loopMaxPasses: Math.max(0, parseInt(e.target.value, 10) || 0) })}
-          className="w-16 shrink-0 px-1.5 py-0.5 rounded border border-gray-200 dark:border-white/10 bg-transparent text-[0.7rem] text-right text-gray-800 dark:text-gray-200"
+          className="set-field w-24 text-right"
         />
-      </div>
+      </SettingRow>
 
       {/* Stage + Review */}
-      <div className="pt-1.5 border-t border-white/[0.04]" />
       {/* Staging is the mode's call (Ask stages file edits for review). The
           switch that used to sit here no longer decided anything and only
           hid this one, bug hunt 01.10.2026 (C5). */}
       <InlineToggle
-        label="Auto-apply changes staged in Ask mode when the run finishes (no per-file clicking)"
+        label="Auto-apply changes staged in Ask mode"
+        hint="They are written when the run finishes, no per-file clicking."
         enabled={settings.codexAutoApply}
         onChange={() => updateSettings({ codexAutoApply: !settings.codexAutoApply })}
       />
       <InlineToggle
         label="Code-Review mode (read-only)"
+        hint="The agent reads and comments, it changes no file."
         enabled={settings.codexReviewMode}
         onChange={() => updateSettings({ codexReviewMode: !settings.codexReviewMode })}
       />
       <InlineToggle
-        label="Confirm shell & code commands (prevents prompt-injection from auto-running commands)"
+        label="Confirm shell & code commands"
+        hint="Prevents prompt-injection from auto-running commands."
         enabled={settings.codexConfirmShell}
         onChange={() => updateSettings({ codexConfirmShell: !settings.codexConfirmShell })}
       />
@@ -1629,170 +1522,182 @@ function CodexAgentSettings() {
           Bypass really bypasses. Always shown, because it governs Agent mode
           too, which ignores the Codex-only toggle above. */}
       <InlineToggle
-        label="Also confirm shell & code when Agent or Coding runs on an LU Cloud model (off by default, and it asks in Bypass too)"
+        label="Also confirm shell & code on an LU Cloud model"
+        hint="When Agent or Coding runs on an LU Cloud model. Off by default, and it asks in Bypass too."
         enabled={settings.codexCloudConfirmOptIn}
         onChange={() => updateSettings({ codexCloudConfirmOptIn: !settings.codexCloudConfirmOptIn })}
       />
-    </div>
+    </>
   )
 }
 
 // ── Main Component ──────────────────────────────────────────────
+//
+// 3.1.9: one page per topic. The rail on the left lists every page under its
+// group, the account stands at its foot, the search above it knows every
+// setting. Which pages exist and what they hold is data (settings-nav.ts);
+// the JSX below renders the page that is open.
 
-// P5 settings refactor: Top-level tabs replace the previous flat scroll of
-// 17 collapsibles. Each tab groups conceptually related Sections so users
-// don't have to scan the whole list to find one toggle. Mapping (kept in
-// sync with LU-Aufgaben.md / IMPLEMENTATION_NOTES.md):
-//
-//   General      → Appearance · Generation · Privacy · Onboarding · Updates
-//   AI Backends  → Providers · Storage · ComfyUI
-//   Agent        → Personas · Memory · Agent Permissions ·
-//                  Agent Workflows · MCP Servers · Search Provider
-//   Voice & Remote → Speech · Remote Access
-//
-// Tab choice is persisted in localStorage so the user's last-used view
-// survives reloads.
+/** The page that was open last. Until 3.1.8 it held a tab (`oldPage`). */
 const SETTINGS_TAB_KEY = 'lu-settings-tab'
-// GH #288: `label` is the key of the tab's name (i18n/en.ts).
-const SETTINGS_TABS: { id: SettingsTab; label: MessageKey; icon: ReactNode }[] = [
-  { id: 'general',      label: 'settings.tab.general',      icon: <Sliders size={11} /> },
-  { id: 'backends',     label: 'settings.tab.backends',     icon: <Plug size={11} /> },
-  { id: 'agent',        label: 'settings.tab.agent',        icon: <Bot size={11} /> },
-  { id: 'voice-remote', label: 'settings.tab.voiceRemote',  icon: <Phone size={11} /> },
-]
+
+/** The page a stored value means: a page, or a tab of an older version. */
+export function storedPage(raw: string | null): SettingsPageId {
+  if (raw === 'voice-remote') return firstPageOf('voice')
+  const group = SETTINGS_GROUPS.find((g) => g.id === raw)
+  if (group && !SETTINGS_PAGE_IDS.includes(raw as SettingsPageId)) return group.pages[0]
+  return SETTINGS_PAGE_IDS.includes(raw as SettingsPageId) ? (raw as SettingsPageId) : 'appearance'
+}
 
 // GitHub #59, the old single "Reset to Defaults" button fired silently with
 // no confirm and no feedback, so users reported it as "does nothing". Now:
-// arm-then-confirm (second click within 4s), per-tab scope, and an explicit
-// success line after the reset.
+// arm-then-confirm (second click within 4s), one button per group, and an
+// explicit success line after the reset. The armed button changes its words,
+// turns red and goes medium weight, and the first click writes nothing. The
+// three signals are pinned by src/lib/__tests__/reset-arming-is-visible.test.ts.
 //
-// Nebenbefund 2 of the R9 re-measure (2026-08-30) read the first click as a
-// dud. Checked and kept as it is: the armed button relabels to "Click again to
-// reset <tab>", turns red and goes medium weight, and the first click writes
-// nothing at all. That is the same arm-then-confirm the Cloud switch got in
-// round 6, and the same reasoning holds here: two clicks on one control is the
-// cheapest confirmation there is, no dialog and no mouse travel. The three
-// visible signals are pinned by
-// src/lib/__tests__/reset-arming-is-visible.test.ts.
-function ResetSection({ tab }: { tab: SettingsTab }) {
-  // The arm records the tab it was made on, so "still armed?" is a question
-  // that can be answered while rendering. Switching tabs while armed must
-  // disarm, otherwise a click armed on General would confirm-fire on Agent,
-  // and armedScopeFor() is that rule (src/lib/reset-arming.ts). It replaces a
-  // `useEffect(..., [tab])` that disarmed one render too late.
+// 3.1.9: the buttons stood at the foot of every tab. They have a section of
+// their own now, so no page ends in a row of red.
+function ResetSection() {
+  // The arm records the group it was made on, so "still armed?" is a question
+  // answered while rendering: a click armed on General can never confirm on
+  // Agent (armedScopeFor, src/lib/reset-arming.ts).
   const [arm, setArm] = useState<ResetArm<SettingsTab>>(null)
-  const armed = armedScopeFor(arm, tab)
-  const setArmed = (which: ResetArmScope | null) =>
-    setArm(which === null ? null : { scope: which, tab })
   const [done, setDone] = useState<string | null>(null)
   const armTimer = useRef<number | null>(null)
   const doneTimer = useRef<number | null>(null)
-
   const tr = useT()
-  const tabKey = SETTINGS_TABS.find((t) => t.id === tab)?.label
-  const tabLabel = tabKey ? tr(tabKey) : tab
 
   useEffect(() => () => {
     if (armTimer.current) window.clearTimeout(armTimer.current)
     if (doneTimer.current) window.clearTimeout(doneTimer.current)
   }, [])
 
-  const handleClick = (which: 'section' | 'all') => {
-    if (armed !== which) {
-      setArmed(which)
-      if (armTimer.current) window.clearTimeout(armTimer.current)
-      armTimer.current = window.setTimeout(() => setArmed(null), 4000)
+  const handleClick = (which: ResetArmScope, tab: SettingsTab) => {
+    if (armTimer.current) window.clearTimeout(armTimer.current)
+    if (armedScopeFor(arm, tab) !== which) {
+      setArm({ scope: which, tab })
+      armTimer.current = window.setTimeout(() => setArm(null), 4000)
       return
     }
-    if (armTimer.current) window.clearTimeout(armTimer.current)
-    setArmed(null)
+    setArm(null)
     runSettingsReset(which, tab)
-    setDone(which === 'all' ? translateNow('settings.reset.allDone') : translateNow('settings.reset.tabDone', { tab: tabLabel }))
+    const group = SETTINGS_GROUPS.find((g) => g.id === tab)
+    setDone(which === 'all' ? translateNow('settings.reset.allDone') : translateNow('settings.reset.tabDone', { tab: group ? translateNow(group.label) : tab }))
     if (doneTimer.current) window.clearTimeout(doneTimer.current)
     doneTimer.current = window.setTimeout(() => setDone(null), 3000)
   }
 
   return (
-    <div className="pt-3 pb-6 space-y-2.5">
-      {/* D-S29: die beiden Reset-Aktionen sahen gleich aus, zwei graue
-          Textlinks nebeneinander, von denen einer sehr viel mehr loescht.
-          Die gefaehrlichere traegt jetzt eine eigene Form (umrandete
-          Gefahrfarbe statt Textlink), eine eigene Zeile und einen Satz, der
-          den Unterschied benennt, Text UND Kante durch WCAG, also auch
-          1.4.11 (3:1) fuer die Umrandung. Vorher stand "Reset all settings"
-          im Dunkelmodus auf gray-600, war also ausgerechnet die unlesbarere
-          der beiden.
-
-          ZWEITER DURCHGANG (01.09.2026), und er hat den Rest des Befundes
-          umgedreht. Die Matrix fuehrte hier eine offene Luecke: „der
-          tab-weite Reset-Link steht im Dunkelmodus weiter auf 3.37:1". Diese
-          Zahl war aus KLASSENNAMEN gerechnet, gray-500 #6b7280 auf einem
-          angenommenen #202020. Im laufenden Fenster (Chromium, Farben aus
-          getComputedStyle, oklch ueber eine 1x1-Canvas aufgeloest) steht
-          nichts davon:
-
-            Grund unter dem Link  #1e1e1e (die Settings-Pane), nicht #202020
-            Ruhe dunkel  gray-500 -> #9ca3af    6.57:1   ✓ AA
-            Ruhe hell    gray-500 -> #374151   10.31:1   ✓ AA
-
-          Der Rescue-Layer (index.css:867/873) hebt `.dark .text-gray-500`
-          auf gray-400 und `.light .text-gray-500` auf gray-700, die Luecke
-          war zu, bevor dieser Durchgang begann.
-
-          Was NICHT zu war und in keiner Zeile stand: der SCHARFE Zustand
-          desselben Knopfs. `text-red-400` ohne hellen Gegenpart, und
-          red-400 heisst in Tailwind 4 #ff6467, nicht das #f87171 der
-          Rechnungen von damals:
-
-            scharf dunkel #ff6467 auf #1e1e1e   5.77:1   ✓ AA
-            scharf hell   #ff6467 auf #ffffff   2.89:1   ✗ unter 4.5:1
-
-          Also genau die Umkehrung des Ausgangsbefundes: gefaehrlich wird der
-          Knopf erst mit dem ersten Klick, und ab da war er im Hellmodus der
-          unlesbarere. Er traegt jetzt dasselbe Rotpaar wie der Gefahrknopf
-          darunter (red-600 hell / red-400 dunkel), kein drittes Rezept;
-          dasselbe gilt fuer den Hover, der vorher denselben Fehler machte.
-
-          Die Klassen dieses Knopfs sind woertlich gepinnt, und zwar in einer
-          FREMDEN Datei: src/lib/__tests__/reset-arming-is-visible.test.ts.
-          Deren Farbzeile ist mitgezogen worden, bewusst, im Bericht
-          benannt, und mit demselben Biss wie vorher (voller Literalvergleich
-          beider Zweige). */}
-      <button
-        onClick={() => handleClick('section')}
-        className={`flex items-center gap-1.5 text-[0.65rem] transition-colors ${
-          armed === 'section' ? 'text-red-600 dark:text-red-400 font-medium' : 'text-gray-500 hover:text-red-600 dark:hover:text-red-400'
-        }`}
-      >
-        <RotateCcw size={11} />
-        {armed === 'section' ? tr('settings.reset.tabArmed', { tab: tabLabel }) : tr('settings.reset.tab', { tab: tabLabel })}
-      </button>
-      <div className="flex items-start gap-2.5">
+    <>
+      <p className="t-micro text-gray-500 pb-2">{tr('settings.reset.kept')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {SETTINGS_GROUPS.map((g) => {
+          const armed = armedScopeFor(arm, g.id)
+          return (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => handleClick('section', g.id)}
+              className={`set-btn ${armed === 'section' ? 'text-red-600 dark:text-red-400 font-medium' : ''}`}
+            >
+              <RotateCcw size={12} />
+              {armed === 'section' ? tr('settings.reset.tabArmed', { tab: tr(g.label) }) : tr('settings.reset.tab', { tab: tr(g.label) })}
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex items-center gap-3 pt-3">
         <button
-          onClick={() => handleClick('all')}
-          className={`shrink-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[0.6rem] transition-colors ${
-            armed === 'all'
+          type="button"
+          onClick={() => handleClick('all', 'general')}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 min-h-[30px] rounded-md border t-control transition-colors ${
+            armedScopeFor(arm, 'general') === 'all'
               ? 'bg-red-600 border-red-600 text-white font-medium'
               : 'border-red-600 text-red-600 hover:bg-red-600/10 dark:border-red-400 dark:text-red-400 dark:hover:bg-red-400/10'
           }`}
         >
-          <AlertTriangle size={11} />
-          {armed === 'all' ? tr('settings.reset.allArmed') : tr('settings.reset.all')}
+          <AlertTriangle size={12} />
+          {armedScopeFor(arm, 'general') === 'all' ? tr('settings.reset.allArmed') : tr('settings.reset.all')}
         </button>
-        <p className="text-[0.55rem] text-gray-500 dark:text-gray-400 leading-snug pt-1">
-          {tr('settings.reset.everyTab', { tab: tabLabel })}
-        </p>
+        {done && (
+          <div role="status" className="flex items-center gap-1.5 t-micro text-emerald-600 dark:text-emerald-400">
+            <Check size={12} /> {done}
+          </div>
+        )}
       </div>
-      {done && (
-        <div className="flex items-center gap-1.5 text-[0.6rem] text-emerald-500">
-          <Check size={11} /> {done}
-        </div>
+    </>
+  )
+}
+
+/** The search field and, while it holds a word, every setting that fits. */
+function SearchBox({ query, onQuery }: { query: string; onQuery: (q: string) => void }) {
+  const tr = useT()
+  return (
+    <div className="relative">
+      <Search size={13} aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
+      <input
+        type="text"
+        role="searchbox"
+        aria-label={tr('settings.search')}
+        placeholder={tr('settings.search')}
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); onQuery('') } }}
+        spellCheck={false}
+        className="set-field w-full"
+        style={{ height: 34, paddingLeft: 28, paddingRight: 26 }}
+      />
+      {query && (
+        <button type="button" onClick={() => onQuery('')} aria-label={tr('settings.searchClear')} className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-gray-500 hover:text-gray-900 dark:hover:text-gray-100">
+          <X size={12} />
+        </button>
       )}
-      <div className="text-[0.55rem] text-gray-500 dark:text-gray-600 leading-snug">
-        {tr('settings.reset.kept')}
-      </div>
     </div>
   )
+}
+
+function SearchResults({ query, flags, onOpen }: { query: string; flags: SettingsSectionFlags; onOpen: (hit: SettingsHit) => void }) {
+  const tr = useT()
+  const hits = searchSettings(query, flags)
+  if (hits.length === 0) return <p className="t-body text-gray-500 py-2" role="status">{tr('settings.searchNone', { query: query.trim() })}</p>
+  return (
+    <ul aria-label={tr('settings.searchResults')} data-testid="settings-search-results">
+      {hits.map((h) => (
+        <li key={`${h.page}/${h.section}/${h.label}`} className="set-row p-0">
+          <button type="button" onClick={() => onOpen(h)} className="w-full text-left py-2 rounded-md group">
+            <span className="block t-body text-gray-800 dark:text-gray-200 group-hover:text-gray-950 dark:group-hover:text-white">{h.label}</span>
+            {h.snippet && <span className="block t-micro text-gray-500">{h.snippet}</span>}
+            <span className="block t-micro text-gray-500">{h.path}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Mark the row a search result meant, for a moment. */
+function markSetting(section: string, label?: string) {
+  const root = document.getElementById(sectionAnchorId(section))
+  if (!root) return
+  const find = () => label
+    ? [...root.querySelectorAll<HTMLElement>('.set-row, .set-block')].find((r) => r.textContent?.toLowerCase().includes(label.toLowerCase()))
+    : undefined
+  const row = find()
+  const closed = label && !row ? [...root.querySelectorAll<HTMLElement>('[data-settings-more][aria-expanded="false"]')] : []
+  if (closed.length > 0) {
+    // The setting is behind a "more" line: whoever picked it wants to see it.
+    closed.forEach((b) => b.click())
+    window.setTimeout(() => showRow(find() ?? root, root), 60)
+    return
+  }
+  showRow(row ?? root, root)
+}
+
+function showRow(target: HTMLElement, root: HTMLElement) {
+  target.scrollIntoView({ block: target === root ? 'start' : 'center' })
+  target.classList.add('set-hit')
+  window.setTimeout(() => target.classList.remove('set-hit'), 1600)
 }
 
 export function SettingsPage() {
@@ -1802,992 +1707,786 @@ export function SettingsPage() {
   // app-managed built-in engine (same gate as the send-path self-heal).
   const builtinManaged = useProviderStore((s) => !!s.providers.openai?.enabled && s.providers.openai?.managed === true)
   const { setView } = useUIStore()
-  // Where the navigation that opened this page wanted to land. Read ONCE, at
-  // mount, and held for this mount's whole life: `defaultOpen` below is an
-  // initial value, so a focus that vanished from the store on the next render
-  // would fold the section straight back up (Nebenbefund 3, R8 re-measure).
-  const [entryFocus] = useState(() => useUIStore.getState().settingsFocus)
-  // C22: a button that sends the user to a section opens it, whatever the
-  // memory of this session says about it. Once, before the sections mount.
-  useState(() => {
-    const titles: Record<string, string> = { comfyui: 'ComfyUI (Image & Video)', 'comfyui-nodes': 'ComfyUI node packs' }
-    const title = entryFocus?.section ? titles[entryFocus.section] : undefined
-    if (title) usePageMemoryStore.getState().forgetSettingsSection(title)
-    return null
-  })
-  // C22: where the page was scrolled to, put back on the next visit of the
-  // session. Not when a button sent the user to a section: that one scrolls.
-  const scrollRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    if (!entryFocus) {
-      const top = usePageMemoryStore.getState().settingsScroll
-      if (top > 0) el.scrollTop = top
-    }
-    const save = () => usePageMemoryStore.getState().setSettingsScroll(el.scrollTop)
-    el.addEventListener('scroll', save, { passive: true })
-    return () => el.removeEventListener('scroll', save)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  useEffect(() => { useUIStore.getState().clearSettingsFocus() }, [])
-  // The node pack section sits below the long ComfyUI section, so a button
-  // that sends the user there (the workflow import) also scrolls to it.
-  useEffect(() => {
-    if (entryFocus?.section !== 'comfyui-nodes') return
-    const t = setTimeout(() => {
-      document.getElementById(sectionAnchorId('ComfyUI node packs'))?.scrollIntoView({ block: 'start' })
-    }, 60)
-    return () => clearTimeout(t)
-  }, [entryFocus])
-  const [tab, setTab] = useState<SettingsTab>(() => {
-    if (entryFocus) return entryFocus.tab
-    if (typeof window === 'undefined') return 'general'
-    const stored = window.localStorage.getItem(SETTINGS_TAB_KEY)
-    return (stored === 'general' || stored === 'backends' || stored === 'agent' || stored === 'voice-remote')
-      ? stored
-      : 'general'
-  })
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      // Level (a): silent on purpose. This only remembers which tab was open
-      // for the next visit. If storage is full or blocked (private window),
-      // Settings opens on General next time, a convenience lost, not an
-      // action failed, and nothing the user could act on.
-      try { window.localStorage.setItem(SETTINGS_TAB_KEY, tab) } catch { /* see above */ }
-    }
-  }, [tab])
+  const cloud = settings.appMode === 'cloud'
 
-
-  // D-S27: die Bedingungen, unter denen einzelne Sektionen ueberhaupt
-  // erscheinen, stehen ab hier EINMAL, die Rail liest sie ueber
-  // sectionsFor(), das JSX weiter unten benutzt dieselben Ausdruecke.
-  const sectionFlags: SettingsSectionFlags = {
+  // The conditions under which single sections exist, once: the rail, the
+  // search and the JSX below read the same ones.
+  const flags: SettingsSectionFlags = {
     gpuPicker: !isMlxImageHost(),
     builtinExpert: builtinManaged,
     comfyui: !isMlxImageHost(),
     agentMode: FEATURE_FLAGS.AGENT_MODE,
     agentWorkflows: FEATURE_FLAGS.AGENT_WORKFLOWS,
-    // C71: the Mac's image engine goes by the Image timeout too.
-    mediaTimeouts: settings.appMode !== 'cloud',
-    chatTimeout: settings.appMode !== 'cloud',
-    watchers: isTauri(),
+    local: !cloud,
+    desktop: isTauri(),
   }
 
+  // Where the button that opened this page wanted to land.
+  const [wanted, setWanted] = useState<SettingsPageId>(() => useUIStore.getState().settingsFocus?.page ?? storedPage(window.localStorage.getItem(SETTINGS_TAB_KEY)))
+  // A page can go away under the user: Cloud mode has no voice calls.
+  const page = sectionsFor(wanted, flags).length > 0 ? wanted : (pagesOf(groupOf(wanted), flags)[0] ?? 'appearance')
+  const sections = sectionsFor(page, flags)
+  const [query, setQuery] = useState('')
+  const searching = query.trim().length > 1
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // C22: a visit in this session comes back to where the page was scrolled.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const top = usePageMemoryStore.getState().settingsScroll
+    if (top > 0 && !useUIStore.getState().settingsFocus) el.scrollTop = top
+    const save = () => usePageMemoryStore.getState().setSettingsScroll(el.scrollTop)
+    el.addEventListener('scroll', save, { passive: true })
+    return () => el.removeEventListener('scroll', save)
+  }, [])
+
+  const go = (next: SettingsPageId, section?: string, label?: string) => {
+    setQuery('')
+    setWanted(next)
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+    if (section) window.setTimeout(() => markSetting(section, label), 60)
+  }
+
+  // A link into the settings: the one that opened this page (`wanted` starts
+  // on it), and one that comes while the settings are open (the tray).
+  useEffect(() => {
+    const first = useUIStore.getState().settingsFocus
+    if (first?.section) window.setTimeout(() => markSetting(first.section!), 60)
+    useUIStore.getState().clearSettingsFocus()
+    return useUIStore.subscribe(({ settingsFocus }) => {
+      if (!settingsFocus) return
+      go(settingsFocus.page, settingsFocus.section)
+      useUIStore.getState().clearSettingsFocus()
+    })
+  }, [])
+
+  useEffect(() => {
+    // Level (a): silent on purpose. This only remembers which page was open.
+    // If storage is full or blocked, Settings opens on the first page next
+    // time, a convenience lost and nothing the user could act on.
+    try { window.localStorage.setItem(SETTINGS_TAB_KEY, page) } catch { /* see above */ }
+  }, [page])
+
+  // The page the user is on stays in sight in the rail.
+  useEffect(() => { document.querySelector(`[data-settings-page="${page}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [page])
+
+  const back = (
+    <button type="button" onClick={() => setView('chat')} className="p-1 -ml-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
+      <ArrowLeft size={16} />
+    </button>
+  )
+  const groups = SETTINGS_GROUPS.map((g) => ({ ...g, pages: pagesOf(g.id, flags) })).filter((g) => g.pages.length > 0)
+
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto scrollbar-thin">
-      {/* D-S27 / D-S48: vorher `max-w-lg mx-auto`, eine 552px-Spalte, die in
-          der Fenstermitte schwebte und bei 1600px links und rechts je ~524px
-          Leere stehen liess. Die Zeilenlaenge war richtig, die Aufhaengung
-          nicht. Jetzt: 200px-Rail links, Inhalt linksbuendig daneben, gedeckelt
-          auf 640px (Soll des Audits). Die Rail erscheint ab `lg` (1024px
-          Fensterbreite); darunter bleibt die waagerechte Tab-Leiste, weil
-          200 + 640 in einem 900px-Fenster mit Sidebar nicht nebeneinander
-          passen, und bei 900px sah der Screen laut Audit ohnehin besser aus
-          als bei 1600px.
-
-          D-S48, zweiter Durchgang: `justify-center`. Die Spaltenbreite bleibt
-          unangetastet, die Zeilenlaenge war laut Audit richtig, und ein
-          Inhalt, der mit dem Fenster mitwaechst, waere ein anderer, nicht
-          behobener Befund. Falsch war nur die VERTEILUNG des Rests: er stand
-          vollstaendig rechts. Gemessen im laufenden Fenster (Chromium,
-          Dev-Server auf 5273, Sidebar zu, --ui-scale 1.15, gerenderte px,
-          Leerraum zwischen Pane-Rand und erster/letzter Spalte):
-
-            Fenster   vorher links / rechts     nachher links / rechts
-             1280 px      36,8 / 231,2            134,0 / 134,0
-             1440 px      36,8 / 391,2            214,0 / 214,0
-             1920 px      36,8 / 871,2            454,0 / 454,0
-
-          Zentriert wird das PAAR aus Rail und Inhalt, nicht der Inhalt
-          allein, sonst haenge die Spalte wieder frei in der Mitte, und
-          genau das war D-S27. Sie haengt weiterhin an der Rail, das Paar
-          steht jetzt nur mittig im verfuegbaren Raum. Ueberlaufsicher: unter
-          `lg` faellt die Rail auf `display:none` und der Inhalt hat
-          `min-w-0`, es bleibt kein freier Raum uebrig, den `justify-center`
-          verteilen koennte, und die Zeile bricht nicht nach links aus. */}
-      <div className="flex justify-center gap-6 px-4 py-4 lg:px-8">
-        <nav
-          aria-label={tr('settings.sections')}
-          className="hidden lg:flex w-[200px] shrink-0 flex-col gap-4 sticky top-4 self-start max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin"
-        >
-          <div className="flex items-center gap-2">
-            <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
-              <ArrowLeft size={16} />
-            </button>
-            {/* D-S28: die Spitze der Leiter. 1.15rem = 21,2px bei 18,4px
-                Wurzelmass, eine Stufe der 12/13/15/17/21/28-Skala des
-                Audits, und endlich groesser als ein Sektionskopf. */}
+    <div className="lu-settings h-full flex justify-center">
+      <div className="h-full w-full max-w-[968px] flex">
+        {/* The rail: every page in one click, nothing folds. It scrolls by
+            itself, so the account at its foot stays in sight. */}
+        <div className="set-rail w-[248px] shrink-0 flex-col pl-5 pt-4 pb-3">
+          <div className="flex items-center gap-1.5 pb-3">
+            {back}
             <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
           </div>
-
-          <div className="flex flex-col gap-0.5">
-            {SETTINGS_TABS.map(t => (
-              <div key={t.id}>
-                {/* D-S30: Zustand und Aktion trugen dieselbe Flaeche
-                    (`bg-gray-200 dark:bg-white/10` hier wie am Upload-Knopf).
-                    Der ausgewaehlte Tab spricht jetzt die Zustandssprache:
-                    Akzentflaeche + Akzentkante links. Aktionen behalten die
-                    neutrale graue Flaeche. Gerechnet: die Kante
-                    #8b7cf0 auf Weiss 3.37:1 und #a094f8 auf #202020 6.27:1,                     beide ueber den 3:1 aus WCAG 1.4.11 fuer Nicht-Text. */}
-                <button
-                  onClick={() => setTab(t.id)}
-                  aria-current={tab === t.id ? 'page' : undefined}
-                  className={`w-full inline-flex items-center gap-1.5 pl-2 pr-2.5 py-1.5 rounded-md text-[0.7rem] font-medium border-l-2 transition-colors ${
-                    tab === t.id
-                      ? 'bg-lu-accent-soft border-l-lu-accent-edge dark:border-l-lu-accent text-gray-900 dark:text-white'
-                      : 'border-l-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/[0.04]'
-                  }`}
-                >
-                  {t.icon}
-                  {tr(t.label)}
-                </button>
-                {tab === t.id && (
-                  <ul className="mt-1 mb-1 ml-[0.6rem] border-l border-gray-200 dark:border-white/[0.08]">
-                    {sectionsFor(t.id, sectionFlags).map(title => (
-                      <li key={title}>
-                        <a
-                          href={`#${sectionAnchorId(title)}`}
-                          className="block pl-3 pr-1 py-[3px] text-[0.62rem] leading-snug text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
-                        >
-                          {sectionLabel(title, tr)}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </div>
-        </nav>
-
-        <div className="min-w-0 w-full max-w-[640px]">
-        {/* Header, nur unterhalb von `lg`; ab da traegt die Rail Titel und
-            Zurueck-Knopf. */}
-        <div className="lg:hidden flex items-center gap-2 mb-4">
-          <button onClick={() => setView('chat')} className="p-1 rounded hover:bg-gray-200 dark:hover:bg-white/5 text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors" aria-label={tr('settings.backToChat')}>
-            <ArrowLeft size={16} />
-          </button>
-          <h1 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100">{tr('settings.title')}</h1>
-        </div>
-
-        {/* P5: top-level tabs. Sticky so the user can switch tabs from
-            anywhere in a long Section without scrolling back up. Ab `lg`
-            uebernimmt die Rail diese Aufgabe, zwei gleichzeitig sichtbare
-            Navigationen fuer dieselbe Sache waeren genau der Befund, den
-            D-S27 beschreibt. */}
-        <div className="lg:hidden sticky top-0 z-10 -mx-4 px-4 pb-2 mb-2 bg-white/80 dark:bg-[#202020]/80 backdrop-blur supports-[backdrop-filter]:bg-white/60 dark:supports-[backdrop-filter]:bg-[#202020]/60 border-b border-gray-100 dark:border-white/[0.06]">
-          <div className="flex items-center gap-1 overflow-x-auto scrollbar-thin">
-            {SETTINGS_TABS.map(t => (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                aria-current={tab === t.id ? 'page' : undefined}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[0.65rem] font-medium transition-colors ${
-                  tab === t.id
-                    ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white'
-                    : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.04]'
-                }`}
-              >
-                {t.icon}
-                {tr(t.label)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* ── General tab ──────────────────────────────── */}
-        {tab === 'general' && (<>
-          <Section title="LU Cloud Account" defaultOpen>
-            <AccountPanel />
-            {/* Local-mode discovery layer (2.5.8): the locked Create tabs +
-                hosted-model rows. The teaser sheet's "Don't show Cloud
-                features in Local mode" link flips this off, and nothing else
-                on that sheet does; this is the way back on. */}
-            <div className="flex items-center justify-between pt-1">
-              <div className="min-w-0 pr-3">
-                <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Show Cloud features in Local mode</span>
-                <p className="text-[0.6rem] text-gray-500 dark:text-gray-600 leading-snug">
-                  Cloud previews on Create tools and model lists, plus Try cloud tags on the tools that run both ways. Never blocks a local flow.
-                </p>
-              </div>
-              <button
-                onClick={() => updateSettings({ cloudTeasersEnabled: !settings.cloudTeasersEnabled })}
-                className={`relative w-8 h-[18px] rounded-full transition-colors shrink-0 ${
-                  settings.cloudTeasersEnabled ? 'bg-violet-500/70' : 'bg-gray-300 dark:bg-white/10'
-                }`}
-                role="switch"
-                aria-checked={settings.cloudTeasersEnabled}
-                aria-label="Show Cloud features in Local mode"
-              >
-                <span
-                  className={`absolute top-[2px] w-3.5 h-3.5 rounded-full bg-white shadow transition-all ${
-                    settings.cloudTeasersEnabled ? 'left-[16px]' : 'left-[2px]'
-                  }`}
-                />
-              </button>
-            </div>
-          </Section>
-          {/* Dieselbe Einstellung wie in der Webanwendung, ueber dieselbe
-              Route. Zwei Kopien waeren zwei Wahrheiten. */}
-          <Section title="Content policy">
-            <ContentPolicySettings />
-          </Section>
-          {/* Keys are minted and revoked on lu-labs.ai only; the desktop app
-              never sees the plaintext, so this section just points there. */}
-          <Section title="Cloud API Keys">
-            <p className="text-[0.6rem] text-gray-500 leading-relaxed">
-              Use the chat models of your plan from Aider, LibreChat or any OpenAI-compatible tool.
-              Base URL <code className="font-mono select-text text-gray-700 dark:text-gray-300">{CLOUD_BASE}/api/inference/v1</code>, your key as the API key.
-              A key spends plan tokens only; it can never read or change the account.
-            </p>
-            <button
-              onClick={() => void openExternal(cloudLink('/account', 'settings'))}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.65rem] font-medium bg-violet-500/15 text-violet-500 dark:text-violet-300 hover:bg-violet-500/25 transition-colors"
-            >
-              <KeyRound size={11} /> Generate API key on lu-labs.ai
-            </button>
-          </Section>
-          <Section title="Appearance">
-            {/* D-S30, zweite Haelfte des Befundes: „Dark" (ein ZUSTAND) und
-                „Upload" in AvatarSetting (eine AKTION) trugen beide
-                `bg-gray-200 dark:bg-white/10`. Zustand spricht ab hier
-                ueberall dieselbe Sprache wie der aktive Tab, Akzentflaeche
-                mit Akzentkante, und die neutrale graue Flaeche bleibt den
-                Aktionen. */}
-            {/* GH #288: the language of the app. Here and nowhere else; each
-                language in its own words, so it can be found from either. */}
-            <div className="flex items-center justify-between gap-2" data-testid="language-setting">
-              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">{tr('settings.language')}</span>
-              <div className="flex gap-1" role="radiogroup" aria-label={tr('settings.language')}>
-                {UI_LANGUAGES.map((lang) => (
+          <SearchBox query={query} onQuery={setQuery} />
+          <nav aria-label={tr('settings.pages')} className="flex-1 min-h-0 overflow-y-auto scrollbar-thin mt-3 -mr-2 pr-2">
+            {groups.map((g) => (
+              <div key={g.id} role="group" aria-label={tr(g.label)} className="pb-3">
+                <div className="t-micro font-medium text-gray-500 px-2.5 pb-1">{tr(g.label)}</div>
+                {g.pages.map((p) => (
                   <button
-                    key={lang}
-                    role="radio"
-                    lang={lang}
-                    aria-checked={uiLanguage(settings.language) === lang}
-                    onClick={() => updateSettings({ language: lang })}
-                    className={`px-2 py-1 rounded text-[0.65rem] transition-colors ${
-                      uiLanguage(settings.language) === lang ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                    key={p}
+                    type="button"
+                    data-settings-page={p}
+                    onClick={() => go(p)}
+                    aria-current={page === p && !searching ? 'page' : undefined}
+                    className={`w-full min-h-[32px] px-2.5 py-1 rounded-lg text-left t-body transition-colors ${
+                      page === p && !searching
+                        ? 'bg-lu-accent-soft text-gray-900 dark:text-white'
+                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.05]'
                     }`}
                   >
-                    {UI_LANGUAGE_NAMES[lang]}
+                    {tr(PAGE_LABEL_KEYS[p])}
                   </button>
                 ))}
               </div>
+            ))}
+          </nav>
+          <div className="pt-2 border-t border-gray-200 dark:border-white/[0.08]">
+            <AccountStrip active={page === 'account' && !searching} onOpen={() => go('account')} />
+          </div>
+        </div>
+
+        <div ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto scrollbar-thin">
+          {/* No room for the rail: the same pages in one list. */}
+          <div className="set-narrow sticky top-0 z-10 px-5 py-2.5 space-y-2 bg-white dark:bg-[#1e1e1e] border-b border-gray-200 dark:border-white/[0.08]">
+            <div className="flex items-center gap-1.5">
+              {back}
+              <span className="flex-1 t-title text-gray-900 dark:text-gray-100">{tr('settings.title')}</span>
+              <AccountLine active={page === 'account'} onOpen={() => go('account')} />
             </div>
-            <p className="t-micro text-gray-500 -mt-1">{tr('settings.languageHint')}</p>
-            <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">{tr('settings.theme')}</span>
-              <div className="flex gap-1">
-                <button
-                  onClick={() => updateSettings({ theme: 'light' })}
-                  className={`flex items-center gap-1 px-2 py-1 rounded text-[0.65rem] transition-colors ${
-                    settings.theme === 'light' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                  }`}
-                >
-                  <Sun size={11} /> {tr('settings.light')}
-                </button>
-                <button
-                  onClick={() => updateSettings({ theme: 'dark' })}
-                  className={`flex items-center gap-1 px-2 py-1 rounded text-[0.65rem] transition-colors ${
-                    settings.theme === 'dark' ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                  }`}
-                >
-                  <Moon size={11} /> {tr('settings.dark')}
-                </button>
-              </div>
-            </div>
-            <AvatarSetting />
-            <InlineToggle
-              label={tr('settings.emoji')}
-              enabled={settings.emojiAutoReplace}
-              onChange={() => updateSettings({ emojiAutoReplace: !settings.emojiAutoReplace })}
-            />
-            {/* GH #202: what Enter does in the chat box and in an edit. */}
-            <div className="flex items-center justify-between gap-2" data-testid="enter-key-setting">
-              <span className="t-control text-gray-700 dark:text-gray-400" title={tr('settings.enterKeyTitle')}>{tr('settings.enterKey')}</span>
-              <div className="flex gap-1" role="radiogroup" aria-label={tr('settings.enterKey')}>
-                {([['send', tr('settings.enterSends')], ['newline', tr('settings.enterNewLine')]] as const).map(([mode, text]) => (
-                  <button
-                    key={mode}
-                    role="radio"
-                    aria-checked={enterKeyMode(settings.enterKey) === mode}
-                    onClick={() => updateSettings({ enterKey: mode })}
-                    className={`px-2 py-1 rounded t-micro transition-colors ${
-                      enterKeyMode(settings.enterKey) === mode ? 'bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                    }`}
-                  >
-                    {text}
-                  </button>
+            <div className="flex gap-2">
+              <select aria-label={tr('settings.pages')} data-testid="settings-page-select" value={page} onChange={(e) => go(e.target.value as SettingsPageId)} className="set-field flex-1" style={{ height: 34 }}>
+                <option value="account">{tr('settings.page.account')}</option>
+                {groups.map((g) => (
+                  <optgroup key={g.id} label={tr(g.label)}>
+                    {g.pages.map((p) => <option key={p} value={p}>{tr(PAGE_LABEL_KEYS[p])}</option>)}
+                  </optgroup>
                 ))}
-              </div>
+              </select>
+              <div className="flex-1"><SearchBox query={query} onQuery={setQuery} /></div>
             </div>
-            <p className="t-micro text-gray-500 -mt-1" data-testid="enter-key-hint">{composerHint(enterKeyMode(settings.enterKey), isMacOS())}{enterKeyMode(settings.enterKey) === 'newline' ? tr('settings.enterEditResend') : '.'}</p>
-          </Section>
+          </div>
 
-          <Section title="Generation">
-            <SliderControl label={tr('settings.temperature')} help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={settings.temperature} min={0} max={TEMPERATURE_MAX} step={0.1} onChange={(v) => updateSettings({ temperature: v })} />
-            {/* A33: every chat that never moved its own slider follows this
-                one, so a high value here turns all of them into noise. */}
-            <HighTemperatureWarning
-              temperature={settings.temperature}
-              onReset={() => updateSettings({ temperature: DEFAULT_SETTINGS.temperature })}
-            />
-            <SliderControl label="Top P" value={settings.topP} min={0} max={1} step={0.05} onChange={(v) => updateSettings({ topP: v })} />
-            <SliderControl label="Top K" value={settings.topK} min={1} max={100} step={1} onChange={(v) => updateSettings({ topK: v })} />
-            {/* Die drei Zahlenzeilen dieser Sektion stehen auf der Leiter statt
-                in eckigen Klammern (D-T04). Sie taten es nicht, und als 2.6.8
-                eine vierte dazukam, hat die Sperrklinke das gefangen, der
-                Ausweg war nicht, den Deckel zu heben, sondern die Zeilen zu
-                stellen. `.t-micro` ist der schlichte Kleintext der Leiter,
-                `.t-mono` ihr Rezept fuer eine Zahl (Ziffernbreite fest, damit
-                die Werte untereinander nicht wandern). */}
-            <div className="flex items-center justify-between">
-              <span className="t-micro text-gray-700 dark:text-gray-400">{tr('settings.maxTokens')}</span>
-              <BoundedNumberInput
-                ariaLabel={tr('settings.maxTokens')}
-                value={settings.maxTokens}
-                max={MAX_TOKENS_MAX}
-                onCommit={(v) => updateSettings({ maxTokens: v })}
-              />
-            </div>
-            {/* Think budget (D12). Same row shape as Max Tokens above; 0 is
-                auto, the request every backend got before. The composer's
-                sampling popup shows the same number next to the Think button
-                and says there whether the active backend takes it. */}
-            <div className="flex items-center justify-between">
-              <span
-                className="t-micro text-gray-700 dark:text-gray-400"
-                title={tr('settings.thinkBudgetTitle')}
-              >{tr('settings.thinkBudget')}</span>
-              <input
-                aria-label={tr('settings.thinkBudget')}
-                type="number"
-                value={normalizeThinkBudget(settings.thinkingBudget)}
-                onChange={(e) => updateSettings({ thinkingBudget: normalizeThinkBudget(parseInt(e.target.value) || 0) })}
-                min={0}
-                step={THINK_BUDGET_STEP}
-                placeholder="0"
-                className="w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 t-mono text-right text-gray-300 focus:outline-none focus:border-white/20"
-              />
-            </div>
-            <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              {tr('settings.thinkBudgetNote')}
-            </div>
-            {/* Bug AA v2.5.0, Ollama num_ctx override. 0 = use the provider
-                default (Ollama default = 2048 on most builds, which silently
-                clips RAG / long chats). Bump up to use the model's full
-                context window. Ignored by Anthropic / OpenAI providers. */}
-            <div className="flex items-center justify-between">
-              <span className="t-micro text-gray-700 dark:text-gray-400" title={tr('settings.contextWindowTitle')}>{tr('settings.contextWindow')}</span>
-              <BoundedNumberInput
-                ariaLabel={tr('settings.contextWindow')}
-                value={settings.contextWindowOverride ?? 0}
-                max={CONTEXT_WINDOW_MAX}
-                onCommit={(v) => updateSettings({ contextWindowOverride: v })}
-              />
-            </div>
-            <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              {tr('settings.contextWindowNote')}
-            </div>
-            {/* Auto-compact (2.6.8, on by default since 3.0.7). The switch is
-                its own row; the threshold is shown as a percentage and stored
-                as a fraction, because it is compared against a ratio
-                (compact-trigger.ts). 0 = fit the model's window, the same
-                shape as the context window row above, whose 0 also hands the
-                choice to the model. */}
-            <InlineToggle
-              label={tr('settings.autoCompact')}
-              enabled={settings.autoCompact !== false}
-              onChange={() => updateSettings({ autoCompact: settings.autoCompact === false })}
-            />
-            <div className="flex items-center justify-between">
-              <span
-                className="t-micro text-gray-700 dark:text-gray-400"
-                title={tr('settings.compactAtTitle')}
-              >{tr('settings.compactAt')}</span>
-              <div className="flex items-center gap-1">
-                <CompactThresholdInput />
-                <span className="t-mono text-gray-500 w-3">%</span>
-              </div>
-            </div>
-            <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              {tr('settings.compactNote')} <span className="font-mono">/compact</span>.
-            </div>
-            <ChatRecallToggle />
-            {/* GH #171: how much of an attached text file one message may
-                carry. 0 is "what the model's context allows", the same shape
-                as the two rows above. */}
-            <div className="flex items-center justify-between">
-              <span
-                className="t-micro text-gray-700 dark:text-gray-400"
-                title={tr('settings.attachedFileLimitTitle')}
-              >{tr('settings.attachedFileLimit')}</span>
-              <input
-                aria-label={tr('settings.attachedFileLimit')}
-                type="number"
-                value={settings.attachmentTokenLimit ?? 0}
-                onChange={(e) => updateSettings({ attachmentTokenLimit: Math.max(0, parseInt(e.target.value) || 0) })}
-                min={0}
-                step={1024}
-                placeholder="0"
-                className="w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 t-mono text-right text-gray-300 focus:outline-none focus:border-white/20"
-              />
-            </div>
-            <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              {tr('settings.attachedFileNote')}
-            </div>
-
-          </Section>
-
-          {/* Bug BB v2.5.0, a user GPU picker. Lazy-loads the GPU list when
-              the section opens via detect_gpus probe (nvidia-smi + rocm-smi +
-              lspci/wmic). */}
-          {/* Not on macOS: every knob in there is a no-op on Apple Silicon.
-              The vendor picker forwards CUDA_VISIBLE_DEVICES / HIP_* /
-              ONEAPI_* to Ollama and ComfyUI, none of which exist here (Metal,
-              unified memory, and ComfyUI never launches). The Mac gets a plain
-              readout in its place: chip, shared memory, Metal, no control. */}
-          {!isMlxImageHost() ? (
-            <Section title="Hardware (GPU picker)">
-              <HardwareSettings />
-            </Section>
-          ) : (
-            <Section title="Hardware">
-              <AppleHardwareInfo />
-            </Section>
-          )}
-
-          {/* Feature CC v2.5.0, MikeS++ chatbot export importer. Parses
-              ChatGPT / Claude / Gemini export JSON (or .zip); since 3.0.8
-              (D26) every picked conversation becomes its own chat, the old
-              RAG-document path stays as the second button. */}
-          <Section title="Import from other chatbots">
-            <ChatbotImporter />
-          </Section>
-
-          <Section title="Chat Backup">
-            <ChatBackupSettings />
-          </Section>
-
-          {/* Issue 177: the wait for the first byte of a local chat answer. */}
-          {settings.appMode !== 'cloud' && (
-          <Section title="Chat Reply Timeout">
-            <ChatReplyTimeoutSettings />
-          </Section>
-          )}
-
-          {/* Cloud renders use server-side limits. On a Mac the image limit is
-              also the one the MLX image engine goes by (C71); video there has
-              its own, so its row stays ComfyUI-only. */}
-          {settings.appMode !== 'cloud' && (
-          <Section title="Image / Video Generation Timeouts">
-            <div className="text-[0.6rem] text-gray-500 dark:text-gray-500 leading-relaxed pb-1.5">
-              {isMlxImageHost()
-                ? 'Minutes an image may go without any progress before LU stops it. Loading a model always gets at least 15 minutes. Raise this for large models with many steps, where a single step can take minutes.'
-                : 'Minutes a ComfyUI generation may go without any progress before LU stops it. Raise these if you run on iGPU or CPU only, because a single step of a 1024px image on integrated graphics can take many minutes.'}
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Image timeout (min)</span>
-              <input
-                aria-label="Image timeout (min)"
-                type="number"
-                value={settings.imageGenTimeoutMinutes ?? 20}
-                onChange={(e) => updateSettings({ imageGenTimeoutMinutes: Math.min(480, Math.max(1, parseInt(e.target.value) || 20)) })}
-                min={1}
-                max={480}
-                placeholder="20"
-                className="w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 text-[0.65rem] text-right text-gray-300 font-mono focus:outline-none focus:border-white/20"
-              />
-            </div>
-            {!isMlxImageHost() && (
-              <div className="flex items-center justify-between">
-                <span className="text-[0.7rem] text-gray-700 dark:text-gray-400">Video timeout (min)</span>
-                <input
-                  aria-label="Video timeout (min)"
-                  type="number"
-                  value={settings.videoGenTimeoutMinutes ?? 60}
-                  onChange={(e) => updateSettings({ videoGenTimeoutMinutes: Math.min(480, Math.max(1, parseInt(e.target.value) || 60)) })}
-                  min={1}
-                  max={480}
-                  placeholder="60"
-                  className="w-20 px-1.5 py-0.5 rounded bg-transparent border border-white/8 text-[0.65rem] text-right text-gray-300 font-mono focus:outline-none focus:border-white/20"
-                />
-              </div>
-            )}
-          </Section>
-          )}
-
-          {/* 3.0.8 (A2): a long picture or video from the chat goes on in the
-              background and the chat stays usable (lib/background-tools.ts). */}
-          {settings.appMode !== 'cloud' && (
-          <Section title="Pictures and Video from the Chat">
-            <InlineToggle
-              label="Keep chatting while it renders"
-              enabled={settings.backgroundMediaTools !== false}
-              onChange={() => updateSettings({ backgroundMediaTools: settings.backgroundMediaTools === false })}
-            />
-            <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              A picture or video that takes longer than a few seconds goes on in the background. You can write on, and it appears in the message that started it when it is done. Off: the chat waits for every render.
-            </div>
-          </Section>
-          )}
-
-          <Section title="Privacy">
-            {settings.appMode === 'cloud' ? (
-              /* Cloud mode: the 100%-local pledge doesn't hold, say so
-                 honestly, mirroring the Speech section's cloud copy. */
-              <div className="space-y-2 py-1 text-[0.65rem] text-gray-500 dark:text-gray-400 leading-relaxed">
-                <div className="flex items-start gap-2">
-                  <Lock size={12} className="mt-0.5 shrink-0 text-sky-500" />
-                  <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Cloud mode is active.</p>
-                    <p>Chat, Create renders and voice run on lu-labs.ai against your LU account and are metered against your credits; generated media and job records are stored with your account. Switch to Local in the header to run everything on your machine. What local mode still sends is listed in this section once you are there.</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2 pt-1.5">
-                  <Shield size={12} className="mt-0.5 shrink-0 text-emerald-500" />
-                  <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Local mode runs on your machine.</p>
-                    <p>In local mode chat, agent runs, and image &amp; video generation all execute on your machine. LU has no analytics kit and sends no crash reports. In both modes it checks GitHub Releases for updates and counts each press of the Cloud switch. Your local data lives in <DataFolderWhere />.</p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2 py-1 text-[0.65rem] text-gray-500 dark:text-gray-400 leading-relaxed">
-                <div className="flex items-start gap-2">
-                  <Lock size={12} className="mt-0.5 shrink-0 text-emerald-500" />
-                  <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Local by default.</p>
-                    <p>Chat, agent runs, image &amp; video generation all execute on your machine. LU has no analytics kit and sends no crash reports.</p>
-                    <p className="mt-1">On its own LU uses the network for two things. It asks GitHub Releases for a new version a few seconds after start and at most every six hours after that; a new version is downloaded in the background unless you switch that off under Updates, and installing always needs your click. And it counts each press of the Cloud switch with LU Labs: which way it was pressed, platform and app version, no identifier. A click on a way into LU Cloud counts the same way (a model, a plan, a pack, the sign in, or hiding the Cloud features), never which model.</p>
-                    <p className="mt-1">While you are signed in to LU Cloud, the app also checks your account at lu-labs.ai every five minutes, and a press of the Cloud switch is counted for your account as well.</p>
-                    <p className="mt-1">Everything else that goes online you start yourself: model and engine downloads, cloud providers you set up with your own API keys, web search in agent runs, and Remote Access.</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2 pt-1.5">
-                  <Shield size={12} className="mt-0.5 shrink-0 text-emerald-500" />
-                  <div>
-                    <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">You own your data.</p>
-                    <p>Conversations, memories, and generated media live in <DataFolderWhere />. <DataFolderAfterword /></p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </Section>
-
-          <Section title="Onboarding">
-            <div className="flex items-center justify-between py-1">
-              <div className="flex items-start gap-2">
-                <GraduationCap size={12} className="mt-0.5 shrink-0 text-gray-500" />
-                <div className="text-[0.65rem] text-gray-600 dark:text-gray-400 leading-relaxed">
-                  {tr('settings.onboardingRerunText')}
-                  <HowtoRow topic="beginners" />
-                </div>
-              </div>
-              <button
-                onClick={() => { void rerunOnboarding() }}
-                className="ml-3 shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
-              >
-                {tr('settings.onboardingRerun')}
-              </button>
-            </div>
-            {/* W70 (3.1.4): the handbook, for everyone who wants the whole picture. */}
-            <div className="flex items-center justify-between py-1">
-              <div className="flex items-start gap-2">
-                <BookOpen size={12} className="mt-0.5 shrink-0 text-gray-500" />
-                <div className="text-[0.65rem] text-gray-600 dark:text-gray-400 leading-relaxed">
-                  {tr('settings.handbookText')}
-                </div>
-              </div>
-              <button
-                onClick={() => { void openExternal(handbookUrl(HANDBOOK_START)) }}
-                className="ml-3 shrink-0 px-2.5 py-1 rounded-md text-[0.6rem] font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
-              >
-                {tr('settings.handbookOpen')}
-              </button>
-            </div>
-          </Section>
-
-          <UpdateSection />
-
-          <Section title="Troubleshoot">
-            <TroubleshootSection />
-          </Section>
-        </>)}
-
-        {/* ── AI Backends tab ──────────────────────────── */}
-        {tab === 'backends' && (<>
-          <Section title="Providers" defaultOpen>
-            <ProviderSettings />
-          </Section>
-
-          {/* GH #235: for every local backend, so not in the LU Engine section. */}
-          <Section title="Unused models">
-            <div className="space-y-3">
-              {isTauri() && builtinManaged && <LoadAtStartSetting />}
-              <IdleUnloadSetting />
-            </div>
-          </Section>
-
-          <Section title="Storage">
-            <HowtoRow topic="storage" />
-            <HowtoRow topic="gguf-file" />
-            {/* Discord "Storage Management": one folder for the models, the
-                gallery and the runtime, and a safe move of what is there. The
-                rows below place each part on its own. Desktop only. */}
-            {isTauri() && <StorageFolderSetting />}
-            {isTauri() && <p className="t-micro font-semibold text-gray-500 pt-2 border-t border-white/5 mt-2">Each part on its own</p>}
-            <HfDownloadPathSetting />
-            <DownloadLimitSetting />
-            <LmStudioFolderSetting />
-            {/* Discord D2: the voice engine and LU's own Python can live on
-                another drive. Desktop only, the browser build has neither. */}
-            {isTauri() && <RuntimeFolderSetting />}
-            <ImportLocalModels />
-          </Section>
-
-          {/* A user (Discord #bug-reports, 2026-08-28): the store knew
-              the key, the changelog named it, and no component ever set it.
-              A14 review 8, Windows follow-up: it then sat directly under the
-              Storage folder field, two bare text boxes in a row, and a
-              tester saved a filesystem path as his API key. A credential and a
-              folder do not belong in one list, so the key has a section of its
-              own now, and the field says what a key looks like. */}
-          <Section title="CivitAI API key">
-            <CivitaiApiKeySetting />
-          </Section>
-
-          {/* Same reasoning, other hub: the downloader sends this token to
-              huggingface.co, and a gated repository's 401 names this field. */}
-          <Section title="Hugging Face token">
-            <HfTokenSetting />
-          </Section>
-
-          {builtinManaged && (
-            <Section title="LU Engine (expert)">
-              <BuiltinEngineSettings />
-            </Section>
-          )}
-
-          {/* ComfyUI never runs on the Mac (MLX-only local media), hide the whole
-              panel there so it isn't a dead Install/Start surface. The Mac gets
-              the MLX installer in its place; without it a fresh Mac has no way
-              to set up local image/video at all (MAC-3). */}
-          {!isMlxImageHost() ? (
-            // Arriving from the Models page's "Start ComfyUI to see your image
-            // models" hint: the Start button it names lives in here, so the
-            // section arrives open instead of costing one more click the hint
-            // never mentioned.
-            // A15: and open as well while an install, an update or a repair is
-            // in flight, or while a failure is still on screen. Read without
-            // subscribing, because the value is only ever wanted at the moment
-            // this Section mounts, which is the moment a section switch brings
-            // it back.
-            <>
-            <Section title="ComfyUI (Image & Video)" defaultOpen={entryFocus?.section === 'comfyui' || comfySectionShouldOpen(useComfyInstallStore.getState())}>
-              {settings.appMode === 'cloud' && (
-                <p className="text-[0.55rem] text-gray-500 leading-snug pb-1">
-                  Local mode only. Cloud renders run on lu-labs.ai and never use ComfyUI.
-                </p>
+          <div data-testid="settings-page" data-page={page} className="px-9 py-5 pb-12 max-w-[712px] max-[700px]:px-5">
+            <h2 className="text-[1.15rem] font-semibold leading-tight text-gray-900 dark:text-gray-100 pb-3">
+              {searching ? tr('settings.searchResults') : tr(PAGE_LABEL_KEYS[page])}
+            </h2>
+            {searching
+              ? <SearchResults query={query} flags={flags} onOpen={(h) => go(h.page, h.section, h.label)} />
+              : (
+                <PageContext.Provider value={{ current: page, single: sections.length === 1 }}>
+                  <div><SettingsPages settings={settings} updateSettings={updateSettings} flags={flags} /></div>
+                </PageContext.Provider>
               )}
-              <ComfyUISettings />
-              <GalleryRestoreSkipSetting />
-            </Section>
-            {/* GitHub wish #14: the packs in ComfyUI/custom_nodes. Same gate
-                as the section above, the Mac has no ComfyUI. */}
-            <Section title="ComfyUI node packs" defaultOpen={entryFocus?.section === 'comfyui-nodes'}>
-              <CustomNodesSettings />
-            </Section>
-            </>
-          ) : (
-            <Section title="Local Media (Apple MLX)">
-              {settings.appMode === 'cloud' && (
-                <p className="text-[0.55rem] text-gray-500 leading-snug pb-1">
-                  Local mode only. Cloud renders run on lu-labs.ai and never touch these models.
-                </p>
-              )}
-              <MlxMediaSettings />
-            </Section>
-          )}
-        </>)}
-
-        {/* ── Agent tab ─────────────────────────────────── */}
-        {tab === 'agent' && (<>
-          <Section title="Personas">
-            <HowtoRow topic="persona-sampling" />
-            <PersonaPanel />
-          </Section>
-
-          <Section title="Memory">
-            <MemorySettings />
-          </Section>
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Agent Permissions">
-              <PermissionSettings />
-              {/* C44 (Discord 05.11.2026): the loop guard can be switched off
-                  completely. On by default (owner, 05.11.). */}
-              <InlineToggle
-                label="Loop guard"
-                enabled={settings.agentLoopGuard !== false}
-                onChange={() => updateSettings({ agentLoopGuard: settings.agentLoopGuard === false })}
-              />
-              <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-                Stops an agent run that keeps repeating the same steps (&quot;Loop guard halted the run&quot;). Off: the run goes on until its step limit or until you press Stop.
-              </div>
-              <CreditLimitSettings />
-              <RunTokenLimitSettings />
-              {/* 3.1.2 (A39, GitHub #257): the clock line of agent runs. */}
-              <InlineToggle
-                label="Share date and time with the model"
-                enabled={settings.shareClockWithModel !== false}
-                onChange={() => updateSettings({ shareClockWithModel: settings.shareClockWithModel === false })}
-              />
-              <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-                The model is told the date and time in Agent mode, and in a chat when a message uses web search or another tool. Off: no date or time goes to the model, useful for stories and roleplay.
-              </div>
-              {/* 314: the OS sandbox. 3.1.7: also the one switch that keeps the
-                  agent in its folder (lib/agent-reach.ts); off, it works on
-                  the whole computer and the approvals decide. */}
-              {/* 314: the OS sandbox for the agent's commands, held in Rust. */}
-              <AgentSandboxSetting />
-              {/* 314: approvals for the agent's commands, held in Rust. */}
-              {isTauri() && <AgentApprovalSetting />}
-              {/* C59 A2: the compact profile for local models, on by default. */}
-              <InlineToggle
-                label="Short tool list for local models"
-                enabled={settings.agentCompactAuto !== false}
-                onChange={() => updateSettings({ agentCompactAuto: settings.agentCompactAuto === false })}
-              />
-              <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-                A local model up to about 35B sees the core tools with short descriptions and finds every other tool with tool_search. Small model mode still wins.
-              </div>
-              <button
-                onClick={() => useAgentModeStore.getState().resetTutorial()}
-                className="text-[0.6rem] text-gray-500 hover:text-gray-300 transition-colors"
-              >
-                Reset tutorial
-              </button>
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Changes by the agent">
-              {/* C60 (3.1.0): what the agent asked to change in LU, the answer, Undo. */}
-              <AgentChangeLog />
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && isTauri() && (
-            <Section title="Watchers">
-              {/* Scheduled turns: only the notification of the system. */}
-              <WatcherSettings />
-            </Section>
-          )}
-
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Sub-agents">
-            {/* Die Kappen fuer einen delegierten Agenten. Sie standen bis zum
-                03.09.2026 unter General → Generation, neben Temperatur und
-                Auto-Compact; eine Persona suchte sie beim Agenten und fand sie
-                dort nicht. Der Gegenstand ist auch ein anderer: beim Hauptlauf
-                sitzt der Nutzer davor und kann Stop druecken, ein Sub-Agent
-                laeuft ohne Zuschauer. Darum sind diese Zahlen klein und darum
-                heisst 0 hier "Vorgabe" und nicht "unbegrenzt",                 Unbegrenztheit soll man an einer unbeaufsichtigten Schleife
-                nicht aus Versehen einstellen. */}
-            <div className="flex items-center justify-between">
-              <span
-                className="t-micro text-gray-700 dark:text-gray-400"
-                title="How many tool calls one delegated sub-agent may make."
-              >
-                Sub-agent tool calls
-              </span>
-              <BoundedNumberInput
-                ariaLabel="Sub-agent tool calls"
-                value={settings.subAgentMaxToolCalls ?? 0}
-                max={SUB_AGENT_LIMIT_MAX}
-                placeholder="10"
-                onCommit={(v) => updateSettings({ subAgentMaxToolCalls: v })}
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <span
-                className="t-micro text-gray-700 dark:text-gray-400"
-                title="How many think-act rounds one delegated sub-agent may run."
-              >
-                Sub-agent steps
-              </span>
-              <BoundedNumberInput
-                ariaLabel="Sub-agent steps"
-                value={settings.subAgentMaxIterations ?? 0}
-                max={SUB_AGENT_LIMIT_MAX}
-                placeholder="5"
-                onCommit={(v) => updateSettings({ subAgentMaxIterations: v })}
-              />
-            </div>
-            <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-              0 = use the defaults (10 calls, 5 steps), at most 1,000 each. A sub-agent runs unattended, so these stay deliberately tight, raise them only for a task you know is long.
-            </div>
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Skills">
-              <SkillsSettings />
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Allowed commands">
-              <CommandRulesSettings />
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_WORKFLOWS && (
-            <Section title="Agent Workflows">
-              <WorkflowSection />
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="MCP Servers">
-              <MCPServerSettings />
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Coding Agent">
-              <CodexAgentSettings />
-            </Section>
-          )}
-
-          {FEATURE_FLAGS.AGENT_MODE && (
-            <Section title="Search Provider">
-              <div className="space-y-3">
-                <div>
-                  <span className="t-micro text-gray-500 block mb-1">Web search asks first</span>
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Web search service">
-                    {SEARCH_PROVIDERS.map(p => (
-                      <button
-                        key={p.id}
-                        data-testid={`search-provider-${p.id}`}
-                        aria-pressed={normalizeSearchProvider(settings.searchProvider) === p.id}
-                        onClick={() => updateSettings({ searchProvider: p.id })}
-                        className={`px-2.5 py-1 rounded-md text-[0.6rem] font-medium transition-all ${
-                          normalizeSearchProvider(settings.searchProvider) === p.id
-                            ? 'bg-white dark:bg-white/10 text-gray-900 dark:text-white shadow-sm border border-gray-200 dark:border-white/15'
-                            : 'text-gray-500 hover:text-gray-700 dark:hover:text-white bg-gray-100 dark:bg-white/5'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                  <span className="t-micro text-gray-500 mt-1 block" data-testid="search-provider-hint">
-                    {SEARCH_PROVIDERS.find(p => p.id === normalizeSearchProvider(settings.searchProvider))?.hint}
-                    {' '}Searches run on this computer, also for LU Cloud chats. Keys stay on this computer.
-                  </span>
-                </div>
-                <div data-testid="web-strict-urls">
-                  <InlineToggle
-                    label="Ask before unknown web addresses (an address the model made up can carry chat text out)"
-                    enabled={settings.webStrictUrls !== false}
-                    onChange={() => updateSettings({ webStrictUrls: settings.webStrictUrls === false })}
-                  />
-                  <span className="t-micro text-gray-500 mt-0.5 block">On: web tools open addresses you wrote or that came from web results; anything else asks first.</span>
-                </div>
-                <div>
-                  <label className="text-[0.6rem] text-gray-500 block mb-1">Brave Search API Key</label>
-                  <input
-                    type="password"
-                    value={settings.braveApiKey}
-                    onChange={(e) => updateSettings({ braveApiKey: e.target.value })}
-                    placeholder="BSA-..."
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[0.65rem] text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-gray-400 dark:focus:border-white/25"
-                  />
-                  <span className="text-[0.5rem] text-gray-500 mt-0.5 block">$5 free credit each month (about 1000 searches). Get key at brave.com/search/api</span>
-                </div>
-                <div>
-                  <label className="text-[0.6rem] text-gray-500 block mb-1">Tavily API Key</label>
-                  <input
-                    type="password"
-                    value={settings.tavilyApiKey}
-                    onChange={(e) => updateSettings({ tavilyApiKey: e.target.value })}
-                    placeholder="tvly-..."
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[0.65rem] text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-gray-400 dark:focus:border-white/25"
-                  />
-                  <span className="text-[0.5rem] text-gray-500 mt-0.5 block">AI-optimized search. Free tier: 1000 queries/month. Get key at tavily.com</span>
-                </div>
-                <div>
-                  <label htmlFor="search-exa-key" className="t-micro text-gray-500 block mb-1">Exa API Key (optional)</label>
-                  <input
-                    id="search-exa-key"
-                    type="password"
-                    value={settings.exaApiKey ?? ''}
-                    onChange={(e) => updateSettings({ exaApiKey: e.target.value })}
-                    placeholder="Empty = free without a key"
-                    autoComplete="off"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[0.65rem] text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-gray-400 dark:focus:border-white/25"
-                  />
-                  <span className="t-micro text-gray-500 mt-0.5 block">Exa works without a key. Your own key lifts its rate limit. Get one at exa.ai</span>
-                </div>
-                <div>
-                  {/* D16 (3.0.7): the User-Agent of the free tiers and of
-                      web_fetch. Empty keeps the one each of them always sent;
-                      a value the backend cannot send falls back the same way,
-                      and the line below says so (lib/search-user-agent.ts). */}
-                  <label htmlFor="search-user-agent" className="text-[0.6rem] text-gray-500 block mb-1">User-Agent</label>
-                  <input
-                    id="search-user-agent"
-                    type="text"
-                    value={settings.searchUserAgent ?? ''}
-                    onChange={(e) => updateSettings({ searchUserAgent: e.target.value })}
-                    placeholder="Default"
-                    spellCheck={false}
-                    autoComplete="off"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[0.65rem] t-mono text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-gray-400 dark:focus:border-white/25"
-                  />
-                  {userAgentProblem(settings.searchUserAgent) ? (
-                    <span className={`text-[0.5rem] ${HINWEIS_TEXT.fehler} mt-0.5 block`} data-testid="search-user-agent-problem">{userAgentProblem(settings.searchUserAgent)}</span>
-                  ) : (
-                    <span className="text-[0.5rem] text-gray-500 mt-0.5 block">Sent by the free search tiers and when the agent reads a page. Leave empty for the default.</span>
-                  )}
-                </div>
-              </div>
-            </Section>
-          )}
-        </>)}
-
-        {/* ── Voice & Remote tab ────────────────────────── */}
-        {tab === 'voice-remote' && (<>
-          <Section title="Speech" defaultOpen>
-            <HowtoRow topic="dictation" />
-            <SpeechSettings />
-          </Section>
-
-          <Section title="Remote Access">
-            <RemoteAccessSettings />
-            {/* §16, real step-by-step docs (F5/X2 shipped only a 1-line
-                blurb). Collapsed by default so the settings stay compact. */}
-            <Disclosure label="How it works">
-              <RemoteAccessDocs />
-            </Disclosure>
-          </Section>
-
-          <Section title="Local API">
-            <LocalApiSettings />
-          </Section>
-        </>)}
-
-        {/* ── Reset (GitHub #59: per-tab scope + confirm + feedback) ── */}
-        <ResetSection tab={tab} />
+          </div>
         </div>
       </div>
     </div>
   )
+}
+
+function SettingsPages({ settings, updateSettings, flags }: {
+  settings: Settings
+  updateSettings: (patch: Partial<Settings>) => void
+  flags: SettingsSectionFlags
+}) {
+  const tr = useT()
+  const cloud = settings.appMode === 'cloud'
+  const minutes = (raw: string, fallback: number) => Math.min(480, Math.max(1, parseInt(raw) || fallback))
+  return (<>
+    <Page id="account">
+      <Section title="LU Cloud Account">
+        <AccountPanel />
+      </Section>
+    </Page>
+
+    {/* ── General ── */}
+    <Page id="appearance">
+      <Section title="Appearance">
+        {/* GH #288: the language of the app. Here and nowhere else; each
+            language in its own words, so it can be found from either. */}
+        <SettingRow label={tr('settings.language')} hint={tr('settings.languageHint')} testId="language-setting">
+          <Segmented
+            label={tr('settings.language')}
+            value={uiLanguage(settings.language)}
+            options={UI_LANGUAGES.map((l) => ({ value: l, label: UI_LANGUAGE_NAMES[l], lang: l }))}
+            onPick={(language) => updateSettings({ language })}
+          />
+        </SettingRow>
+        <SettingRow label={tr('settings.theme')}>
+          <Segmented
+            label={tr('settings.theme')}
+            value={settings.theme}
+            options={[
+              { value: 'light', label: <><Sun size={12} /> {tr('settings.light')}</> },
+              { value: 'dark', label: <><Moon size={12} /> {tr('settings.dark')}</> },
+            ]}
+            onPick={(theme) => updateSettings({ theme })}
+          />
+        </SettingRow>
+        <AvatarSetting />
+        <InlineToggle
+          label={tr('settings.emoji')}
+          enabled={settings.emojiAutoReplace}
+          onChange={() => updateSettings({ emojiAutoReplace: !settings.emojiAutoReplace })}
+        />
+        {/* GH #202: what Enter does in the chat box and in an edit. */}
+        <SettingRow
+          label={tr('settings.enterKey')}
+          title={tr('settings.enterKeyTitle')}
+          testId="enter-key-setting"
+          hint={<span data-testid="enter-key-hint">{composerHint(enterKeyMode(settings.enterKey), isMacOS())}{enterKeyMode(settings.enterKey) === 'newline' ? tr('settings.enterEditResend') : '.'}</span>}
+        >
+          <Segmented
+            label={tr('settings.enterKey')}
+            value={enterKeyMode(settings.enterKey)}
+            options={[{ value: 'send', label: tr('settings.enterSends') }, { value: 'newline', label: tr('settings.enterNewLine') }]}
+            onPick={(enterKey) => updateSettings({ enterKey })}
+          />
+        </SettingRow>
+      </Section>
+    </Page>
+
+    <Page id="chat">
+      <Section title="Answers">
+        <SliderControl label={tr('settings.temperature')} help={{ text: TEMPERATURE_HELP, label: TEMPERATURE_HELP_LABEL }} value={settings.temperature} min={0} max={TEMPERATURE_MAX} step={0.1} onChange={(v) => updateSettings({ temperature: v })} />
+        {/* A33: every chat that never moved its own slider follows this
+            one, so a high value here turns all of them into noise. */}
+        <HighTemperatureWarning
+          temperature={settings.temperature}
+          onReset={() => updateSettings({ temperature: DEFAULT_SETTINGS.temperature })}
+        />
+        <SliderControl label="Top P" value={settings.topP} min={0} max={1} step={0.05} onChange={(v) => updateSettings({ topP: v })} />
+        <SliderControl label="Top K" value={settings.topK} min={1} max={100} step={1} onChange={(v) => updateSettings({ topK: v })} />
+        <SettingRow label={tr('settings.maxTokens')} hint={tr('settings.maxTokensNote')}>
+          <BoundedNumberInput
+            ariaLabel={tr('settings.maxTokens')}
+            value={settings.maxTokens}
+            max={MAX_TOKENS_MAX}
+            onCommit={(v) => updateSettings({ maxTokens: v })}
+          />
+        </SettingRow>
+        {/* Think budget (D12). 0 is auto, the request every backend got
+            before. The composer's sampling popup shows the same number next
+            to the Think button and says whether the backend takes it. */}
+        <SettingRow label={tr('settings.thinkBudget')} title={tr('settings.thinkBudgetTitle')} hint={tr('settings.thinkBudgetNote')}>
+          <input
+            aria-label={tr('settings.thinkBudget')}
+            type="number"
+            value={normalizeThinkBudget(settings.thinkingBudget)}
+            onChange={(e) => updateSettings({ thinkingBudget: normalizeThinkBudget(parseInt(e.target.value) || 0) })}
+            min={0}
+            step={THINK_BUDGET_STEP}
+            placeholder="0"
+            className="set-field w-24 text-right"
+          />
+        </SettingRow>
+        {/* Issue 177: the wait for the first byte of a local chat answer. */}
+        {!cloud && <ChatReplyTimeoutSettings />}
+      </Section>
+      <Section title="Long chats">
+        {/* Bug AA v2.5.0, Ollama num_ctx override. 0 = the provider default,
+            which silently clips RAG and long chats. */}
+        <SettingRow label={tr('settings.contextWindow')} title={tr('settings.contextWindowTitle')} hint={tr('settings.contextWindowNote')}>
+          <BoundedNumberInput
+            ariaLabel={tr('settings.contextWindow')}
+            value={settings.contextWindowOverride ?? 0}
+            max={CONTEXT_WINDOW_MAX}
+            onCommit={(v) => updateSettings({ contextWindowOverride: v })}
+          />
+        </SettingRow>
+        {/* Auto-compact (2.6.8, on by default since 3.0.7). The threshold is
+            shown as a percentage and stored as a fraction, because it is
+            compared against a ratio (compact-trigger.ts). */}
+        <InlineToggle
+          label={tr('settings.autoCompact')}
+          enabled={settings.autoCompact !== false}
+          onChange={() => updateSettings({ autoCompact: settings.autoCompact === false })}
+          hint={tr('settings.autoCompactNote')}
+        />
+        <SettingRow
+          label={tr('settings.compactAt')}
+          title={tr('settings.compactAtTitle')}
+          hint={<>{tr('settings.compactNote')} <span className="font-mono">/compact</span>.</>}
+        >
+          <CompactThresholdInput />
+          <span className="t-mono text-gray-500">%</span>
+        </SettingRow>
+        <ChatRecallToggle />
+        {/* GH #171: how much of an attached text file one message may
+            carry. 0 is "what the model's context allows". */}
+        <SettingRow label={tr('settings.attachedFileLimit')} title={tr('settings.attachedFileLimitTitle')} hint={tr('settings.attachedFileNote')}>
+          <input
+            aria-label={tr('settings.attachedFileLimit')}
+            type="number"
+            value={settings.attachmentTokenLimit ?? 0}
+            onChange={(e) => updateSettings({ attachmentTokenLimit: Math.max(0, parseInt(e.target.value) || 0) })}
+            min={0}
+            step={1024}
+            placeholder="0"
+            className="set-field w-24 text-right"
+          />
+        </SettingRow>
+      </Section>
+    </Page>
+
+    <Page id="privacy">
+      {/* The same setting as in the web app, over the same route. */}
+      <Section title="Content policy">
+        <ContentPolicySettings />
+      </Section>
+      <Section title="Privacy">
+        {/* Local-mode discovery layer (2.5.8): the locked Create tabs and the
+            hosted-model rows. The teaser sheet's "Don't show Cloud features in
+            Local mode" link flips this off; this is the way back on. */}
+        <InlineToggle
+          label="Show Cloud features in Local mode"
+          hint="Cloud previews on Create tools and model lists, plus Try cloud tags on the tools that run both ways. Never blocks a local flow."
+          enabled={settings.cloudTeasersEnabled}
+          onChange={() => updateSettings({ cloudTeasersEnabled: !settings.cloudTeasersEnabled })}
+        />
+            {cloud ? (
+          /* Cloud mode: the 100%-local pledge doesn't hold, say so
+             honestly, mirroring the Speech section's cloud copy. */
+          <div className="space-y-3 pt-3 t-micro text-gray-600 dark:text-gray-400 max-w-[68ch]">
+            <div className="flex items-start gap-2">
+              <Lock size={12} className="mt-0.5 shrink-0 text-sky-500" />
+              <div>
+                <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Cloud mode is active.</p>
+                <p>Chat, Create renders and voice run on lu-labs.ai against your LU account and are metered against your credits; generated media and job records are stored with your account. Switch to Local in the header to run everything on your machine. What local mode still sends is listed here once you are there.</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 pt-1.5">
+              <Shield size={12} className="mt-0.5 shrink-0 text-emerald-500" />
+              <div>
+                <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Local mode runs on your machine.</p>
+                <p>In local mode chat, agent runs, and image &amp; video generation all execute on your machine. LU has no analytics kit and sends no crash reports. In both modes it checks GitHub Releases for updates and counts each press of the Cloud switch. Your local data lives in <DataFolderWhere />.</p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3 pt-3 t-micro text-gray-600 dark:text-gray-400 max-w-[68ch]">
+            <div className="flex items-start gap-2">
+              <Lock size={12} className="mt-0.5 shrink-0 text-emerald-500" />
+              <div>
+                <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">Local by default.</p>
+                <p>Chat, agent runs, image &amp; video generation all execute on your machine. LU has no analytics kit and sends no crash reports.</p>
+                <p className="mt-1">On its own LU uses the network for two things. It asks GitHub Releases for a new version a few seconds after start and at most every six hours after that; a new version is downloaded in the background unless you switch that off under Updates, and installing always needs your click. And it counts each press of the Cloud switch with LU Labs: which way it was pressed, platform and app version, no identifier. A click on a way into LU Cloud counts the same way (a model, a plan, a pack, the sign in, or hiding the Cloud features), never which model.</p>
+                <p className="mt-1">While you are signed in to LU Cloud, the app also checks your account at lu-labs.ai every five minutes, and a press of the Cloud switch is counted for your account as well.</p>
+                <p className="mt-1">Everything else that goes online you start yourself: model and engine downloads, cloud providers you set up with your own API keys, web search in agent runs, and Remote Access.</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2 pt-1.5">
+              <Shield size={12} className="mt-0.5 shrink-0 text-emerald-500" />
+              <div>
+                <p className="text-gray-700 dark:text-gray-300 font-medium mb-0.5">You own your data.</p>
+                <p>Conversations, memories, and generated media live in <DataFolderWhere />. <DataFolderAfterword /></p>
+              </div>
+            </div>
+          </div>
+        )}
+      </Section>
+    </Page>
+
+    <Page id="backup">
+      <Section title="Chat Backup">
+        <ChatBackupSettings />
+      </Section>
+      {/* Feature CC v2.5.0: ChatGPT / Claude / Gemini export JSON (or .zip);
+          since 3.0.8 (D26) every picked conversation becomes its own chat, the
+          old RAG-document path stays as the second button. */}
+      <Section title="Import from other chatbots">
+        <ChatbotImporter />
+      </Section>
+    </Page>
+
+    <Page id="help">
+      <UpdateSection />
+      <Section title="Troubleshoot">
+        <TroubleshootSection />
+      </Section>
+      <Section title="Setup and handbook">
+        <SettingRow label={tr('settings.onboardingRerun')} hint={<>{tr('settings.onboardingRerunText')}<HowtoRow topic="beginners" /></>}>
+          <button type="button" onClick={() => { void rerunOnboarding() }} className="set-btn">{tr('settings.onboardingRerun')}</button>
+        </SettingRow>
+        {/* W70 (3.1.4): the handbook, for everyone who wants the whole picture. */}
+        <SettingRow label={tr('settings.handbook')} hint={tr('settings.handbookText')}>
+          <button type="button" onClick={() => { void openExternal(handbookUrl(HANDBOOK_START)) }} className="set-btn">{tr('settings.handbookOpen')}</button>
+        </SettingRow>
+      </Section>
+      <Section title="Reset">
+        <ResetSection />
+      </Section>
+    </Page>
+
+    {/* ── Models ── */}
+    <Page id="providers">
+      <Section title="Providers">
+        <ProviderSettings />
+      </Section>
+    </Page>
+
+    <Page id="storage">
+      <Section title="Storage">
+        <HowtoRow topic="storage" />
+        <HowtoRow topic="gguf-file" />
+        {/* Discord "Storage Management": one folder for the models, the
+            gallery and the runtime, and a safe move of what is there. The
+            rows below place each part on its own. Desktop only. */}
+        {isTauri() && <StorageFolderSetting />}
+        {isTauri() && <SettingsSubhead>Each part on its own</SettingsSubhead>}
+        <HfDownloadPathSetting />
+        <DownloadLimitSetting />
+        <LmStudioFolderSetting />
+        {/* Discord D2: the voice engine and LU's own Python can live on
+            another drive. Desktop only, the browser build has neither. */}
+        {isTauri() && <RuntimeFolderSetting />}
+        <ImportLocalModels />
+      </Section>
+    </Page>
+
+    <Page id="keys">
+      {/* A14 review 8: a credential and a folder do not belong in one list, a
+          tester saved a path as his API key. Every key says where it goes. */}
+      <Section title="Hugging Face token">
+        <HfTokenSetting />
+      </Section>
+      <Section title="CivitAI API key">
+        <CivitaiApiKeySetting />
+      </Section>
+      {/* Keys are minted and revoked on lu-labs.ai only; the desktop app
+          never sees the plaintext, so this section just points there. */}
+      <Section title="Cloud API Keys">
+        <SettingRow
+          label="LU Cloud API key"
+          hint={<>
+            Use the chat models of your plan from Aider, LibreChat or any OpenAI-compatible tool.
+            Base URL <code className="font-mono select-text text-gray-700 dark:text-gray-300">{CLOUD_BASE}/api/inference/v1</code>, your key as the API key.
+            A key spends plan tokens only; it can never read or change the account.
+          </>}
+        >
+          <button type="button" onClick={() => void openExternal(cloudLink('/account', 'settings'))} className="set-btn">
+            <KeyRound size={12} /> Generate API key on lu-labs.ai
+          </button>
+        </SettingRow>
+      </Section>
+    </Page>
+
+    <Page id="engine">
+      {/* Bug BB v2.5.0, a user GPU picker (detect_gpus: nvidia-smi, rocm-smi,
+          lspci/wmic). Not on macOS: every knob in there forwards
+          CUDA_VISIBLE_DEVICES / HIP_* / ONEAPI_*, none of which exist on
+          Metal. The Mac gets a plain readout: chip, shared memory, Metal. */}
+      {flags.gpuPicker ? (
+        <Section title="Hardware (GPU picker)">
+          <HardwareSettings />
+        </Section>
+      ) : (
+        <Section title="Hardware">
+          <AppleHardwareInfo />
+        </Section>
+      )}
+      {/* GH #235: for every local backend, so not under the LU Engine. */}
+      <Section title="Unused models">
+        {isTauri() && flags.builtinExpert && <LoadAtStartSetting />}
+        <IdleUnloadSetting />
+      </Section>
+      {flags.builtinExpert && (
+        <Section title="LU Engine (expert)">
+          <BuiltinEngineSettings />
+        </Section>
+      )}
+    </Page>
+
+    <Page id="media">
+      {cloud && (
+        <p className="t-micro text-gray-500 pb-4">
+          Local mode only. Cloud renders run on lu-labs.ai and never use {flags.comfyui ? 'ComfyUI' : 'these models'}.
+        </p>
+      )}
+      {/* Cloud renders use server-side limits. On a Mac the image limit is
+          also the one the MLX image engine goes by (C71); video there has
+          its own, so its row stays ComfyUI-only. */}
+      {flags.local && (
+        <Section title="Rendering">
+          {/* 3.0.8 (A2): a long picture or video from the chat goes on in the
+              background and the chat stays usable (lib/background-tools.ts). */}
+          <InlineToggle
+            label="Keep chatting while it renders"
+            enabled={settings.backgroundMediaTools !== false}
+            onChange={() => updateSettings({ backgroundMediaTools: settings.backgroundMediaTools === false })}
+            hint="A picture or video that takes longer than a few seconds goes on in the background. You can write on, and it appears in the message that started it when it is done. Off: the chat waits for every render."
+          />
+          <SettingRow
+            label="Image timeout (min)"
+            hint={flags.comfyui
+              ? 'Minutes a ComfyUI generation may go without any progress before LU stops it. Raise these if you run on iGPU or CPU only, because a single step of a 1024px image on integrated graphics can take many minutes.'
+              : 'Minutes an image may go without any progress before LU stops it. Loading a model always gets at least 15 minutes. Raise this for large models with many steps, where a single step can take minutes.'}
+          >
+            <input
+              aria-label="Image timeout (min)"
+              type="number"
+              value={settings.imageGenTimeoutMinutes ?? 20}
+              onChange={(e) => updateSettings({ imageGenTimeoutMinutes: minutes(e.target.value, 20) })}
+              min={1}
+              max={480}
+              placeholder="20"
+              className="set-field w-24 text-right"
+            />
+          </SettingRow>
+          {flags.comfyui && (
+            <SettingRow label="Video timeout (min)">
+              <input
+                aria-label="Video timeout (min)"
+                type="number"
+                value={settings.videoGenTimeoutMinutes ?? 60}
+                onChange={(e) => updateSettings({ videoGenTimeoutMinutes: minutes(e.target.value, 60) })}
+                min={1}
+                max={480}
+                placeholder="60"
+                className="set-field w-24 text-right"
+              />
+            </SettingRow>
+          )}
+        </Section>
+      )}
+      {/* ComfyUI never runs on the Mac (MLX-only local media). The Mac gets
+          the MLX installer in its place; without it a fresh Mac has no way to
+          set up local image and video at all (MAC-3). */}
+      {flags.comfyui ? (
+        <>
+          <Section title="ComfyUI (Image & Video)">
+            <ComfyUISettings />
+            <GalleryRestoreSkipSetting />
+          </Section>
+          {/* GitHub wish #14: the packs in ComfyUI/custom_nodes. */}
+          <Section title="ComfyUI node packs">
+            <CustomNodesSettings />
+          </Section>
+        </>
+      ) : (
+        <Section title="Local Media (Apple MLX)">
+          <MlxMediaSettings />
+        </Section>
+      )}
+    </Page>
+
+    {/* ── Agent ── */}
+    {flags.agentMode && (<>
+      <Page id="permissions">
+        <Section title="Before a tool runs">
+          <PermissionSettings />
+        </Section>
+        {flags.desktop && <Section title="Commands">
+          {/* 314: the OS sandbox. 3.1.7: also the one switch that keeps the
+              agent in its folder (lib/agent-reach.ts); off, it works on the
+              whole computer and the approvals decide. */}
+          <AgentSandboxSetting />
+          {/* 314: approvals for the agent's commands, held in Rust. */}
+          <AgentApprovalSetting />
+        </Section>}
+        <Section title="Allowed commands">
+          <CommandRulesSettings />
+        </Section>
+      </Page>
+
+      <Page id="limits">
+        <Section title="Agent runs">
+          {/* C44 (Discord 05.11.2026): the loop guard can be switched off
+              completely. On by default (owner, 05.11.). */}
+          <InlineToggle
+            label="Loop guard"
+            enabled={settings.agentLoopGuard !== false}
+            onChange={() => updateSettings({ agentLoopGuard: settings.agentLoopGuard === false })}
+            hint={<>Stops an agent run that keeps repeating the same steps (&quot;Loop guard halted the run&quot;). Off: the run goes on until its step limit or until you press Stop.</>}
+          />
+          {/* The two caps a halted run names (api/agents/budget.ts). */}
+          <SettingRow label="Agent tool call limit" hint="Most tool calls per message. 0 is no limit.">
+            <BoundedNumberInput
+              ariaLabel="Agent tool call limit"
+              value={settings.agentMaxToolCalls ?? DEFAULT_SETTINGS.agentMaxToolCalls}
+              max={AGENT_LIMIT_MAX}
+              onCommit={(v) => updateSettings({ agentMaxToolCalls: v })}
+            />
+          </SettingRow>
+          <SettingRow label="Agent step limit" hint="Most steps per message. 0 is no limit.">
+            <BoundedNumberInput
+              ariaLabel="Agent step limit"
+              value={settings.agentMaxIterations ?? DEFAULT_SETTINGS.agentMaxIterations}
+              max={AGENT_LIMIT_MAX}
+              onCommit={(v) => updateSettings({ agentMaxIterations: v })}
+            />
+          </SettingRow>
+          <CreditLimitSettings />
+          <RunTokenLimitSettings />
+        </Section>
+        <Section title="Sub-agents">
+          {/* A sub-agent runs without anyone watching. So these numbers are
+              small, and 0 means "the default" here, not "unlimited": nobody
+              should set an unattended loop to unlimited by accident. */}
+          <p className="t-micro text-gray-500 pb-1">
+            0 = use the defaults (10 calls, 5 steps), at most 1,000 each. A sub-agent runs unattended, so these stay deliberately tight, raise them only for a task you know is long.
+          </p>
+          <SettingRow label="Sub-agent tool calls" title="How many tool calls one delegated sub-agent may make.">
+            <BoundedNumberInput
+              ariaLabel="Sub-agent tool calls"
+              value={settings.subAgentMaxToolCalls ?? 0}
+              max={SUB_AGENT_LIMIT_MAX}
+              placeholder="10"
+              onCommit={(v) => updateSettings({ subAgentMaxToolCalls: v })}
+            />
+          </SettingRow>
+          <SettingRow label="Sub-agent steps" title="How many think-act rounds one delegated sub-agent may run.">
+            <BoundedNumberInput
+              ariaLabel="Sub-agent steps"
+              value={settings.subAgentMaxIterations ?? 0}
+              max={SUB_AGENT_LIMIT_MAX}
+              placeholder="5"
+              onCommit={(v) => updateSettings({ subAgentMaxIterations: v })}
+            />
+          </SettingRow>
+        </Section>
+      </Page>
+
+      <Page id="computer">
+        <Section title="Computer control">
+          <ComputerControlSettings />
+        </Section>
+      </Page>
+    </>)}
+
+    <Page id="tools">
+      {flags.agentMode && (<>
+        <Section title="Skills">
+          <SkillsSettings />
+        </Section>
+        <Section title="MCP Servers">
+          <MCPServerSettings />
+        </Section>
+      </>)}
+      {flags.agentWorkflows && (
+        <Section title="Agent Workflows">
+          <WorkflowSection />
+        </Section>
+      )}
+      {flags.agentMode && (
+        <Section title="Tool list">
+          {/* C59 A2: the compact profile for local models, on by default. */}
+          <InlineToggle
+            label="Short tool list for local models"
+            enabled={settings.agentCompactAuto !== false}
+            onChange={() => updateSettings({ agentCompactAuto: settings.agentCompactAuto === false })}
+            hint="A local model up to about 35B sees the core tools with short descriptions and finds every other tool with tool_search. Small model mode still wins."
+          />
+        </Section>
+      )}
+    </Page>
+
+    {flags.agentMode && (
+      <Page id="search">
+        <Section title="Web search">
+          <WebSearchSettings />
+        </Section>
+      </Page>
+    )}
+
+    <Page id="memory">
+      <Section title="Memory">
+        <MemorySettings />
+      </Section>
+      <Section title="Personas">
+        <HowtoRow topic="persona-sampling" />
+        <PersonaPanel />
+      </Section>
+    </Page>
+
+    {flags.agentMode && (<>
+      <Page id="coding">
+        <Section title="Coding Agent">
+          <CodexAgentSettings />
+        </Section>
+      </Page>
+
+      <Page id="activity">
+        <Section title="Agent mode">
+          {/* 3.1.2 (A39, GitHub #257): the clock line of agent runs. */}
+          <InlineToggle
+            label="Share date and time with the model"
+            enabled={settings.shareClockWithModel !== false}
+            onChange={() => updateSettings({ shareClockWithModel: settings.shareClockWithModel === false })}
+            hint="The model is told the date and time in Agent mode, and in a chat when a message uses web search or another tool. Off: no date or time goes to the model, useful for stories and roleplay."
+          />
+          <SettingRow label="Agent tutorial" hint="Shows the introduction again the next time you switch Agent mode on.">
+            <button type="button" onClick={() => useAgentModeStore.getState().resetTutorial()} className="set-btn">Reset tutorial</button>
+          </SettingRow>
+        </Section>
+        {flags.desktop && (
+          <Section title="Watchers">
+            {/* Scheduled turns: only the notification of the system. */}
+            <WatcherSettings />
+          </Section>
+        )}
+        <Section title="Changes by the agent">
+          {/* C60 (3.1.0): what the agent asked to change in LU, the answer, Undo. */}
+          <AgentChangeLog />
+        </Section>
+      </Page>
+    </>)}
+
+    {/* ── Voice ── */}
+    <Page id="dictation">
+      <Section title="Microphone and dictation">
+        <HowtoRow topic="dictation" />
+        <DictationSettings />
+      </Section>
+    </Page>
+    <Page id="read-aloud">
+      <Section title="Read aloud">
+        <ReadAloudSettings />
+      </Section>
+    </Page>
+    {flags.local && (
+      <Page id="voice-calls">
+        <Section title="Voice calls">
+          <VoiceCallSettings />
+        </Section>
+      </Page>
+    )}
+
+    {/* ── Remote ── */}
+    <Page id="remote">
+      <Section title="Remote Access">
+        <RemoteAccessSettings />
+        {/* §16, the step-by-step docs. */}
+        <MoreSettings label="how it works"><RemoteAccessDocs /></MoreSettings>
+      </Section>
+    </Page>
+    <Page id="local-api">
+      <Section title="Local API">
+        <LocalApiSettings />
+      </Section>
+    </Page>
+  </>)
+}
+
+/** Web search: which service is asked first, and the keys for the paid ones. */
+function WebSearchSettings() {
+  const { settings, updateSettings } = useSettingsStore()
+  const provider = normalizeSearchProvider(settings.searchProvider)
+  const agentProblem = userAgentProblem(settings.searchUserAgent)
+  return (<>
+    <SettingRow
+      label="Web search asks first"
+      htmlFor="search-provider"
+      hint={<span data-testid="search-provider-hint">
+        {SEARCH_PROVIDERS.find((p) => p.id === provider)?.hint}
+        {' '}Searches run on this computer, also for LU Cloud chats. Keys stay on this computer.
+      </span>}
+    >
+      <select id="search-provider" data-testid="search-provider" value={provider} onChange={(e) => updateSettings({ searchProvider: normalizeSearchProvider(e.target.value) })} className="set-field">
+        {SEARCH_PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+      </select>
+    </SettingRow>
+    <InlineToggle
+      testId="web-strict-urls"
+      label="Ask before unknown web addresses"
+      enabled={settings.webStrictUrls !== false}
+      onChange={() => updateSettings({ webStrictUrls: settings.webStrictUrls === false })}
+      hint="An address the model made up can carry chat text out. On: web tools open addresses you wrote or that came from web results; anything else asks first."
+    />
+    <SettingRow label="Brave Search API Key" htmlFor="search-brave-key" hint="$5 free credit each month (about 1000 searches). Get key at brave.com/search/api">
+      <input id="search-brave-key" type="password" value={settings.braveApiKey} onChange={(e) => updateSettings({ braveApiKey: e.target.value })} placeholder="BSA-..." autoComplete="off" className="set-field w-[230px]" />
+    </SettingRow>
+    <SettingRow label="Tavily API Key" htmlFor="search-tavily-key" hint="AI-optimized search. Free tier: 1000 queries/month. Get key at tavily.com">
+      <input id="search-tavily-key" type="password" value={settings.tavilyApiKey} onChange={(e) => updateSettings({ tavilyApiKey: e.target.value })} placeholder="tvly-..." autoComplete="off" className="set-field w-[230px]" />
+    </SettingRow>
+    <SettingRow label="Exa API Key (optional)" htmlFor="search-exa-key" hint="Exa works without a key. Your own key lifts its rate limit. Get one at exa.ai">
+      <input id="search-exa-key" type="password" value={settings.exaApiKey ?? ''} onChange={(e) => updateSettings({ exaApiKey: e.target.value })} placeholder="Empty = free without a key" autoComplete="off" className="set-field w-[230px]" />
+    </SettingRow>
+    {/* D16 (3.0.7): the User-Agent of the free tiers and of web_fetch. Empty
+        keeps the one each of them always sent; a value the backend cannot send
+        falls back the same way, and the line says so (search-user-agent.ts). */}
+    <SettingRow
+      label="User-Agent"
+      htmlFor="search-user-agent"
+      hint={agentProblem
+        ? <span className={HINWEIS_TEXT.fehler} data-testid="search-user-agent-problem">{agentProblem}</span>
+        : 'Sent by the free search tiers and when the agent reads a page. Leave empty for the default.'}
+    >
+      <input id="search-user-agent" type="text" value={settings.searchUserAgent ?? ''} onChange={(e) => updateSettings({ searchUserAgent: e.target.value })} placeholder="Default" spellCheck={false} autoComplete="off" className="set-field w-[230px]" />
+    </SettingRow>
+  </>)
 }
 
 // ── Update Section ──────────────────────────────────────────────
@@ -2817,10 +2516,10 @@ export function UpdateSection() {
 
   return (
     <Section title="Updates">
-      <div className="space-y-3 py-2">
+      <div>
         {/* Current version */}
-        <div className="flex items-center justify-between">
-          <span className="text-[0.65rem] text-gray-500">Current Version</span>
+        <div className="set-row">
+          <span className="t-body text-gray-700 dark:text-gray-300">Current Version</span>
           <span className="flex items-center gap-2">
             {/* The sheet shows once after an update; this brings it back. */}
             {releaseNoteFor(currentVersion) && (
@@ -2828,31 +2527,33 @@ export function UpdateSection() {
                 What's new
               </button>
             )}
-            <span className="text-[0.65rem] text-gray-300 font-mono">v{currentVersion}</span>
+            <span className="t-micro text-gray-700 dark:text-gray-300 font-mono">v{currentVersion}</span>
           </span>
         </div>
 
         {/* Latest version, only show if it's actually newer than current */}
         {displayLatestVersion && (
-          <div className="flex items-center justify-between">
-            <span className="text-[0.65rem] text-gray-500">Latest Version</span>
-            <span className={`text-[0.65rem] font-mono ${showUpdate ? 'text-emerald-400' : 'text-gray-300'}`}>
+          <div className="set-row">
+            <span className="t-body text-gray-700 dark:text-gray-300">Latest Version</span>
+            <span className={`t-micro font-mono ${showUpdate ? 'text-emerald-400' : 'text-gray-300'}`}>
               v{displayLatestVersion}
             </span>
           </div>
         )}
 
+        <div className="set-block flex items-start justify-between gap-5">
+          <div className="min-w-0 flex-1">
         {/* Status. Same pipeline as the header badge: in-app download, then a
             click to restart. openReleasePage survives only as the dev-mode
             fallback, there is no updater outside Tauri. */}
         {showUpdate ? (
-          <div className="rounded-lg bg-emerald-500/[0.08] border border-emerald-500/20 p-3">
+          <div>
             <div className="flex items-center gap-2 mb-2">
               <ArrowUpCircle size={14} className="text-emerald-600 dark:text-emerald-400" />
-              <span className="text-[0.65rem] font-medium text-emerald-400">Update available!</span>
+              <span className="t-micro font-medium text-emerald-400">Update available!</span>
             </div>
             {releaseNotes && downloadStatus !== 'downloading' && downloadStatus !== 'downloaded' && (
-              <p className="text-[0.55rem] text-gray-500 leading-relaxed mb-2.5 line-clamp-4 whitespace-pre-line">{releaseNotes}</p>
+              <p className="t-micro text-gray-500 leading-relaxed mb-2.5 line-clamp-4 whitespace-pre-line">{releaseNotes}</p>
             )}
 
             {(downloadStatus === 'downloading' || downloadStatus === 'downloaded') && (
@@ -2864,14 +2565,14 @@ export function UpdateSection() {
                   />
                 </div>
                 <div className="flex items-center justify-between mt-1">
-                  <span className="text-[0.55rem] text-gray-500">
+                  <span className="t-micro text-gray-500">
                     {/* On the lane where LU installs itself the short steps
                         after the download report a word instead of a
                         percentage they do not have. */}
                     {progressNote ?? (downloadStatus === 'downloaded' ? 'Download complete' : `${downloadProgress}%`)}
                   </span>
                   {totalBytes > 0 && (
-                    <span className="text-[0.55rem] text-gray-600">
+                    <span className="t-micro text-gray-500">
                       {formatBytes(downloadedBytes)} / {formatBytes(totalBytes)}
                     </span>
                   )}
@@ -2880,7 +2581,7 @@ export function UpdateSection() {
             )}
 
             {downloadStatus === 'error' && errorMessage && (
-              <p className="text-[0.6rem] text-red-400/80 leading-relaxed mb-2.5">{errorMessage}</p>
+              <p className="t-micro text-red-400/80 leading-relaxed mb-2.5">{errorMessage}</p>
             )}
 
 
@@ -2888,36 +2589,36 @@ export function UpdateSection() {
               {!isTauri() ? (
                 <button
                   onClick={openReleasePage}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.6rem] font-medium bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
+                  className="set-btn"
                 >
                   <Download size={11} /> View Release
                 </button>
               ) : downloadStatus === 'idle' ? (
                 <button
                   onClick={() => { void downloadUpdate() }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.6rem] font-medium bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
+                  className="set-btn"
                 >
                   <Download size={11} /> Download Update
                 </button>
               ) : downloadStatus === 'downloading' ? (
-                <span className="flex items-center gap-1.5 px-3 py-1.5 text-[0.6rem] text-blue-400/80">
+                <span className="flex items-center gap-1.5 px-3 py-1.5 t-micro text-blue-400/80">
                   <Loader2 size={11} className="animate-spin" /> Downloading...
                 </span>
               ) : downloadStatus === 'downloaded' ? (
                 <button
                   onClick={() => { void installAndRestart() }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.6rem] font-medium bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
+                  className="set-btn"
                 >
                   <RefreshCw size={11} /> Restart Now
                 </button>
               ) : downloadStatus === 'installing' ? (
-                <span className="flex items-center gap-1.5 px-3 py-1.5 text-[0.6rem] text-emerald-400/80">
+                <span className="flex items-center gap-1.5 px-3 py-1.5 t-micro text-emerald-400/80">
                   <Loader2 size={11} className="animate-spin" /> Installing...
                 </span>
               ) : (
                 <button
                   onClick={() => { void downloadUpdate() }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[0.6rem] font-medium bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors"
+                  className="set-btn text-red-600 dark:text-red-400"
                 >
                   <RotateCcw size={11} /> Retry
                 </button>
@@ -2925,7 +2626,7 @@ export function UpdateSection() {
               {dismissed === displayLatestVersion && (
                 <button
                   onClick={clearDismiss}
-                  className="px-3 py-1.5 rounded-md text-[0.6rem] text-gray-500 hover:text-gray-300 hover:bg-white/[0.04] transition-colors"
+                  className="px-3 py-1.5 rounded-md t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-white/[0.04] transition-colors"
                 >
                   Show Badge Again
                 </button>
@@ -2936,23 +2637,23 @@ export function UpdateSection() {
           /* The server answered and the release has no Mac build in it (yet).
              That is neither a failed check nor "you are on the latest
              version", so it gets its own quiet line and no tick. */
-          <div className="flex items-center gap-2 t-micro text-gray-600" data-testid="update-no-build">
+          <div className="flex items-center gap-2 t-micro text-gray-500" data-testid="update-no-build">
             No update for this Mac yet.
           </div>
         ) : lastCheckFailed ? (
           /* R2-12: hier stand der gruene Haken auch dann, wenn die Pruefung gar
              nicht durchgekommen war. Eine ruhige Zeile sagt, was wirklich
              passiert ist, ohne aus einem Netzfehler einen Alarm zu machen. */
-          <div className="flex items-center gap-2 text-[0.6rem] text-gray-600" data-testid="update-check-failed">
+          <div className="flex items-center gap-2 t-micro text-gray-500" data-testid="update-check-failed">
             Could not check for updates. Check your connection and try again.
           </div>
         ) : lastChecked ? (
           <div className="space-y-0.5" data-testid="update-latest">
-            <div className="flex items-center gap-2 text-[0.6rem] text-gray-600">
+            <div className="flex items-center gap-2 t-micro text-gray-500">
               <Check size={12} className="text-emerald-500" />
               You are on the latest version.
             </div>
-            <div className="pl-5 text-[0.55rem] text-gray-600" data-testid="update-last-checked">
+            <div className="pl-5 t-micro text-gray-500" data-testid="update-last-checked">
               {lastCheckedText(lastChecked)}
             </div>
           </div>
@@ -2968,36 +2669,26 @@ export function UpdateSection() {
              zeichengleich da, also sagt er dem Nutzer nichts darueber, ob
              ueberhaupt jemand nachgesehen hat. Eine Zusage ohne Messung ist
              hier dasselbe wie eine falsche. */
-          <div className="flex items-center gap-2 text-[0.6rem] text-gray-600" data-testid="update-not-checked">
+          <div className="flex items-center gap-2 t-micro text-gray-500" data-testid="update-not-checked">
             Not checked yet.
           </div>
         )}
 
+          </div>
+          {/* Manual check */}
+          <button type="button" onClick={() => { void checkForUpdate(true) }} disabled={isChecking} className="set-btn">
+            {isChecking ? 'Checking...' : 'Check for updates'}
+          </button>
+        </div>
+
         {/* Auto-download. Downloads only, installing always stays a click, so
             the app never restarts under the user's hands. */}
-        <label className="flex items-start justify-between gap-3 cursor-pointer">
-          <span>
-            <span className="block text-[0.65rem] text-gray-300">Download updates automatically</span>
-            <span className="block text-[0.55rem] text-gray-600 leading-relaxed">
-              Fetches the update in the background so installing is one click. Never restarts on its own.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            checked={autoDownload}
-            onChange={(e) => setAutoDownload(e.target.checked)}
-            className="mt-0.5 accent-emerald-500"
-          />
-        </label>
-
-        {/* Manual check */}
-        <button
-          onClick={() => { void checkForUpdate(true) }}
-          disabled={isChecking}
-          className="text-[0.6rem] text-gray-500 hover:text-gray-300 transition-colors disabled:opacity-40"
-        >
-          {isChecking ? 'Checking...' : 'Check for updates'}
-        </button>
+        <InlineToggle
+          label="Download updates automatically"
+          hint="Fetches the update in the background so installing is one click. Never restarts on its own."
+          enabled={autoDownload}
+          onChange={() => setAutoDownload(!autoDownload)}
+        />
       </div>
     </Section>
   )
@@ -3086,7 +2777,7 @@ export function ProbeBadge({ probe, switchedOff }: { probe: BackendProbe; switch
   const color = probe.status === 'ok' && switchedOff ? RUHIG : colors[probe.status]
   return (
     <span
-      className={`text-[0.55rem] px-1.5 py-0.5 rounded border font-medium ${color}`}
+      className={`t-micro px-1.5 py-0.5 rounded border font-medium ${color}`}
       title={probe.detail || probe.endpoint}
     >
       {label}
@@ -3145,15 +2836,15 @@ function TroubleshootSection() {
   }, [])
 
   return (
-    <div className="space-y-3 py-2">
-      <p className="text-[0.6rem] text-gray-500 leading-relaxed">
+    <div className="space-y-2">
+      <p className="t-micro text-gray-500 leading-relaxed">
         One-shot probe of the local backends and host facts. Use this when
         the app behaves oddly. Most "model not found" / {isMlxImageHost() ? '"backend doesn\'t respond"' : '"ComfyUI doesn\'t respond"'} issues become obvious here.
       </p>
 
       {hinweis && (
         <div
-          className={`rounded-lg p-2.5 text-[0.65rem] ${
+          className={`rounded-lg p-2.5 t-micro ${
             hinweis.art === 'grenze'
               ? 'bg-white/[0.03] border border-white/[0.08] text-gray-400'
               : 'bg-red-500/[0.08] border border-red-500/20 text-red-400'
@@ -3173,44 +2864,44 @@ function TroubleshootSection() {
       {report && (
         <div className="space-y-2">
           {/* Backends */}
-          <div className="rounded-lg border border-white/[0.06] p-2.5 space-y-2">
-            <div className="text-[0.55rem] uppercase tracking-widest text-gray-500">Backends</div>
-            <div className="flex items-center justify-between">
-              <span className="text-[0.65rem] text-gray-300">Ollama</span>
+          <div>
+            <SettingsSubhead>Backends</SettingsSubhead>
+            <div className="set-row">
+              <span className="t-body text-gray-700 dark:text-gray-300">Ollama</span>
               <ProbeBadge probe={report.ollama} switchedOff={!ollamaEnabled} />
             </div>
             {!isMlxImageHost() && (
-              <div className="flex items-center justify-between">
-                <span className="text-[0.65rem] text-gray-300">ComfyUI</span>
+              <div className="set-row">
+                <span className="t-body text-gray-700 dark:text-gray-300">ComfyUI</span>
                 <ProbeBadge probe={report.comfyui} />
               </div>
             )}
-            <div className="flex items-center justify-between">
-              <span className="text-[0.65rem] text-gray-300">LM Studio</span>
+            <div className="set-row">
+              <span className="t-body text-gray-700 dark:text-gray-300">LM Studio</span>
               <ProbeBadge probe={report.lm_studio} />
             </div>
           </div>
 
           {/* Host facts */}
-          <div className="rounded-lg border border-white/[0.06] p-2.5 space-y-1.5">
-            <div className="text-[0.55rem] uppercase tracking-widest text-gray-500">Host</div>
-            <div className="flex items-center justify-between text-[0.65rem]">
+          <div>
+            <SettingsSubhead>This computer</SettingsSubhead>
+            <div className="flex items-center justify-between py-1 t-control">
               <span className="text-gray-500">LU version</span>
-              <span className="text-gray-300 font-mono">v{report.version}</span>
+              <span className="text-gray-700 dark:text-gray-300 font-mono">v{report.version}</span>
             </div>
-            <div className="flex items-center justify-between text-[0.65rem]">
+            <div className="flex items-center justify-between py-1 t-control">
               <span className="text-gray-500">OS</span>
-              <span className="text-gray-300 font-mono">{report.host.os} {report.host.os_version}</span>
+              <span className="text-gray-700 dark:text-gray-300 font-mono">{report.host.os} {report.host.os_version}</span>
             </div>
-            <div className="flex items-center justify-between text-[0.65rem]">
+            <div className="flex items-center justify-between py-1 t-control">
               <span className="text-gray-500">Arch / CPUs</span>
-              <span className="text-gray-300 font-mono">{report.host.arch} / {report.host.cpu_count}</span>
+              <span className="text-gray-700 dark:text-gray-300 font-mono">{report.host.arch} / {report.host.cpu_count}</span>
             </div>
-            <div className="flex items-center justify-between text-[0.65rem]">
+            <div className="flex items-center justify-between py-1 t-control">
               <span className="text-gray-500">RAM</span>
-              <span className="text-gray-300 font-mono">{report.host.ram_gb} GB</span>
+              <span className="text-gray-700 dark:text-gray-300 font-mono">{report.host.ram_gb} GB</span>
             </div>
-            <div className="flex items-center justify-between text-[0.65rem]">
+            <div className="flex items-center justify-between py-1 t-control">
               <span className="text-gray-500">Disk free (home)</span>
               {/* Unter 10 GB passt kein Modell mehr und keine ComfyUI-Umgebung:
                   das ist der Grund, aus dem der Nutzer diese Seite meist
@@ -3223,9 +2914,9 @@ function TroubleshootSection() {
                 above IS the pool its graphics unit draws from, and the row
                 could only ever read "not detected" there. */}
             {!isMacOS() && (
-            <div className="flex items-center justify-between text-[0.65rem]">
+            <div className="flex items-center justify-between py-1 t-control">
               <span className="text-gray-500">VRAM (GPU)</span>
-              <span className="text-gray-300 font-mono">
+              <span className="text-gray-700 dark:text-gray-300 font-mono">
                 {report.host.vram_total_gb != null
                   ? (report.host.vram_free_gb != null
                       ? `${report.host.vram_free_gb} / ${report.host.vram_total_gb} GB free`
@@ -3241,7 +2932,7 @@ function TroubleshootSection() {
       <button
         onClick={run}
         disabled={loading}
-        className="w-full px-3 py-1.5 rounded-md text-[0.65rem] font-medium bg-gray-100 dark:bg-white/[0.06] hover:bg-gray-200 dark:hover:bg-white/10 text-gray-800 dark:text-gray-200 transition-colors disabled:opacity-50"
+        className="set-btn"
       >
         {loading ? 'Probing…' : 'Re-probe'}
       </button>

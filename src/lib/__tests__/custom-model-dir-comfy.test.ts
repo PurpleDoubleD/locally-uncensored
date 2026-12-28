@@ -133,7 +133,7 @@ describe('the handover does not depend on a settings tab being open', () => {
   const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8')
 
   it('runs at boot from the persisted setting', () => {
-    // It used to run only inside the AI Backends panel's effect, so a folder
+    // It used to run only inside the Models panel's effect, so a folder
     // set in an older build and never revisited never reached ComfyUI.
     expect(app).toMatch(/syncCustomModelDir/)
     expect(app).toMatch(/settings\.hfDownloadPathOverride/)

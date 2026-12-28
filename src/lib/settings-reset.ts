@@ -1,8 +1,8 @@
 import type { Settings } from '../types/settings'
 
-/** Settings page top-level tabs. Kept here (UI-free) so the per-tab reset
+/** The groups of the settings rail, each with its own reset. Kept here (UI-free) so the per-tab reset
  *  scope can be unit-tested without pulling the whole SettingsPage in. */
-export type SettingsTab = 'general' | 'backends' | 'agent' | 'voice-remote'
+export type SettingsTab = 'general' | 'backends' | 'agent' | 'voice' | 'remote'
 
 // GitHub #59 — which settings keys each tab's reset restores.
 // Only PREFERENCES are listed: user CONTENT (custom personas, memories,
@@ -22,21 +22,26 @@ export const SETTINGS_TAB_RESET_KEYS: Record<SettingsTab, (keyof Settings)[]> = 
   general: [
     'theme', 'language', 'userAvatarDataUrl',
     'temperature', 'topP', 'topK', 'maxTokens', 'thinkingBudget', 'contextWindowOverride',
-    'emojiAutoReplace', 'enterKey', 'backgroundMediaTools', 'cloudTeasersEnabled',
+    'emojiAutoReplace', 'enterKey', 'cloudTeasersEnabled',
     'autoCompact', 'autoCompactThreshold', 'attachmentTokenLimit',
     'chatRecall', 'chatRecallDepth', 'chatRecallPieceChars', 'chatRecallEmbeddingModel',
-    'gpuVendor', 'gpuIndices',
-    'imageGenTimeoutMinutes', 'videoGenTimeoutMinutes', 'chatFirstReplyTimeoutSeconds',
+    'chatFirstReplyTimeoutSeconds',
   ],
-  backends: ['apiEndpoint', 'hfDownloadPathOverride', 'downloadLimitMBps', 'exclusiveVramMode', 'builtinEngine', 'engineIdleUnloadMinutes', 'loadChatModelAtStart'],
+  backends: [
+    'apiEndpoint', 'hfDownloadPathOverride', 'downloadLimitMBps', 'exclusiveVramMode', 'builtinEngine', 'engineIdleUnloadMinutes', 'loadChatModelAtStart',
+    'gpuVendor', 'gpuIndices', 'comfyGpuMode', 'freeAfterRender',
+    'backgroundMediaTools', 'imageGenTimeoutMinutes', 'videoGenTimeoutMinutes',
+  ],
   agent: [
     'personasEnabled', 'defaultWorkspace',
-    'agentMaxToolCalls', 'agentMaxIterations', 'agentLoopGuard', 'agentCompactAuto', 'shareClockWithModel',
+    'agentMaxToolCalls', 'agentMaxIterations', 'agentLoopGuard',
+    'agentRunCreditLimit', 'agentHourCreditLimit', 'agentRunHaltTokens', 'agentCompactAuto', 'shareClockWithModel',
     'subAgentMaxToolCalls', 'subAgentMaxIterations', 'loopMaxPasses',
     'searchProvider', 'braveApiKey', 'tavilyApiKey', 'exaApiKey', 'searchUserAgent', 'webStrictUrls',
     'codexArchitectMode', 'codexArchitectModel', 'codexArchitectAllowCloud',
     'codexRepoMapEnabled', 'codexRepoMapLimit', 'codexAutoApply', 'codexReviewMode',
     'codexConfirmShell', 'codexCloudConfirmOptIn',
   ],
-  'voice-remote': ['remotePageTitle', 'shareNewChatsWithPhone'],
+  voice: [],
+  remote: ['remotePageTitle', 'shareNewChatsWithPhone'],
 }

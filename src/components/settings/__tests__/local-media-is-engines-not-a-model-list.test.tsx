@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Settings, AI Backends, Local Media on a Mac. Until 3.0.6 the panel was a
+ * Settings, Pictures and video, Local Media on a Mac. Until 3.0.6 the panel was a
  * second model list beside the Model Manager, with its own install buttons
  * and its own polling. It is reduced to what a settings page is for: the two
  * engines, the memory a loaded model holds, where the files are, the token

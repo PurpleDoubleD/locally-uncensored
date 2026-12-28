@@ -23,7 +23,7 @@ import { UI_LANGUAGES } from '../i18n/languages'
 import { normalizeThinkBudget } from './think-budget'
 import { normalizeChatFirstReplySeconds } from './chat-reply-timeout'
 import { TEMPERATURE_MAX } from './sampling'
-import { CONTEXT_WINDOW_MAX, MAX_TOKENS_MAX, SUB_AGENT_LIMIT_MAX } from './number-limits'
+import { CONTEXT_WINDOW_MAX, MAX_TOKENS_MAX, SUB_AGENT_LIMIT_MAX, AGENT_LIMIT_MAX } from './number-limits'
 
 type Parsed = { ok: true; value: unknown } | { ok: false; error: string }
 
@@ -77,9 +77,10 @@ export interface CatalogEntry {
 
 const TAB_NAME: Record<SettingsTab, string> = {
   general: 'Settings → General',
-  backends: 'Settings → Backends',
+  backends: 'Settings → Models',
   agent: 'Settings → Agent',
-  'voice-remote': 'Settings → Voice & Remote',
+  voice: 'Settings → Voice',
+  remote: 'Settings → Remote',
 }
 export const tabName = (tab: SettingsTab) => TAB_NAME[tab]
 
@@ -312,11 +313,11 @@ export const CATALOG: readonly CatalogEntry[] = [
     ...int(0, 86_400, 's', 'off'),
     parse: (v) => { const n = num(v); return n === null ? { ok: false, error: 'expects seconds' } : { ok: true, value: normalizeChatFirstReplySeconds(n) } },
   }),
-  e('imageGenTimeoutMinutes', 'Image timeout', 'general', 'Minutes an image generation may take.', int(1, 480, 'min')),
-  e('videoGenTimeoutMinutes', 'Video timeout', 'general', 'Minutes a video generation may take.', int(1, 480, 'min')),
+  e('imageGenTimeoutMinutes', 'Image timeout', 'backends', 'Minutes an image generation may take.', int(1, 480, 'min')),
+  e('videoGenTimeoutMinutes', 'Video timeout', 'backends', 'Minutes a video generation may take.', int(1, 480, 'min')),
   // Agent limits: read at the start of a run, so a run cannot raise its own.
-  e('agentMaxToolCalls', 'Agent tool call limit', 'agent', 'Most tool calls per message. Applies from the next message.', int(0, 10_000, '', 'unlimited')),
-  e('agentMaxIterations', 'Agent step limit', 'agent', 'Most steps per message. Applies from the next message.', int(0, 10_000, '', 'unlimited')),
+  e('agentMaxToolCalls', 'Agent tool call limit', 'agent', 'Most tool calls per message. Applies from the next message.', int(0, AGENT_LIMIT_MAX, '', 'unlimited')),
+  e('agentMaxIterations', 'Agent step limit', 'agent', 'Most steps per message. Applies from the next message.', int(0, AGENT_LIMIT_MAX, '', 'unlimited')),
   e('agentCompactAuto', 'Short tool list for local models', 'agent', 'Local models up to about 35B see the core tools and find the rest with tool_search.', bool()),
   e('shareClockWithModel', 'Share date and time with the model', 'agent', 'The model is told the date and time in Agent mode, and in a chat when a message uses web search or another tool. Off: no date or time goes to the model.', bool()),
   e('agentLoopGuard', 'Loop guard', 'agent', 'Stops an agent run that repeats the same steps. Off: the run goes on until its step limit or Stop.', bool()),
@@ -328,7 +329,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('language', 'Language', 'general', 'Language of the app: en (English) or it (Italian). Models answer in the language the user writes in.', oneOf(UI_LANGUAGES)),
   e('emojiAutoReplace', 'Emoji replacement', 'general', 'Turn :) into an emoji while typing.', bool()),
   e('enterKey', 'Enter key', 'general', 'Enter sends the message, or adds a new line (then Ctrl/Cmd+Enter sends).', oneOf(['send', 'newline']), { lockOverride: 'The Enter key of the keyboard, not an API key.' }),
-  e('backgroundMediaTools', 'Keep chatting while it renders', 'general', 'A long picture or video from the chat goes on in the background.', bool()),
+  e('backgroundMediaTools', 'Keep chatting while it renders', 'backends', 'A long picture or video from the chat goes on in the background.', bool()),
   e('cloudTeasersEnabled', 'Cloud features in Local mode', 'general', 'Show LU Cloud hints in Local mode.', bool()),
   e('cavemanMode', 'Caveman mode', 'general', 'Shorter, terser answers.', oneOf(['off', 'lite', 'full', 'ultra'])),
   e('smallModelMode', 'Small model mode', 'general', 'Lean prompts and fewer tools for 3B–8B models.', bool()),
@@ -387,18 +388,18 @@ export const CATALOG: readonly CatalogEntry[] = [
   // ── C60 (3.1.0): the other stores ────────────────────────────────
   // Voice (stores/voiceStore.ts). Endpoints, the microphone and the voice
   // session's own tool switches stay with the user.
-  e('voice.ttsEnabled', 'Read aloud (TTS)', 'voice-remote', 'Speaker button under answers.', bool(), { store: 'voice', area: 'voice' }),
-  e('voice.autoReadAloud', 'Read every answer aloud', 'voice-remote', 'Read each finished answer aloud by itself.', bool(), { store: 'voice', area: 'voice' }),
-  e('voice.sttEnabled', 'Dictation (STT)', 'voice-remote', 'Microphone button in the composer.', bool(), { store: 'voice', area: 'voice' }),
-  e('voice.ttsRate', 'Speech rate', 'voice-remote', 'How fast the voice speaks, 1 = normal.', real(0.5, 2), { store: 'voice', area: 'voice' }),
-  e('voice.ttsPitch', 'Speech pitch', 'voice-remote', 'Pitch of the browser voice, 1 = normal.', real(0.5, 2), { store: 'voice', area: 'voice' }),
-  e('voice.ttsMode', 'Voice engine', 'voice-remote', 'pocket = the voice of Voice (Kyutai Pocket TTS, default), piper = Piper neural voice, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['pocket', 'piper', 'engine']), { store: 'voice', area: 'voice' }),
-  e('voice.sttMode', 'Dictation engine', 'voice-remote', 'whisper = local faster-whisper, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['whisper', 'engine']), { store: 'voice', area: 'voice' }),
-  e('voice.loopThinking', 'Voice: think first', 'voice-remote', 'In a Voice session the model may think before it answers.', bool(), { store: 'voice', area: 'voice' }),
-  e('voice.loopTalkMode', 'Voice: how you talk', 'voice-remote', 'hands-free = Voice listens all the time, push-to-talk = only while Space or the microphone button is held.', oneOf(['hands-free', 'push-to-talk']), { store: 'voice', area: 'voice' }),
-  e('voice.loopMicThreshold', 'Voice: microphone threshold', 'voice-remote', 'Sound under it is not heard in a Voice session, 0 = off.', int(0, 100, '', 'off'), { store: 'voice', area: 'voice' }),
-  e('voice.loopEchoGuard', "Voice: don't listen while it speaks", 'voice-remote', 'Echo protection: a Voice session hears nothing while the answer plays.', bool(), { store: 'voice', area: 'voice' }),
-  e('voice.loopAgent', 'Voice: agent tools', 'voice-remote', 'In a Voice session the model may use the agent tools.', bool(), {
+  e('voice.ttsEnabled', 'Read aloud (TTS)', 'voice', 'Speaker button under answers.', bool(), { store: 'voice', area: 'voice' }),
+  e('voice.autoReadAloud', 'Read every answer aloud', 'voice', 'Read each finished answer aloud by itself.', bool(), { store: 'voice', area: 'voice' }),
+  e('voice.sttEnabled', 'Dictation (STT)', 'voice', 'Microphone button in the composer.', bool(), { store: 'voice', area: 'voice' }),
+  e('voice.ttsRate', 'Speech rate', 'voice', 'How fast the voice speaks, 1 = normal.', real(0.5, 2), { store: 'voice', area: 'voice' }),
+  e('voice.ttsPitch', 'Speech pitch', 'voice', 'Pitch of the browser voice, 1 = normal.', real(0.5, 2), { store: 'voice', area: 'voice' }),
+  e('voice.ttsMode', 'Voice engine', 'voice', 'pocket = the voice of Voice (Kyutai Pocket TTS, default), piper = Piper neural voice, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['pocket', 'piper', 'engine']), { store: 'voice', area: 'voice' }),
+  e('voice.sttMode', 'Dictation engine', 'voice', 'whisper = local faster-whisper, engine = LU Engine audio model. An external endpoint only by hand.', oneOf(['whisper', 'engine']), { store: 'voice', area: 'voice' }),
+  e('voice.loopThinking', 'Voice: think first', 'voice', 'In a Voice session the model may think before it answers.', bool(), { store: 'voice', area: 'voice' }),
+  e('voice.loopTalkMode', 'Voice: how you talk', 'voice', 'hands-free = Voice listens all the time, push-to-talk = only while Space or the microphone button is held.', oneOf(['hands-free', 'push-to-talk']), { store: 'voice', area: 'voice' }),
+  e('voice.loopMicThreshold', 'Voice: microphone threshold', 'voice', 'Sound under it is not heard in a Voice session, 0 = off.', int(0, 100, '', 'off'), { store: 'voice', area: 'voice' }),
+  e('voice.loopEchoGuard', "Voice: don't listen while it speaks", 'voice', 'Echo protection: a Voice session hears nothing while the answer plays.', bool(), { store: 'voice', area: 'voice' }),
+  e('voice.loopAgent', 'Voice: agent tools', 'voice', 'In a Voice session the model may use the agent tools.', bool(), {
     store: 'voice', area: 'voice', allowed: 'off (on only by hand)', safe: (v) => v === false,
     safeWhy: 'Tools in a spoken session are the user\'s choice',
   }),
@@ -491,7 +492,7 @@ export const LOCK_RULES: readonly LockRule[] = [
     pattern: /computer|screen(control|access)|mouse|keyboard/,
   },
   {
-    category: 'remote-access', what: 'Remote access and the local API', where: 'Settings → Voice & Remote',
+    category: 'remote-access', what: 'Remote access and the local API', where: 'Settings → Remote',
     names: ['remotePageTitle', 'remoteAccess', 'shareNewChatsWithPhone', 'remoteEnabled', 'tunnel', 'localApi', 'localApiPort', 'lanAccess', 'cors'],
     pattern: /remote|tunnel|localapi|lan(access)?$|cors|port$|pairing|qr/,
   },
@@ -506,7 +507,7 @@ export const LOCK_RULES: readonly LockRule[] = [
     pattern: /key|token|secret|password|passcode|credential|auth/,
   },
   {
-    category: 'paths', what: 'Paths, endpoints and executables', where: 'Settings → Backends',
+    category: 'paths', what: 'Paths, endpoints and executables', where: 'Settings → Models',
     names: ['apiEndpoint', 'hfDownloadPathOverride', 'defaultWorkspace', 'comfyPath', 'runtimePath', 'dataFolder'],
     pattern: /path|folder|directory|dir$|endpoint|url|host|workspace|executable|binary|runtime|command|shell/,
   },
@@ -540,7 +541,7 @@ export const HIDDEN_KEYS: readonly string[] = [
   'braveKeyStored', 'tavilyKeyStored',
   // Settings of the phone app, which has no settings tools (lib/mobile-tools.ts).
   'mobileDownloadWifiOnly', 'mobileUnloadInBackground',
-  // W66: a list of folders, edited in Settings, ComfyUI; the catalog has no
+  // W66: a list of folders, edited in Settings, Pictures and video, ComfyUI; the catalog has no
   // list values.
   'galleryRestoreSkip',
 ]
@@ -607,7 +608,7 @@ const AREA_BY_KEY: Record<string, SettingsArea> = {
 }
 
 export function areaOf(entry: CatalogEntry): SettingsArea {
-  return entry.area ?? AREA_BY_KEY[entry.key] ?? (entry.tab === 'backends' ? 'engine' : entry.tab === 'voice-remote' ? 'voice' : entry.tab === 'agent' ? 'agent' : 'look')
+  return entry.area ?? AREA_BY_KEY[entry.key] ?? (entry.tab === 'backends' ? 'engine' : entry.tab === 'voice' ? 'voice' : entry.tab === 'agent' ? 'agent' : 'look')
 }
 
 export function storeOf(entry: CatalogEntry): SettingsStoreId {

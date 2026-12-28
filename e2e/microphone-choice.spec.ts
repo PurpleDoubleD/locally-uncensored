@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { appModules, openNewChat, type AppWindow } from './support/ui'
+import { appModules, openNewChat, type AppWindow, openSettingsPage } from './support/ui'
 
 /**
  * The microphone can be chosen in the settings, and dictation records from it.
@@ -84,8 +84,7 @@ async function allowMicrophone(page: Page) {
 }
 
 async function openSpeechSettings(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click()
-  await page.getByRole('button', { name: 'Voice & Remote' }).click()
+  await openSettingsPage(page, 'dictation')
   await expect(page.getByTestId('settings-microphone')).toBeVisible()
   await page.getByTestId('settings-microphone').scrollIntoViewIfNeeded()
 }

@@ -373,7 +373,7 @@ export function AppShell() {
     // backend on every boot, with no user standing in front of it — and it
     // runs on machines that have no ComfyUI at all. The setting itself is
     // safe either way: it is persisted, this effect re-fires on the next
-    // launch, and Settings → ComfyUI shows the mode actually in force.
+    // launch, and Settings → Pictures and video → ComfyUI shows the mode actually in force.
     backendCall('set_comfy_gpu_mode', { mode: settings.comfyGpuMode || 'auto' }).catch(() => {})
   }, [settings.comfyGpuMode])
 
@@ -841,7 +841,7 @@ export function AppShell() {
 
       try {
         const res = await backendCall<{ base?: string; defaultBase?: string }>('get_ollama_host')
-        // Where "Reset AI Backends" points Ollama (OLLAMA_HOST, else default).
+        // Where "Reset Models" points Ollama (OLLAMA_HOST, else default).
         rememberOllamaResetBase(res?.defaultBase)
         if (!cancelled && res?.base) {
           setOllamaBase(res.base)
@@ -1085,7 +1085,7 @@ export function AppShell() {
       // Also auto-(re)enable Ollama when it's detected. The provider defaults
       // to enabled=true, but a previous session may have disabled it; here we
       // pin the detected baseUrl and bring it back so models show up in the
-      // Settings → AI Backends list and the chat selector.
+      // Settings → Providers list and the chat selector.
       const detectedOllama = backends.find((b) => b.id === 'ollama')
       if (detectedOllama) {
         // R2-14, zweite Stelle, dieselbe Regel. T2 hat genau diesen Fall auf

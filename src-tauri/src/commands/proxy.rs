@@ -913,7 +913,7 @@ impl ProxyAllowList {
         }
 
         Err(format!(
-            "proxy_localhost: host '{}' not allowed. Configure remote backends via Settings → Providers or Settings → ComfyUI (Host).",
+            "proxy_localhost: host '{}' not allowed. Configure remote backends via Settings → Providers or Settings → Pictures and video → ComfyUI (Host).",
             host
         ))
     }

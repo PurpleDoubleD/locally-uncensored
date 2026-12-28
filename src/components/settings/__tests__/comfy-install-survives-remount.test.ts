@@ -81,7 +81,7 @@ describe('a repair started in Settings survives leaving the section', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
     expect(comfyInstallPolling()).toBe(true)
 
-    // Back to AI Backends.
+    // Back to Models.
     await mountPanel()
     expect(screen.getByText(/Rebuilding the ComfyUI environment/)).toBeTruthy()
     expect(screen.getByText('Step 2/4: Downloading PyTorch into the fresh venv (~2 GB).')).toBeTruthy()

@@ -3,7 +3,7 @@
  *
  * Discord #bug-reports 2026-08-28: "the field for the CivitAI
  * API key is gone from the UI". He was right, and he had already checked
- * Settings, Models/Discover and the workflow finder before writing. The store
+ * Settings, Providers/Discover and the workflow finder before writing. The store
  * held `civitaiApiKey`, `setCivitaiApiKey` existed, the changelog mentioned the
  * key. And no component in the app ever called the setter, so there was no way
  * to put a key in. Search read the value (empty), downloads read it (empty),
@@ -15,7 +15,7 @@
  * provider keys and the HuggingFace token live.
  */
 import { useEffect, useState } from 'react'
-import { KeyRound, Check, AlertTriangle } from 'lucide-react'
+import { Check, AlertTriangle } from 'lucide-react'
 import { looksLikeAFolderPath, CIVITAI_KEY_PLACEHOLDER, CIVITAI_KEY_LOOKS_WRONG } from '../../lib/civitai-key-shape'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../lib/hinweis'
 import { useWorkflowStore } from '../../stores/workflowStore'
@@ -49,10 +49,6 @@ export function CivitaiApiKeySetting() {
 
   return (
     <div className="space-y-2 py-1">
-      <div className="flex items-center gap-1.5">
-        <KeyRound size={12} className="text-gray-500" />
-        <span className="t-micro text-gray-800 dark:text-gray-200">CivitAI API key</span>
-      </div>
       <div className="t-micro text-gray-500 leading-relaxed">
         Used for the CivitAI search on the Models page and for the downloads it starts. Most CivitAI
         downloads are refused without a key, which is the HTTP 400 or 401 you see on a download that
@@ -70,11 +66,11 @@ export function CivitaiApiKeySetting() {
           spellCheck={false}
           autoComplete="off"
           aria-label="CivitAI API key"
-          className="flex-1 min-w-0 px-2 py-1 rounded bg-transparent border border-white/8 t-micro text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20"
+          className="set-field flex-1 min-w-0 font-mono"
         />
         <button
           onClick={save}
-          className="px-2.5 py-1 rounded-md t-micro font-medium inline-flex items-center gap-1 bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors"
+          className="set-btn"
         >
           {saved && <Check size={11} />}
           {saved ? 'Saved' : 'Save'}
@@ -103,7 +99,7 @@ export function CivitaiApiKeySetting() {
       )}
       <button
         onClick={() => { void openExternal(CIVITAI_KEY_PAGE) }}
-        className="t-micro text-purple-500 hover:text-purple-400 transition-colors"
+        className="t-micro text-gray-600 dark:text-gray-400 underline hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
       >
         Get a CivitAI API key
       </button>

@@ -9,8 +9,11 @@ import { useVoiceStore } from '../../stores/voiceStore'
 describe('SETTINGS_TAB_RESET_KEYS (#59)', () => {
   const allKeys = Object.values(SETTINGS_TAB_RESET_KEYS).flat()
 
+  // Unset means "the default" here, so DEFAULT_SETTINGS names none of them.
+  const UNSET_BY_DEFAULT = ['agentRunCreditLimit', 'agentHourCreditLimit', 'agentRunHaltTokens']
+
   it('every mapped key exists in DEFAULT_SETTINGS', () => {
-    for (const k of allKeys) {
+    for (const k of allKeys.filter((x) => !UNSET_BY_DEFAULT.includes(x))) {
       expect(Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, k), `unknown settings key: ${String(k)}`).toBe(true)
     }
   })
@@ -27,10 +30,12 @@ describe('SETTINGS_TAB_RESET_KEYS (#59)', () => {
     expect(allKeys.includes('onboardingDone')).toBe(false)
   })
 
-  it('general tab covers the visible General sections (appearance, generation, hardware, timeouts)', () => {
-    const g = SETTINGS_TAB_RESET_KEYS.general
-    for (const k of ['theme', 'temperature', 'topP', 'topK', 'maxTokens', 'contextWindowOverride', 'gpuVendor', 'gpuIndices', 'imageGenTimeoutMinutes', 'videoGenTimeoutMinutes'] as const) {
-      expect(g, `general tab missing ${k}`).toContain(k)
+  it('general covers appearance and chat, Models the hardware and the rendering limits', () => {
+    for (const k of ['theme', 'temperature', 'topP', 'topK', 'maxTokens', 'contextWindowOverride'] as const) {
+      expect(SETTINGS_TAB_RESET_KEYS.general, `general is missing ${k}`).toContain(k)
+    }
+    for (const k of ['gpuVendor', 'gpuIndices', 'imageGenTimeoutMinutes', 'videoGenTimeoutMinutes'] as const) {
+      expect(SETTINGS_TAB_RESET_KEYS.backends, `Models is missing ${k}`).toContain(k)
     }
   })
 

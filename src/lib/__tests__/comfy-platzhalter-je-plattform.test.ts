@@ -108,7 +108,7 @@ describe('Schritt 2 des Assistenten, gezeichnet', () => {
   })
 
   /**
-   * Dasselbe Feld steht ein zweites Mal in Settings > ComfyUI, mit demselben
+   * Dasselbe Feld steht ein zweites Mal in Settings > Pictures and video > ComfyUI, mit demselben
    * festen Text. Ein Fix nur im Assistenten haette den Linux-Nutzer dort weiter
    * falsch beraten. Hier als Quelltextpruefung, weil `SettingsPage` die ganze
    * Einstellungsflaeche mitbringt und fuer einen Platzhalter kein Fenster

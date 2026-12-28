@@ -19,7 +19,7 @@ use crate::state::AppState;
 /// MLX and nothing else, so the honest answer names the surface that does work
 /// instead of failing with a bare error.
 pub const MACOS_COMFY_REFUSAL: &str =
-    "ComfyUI is not used on macOS. Local image and video run on Apple MLX — set it up in Settings → AI Backends → Local Media (Apple MLX).";
+    "ComfyUI is not used on macOS. Local image and video run on Apple MLX — set it up in Settings → Pictures and video → Local Media (Apple MLX).";
 
 /// One definition of "may this machine run a local ComfyUI at all". Every entry
 /// point asks this rather than testing the target itself, so the rule has a
@@ -446,7 +446,7 @@ pub fn comfy_startup_failure(
         msg.push_str(
             " This install has no python_embeded and no venv of its own, so it ran on the \
              Python of this machine that holds PyTorch, shared with every other program that \
-             uses it. Repair environment, in Settings, AI Backends, builds ComfyUI an \
+             uses it. Repair environment, in Settings, Pictures and video, builds ComfyUI an \
              environment of its own.",
         );
     }
@@ -485,7 +485,7 @@ pub fn comfy_broken_venv_message(venv_dir: &Path, interpreter: &Path) -> String 
          missing: {py}\n\nLU did not start ComfyUI with a different Python. This install's \
          packages live in that environment, so any other interpreter would fail on the first \
          import and report a problem that is not the real one.\n\nRepair environment, in \
-         Settings, AI Backends, rebuilds it. Models, outputs and custom nodes are left alone.",
+         Settings, Pictures and video, rebuilds it. Models, outputs and custom nodes are left alone.",
         venv = venv_dir.display(),
         py = interpreter.display(),
     )
@@ -654,14 +654,14 @@ pub(crate) fn force_gpu_warning_for(
             "Your card is AMD, and LU installs AMD's own ROCm build of PyTorch for it on \
              Windows, but this ComfyUI environment holds processor wheels: it was built \
              before LU could do that, or AMD's index did not answer then. Press Repair \
-             environment in Settings > ComfyUI. It rebuilds the environment with the ROCm \
+             environment in Settings > Pictures and video > ComfyUI. It rebuilds the environment with the ROCm \
              build for your card (about 1.5 GB) and leaves models, outputs and custom nodes \
              alone. Keep a current AMD Software: Adrenalin Edition driver, the ROCm build \
              needs it."
         }
         (true, "linux") => {
             "Your card is AMD and this environment holds CUDA-only wheels. Reinstall the \
-             ComfyUI environment from Settings > ComfyUI: LU now installs the ROCm build \
+             ComfyUI environment from Settings > Pictures and video > ComfyUI: LU now installs the ROCm build \
              of PyTorch when it sees an AMD card."
         }
         (true, "windows") => {
@@ -682,7 +682,7 @@ pub(crate) fn force_gpu_warning_for(
              render on the processor."
         }
         _ => {
-            "Reinstall the ComfyUI environment from Settings > ComfyUI (Repair environment) \
+            "Reinstall the ComfyUI environment from Settings > Pictures and video > ComfyUI (Repair environment) \
              so PyTorch is rebuilt for the card LU detects, or set ComfyUI GPU back to Auto. For an Intel Arc card LU now \
              installs the XPU build of PyTorch (download.pytorch.org/whl/xpu) when it \
              builds the environment."
@@ -749,7 +749,7 @@ pub(crate) fn cpu_flag_reason_for(
         ComfyGpuMode::Auto => match torch_gpu {
             Some(false) => "The PyTorch in this ComfyUI environment reports no usable GPU, \
                  so ComfyUI starts with --cpu. Reinstall the ComfyUI environment from \
-                 Settings > ComfyUI to rebuild PyTorch for the card LU detects."
+                 Settings > Pictures and video > ComfyUI to rebuild PyTorch for the card LU detects."
                 .to_string(),
             None => "The GPU probe in this ComfyUI environment did not answer, so ComfyUI \
                  starts with --cpu for this start and the probe runs again next time."
@@ -1107,7 +1107,7 @@ pub(crate) fn comfy_no_torch_python_message(comfy_dir: &Path) -> String {
     format!(
         "ComfyUI at {} has no environment of its own, and none of the Python installations \
          LU found on this machine has PyTorch. Press \"Repair environment\" in Settings, \
-         AI Backends: LU builds ComfyUI its own environment (with LU's own Python 3.12 if no \
+         Models: LU builds ComfyUI its own environment (with LU's own Python 3.12 if no \
          Python here fits) and leaves models and custom nodes untouched.",
         comfy_dir.display()
     )
@@ -1998,7 +1998,7 @@ fn fix_comfyui_cors_blocking(state: &AppState) -> Result<serde_json::Value, Stri
         .is_some();
     if !path_known {
         return Err(
-            format!("LU doesn't know this ComfyUI's folder yet. Set it under Settings → AI Backends → ComfyUI → Path, then press the button again. Or add --enable-cors-header {} to your own launch script.", comfy_cors_origin()),
+            format!("LU doesn't know this ComfyUI's folder yet. Set it under Settings → Pictures and video → ComfyUI → Path, then press the button again. Or add --enable-cors-header {} to your own launch script.", comfy_cors_origin()),
         );
     }
     let port = *state.comfy_port.lock().unwrap();
@@ -3284,7 +3284,7 @@ pub(crate) fn stop_comfyui_blocking(state: &AppState) -> Result<serde_json::Valu
 }
 
 /// The last lines ComfyUI printed (GH #98). This is what "Check Settings →
-/// AI Backends" could never show: the actual crash. Also reports whether the
+/// Models" could never show: the actual crash. Also reports whether the
 /// tracked child has exited, so the frontend can say "crashed" instead of
 /// "still starting" while it polls a port that will never open.
 #[tauri::command]
@@ -3680,7 +3680,7 @@ pub fn set_comfyui_path(path: String, state: State<'_, AppState>) -> Result<serd
                 )
             } else if Path::new(&path).join("ComfyUI.exe").exists() {
                 format!(
-                    "Looks like the ComfyUI Desktop App binary folder ({}). LU needs the ComfyUI Working Directory (with main.py, models/, custom_nodes/) — by default `~\\Documents\\ComfyUI` or wherever you picked during install. Open the Desktop App once, check Settings → ComfyUI Working Directory, and paste that path here.",
+                    "Looks like the ComfyUI Desktop App binary folder ({}). LU needs the ComfyUI Working Directory (with main.py, models/, custom_nodes/) — by default `~\\Documents\\ComfyUI` or wherever you picked during install. Open the Desktop App once, check Settings → Pictures and video → ComfyUI Working Directory, and paste that path here.",
                     path
                 )
             } else {
@@ -3872,7 +3872,7 @@ pub async fn get_ollama_host(app: tauri::AppHandle) -> Result<serde_json::Value,
 fn get_ollama_host_blocking(state: &AppState) -> Result<serde_json::Value, String> {
     let base = state.ollama_base.lock().unwrap().clone();
     let is_local = base_url_is_local(&base);
-    // `defaultBase`: where "Reset AI Backends" points Ollama (OLLAMA_HOST,
+    // `defaultBase`: where "Reset Models" points Ollama (OLLAMA_HOST,
     // else the default), see state::ollama_default_base.
     Ok(serde_json::json!({
         "base": base,
@@ -4835,7 +4835,7 @@ mod tests {
         assert!(msg.contains("exit code 1"), "{msg}");
         // And the one sentence that explains why it happened on THIS install.
         assert!(msg.contains("no python_embeded and no venv"), "{msg}");
-        // P3: that sentence used to end on "Settings, ComfyUI, Install builds
+        // P3: that sentence used to end on "Settings, Pictures and video, ComfyUI, Install builds
         // one". Install is not offered for an install LU just launched, and it
         // is not what builds a venv. Repair environment is both.
         assert!(msg.contains("Repair environment"), "{msg}");
@@ -5343,7 +5343,7 @@ mod tests {
             .expect("hier kommt --cpu, also braucht es einen Grund");
         assert!(!auto.contains(ALTE_ZEILE), "{auto}");
         assert!(auto.contains("no usable GPU"), "{auto}");
-        assert!(auto.contains("Settings > ComfyUI"), "der Weg raus fehlt: {auto}");
+        assert!(auto.contains("Settings > Pictures and video > ComfyUI"), "der Weg raus fehlt: {auto}");
 
         // Die Sonde hat nicht geantwortet. Das ist etwas anderes als "keine
         // Karte" und wird auch so gesagt, sonst schickt der Satz jemanden auf

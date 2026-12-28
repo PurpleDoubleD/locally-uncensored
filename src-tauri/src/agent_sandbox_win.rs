@@ -68,7 +68,7 @@ pub const WINDOWS_HOME_SECRETS: &[&str] = &[
 ];
 
 /// The sentence for "block the internet" on Windows.
-pub const NO_NETWORK_BLOCK: &str = "The agent sandbox cannot block the internet on Windows: that needs the Windows firewall and administrator rights. Nothing was run. Allow the network in Settings > Agent > Agent Permissions.";
+pub const NO_NETWORK_BLOCK: &str = "The agent sandbox cannot block the internet on Windows: that needs the Windows firewall and administrator rights. Nothing was run. Allow the network in Settings > Agent > Permissions.";
 
 /// `p` as Windows programs expect it: without the `\\?\` prefix that
 /// `std::fs::canonicalize` puts in front (cmd.exe refuses such a folder, and
@@ -402,7 +402,7 @@ mod imp {
 
     fn refusal(workspace: &Path, why: &str) -> String {
         format!(
-            "The agent sandbox cannot run this command in {} ({}). Pick a project folder in LU's folder picker, or turn the sandbox off in Settings > Agent > Agent Permissions.",
+            "The agent sandbox cannot run this command in {} ({}). Pick a project folder in LU's folder picker, or turn the sandbox off in Settings > Agent > Permissions.",
             workspace.display(),
             why
         )

@@ -98,7 +98,7 @@ describe('no failed payment', () => {
   it('a paying account shows no notice', () => {
     signIn({ licenseActive: true, tier: 'hosted', quota: { ...walletQuota, tier: 'hosted' }, paidPlan: true })
     render(<AccountPanel />)
-    expect(screen.getByText('Plan: hosted')).toBeTruthy()
+    expect(screen.getByText('Plan: Hosted')).toBeTruthy()
     expect(screen.queryByTestId('past-due-notice')).toBeNull()
   })
 })

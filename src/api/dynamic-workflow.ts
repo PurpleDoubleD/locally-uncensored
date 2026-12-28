@@ -3322,7 +3322,7 @@ export interface LocalOpParams {
 }
 
 const UPDATE_COMFY_HINT =
-  'Update ComfyUI (Settings, AI Backends, Update ComfyUI), restart it, then generate again.'
+  'Update ComfyUI (Settings, Pictures and video, Update ComfyUI), restart it, then generate again.'
 
 /** The core video nodes a continued section is built from (B18). */
 function requireContinueNodes(allNodes: NodePresence, strategy: WorkflowStrategy): void {

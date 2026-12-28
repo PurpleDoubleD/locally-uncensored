@@ -327,7 +327,7 @@ fn sandbox_dirs() -> Result<(PathBuf, PathBuf), String> {
 /// The sentence a refused workspace gets.
 fn refusal(workspace: &Path, why: &str) -> String {
     format!(
-        "The agent sandbox cannot run this command in {} ({}). Pick a project folder in LU's folder picker, or turn the sandbox off in Settings > Agent > Agent Permissions.",
+        "The agent sandbox cannot run this command in {} ({}). Pick a project folder in LU's folder picker, or turn the sandbox off in Settings > Agent > Permissions.",
         workspace.display(),
         why
     )
@@ -640,7 +640,7 @@ mod linux {
             return Ok(Confined { cmd, active: false });
         }
         if setting.block_network {
-            probe_net().map_err(|e| format!("The agent sandbox cannot block the network here: {e} Allow the network in Settings > Agent > Agent Permissions."))?;
+            probe_net().map_err(|e| format!("The agent sandbox cannot block the network here: {e} Allow the network in Settings > Agent > Permissions."))?;
         }
         let Some(bwrap) = bwrap_path() else { return Ok(Confined { cmd, active: false }) };
         let fence = fence_for(workspace, setting.block_network)?;
@@ -667,7 +667,7 @@ mod linux {
             return Ok(Confined { cmd, active: false });
         }
         if fence.block_network {
-            probe_net().map_err(|e| format!("The sandbox cannot block the network here: {e} Allow the network in Settings > Agent > Agent Permissions."))?;
+            probe_net().map_err(|e| format!("The sandbox cannot block the network here: {e} Allow the network in Settings > Agent > Permissions."))?;
         }
         let Some(bwrap) = bwrap_path() else { return Ok(Confined { cmd, active: false }) };
         let exists = |p: &Path| std::fs::metadata(p).ok().map(|m| m.is_dir());
@@ -874,11 +874,11 @@ pub(crate) fn looks_blocked(text: &str) -> bool {
     .any(|w| t.contains(w))
 }
 
-pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).";
+pub const BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox: it may write only in the agent's folder, and key, token and browser folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Permissions > Agent works only in its folder (sandbox).";
 
 /// The same for Windows, where browser profiles stay readable and the
 /// registry and the user's other programs are closed too.
-pub const WINDOWS_BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox at low integrity: it may write only in the agent's folder and the sandbox's temp folder, not in the registry or other folders of yours, and key and token folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox).";
+pub const WINDOWS_BLOCK_NOTE: &str = "[LU sandbox] This command ran in the agent sandbox at low integrity: it may write only in the agent's folder and the sandbox's temp folder, not in the registry or other folders of yours, and key and token folders are closed. If the sandbox blocked it, the setting is in Settings > Agent > Permissions > Agent works only in its folder (sandbox).";
 
 /// The note for this system.
 pub fn this_block_note() -> &'static str {
@@ -1311,7 +1311,7 @@ mod tests {
         }
         assert_eq!(block_note(true, 1, "PermissionError: [WinError 5] Zugriff verweigert: 'C:\\x'", ""), note);
         for n in [BLOCK_NOTE, WINDOWS_BLOCK_NOTE] {
-            assert!(n.contains("Settings > Agent > Agent Permissions > Agent works only in its folder (sandbox)"), "{n}");
+            assert!(n.contains("Settings > Agent > Permissions > Agent works only in its folder (sandbox)"), "{n}");
         }
         assert!(!WINDOWS_BLOCK_NOTE.contains("browser"), "browser profiles stay readable on Windows");
     }

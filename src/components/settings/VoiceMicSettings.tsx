@@ -4,22 +4,12 @@ import { startMicTest, type MicTest } from '../../api/mic-test'
 import { classifyMicError } from '../../api/voice-media'
 import { thresholdLevel, type VoiceTalkMode } from '../../lib/voice/mic-gate'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
-import { InlineToggle, ROW_LABEL } from './InlineToggle'
+import { InlineToggle } from './InlineToggle'
 import { SliderControl } from './SliderControl'
+import { SettingRow } from './SettingRow'
 
-const hintCls = 'text-[0.55rem] text-gray-500 leading-snug'
-
-/**
- * How a Voice session listens (W52, 3.1.4): hands-free or push to talk, a
- * threshold for background noise, and echo protection for loud speakers.
- * Each one takes effect with the next session (lib/voice/mic-gate.ts).
- */
-export function VoiceMicSettings() {
-  const talkMode = useVoiceStore((s) => s.loopTalkMode)
-  const threshold = useVoiceStore((s) => s.loopMicThreshold)
-  const echoGuard = useVoiceStore((s) => s.loopEchoGuard)
-  const update = useVoiceStore((s) => s.updateVoiceSettings)
-
+/** The level of the microphone while it is tested. */
+function useMicTest() {
   const [testing, setTesting] = useState(false)
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -54,40 +44,17 @@ export function VoiceMicSettings() {
     }
   }
 
+  return { testing, level, error, toggleTest }
+}
+
+/** The bar with the button beside it; with a threshold, its line in the bar. */
+function MicMeter({ mic, threshold }: { mic: ReturnType<typeof useMicTest>; threshold: number }) {
+  const { testing, level, error, toggleTest } = mic
   const line = thresholdLevel(threshold)
   const over = threshold > 0 && level >= line
-
   return (
-    <div className="space-y-1.5 pt-1" data-testid="voice-mic-settings">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor="voice-talk-mode" className={ROW_LABEL}>Voice: how you talk</label>
-        <select
-          id="voice-talk-mode"
-          data-testid="voice-talk-mode"
-          value={talkMode}
-          onChange={(e) => update({ loopTalkMode: e.target.value as VoiceTalkMode })}
-          className="max-w-[210px] px-1.5 py-0.5 rounded bg-transparent border border-gray-300 dark:border-white/10 text-[0.65rem] text-gray-700 dark:text-gray-300 focus:outline-none"
-        >
-          <option value="hands-free">Hands-free</option>
-          <option value="push-to-talk">Push to talk</option>
-        </select>
-      </div>
-      <p className={hintCls}>
-        {talkMode === 'push-to-talk'
-          ? 'Voice hears you only while you hold Space or the microphone button. Letting go ends your turn.'
-          : 'Voice listens all the time and answers when you pause.'}
-      </p>
-
-      <SliderControl
-        label="Voice: microphone threshold"
-        value={threshold}
-        min={0}
-        max={100}
-        step={5}
-        display={threshold === 0 ? 'Off' : String(threshold)}
-        onChange={(v) => update({ loopMicThreshold: Math.round(v) })}
-      />
-      <div className="flex items-center gap-2">
+    <>
+      <div className="flex items-center gap-3">
         <div
           className="relative flex-1 h-1.5 rounded-full bg-gray-200 dark:bg-white/10 overflow-hidden"
           role="meter"
@@ -109,33 +76,74 @@ export function VoiceMicSettings() {
             />
           )}
         </div>
-        <button
-          type="button"
-          data-testid="voice-mic-test"
-          onClick={() => void toggleTest()}
-          aria-pressed={testing}
-          className="shrink-0 px-2 py-0.5 rounded text-[0.6rem] font-medium border border-gray-300 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
-        >
+        <button type="button" data-testid="voice-mic-test" onClick={() => void toggleTest()} aria-pressed={testing} className="set-btn">
           {testing ? 'Stop test' : 'Test microphone'}
         </button>
       </div>
-      <p className={hintCls}>
-        {testing
+      {error && <p role="alert" className={`t-micro pt-1 ${HINWEIS_TEXT.fehler}`}>{error}</p>}
+    </>
+  )
+}
+
+/** Speak and watch the bar: the check on the dictation page. */
+export function MicrophoneTest() {
+  const mic = useMicTest()
+  return (
+    <SettingRow
+      label="Microphone test"
+      hint={mic.testing ? 'Speak normally. Everything the bar shows is heard.' : 'Nothing is recorded or kept.'}
+      below={<MicMeter mic={mic} threshold={0} />}
+    />
+  )
+}
+
+/**
+ * How a Voice session listens (W52, 3.1.4): hands-free or push to talk, a
+ * threshold for background noise, and echo protection for loud speakers.
+ * Each one takes effect with the next session (lib/voice/mic-gate.ts).
+ */
+export function VoiceCallSettings() {
+  const talkMode = useVoiceStore((s) => s.loopTalkMode)
+  const threshold = useVoiceStore((s) => s.loopMicThreshold)
+  const echoGuard = useVoiceStore((s) => s.loopEchoGuard)
+  const update = useVoiceStore((s) => s.updateVoiceSettings)
+  const mic = useMicTest()
+
+  return (
+    <div data-testid="voice-mic-settings">
+      <SettingRow
+        label="How you talk"
+        htmlFor="voice-talk-mode"
+        hint={talkMode === 'push-to-talk'
+          ? 'Voice hears you only while you hold Space or the microphone button. Letting go ends your turn.'
+          : 'Voice listens all the time and answers when you pause.'}
+      >
+        <select id="voice-talk-mode" data-testid="voice-talk-mode" value={talkMode} onChange={(e) => update({ loopTalkMode: e.target.value as VoiceTalkMode })} className="set-field">
+          <option value="hands-free">Hands-free</option>
+          <option value="push-to-talk">Push to talk</option>
+        </select>
+      </SettingRow>
+      <SliderControl
+        label="Microphone threshold"
+        hint={mic.testing
           ? threshold === 0
             ? 'Speak normally. Everything the bar shows is heard.'
             : 'Speak normally. Green is heard, grey stays under the line and is not.'
           : 'Raise it when Voice reacts to background noise. Sound under the line is not heard. Test it with the microphone.'}
-      </p>
-      {error && <p role="alert" className={`text-[0.55rem] leading-snug ${HINWEIS_TEXT.fehler}`}>{error}</p>}
-
+        value={threshold}
+        min={0}
+        max={100}
+        step={5}
+        display={threshold === 0 ? 'Off' : String(threshold)}
+        onChange={(v) => update({ loopMicThreshold: Math.round(v) })}
+      />
+      <div className="set-block"><MicMeter mic={mic} threshold={threshold} /></div>
       <InlineToggle
-        label="Voice: don't listen while it speaks"
+        label="Don't listen while it speaks"
         enabled={echoGuard}
         onChange={() => update({ loopEchoGuard: !echoGuard })}
+        hint="For speakers, when Voice hears its own answer. You can't speak over the answer then."
       />
-      <p className={hintCls}>
-        For speakers, when Voice hears its own answer. You can't speak over the answer then.
-      </p>
     </div>
   )
 }

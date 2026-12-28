@@ -78,26 +78,26 @@ export function ChatBackupSettings() {
 
   return (
     <div className="space-y-2">
-      <div className="text-[0.6rem] text-gray-500 dark:text-gray-500 leading-relaxed">
+      <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed">
         Save all your chats to a single JSON file, or restore them from one. On the web version your chats live in the
         browser, so this is your backup if you ever open LU from a different address (e.g. after a tunnel reconnect).
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           onClick={handleExport}
-          className="flex-1 text-[0.65rem] flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-white/20 transition-colors"
+          className="set-btn"
         >
           <Download size={12} /> Export all chats
         </button>
         <button
           onClick={() => void handleImportClick()}
-          className="flex-1 text-[0.65rem] flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-white/20 transition-colors"
+          className="set-btn"
         >
           <Upload size={12} /> Import chats
         </button>
         <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleImport} className="hidden" />
       </div>
-      {msg && <div className="text-[0.6rem] text-gray-500 dark:text-gray-400">{msg}</div>}
+      {msg && <div className="t-micro text-gray-500 dark:text-gray-400">{msg}</div>}
       {isTauri() && <RestoreFromBackup />}
     </div>
   )
@@ -191,12 +191,13 @@ function RestoreFromBackup() {
       : `Restore chats from backup (${found} found)`
 
   return (
-    <div className="pt-2 space-y-1">
+    <div className="pt-2 space-y-2">
+      <div className="flex flex-wrap gap-2">
       <button
         onClick={() => void restore()}
         disabled={busy || !found}
         data-testid="restore-chats-from-backup"
-        className="w-full t-micro flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-white/20 transition-colors disabled:opacity-50 disabled:cursor-default"
+        className="set-btn"
       >
         <History size={12} /> {busy ? 'Restoring...' : label}
       </button>
@@ -204,15 +205,14 @@ function RestoreFromBackup() {
         onClick={() => void pickFile()}
         disabled={busy}
         data-testid="restore-chats-from-file"
-        className="w-full t-micro flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-white/20 transition-colors disabled:opacity-50 disabled:cursor-default"
+        className="set-btn"
       >
         <Upload size={12} /> Choose a backup file...
       </button>
-      <div className="flex gap-2">
         <button
           onClick={() => void openFolder()}
           data-testid="chat-backup-open-folder"
-          className="flex-1 t-micro flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-white/20 transition-colors"
+          className="set-btn"
         >
           <FolderOpen size={12} /> Open folder
         </button>
@@ -220,13 +220,13 @@ function RestoreFromBackup() {
           onClick={() => { setNote(''); setConfirmClear(true) }}
           disabled={busy || confirmClear}
           data-testid="chat-backup-clear"
-          className="flex-1 t-micro flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-white/20 transition-colors disabled:opacity-50 disabled:cursor-default"
+          className="set-btn"
         >
           <Trash2 size={12} /> Clear backup...
         </button>
       </div>
       {confirmClear && (
-        <div role="alertdialog" aria-label="Clear backup" data-testid="chat-backup-clear-confirm" className="rounded border border-gray-300 dark:border-white/15 px-2 py-1.5 space-y-1.5">
+        <div role="alertdialog" aria-label="Clear backup" data-testid="chat-backup-clear-confirm" className="set-block space-y-1.5">
           <div className="t-micro text-gray-700 dark:text-gray-200 leading-relaxed">
             {found
               ? `This removes the ${found} chat${found === 1 ? '' : 's'} that ${found === 1 ? 'is' : 'are'} only in the backup, for good. They cannot be restored afterwards.`
@@ -240,7 +240,7 @@ function RestoreFromBackup() {
             <button
               onClick={() => void clear()}
               data-testid="chat-backup-clear-yes"
-              className="t-micro px-2 py-1 rounded border border-red-500/60 text-red-600 dark:text-red-400 hover:bg-red-500/10"
+              className="set-btn text-red-600 dark:text-red-400"
             >
               Clear backup
             </button>

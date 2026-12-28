@@ -69,7 +69,7 @@ export function AppleHardwareInfo() {
       <Hinweis icon={<Cpu size={11} className="shrink-0 mt-[3px]" />}>
         A Mac has one chip and one pool of memory that processor and graphics share, so there is no graphics card to pick. Models run on Metal.
       </Hinweis>
-      <div className="rounded-lg border border-gray-200 dark:border-white/[0.06] p-2.5 space-y-1.5">
+      <div className="set-block space-y-1.5">
         <Row label="Chip" value={hw === null ? 'Detecting' : hw.chip ?? 'Apple Silicon'} testId="apple-hardware-chip" />
         <Row
           label="Memory"

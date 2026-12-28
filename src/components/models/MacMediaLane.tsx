@@ -307,7 +307,7 @@ export function MacMediaLane({ kind, media, tab, search, onGetNew }: Props) {
         <KeyRound size={ICON_SM} className="mt-px shrink-0" />
         <span>
           Models download from Hugging Face. Without a token the downloads can be slower or rate limited.
-          A free token goes under Hugging Face token in Settings, AI Backends.
+          A free token goes under Hugging Face token in Settings, Keys.
           {kind === 'video' && ' Video models are large and a clip takes minutes, so start with a light one.'}
           {kind === 'music' && ` Get also sets up the music engine on the way, a one-time Python environment of ${MAC_MUSIC_ENGINE_SIZE} on disk.`}
         </span>

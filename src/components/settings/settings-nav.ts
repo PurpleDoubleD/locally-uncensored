@@ -1,31 +1,16 @@
 /**
- * Die Navigationsstruktur der Einstellungen — als Daten, nicht als JSX.
+ * The structure of the settings as data (3.1.9: one page per topic).
  *
- * Warum es diese Datei gibt (Design-Audit D-S27 / D-S48): die Inhaltsspalte
- * stand auf `max-w-lg mx-auto` und schwebte damit in der Fenstermitte; nach
- * oben skalierte der Screen gar nicht, weil es nichts gab, was den gewonnenen
- * Platz benutzen konnte. Das Soll des Audits ist eine 200px-Rail links mit den
- * Sektionen und die Inhaltsspalte linksbuendig daneben. Eine Rail braucht eine
- * Liste — und diese Liste darf nicht neben dem JSX her leben, sonst zeigt sie
- * irgendwann auf Sektionen, die es nicht mehr gibt.
+ *  1. `SETTINGS_GROUPS` is the rail: four groups that are also the reset
+ *     scopes, and under each the pages. Exactly one page shows at a time,
+ *     nothing folds.
+ *  2. `sectionsFor()` is what a page renders, in render order, under the
+ *     same conditions as the JSX. `__tests__/settings-pages.test.ts` reads the
+ *     `<Section title="…">` literals of SettingsPage.tsx and compares them
+ *     with this list, so the two cannot drift.
+ *  3. `sectionAnchorId()` is the one derivation title → anchor.
  *
- * Deshalb zwei Dinge hier:
- *
- *  1. `sectionAnchorId()` ist die EINE Ableitung Titel → Ankername. Die
- *     `<Section>`-Komponente setzt damit ihr `id`, die Rail baut damit ihr
- *     Sprungziel. Zwei Kopien derselben Slug-Regel waeren genau der Zustand,
- *     in dem ein Sprungziel still ins Leere zeigt.
- *
- *  2. `sectionsFor()` ist die Reihenfolge der Sektionen je Tab, abhaengig von
- *     denselben Bedingungen, die im JSX die Sektion ueberhaupt rendern. Die
- *     Bedingungen kommen als Flags herein, damit diese Funktion rein bleibt
- *     und geprueft werden kann, ohne die Plattform zu kennen.
- *
- * Gegen das Auseinanderlaufen von Liste und JSX steht eine Sperrklinke im
- * Test (`__tests__/settings-rail-und-rang.test.ts`): er liest die
- * `<Section title="…">`-Literale aus SettingsPage.tsx je Tab-Zweig und
- * vergleicht sie mit dem, was hier steht. Wer eine Sektion hinzufuegt und die
- * Rail vergisst, faellt dort durch.
+ * What a user can type to find a setting is settings-search.ts.
  */
 import type { SettingsTab } from '../../lib/settings-reset'
 import type { MessageKey } from '../../i18n'
@@ -40,43 +25,50 @@ import type { MessageKey } from '../../i18n'
  */
 export const SECTION_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   'LU Cloud Account': 'section.account',
-  'Content policy': 'section.contentPolicy',
-  'Cloud API Keys': 'section.cloudKeys',
   'Appearance': 'section.appearance',
-  'Generation': 'section.generation',
-  'Hardware (GPU picker)': 'section.hardwarePicker',
-  'Hardware': 'section.hardware',
-  'Import from other chatbots': 'section.import',
-  'Chat Backup': 'section.backup',
-  'Chat Reply Timeout': 'section.replyTimeout',
-  'Image / Video Generation Timeouts': 'section.mediaTimeouts',
-  'Pictures and Video from the Chat': 'section.chatMedia',
+  'Answers': 'section.answers',
+  'Long chats': 'section.longChats',
+  'Content policy': 'section.contentPolicy',
   'Privacy': 'section.privacy',
-  'Onboarding': 'section.onboarding',
+  'Chat Backup': 'section.backup',
+  'Import from other chatbots': 'section.import',
   'Updates': 'section.updates',
   'Troubleshoot': 'section.troubleshoot',
+  'Setup and handbook': 'section.onboarding',
+  'Reset': 'section.reset',
   'Providers': 'section.providers',
-  'Unused models': 'section.unusedModels',
   'Storage': 'section.storage',
-  'CivitAI API key': 'section.civitai',
   'Hugging Face token': 'section.hfToken',
+  'CivitAI API key': 'section.civitai',
+  'Cloud API Keys': 'section.cloudKeys',
+  'Unused models': 'section.unusedModels',
+  'Hardware (GPU picker)': 'section.hardwarePicker',
+  'Hardware': 'section.hardware',
   'LU Engine (expert)': 'section.engineExpert',
+  'Rendering': 'section.rendering',
   'ComfyUI (Image & Video)': 'section.comfyui',
   'ComfyUI node packs': 'section.comfyNodes',
   'Local Media (Apple MLX)': 'section.mlx',
-  'Personas': 'section.personas',
-  'Memory': 'section.memory',
-  'Agent Permissions': 'section.agentPermissions',
-  'Changes by the agent': 'section.agentChanges',
-  'Watchers': 'section.watchers',
-  'Sub-agents': 'section.subAgents',
-  'Skills': 'section.skills',
+  'Before a tool runs': 'section.agentPermissions',
+  'Commands': 'section.commands',
   'Allowed commands': 'section.allowedCommands',
-  'Agent Workflows': 'section.agentWorkflows',
+  'Agent runs': 'section.limits',
+  'Sub-agents': 'section.subAgents',
+  'Computer control': 'section.computer',
+  'Skills': 'section.skills',
   'MCP Servers': 'section.mcp',
+  'Agent Workflows': 'section.agentWorkflows',
+  'Tool list': 'section.toolList',
+  'Web search': 'section.webSearch',
+  'Memory': 'section.memory',
+  'Personas': 'section.personas',
   'Coding Agent': 'section.codingAgent',
-  'Search Provider': 'section.searchProvider',
-  'Speech': 'section.speech',
+  'Agent mode': 'section.agentMode',
+  'Watchers': 'section.watchers',
+  'Changes by the agent': 'section.agentChanges',
+  'Microphone and dictation': 'section.dictation',
+  'Read aloud': 'section.readAloud',
+  'Voice calls': 'section.voiceCalls',
   'Remote Access': 'section.remoteAccess',
   'Local API': 'section.localApi',
 }
@@ -113,76 +105,116 @@ export interface SettingsSectionFlags {
   agentMode: boolean
   /** `FEATURE_FLAGS.AGENT_WORKFLOWS` */
   agentWorkflows: boolean
-  /**
-   * `settings.appMode !== 'cloud' && !isMlxImageHost()` — die
-   * ComfyUI-Zeitgrenzen. Zwei Bedingungen, nicht eine: im Cloud-Modus gelten
-   * serverseitige Grenzen, und die MLX-Pipeline des Macs hat ihre eigene.
-   * Diese Bedingung hat mich beim ersten Anlauf erwischt — die Rail bot einen
-   * Sprung an, den der Inhalt nicht hatte. Der Beweis dafuer, dass die
-   * Sperrklinke im Test noetig ist.
-   */
-  mediaTimeouts: boolean
-  /** Issue 177: the chat reply timeout, for local backends only, so not in
-   *  cloud mode. */
-  chatTimeout: boolean
-  /** `isTauri()`: watchers run in the desktop app only. */
-  watchers: boolean
+  /** `settings.appMode !== 'cloud'`: rendering limits and voice calls exist on this computer only. */
+  local: boolean
+  /** `isTauri()`: the desktop app. Watchers and the command sandbox and
+   *  approvals live in its Rust side; the browser build has neither. */
+  desktop: boolean
 }
 
-/**
- * Die Sektionen eines Tabs, in Renderreihenfolge. Leere Eintraege fallen
- * heraus, damit die Rail keine Sprungziele anbietet, die im Inhalt fehlen.
- */
-export function sectionsFor(tab: SettingsTab, flags: SettingsSectionFlags): string[] {
-  switch (tab) {
-    case 'general':
-      return [
-        'LU Cloud Account',
-        'Content policy',
-        'Cloud API Keys',
-        'Appearance',
-        'Generation',
-        flags.gpuPicker ? 'Hardware (GPU picker)' : 'Hardware',
-        'Import from other chatbots',
-        'Chat Backup',
-        ...(flags.chatTimeout ? ['Chat Reply Timeout'] : []),
-        ...(flags.mediaTimeouts ? ['Image / Video Generation Timeouts'] : []),
-        // 3.0.8 (A2): local only, the same condition as the reply timeout.
-        ...(flags.chatTimeout ? ['Pictures and Video from the Chat'] : []),
-        'Privacy',
-        'Onboarding',
-        'Updates',
-        'Troubleshoot',
-      ]
-    case 'backends':
-      return [
-        'Providers',
-        'Unused models',
-        'Storage',
-        'CivitAI API key',
-        'Hugging Face token',
-        ...(flags.builtinExpert ? ['LU Engine (expert)'] : []),
-        ...(flags.comfyui ? ['ComfyUI (Image & Video)', 'ComfyUI node packs'] : ['Local Media (Apple MLX)']),
-      ]
-    case 'agent':
-      return [
-        'Personas',
-        'Memory',
-        ...(flags.agentMode ? ['Agent Permissions'] : []),
-        // C60 (3.1.0): what the agent changed in LU itself, with Undo.
-        ...(flags.agentMode ? ['Changes by the agent'] : []),
-        // Watchers: the notification when one ran (desktop app only).
-        ...(flags.agentMode && flags.watchers ? ['Watchers'] : []),
-        // Die Kappen fuer delegierte Agenten. Sie standen bis zum
-        // 03.09.2026 unter General → Generation, zwischen Temperatur und
-        // Auto-Compact; eine Persona suchte sie beim Agenten und fand sie
-        // dort nicht. Ein delegierter Lauf hat keinen Zuschauer — das ist
-        // ein anderer Gegenstand als die Werte des Zugs, vor dem man sitzt.
-        ...(flags.agentMode ? ['Sub-agents', 'Skills', 'Allowed commands'] : []),
-        ...(flags.agentWorkflows ? ['Agent Workflows'] : []),
-        ...(flags.agentMode ? ['MCP Servers', 'Coding Agent', 'Search Provider'] : []),
-      ]
-    case 'voice-remote':
-      return ['Speech', 'Remote Access', 'Local API']
+export type SettingsPageId =
+  | 'account'
+  | 'appearance' | 'chat' | 'privacy' | 'backup' | 'help'
+  | 'providers' | 'storage' | 'keys' | 'engine' | 'media'
+  | 'permissions' | 'limits' | 'computer' | 'tools' | 'search' | 'memory' | 'coding' | 'activity'
+  | 'dictation' | 'read-aloud' | 'voice-calls'
+  | 'remote' | 'local-api'
+
+export const PAGE_LABEL_KEYS: Readonly<Record<SettingsPageId, MessageKey>> = {
+  account: 'settings.page.account',
+  appearance: 'settings.page.appearance',
+  chat: 'settings.page.chat',
+  privacy: 'settings.page.privacy',
+  backup: 'settings.page.backup',
+  help: 'settings.page.help',
+  providers: 'settings.page.providers',
+  storage: 'settings.page.storage',
+  keys: 'settings.page.keys',
+  engine: 'settings.page.engine',
+  media: 'settings.page.media',
+  permissions: 'settings.page.permissions',
+  limits: 'settings.page.limits',
+  computer: 'settings.page.computer',
+  tools: 'settings.page.tools',
+  search: 'settings.page.search',
+  memory: 'settings.page.memory',
+  coding: 'settings.page.coding',
+  activity: 'settings.page.activity',
+  dictation: 'settings.page.dictation',
+  'read-aloud': 'settings.page.readAloud',
+  'voice-calls': 'settings.page.voiceCalls',
+  remote: 'settings.page.remote',
+  'local-api': 'settings.page.localApi',
+}
+
+/** The rail. The account is not in it: it stands at its foot. */
+export const SETTINGS_GROUPS: readonly { id: SettingsTab; label: MessageKey; pages: readonly SettingsPageId[] }[] = [
+  { id: 'general', label: 'settings.tab.general', pages: ['appearance', 'chat', 'privacy', 'backup', 'help'] },
+  { id: 'backends', label: 'settings.tab.backends', pages: ['providers', 'storage', 'keys', 'engine', 'media'] },
+  { id: 'agent', label: 'settings.tab.agent', pages: ['permissions', 'limits', 'computer', 'tools', 'search', 'memory', 'coding', 'activity'] },
+  { id: 'voice', label: 'settings.tab.voice', pages: ['dictation', 'read-aloud', 'voice-calls'] },
+  { id: 'remote', label: 'settings.tab.remote', pages: ['remote', 'local-api'] },
+]
+
+export const SETTINGS_PAGE_IDS: readonly SettingsPageId[] = ['account', ...SETTINGS_GROUPS.flatMap((g) => g.pages)]
+
+/** The group a page belongs to; the account opens from anywhere. */
+export function groupOf(page: SettingsPageId): SettingsTab {
+  return SETTINGS_GROUPS.find((g) => g.pages.includes(page))?.id ?? 'general'
+}
+
+/** The first page of a group: where a link that only knows the group lands. */
+export function firstPageOf(tab: SettingsTab): SettingsPageId {
+  return SETTINGS_GROUPS.find((g) => g.id === tab)?.pages[0] ?? 'appearance'
+}
+
+/** The sections of a page, in render order. A page without any is not offered. */
+export function sectionsFor(page: SettingsPageId, flags: SettingsSectionFlags): string[] {
+  const agent = (...titles: string[]) => (flags.agentMode ? titles : [])
+  switch (page) {
+    case 'account': return ['LU Cloud Account']
+    case 'appearance': return ['Appearance']
+    case 'chat': return ['Answers', 'Long chats']
+    case 'privacy': return ['Content policy', 'Privacy']
+    case 'backup': return ['Chat Backup', 'Import from other chatbots']
+    case 'help': return ['Updates', 'Troubleshoot', 'Setup and handbook', 'Reset']
+    case 'providers': return ['Providers']
+    case 'storage': return ['Storage']
+    case 'keys': return ['Hugging Face token', 'CivitAI API key', 'Cloud API Keys']
+    case 'engine': return [
+      flags.gpuPicker ? 'Hardware (GPU picker)' : 'Hardware',
+      'Unused models',
+      ...(flags.builtinExpert ? ['LU Engine (expert)'] : []),
+    ]
+    case 'media': return [
+      ...(flags.local ? ['Rendering'] : []),
+      ...(flags.comfyui ? ['ComfyUI (Image & Video)', 'ComfyUI node packs'] : ['Local Media (Apple MLX)']),
+    ]
+    case 'permissions': return agent('Before a tool runs', ...(flags.desktop ? ['Commands'] : []), 'Allowed commands')
+    case 'limits': return agent('Agent runs', 'Sub-agents')
+    case 'computer': return agent('Computer control')
+    case 'tools': return [
+      ...agent('Skills', 'MCP Servers'),
+      ...(flags.agentWorkflows ? ['Agent Workflows'] : []),
+      ...agent('Tool list'),
+    ]
+    case 'search': return agent('Web search')
+    case 'memory': return ['Memory', 'Personas']
+    case 'coding': return agent('Coding Agent')
+    case 'activity': return [
+      ...agent('Agent mode'),
+      ...(flags.agentMode && flags.desktop ? ['Watchers'] : []),
+      ...agent('Changes by the agent'),
+    ]
+    case 'dictation': return ['Microphone and dictation']
+    case 'read-aloud': return ['Read aloud']
+    case 'voice-calls': return flags.local ? ['Voice calls'] : []
+    case 'remote': return ['Remote Access']
+    case 'local-api': return ['Local API']
   }
+}
+
+/** The pages of a group that have something to show under these conditions. */
+export function pagesOf(tab: SettingsTab, flags: SettingsSectionFlags): SettingsPageId[] {
+  return (SETTINGS_GROUPS.find((g) => g.id === tab)?.pages ?? []).filter((p) => sectionsFor(p, flags).length > 0)
 }

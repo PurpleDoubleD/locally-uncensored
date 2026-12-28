@@ -20,7 +20,7 @@ vi.mock('../../stores/cloudAuthStore', async (orig) => ({ ...((await orig()) as 
 
 import { useVoice, transcribeTake, stopSpeechPlayback } from '../useVoice'
 import { useVoiceStore } from '../../stores/voiceStore'
-import { SpeechSettings } from '../../components/settings/SpeechSettings'
+import { DictationSettings } from '../../components/settings/SpeechSettings'
 import { percentOf, progressText } from '../../components/settings/ParakeetSetting'
 import { formatBytes } from '../../lib/formatters'
 import { useInstallJobsStore } from '../../stores/installJobsStore'
@@ -93,8 +93,8 @@ describe('the Parakeet line in Settings, Voice', () => {
 
   it('is a choice of the dictation switch on the desktop, with the download size', async () => {
     answer(status())
-    render(createElement(SpeechSettings))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Parakeet' })) })
+    render(createElement(DictationSettings))
+    await act(async () => { fireEvent.change(screen.getByTestId('stt-engine'), { target: { value: 'parakeet' } }) })
     expect(useVoiceStore.getState().sttMode).toBe('parakeet')
     expect(await screen.findByText('Parakeet TDT 0.6B v3')).toBeTruthy()
     const get = await screen.findByRole('button', { name: /Download 687\.8 MB/ })
@@ -105,7 +105,7 @@ describe('the Parakeet line in Settings, Voice', () => {
   it('says ready when it is installed and opens the microphone', async () => {
     answer(status({ installed: true }))
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
-    render(createElement(SpeechSettings))
+    render(createElement(DictationSettings))
     expect(await screen.findByText('Parakeet TDT 0.6B v3')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Download \d/ })).toBeNull()
     expect(useVoiceStore.getState().parakeetReady).toBe(true)
@@ -114,8 +114,8 @@ describe('the Parakeet line in Settings, Voice', () => {
   it('leaving Parakeet stops its server', async () => {
     answer(status({ installed: true }))
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
-    render(createElement(SpeechSettings))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'faster-whisper' })) })
+    render(createElement(DictationSettings))
+    await act(async () => { fireEvent.change(screen.getByTestId('stt-engine'), { target: { value: 'whisper' } }) })
     expect(backend.backendCall).toHaveBeenCalledWith('parakeet_stop')
     expect(useVoiceStore.getState().sttMode).toBe('whisper')
   })
@@ -123,8 +123,8 @@ describe('the Parakeet line in Settings, Voice', () => {
   it('is not offered outside the desktop app', async () => {
     backend.tauri.on = false
     answer(status())
-    render(createElement(SpeechSettings))
-    expect(screen.queryByRole('button', { name: 'Parakeet' })).toBeNull()
+    render(createElement(DictationSettings))
+    expect(screen.queryByRole('option', { name: 'Parakeet' })).toBeNull()
   })
 
   it('shows the progress in plain numbers', () => {
@@ -140,7 +140,7 @@ describe('the Parakeet line in Settings, Voice', () => {
     )
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
     await useInstallJobsStore.getState().refresh()
-    const { container } = render(createElement(SpeechSettings))
+    const { container } = render(createElement(DictationSettings))
     expect(await screen.findByText('297.5 MB of 687.8 MB, 8.0 MB/s, ~49s left')).toBeTruthy()
     expect(container.querySelector('[data-parakeet-progress]')).not.toBeNull()
     // The percent stands once, next to the stop button. The bar used to add
@@ -162,7 +162,7 @@ describe('the Parakeet line in Settings, Voice', () => {
   it('says where the files come from and that they are checked before the download', async () => {
     answer(status({ model_source: 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3', model_revision: '541d1f99c6b0c3cd0b11a95167540bb8edefd82b' }))
     useVoiceStore.getState().updateVoiceSettings({ sttMode: 'parakeet' })
-    render(createElement(SpeechSettings))
+    render(createElement(DictationSettings))
     expect(await screen.findByText(/Model from huggingface\.co\/nvidia\/parakeet-tdt-0\.6b-v3 at revision 541d1f9, runtime NeMo-Speech\.cpp 0\.3\.0 from NVIDIA's GitHub release\. Both are pinned and checked by SHA-256/)).toBeTruthy()
   })
 })
@@ -203,7 +203,7 @@ describe('the Parakeet line during a download', () => {
     // The header's Downloads tray polls from app start.
     const stopTray = useInstallJobsStore.getState().start()
     try {
-      const { container } = render(createElement(SpeechSettings))
+      const { container } = render(createElement(DictationSettings))
       const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
       await tick(0)
       expect(container.textContent).toMatch(/1\s?%/)

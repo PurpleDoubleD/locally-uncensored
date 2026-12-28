@@ -33,7 +33,7 @@ export function trainerRootHint(
   suggestedRoot?: string | null,
 ): string {
   const trimmed = fieldValue.trim()
-  const baseModels = 'Base model downloads always go to your configured model folder (Settings, ComfyUI), not here.'
+  const baseModels = 'Base model downloads always go to your configured model folder (Settings, Pictures and video, ComfyUI), not here.'
   if (status.customized && trimmed === '') {
     return `Leaving this empty and pressing Set up trainer installs to your app data folder instead. Files already at ${status.root} are kept, not deleted. ${baseModels}`
   }

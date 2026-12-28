@@ -105,7 +105,7 @@ describe('the sentence', () => {
 
   it('says what "Start" replaces only in the tooltip, and only when it replaces something', () => {
     expect(lmStudioStartTitle(true)).toContain('This also makes LM Studio your local chat backend in place of the LU Engine.')
-    expect(lmStudioStartTitle(true)).toContain('You can switch back under Settings, AI Backends, Providers.')
+    expect(lmStudioStartTitle(true)).toContain('You can switch back under Settings, Models, Providers.')
     expect(lmStudioStartTitle(false)).toBe('Start the LM Studio server to pick its models here.')
   })
 })

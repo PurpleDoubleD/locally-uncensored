@@ -73,7 +73,7 @@ describe('localBackendUnreachableMessage', () => {
   it('nennt den Anbieter, die Adresse und den Weg in die Einstellungen', () => {
     expect(satz).toContain('LM Studio')
     expect(satz).toContain('127.0.0.1:1234')
-    expect(satz).toContain('Settings, AI Backends')
+    expect(satz).toContain('Settings, Providers')
   })
 
   it('redet bei einer Adresse auf diesem Rechner NICHT vom Netz', () => {

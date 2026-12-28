@@ -727,7 +727,7 @@ pub const USED_APPROVAL: &str = "Not run: this approval was already used. Each a
 pub const EXPIRED_APPROVAL: &str = "Not run: the approval for this command is older than 10 minutes and has expired. Tell the user it was not run.";
 pub const NOT_GRANTED: &str = "Not run: this command was not approved. Tell the user it was not run.";
 pub const OTHER_COMMAND: &str = "Not run: the approval was given for a different command, folder or chat than this call. Tell the user it was not run.";
-pub const BLOCKED_NOTE: &str = "Blocked: terminal commands are off for this chat (Settings > Agent > Agent Permissions). Do not try it another way. Tell the user it was not run.";
+pub const BLOCKED_NOTE: &str = "Blocked: terminal commands are off for this chat (Settings > Agent > Permissions). Do not try it another way. Tell the user it was not run.";
 pub const DENIED_NOTE: &str = "Not run: the user said no in the system dialog. Do not try it again or another way. Tell the user it was not run.";
 #[cfg_attr(not(desktop), allow(dead_code))]
 const SYSTEM_ANSWERS: &str = "In this setting only the system dialog answers an approval, not the app window.";

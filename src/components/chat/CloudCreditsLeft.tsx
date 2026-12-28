@@ -34,7 +34,7 @@ export function CloudCreditsLeft() {
       aria-label={credits.line}
       onClick={() => {
         if (credits.tone === 'empty') signalCreditsExhausted('credits')
-        else useUIStore.getState().openSettingsAt({ tab: 'general' })
+        else useUIStore.getState().openSettingsAt({ page: 'account' })
       }}
       // Tabular figures for the number; the empty sentence is words, in the row's own type.
       className={`shrink-0 whitespace-nowrap ${TOOLBAR_LABEL_TEXT} ${credits.tone === 'empty' ? '' : 'lu-hud-num '}${red ? HINWEIS_TEXT.fehler : HINWEIS_TEXT.ruhig} hover:opacity-80 transition-opacity`}

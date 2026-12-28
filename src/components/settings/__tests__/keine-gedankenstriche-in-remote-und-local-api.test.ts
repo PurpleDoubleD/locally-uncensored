@@ -27,9 +27,9 @@ const SRC = join(__dirname, '..', '..', '..')
 
 /** Die Oberflaechen des Fundes, je Quelldatei ihres Textes. */
 const QUELLEN: Array<[flaeche: string, datei: string]> = [
-  ['Settings > Voice & Remote > Local API', join('components', 'settings', 'LocalApiSettings.tsx')],
+  ['Settings > Remote > Local API', join('components', 'settings', 'LocalApiSettings.tsx')],
   ['die Saetze der Local API', join('lib', 'local-api.ts')],
-  ['Settings > Voice & Remote > Remote Access, How it works', join('components', 'settings', 'RemoteAccessDocs.tsx')],
+  ['Settings > Remote > Phone and remote access, How it works', join('components', 'settings', 'RemoteAccessDocs.tsx')],
 ]
 
 /** Quelltext ohne Kommentare: nur was den Leser erreicht, zaehlt. */
