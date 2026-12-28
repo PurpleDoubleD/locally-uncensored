@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 // PrismLight, NOT the `Prism` barrel. The barrel pulls refractor's ~300
 // grammars into the boot chunk (~570 kB of a 2.61 MB App chunk) for a
 // highlighter that realistically sees a dozen languages. PrismLight ships the
@@ -9,6 +9,7 @@ import oneDark from 'react-syntax-highlighter/dist/esm/styles/prism/one-dark'
 import a11yOneLight from 'react-syntax-highlighter/dist/esm/styles/prism/a11y-one-light'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { Copy, Check, ChevronDown, Play } from 'lucide-react'
+import { codePieces } from '../../lib/code-pieces'
 
 // Loaded on the first Preview click only: most chats never open one.
 const HtmlPreviewPanel = lazy(() => import('./HtmlPreviewPanel').then((m) => ({ default: m.HtmlPreviewPanel })))
@@ -198,6 +199,40 @@ export const CODE_THEME_LIGHT = a11yOneLight
 /** The ground each theme is read on, over the pane. */
 export const CODE_GROUND = { light: 'rgba(15, 23, 42, 0.035)', dark: 'rgba(0, 0, 0, 0.3)' } as const
 
+const boxStyle = (light: boolean) => ({
+  margin: 0,
+  padding: '0.75rem',
+  background: light ? CODE_GROUND.light : CODE_GROUND.dark,
+  fontSize: '0.75rem',
+})
+
+/** From this length on a block that is still being written goes in pieces. */
+const LIVE_PIECES_FROM = 4_000
+/** Without new text for this long, the block counts as written. */
+const WRITTEN_AFTER_MS = 1_000
+
+/** True while `code` keeps changing. A block that arrives whole never is. */
+function useBeingWritten(code: string): boolean {
+  const [written, setWritten] = useState(code)
+  useEffect(() => {
+    if (written === code) return
+    const timer = setTimeout(() => setWritten(code), WRITTEN_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [code, written])
+  return written !== code
+}
+
+const Bare = ({ children }: { children?: ReactNode }) => <>{children}</>
+
+/** One piece of a block being written: same text, not highlighted again. */
+const CodePiece = memo(function CodePiece({ code, language, light }: { code: string; language: string; light: boolean }) {
+  return (
+    <SyntaxHighlighter language={language} style={light ? CODE_THEME_LIGHT : CODE_THEME_DARK} PreTag={Bare} CodeTag={Bare}>
+      {code}
+    </SyntaxHighlighter>
+  )
+})
+
 /**
  * Memoised on its two props (GH #334). react-markdown builds a fresh element
  * for every block on every render, so while a long answer or thought streams
@@ -225,28 +260,29 @@ export const CodeBlock = memo(function CodeBlock({ code, language }: Props) {
   }
 
   const displayCode = expanded ? code : code.split('\n').slice(0, COLLAPSE_THRESHOLD).join('\n')
+  const theme = light ? CODE_THEME_LIGHT : CODE_THEME_DARK
+  // GH #334: a long block written line by line was highlighted as a whole on
+  // every token. While it grows it goes in pieces, inside the same box the
+  // highlighter draws. A string or comment that spans two pieces has its right
+  // colour once the block stands still and is highlighted as a whole.
+  const inPieces = useBeingWritten(code) && displayCode.length > LIVE_PIECES_FROM
   // The highlighted tree, kept across renders that do not change the code
   // (Copy, the preview toggle): highlighting is the expensive part.
-  const highlighted = useMemo(() => (
+  const highlighted = useMemo(() => inPieces ? null : (
     <SyntaxHighlighter
       // The RAW tag stays in the header label above; only the highlighter
       // gets the normalised one, so an unknown fence still shows what the
       // model called it while rendering as plain text.
       language={highlightLanguageFor(language)}
-      style={light ? CODE_THEME_LIGHT : CODE_THEME_DARK}
-      customStyle={{
-        margin: 0,
-        padding: '0.75rem',
-        background: light ? CODE_GROUND.light : CODE_GROUND.dark,
-        fontSize: '0.75rem',
-      }}
+      style={theme}
+      customStyle={boxStyle(light)}
       // The theme gives the inner <code> its own background. It is an
       // inline element, so that colour showed as a band behind every line.
       codeTagProps={{ style: { background: 'transparent' } }}
     >
       {displayCode}
     </SyntaxHighlighter>
-  ), [displayCode, language, light])
+  ), [displayCode, language, light, theme, inPieces])
 
   return (
     <div className="relative group rounded-lg overflow-hidden my-1.5 border border-gray-200 dark:border-white/5">
@@ -297,7 +333,13 @@ export const CodeBlock = memo(function CodeBlock({ code, language }: Props) {
       )}
       {preview === 'off' && (
         <>
-          {highlighted}
+          {inPieces ? (
+            <pre style={{ ...theme['pre[class*="language-"]'], ...boxStyle(light) }}>
+              <code style={{ whiteSpace: 'pre', background: 'transparent' }}>
+                {codePieces(displayCode).map((piece, i) => <CodePiece key={i} code={piece} language={highlightLanguageFor(language)} light={light} />)}
+              </code>
+            </pre>
+          ) : highlighted}
           {isLong && (
             <button
               onClick={() => setExpanded(!expanded)}

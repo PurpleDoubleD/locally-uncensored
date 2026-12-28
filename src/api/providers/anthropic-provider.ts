@@ -14,6 +14,7 @@ import type {
   ChatStreamChunk, ToolCall, ToolDefinition,
 } from './types'
 import { ProviderError } from './types'
+import { ArgsSize } from './args-size'
 import { userTurnFirst } from './normalize-system'
 import { parseSSEWithEvents } from '../sse'
 import { idleAbortGuard, isStreamIdleTimeout } from '../stream-idle'
@@ -375,7 +376,7 @@ export class AnthropicProvider implements ProviderClient {
     }
 
     // Track tool use blocks being built
-    const toolUseBlocks: Map<number, { id: string; name: string; input: string }> = new Map()
+    const toolUseBlocks: Map<number, { id: string; name: string; input: string; size: ArgsSize }> = new Map()
     // Real token usage: message_start carries input_tokens, message_delta the
     // cumulative output_tokens. Surfaced on the done chunk exactly like the
     // OpenAI provider so the TokenCounter gets a real anchor on every backend.
@@ -442,6 +443,7 @@ export class AnthropicProvider implements ProviderClient {
                 id: data.content_block.id || '',
                 name: data.content_block.name || '',
                 input: '',
+                size: new ArgsSize(),
               })
               if (data.content_block.name) yield { content: '', toolProgress: { name: data.content_block.name, argsChars: 0 }, done: false }
             }
@@ -464,7 +466,8 @@ export class AnthropicProvider implements ProviderClient {
               const block = toolUseBlocks.get(key)
               if (block) {
                 block.input += delta.partial_json
-                if (block.name) yield { content: '', toolProgress: { name: block.name, argsChars: block.input.length }, done: false }
+                block.size.add(delta.partial_json)
+                if (block.name) yield { content: '', toolProgress: { name: block.name, argsChars: block.size.chars }, done: false }
               }
             }
             break
