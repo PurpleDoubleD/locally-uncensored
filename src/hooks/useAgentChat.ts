@@ -15,7 +15,7 @@ import {
   subscribeApprovals,
   headApproval,
   enqueueApproval,
-  dequeueApproval,
+  answerApproval,
   removeApproval,
   drainApprovals,
   releaseUnneededApprovals,
@@ -347,12 +347,16 @@ export function useAgentChat() {
     return subscribeApprovals(sync)
   }, [activeConversationId])
 
-  const approveToolCall = useCallback(() => {
-    dequeueApproval(useChatStore.getState().activeConversationId)?.resolve(true)
+  // Both name the call they answer. A button on its way out, or a key pressed
+  // twice, then answers its own call or nothing, never the next one unseen.
+  const approveToolCall = useCallback((toolCallId: string) => {
+    const convId = useChatStore.getState().activeConversationId
+    if (convId) answerApproval(convId, toolCallId, true, 'desktop')
   }, [])
 
-  const rejectToolCall = useCallback(() => {
-    dequeueApproval(useChatStore.getState().activeConversationId)?.resolve(false)
+  const rejectToolCall = useCallback((toolCallId: string) => {
+    const convId = useChatStore.getState().activeConversationId
+    if (convId) answerApproval(convId, toolCallId, false, 'desktop')
   }, [])
 
   // ── Wait for user approval (enqueues; UI shows head of queue) ──

@@ -92,7 +92,7 @@ test.describe('CA shots', () => {
         await page.waitForTimeout(2500)
         await shot(page, `code-${theme}-${width}-1-waiting`)
         for (let i = 0; i < 4; i++) {
-          const allow = page.getByRole('button', { name: /^(Approve|Apply all|Run ⏎|Run)$/ }).first()
+          const allow = page.getByRole('button', { name: /^(Approve|Apply all|Run)$/ }).first()
           if (await allow.isVisible().catch(() => false)) {
             await allow.click()
             await page.waitForTimeout(1200)
@@ -112,7 +112,7 @@ test.describe('CA shots', () => {
     await page.waitForTimeout(2500)
     await shot(page, 'agent-dark-1280-1-waiting')
     for (let i = 0; i < 4; i++) {
-      const allow = page.getByRole('button', { name: /^(Approve|Apply all|Run ⏎|Run)$/ }).first()
+      const allow = page.getByRole('button', { name: /^(Approve|Apply all|Run)$/ }).first()
       if (await allow.isVisible().catch(() => false)) {
         await allow.click()
         await page.waitForTimeout(1200)
@@ -130,7 +130,7 @@ test.describe('CA shots', () => {
       await send(page, 'median() in src/math.ts is missing, implement it and run the tests')
       for (let i = 0; i < 6; i++) {
         await page.waitForTimeout(1500)
-        const allow = page.getByRole('button', { name: /^(Approve|Apply all|Run ⏎|Run)$/ }).first()
+        const allow = page.getByRole('button', { name: /^(Approve|Apply all|Run)$/ }).first()
         if (await allow.isVisible().catch(() => false)) await allow.click()
       }
       await page.waitForTimeout(2000)

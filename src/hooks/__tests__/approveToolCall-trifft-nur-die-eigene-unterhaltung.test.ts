@@ -12,7 +12,7 @@
  * `Map<convId, ApprovalEntry[]>` (G29b), mit eigenem Modultest fuer die
  * Trennung. Dieser Test prueft die zweite Haelfte: die HOOK-VERDRAHTUNG in
  * useAgentChat.ts (`approveToolCall`/`rejectToolCall`), die den aktiven
- * Konversations-Schluessel liest und dequeueApproval() damit aufruft, echt
+ * Konversations-Schluessel liest und answerApproval() damit aufruft, echt
  * ueber zwei montierte Konversationen hinweg, nicht nur am Modul selbst.
  *
  * Vorbild: das Web-Repo (Commit 1b1b1ce6) fuehrt seine `approvalQueueRef` ebenfalls als Map je
@@ -61,7 +61,7 @@ describe('approveToolCall/rejectToolCall treffen nur die aktive Unterhaltung', (
     // Reihenfolge, in der ein Klick "in B" versehentlich "in A" treffen
     // koennte, wenn die Verdrahtung den falschen Schluessel laese.
     act(() => { useChatStore.getState().setActiveConversation(convB) })
-    act(() => { result.current.approveToolCall() })
+    act(() => { result.current.approveToolCall('tc-B') })
 
     // B's eigener Aufruf ist beantwortet, JA.
     expect(waitingInB.answered).toEqual([true])
@@ -81,7 +81,7 @@ describe('approveToolCall/rejectToolCall treffen nur die aktive Unterhaltung', (
     const { result } = renderHook(() => useAgentChat())
 
     act(() => { useChatStore.getState().setActiveConversation(convA) })
-    act(() => { result.current.rejectToolCall() })
+    act(() => { result.current.rejectToolCall('tc-A') })
 
     expect(waitingInA.answered).toEqual([false])
     expect(waitingInB.answered).toEqual([])
@@ -96,8 +96,26 @@ describe('approveToolCall/rejectToolCall treffen nur die aktive Unterhaltung', (
 
     const { result } = renderHook(() => useAgentChat())
     act(() => { useChatStore.getState().setActiveConversation(convB) })
-    act(() => { result.current.approveToolCall() })
+    act(() => { result.current.approveToolCall('tc-A') })
 
     expect(waitingInA.answered).toEqual([])
+  })
+
+  it('two calls wait: a button of the first answers the first, and pressed again nothing', () => {
+    const conv = seed()
+    const first = entry('tc-1')
+    const second = entry('tc-2')
+    enqueueApproval(conv, first)
+    enqueueApproval(conv, second)
+    act(() => { useChatStore.getState().setActiveConversation(conv) })
+    const { result } = renderHook(() => useAgentChat())
+
+    act(() => { result.current.approveToolCall('tc-1') })
+    act(() => { result.current.approveToolCall('tc-1') })
+    act(() => { result.current.rejectToolCall('tc-1') })
+
+    expect(first.answered).toEqual([true])
+    expect(second.answered).toEqual([])
+    expect(result.current.pendingApproval?.id).toBe('tc-2')
   })
 })

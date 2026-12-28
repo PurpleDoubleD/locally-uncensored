@@ -133,7 +133,7 @@
 
 <p>Every tool belongs to a category, and every category has a permission level under Settings, Agent, Agent Permissions: Blocked, Ask First or Auto. The defaults are Web Access and System Info on Auto, and Filesystem, Image Generation, Video Generation, Workflows, Terminal / Shell and Desktop Control on Ask First. "Reset to defaults" restores that table.</p>
 
-<p>With Ask First, a dialog appears before the tool runs, showing the tool and its input, with "Approve" (Enter) and "Reject" (Esc). Read the input, especially for shell_execute: the command runs on your computer. The "Tools" button above the message box opens a per chat override with a row for each category (Web, System, Files, Shell, Screenshot, Image, Video, Workflows), so you can put one chat on Auto without changing the defaults.</p>
+<p>With Ask First, a dialog appears before the tool runs, showing the tool and its input, with "Approve" and "Reject". Esc rejects too. No key approves by itself. Read the input, especially for shell_execute: the command runs on your computer. The "Tools" button above the message box opens a per chat override with a row for each category (Web, System, Files, Shell, Screenshot, Image, Video, Workflows), so you can put one chat on Auto without changing the defaults.</p>
 
 <p>A short tutorial appears the first time you use the agent; "Reset tutorial" under Agent Permissions brings it back.</p>
 
@@ -172,7 +172,7 @@
 
 <p><strong>"Cannot use "(path)" as the workspace: (reason). The folder was not taken. Choose one with "Pick a folder…" instead."</strong> The agent, a remembered default or a typed path pointed at a folder the rules refuse. Use the picker button and choose a project folder.</p>
 
-<p><strong>The agent calls a tool, the dialog appears, and nothing else happens.</strong> It is waiting for you. Press Enter to approve or Esc to reject. If you would rather not be asked in this chat, set the category to Auto under "Tools".</p>
+<p><strong>The agent calls a tool, the dialog appears, and nothing else happens.</strong> It is waiting for you. Click Approve or Reject, or press Esc to reject. If you would rather not be asked in this chat, set the category to Auto under "Tools".</p>
 
 <p><strong>The agent loops on the same tool call.</strong> A small model, or a context window that is too small for the tool catalogue. The tool definitions alone take several thousand tokens of the context before the task begins, which is why Agent mode asks for up to 32,768 tokens; a model whose window is much smaller has little room left. Stop the run, pick a larger model or a larger context, and start a new agent chat.</p>
 

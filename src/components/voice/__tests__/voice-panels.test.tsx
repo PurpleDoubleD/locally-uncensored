@@ -354,6 +354,28 @@ describe('VoiceSessionPanel', () => {
     expect(session.answerVoiceApproval).toHaveBeenCalledTimes(3)
   })
 
+  it('approval: Enter answers nothing by itself, and Escape denies also from a focused button', () => {
+    const view = render(createElement(VoiceSessionPanel))
+    send(...live(), { type: 'tool-waiting', id: 'call-1', name: 'file_write', args: { path: 'a.txt', content: 'milk' } })
+    const approve = within(view.getByTestId('voice-approval')).getByRole('button', { name: 'Approve' })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    fireEvent.keyDown(approve, { key: 'Enter' })
+    expect(session.answerVoiceApproval).not.toHaveBeenCalled()
+    fireEvent.keyDown(approve, { key: 'Escape' })
+    expect(session.answerVoiceApproval).toHaveBeenCalledTimes(1)
+    expect(session.answerVoiceApproval).toHaveBeenCalledWith(false)
+  })
+
+  it('approval: the button of an answered call does not answer the next one', () => {
+    const view = render(createElement(VoiceSessionPanel))
+    send(...live(), { type: 'tool-waiting', id: 'call-1', name: 'file_write', args: { path: 'a.txt', content: 'milk' } })
+    const approve = within(view.getByTestId('voice-approval')).getByRole('button', { name: 'Approve' })
+    send({ type: 'tool-waiting', id: 'call-2', name: 'shell_execute', args: { command: 'ls' } })
+    fireEvent.click(approve)
+    expect(session.answerVoiceApproval).not.toHaveBeenCalled()
+  })
+
   it('approval: the waiting call is the open tool block of the chat, with what it would write and its own two buttons', () => {
     const view = render(createElement(VoiceSessionPanel))
     send(...live(), { type: 'tool-waiting', id: 'call-1', name: 'file_write', args: { path: 'lists/shopping.txt', content: 'milk' } })
