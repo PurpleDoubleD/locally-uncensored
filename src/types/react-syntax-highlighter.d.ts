@@ -27,7 +27,7 @@
  */
 
 declare module 'react-syntax-highlighter/dist/esm/prism-light' {
-  import type { CSSProperties, FC } from 'react'
+  import type { CSSProperties, FC, ReactNode } from 'react'
   import type { Syntax } from 'refractor/core'
 
   export interface PrismLightProps {
@@ -39,6 +39,9 @@ declare module 'react-syntax-highlighter/dist/esm/prism-light' {
     customStyle?: CSSProperties
     /** Props for the inner <code> element. */
     codeTagProps?: { style?: CSSProperties; className?: string }
+    /** What stands in for the outer `<pre>` and the inner `<code>`. */
+    PreTag?: FC<{ children?: ReactNode }>
+    CodeTag?: FC<{ children?: ReactNode }>
     /** The source to highlight. */
     children: string | string[]
   }

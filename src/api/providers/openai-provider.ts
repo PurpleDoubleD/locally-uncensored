@@ -64,6 +64,7 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { lmStudioTtlSeconds } from '../../lib/idle-unload'
 import { endpointKey, withExtraModels } from '../../lib/extra-model-ids'
 import { log } from '../../lib/logger'
+import { ArgsSize } from './args-size'
 import { estimateTokens } from '../../lib/token-estimate'
 import { MOBILE_TEXT, platformText } from '../../lib/platform-text'
 
@@ -1335,7 +1336,7 @@ export class OpenAIProvider implements ProviderClient {
     }
 
     // Accumulate tool call arguments across chunks (OpenAI streams them in pieces)
-    const toolCallAccum: Map<number, { id: string; name: string; args: string }> = new Map()
+    const toolCallAccum: Map<number, { id: string; name: string; args: string; size: ArgsSize }> = new Map()
     let promptTokens = 0
     let completionTokens = 0
     let cachedTokens = 0
@@ -1465,10 +1466,12 @@ export class OpenAIProvider implements ProviderClient {
                 id: tc.id || '',
                 name: tc.function?.name || '',
                 args: tc.function?.arguments || '',
+                size: new ArgsSize(),
               })
             }
             const call = toolCallAccum.get(key)
-            if (call?.name) yield { content: '', toolProgress: { name: call.name, argsChars: call.args.length }, done: false }
+            call?.size.add(tc.function?.arguments || '')
+            if (call?.name) yield { content: '', toolProgress: { name: call.name, argsChars: call.size.chars }, done: false }
           }
         }
 

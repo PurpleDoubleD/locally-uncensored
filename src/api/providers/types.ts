@@ -344,6 +344,7 @@ export interface ChatOptions {
 
 export interface ToolCallProgress {
   name: string
+  /** Characters of the arguments as the tool gets them, escapes undone (GH #334). */
   argsChars: number
 }
 
