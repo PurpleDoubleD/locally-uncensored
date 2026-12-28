@@ -2,7 +2,7 @@
 
 **Ergebnis: alle drei behoben und am 28.12.2026 auf echtem Linux nachgewiesen, vorher und nachher.** Geprüft auf Ubuntu 24.04 und Arch Linux. CachyOS selbst hatten wir nicht, es baut auf Arch auf.
 
-**Entscheidung für David:** Das AppImage bringt jetzt einen H.264-Decoder mit. Es wächst von 134,3 auf 179,9 MB, und H.264 ist in manchen Ländern patentiert (Abschnitt „Lizenz“).
+**Entschieden (David, 28.12.2026):** Das AppImage bringt einen H.264-Decoder mit. Es wächst von 134,3 auf 179,9 MB (Abschnitt „Lizenz“).
 
 ## Ursache
 Das AppImage bringt sein eigenes GStreamer mit und nutzt nur dieses. Es bekommt die Plugins, die auf der Baumaschine liegen, und dort fehlte alles für H.264. Die Codecs auf dem System des Nutzers helfen deshalb nicht.
@@ -56,19 +56,20 @@ Bilder liegen im Notizordner der Zentrale unter `linux-video/`, nicht im Repo.
 
 Der Zuwachs kommt fast ganz von FFmpeg und dem, was Ubuntus FFmpeg verlangt (65 Bibliotheken).
 
-## Lizenz (nur Darstellung, die Entscheidung liegt bei David)
-**Was mitkommt, aus Ubuntu 22.04:** `gstreamer1.0-libav` 1.20.3, FFmpeg 4.4.2 (`libavcodec58` und Verwandte), zwei Dateien aus `gstreamer1.0-plugins-bad` 1.20.3 (H.264/H.265-Parser, WebVTT) und weitere Bibliotheken wie x264 und x265.
+## Lizenz
+**David hat am 28.12.2026 entschieden: Das Linux-Paket darf den H.264-Decoder mitbringen.**
 
-- **Urheberrecht:** Ubuntus FFmpeg steht als Ganzes unter GPL v2 oder neuer, x264 und x265 ebenso, vieles andere unter LGPL, BSD oder MIT. LU steht unter AGPL v3, das verträgt sich nach meinem Verständnis. Wer GPL-Programme weitergibt, muss den Quelltext zugänglich machen. In `third-party/` stehen Hinweise zu anderen Teilen, zu den Bibliotheken im AppImage bisher nicht. Das wäre zu ergänzen, wenn David den Decoder will.
-- **Patente:** H.264 und H.265 sind in manchen Ländern patentiert. Eine GPL-Lizenz deckt das nicht ab. Ob LU beim Weitergeben eine Gebühr schuldet, kann ich nicht beurteilen.
-- **Alternativen:**
-  - Decoder weglassen. Dann bleibt die Galerie im AppImage schwarz, nur mit ehrlicher Meldung.
-  - OpenH264 von Cisco. Deutlich kleiner und unter BSD, aber ohne HEVC. Cisco übernimmt die Patentgebühr nur für die von Cisco selbst verteilte Datei. Nicht ausprobiert.
+Der Hinweis steht in `third-party/LINUX-VIDEO-NOTICES.md`: jedes Paket mit Version, Lizenz, Quelle und Dateien, dazu GPL v2 und LGPL v2.1 im Wortlaut. 66 der 68 neuen Dateien im AppImage sind per Build-ID dem Ubuntu-Paket zugeordnet. Zwei stammen aus dem neueren GCC der Baumaschine (`libgfortran`, `libquadmath`), deren genaue Paketversion ist offen.
+
+- **Urheberrecht:** Ubuntus FFmpeg ist mit `--enable-gpl` gebaut und steht als Ganzes unter GPL v2 oder neuer, ebenso x264, x265, Xvid, Rubber Band und vid.stab. Vieles andere steht unter LGPL, BSD, ISC oder MIT.
+- **Noch offen, nicht Teil dieser Änderung:** Der Hinweis liegt im Repository, nicht im AppImage. Lizenztexte im AppImage und das Bereitstellen der Quelltexte sind als Frage gemeldet.
+- **H.265:** kommt mit, weil derselbe Baustein beides enthält. `libavcodec` ist fest mit x265 verbunden, und der Parser für beide Formate ist eine Datei.
+- **Patente:** H.264 und H.265 sind in manchen Ländern patentiert, eine GPL-Lizenz deckt das nicht ab. Ob Gebühren anfallen, ist hier nicht beurteilt.
 
 Die Versionen sind nicht festgenagelt. Sie kommen signiert aus Ubuntus Paketquelle, wie WebKitGTK auch. Feste Versionen würden brechen, sobald Ubuntu ein Sicherheitsupdate einspielt.
 
 ## Tests
-- `src/lib/__tests__/the-appimage-plays-mp4-clips.test.ts` (neu): ohne Fix 7 von 7 rot, mit Fix 7 von 7 grün.
+- `src/lib/__tests__/the-appimage-plays-mp4-clips.test.ts` (neu): ohne Fix 7 von 7 rot, mit Fix 7 von 7 grün. Dazu später ein achter Test für den Lizenzhinweis.
 - Aus PR 395: `a173-clip-not-gone`, `a173-unplayable-clip-shows-its-folder`, `galleryUrl`, `gallery-wording-per-host`.
 - `tsc -b` und eslint auf den geänderten Dateien sauber.
 - Ganze Testreihe ohne 26 Dateien, die Skripte oder Programme starten: 29131 Tests grün.
@@ -83,7 +84,7 @@ Die Versionen sind nicht festgenagelt. Sie kommen signiert aus Ubuntus Paketquel
 1. Release-AppImage auf einem echten Linux-Rechner mit Grafikkarte, am besten CachyOS oder Arch: ein Video **erzeugen** und in Galerie und Großansicht abspielen, auch mit Ton.
 2. Extend: ein eigenes MP4 hochladen.
 3. deb auf frischem Ubuntu mit `apt install ./datei.deb` installieren und ein Video abspielen.
-4. rpm auf Fedora. Dort ist **nichts geändert und nichts geprüft**. Fehlt der Decoder, greifen die neue Meldung und der ffmpeg-Weg.
+4. rpm auf Fedora. Dort ist **nichts geändert und nichts gestartet**. Nach den Paketlisten kann derselbe Fehler auftreten: Unser rpm verlangt keinen Decoder, und Fedoras WebKitGTK empfiehlt nur `gstreamer1-plugins-good` und `-bad-free`. Fedoras Gruppe „Multimedia“ enthält dagegen `gstreamer1-plugin-libav` und `gstreamer1-plugin-openh264`. Wo sie installiert ist, sollten die Decoder also da sein. Fehlen sie, greifen die neue Meldung und der ffmpeg-Weg.
 
 ## Offene Restzweifel
 - CachyOS, echte Grafikkarte und echter Bildschirm sind nicht geprüft, Ton auch nicht (der Server hat keine Soundkarte).

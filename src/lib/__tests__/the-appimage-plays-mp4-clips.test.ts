@@ -55,4 +55,13 @@ describe('the AppImage plays MP4 clips', () => {
     const recommends = JSON.parse(read('src-tauri/tauri.conf.json')).bundle.linux.deb.recommends
     expect(recommends).toEqual(expect.arrayContaining(['gstreamer1.0-libav', 'gstreamer1.0-plugins-bad']))
   })
+
+  it('what the AppImage brings is named with its license', () => {
+    const notices = read('third-party/LINUX-VIDEO-NOTICES.md')
+    const shipped = read(SCRIPT).match(/^from_bad=\((.+)\)$/m)![1].split(' ')
+    expect(shipped.length).toBeGreaterThan(0)
+    for (const file of [...shipped, ...ALL.map((f) => f.split('/').pop()!), 'libx264.so.163', 'libx265.so.199']) expect(notices, file).toContain(`\`${file}\``)
+    expect(notices).toMatch(/GNU GENERAL PUBLIC LICENSE\s+Version 2, June 1991/)
+    expect(notices).toMatch(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1, February 1999/)
+  })
 })

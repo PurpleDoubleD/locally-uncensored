@@ -19,7 +19,8 @@
 #                              that nothing here uses): the H.264/H.265 parsers,
 #                              and the WebVTT encoder WebKit asks for
 # Licences: Ubuntu's FFmpeg build is GPL v2 or later, as are x264 and x265 that
-# it links; the two plugins are LGPL. LU itself is AGPL v3.
+# it links; the two plugins are LGPL. LU itself is AGPL v3. Everything this
+# brings is listed in third-party/LINUX-VIDEO-NOTICES.md.
 set -euo pipefail
 
 from_bad=(libgstvideoparsersbad.so libgstsubenc.so)
