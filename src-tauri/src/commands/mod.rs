@@ -30,6 +30,8 @@ pub mod download_mobile;
 #[cfg_attr(not(mobile), allow(dead_code))]
 pub mod app_update;
 pub mod engine;
+#[cfg(desktop)]
+pub mod engine_clock;
 pub mod engine_idle;
 pub mod engine_key;
 // The engine of a phone, where no sidecar can be started. Also built into a
