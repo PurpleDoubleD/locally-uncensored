@@ -29,7 +29,6 @@ import { useChatStore } from '../stores/chatStore'
 import { useModelStore } from '../stores/modelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useUIStore } from '../stores/uiStore'
-import { useCodexStore } from '../stores/codexStore'
 import { useSidePanelStore } from '../stores/sidePanelStore'
 import { exportConversation } from '../lib/chat-export'
 import { usesCommandKey } from '../lib/capabilities'
@@ -190,7 +189,7 @@ export const SHORTCUT_ACTIONS: Readonly<Record<ShortcutId, () => void>> = {
   // The panel stands beside a conversation, so nothing happens elsewhere.
   'toggle-panel': () => {
     if (useUIStore.getState().currentView !== 'chat') return
-    useSidePanelStore.getState().toggle(useCodexStore.getState().chatMode === 'codex' ? 'code' : 'chat')
+    useSidePanelStore.getState().toggle(useChatStore.getState().activeConversationId)
   },
 }
 

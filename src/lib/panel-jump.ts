@@ -16,21 +16,21 @@ function here() {
 export function jumpToFile(path: string, line?: number): boolean {
   const at = here()
   if (!at?.files) return false
-  useSidePanelStore.getState().showFile(at.surface, at.id, path, line)
+  useSidePanelStore.getState().showFile(at.id, path, line)
   return true
 }
 
 export function jumpToChange(path: string): boolean {
   const at = here()
   if (!at?.files) return false
-  useSidePanelStore.getState().showChange(at.surface, at.id, path)
+  useSidePanelStore.getState().showChange(at.id, path)
   return true
 }
 
 export function jumpToResult(resultId: string): boolean {
   const at = here()
   if (!at) return false
-  useSidePanelStore.getState().showResult(at.surface, at.id, resultId)
+  useSidePanelStore.getState().showResult(at.id, resultId)
   return true
 }
 
@@ -39,7 +39,7 @@ export function jumpToResult(resultId: string): boolean {
 export function jumpToPreview(target: PreviewTarget): boolean {
   const at = here()
   if (!at || panelCovers(useUIStore.getState().viewportWidth)) return false
-  useSidePanelStore.getState().showPreview(at.surface, at.id, target)
+  useSidePanelStore.getState().showPreview(at.id, target)
   return true
 }
 

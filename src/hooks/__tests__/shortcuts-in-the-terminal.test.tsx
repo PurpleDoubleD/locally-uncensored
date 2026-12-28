@@ -16,13 +16,13 @@ function App() {
   useKeyboardShortcuts()
   return <div className="xterm"><textarea aria-label="shell" /></div>
 }
-const open = () => useSidePanelStore.getState().open.code
+const open = () => useSidePanelStore.getState().openIn.includes('')
 const press = (key: string, mod: object) => fireEvent.keyDown(screen.getByLabelText('shell'), { key, ...mod })
 
 beforeEach(() => {
   useUIStore.setState({ viewportWidth: 1400, currentView: 'chat' })
   useCodexStore.setState({ chatMode: 'codex' })
-  useSidePanelStore.setState({ open: { code: true, chat: false }, mounted: { surface: 'code', files: true, filled: true } })
+  useSidePanelStore.setState({ openIn: [''], mounted: { surface: 'code', files: true, filled: true } })
   render(<App />)
 })
 afterEach(cleanup)

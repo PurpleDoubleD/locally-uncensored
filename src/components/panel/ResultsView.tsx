@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { Check, Copy, Download, FileText, Film, Image as ImageIcon, Loader2, Music, Play } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
-import { useSidePanelStore, type PanelSurface } from '../../stores/sidePanelStore'
+import { useSidePanelStore } from '../../stores/sidePanelStore'
 import { previewLanguageFor } from '../../lib/file-preview'
 import { formatBytes } from '../../lib/formatters'
 import { saveOrShare } from '../../lib/save-or-share'
@@ -34,29 +34,29 @@ const DOCS = 4
 const isMedia = (r: ChatResult): r is MediaResult => r.kind === 'image' || r.kind === 'video'
 
 /** Where a result opens. */
-function openResult(surface: PanelSurface, conversationId: string | null, r: ChatResult): void {
+function openResult(conversationId: string | null, r: ChatResult): void {
   if (!conversationId) return
   const panel = useSidePanelStore.getState()
-  if (r.kind === 'file') panel.showFile(surface, conversationId, r.path)
+  if (r.kind === 'file') panel.showFile(conversationId, r.path)
   else if (r.kind === 'text' && isHtmlSnippet(r.artifact.content, previewLanguageFor(r.name))) {
-    panel.showPreview(surface, conversationId, { kind: 'page', title: r.name, code: r.artifact.content, language: previewLanguageFor(r.name) })
-  } else panel.showResult(surface, conversationId, r.id)
+    panel.showPreview(conversationId, { kind: 'page', title: r.name, code: r.artifact.content, language: previewLanguageFor(r.name) })
+  } else panel.showResult(conversationId, r.id)
 }
 
-interface ListProps { surface: PanelSurface; results: readonly ChatResult[]; folder: PanelFolder }
+interface ListProps { results: readonly ChatResult[]; folder: PanelFolder }
 
 type PickProps = { onPick?: (id: string) => void }
 
-function Thumbs({ surface, results, onPick }: Pick<ListProps, 'surface' | 'results'> & PickProps) {
+function Thumbs({ results, onPick }: Pick<ListProps, 'results'> & PickProps) {
   const conversationId = useChatStore((s) => s.activeConversationId)
   return results.filter(isMedia).map((r) => (
-    <button key={r.id} type="button" onClick={() => { onPick?.(r.id); openResult(surface, conversationId, r) }} title={r.name} data-panel-row="" className="relative aspect-square overflow-hidden rounded-md bg-gray-200/60 dark:bg-white/[0.05]" data-testid="result-media">
+    <button key={r.id} type="button" onClick={() => { onPick?.(r.id); openResult(conversationId, r) }} title={r.name} data-panel-row="" className="relative aspect-square overflow-hidden rounded-md bg-gray-200/60 dark:bg-white/[0.05]" data-testid="result-media">
       <Media result={r} thumb />
     </button>
   ))
 }
 
-function DocumentRows({ surface, results, folder, onPick }: ListProps & PickProps) {
+function DocumentRows({ results, folder, onPick }: ListProps & PickProps) {
   const conversationId = useChatStore((s) => s.activeConversationId)
   return results.filter((r) => !isMedia(r)).map((r) => {
     const Icon = ICON[r.kind]
@@ -68,14 +68,14 @@ function DocumentRows({ surface, results, folder, onPick }: ListProps & PickProp
         name={r.name}
         note={r.kind === 'text' ? formatBytes(r.artifact.content.length) : r.kind === 'file' ? dirName(r.path, folder) : ''}
         title={r.kind === 'file' ? r.path : r.name}
-        onClick={() => { onPick?.(r.id); openResult(surface, conversationId, r) }}
+        onClick={() => { onPick?.(r.id); openResult(conversationId, r) }}
       />
     )
   })
 }
 
 /** What the chat made, as a part of the overview: the newest of it. */
-export function ResultsSection({ surface, results, folder, onAll }: ListProps & { onAll: () => void }) {
+export function ResultsSection({ results, folder, onAll }: ListProps & { onAll: () => void }) {
   if (results.length === 0) return null
   const media = results.filter(isMedia)
   const rest = results.filter((r) => !isMedia(r))
@@ -83,15 +83,15 @@ export function ResultsSection({ surface, results, folder, onAll }: ListProps & 
   return (
     <PanelSectionBox section="results" title="Results" data-testid="overview-results">
       {media.length > 0 && (
-        <div className="grid grid-cols-5 gap-1.5 px-3.5 pb-1.5 pt-0.5"><Thumbs surface={surface} results={media.slice(0, THUMBS)} /></div>
+        <div className="grid grid-cols-5 gap-1.5 px-3.5 pb-1.5 pt-0.5"><Thumbs results={media.slice(0, THUMBS)} /></div>
       )}
-      <DocumentRows surface={surface} results={rest.slice(0, DOCS)} folder={folder} />
+      <DocumentRows results={rest.slice(0, DOCS)} folder={folder} />
       {more && <PanelRow name={`All ${results.length} results`} quiet onClick={onAll} />}
     </PanelSectionBox>
   )
 }
 
-export function ResultsView({ surface, results, folder }: ListProps) {
+export function ResultsView({ results, folder }: ListProps) {
   const conversationId = useChatStore((s) => s.activeConversationId)
   // Which one is open is kept per chat in the store: a click in the
   // conversation opens one too.
@@ -112,9 +112,9 @@ export function ResultsView({ surface, results, folder }: ListProps) {
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto py-1.5 scrollbar-thin">
           {results.some(isMedia) && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5 px-3.5 pb-2 pt-1.5"><Thumbs surface={surface} results={results} onPick={setPicked} /></div>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5 px-3.5 pb-2 pt-1.5"><Thumbs results={results} onPick={setPicked} /></div>
           )}
-          <DocumentRows surface={surface} results={results} folder={folder} onPick={setPicked} />
+          <DocumentRows results={results} folder={folder} onPick={setPicked} />
         </div>
       )}
     </div>

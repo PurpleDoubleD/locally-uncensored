@@ -10,6 +10,7 @@
 import { create } from 'zustand'
 import { backendCall, isTauri } from '../../api/backend'
 import { useChatStore } from '../../stores/chatStore'
+import { folderMayHaveChanged } from './folder-watch'
 
 export interface TerminalSession {
   conversationId: string
@@ -96,6 +97,7 @@ export async function startTerminal(conversationId: string, where: { workingDire
       if (!useTerminalStore.getState().sessions[conversationId]) return
       if (e.kind === 'exit') { patch(conversationId, { status: 'ended', id: null }); rememberOpen(); return }
       output.set(conversationId, ((output.get(conversationId) ?? '') + e.text).slice(-KEEP_CHARS))
+      folderMayHaveChanged()
       const view = listeners.get(conversationId)
       if (!view?.live) unseen.set(conversationId, (unseen.get(conversationId) ?? 0) + e.text.length)
       view?.draw(e.text)

@@ -57,6 +57,8 @@ import {
 import { resolveWorkspacePath } from '../../api/agents/workspace-resolve'
 import { StagedChangesBar } from './StagedChangesPanel'
 import { SidePanel } from '../panel/SidePanel'
+import { useFolderPick } from '../panel/file-tree'
+import { usePanelFolder } from '../panel/folder'
 import { usePanelOpen, useSidePanelStore } from '../../stores/sidePanelStore'
 import { PhoneWritesLine } from './PhoneWritesLine'
 import { SlashStepsBlock } from './SlashStepsBlock'
@@ -208,7 +210,8 @@ export function CodexView() {
   const lockReason = codexBusyReason({ sendsInFlight, threads, generating: generatingMap, loop })
   // The open panel says itself why the folder is held (explorer-workdir-lock)
   // and what waits, so neither stands here a second time.
-  const panelOpen = usePanelOpen('code')
+  const panelOpen = usePanelOpen(activeConversationId)
+  const folderPick = useFolderPick(usePanelFolder('code'))
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
 
   // Where the agent goes while no folder is picked: a per-chat workspace or
@@ -417,7 +420,7 @@ export function CodexView() {
             are no pending changes for the active chat, so non-stage-mode
             users never see it. The diffs are in the right panel, and while
             that is open it has these buttons itself. */}
-        {!panelOpen && <StagedChangesBar chatId={activeConversationId} onReview={() => useSidePanelStore.getState().show('code', activeConversationId, 'overview')} />}
+        {!panelOpen && <StagedChangesBar chatId={activeConversationId} onReview={() => useSidePanelStore.getState().show(activeConversationId, 'overview')} />}
         <PhoneWritesLine chatId={activeConversationId} />
 
         {/* Messages */}
@@ -445,8 +448,9 @@ export function CodexView() {
                   Auskunft, und steht jetzt im ruhigen Ton der Absaetze darueber. */}
               {!codexWorkingDir && (
                 <p className={`${QUIET_HINT_TEXT} mt-2`} data-testid="codex-no-folder-hint">
-                  No folder picked. The agent works in {fallbackLabel}. Pick a project with
-                  "Select folder..." in the panel on the right.
+                  No folder picked. The agent works in {fallbackLabel}.{' '}
+                  <button type="button" onClick={() => void folderPick.pick()} className="underline underline-offset-2 hover:text-gray-900 dark:hover:text-gray-100">Select folder...</button>
+                  {folderPick.refused && <span className="mt-1 block text-red-600 dark:text-red-400">{folderPick.refused}</span>}
                 </p>
               )}
               {/* With the side panel collapsed the latest code chats stand

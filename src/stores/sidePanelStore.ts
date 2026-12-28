@@ -13,12 +13,15 @@ import { readViewportWidth, useUIStore } from './uiStore'
  * from it at a time opens as a sheet. The terminal is a drawer under both, so
  * it is there next to a file, a page or the overview.
  *
+ * Whether it is open belongs to the conversation: a new one starts without it,
+ * and nothing opened beside one chat stands half empty beside the next.
+ *
  * Kept over a restart: both widths, the height of the drawer, the folded
- * sections, and per surface whether the panel is open. What a sheet points AT
- * (a file, a page, a picture) belongs to one conversation and to this session.
+ * sections, and the conversations it is open in. What a sheet points AT (a
+ * file, a page, a picture) belongs to one conversation and to this session.
  */
 
-/** Where the panel stands. Code opens with it, a chat starts without. */
+/** Where the panel stands. */
 export type PanelSurface = 'code' | 'chat'
 
 /** The overview, or the sheet that is open. */
@@ -79,8 +82,6 @@ export type PreviewTarget =
  *  shown again after the user scrolled away from it. */
 export interface FileFocus { path: string; line?: number; seq: number }
 
-interface PerSurface<T> { code: T; chat: T }
-
 /** The key of a conversation; an empty one while none is open. */
 type Conv = string | null
 
@@ -90,14 +91,16 @@ interface SidePanelState {
   sheetWidth: number | null
   terminalHeight: number
   folded: PanelSection[]
-  open: PerSurface<boolean>
+  /** The conversations the panel is open in, the last one opened last. */
+  openIn: string[]
   /** The panel that belongs to the screen now: whether it has a folder, and
    *  whether there is anything to show. The conversation only offers to open
-   *  something in it while it is there. */
-  mounted: { surface: PanelSurface; files: boolean; filled: boolean } | null
-  /** In a narrow window the panel lies over the conversation. That is a state
-   *  of the window and never written down. */
-  narrowOpen: boolean
+   *  something in it while it is there. `asked`: the conversation asks the
+   *  user something, so in a narrow window nothing may lie over it. */
+  mounted: { surface: PanelSurface; files: boolean; filled: boolean; asked?: boolean } | null
+  /** In a narrow window the panel lies over the conversation, over this one.
+   *  That is a state of the window and never written down. */
+  narrowOpen: string | null
   terminalUp: boolean
   view: Record<string, PanelView | undefined>
   file: Record<string, FileFocus | undefined>
@@ -110,18 +113,18 @@ interface SidePanelState {
   setSheetWidth: (width: number, room: number) => void
   setTerminalHeight: (height: number, panelHeight: number) => void
   toggleSection: (section: PanelSection) => void
-  setOpen: (surface: PanelSurface, open: boolean) => void
-  toggle: (surface: PanelSurface) => void
+  setOpen: (id: Conv, open: boolean) => void
+  toggle: (id: Conv) => void
   setTerminalUp: (up: boolean) => void
   /** Open the panel on this view: a click, or a question that waits. */
-  show: (surface: PanelSurface, id: Conv, view: PanelView) => void
+  show: (id: Conv, view: PanelView) => void
   /** Back to the overview. What was open is not forgotten. */
   back: (id: Conv) => void
-  showFile: (surface: PanelSurface, id: Conv, path: string, line?: number) => void
-  showChange: (surface: PanelSurface, id: string, path: string) => void
-  showResult: (surface: PanelSurface, id: string, resultId: string) => void
+  showFile: (id: Conv, path: string, line?: number) => void
+  showChange: (id: string, path: string) => void
+  showResult: (id: string, resultId: string) => void
   closeResult: (id: string) => void
-  showPreview: (surface: PanelSurface, id: Conv, target: PreviewTarget) => void
+  showPreview: (id: Conv, target: PreviewTarget) => void
   setPreview: (id: Conv, target: PreviewTarget | undefined) => void
   /** The first message of a new chat gives it its id. What the user had open
    *  before that belongs to it now. */
@@ -131,15 +134,15 @@ interface SidePanelState {
 let seq = 0
 const nextSeq = () => ++seq
 
-/** The old Explorer kept its width and whether it was folded in the UI store
- *  (until 3.1.10). What a stored UI state still carries of it. */
-export function legacyPanelState(old: { explorerWidth?: unknown; explorerCollapsed?: unknown }): { width?: number; codeOpen?: boolean } {
-  return {
-    // 280 was the default there and says nothing about a wish.
-    ...(typeof old.explorerWidth === 'number' && old.explorerWidth !== 280 ? { width: old.explorerWidth } : {}),
-    ...(typeof old.explorerCollapsed === 'boolean' ? { codeOpen: !old.explorerCollapsed } : {}),
-  }
+/** The old Explorer kept its width in the UI store (until 3.1.10). What a
+ *  stored UI state still carries of it. */
+export function legacyPanelState(old: { explorerWidth?: unknown }): { width?: number } {
+  // 280 was the default there and says nothing about a wish.
+  return typeof old.explorerWidth === 'number' && old.explorerWidth !== 280 ? { width: old.explorerWidth } : {}
 }
+
+/** Conversations whose open panel is remembered. The oldest give way. */
+const OPEN_KEPT = 200
 
 export const useSidePanelStore = create<SidePanelState>()(
   persist(
@@ -152,9 +155,9 @@ export const useSidePanelStore = create<SidePanelState>()(
         terminalHeight: TERMINAL_DEFAULT_HEIGHT,
         // The chat beside shows the plan in full, so here it starts as one line.
         folded: ['plan'],
-        open: { code: old.codeOpen ?? true, chat: false },
+        openIn: [],
         mounted: null,
-        narrowOpen: false,
+        narrowOpen: null,
         terminalUp: false,
         view: {},
         file: {},
@@ -167,34 +170,42 @@ export const useSidePanelStore = create<SidePanelState>()(
         setTerminalHeight: (height, panelHeight) => set({ terminalHeight: clampTerminalHeight(height, panelHeight) }),
         toggleSection: (section) =>
           set((s) => ({ folded: s.folded.includes(section) ? s.folded.filter((x) => x !== section) : [...s.folded, section] })),
-        setOpen: (surface, open) =>
-          set((s) => (narrow() ? { narrowOpen: open } : { open: { ...s.open, [surface]: open } })),
-        toggle: (surface) => {
+        setOpen: (id, open) =>
+          set((s) => {
+            const key = id ?? ''
+            if (narrow()) return s.mounted?.asked && open ? s : { narrowOpen: open ? key : null }
+            const others = s.openIn.filter((x) => x !== key)
+            return { openIn: open ? [...others, key].slice(-OPEN_KEPT) : others }
+          }),
+        toggle: (id) => {
           const s = get()
-          s.setOpen(surface, !(narrow() ? s.narrowOpen : s.open[surface]))
+          const open = isOpen(s, id, narrow())
+          // Nothing to show, nothing to open: the switch is not there either.
+          if (!open && s.mounted && !s.mounted.filled) return
+          s.setOpen(id, !open)
         },
         setTerminalUp: (up) => set({ terminalUp: up }),
-        show: (surface, id, view) => {
+        show: (id, view) => {
           set((s) => ({ view: { ...s.view, [id ?? '']: view } }))
-          get().setOpen(surface, true)
+          get().setOpen(id, true)
         },
         back: (id) => set((s) => ({ view: { ...s.view, [id ?? '']: 'overview' } })),
-        showFile: (surface, id, path, line) => {
+        showFile: (id, path, line) => {
           set((s) => ({ file: { ...s.file, [id ?? '']: { path, line, seq: nextSeq() } } }))
-          get().show(surface, id, 'file')
+          get().show(id, 'file')
         },
-        showChange: (surface, id, path) => {
+        showChange: (id, path) => {
           set((s) => ({ changeFocus: { ...s.changeFocus, [id]: { path, seq: nextSeq() } } }))
-          get().show(surface, id, 'changes')
+          get().show(id, 'changes')
         },
-        showResult: (surface, id, resultId) => {
+        showResult: (id, resultId) => {
           set((s) => ({ resultFocus: { ...s.resultFocus, [id]: resultId } }))
-          get().show(surface, id, 'results')
+          get().show(id, 'results')
         },
         closeResult: (id) => set((s) => ({ resultFocus: { ...s.resultFocus, [id]: undefined } })),
-        showPreview: (surface, id, target) => {
+        showPreview: (id, target) => {
           get().setPreview(id, target)
-          get().show(surface, id, 'preview')
+          get().show(id, 'preview')
         },
         setPreview: (id, target) => set((s) => ({ preview: { ...s.preview, [id ?? '']: target } })),
         adopt: (id) =>
@@ -202,6 +213,8 @@ export const useSidePanelStore = create<SidePanelState>()(
             view: { ...s.view, [id]: s.view[''], '': undefined },
             file: { ...s.file, [id]: s.file[''], '': undefined },
             preview: { ...s.preview, [id]: s.preview[''], '': undefined },
+            openIn: s.openIn.map((x) => (x === '' ? id : x)),
+            narrowOpen: s.narrowOpen === '' ? id : s.narrowOpen,
           })),
       }
     },
@@ -211,16 +224,16 @@ export const useSidePanelStore = create<SidePanelState>()(
       version: 1,
       // The first version. `merge` below checks every field on its own.
       migrate: (persisted) => persisted as SidePanelState,
-      partialize: (s) => ({ width: s.width, sheetWidth: s.sheetWidth, terminalHeight: s.terminalHeight, folded: s.folded, open: s.open }),
+      partialize: (s) => ({ width: s.width, sheetWidth: s.sheetWidth, terminalHeight: s.terminalHeight, folded: s.folded, openIn: s.openIn.filter(Boolean) }),
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Pick<SidePanelState, 'width' | 'sheetWidth' | 'terminalHeight' | 'folded' | 'open'>>
+        const p = (persisted ?? {}) as Partial<Pick<SidePanelState, 'width' | 'sheetWidth' | 'terminalHeight' | 'folded' | 'openIn'>>
         return {
           ...current,
           ...(typeof p.width === 'number' ? { width: p.width } : {}),
           ...(typeof p.sheetWidth === 'number' ? { sheetWidth: p.sheetWidth } : {}),
           ...(typeof p.terminalHeight === 'number' ? { terminalHeight: p.terminalHeight } : {}),
           folded: Array.isArray(p.folded) ? SECTIONS.filter((x) => p.folded!.includes(x)) : current.folded,
-          open: { ...current.open, ...p.open },
+          openIn: Array.isArray(p.openIn) ? p.openIn.filter((x) => typeof x === 'string' && !!x) : current.openIn,
         }
       },
     },
@@ -231,10 +244,14 @@ export const useSidePanelStore = create<SidePanelState>()(
 // old fields with its next change, and the next start would not find them.
 if (Object.keys(legacyPanelState(useUIStore.getState() as object)).length > 0) useSidePanelStore.setState({})
 
-/** Whether the panel stands open on this surface right now. */
-export function usePanelOpen(surface: PanelSurface): boolean {
+function isOpen(s: Pick<SidePanelState, 'openIn' | 'narrowOpen'>, id: Conv, narrow: boolean): boolean {
+  return narrow ? s.narrowOpen === (id ?? '') : s.openIn.includes(id ?? '')
+}
+
+/** Whether the panel stands open beside this conversation right now. */
+export function usePanelOpen(id: Conv): boolean {
   const narrow = useUIStore((s) => panelCovers(s.viewportWidth))
-  return useSidePanelStore((s) => (narrow ? s.narrowOpen : s.open[surface]))
+  return useSidePanelStore((s) => isOpen(s, id, narrow))
 }
 
 /** What the panel shows for this conversation. */

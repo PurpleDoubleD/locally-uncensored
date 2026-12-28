@@ -105,4 +105,21 @@ describe('the shells of the Terminal view', () => {
     expect(terminal.takeTerminalOutput(chat, true)).toEqual({ seen: 'before seen ', fresh: 'while lowered' })
     expect(terminal.takeTerminalOutput(chat, true)).toEqual({ seen: 'before seen while lowered', fresh: '' })
   })
+
+  it('what the shell printed may have changed the folder, and a stream of it is one look in two seconds', async () => {
+    const { terminal, chat } = await load()
+    const { useCodexStore } = await import('../../../stores/codexStore')
+    const looks = () => useCodexStore.getState().fileTreeVersion
+    await terminal.startTerminal(chat, {})
+    vi.useFakeTimers({ now: Date.now() })
+    try {
+      const say = () => channels.at(-1)!.onmessage({ kind: 'data', text: '% ' })
+      const before = looks()
+      say()
+      vi.advanceTimersByTime(500)
+      expect(looks()).toBe(before + 1)
+      for (let i = 0; i < 40; i++) { say(); vi.advanceTimersByTime(100) }
+      expect(looks()).toBeLessThanOrEqual(before + 3)
+    } finally { vi.useRealTimers() }
+  })
 })

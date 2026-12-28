@@ -43,6 +43,7 @@ import { render, screen, fireEvent, act, waitFor, cleanup } from '@testing-libra
 import * as backend from '../../../api/backend'
 import { useCodexStore } from '../../../stores/codexStore'
 import { SidePanel } from '../../panel/SidePanel'
+import { useSidePanelStore } from '../../../stores/sidePanelStore'
 import { workspacePickRefusedMessage } from '../../../lib/workspace-rejected'
 
 const src = (...parts: string[]) => readFileSync(resolve(__dirname, '..', '..', '..', ...parts), 'utf8')
@@ -176,6 +177,7 @@ describe('die Ablehnung im leeren Zustand', () => {
     })
     useCodexStore.setState({ workingDirectory: '' })
 
+    useSidePanelStore.setState({ openIn: [''] })
     render(createElement(SidePanel, { surface: 'code' }))
     expect(screen.queryByTestId('explorer-no-folder'), 'ohne Klick steht der leere Zustand da')
       .not.toBeNull()
@@ -200,6 +202,7 @@ describe('die Ablehnung im leeren Zustand', () => {
     useCodexStore.setState({ workingDirectory: '/Users/x/existing-project' })
 
     const fsList = () => vi.mocked(backend.backendCall).mock.calls.filter(([cmd]) => cmd === 'fs_list').length
+    useSidePanelStore.setState({ openIn: [''] })
     render(createElement(SidePanel, { surface: 'code' }))
     // The root has loaded once before anything is picked.
     await waitFor(() => expect(fsList()).toBeGreaterThan(0))

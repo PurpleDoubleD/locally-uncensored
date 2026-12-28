@@ -69,7 +69,7 @@ beforeEach(() => {
   useAgentModeStore.setState({ workspaces: {} })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
   useChatStore.setState({ conversations: [], activeConversationId: null })
-  useSidePanelStore.setState({ open: { code: true, chat: false }, view: {} })
+  useSidePanelStore.setState({ openIn: [''], view: {} })
 })
 afterEach(() => cleanup())
 
@@ -84,7 +84,7 @@ describe('the header shows the folder, so it also gives it back', () => {
     // The column hides its own Remove control when collapsed; the header is
     // the exit the report asked for, so it must not depend on that state.
     act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
-    act(() => useSidePanelStore.getState().setOpen('code', false))
+    act(() => useSidePanelStore.getState().setOpen(null, false))
     await show()
     expect(removeButton()).not.toBeNull()
   })
@@ -150,7 +150,7 @@ describe('the header shows the folder, so it also gives it back', () => {
     act(() => {
       useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH)
       useCodexStore.getState().beginSend()
-      useSidePanelStore.getState().setOpen('code', false)
+      useSidePanelStore.getState().setOpen(null, false)
     })
     await show()
     const lock = screen.getByTestId('codex-workdir-lock')

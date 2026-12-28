@@ -29,6 +29,7 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react'
 import * as backend from '../../../api/backend'
 import { useCodexStore } from '../../../stores/codexStore'
 import { SidePanel } from '../../panel/SidePanel'
+import { useSidePanelStore } from '../../../stores/sidePanelStore'
 
 describe('die Code-Reiter-Kopfzeile fragt den gemerkten Ordner zuerst', () => {
   afterEach(() => {
@@ -53,6 +54,7 @@ describe('die Code-Reiter-Kopfzeile fragt den gemerkten Ordner zuerst', () => {
     // Installation nicht mehr kennt (geleerte Daten, frischer Rechner).
     useCodexStore.setState({ workingDirectory: '/Users/x/stale-project' })
 
+    useSidePanelStore.setState({ openIn: [''] })
     render(createElement(SidePanel, { surface: 'code' }))
 
     // Bis die Ablehnung da ist, nicht eine feste Zeit lang.
@@ -75,6 +77,7 @@ describe('die Code-Reiter-Kopfzeile fragt den gemerkten Ordner zuerst', () => {
     })
     useCodexStore.setState({ workingDirectory: '/Users/x/still-allowed' })
 
+    useSidePanelStore.setState({ openIn: [''] })
     render(createElement(SidePanel, { surface: 'code' }))
 
     await waitFor(() => {
