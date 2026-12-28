@@ -294,6 +294,26 @@ describe('GH #294 on the desktop: a search that is owed runs', () => {
     expect(answer.content).toContain(FROM_RESULT)
   })
 
+  // "search the web: ..." gave the right answer and the Tavily account showed
+  // no call: a page the model opens at an address it knows asks no search service.
+  it.each([ORDER, 'When did Dolly Parton die'])('a page the model opened by itself is not the search: %s', async (text) => {
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, webStrictUrls: false } }))
+    const inner = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/chat/completions') && modelRequests.length === 0) {
+        modelRequests.push(JSON.parse(String(init?.body)))
+        const call = { index: 0, id: 'c1', type: 'function', function: { name: 'web_fetch', arguments: JSON.stringify({ url: 'https://example.org/wiki' }) } }
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`, {
+          status: 200, headers: { 'content-type': 'text/event-stream' },
+        })
+      }
+      return inner(input, init)
+    })
+    const { calls } = await ask(text)
+    expect(calls.map((c) => c.toolName)).toEqual(['web_fetch', 'web_research'])
+    expect(searches).toHaveLength(1)
+  })
+
   it('once per run, and never with the web blocked for this chat', async () => {
     await ask('Is Dolly Parton still alive?')
     expect(searches).toHaveLength(1)
