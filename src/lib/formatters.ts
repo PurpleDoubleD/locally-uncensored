@@ -128,7 +128,10 @@ export function nextSpeed(
 
 // #162: the bracket next to the Rebuilding spinner. Empty until the backend
 // has announced a total, so a plain spinner never grows a "(0 B of 0 B)".
-export function downloadSuffix(p: { progress: number; total: number; speed: number }): string {
+export function downloadSuffix(p: { progress: number; total: number; speed: number; unpacking?: string }): string {
+  // GH #402: once the downloads are in, what is being unpacked says more than
+  // a full byte count.
+  if (p.unpacking) return ` (${p.unpacking})`
   if (!p.total) return ''
   const parts = [`${formatBytes(p.progress)} of ${formatBytes(p.total)}`]
   if (p.speed > 0) {

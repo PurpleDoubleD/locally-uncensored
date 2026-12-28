@@ -192,6 +192,10 @@ pub fn install_comfyui_status(state: State<'_, AppState>) -> Result<serde_json::
         "download_progress": install.download_progress,
         "download_total": install.download_total,
         "download_speed": install.download_speed,
+        // GH #402: what pip unpacks once the downloads are in.
+        "install_line": install.install_line,
+        "install_done": install.install_done,
+        "install_total": install.install_total,
     }))
 }
 

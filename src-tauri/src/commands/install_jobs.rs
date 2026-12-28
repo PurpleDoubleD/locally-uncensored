@@ -75,9 +75,10 @@ pub(crate) fn job_from_state(id: &str, label: &str, st: &InstallState, can_cance
         id: id.to_string(),
         label: label.to_string(),
         status: status.to_string(),
-        phase: job_phase(&st.phase, &st.logs),
+        phase: if live && !st.install_line.is_empty() { st.install_line.clone() } else { job_phase(&st.phase, &st.logs) },
         progress: st.download_progress,
-        total: st.download_total,
+        // GH #402: while pip unpacks there are no bytes to count.
+        total: if st.install_line.is_empty() { st.download_total } else { 0 },
         speed: st.download_speed.max(0.0) as u64,
         can_cancel: live && can_cancel,
         note: if !live { String::new() } else if can_cancel { NO_PAUSE.to_string() } else { NO_STOP.to_string() },
