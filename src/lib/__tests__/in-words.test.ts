@@ -14,7 +14,7 @@ const src = (path: string) => readFileSync(resolve(__dirname, '../../..', path),
 
 describe('what the system says', () => {
   it('is known word for word: a sentence changed at its source has to change here', () => {
-    const rust = (src('src-tauri/src/commands/filesystem.rs') + src('src-tauri/src/commands/pty.rs')).replace(/\\\n\s*/g, '')
+    const rust = (src('src-tauri/src/commands/filesystem.rs') + src('src-tauri/src/commands/pty.rs') + src('src-tauri/src/agent_approval.rs')).replace(/\\\n\s*/g, '')
     for (const key of SAID.filter((k) => k.startsWith('panel.sys.'))) {
       const text = en[key]
       const refused = /^Not an allowed workspace folder \((.+)\): \{path\}$/.exec(text)

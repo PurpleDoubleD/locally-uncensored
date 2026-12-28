@@ -5,7 +5,7 @@ import { en } from '../i18n/en'
  *  shows. `__tests__/in-words.test.ts` holds them against their source. */
 export const SAID: MessageKey[] = [
   'panel.docsNotSearched', 'panel.noEmbedBackend', 'panel.noTextInFile', 'panel.smallContext',
-  'panel.sys.noFolder', 'panel.sys.manyTerminals', 'panel.sys.driveRoot', 'panel.sys.homeRoot', 'panel.sys.systemRoot', 'panel.sys.notPicked',
+  'panel.sys.noFolder', 'panel.sys.manyTerminals', 'panel.sys.refused', 'panel.sys.driveRoot', 'panel.sys.homeRoot', 'panel.sys.systemRoot', 'panel.sys.notPicked',
   'panel.sys.noFile', 'panel.sys.notAFolder', 'panel.sys.tooLarge',
 ]
 

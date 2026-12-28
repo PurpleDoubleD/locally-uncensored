@@ -77,7 +77,7 @@ export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string
           title={tr('panel.dismissPlan')}
           className="lu-control"
         >
-          {tr('common.dismiss')}
+          {tr('panel.dropPlan')}
         </button>
         {expanded && <button
           onClick={approve}
