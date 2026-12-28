@@ -143,6 +143,8 @@ describe('searchFallbackQuery: the model answered without a call', () => {
     userText: 'Search the web: who won the 2026 FIFA World Cup?',
     finalTurnWithoutCall: true,
     callsRunSoFar: 0,
+    searchesRunSoFar: 0,
+    pagesReadSoFar: 0,
     searchOffered: true,
     readOnly: false,
     alreadyDone: false,
@@ -158,7 +160,19 @@ describe('searchFallbackQuery: the model answered without a call', () => {
 
   it('not when the model did call something, now or earlier in the run', () => {
     expect(searchFallbackQuery({ ...asReported, finalTurnWithoutCall: false })).toBeNull()
-    expect(searchFallbackQuery({ ...asReported, callsRunSoFar: 1 })).toBeNull()
+    expect(searchFallbackQuery({ ...asReported, callsRunSoFar: 1, searchesRunSoFar: 1 })).toBeNull()
+  })
+
+  it('GH #294: a page read or another tool is not the search that was ordered', () => {
+    expect(searchFallbackQuery({ ...asReported, callsRunSoFar: 1, pagesReadSoFar: 1 })).toBe('who won the 2026 FIFA World Cup?')
+    expect(searchFallbackQuery({ ...asReported, callsRunSoFar: 1 })).toBe('who won the 2026 FIFA World Cup?')
+  })
+
+  it('GH #294: a question that changes with time is searched after a page read, not after another tool', () => {
+    const asked = { ...asReported, userText: 'When did Dolly Parton die' }
+    expect(searchFallbackQuery({ ...asked, callsRunSoFar: 1, pagesReadSoFar: 1 })).toBe('When did Dolly Parton die')
+    expect(searchFallbackQuery({ ...asked, callsRunSoFar: 2, pagesReadSoFar: 1 })).toBeNull()
+    expect(searchFallbackQuery({ ...asked, callsRunSoFar: 1, searchesRunSoFar: 1 })).toBeNull()
   })
 
   it('not when Web search is off or blocked: then nothing may search', () => {

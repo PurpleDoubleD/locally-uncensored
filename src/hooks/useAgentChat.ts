@@ -1757,7 +1757,7 @@ export function useAgentChat() {
     let steeredAnswer: { text: string; blockId: string; calls: number; links: string[] } | null = null
     // And while the round after the link steer writes (below): whether that text is an answer or a reply to
     // the steer is known only when it is whole, and an apology that flashes up and goes is still read.
-    const holdLiveText = () => (searchOrdered && !searchSynthesized && totalCallsExecuted === 0) || (steeredAnswer !== null && totalCallsExecuted === steeredAnswer.calls)
+    const holdLiveText = () => (searchOrdered && searchFallback(true) !== null) || (steeredAnswer !== null && totalCallsExecuted === steeredAnswer.calls)
     // The first search of an ordered run was given the words of the user (lib/explicit-search.ts, withOrderedQuery).
     let searchQueryPinned = false
     let forceNoThink = false
@@ -1785,6 +1785,20 @@ export function useAgentChat() {
     // "nothing ran yet" right after file_write: the second announced step and
     // a silent thinking round after a write ended the run half done.
     let totalCallsExecuted = 0
+    // GH #294: of those, the searches and the pages read. An ordered search is
+    // done by a search, not by any call (lib/explicit-search.ts).
+    let searchesExecuted = 0
+    let pagesRead = 0
+    const searchFallback = (finalTurnWithoutCall: boolean) => searchFallbackQuery({
+      userText: userContent,
+      finalTurnWithoutCall,
+      callsRunSoFar: totalCallsExecuted,
+      searchesRunSoFar: searchesExecuted,
+      pagesReadSoFar: pagesRead,
+      searchOffered: searchTool !== null,
+      readOnly: opts?.readOnly === true,
+      alreadyDone: searchSynthesized,
+    })
     const executedCallKeys = new Set<string>()
     /** Size of the tool catalogue the step before sent. Zero before the first step. */
     let catalogTokens = 0
@@ -2962,14 +2976,7 @@ export function useAgentChat() {
         // result of a search. Every device since GH #294, and for a question
         // whose answer changes with time too ("When did Dolly Parton die").
         if (!searchSynthesized) {
-          const query = searchFallbackQuery({
-            userText: userContent,
-            finalTurnWithoutCall: isFinalTurn,
-            callsRunSoFar: totalCallsExecuted,
-            searchOffered: searchTool !== null,
-            readOnly: opts?.readOnly === true,
-            alreadyDone: searchSynthesized,
-          })
+          const query = searchFallback(isFinalTurn)
           if (query) {
             searchSynthesized = true
             toolCalls = [{ function: { name: searchTool!, arguments: { query } } }] as ToolCall[]
@@ -3629,6 +3636,8 @@ export function useAgentChat() {
           // against the per-turn cap that stops "13× the same cat".
           executedCallKeys.add(callKey(entry.tc))
           totalCallsExecuted++
+          if (SEARCH_TOOLS.includes(entry.tc.function.name)) searchesExecuted++
+          else if (entry.tc.function.name === 'web_fetch') pagesRead++
           // D#81 (TheRealNovelist, 2026-07-21): a ComfyUI 400/500 does not reject
           // — the media tools RETURN their error as a normal result string, so
           // status is 'completed' and every consumer below used to treat a failed

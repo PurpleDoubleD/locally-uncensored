@@ -83,7 +83,8 @@ catalogue.
   What ComfyUI prints now goes to comfyui.log next to the LU log, reachable
   under Settings, General, Troubleshoot.
 - **Web search (#294).** Questions whose answer changes over time search the
-  web, and "search the web" always searches, on every device.
+  web, and "search the web" always searches, on every device. The chat says
+  under each search which service answered, and names yours when it did not.
 - **A pasted Hugging Face link** in the model search finds its repo and says
   when it has no GGUF file, on the computer and the phone.
 - **LU Engine on AMD Zen 5 (#282).** Engine parts the system cannot run are

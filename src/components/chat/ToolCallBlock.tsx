@@ -21,6 +21,7 @@ import { useAgentBlockStore } from '../../stores/agentBlockStore'
 import { SettingChangeAsk, SettingChangeDone, SelfControlDone } from './SettingChangeCard'
 import { WebSourceCards, WebUrlAsk } from './WebSourceCards'
 import { BrowserControls, BrowserShot } from './BrowserControls'
+import { searchedWithOfCall } from '../../lib/search-providers'
 import { parseSourceCards, stripSourcesMarker } from '../../lib/web-evidence'
 import { useWebUrlConfirmStore, pendingUrlForCall } from '../../stores/webUrlConfirmStore'
 import { useSettingsConfirmStore, pendingForCall } from '../../stores/settingsConfirmStore'
@@ -376,6 +377,8 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   const isWebTool = WEB_URL_TOOLS.has(toolCall.toolName)
   const urlAsk = useWebUrlConfirmStore((s) => (isWebTool && isRunning ? pendingUrlForCall(s.queue, toolCall.id) : null))
   const sourceCards = isWebTool && toolCall.status === 'completed' ? parseSourceCards(toolCall.result) : []
+  // GH #294: which search service answered, and which one of the user's did not.
+  const searchService = searchedWithOfCall(toolCall)
   // C60-S5: a workflow install or assignment waits here with its traffic
   // light check, and stays with Undo for the assignment.
   const isWorkflowWrite = toolCall.toolName === 'workflow_install' || toolCall.toolName === 'workflow_assign'
@@ -579,6 +582,7 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
       {settingChanges.map((c) => <div key={c.key} className="ml-3.5 pl-2"><SettingChangeDone change={c} /></div>)}
       {selfAction && <div className="ml-3.5 pl-2"><SelfControlDone action={selfAction} /></div>}
       {urlAsk && <div className="ml-3.5 pl-2"><WebUrlAsk req={urlAsk} /></div>}
+      {searchService && <p className="ml-3.5 pl-2 t-micro text-gray-500 dark:text-gray-400" data-testid="searched-with">{searchService}</p>}
       {sourceCards.length > 0 && <div className="ml-3.5 pl-2"><WebSourceCards cards={sourceCards} /></div>}
       {toolCall.toolName === 'browser_screenshot' && <div className="ml-3.5 pl-2"><BrowserShot toolCallId={toolCall.id} /></div>}
       {toolCall.toolName.startsWith('browser_') && <div className="ml-3.5 pl-2"><BrowserControls live={isRunning} /></div>}

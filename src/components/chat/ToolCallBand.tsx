@@ -15,6 +15,7 @@ import {
   groupIsLive,
   type BandNote,
 } from '../../lib/tool-call-groups'
+import { searchedWithOfCall } from '../../lib/search-providers'
 import { hasUnrecoveredFailure } from '../../lib/recovered-failure'
 import { MOTION_S } from '../ui/motion'
 
@@ -73,6 +74,9 @@ export function ToolCallBand({ calls, notes, renderNote, pendingApprovalId, onAp
       (comfyViewUrlFromResult(c.result) || localMediaUrlFromResult(c.result) || !!parseSettingChange(c.result) || !!parseSelfControlAction(c.result)),
   )
 
+  // GH #294: who answered the searches is said while the steps are folded too, each line once.
+  const searchLines = [...new Set(calls.map(searchedWithOfCall).filter((l): l is string => l !== null))]
+
   // A lone call is not spam — render it plain, exactly like before.
   if (calls.length === 1) return blockFor(calls[0])
 
@@ -130,6 +134,9 @@ export function ToolCallBand({ calls, notes, renderNote, pendingApprovalId, onAp
         expanded={false}
         onToggle={() => setUserToggled(true)}
       />
+      {searchLines.map((line) => (
+        <p key={line} className="pl-4 t-micro text-gray-500 dark:text-gray-400" data-testid="searched-with">{line}</p>
+      ))}
       {mediaCalls.map(blockFor)}
     </div>
   )
