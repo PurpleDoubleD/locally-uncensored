@@ -73,10 +73,9 @@ Die Versionen sind nicht festgenagelt. Sie kommen signiert aus Ubuntus Paketquel
 - Aus PR 395: `a173-clip-not-gone`, `a173-unplayable-clip-shows-its-folder`, `galleryUrl`, `gallery-wording-per-host`.
 - `tsc -b` und eslint auf den geänderten Dateien sauber.
 - Ganze Testreihe ohne 26 Dateien, die Skripte oder Programme starten: 29131 Tests grün.
-- Diese 26 Dateien einzeln auf dem Mac (dort hängt gerade die macOS-Programmprüfung):
-  - 19 Dateien grün.
-  - 7 Dateien nicht ganz durchgelaufen: `build-llama-script`, `gh185-linux-arm64-overlay`, `signing-lanes`, `mobile-release-skripte`, `ios-berechtigungstexte-je-preset`, `ios-nur-iphone` (hängen), `test-login-script` (3 von 4 rot durch Zeitüberschreitung). Aus den ersten drei liefen die Tests, die nur Dateien lesen, darunter die zu `release.yml`: 25 grün.
-  - Diese 7 bitte auf einem gesunden Rechner oder in der CI nachholen. Die CI läuft bei PRs gegen den Kandidaten nicht von selbst.
+- Diese 26 Dateien einzeln auf dem Mac: 19 liefen sofort grün. Sieben blieben hängen, weil die macOS-Programmprüfung blockiert war: `build-llama-script`, `gh185-linux-arm64-overlay`, `signing-lanes`, `mobile-release-skripte`, `ios-berechtigungstexte-je-preset`, `ios-nur-iphone`, `test-login-script`.
+- Diese sieben am 28.12.2026 nach dem Neustart des Macs nachgeholt, Stand `734b4949a`: 216 Tests grün, 1 übersprungen (er braucht `FUER-DAVID.md`, die nicht im Repo liegt).
+  - Beim gemeinsamen Lauf riss ein Test in `ios-nur-iphone` (`pruefe-ios-ipa.sh`) das Zeitlimit von 5 Sekunden. Allein lief die Datei danach dreimal grün, der Test braucht rund 2 Sekunden. Die Datei und das geprüfte Skript sind gegenüber dem Kandidaten unverändert.
 - Die Rust-Testreihe lief nicht, am Rust-Code ist nichts geändert.
 - Trockenlauf des Release-Workflows: Linux grün, mit beiden neuen Schritten.
 
