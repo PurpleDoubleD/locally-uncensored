@@ -112,7 +112,7 @@ describe('nobody probes Ollama or LM Studio on a phone', () => {
   it('the call sites ask hasForeignBackends', () => {
     const rag = src('hooks/useRAG.ts')
     expect(rag).toMatch(/const checkContextWindow = async \(\) => \{[\s\S]{0,300}?if \(!hasForeignBackends\(\)\) return/)
-    expect(rag).toMatch(/const ollamaReachable = isManagedBuiltinActive\(\) \|\| !hasForeignBackends\(\)\s*\? false/)
+    expect(rag).toContain('return isManagedBuiltinActive() || !hasForeignBackends() || !(await checkConnection(')
     expect(rag).toContain('if (isManagedBuiltinActive() || !hasForeignBackends()) {')
     expect(src('hooks/useActiveContextWindow.ts')).toMatch(/const info = hasForeignBackends\(\)\s*\? await getLmStudioModelContext\(modelId\)/)
   })
