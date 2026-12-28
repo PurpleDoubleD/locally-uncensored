@@ -108,6 +108,12 @@ export async function boot(page: Page, { theme = 'dark', turns = RUN, width = 14
 export async function openCode(page: Page) {
   await page.getByRole('button', { name: 'Code', exact: true }).first().click()
   await openNewChat(page)
+  // A new chat starts without the panel.
+  await expect(page.getByTestId('side-panel')).toHaveCount(0)
+  await page.getByTestId('panel-toggle').click()
+  await expect(page.getByTestId('side-panel')).toBeVisible()
+  // It slides in.
+  await page.waitForTimeout(350)
 }
 
 /** Send one message and say yes to everything until the run is over. */

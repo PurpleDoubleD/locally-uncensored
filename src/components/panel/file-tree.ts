@@ -17,6 +17,7 @@ import { EMPTY_LISTING, flattenTree, loadChildren, parseListing, toggleExpanded,
 import { mentionIndexFor, rankMentions, type MentionEntry } from '../../lib/file-mentions'
 import { workspacePickRefusedMessage } from '../../lib/workspace-rejected'
 import type { PanelFolder } from './folder'
+import { t } from '../../i18n'
 
 const fsList: FsList = (args) => backendCall('fs_list', args as unknown as Record<string, unknown>)
 
@@ -47,27 +48,28 @@ export function useFileTree(folder: PanelFolder): FileTree {
   const [busy, setBusy] = useState<string[]>([])
   const [error, setError] = useState<{ key: string; text: string } | null>(null)
 
-  const load = async (dir: string) => {
-    setBusy((b) => (b.includes(dir) ? b : [...b, dir]))
+  // `quiet`: looked at again by itself, so no spinner flickers in the rows.
+  const load = async (dir: string, quiet = false) => {
+    if (!quiet) setBusy((b) => (b.includes(dir) ? b : [...b, dir]))
     try {
       const listing = sandboxChat
         ? parseListing(await backendCall('fs_list', { path: dir, recursive: false, pattern: null, chatId: sandboxChat }))
         : await loadChildren(dir, root, fsList)
-      patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: listing } }))
+      if (JSON.stringify(listing) !== JSON.stringify(useTrees.getState().byKey[key]?.listings[dir])) patch(key, (tree) => ({ ...tree, listings: { ...tree.listings, [dir]: listing } }))
       if (dir === root) setError(null)
     } catch (e) {
       // A sandbox that no run has written to yet is not on disk. That is an
       // empty folder and not a failure.
-      if (dir === root && !sandboxChat) setError({ key, text: e instanceof Error ? e.message : 'Failed to read directory' })
-      patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: EMPTY_LISTING } }))
+      if (dir === root && !sandboxChat) setError({ key, text: e instanceof Error ? e.message : typeof e === 'string' && e ? e : t('panel.folderUnread') })
+      patch(key, (tree) => ({ ...tree, listings: { ...tree.listings, [dir]: EMPTY_LISTING } }))
     } finally {
       setBusy((b) => b.filter((p) => p !== dir))
     }
   }
-  const refresh = () => {
+  const refresh = (quiet = false) => {
     if (!root) return
-    void load(root)
-    for (const dir of useTrees.getState().byKey[key]?.expanded ?? []) void load(dir)
+    void load(root, quiet)
+    for (const dir of useTrees.getState().byKey[key]?.expanded ?? []) void load(dir, quiet)
   }
 
   // R2-20: a remembered folder is asked about before the first listing, so the
@@ -90,18 +92,18 @@ export function useFileTree(folder: PanelFolder): FileTree {
   useEffect(() => {
     if (seen.current === version) return
     seen.current = version
-    refresh()
+    refresh(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version])
 
   const toggle = (node: ExplorerNode) => {
     const next = toggleExpanded(tree.expanded, node.path)
-    patch(key, (t) => ({ ...t, expanded: next }))
+    patch(key, (tree) => ({ ...tree, expanded: next }))
     if (next.includes(node.path) && !tree.listings[node.path]) void load(node.path)
   }
 
   const rows = useMemo(() => flattenTree(root, tree.listings, tree.expanded), [root, tree])
-  return { rows, listings: tree.listings, root: (root && tree.listings[root]) || null, busy, error: error?.key === key ? error.text : null, toggle, refresh }
+  return { rows, listings: tree.listings, root: (root && tree.listings[root]) || null, busy, error: error?.key === key ? error.text : null, toggle, refresh: () => refresh() }
 }
 
 /** The files whose name or path fits, over the whole folder. Null while the

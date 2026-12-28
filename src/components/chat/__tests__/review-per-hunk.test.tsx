@@ -160,3 +160,19 @@ describe('the line in the transcript', () => {
     expect(screen.queryByTestId('staged-changes-bar')).toBeNull()
   })
 })
+
+describe('a very long change', () => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}\n`).join('')
+  const drawn = () => document.querySelectorAll('[data-kind]').length
+
+  it('a new file of thousands of lines, one single hunk, keeps to the limit and grows by a click', () => {
+    useStagedChangesStore.getState().stage(CHAT, { path: 'big.txt', oldContent: '', newContent: lines(3000), diff: '' })
+    render(createElement(StagedChangesPanel, { chatId: CHAT }))
+    expect(drawn()).toBe(160)
+    fireEvent.click(screen.getByText(/^Show 2.?000 more lines$/))
+    expect(drawn()).toBe(2160)
+    fireEvent.click(screen.getByText('Show 840 more lines'))
+    expect(drawn()).toBe(3000)
+    expect(screen.queryByText(/^Show .* more/)).toBeNull()
+  })
+})

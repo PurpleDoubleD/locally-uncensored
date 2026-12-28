@@ -236,7 +236,7 @@ describe('the right panel holds the approval card', () => {
   it('and a folded panel still says a plan is waiting', () => {
     // Without this the only Approve-and-run button in the app would be out of
     // reach. That it shows: panel/__tests__/side-panel.test.tsx.
-    expect(read('panel/marks.ts')).toMatch(/A plan is waiting for your approval/)
+    expect(read('panel/marks.ts')).toMatch(/m\.plan \? t\('panel\.planWaits'\)/)
     expect(read('layout/Header.tsx')).toMatch(/<PanelToggle \/>/)
   })
 })

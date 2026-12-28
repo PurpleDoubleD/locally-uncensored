@@ -85,13 +85,13 @@ describe('the edit field of an earlier message', () => {
 })
 
 describe('a phone-wide window (375 px)', () => {
-  it('Sampling, the model and Send have their own line below 26rem, not pushed out of the row', () => {
+  it('Sampling, the model and Send have their own line below 32rem, not pushed out of the row', () => {
     render(<ChatInput onSend={() => {}} onStop={() => {}} isGenerating={false} modelReady={() => true} />)
     const cluster = screen.getByTestId('composer-right-cluster')
-    expect(cluster.className).toMatch(/@max-\[26rem\]:basis-full/)
+    expect(cluster.className).toMatch(/@max-\[32rem\]:basis-full/)
     expect(cluster.contains(screen.getByTestId('composer-send-slot'))).toBe(true)
     const row = cluster.parentElement as HTMLElement
-    expect(row.className).toMatch(/@max-\[26rem\]:flex-wrap/)
+    expect(row.className).toMatch(/@max-\[32rem\]:flex-wrap/)
     // The query container is the parent: a container cannot query itself.
     expect((row.parentElement as HTMLElement).className).toMatch(/@container/)
     expect(row.className).not.toMatch(/@container/)

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { AlertCircle, AlertTriangle, ChevronRight, Eraser, FileText, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { Hinweis } from '../ui/Hinweis'
-import { useRAG } from '../../hooks/useRAG'
+import { installsBundledEmbed, useRAG } from '../../hooks/useRAG'
 import { useRAGStore } from '../../stores/ragStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useEmbedLane } from '../../hooks/useEmbedLane'
@@ -13,6 +13,8 @@ import { ICON_SM } from '../ui/icon-size'
 import { MOTION_S } from '../ui/motion'
 import { ToggleSwitch } from '../ui/ToggleSwitch'
 import { LINE, NAME, NOTE, PanelEmpty, PanelIconButton, PanelRow, SheetHead, TITLE } from '../panel/parts'
+import { t, useT } from '../../i18n'
+import { inWords } from '../../lib/in-words'
 
 interface Props {
   conversationId: string | null
@@ -24,8 +26,9 @@ const ACCEPT = '.pdf,.docx,.txt'
 // sondern der Normalfall: die meisten Passagen liegen dort. Grau sagt genau
 // das, ohne die Farbe zu verbrauchen, die im Panel dem echten Fehler gehoert.
 function Score({ score }: { score: number }) {
+  const tr = useT()
   const color = score > 0.8 ? 'text-emerald-700 dark:text-emerald-400' : score > 0.6 ? NOTE : 'text-red-600 dark:text-red-400'
-  return <span className={`t-mono shrink-0 ${color}`} title="How well it fits the question, 1 is a full match">{score.toFixed(2)}</span>
+  return <span className={`t-mono shrink-0 ${color}`} title={tr('panel.score')}>{score.toFixed(2)}</span>
 }
 
 /** A thin bar for something that takes a while. Without `part` nobody knows
@@ -58,12 +61,13 @@ function Working({ children, count, part, testid }: { children: ReactNode; count
 
 /** The documents a chat answers from: the Documents sheet of the right panel. */
 export function RAGPanel({ conversationId }: Props) {
+  const tr = useT()
   if (!conversationId) {
     return (
       <>
-        <SheetHead title="Documents" />
-        <PanelEmpty title="No chat open" testid="documents-empty">
-          Start a chat first, then add the documents it should answer from.
+        <SheetHead title={tr('panel.documentsTitle')} />
+        <PanelEmpty title={tr('panel.noChat')} testid="documents-empty">
+          {tr('panel.noChatDocuments')}
         </PanelEmpty>
       </>
     )
@@ -72,6 +76,7 @@ export function RAGPanel({ conversationId }: Props) {
 }
 
 function RAGPanelInner({ conversationId }: { conversationId: string }) {
+  const tr = useT()
   const cloudMode = useSettingsStore((s) => s.settings.appMode) === 'cloud'
   // Same one measurement the composer's Docs button reads (hooks/useEmbedLane),
   // so the button's tooltip and this paragraph can never say different things.
@@ -143,7 +148,7 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
       for (const file of fileArray) {
         const ext = file.name.split('.').pop()?.toLowerCase()
         if (!ext || !['pdf', 'docx', 'txt'].includes(ext)) {
-          setError('Unsupported file type: .' + ext)
+          setError(t('panel.badType', { ext: ext ?? '' }))
           continue
         }
         try {
@@ -196,16 +201,32 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
     for (const doc of documents) {
       if (doc.id === documentId) return doc.name
     }
-    return 'Unknown'
+    return tr('panel.unknown')
   }
 
   const safeChunks = Array.isArray(lastRetrievedChunksReactive) ? lastRetrievedChunksReactive : []
 
+  const [bundled, setBundled] = useState(false)
+  useEffect(() => {
+    if (!embeddingInstallPrompt) return
+    let live = true
+    void installsBundledEmbed().then((yes) => { if (live) setBundled(yes) })
+    return () => { live = false }
+  }, [embeddingInstallPrompt])
+  // The offer stays up with its reason: the files that wait are still waiting.
+  const install = async () => {
+    setError(null)
+    const failed = await installEmbeddingAndDrainQueue()
+    if (!failed) return
+    setError(t('panel.installFailed', { reason: failed }))
+    useRAGStore.getState().setEmbeddingInstallPrompt(true)
+  }
+
   const pick = () => fileInputRef.current?.click()
   const pull = embeddingPullProgress
   const pulling = pull?.status?.startsWith('downloading')
-    ? 'Downloading nomic-embed-text'
-    : pull?.status === 'success' ? 'Almost done' : pull?.status || 'Preparing the download'
+    ? tr('panel.pullRuns')
+    : pull?.status === 'success' ? tr('panel.pullDone') : tr(/^(verifying|writing|removing)/.test(pull?.status ?? '') ? 'panel.pullChecks' : 'panel.pullStarts')
   const empty = documents.length === 0 && !isIndexing
 
   return (
@@ -216,21 +237,21 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <SheetHead title="Documents" note={documents.length > 0 ? (isEnabled ? 'answers draw on them' : 'switched off') : undefined}>
+      <SheetHead title={tr('panel.documentsTitle')} note={documents.length > 0 ? tr(isEnabled ? 'panel.docsInUse' : 'panel.docsOff') : undefined}>
         {documents.length > 0 && (
           <PanelIconButton
             icon={Eraser}
-            label="Clear all documents"
-            title="Clear all documents from this chat"
+            label={tr('panel.clearDocs')}
+            title={tr('panel.clearDocsTitle')}
             onClick={() => {
-              if (confirm(`Remove all ${documents.length} document${documents.length === 1 ? '' : 's'} from this chat? This cannot be undone.`)) {
+              if (confirm(tr(documents.length === 1 ? 'panel.clearDocAsk' : 'panel.clearDocsAsk', { n: documents.length }))) {
                 clearAll()
               }
             }}
           />
         )}
-        <span className="flex px-1" title={isEnabled ? 'Off (keeps the files)' : 'On'}>
-          <ToggleSwitch enabled={isEnabled} onChange={toggleRAG} ariaLabel={isEnabled ? 'Disable RAG' : 'Enable RAG'} />
+        <span className="flex px-1" title={tr(isEnabled ? 'panel.offKeeps' : 'panel.on')}>
+          <ToggleSwitch enabled={isEnabled} onChange={toggleRAG} ariaLabel={tr(isEnabled ? 'panel.disableRag' : 'panel.enableRag')} />
         </span>
       </SheetHead>
 
@@ -239,13 +260,13 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
             eine Zeile: der Abruf ist wirklich gescheitert (`lib/hinweis.ts`). */}
         {retrievalError && (
           <Hinweis ton="fehler" icon={<AlertTriangle size={ICON_SM} className="mt-0.5 shrink-0" />} className="px-3.5 pt-2.5">
-            <span data-testid="rag-retrieval-error">{retrievalError}</span>
+            <span data-testid="rag-retrieval-error">{inWords(retrievalError, tr)}</span>
           </Hinweis>
         )}
 
         {/* Ruhig, denn ein kleines Kontextfenster ist eine Eigenschaft des
             gewaehlten Modells und kein Zwischenfall. */}
-        {contextWarning && <Hinweis className="px-3.5 pt-2.5">{contextWarning}</Hinweis>}
+        {contextWarning && <Hinweis className="px-3.5 pt-2.5">{inWords(contextWarning, tr)}</Hinweis>}
 
         {/* In-app install prompt (Bug F45-followup), so the user stays in the
             app. It is up when the sheet opens without the model (the probe
@@ -254,13 +275,13 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
         {embeddingInstallPrompt && !pullingEmbeddingModel && (
           <div className="pb-2 pt-1.5" data-testid="documents-install">
             <div className="flex items-center gap-1 pl-3.5 pr-2">
-              <span className={`t-control min-w-0 flex-1 truncate py-1 ${TITLE}`}>Embedding model needed</span>
-              <button type="button" onClick={() => cancelEmbeddingInstall()} className="lu-control">Cancel</button>
-              <button type="button" onClick={() => installEmbeddingAndDrainQueue()} className="lu-control lu-primary">Download</button>
+              <span className={`t-control min-w-0 flex-1 truncate py-1 ${TITLE}`}>{tr('panel.embedNeeded')}</span>
+              <button type="button" onClick={() => cancelEmbeddingInstall()} className="lu-control">{tr('panel.cancel')}</button>
+              <button type="button" onClick={() => void install()} className="lu-control lu-primary">{tr('panel.download')}</button>
             </div>
             <p className={`t-micro px-3.5 pt-0.5 leading-relaxed ${NOTE}`}>
-              Documents are read with {embeddingModelReactive ?? 'nomic-embed-text'} (274 MB). It is downloaded once.
-              {embeddingQueuedCount > 0 && ` ${embeddingQueuedCount} file${embeddingQueuedCount === 1 ? '' : 's'} queued, they will index after install.`}
+              {tr('panel.embedWhat', { model: embeddingModelReactive ?? 'nomic-embed-text', size: bundled ? '84 MB' : '274 MB' })}
+              {embeddingQueuedCount > 0 && ` ${tr(embeddingQueuedCount === 1 ? 'panel.fileQueued' : 'panel.filesQueued', { n: embeddingQueuedCount })}`}
             </p>
           </div>
         )}
@@ -279,11 +300,11 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
 
         {empty ? (
           <PanelEmpty
-            title="No documents in this chat"
+            title={tr('panel.noDocs')}
             testid="documents-none"
-            action={<button type="button" onClick={pick} className="lu-tonal">Add documents...</button>}
+            action={<button type="button" onClick={pick} className="lu-tonal">{tr('panel.addDocs')}</button>}
           >
-            Add a PDF, DOCX or TXT file here or drop it on this page. Switched on, the answers draw on what is in it.
+            {tr('panel.docsHow')}
           </PanelEmpty>
         ) : (
           <div className="pt-1.5">
@@ -295,22 +316,22 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
                 name={doc.name}
                 title={doc.name}
                 quiet={!isEnabled}
-                meta={<span className="t-micro font-sans">{doc.chunkCount} {doc.chunkCount === 1 ? 'passage' : 'passages'}</span>}
-                actions={<PanelIconButton icon={Trash2} label={`Remove ${doc.name}`} title="Remove this document from the chat context" onClick={() => removeDocument(doc.id)} />}
+                meta={<span className="t-micro font-sans">{tr(doc.chunkCount === 1 ? 'panel.passage' : 'panel.passages', { n: doc.chunkCount })}</span>}
+                actions={<PanelIconButton icon={Trash2} label={tr('panel.removeDoc', { name: doc.name })} title={tr('panel.removeDocTitle')} onClick={() => removeDocument(doc.id)} />}
               />
             ))}
-            <PanelRow lead={<Plus size={ICON_SM} />} name="Add documents" note={isDragging ? 'drop to add' : 'PDF, DOCX or TXT, or drop them here'} quiet onClick={pick} />
+            <PanelRow lead={<Plus size={ICON_SM} />} name={tr('panel.addMore')} note={tr(isDragging ? 'panel.dropNow' : 'panel.dropHere')} quiet onClick={pick} />
           </div>
         )}
         <input ref={fileInputRef} type="file" accept={ACCEPT} multiple className="hidden" onChange={handleFileSelect} />
 
         {isIndexing && indexingProgress && (
-          <Working testid="documents-indexing" count={`${indexingProgress.current}/${indexingProgress.total}`} part={indexingProgress.current / indexingProgress.total}>Reading</Working>
+          <Working testid="documents-indexing" count={`${indexingProgress.current}/${indexingProgress.total}`} part={indexingProgress.current / indexingProgress.total}>{tr('panel.does.reading')}</Working>
         )}
         {documents.length > 0 && !chunksLoaded && (
-          <p className={`t-micro flex items-center gap-2 px-3.5 py-1.5 ${NOTE}`}><Loader2 size={ICON_SM} className="shrink-0 animate-spin" /> Loading what was read before</p>
+          <p className={`t-micro flex items-center gap-2 px-3.5 py-1.5 ${NOTE}`}><Loader2 size={ICON_SM} className="shrink-0 animate-spin" /> {tr('panel.loadsRead')}</p>
         )}
-        {error && <Hinweis ton="fehler" icon={<AlertCircle size={ICON_SM} className="mt-0.5 shrink-0" />} className="px-3.5 py-1.5">{error}</Hinweis>}
+        {error && <Hinweis ton="fehler" icon={<AlertCircle size={ICON_SM} className="mt-0.5 shrink-0" />} className="px-3.5 py-1.5">{inWords(error, tr)}</Hinweis>}
 
         {/* Where the text actually goes, said in Cloud mode because in Cloud mode
             it is a fair question (A9). The sentence follows the measured lane:
@@ -319,17 +340,14 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
         {cloudMode && lane && lane.lane !== 'none' && (
           laneIsOnThisMachine(lane.lane) ? (
             <p data-testid="rag-cloud-privacy" className={`t-micro px-3.5 pt-2.5 leading-relaxed ${NOTE}`}>
-              Your documents are indexed on this computer and stay here. Only the passages
-              that match your question are sent to the cloud model as context.
+              {tr('panel.docsStay')}
             </p>
           ) : (
             // Derselbe Satz im selben Ton, nur mit dem anderen Ziel. Zwei
             // Auskuenfte, die der Nutzer vergleichen soll, muessen gleich
             // aussehen (`lib/hinweis.ts`).
             <p data-testid="rag-cloud-privacy-remote" className={`t-micro px-3.5 pt-2.5 leading-relaxed ${NOTE}`}>
-              Indexing runs on {lane.endpoint ?? 'your configured Ollama host'}, so the full
-              text of every document you add is sent there. The passages that match your
-              question are then sent to the cloud model as context.
+              {tr('panel.docsLeave', { host: lane.endpoint ?? tr('panel.ollamaHost') })}
             </p>
           )
         )}
@@ -338,8 +356,8 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
           <div className={`mt-3 border-t pt-1.5 ${LINE}`} data-testid="documents-passages">
             <PanelRow
               lead={<ChevronRight size={ICON_SM} className={`transition-transform ${chunksExpanded ? 'rotate-90' : ''}`} />}
-              name="Used for the last answer"
-              meta={<span className="t-micro font-sans">{safeChunks.length} {safeChunks.length === 1 ? 'passage' : 'passages'}</span>}
+              name={tr('panel.usedLast')}
+              meta={<span className="t-micro font-sans">{tr(safeChunks.length === 1 ? 'panel.passage' : 'panel.passages', { n: safeChunks.length })}</span>}
               expanded={chunksExpanded}
               onClick={() => setChunksExpanded((v) => !v)}
             />
@@ -354,7 +372,7 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
             ))}
           </div>
         )}
-        {documents.length > 0 && <p className={`t-micro truncate px-3.5 pt-2.5 ${NOTE}`}>Read with {embeddingModelReactive ?? 'nomic-embed-text'}</p>}
+        {documents.length > 0 && <p className={`t-micro truncate px-3.5 pt-2.5 ${NOTE}`}>{tr('panel.readWith', { model: embeddingModelReactive ?? 'nomic-embed-text' })}</p>}
       </div>
     </div>
   )

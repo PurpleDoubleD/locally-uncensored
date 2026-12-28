@@ -21,7 +21,7 @@
  *     backend's openExternal refuses on purpose.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Code, Eye, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { backendCall } from '../../api/backend'
 import { CodeText } from '../panel/CodeText'
@@ -37,8 +37,12 @@ import {
   previewLanguageFor,
 } from '../../lib/file-preview'
 import { isWithinRoot, type ExplorerNode } from '../../lib/explorer-tree'
+import { beforeFromError } from '../../lib/agent-core/checkpoints'
 import { formatCount } from '../../lib/formatters'
 import { Hinweis } from '../ui/Hinweis'
+import { useT, type MessageKey } from '../../i18n'
+import { en } from '../../i18n/en'
+import { inWords } from '../../lib/in-words'
 
 interface Props {
   node: ExplorerNode
@@ -58,11 +62,15 @@ interface Props {
 
 type PreviewState =
   | { status: 'loading' }
+  /** The key of a text, or what the system said. */
   | { status: 'error'; message: string }
   | { status: 'text'; text: string; truncated: boolean }
   | { status: 'html'; doc: string }
   | { status: 'image'; url: string }
   | { status: 'binary'; bytes: number }
+
+/** Rust says why as a plain sentence, everything else as an Error. */
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : typeof e === 'string' ? e : '')
 
 export function base64ToBlobUrl(base64: string, mime: string): string {
   const binary = atob(base64)
@@ -111,7 +119,9 @@ function useScriptedPage(doc: string | null, allowScripts: boolean): ScriptedPag
 }
 
 export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, version = 0 }: Props) {
+  const tr = useT()
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
+  const picture = useRef<{ base64: string; url: string } | null>(null)
   const [viewport, setViewport] = useState<Viewport>('desktop')
   // Off, per file. The panel mounts this component keyed on the path, so
   // opening another file starts a fresh component with scripts off again:
@@ -124,13 +134,12 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
 
   useEffect(() => {
     let cancelled = false
-    let objectUrl: string | null = null
 
     const run = async () => {
       const where = chatId ? { chatId } : { workingDirectory: root }
       // A sandbox root is only known to Rust, which checks every path itself.
       if (chatId ? /(^|[\\/])\.\.([\\/]|$)/.test(node.path) : !isWithinRoot(root, node.path)) {
-        setState({ status: 'error', message: 'This file sits outside the workspace root.' })
+        setState({ status: 'error', message: 'panel.outsideRoot' })
         return
       }
       const kind = previewKindFor(node.name)
@@ -146,11 +155,15 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
           })
           if (cancelled) return
           if (!data?.base64) {
-            setState({ status: 'error', message: 'The image could not be read.' })
+            setState({ status: 'error', message: 'panel.imageUnread' })
             return
           }
-          objectUrl = base64ToBlobUrl(data.base64, imageMimeFor(node.name))
-          setState({ status: 'image', url: objectUrl })
+          // Looked at again and the same: the picture on screen stays.
+          if (picture.current?.base64 !== data.base64) {
+            if (picture.current) URL.revokeObjectURL(picture.current.url)
+            picture.current = { base64: data.base64, url: base64ToBlobUrl(data.base64, imageMimeFor(node.name)) }
+          }
+          setState({ status: 'image', url: picture.current.url })
           return
         }
         const data = await backendCall<{ content?: string; encoding?: string; bytes?: number }>(
@@ -170,16 +183,19 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
         setState({ status: 'text', text: capped.text, truncated: capped.truncated })
       } catch (e) {
         if (cancelled) return
-        setState({ status: 'error', message: e instanceof Error ? e.message : 'Preview failed' })
+        setState({ status: 'error', message: beforeFromError(e).kind === 'missing' ? 'panel.fileGone' : errorText(e) || 'panel.fileFailed' })
       }
     }
 
     run()
     return () => {
       cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [node.path, node.name, node.size, root, chatId, version])
+  useEffect(() => () => {
+    if (picture.current) URL.revokeObjectURL(picture.current.url)
+    picture.current = null
+  }, [])
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="file-preview">
@@ -194,9 +210,7 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
               onClick={() => setAllowScripts((v) => !v)}
               aria-pressed={allowScripts}
               title={
-                allowScripts
-                  ? 'Scripts are running for this file. Click to turn them off.'
-                  : 'Scripts are off. This page is only rendered, not executed. Click to allow scripts for this file.'
+                tr(allowScripts ? 'panel.scriptsRun' : 'panel.scriptsOff')
               }
               className={`t-micro flex shrink-0 items-center gap-1 rounded px-1.5 py-1 transition-colors ${
                 allowScripts
@@ -206,44 +220,48 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
               data-testid="explorer-scripts-toggle"
             >
               {allowScripts ? <ShieldAlert size={12} /> : <ShieldCheck size={12} />}
-              <span>{allowScripts ? 'Scripts on' : 'Enable scripts'}</span>
+              <span>{tr(allowScripts ? 'panel.scriptsOn' : 'panel.enableScripts')}</span>
             </button>
           </>
         )}
         {isMarkdown && state.status === 'text' && (
-          <PanelIconButton icon={source ? Eye : Code} label={source ? 'Show as a page' : 'Show the source'} onClick={() => setSource((v) => !v)} />
+          <PanelIconButton icon={source ? Eye : Code} label={tr(source ? 'panel.asPage' : 'panel.asSource')} onClick={() => setSource((v) => !v)} />
         )}
       </SheetHead>
 
       <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
         {state.status === 'loading' && (
           <div className="t-micro flex items-center gap-1.5 px-3 py-2 text-gray-500 dark:text-gray-400">
-            <Loader2 size={12} className="animate-spin" /> Reading...
+            <Loader2 size={12} className="animate-spin" /> {tr('panel.readingNow')}
           </div>
         )}
 
         {state.status === 'error' && (
           <div className="t-micro flex items-start gap-1.5 px-3 py-2 text-red-600 dark:text-red-400">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
-            <span className="break-words">{state.message}</span>
+            <span className="break-words">{state.message in en ? tr(state.message as MessageKey) : inWords(state.message, tr)}</span>
           </div>
         )}
 
         {state.status === 'binary' && (
           <p className="t-micro px-3 py-2 text-gray-500 dark:text-gray-400">
-            Binary file{state.bytes ? `, ${formatCount(state.bytes)} bytes` : ''}. Not previewed.
+            {state.bytes ? tr('panel.binaryBytes', { n: formatCount(state.bytes) }) : tr('panel.binaryFile')}
           </p>
         )}
 
         {state.status === 'text' && (
           <>
+            {source && line && state.truncated && line > state.text.split('\n').length && (
+              // It opens at the top then, and would look like the wrong place.
+              <Hinweis className="px-3 pt-2">{tr('panel.lineBeyond', { n: formatCount(line) })}</Hinweis>
+            )}
             {source ? (
               <CodeText text={state.text} language={previewLanguageFor(node.name)} line={line} lineSeq={lineSeq} />
             ) : (
               <div className="t-body px-4 py-3"><MarkdownRenderer content={state.text} /></div>
             )}
             {state.truncated && (
-              <Hinweis className="px-3 pb-2">Shortened for the preview. Open the file to see the rest.</Hinweis>
+              <Hinweis className="px-3 pb-2">{tr('panel.shortenedFile')}</Hinweis>
             )}
           </>
         )}
@@ -259,7 +277,7 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
             {scripted.status === 'loading' ? (
               <Loader2 size={12} className="animate-spin text-gray-400" />
             ) : scripted.status === 'error' ? (
-              <span className="t-micro px-3 text-red-600 dark:text-red-400">The page could not start with scripts: {scripted.message}</span>
+              <span className="t-micro px-3 text-red-600 dark:text-red-400">{tr('panel.scriptsFailed', { reason: scripted.message })}</span>
             ) : (
               // A new frame for each state: a changed sandbox only counts
               // from the next load, so the old frame never got scripts.
@@ -269,7 +287,7 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
                 src={scripted.status === 'ready' && scripted.source.kind === 'src' ? scripted.source.src : undefined}
                 viewport={viewport}
                 allowScripts={allowScripts}
-                title={`Preview of ${node.name}`}
+                title={tr('panel.previewOf', { name: node.name })}
                 className="h-full w-full bg-white"
               />
             )}
@@ -279,7 +297,7 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
 
       {state.status === 'html' && (
         <p className="t-micro shrink-0 border-t border-gray-200 px-3 py-1 text-gray-500 dark:border-white/[0.06] dark:text-gray-400">
-          Rendered in a sandbox: sibling css and js files do not load.
+          {tr('panel.sandboxNote')}
         </p>
       )}
     </div>

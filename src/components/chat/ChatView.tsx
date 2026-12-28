@@ -130,12 +130,12 @@ export function ChatView() {
   // marks itself with a dot and says the whole sentence in its tooltip.
   const conversationModelHint = useConversationModelHint()
   // Document Chat is a sheet of the right panel.
-  const chatPanelOpen = usePanelOpen('chat')
+  const chatPanelOpen = usePanelOpen(activeConversationId)
   const ragPanelOpen = usePanelView(activeConversationId) === 'documents' && chatPanelOpen
   const setRagPanelOpen = (open: boolean) => {
     const panel = useSidePanelStore.getState()
-    if (open) panel.show('chat', activeConversationId, 'documents')
-    else panel.setOpen('chat', false)
+    if (open) panel.show(activeConversationId, 'documents')
+    else panel.setOpen(activeConversationId, false)
   }
   const [exportOpen, setExportOpen] = useState(false)
   const [exportToast, setExportToast] = useState<string>('')
@@ -938,13 +938,14 @@ export function ChatView() {
                     <button
                       onClick={() => setToolsDropdownOpen(!toolsDropdownOpen)}
                       aria-expanded={toolsDropdownOpen}
+                      title="Tools"
                       className="lu-control"
                     >
                       {/* Kein eigener Gruenton mehr: das Icon erbt die
                           Farbe des Controls, sonst traegt ein neutrales
                           Control wieder einen Akzent von sich aus. */}
                       <Wrench size={11} />
-                      <span>Tools</span>
+                      <span className="@max-[43rem]:sr-only">Tools</span>
                       <ChevronDown size={9} className={`transition-transform ${toolsDropdownOpen ? 'rotate-180' : ''}`} />
                     </button>
                     {toolsDropdownOpen && (
@@ -966,7 +967,7 @@ export function ChatView() {
 
         {/* The right panel. The Code view brings its own, because only it can
             run an approved plan. */}
-        {chatMode !== 'codex' && !remoteEntry && <SidePanel surface="chat" agent={isAgentActive} />}
+        {chatMode !== 'codex' && !remoteEntry && <SidePanel surface="chat" agent={isAgentActive} asked={!!pendingApproval} />}
       </div>
 
       {/* Export toast */}

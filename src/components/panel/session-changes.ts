@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCheckpointStore, readBefore, type Before, type Checkpoint, type FsTarget } from '../../lib/agent-core/checkpoints'
 import { useCodexStore } from '../../stores/codexStore'
 import { buildHunks, type Hunk } from '../../lib/hunks'
+import type { MessageKey } from '../../i18n'
 
 /** One file the agent wrote in this chat, as it was before the first write
  *  and as it is now. */
@@ -13,7 +14,7 @@ export interface SessionChange {
   added: number
   removed: number
   /** Why there is no comparison. */
-  why?: string
+  why?: MessageKey
 }
 
 export interface ChangedFile {
@@ -37,10 +38,10 @@ export function changedFiles(list: readonly Checkpoint[] | undefined): ChangedFi
   return [...files.values()].sort((a, b) => b.at - a.at)
 }
 
-const WHY: Record<'binary' | 'too-big' | 'unreadable', string> = {
-  binary: 'Not a text file, so there is nothing to compare.',
-  'too-big': 'Too large to compare.',
-  unreadable: 'It could not be read before the change.',
+const WHY: Record<'binary' | 'too-big' | 'unreadable', MessageKey> = {
+  binary: 'panel.whyBinary',
+  'too-big': 'panel.whyTooBig',
+  unreadable: 'panel.whyUnreadable',
 }
 
 /** The comparison of one file. Null when it is back to what it was. */

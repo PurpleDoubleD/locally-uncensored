@@ -40,7 +40,7 @@ describe('jumping', () => {
     useSidePanelStore.setState({ mounted: { surface: 'chat', files: false, filled: false } })
     expect(jumpToFile('a.ts')).toBe(false)
     expect(jumpToPreview({ kind: 'page', title: 'x', code: '<p>' })).toBe(true)
-    expect(useSidePanelStore.getState()).toMatchObject({ open: { chat: true }, view: { c1: 'preview' } })
+    expect(useSidePanelStore.getState()).toMatchObject({ openIn: ['c1'], view: { c1: 'preview' } })
   })
 })
 

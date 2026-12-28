@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { changedFiles, compareFile } from '../session-changes'
 import { absoluteIn, dirName, sameFile, samePath } from '../folder'
+import { en } from '../../../i18n/en'
 import { resultsOf } from '../results'
 import type { Checkpoint } from '../../../lib/agent-core/checkpoints'
 import type { Message } from '../../../types/chat'
@@ -34,7 +35,8 @@ describe('files changed in a chat', () => {
     expect(compareFile(file({ kind: 'missing' }), text(''))).toMatchObject({ state: 'new', added: 0 })
   })
   it('says why there is no comparison', () => {
-    expect(compareFile(file({ kind: 'unkept', why: 'binary' }), text('x'))).toMatchObject({ state: 'unkept', why: expect.stringContaining('Not a text file') })
+    expect(compareFile(file({ kind: 'unkept', why: 'binary' }), text('x'))).toMatchObject({ state: 'unkept', why: 'panel.whyBinary' })
+    expect(en['panel.whyBinary']).toContain('Not a text file')
   })
 })
 

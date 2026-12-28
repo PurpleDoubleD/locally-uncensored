@@ -36,7 +36,7 @@ beforeEach(() => {
   cleanup()
   useAgentTaskStore.setState({ byConv: {} })
   useChatStore.setState({ activeConversationId: HERE })
-  useSidePanelStore.setState({ open: { code: true, chat: true }, view: {} })
+  useSidePanelStore.setState({ openIn: [HERE], view: {} })
 })
 
 describe('the right panel: background work in another chat stays visible', () => {
@@ -65,7 +65,7 @@ describe('the right panel: background work in another chat stays visible', () =>
 
   it('stays visible even folded, also in a plain chat that has nothing else to show', () => {
     starte('t2', THERE)
-    useSidePanelStore.setState({ open: { code: false, chat: false } })
+    useSidePanelStore.setState({ openIn: [] })
     render(<><PanelToggle /><SidePanel surface="chat" /></>)
     expect(screen.queryByTestId('side-panel')).toBeNull()
     expect(screen.getByTestId('panel-mark').textContent).toBe('1')

@@ -61,6 +61,7 @@ import toml from 'react-syntax-highlighter/dist/esm/languages/prism/toml'
 import tsx from 'react-syntax-highlighter/dist/esm/languages/prism/tsx'
 import typescript from 'react-syntax-highlighter/dist/esm/languages/prism/typescript'
 import yaml from 'react-syntax-highlighter/dist/esm/languages/prism/yaml'
+import { t } from '../../i18n'
 
 /**
  * The grammars registered above, keyed by the name refractor knows them as.
@@ -144,7 +145,7 @@ export function highlightLanguageFor(language?: string): string {
 /** What a page calls itself, for the head of its preview. */
 export function pageTitle(code: string): string {
   const title = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(code)?.[1]?.replace(/\s+/g, ' ').trim()
-  return title || (code.trimStart().toLowerCase().startsWith('<svg') ? 'SVG' : 'Page')
+  return title || (code.trimStart().toLowerCase().startsWith('<svg') ? 'SVG' : t('panel.page'))
 }
 
 interface Props {

@@ -12,6 +12,7 @@
 import { Smartphone, Tablet, Monitor } from 'lucide-react'
 import { VIEWPORTS, type Viewport } from '../../lib/html-preview'
 import { sandboxAttr } from '../../lib/file-preview'
+import { useT } from '../../i18n'
 
 interface FrameProps {
   /** The page as text, loaded as srcdoc. Ignored when `src` is given. */
@@ -33,9 +34,10 @@ export function HtmlPreviewFrame({
   viewport,
   allowScripts,
   reloadKey = 0,
-  title = 'HTML Preview',
+  title,
   className,
 }: FrameProps) {
+  const tr = useT()
   const dims = VIEWPORTS[viewport]
   return (
     <iframe
@@ -43,7 +45,7 @@ export function HtmlPreviewFrame({
       {...(src ? { src } : { srcDoc: doc ?? '' })}
       sandbox={sandboxAttr(allowScripts)}
       referrerPolicy="no-referrer"
-      title={title}
+      title={title ?? tr('panel.htmlPreview')}
       className={
         className ??
         'bg-white border border-gray-200 dark:border-white/10 shadow-lg rounded transition-[width,height]'
@@ -66,11 +68,12 @@ interface SwitcherProps {
 }
 
 export function ViewportSwitcher({ viewport, onChange, compact }: SwitcherProps) {
+  const tr = useT()
   return (
     <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-white/[0.04] rounded-md p-0.5">
-      <ViewportBtn icon={Smartphone} active={viewport === 'mobile'} onClick={() => onChange('mobile')} label="Mobile" compact={compact} />
-      <ViewportBtn icon={Tablet} active={viewport === 'tablet'} onClick={() => onChange('tablet')} label="Tablet" compact={compact} />
-      <ViewportBtn icon={Monitor} active={viewport === 'desktop'} onClick={() => onChange('desktop')} label="Desktop" compact={compact} />
+      <ViewportBtn icon={Smartphone} active={viewport === 'mobile'} onClick={() => onChange('mobile')} label={tr('panel.mobile')} compact={compact} />
+      <ViewportBtn icon={Tablet} active={viewport === 'tablet'} onClick={() => onChange('tablet')} label={tr('panel.tablet')} compact={compact} />
+      <ViewportBtn icon={Monitor} active={viewport === 'desktop'} onClick={() => onChange('desktop')} label={tr('panel.desktop')} compact={compact} />
     </div>
   )
 }

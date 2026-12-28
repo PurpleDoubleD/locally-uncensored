@@ -33,16 +33,16 @@ const stored = () => JSON.parse(memory.getItem('lu-side-panel') ?? 'null')?.stat
 beforeEach(() => memory.clear())
 
 describe('coming from the old columns', () => {
-  it('takes the dragged width and the folded state of the Explorer, and keeps them', async () => {
+  it('takes the dragged width of the Explorer, and keeps it', async () => {
     memory.setItem('locally-uncensored-ui', JSON.stringify({ version: 1, state: { sidebarOpen: true, explorerWidth: 410, explorerCollapsed: true } }))
     const first = await load()
-    expect(first.useSidePanelStore.getState()).toMatchObject({ width: 410, open: { code: false, chat: false } })
+    expect(first.useSidePanelStore.getState()).toMatchObject({ width: 410, openIn: [] })
     // The UI store forgets the old fields with its next write; the panel must
     // have them on disk by then.
     first.useUIStore.getState().toggleSidebar()
     expect(JSON.parse(memory.getItem('locally-uncensored-ui')!).state).not.toHaveProperty('explorerWidth')
     const second = await load()
-    expect(second.useSidePanelStore.getState()).toMatchObject({ width: 410, open: { code: false } })
+    expect(second.useSidePanelStore.getState()).toMatchObject({ width: 410 })
   })
 
   it('the old default width was no wish', async () => {
@@ -51,44 +51,82 @@ describe('coming from the old columns', () => {
     expect(useSidePanelStore.getState().width).toBe(PANEL_DEFAULT_WIDTH)
   })
 
-  it('a fresh installation: open in Code, closed in a chat, the plan in one line', async () => {
+  it('a fresh installation: open nowhere, the plan in one line', async () => {
     const { useSidePanelStore } = await load()
-    expect(useSidePanelStore.getState()).toMatchObject({ open: { code: true, chat: false }, folded: ['plan'], sheetWidth: null, terminalUp: false })
+    expect(useSidePanelStore.getState()).toMatchObject({ openIn: [], folded: ['plan'], sheetWidth: null, terminalUp: false })
   })
 })
 
 describe('what is written down', () => {
-  it('exactly the sizes, open and the folded parts, never what a sheet points at', async () => {
+  it('exactly the sizes, where it is open and the folded parts, never what a sheet points at', async () => {
     const { useSidePanelStore } = await load()
-    useSidePanelStore.getState().showFile('code', 'c1', 'src/a.ts', 12)
-    useSidePanelStore.getState().showPreview('chat', 'c1', { kind: 'server', url: 'http://localhost:5173/' })
+    useSidePanelStore.getState().showFile('c1', 'src/a.ts', 12)
+    useSidePanelStore.getState().showPreview('c2', { kind: 'server', url: 'http://localhost:5173/' })
     useSidePanelStore.getState().setTerminalUp(true)
     useSidePanelStore.getState().toggleSection('results')
-    expect(Object.keys(stored()).sort()).toEqual(['folded', 'open', 'sheetWidth', 'terminalHeight', 'width'])
-    expect(stored()).toMatchObject({ open: { code: true, chat: true }, folded: ['plan', 'results'] })
+    expect(Object.keys(stored()).sort()).toEqual(['folded', 'openIn', 'sheetWidth', 'terminalHeight', 'width'])
+    expect(stored()).toMatchObject({ openIn: ['c1', 'c2'], folded: ['plan', 'results'] })
   })
 
   it('reads every field on its own, and drops what this build does not know', async () => {
-    memory.setItem('lu-side-panel', JSON.stringify({ version: 1, state: { width: 400, sheetWidth: 'wide', folded: ['gone', 'files'], open: { chat: true } } }))
+    memory.setItem('lu-side-panel', JSON.stringify({ version: 1, state: { width: 400, sheetWidth: 'wide', folded: ['gone', 'files'], openIn: ['c1', 7, ''] } }))
     const { useSidePanelStore, TERMINAL_DEFAULT_HEIGHT } = await load()
-    expect(useSidePanelStore.getState()).toMatchObject({ width: 400, sheetWidth: null, terminalHeight: TERMINAL_DEFAULT_HEIGHT, folded: ['files'], open: { code: true, chat: true } })
+    expect(useSidePanelStore.getState()).toMatchObject({ width: 400, sheetWidth: null, terminalHeight: TERMINAL_DEFAULT_HEIGHT, folded: ['files'], openIn: ['c1'] })
   })
 
   it('a narrow window opens and closes without touching the wide choice', async () => {
     const { useSidePanelStore, useUIStore } = await load()
     useUIStore.setState({ viewportWidth: 400 })
-    useSidePanelStore.getState().show('chat', 'c1', 'results')
-    expect(useSidePanelStore.getState()).toMatchObject({ narrowOpen: true, open: { chat: false } })
-    useSidePanelStore.getState().toggle('chat')
-    expect(useSidePanelStore.getState().narrowOpen).toBe(false)
+    useSidePanelStore.getState().show('c1', 'results')
+    expect(useSidePanelStore.getState()).toMatchObject({ narrowOpen: 'c1', openIn: [] })
+    useSidePanelStore.getState().toggle('c1')
+    expect(useSidePanelStore.getState().narrowOpen).toBeNull()
   })
 })
 
 describe('what belongs to one chat', () => {
+  it('is open in the chat it was opened in, and a new one starts without it', async () => {
+    const { useSidePanelStore } = await load()
+    const s = useSidePanelStore.getState()
+    s.setOpen('c1', true)
+    expect(useSidePanelStore.getState().openIn).toEqual(['c1'])
+    // Opened before the first message it goes along with the chat, once.
+    s.setOpen(null, true)
+    s.adopt('c2')
+    expect(useSidePanelStore.getState().openIn).toEqual(['c1', 'c2'])
+    s.adopt('c3')
+    expect(useSidePanelStore.getState().openIn).toEqual(['c1', 'c2'])
+    s.setOpen('c1', false)
+    expect((await load()).useSidePanelStore.getState().openIn).toEqual(['c2'])
+  })
+
+  it('remembers the last two hundred and not every chat there ever was', async () => {
+    const { useSidePanelStore } = await load()
+    for (let i = 0; i < 230; i++) useSidePanelStore.getState().setOpen(`c${i}`, true)
+    expect(useSidePanelStore.getState().openIn).toHaveLength(200)
+    expect(useSidePanelStore.getState().openIn.at(-1)).toBe('c229')
+  })
+
+  it('its key does nothing where there is nothing to show', async () => {
+    const { useSidePanelStore } = await load()
+    useSidePanelStore.setState({ mounted: { surface: 'chat', files: false, filled: false } })
+    useSidePanelStore.getState().toggle('c1')
+    expect(useSidePanelStore.getState().openIn).toEqual([])
+  })
+
+  it('never lies over a question of the chat in a narrow window', async () => {
+    const { useSidePanelStore, useUIStore } = await load()
+    useUIStore.setState({ viewportWidth: 400 })
+    useSidePanelStore.setState({ mounted: { surface: 'code', files: true, filled: true, asked: true } })
+    useSidePanelStore.getState().showFile('c1', 'a.ts')
+    useSidePanelStore.getState().toggle('c1')
+    expect(useSidePanelStore.getState().narrowOpen).toBeNull()
+  })
+
   it('a sheet opens in its chat only, and back does not forget the file', async () => {
     const { useSidePanelStore } = await load()
     const s = useSidePanelStore.getState()
-    s.showFile('code', 'c1', 'a.ts', 3)
+    s.showFile('c1', 'a.ts', 3)
     expect(useSidePanelStore.getState().view).toEqual({ c1: 'file' })
     s.back('c1')
     expect(useSidePanelStore.getState()).toMatchObject({ view: { c1: 'overview' }, file: { c1: { path: 'a.ts', line: 3 } } })
@@ -97,16 +135,16 @@ describe('what belongs to one chat', () => {
   it('asking for the same line twice counts, so the view acts again', async () => {
     const { useSidePanelStore } = await load()
     const s = useSidePanelStore.getState()
-    s.showFile('code', 'c1', 'a.ts', 3)
+    s.showFile('c1', 'a.ts', 3)
     const one = useSidePanelStore.getState().file.c1!.seq
-    s.showFile('code', 'c1', 'a.ts', 3)
+    s.showFile('c1', 'a.ts', 3)
     expect(useSidePanelStore.getState().file.c1!.seq).toBeGreaterThan(one)
   })
 
   it('what was open before the first message goes along with the new chat', async () => {
     const { useSidePanelStore } = await load()
     const s = useSidePanelStore.getState()
-    s.showFile('code', null, 'README.md')
+    s.showFile(null, 'README.md')
     s.setPreview(null, { kind: 'server', url: 'http://localhost:5173/' })
     s.adopt('c1')
     const now = useSidePanelStore.getState()

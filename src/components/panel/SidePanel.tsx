@@ -9,16 +9,18 @@
  *   the results and the documents open from there as one sheet at a time, and
  *   the sheet takes the room reading needs. In a wide panel both stand side by
  *   side. The terminal is a drawer under both.
- * - The user opens it, closes it and drags it, and that is kept. A click in
- *   the conversation opens the sheet it names (sidePanelStore).
+ * - The user opens it, closes it and drags it, and that is kept. Whether it is
+ *   open belongs to the chat: a new one starts without it. A click in the
+ *   conversation opens the sheet it names (sidePanelStore).
  * - On its own it only opens for a plan that waits (its only button is in
  *   here) and for the first background agent, and it never takes away what the
  *   user has open: what waits is then a line over the sheet.
  * - Folded it takes no room. The switch in the header says what waits or runs
- *   (PanelToggle.tsx), and in a plain chat it is only there once the panel has
- *   something to show.
+ *   (PanelToggle.tsx). In a plain chat the overview and its switch are only
+ *   there while they have something to show.
  * - In a window too small for both it lies over the conversation
- *   (PANEL_COVERS_BELOW), and starts folded there.
+ *   (PANEL_COVERS_BELOW), and starts folded there. It never lies over a
+ *   question of the conversation: that folds it, and holds the switch.
  * - Keys typed in here stay in here (onKeyDown): a command that waits for a
  *   yes in the conversation is not answered by them.
  */
@@ -38,16 +40,19 @@ import { RAGPanel } from '../chat/RAGPanel'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { MOTION_S } from '../ui/motion'
 import { ChangeCounts, ChangesView } from './ChangesView'
+import { folderMayHaveChanged } from './folder-watch'
 import { absoluteIn, baseName, dirName, sameFile, usePanelFolder, type PanelFolder } from './folder'
 import { marksInWords, usePanelMarks } from './marks'
 import { Overview } from './Overview'
 import { LINE, SheetFrame, TITLE } from './parts'
 import { PreviewView } from './PreviewView'
+import { useQuestionInChat } from './questions'
 import { ResultsView } from './ResultsView'
 import { useChatResults } from './results'
 import { useSessionChanges, type SessionChange } from './session-changes'
 import { usePanelSlot } from './slot'
 import { TerminalDrawer } from './TerminalDrawer'
+import { useT } from '../../i18n'
 
 /** The room between two panes of the app frame (gap-2 in AppShell). */
 const GAP = 8
@@ -62,32 +67,49 @@ interface Props {
   surface: PanelSurface
   /** The chat runs as an agent, with a folder and tools. */
   agent?: boolean
+  /** The chat waits for a yes or a no to a tool call. */
+  asked?: boolean
   /** Runs an approved plan. Only the Code view can. */
   onApprovePlan?: (instruction: string) => void
 }
 
-export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
+export function SidePanel({ surface, agent = false, asked: approval = false, onApprovePlan }: Props) {
+  const tr = useT()
   const conversationId = useChatStore((s) => s.activeConversationId)
-  const open = usePanelOpen(surface)
+  const wanted = usePanelOpen(conversationId)
   const view = usePanelView(conversationId)
   const narrow = panelCovers(useUIStore((s) => s.viewportWidth))
   const withFolder = surface === 'code' || agent
   const folder = usePanelFolder(surface)
   const marks = usePanelMarks(conversationId)
-  const { changes, loading } = useSessionChanges(open ? conversationId : null)
   const results = useChatResults(conversationId)
   const documents = useRAGStore((s) => (conversationId ? s.documents[conversationId]?.length ?? 0 : 0))
   const page = useSidePanelStore((s) => !!s.preview[conversationId ?? ''])
   const { back, setOpen } = useSidePanelStore.getState()
-  useAutoOpen(surface, conversationId, narrow)
+  useAutoOpen(conversationId, narrow)
   useKeepOnFirstMessage()
 
   // The header's switch and the links of the conversation ask for this.
   const filled = withFolder || results.length > 0 || documents > 0 || page || marks.running + marks.elsewhere + marks.failed > 0
-  useEffect(() => {
-    useSidePanelStore.setState({ mounted: { surface, files: withFolder, filled } })
+  const asked = useQuestionInChat(conversationId) || approval
+  useLayoutEffect(() => {
+    useSidePanelStore.setState({ mounted: { surface, files: withFolder, filled, asked } })
     return () => { useSidePanelStore.setState({ mounted: null }) }
-  }, [surface, withFolder, filled])
+  }, [surface, withFolder, filled, asked])
+  // The overview of a plain chat without anything on it is a pane of nothing.
+  // And in a narrow window the panel makes way for a question of the chat.
+  const inTheWay = (!filled && view === 'overview') || (narrow && asked)
+  useLayoutEffect(() => { if (wanted && inTheWay) setOpen(conversationId, false) }, [wanted, inTheWay, conversationId, setOpen])
+
+  const open = wanted && !inTheWay
+  const { changes, loading } = useSessionChanges(open ? conversationId : null)
+
+  // Back from another program: it may have written into the folder.
+  useEffect(() => {
+    if (!open) return
+    window.addEventListener('focus', folderMayHaveChanged)
+    return () => window.removeEventListener('focus', folderMayHaveChanged)
+  }, [open])
 
   const slot = usePanelSlot()
   const { room, row, scale } = useRoom(slot, open)
@@ -101,15 +123,16 @@ export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
   const beside = sheet && !narrow && width >= PANEL_BESIDE_WIDTH
 
   // Narrow is a state of the window: wide again and narrow again starts folded.
-  useEffect(() => { if (!narrow) useSidePanelStore.setState({ narrowOpen: false }) }, [narrow])
+  useEffect(() => { if (!narrow) useSidePanelStore.setState({ narrowOpen: null }) }, [narrow])
   // Where only one of both has room, the chat list comes and the panel goes.
   const chatList = useUIStore((s) => s.sidebarOpen)
-  useEffect(() => { if (chatList && covers === 'everything') useSidePanelStore.setState({ narrowOpen: false }) }, [chatList, covers])
+  useEffect(() => { if (chatList && covers === 'everything') useSidePanelStore.setState({ narrowOpen: null }) }, [chatList, covers])
 
   const box = useRef<HTMLElement>(null)
   useKeysWithPanel(box, slot, open, covers)
   useFocusOfSheet(box, sheet)
-  const stepBack = () => { if (sheet) back(conversationId); else if (narrow) setOpen(surface, false) }
+  useKeysStayInside(box, slot, open)
+  const stepBack = () => { if (sheet) back(conversationId); else if (narrow) setOpen(conversationId, false) }
   useDismissOnEscape(open && narrow, stepBack)
   // A command that waits for a yes in the conversation listens to the whole
   // window. Enter on a row in here must not say it, nor Escape say no.
@@ -133,14 +156,14 @@ export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
   // wait themselves, so over them it is only about a plan.
   const asks = view === 'changes' ? Number(marks.plan) : marks.waiting
   const waitingLine = asks > 0 && (
-    <WaitingLine text={marksInWords({ waiting: asks, plan: marks.plan, running: 0, elsewhere: 0, failed: 0, shell: false })} onShow={() => (marks.plan ? back(conversationId) : useSidePanelStore.getState().show(surface, conversationId, 'changes'))} />
+    <WaitingLine text={marksInWords({ waiting: asks, plan: marks.plan, running: 0, elsewhere: 0, failed: 0, shell: false })} onShow={() => (marks.plan ? back(conversationId) : useSidePanelStore.getState().show(conversationId, 'changes'))} />
   )
 
   const panel = (
     <aside
       ref={box}
       tabIndex={-1}
-      aria-label="Panel"
+      aria-label={tr('panel.name')}
       data-testid="side-panel"
       data-view={view}
       onClickCapture={onClickCapture}
@@ -163,7 +186,7 @@ export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
           <SheetFrame.Provider value={beside ? { onClose: () => back(conversationId) } : { onBack: () => back(conversationId), line: waitingLine }}>
             <section tabIndex={-1} data-testid="panel-sheet" className="flex min-h-0 min-w-0 flex-1 flex-col outline-none">
               <ErrorBoundary key={`${view}:${conversationId}`} fallbackClassName="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-                <Sheet view={view} surface={surface} conversationId={conversationId} folder={folder} changes={changes} loading={loading} results={results} />
+                <Sheet view={view} conversationId={conversationId} folder={folder} changes={changes} loading={loading} results={results} />
               </ErrorBoundary>
             </section>
           </SheetFrame.Provider>
@@ -198,25 +221,25 @@ export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
   return slot === undefined ? frame : slot && createPortal(frame, slot)
 }
 
-function Sheet({ view, surface, conversationId, folder, changes, loading, results }: {
+function Sheet({ view, conversationId, folder, changes, loading, results }: {
   view: PanelView
-  surface: PanelSurface
   conversationId: string | null
   folder: PanelFolder
   changes: SessionChange[]
   loading: boolean
   results: ReturnType<typeof useChatResults>
 }) {
-  if (view === 'file') return <FileSheet surface={surface} conversationId={conversationId} folder={folder} changes={changes} />
-  if (view === 'changes') return <ChangesView surface={surface} changes={changes} loading={loading} folder={folder} />
+  if (view === 'file') return <FileSheet conversationId={conversationId} folder={folder} changes={changes} />
+  if (view === 'changes') return <ChangesView changes={changes} loading={loading} folder={folder} />
   if (view === 'preview') return <PreviewView />
-  if (view === 'results') return <ResultsView surface={surface} results={results} folder={folder} />
+  if (view === 'results') return <ResultsView results={results} folder={folder} />
   if (view === 'documents') return <RAGPanel conversationId={conversationId} />
   return null
 }
 
 /** One file of the folder. What the agent changed in it is one click away. */
-function FileSheet({ surface, conversationId, folder, changes }: { surface: PanelSurface; conversationId: string | null; folder: PanelFolder; changes: SessionChange[] }) {
+function FileSheet({ conversationId, folder, changes }: { conversationId: string | null; folder: PanelFolder; changes: SessionChange[] }) {
+  const tr = useT()
   const focus = useSidePanelStore((s) => s.file[conversationId ?? ''])
   const version = useCodexStore((s) => s.fileTreeVersion)
   if (!focus) return null
@@ -235,7 +258,7 @@ function FileSheet({ surface, conversationId, folder, changes }: { surface: Pane
       lineSeq={focus.seq}
       version={version}
       actions={change && conversationId ? (
-        <button type="button" onClick={() => useSidePanelStore.getState().showChange(surface, conversationId, path)} title="Show the changes" data-testid="file-changes" className="t-mono flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 transition-colors hover:bg-gray-200/70 dark:hover:bg-white/[0.08]">
+        <button type="button" onClick={() => useSidePanelStore.getState().showChange(conversationId, path)} title={tr('panel.showChanges')} data-testid="file-changes" className="t-mono flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 transition-colors hover:bg-gray-200/70 dark:hover:bg-white/[0.08]">
           <ChangeCounts added={change.added} removed={change.removed} />
         </button>
       ) : undefined}
@@ -244,11 +267,12 @@ function FileSheet({ surface, conversationId, folder, changes }: { surface: Pane
 }
 
 function WaitingLine({ text, onShow }: { text: string; onShow: () => void }) {
+  const tr = useT()
   return (
     <button type="button" onClick={onShow} data-testid="panel-waiting-line" className={`t-control flex h-8 shrink-0 items-center gap-2 border-b bg-lu-accent/10 px-3.5 text-left transition-colors hover:bg-lu-accent/20 ${LINE}`}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
       <span className={`min-w-0 flex-1 truncate py-1 ${TITLE}`}>{text}</span>
-      <span className="shrink-0 text-lu-accent-ink dark:text-lu-accent">Show</span>
+      <span className="shrink-0 text-lu-accent-ink dark:text-lu-accent">{tr('panel.showIt')}</span>
     </button>
   )
 }
@@ -324,8 +348,42 @@ function useFocusOfSheet(box: React.RefObject<HTMLElement | null>, sheet: boolea
   }, [box, sheet])
 }
 
+/**
+ * The keys stay in the panel when what had them goes: a shell that ended, a
+ * change that was applied, the search that was closed. The web view would hand
+ * them to the page, and there the next Enter of the same hand can say yes to a
+ * command that waits in the conversation.
+ */
+function useKeysStayInside(box: React.RefObject<HTMLElement | null>, slot: HTMLElement | null | undefined, open: boolean): void {
+  useEffect(() => {
+    const el = box.current
+    if (!open || !el) return
+    let last: HTMLElement | null = null
+    const gone = (e: HTMLElement) => !e.isConnected || e.matches(':disabled')
+    const came = (e: FocusEvent) => { last = e.target instanceof HTMLElement ? e.target : null }
+    // Away with a click or with Tab is a wish. Some web views also say it for
+    // an element that is taken out, so that is looked at once it is out.
+    const left = (e: FocusEvent) => setTimeout(() => { if (last === e.target && last && !gone(last)) last = null })
+    const watch = new MutationObserver(() => {
+      if (!last || !gone(last)) return
+      const at = document.activeElement
+      if (!at || at === document.body || at === last) (el.querySelector<HTMLElement>(SHEET) ?? el).focus({ preventScroll: true })
+      else last = null
+    })
+    el.addEventListener('focusin', came)
+    el.addEventListener('focusout', left)
+    watch.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    return () => {
+      el.removeEventListener('focusin', came)
+      el.removeEventListener('focusout', left)
+      watch.disconnect()
+    }
+  }, [box, slot, open])
+}
+
 /** The gap to the conversation: drag it, or move it with the arrow keys. */
 function Handle({ width, room, scale, sheet, onDrag }: { width: number; room: number; scale: number; sheet: boolean; onDrag: (on: boolean) => void }) {
+  const tr = useT()
   const set = (next: number) => {
     const s = useSidePanelStore.getState()
     if (sheet) s.setSheetWidth(next, room)
@@ -335,10 +393,10 @@ function Handle({ width, room, scale, sheet, onDrag }: { width: number; room: nu
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Panel width"
+      aria-label={tr('panel.width')}
       aria-valuenow={width}
       tabIndex={0}
-      title="Drag to resize"
+      title={tr('sidebar.dragToResize')}
       data-testid="panel-resize-handle"
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -380,7 +438,7 @@ function useKeepOnFirstMessage(): void {
  * marks the switch, and a panel the user closed is not opened again by the
  * second of five agents.
  */
-function useAutoOpen(surface: PanelSurface, conversationId: string | null, narrow: boolean): void {
+function useAutoOpen(conversationId: string | null, narrow: boolean): void {
   const plan = useCodexStore((s) => !!conversationId && !!s.planApprovalByConversation[conversationId])
   const agents = useAgentTaskStore((s) => (conversationId ? (s.byConv[conversationId] ?? []).some((t) => t.status === 'running') : false))
   const seen = useRef({ conversationId, plan, agents })
@@ -389,6 +447,6 @@ function useAutoOpen(surface: PanelSurface, conversationId: string | null, narro
     seen.current = { conversationId, plan, agents }
     if (was.conversationId !== conversationId || narrow) return
     const s = useSidePanelStore.getState()
-    if (!s.open[surface] && ((plan && !was.plan) || (agents && !was.agents))) s.show(surface, conversationId, 'overview')
-  }, [surface, conversationId, narrow, plan, agents])
+    if (!s.openIn.includes(conversationId ?? '') && ((plan && !was.plan) || (agents && !was.agents))) s.show(conversationId, 'overview')
+  }, [conversationId, narrow, plan, agents])
 }

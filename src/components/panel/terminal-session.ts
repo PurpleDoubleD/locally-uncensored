@@ -10,6 +10,8 @@
 import { create } from 'zustand'
 import { backendCall, isTauri } from '../../api/backend'
 import { useChatStore } from '../../stores/chatStore'
+import { folderMayHaveChanged } from './folder-watch'
+import { t } from '../../i18n'
 
 export interface TerminalSession {
   conversationId: string
@@ -26,10 +28,22 @@ export const useTerminalStore = create<State>(() => ({ sessions: {} }))
 /** What is kept of the output, for coming back and for finding servers. */
 const KEEP_CHARS = 200_000
 const output = new Map<string, string>()
-const listeners = new Map<string, (text: string) => void>()
+/** The view that draws a shell now. `live`: it also answers what programs ask. */
+const listeners = new Map<string, { draw: (text: string) => void; live: boolean }>()
+/** How much of the end of the output no live view has drawn yet. */
+const unseen = new Map<string, number>()
 
 export function terminalOutputOf(conversationId: string | null): string {
   return (conversationId && output.get(conversationId)) || ''
+}
+
+/** The kept output for a view that starts to draw: what a live view has shown
+ *  before, and what is new since. */
+export function takeTerminalOutput(conversationId: string, live: boolean): { seen: string; fresh: string } {
+  const all = terminalOutputOf(conversationId)
+  const cut = all.length - Math.min(all.length, unseen.get(conversationId) ?? 0)
+  if (live) unseen.delete(conversationId)
+  return { seen: all.slice(0, cut), fresh: all.slice(cut) }
 }
 
 function patch(conversationId: string, next: Partial<TerminalSession>): void {
@@ -73,17 +87,21 @@ export async function startTerminal(conversationId: string, where: { workingDire
   const old = useTerminalStore.getState().sessions[conversationId]
   if (old && (old.status === 'running' || old.status === 'starting')) return
   output.set(conversationId, '')
+  unseen.delete(conversationId)
   measured.delete(conversationId)
   useTerminalStore.setState((s) => ({ sessions: { ...s.sessions, [conversationId]: { conversationId, id: null, cwd: '', status: 'starting' } } }))
   try {
-    if (!isTauri()) throw new Error('The terminal is a part of the desktop app.')
+    if (!isTauri()) throw new Error(t('panel.terminalDesktop'))
     const { Channel } = await import('@tauri-apps/api/core')
     const onEvent = new Channel<PtyEvent>()
     onEvent.onmessage = (e) => {
       if (!useTerminalStore.getState().sessions[conversationId]) return
       if (e.kind === 'exit') { patch(conversationId, { status: 'ended', id: null }); rememberOpen(); return }
       output.set(conversationId, ((output.get(conversationId) ?? '') + e.text).slice(-KEEP_CHARS))
-      listeners.get(conversationId)?.(e.text)
+      folderMayHaveChanged()
+      const view = listeners.get(conversationId)
+      if (!view?.live) unseen.set(conversationId, (unseen.get(conversationId) ?? 0) + e.text.length)
+      view?.draw(e.text)
     }
     const size = await sizeOf(conversationId)
     const r = await backendCall<{ id: string; cwd: string }>('pty_open', { ...where, ...size, onEvent })
@@ -130,9 +148,10 @@ export function closeTerminal(conversationId: string): void {
 }
 
 /** The one view that draws this shell now. Returns the end of it. */
-export function listenTerminal(conversationId: string, fn: (text: string) => void): () => void {
-  listeners.set(conversationId, fn)
-  return () => { if (listeners.get(conversationId) === fn) listeners.delete(conversationId) }
+export function listenTerminal(conversationId: string, draw: (text: string) => void, live: boolean): () => void {
+  const view = { draw, live }
+  listeners.set(conversationId, view)
+  return () => { if (listeners.get(conversationId) === view) listeners.delete(conversationId) }
 }
 
 /** A chat that is deleted takes its shell along: nothing leads back to it. */
@@ -145,6 +164,7 @@ useChatStore.subscribe((now, old) => {
   for (const id of gone) {
     closeTerminal(id)
     output.delete(id)
+    unseen.delete(id)
     measured.delete(id)
     delete left[id]
   }

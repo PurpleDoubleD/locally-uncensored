@@ -7,6 +7,7 @@ import { previewLanguageFor } from '../../lib/file-preview'
 import { jumpToPreview, jumpToResult } from '../../lib/panel-jump'
 import { useSidePanelStore } from '../../stores/sidePanelStore'
 import { isHtmlSnippet } from './CodeBlock'
+import { useT } from '../../i18n'
 
 /**
  * In-chat file artifact (2026-06-12). In PLAIN chat a "file write" never
@@ -32,6 +33,7 @@ export function saveStateAfter(outcome: SaveOutcome): ArtifactSaveState {
 }
 
 export function ChatArtifactCard({ artifact }: { artifact: ChatArtifact }) {
+  const tr = useT()
   const [copied, setCopied] = useState(false)
   const [saveState, setSaveState] = useState<ArtifactSaveState>('idle')
 
@@ -86,8 +88,8 @@ export function ChatArtifactCard({ artifact }: { artifact: ChatArtifact }) {
         {inPanel && (
           <button
             onClick={open}
-            title="Open in the panel"
-            aria-label="Open in the panel"
+            title={tr('panel.openInPanel')}
+            aria-label={tr('panel.openInPanel')}
             data-testid="artifact-open"
             className="p-1 rounded text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors shrink-0"
           >

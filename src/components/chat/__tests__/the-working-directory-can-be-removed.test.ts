@@ -41,6 +41,7 @@ vi.mock('../../../api/backend', async (original) => ({
 vi.mock('../FilePreview', () => ({ FilePreview: () => null }))
 
 const { SidePanel } = await import('../../panel/SidePanel')
+const { useSidePanelStore } = await import('../../../stores/sidePanelStore')
 const { useCodexStore } = await import('../../../stores/codexStore')
 const { useGenerationStore } = await import('../../../stores/generationStore')
 const { useAgentLoopStore } = await import('../../../stores/agentLoopStore')
@@ -60,6 +61,7 @@ const A_STANDING_LOOP = {
 }
 
 beforeEach(() => {
+  useSidePanelStore.setState({ openIn: [''] })
   useCodexStore.setState({ workingDirectory: '', threads: {}, sendsInFlight: 0 })
   useGenerationStore.setState({ generating: {} })
   useAgentLoopStore.setState({ loops: {} })

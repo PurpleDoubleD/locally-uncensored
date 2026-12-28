@@ -23,20 +23,23 @@ import type { StatusKind } from '../status/glyph-motifs'
 import { ICON_SM } from '../ui/icon-size'
 import { NOTE, PanelIconButton, PanelRow, PanelSectionBox, StopIcon } from './parts'
 import { shortAddress, useShellTasks } from './shell-tasks'
+import { useT, type MessageKey } from '../../i18n'
 
 export function PlanSection({ conversationId }: { conversationId: string | null }) {
+  const tr = useT()
   const todos = useTodoStore((s) => (conversationId ? s.byConversation[conversationId] : undefined))
   const runActive = useRunActive(conversationId)
   if (!todos?.length) return null
   const now = todos.find((t) => t.status === 'in_progress') ?? todos.find((t) => t.status !== 'completed')
   return (
-    <PanelSectionBox section="plan" title="Plan" brief={now ? now.content : <Check size={ICON_SM} />} data-testid="tasks-plan">
+    <PanelSectionBox section="plan" title={tr('panel.plan')} brief={now ? now.content : <Check size={ICON_SM} />} data-testid="tasks-plan">
       <div className="t-control px-3.5 pb-1"><PlanSteps todos={todos} states={planRowStates(todos, runActive)} runActive={runActive} full /></div>
     </PanelSectionBox>
   )
 }
 
 export function TasksSection({ conversationId, onServer }: { conversationId: string | null; onServer: (url: string) => void }) {
+  const tr = useT()
   const byConv = useAgentTaskStore((s) => s.byConv)
   const cancelAll = useAgentTaskStore((s) => s.cancelAll)
   const agents = [...((conversationId && byConv[conversationId]) || [])].reverse()
@@ -55,10 +58,10 @@ export function TasksSection({ conversationId, onServer }: { conversationId: str
   return (
     <PanelSectionBox
       section="tasks"
-      title="Tasks"
+      title={tr('panel.tasks')}
       data-testid="overview-tasks"
       actions={working.length > 1 && conversationId ? (
-        <PanelIconButton icon={StopIcon} label="Stop every running agent" onClick={() => cancelAll(conversationId)} data-testid="agent-panel-stop-all" />
+        <PanelIconButton icon={StopIcon} label={tr('panel.stopAllAgents')} onClick={() => cancelAll(conversationId)} data-testid="agent-panel-stop-all" />
       ) : undefined}
     >
       <div data-testid={agents.length > 0 ? 'agent-panel' : undefined}>
@@ -77,12 +80,13 @@ export function TasksSection({ conversationId, onServer }: { conversationId: str
 const OVER = 4
 
 function Over({ rows }: { rows: ReactNode[] }) {
+  const tr = useT()
   const [all, setAll] = useState(false)
   const more = rows.length - OVER
   return (
     <>
       {all ? rows : rows.slice(0, OVER)}
-      {more > 0 && !all && <PanelRow name={`${more} more finished`} quiet onClick={() => setAll(true)} testid="tasks-more" />}
+      {more > 0 && !all && <PanelRow name={tr('panel.moreFinished', { n: more })} quiet onClick={() => setAll(true)} testid="tasks-more" />}
     </>
   )
 }
@@ -116,6 +120,13 @@ export function taskFace(activity: string): { kind: StatusKind; word: string; de
   return { ...toolFace(first), detail: activity }
 }
 
+/** The words of the status line of the chat (status/run-status.ts), as the
+ *  panel says them. */
+const DOES: Record<string, MessageKey> = {
+  Thinking: 'panel.does.thinking', Working: 'panel.does.working', Reading: 'panel.does.reading', Writing: 'panel.does.writing', Running: 'panel.does.running', Searching: 'panel.does.searching',
+  'Working in the browser': 'panel.does.browser', Looking: 'panel.does.looking', 'Working on the screen': 'panel.does.screen', Creating: 'panel.does.creating', Delegating: 'panel.does.delegating', 'Using tool': 'panel.does.tool',
+}
+
 /** The end of an agent as a sign. One that still waits for its turn is neither
  *  over nor failed. */
 const AGENT_SIGN: Record<AgentTask['status'], ReactNode> = {
@@ -129,12 +140,13 @@ const AGENT_SIGN: Record<AgentTask['status'], ReactNode> = {
 
 function TaskRow({ task, now }: { task: AgentTask; now: number }) {
   const [open, setOpen] = useState(false)
+  const tr = useT()
   const cancel = useAgentTaskStore((s) => s.cancel)
   const over = isTerminal(task.status)
   const running = task.status === 'running'
   const answer = task.status === 'done' ? task.output : task.error
-  const calls = task.toolCalls > 0 ? `${task.toolCalls} ${task.toolCalls === 1 ? 'call' : 'calls'}` : ''
-  const state = task.status === 'queued' ? 'waits for its turn' : task.status === 'cancelled' ? 'stopped' : task.status === 'failed' ? 'failed' : ''
+  const calls = task.toolCalls > 0 ? tr(task.toolCalls === 1 ? 'panel.oneCall' : 'panel.calls', { n: task.toolCalls }) : ''
+  const state = task.status === 'queued' ? tr('panel.waitsTurn') : task.status === 'cancelled' ? tr('panel.stopped') : task.status === 'failed' ? tr('panel.failed') : ''
   const row = (
     <PanelRow
       lead={AGENT_SIGN[task.status]}
@@ -144,7 +156,7 @@ function TaskRow({ task, now }: { task: AgentTask; now: number }) {
       meta={[state, task.status === 'queued' ? '' : formatElapsed(taskElapsedSeconds(task, now))].filter(Boolean).join(' · ')}
       expanded={over && answer ? open : undefined}
       onClick={over && answer ? () => setOpen((o) => !o) : undefined}
-      actions={over ? undefined : <PanelIconButton icon={StopIcon} label="Stop this agent" onClick={() => cancel(task.id)} data-testid="agent-task-cancel" />}
+      actions={over ? undefined : <PanelIconButton icon={StopIcon} label={tr('panel.stopAgent')} onClick={() => cancel(task.id)} data-testid="agent-task-cancel" />}
     />
   )
   if (!running) return <>{row}{open && answer && <Detail>{answer}</Detail>}</>
@@ -152,12 +164,13 @@ function TaskRow({ task, now }: { task: AgentTask; now: number }) {
   // what the agent does, and the tools by name behind it. Only while it runs:
   // afterwards "last file_read" is a hand that stopped, the answer counts.
   const face = taskFace(task.activity || 'working')
+  const word = face.word in DOES ? tr(DOES[face.word]) : face.word
   return (
     <div className="relative pb-1" data-testid="agent-task-activity" data-status={face.kind}>
       <span className="absolute left-3 top-1.5"><StatusGlyph kind={face.kind} size={16} /></span>
       {row}
       <p className={`t-micro truncate pl-8.5 pr-3 leading-normal ${NOTE}`}>
-        <span className="lu-tool-shimmer">{face.word}</span>
+        <span className="lu-tool-shimmer">{word}</span>
         {[face.detail, calls].filter(Boolean).map((t) => ` · ${t}`)}
       </p>
     </div>
@@ -174,9 +187,10 @@ const commandFailed = (task: BgTaskStatus) => !task.running && !task.cancelled &
 
 function CommandRow({ task, now, onServer }: { task: BgTaskStatus; now: number; onServer: (url: string) => void }) {
   const [open, setOpen] = useState(false)
+  const tr = useT()
   const took = formatElapsed((task.finished_at ?? now / 1000) - task.started_at)
   const failed = commandFailed(task)
-  const end = task.running ? '' : task.cancelled ? 'stopped' : task.exit_code === 0 ? '' : `exit ${task.exit_code ?? '?'}`
+  const end = task.running ? '' : task.cancelled ? tr('panel.stopped') : task.exit_code === 0 ? '' : tr('panel.exitCode', { code: task.exit_code ?? '?' })
   const server = task.running ? serversIn(task.output_tail || '').at(-1) : undefined
   return (
     <div data-testid="command-row">
@@ -192,25 +206,26 @@ function CommandRow({ task, now, onServer }: { task: BgTaskStatus; now: number; 
         actions={task.running ? (
           <>
             {server && (
-              <button type="button" onClick={() => onServer(server)} title={`Show ${server}`} data-testid="command-server" className="t-mono rounded-md px-1.5 py-1 text-lu-accent-ink transition-colors hover:bg-gray-200/70 dark:text-lu-accent dark:hover:bg-white/[0.08]">{shortAddress(server).replace(/^localhost/, '')}</button>
+              <button type="button" onClick={() => onServer(server)} title={tr('panel.showAddress', { what: server })} data-testid="command-server" className="t-mono rounded-md px-1.5 py-1 text-lu-accent-ink transition-colors hover:bg-gray-200/70 dark:text-lu-accent dark:hover:bg-white/[0.08]">{shortAddress(server).replace(/^localhost/, '')}</button>
             )}
-            <PanelIconButton icon={StopIcon} label="Stop this command" onClick={() => void bgKill(task.id)} />
+            <PanelIconButton icon={StopIcon} label={tr('panel.stopCommand')} onClick={() => void bgKill(task.id)} />
           </>
         ) : undefined}
       />
-      {open && <Detail mono>{stripAnsi(task.output_tail || '').trim() || 'No output yet.'}</Detail>}
+      {open && <Detail mono>{stripAnsi(task.output_tail || '').trim() || tr('panel.noOutput')}</Detail>}
     </div>
   )
 }
 
 function RenderRow({ job, now }: { job: BackgroundJob; now: number }) {
+  const tr = useT()
   return (
     <PanelRow
       testid="tasks-render"
       lead={<Loader2 size={ICON_SM} className="animate-spin" />}
-      name={job.toolName === 'video_generate' ? 'Rendering a video' : 'Rendering a picture'}
+      name={tr(job.toolName === 'video_generate' ? 'panel.rendersVideo' : 'panel.rendersPicture')}
       meta={formatElapsed((now - job.startedAt) / 1000)}
-      actions={<PanelIconButton icon={StopIcon} label="Stop this render" onClick={() => useBackgroundJobStore.getState().cancel(job.jobId)} />}
+      actions={<PanelIconButton icon={StopIcon} label={tr('panel.stopRender')} onClick={() => useBackgroundJobStore.getState().cancel(job.jobId)} />}
     />
   )
 }
@@ -221,19 +236,20 @@ function RenderRow({ job, now }: { job: BackgroundJob; now: number }) {
  * a running agent is named here, with the same Stop.
  */
 function ElsewhereBar({ byConv, activeConvId }: { byConv: Record<string, AgentTask[]>; activeConvId: string | null }) {
+  const tr = useT()
   const cancelAll = useAgentTaskStore((s) => s.cancelAll)
   const elsewhere = Object.entries(byConv).filter(([id, list]) => id !== activeConvId && list.some((t) => t.status === 'running'))
   const running = elsewhere.reduce((n, [, list]) => n + list.filter((t) => t.status === 'running').length, 0)
   if (running === 0) return null
-  const where = `${running} ${running === 1 ? 'agent' : 'agents'} in ${elsewhere.length === 1 ? 'another chat' : 'other chats'}`
+  const where = tr(running === 1 ? 'panel.agentInOtherChat' : elsewhere.length === 1 ? 'panel.agentsInOtherChat' : 'panel.agentsInOtherChats', { n: running })
   return (
     <PanelRow
       testid="agent-panel-elsewhere-bar"
       lead={<Dot />}
       name={where}
-      note="costs credits"
-      title={`${where}, costs credits`}
-      actions={<PanelIconButton icon={StopIcon} label="Stop every running agent in other chats" onClick={() => { for (const [id] of elsewhere) cancelAll(id) }} data-testid="agent-panel-elsewhere-stop-all" />}
+      note={tr('panel.costsCredits')}
+      title={`${where}, ${tr('panel.costsCredits')}`}
+      actions={<PanelIconButton icon={StopIcon} label={tr('panel.stopElsewhere')} onClick={() => { for (const [id] of elsewhere) cancelAll(id) }} data-testid="agent-panel-elsewhere-stop-all" />}
     />
   )
 }

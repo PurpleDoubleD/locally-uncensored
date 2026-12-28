@@ -4,12 +4,13 @@ import { Check, ChevronRight, X, FileText, Undo2 } from 'lucide-react'
 import { useStagedChangesStore, type StagedChange } from '../../stores/stagedChangesStore'
 import { applyStagedChange, rejectStagedChange, rejectAllStagedChanges } from '../../lib/staged-apply'
 import { displayPath } from '../../lib/diff'
-import { buildHunks, type Hunk, type HunkLine } from '../../lib/hunks'
+import { MORE_LINES, buildHunks, hunksUpTo, moreLabel, type Hunk, type HunkLine } from '../../lib/hunks'
 import { log } from '../../lib/logger'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../lib/hinweis'
 import { DIFF_TONE, DIFF_LINE_NO, DIFF_ADDED_COUNT, DIFF_REMOVED_COUNT } from './diff-tones'
 import { baseName, dirName, type PanelFolder } from '../panel/folder'
 import { NAME, NOTE, PanelIconButton, ROW_TEXT, TITLE } from '../panel/parts'
+import { t, useT } from '../../i18n'
 
 interface Props {
   /** Active conversation id — the panel scopes itself to this chat. */
@@ -139,10 +140,11 @@ function useStagedReview(chatId: string | null) {
 }
 
 function CountLine({ count, totals }: { count: number; totals: { added: number; removed: number } }) {
+  const tr = useT()
   return (
     <>
       <span className={`t-control truncate py-1 ${TITLE}`}>
-        {count} {count === 1 ? 'change' : 'changes'} waiting
+        {tr(count === 1 ? 'panel.changeWaiting' : 'panel.changesWaiting', { n: count })}
       </span>
       <span className="t-mono hidden shrink-0 sm:inline">
         {totals.added > 0 && <span className={DIFF_ADDED_COUNT}>+{totals.added}</span>}
@@ -153,14 +155,14 @@ function CountLine({ count, totals }: { count: number; totals: { added: number; 
 }
 
 function AllButtons({ count, onRejectAll, onApplyAll }: { count: number; onRejectAll: () => void; onApplyAll: () => void }) {
-  const all = count === 1 ? '' : ' all'
+  const tr = useT()
   return (
     <>
-      <button type="button" onClick={onRejectAll} title="Reject all" className="lu-control" data-testid="reject-all">
-        Reject{all}
+      <button type="button" onClick={onRejectAll} title={tr('panel.rejectAll')} className="lu-control" data-testid="reject-all">
+        {tr(count === 1 ? 'panel.reject' : 'panel.rejectAll')}
       </button>
-      <button type="button" onClick={onApplyAll} title="Apply all" className="lu-control lu-primary" data-testid="apply-all">
-        Apply{all}
+      <button type="button" onClick={onApplyAll} title={tr('panel.applyAll')} className="lu-control lu-primary" data-testid="apply-all">
+        {tr(count === 1 ? 'panel.apply' : 'panel.applyAll')}
       </button>
     </>
   )
@@ -172,6 +174,7 @@ function AllButtons({ count, onRejectAll, onApplyAll }: { count: number; onRejec
  * the whole list opened here and took a third of the transcript.
  */
 export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () => void }) {
+  const tr = useT()
   const { changes, totals, applyAll, rejectAll } = useStagedReview(chatId)
   if (!chatId || changes.length === 0) return null
   return (
@@ -183,7 +186,7 @@ export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () =>
         className="lu-control"
         data-testid="staged-changes-review"
       >
-        Review
+        {tr('panel.review')}
       </button>
       {/* What could not be applied stays in the queue: open it, the reason
           stands at the file. */}
@@ -202,6 +205,7 @@ export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () =>
  * and `onShowAll` leads to the full comparison.
  */
 export function StagedChangesPanel({ chatId, folder, brief, onShowAll }: Props & { folder?: PanelFolder; brief?: boolean; onShowAll?: () => void }) {
+  const tr = useT()
   const { changes, applying, errors, applyOne, applyAll, rejectOne, rejectAll, decide } = useStagedReview(chatId)
   if (!chatId || changes.length === 0) return null
   return (
@@ -214,7 +218,7 @@ export function StagedChangesPanel({ chatId, folder, brief, onShowAll }: Props &
       >
         <span className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
         <span className={`t-control min-w-0 flex-1 truncate py-1 ${TITLE}`}>
-          {changes.length} {changes.length === 1 ? 'change' : 'changes'} waiting
+          {tr(changes.length === 1 ? 'panel.changeWaiting' : 'panel.changesWaiting', { n: changes.length })}
         </span>
         <AllButtons count={changes.length} onRejectAll={rejectAll} onApplyAll={() => void applyAll()} />
       </div>
@@ -257,8 +261,9 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
   onDecide: (hunk: number, decision: 'accepted' | 'rejected' | null) => void
   onShowAll?: () => void
 }) {
+  const tr = useT()
   const hunks = useMemo(() => buildHunks(change.oldContent ?? '', change.newContent).hunks, [change.oldContent, change.newContent])
-  const [showAll, setShowAll] = useState(false)
+  const [limit, setLimit] = useState(brief ? BRIEF_LINES : MAX_LINES_PER_FILE)
   const [open, setOpen] = useState(startOpen)
   const decisions = change.hunkDecisions ?? {}
   const added = hunks.reduce((a, h) => a + h.added, 0)
@@ -266,15 +271,8 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
   const rejected = hunks.filter((h) => decisions[h.index] === 'rejected').length
 
   // Hunks up to the line cap; the rest behind "Show more".
-  let budget = brief ? BRIEF_LINES : MAX_LINES_PER_FILE
-  const visible: Hunk[] = []
-  for (const h of hunks) {
-    if (!showAll && visible.length > 0 && budget - h.lines.length < 0) break
-    visible.push(h)
-    budget -= h.lines.length
-  }
-  const cut = !!brief && visible.length === 1 && visible[0].lines.length > BRIEF_LINES
-  const hiddenParts = hunks.length - visible.length
+  const { shown: visible, ...left } = hunksUpTo(hunks, limit)
+  const more = brief && left.lines > 0 ? tr('panel.wholeChange') : moreLabel(left)
   const path = displayPath(change.path)
 
   return (
@@ -292,13 +290,13 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
         </button>
         {rejected > 0 && (
           <span className={`t-micro shrink-0 ${NOTE}`} data-testid="staged-change-rejected-count">
-            {rejected} of {hunks.length} rejected
+            {tr('panel.partsRejected', { n: rejected, total: hunks.length })}
           </span>
         )}
         {(!only || rejected > 0) && (
           <>
-            <PanelIconButton icon={X} tone="no" label={`Reject ${path}`} title="Reject file" onClick={onReject} disabled={busy} data-testid="staged-change-reject" />
-            <PanelIconButton icon={Check} tone="yes" label={`Accept ${path}`} title={rejected > 0 ? 'Apply the rest' : 'Accept file'} onClick={onAccept} disabled={busy} data-testid="staged-change-accept" />
+            <PanelIconButton icon={X} tone="no" label={tr('panel.rejectWhat', { what: path })} title={tr('panel.rejectFile')} onClick={onReject} disabled={busy} data-testid="staged-change-reject" />
+            <PanelIconButton icon={Check} tone="yes" label={tr('panel.acceptWhat', { what: path })} title={tr(rejected > 0 ? 'panel.applyRest' : 'panel.acceptFile')} onClick={onAccept} disabled={busy} data-testid="staged-change-accept" />
           </>
         )}
       </div>
@@ -310,11 +308,11 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
       )}
       {open && (
         <>
-          {hunks.length === 0 && <div className={`px-3.5 pb-1 t-micro ${NOTE}`}>No visible change (line endings only).</div>}
+          {hunks.length === 0 && <div className={`px-3.5 pb-1 t-micro ${NOTE}`}>{tr('panel.lineEndings')}</div>}
           {visible.map((h) => (
             <HunkBlock
               key={h.index}
-              hunk={cut ? { ...h, lines: h.lines.slice(0, BRIEF_LINES) } : h}
+              hunk={h}
               label={hunkLabel(h)}
               single={hunks.length === 1}
               // Its two buttons are the ones above, and the numbers say the lines.
@@ -324,13 +322,13 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
               onDecide={(d) => onDecide(h.index, d)}
             />
           ))}
-          {(hiddenParts > 0 || cut) && (
+          {more && (
             <button
               type="button"
-              onClick={() => (brief && onShowAll ? onShowAll() : setShowAll(true))}
+              onClick={() => (brief && onShowAll ? onShowAll() : setLimit((n) => n + MORE_LINES))}
               className={`t-micro px-3.5 py-1.5 text-left hover:text-gray-900 dark:hover:text-gray-50 ${NOTE}`}
             >
-              {cut ? 'Show the whole change' : `Show ${hiddenParts} more ${hiddenParts === 1 ? 'part' : 'parts'}`}
+              {more}
             </button>
           )}
         </>
@@ -341,7 +339,7 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
 
 export function hunkLabel(h: Hunk): string {
   const [start, n] = h.newCount > 0 ? [h.newStart, h.newCount] : [h.oldStart, h.oldCount]
-  return n <= 1 ? `Line ${start}` : `Lines ${start}-${start + n - 1}`
+  return n <= 1 ? t('panel.line', { n: start }) : t('panel.lines', { from: start, to: start + n - 1 })
 }
 
 function HunkBlock({ hunk, label, single, bare, decision, busy, onDecide }: {
@@ -353,6 +351,7 @@ function HunkBlock({ hunk, label, single, bare, decision, busy, onDecide }: {
   busy: boolean
   onDecide: (decision: 'accepted' | 'rejected' | null) => void
 }) {
+  const tr = useT()
   return (
     <div className="group/hunk" data-testid="staged-hunk" data-decision={decision ?? 'open'}>
       {!bare && <div className="flex min-h-[var(--control-h-sm)] items-center gap-1 pl-3.5 pr-2">
@@ -360,7 +359,7 @@ function HunkBlock({ hunk, label, single, bare, decision, busy, onDecide }: {
         {decision ? (
           <>
             <span className={`t-micro font-medium ${decision === 'rejected' ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-              {decision === 'rejected' ? 'Rejected' : 'Accepted'}
+              {tr(decision === 'rejected' ? 'panel.rejected' : 'panel.accepted')}
             </span>
             <button
               onClick={() => onDecide(null)}
@@ -368,7 +367,7 @@ function HunkBlock({ hunk, label, single, bare, decision, busy, onDecide }: {
               className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 t-micro hover:bg-gray-200/70 disabled:opacity-50 dark:hover:bg-white/10 ${NAME}`}
               data-testid="hunk-undo"
             >
-              <Undo2 size={12} /> Undo
+              <Undo2 size={12} /> {tr('panel.undo')}
             </button>
           </>
         ) : (
@@ -376,20 +375,20 @@ function HunkBlock({ hunk, label, single, bare, decision, busy, onDecide }: {
             <button
               onClick={() => onDecide('rejected')}
               disabled={busy}
-              aria-label={single ? 'Reject this change' : `Reject ${label.toLowerCase()}`}
+              aria-label={single ? tr('panel.rejectChange') : tr('panel.rejectWhat', { what: label.toLowerCase() })}
               className="px-1.5 py-0.5 rounded-md t-micro font-medium text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-500/15 disabled:opacity-50"
               data-testid="hunk-reject"
             >
-              Reject
+              {tr('panel.reject')}
             </button>
             <button
               onClick={() => onDecide('accepted')}
               disabled={busy}
-              aria-label={single ? 'Accept this change' : `Accept ${label.toLowerCase()}`}
+              aria-label={single ? tr('panel.acceptChange') : tr('panel.acceptWhat', { what: label.toLowerCase() })}
               className="px-1.5 py-0.5 rounded-md t-micro font-medium text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-500/15 disabled:opacity-50"
               data-testid="hunk-accept"
             >
-              Accept
+              {tr('panel.accept')}
             </button>
           </span>
         )}
@@ -414,6 +413,7 @@ export const DIFF_BOX = '@container overflow-x-auto scrollbar-thin'
 export const DIFF_LINES = 't-mono min-w-max leading-5 [font-variant-ligatures:none] @max-[27rem]:min-w-0'
 
 export function DiffRow({ line }: { line: HunkLine }) {
+  const tr = useT()
   const tone = DIFF_TONE[line.kind]
   const no = line.kind === 'remove' ? line.oldLine : line.newLine
   const sign = line.kind === 'add' ? '+' : line.kind === 'remove' ? '-' : ' '
@@ -423,7 +423,7 @@ export function DiffRow({ line }: { line: HunkLine }) {
       <span className={`w-3 shrink-0 select-none ${tone.sign}`}>{sign}</span>
       <span className="whitespace-pre @max-[27rem]:min-w-0 @max-[27rem]:whitespace-pre-wrap @max-[27rem]:break-words">
         {line.text || ' '}
-        {line.noNewline && <span className={`pl-2 t-micro ${DIFF_LINE_NO}`}>no newline at end</span>}
+        {line.noNewline && <span className={`pl-2 t-micro ${DIFF_LINE_NO}`}>{tr('panel.noNewline')}</span>}
       </span>
     </div>
   )

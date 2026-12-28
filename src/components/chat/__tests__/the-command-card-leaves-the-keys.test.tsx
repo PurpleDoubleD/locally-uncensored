@@ -21,6 +21,7 @@ beforeEach(() => {
       <textarea aria-label="Message" data-lu-composer />
       <CodexConfirmDialog />
       <div data-testid="panel-frame"><textarea aria-label="Shell" /><button>cart.ts</button></div>
+      <button data-testid="panel-toggle">Switch</button>
     </>,
   )
 })
@@ -33,7 +34,7 @@ describe('the command card and the keys', () => {
     expect(focused()).toMatch(/^Run/)
   })
 
-  it.each(['Shell', 'cart.ts'])('leaves them in the right panel: %s', (name) => {
+  it.each(['Shell', 'cart.ts', 'Switch'])('leaves them in the right panel and on its switch: %s', (name) => {
     const at = name === 'Shell' ? screen.getByLabelText(name) : screen.getByText(name)
     at.focus()
     ask()

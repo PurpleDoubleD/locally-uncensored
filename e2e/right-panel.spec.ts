@@ -41,7 +41,7 @@ test('code: the overview after a real run, and every sheet from it', async ({ pa
   // One page: the plan in a line, what runs, what changed, what was made.
   await expect(page.getByTestId('tasks-plan')).toContainText('Count every piece in the total')
   await expect(page.getByTestId('overview-tasks')).toContainText('npm run dev')
-  await expect(page.getByTestId('overview-change')).toHaveCount(3)
+  await expect(page.getByTestId('overview-change')).toHaveCount(2)
   await expect(page.getByTestId('overview-results')).toContainText('change-note.md')
   await page.getByRole('button', { name: 'Show plan' }).or(page.getByTitle('Show plan')).first().click()
   await expect(page.getByTestId('tasks-plan')).toContainText('Note the change for the shop owner')
@@ -331,6 +331,7 @@ test('a file that is open before the first message stays open after it', async (
   await boot(page, { turns: [{ text: 'Done.' }] })
   await page.getByRole('button', { name: 'Code', exact: true }).first().click()
   await page.evaluate(() => (window as unknown as AppWindow).__APP__['/src/stores/chatStore.ts'].useChatStore.setState({ activeConversationId: null }))
+  await page.getByTestId('panel-toggle').click()
   await row(page, 'README.md').click()
   await expect(page.getByTestId('file-preview')).toContainText('Corner Shop')
   await run(page, 'hello', false)
@@ -384,8 +385,10 @@ test('a narrow window: folded first, then over the conversation', async ({ page 
   await expect(panel(page)).toHaveCount(0)
   await expect(composer(page)).toBeFocused()
 
-  // Wide again it is what it was: beside, and open in Code.
+  // Wide again it is what it was in this chat: folded, and beside when opened.
   await page.setViewportSize({ width: 1300, height: 800 })
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByTestId('panel-toggle').click()
   await expect(page.getByTestId('panel-frame')).toBeAttached()
 })
 
@@ -445,7 +448,7 @@ test('agent chat: the same panel over the folder of the chat', async ({ page }) 
   expectWorkspaceAsk(page)
   await run(page, 'write a test and a note')
   await expect(page.getByTestId('files-tree')).toContainText('docs')
-  await expect(page.getByTestId('overview-change')).toHaveCount(2)
+  await expect(page.getByTestId('overview-change')).toHaveCount(1)
   // The long path beside it gives way, the name is not cut by a hair.
   expect(await overview(page).getByText('Sandbox', { exact: true }).evaluate((el) => {
     const text = document.createRange()
@@ -521,4 +524,315 @@ test('the folder is picked, held during a run and let go', async ({ page }) => {
   await page.getByTestId('explorer-pick-folder').hover()
   await page.getByTestId('explorer-remove-folder').click()
   await expect(page.getByTestId('explorer-pick-folder')).not.toHaveText(/shop/)
+})
+
+/** The user's own shell in an agent chat, with a command of the agent that waits. */
+async function agentAsksBesideTheShell(page: Page) {
+  await boot(page, { folder: false, turns: COMMAND })
+  await openNewChat(page)
+  await page.getByRole('main').getByRole('button', { name: 'Agent', exact: true }).click()
+  expectWorkspaceAsk(page)
+  await page.getByTestId('panel-toggle').click()
+  await run(page, 'go', false)
+  const yes = page.getByRole('main').getByRole('button', { name: /^Approve/ }).first()
+  await expect(yes).toBeVisible({ timeout: 20_000 })
+  return yes
+}
+
+test('agent chat: Enter after the end of the shell answers no question of the chat', async ({ page }) => {
+  const yes = await agentAsksBesideTheShell(page)
+  await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('%')
+  await page.getByTestId('terminal-screen').click()
+  // The shell ends with what had the keys, and they stay in the panel.
+  await page.keyboard.type('exit\r')
+  await expect(page.getByTestId('terminal-ended')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  await expect(yes).toBeVisible()
+  // The same for a button that goes with its shell.
+  await page.getByRole('button', { name: 'Start a new terminal' }).press('Enter')
+  await expect(page.getByTestId('terminal-screen').locator('textarea')).toBeFocused()
+  await page.getByRole('button', { name: 'End this terminal' }).press('Enter')
+  await expect(page.getByTestId('terminal-ended')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  await expect(yes).toBeVisible()
+})
+
+test('agent chat: Enter on the switch of the panel folds it and answers no question', async ({ page }) => {
+  const yes = await agentAsksBesideTheShell(page)
+  await page.getByTestId('panel-toggle').press('Enter')
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByTestId('panel-toggle').press('Enter')
+  await expect(panel(page)).toBeVisible()
+  await expect(yes).toBeVisible()
+})
+
+test('code: a shell takes the keys only from the one who asks for it', async ({ page }) => {
+  await boot(page, { turns: [{ text: 'Done.' }] })
+  await openCode(page)
+  await run(page, 'hello', false)
+  await expect(page.getByRole('main').getByText('Done.')).toBeVisible({ timeout: 20_000 })
+  const keys = page.getByTestId('terminal-screen').locator('textarea')
+  await page.getByTestId('terminal-toggle').click()
+  await expect(keys).toBeFocused()
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toHaveCount(0)
+
+  // The panel opens by itself, for a plan, while a message is being written.
+  await composer(page).focus()
+  await page.keyboard.type('please ')
+  const id = await page.evaluate(() => {
+    const app = (window as unknown as AppWindow).__APP__
+    const id = app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId as string
+    app['/src/stores/codexStore.ts'].useCodexStore.getState().setPlanApproval(id, { planText: 'Do it' })
+    return id
+  })
+  await expect(page.getByTestId('terminal-screen')).toBeVisible()
+  await still(page)
+  await page.keyboard.type('rm')
+  await expect(composer(page)).toHaveValue('please rm')
+
+  // Another chat and back: looking at a chat is not typing in its shell.
+  for (const next of [null, id]) await page.evaluate((c) => (window as unknown as AppWindow).__APP__['/src/stores/chatStore.ts'].useChatStore.setState({ activeConversationId: c }), next)
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await expect(keys).not.toBeFocused()
+  // Lowered and raised by the user it has them again.
+  await page.getByTestId('terminal-toggle').click()
+  await page.getByTestId('terminal-toggle').click()
+  await expect(keys).toBeFocused()
+})
+
+test('code: what the shell was asked once is not answered again when it is drawn again', async ({ page }) => {
+  await boot(page)
+  await openCode(page)
+  await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await page.keyboard.type('ask\r')
+  const answers = () => page.evaluate(() => ((window as unknown as { __E2E_PTY_INPUT__?: string[] }).__E2E_PTY_INPUT__ ?? []).join('').split('\u001b[?').length - 1)
+  await expect.poll(answers).toBe(1)
+  for (let i = 0; i < 4; i++) await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await page.waitForTimeout(400)
+  expect(await answers()).toBe(1)
+})
+
+test('code: a plan that waits keeps its text beside its button, wherever the pointer is and however far the page is scrolled', async ({ page }) => {
+  const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`${ROOT}/file-${String(i).padStart(2, '0')}.txt`, 'x']))
+  await boot(page, { height: 620, turns: [{ text: 'Done.' }], options: { disk: files } })
+  await openCode(page)
+  await run(page, 'hello', false)
+  await expect(page.getByRole('main').getByText('Done.')).toBeVisible({ timeout: 20_000 })
+  await row(page, 'file-11.txt').hover()
+  const before = (await row(page, 'file-11.txt').boundingBox())!.y
+  const text = Array.from({ length: 40 }, (_, i) => `${i + 1}. Step number ${i + 1}`).join('\n')
+  await page.evaluate((planText) => {
+    const app = (window as unknown as AppWindow).__APP__
+    app['/src/stores/codexStore.ts'].useCodexStore.getState().setPlanApproval(app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId, { planText })
+  }, text)
+  const card = page.getByTestId('plan-approval-panel')
+  const yes = card.getByRole('button', { name: /^Approve and run/ })
+  const together = async () => {
+    await expect(yes).toBeInViewport({ ratio: 1 })
+    const seen = await card.locator('pre').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const at = document.elementFromPoint(box.left + 20, box.top + 12)
+      const files = document.querySelector('[data-testid="panel-overview"] .overflow-y-auto.flex-1:not(pre)')!.getBoundingClientRect()
+      return { height: box.height, onTop: !!at && el.contains(at), over: box.bottom - files.top }
+    })
+    expect(seen.height).toBeGreaterThan(40)
+    expect(seen.onTop).toBe(true)
+    // And it never runs into the files under it.
+    expect(seen.over).toBeLessThan(1)
+  }
+  await together()
+  // And the file under the pointer is still the one it was.
+  expect(Math.abs((await row(page, 'file-11.txt').boundingBox())!.y - before)).toBeLessThan(4)
+  await row(page, 'file-59.txt').scrollIntoViewIfNeeded()
+  await together()
+  // The terminal takes most of the room, the text keeps some.
+  await page.getByTestId('terminal-toggle').click()
+  await together()
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await together()
+  await page.setViewportSize({ width: 1440, height: 620 })
+  await card.getByTitle('Hide the full plan').click()
+  await expect(yes).toHaveCount(0)
+})
+
+test('a small window: the panel makes way for the question of the agent', async ({ page }) => {
+  await boot(page, { width: 760, height: 800, folder: false, turns: COMMAND, options: { replyChunkDelayMs: 150 } })
+  await openNewChat(page)
+  await page.getByRole('main').getByRole('button', { name: 'Agent', exact: true }).click()
+  expectWorkspaceAsk(page)
+  await run(page, 'go', false)
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toBeVisible()
+  const yes = page.getByRole('main').getByRole('button', { name: /^Approve/ }).first()
+  await expect(yes).toBeVisible({ timeout: 20_000 })
+  await expect(panel(page)).toHaveCount(0)
+  // Nothing opens over it, not even with the switch.
+  await page.getByTestId('panel-toggle').click({ force: true })
+  await page.waitForTimeout(300)
+  await expect(panel(page)).toHaveCount(0)
+  await yes.click()
+  await expect(page.getByRole('main').getByText('All done now.')).toBeVisible({ timeout: 20_000 })
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toBeVisible()
+})
+
+test('a new plain chat has no empty pane beside it, whatever was open before', async ({ page }) => {
+  await boot(page, { turns: undefined, options: { agentTurns: undefined, assistantReply: `Here:\n\n\`\`\`html\n${PAGE}\`\`\`\n` } })
+  await openNewChat(page)
+  await composer(page).fill('a page')
+  await composer(page).press('Enter')
+  await page.getByTestId('code-preview-button').click()
+  await expect(page.getByTestId('preview-page')).toBeVisible()
+  await openNewChat(page)
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.getByTestId('panel-toggle')).toHaveCount(0)
+})
+
+test('the preview is cleared again', async ({ page }) => {
+  await boot(page)
+  await openCode(page)
+  await page.getByTestId('preview-open').click()
+  const address = page.getByRole('textbox', { name: 'Address on this computer' })
+  await address.fill('localhost:4999')
+  await address.press('Enter')
+  await expect(page.getByTestId('preview-down')).toBeVisible()
+  // Enter on the address that is there asks again, like in a browser.
+  await address.fill('localhost:4173')
+  await address.press('Enter')
+  await expect(page.frameLocator('iframe[title="Preview"]').getByRole('heading', { name: 'Corner Shop' })).toBeVisible()
+  const again = page.waitForRequest((r) => r.url().startsWith('http://localhost:4173') && r.isNavigationRequest(), { timeout: 5000 })
+  await address.click()
+  await address.press('Enter')
+  await again
+  await page.getByTestId('preview-clear').click()
+  await expect(page.getByTestId('preview-start')).toBeVisible()
+  await page.getByTestId('panel-back').click()
+  await expect(page.getByTestId('preview-open')).toHaveText('Preview')
+})
+
+/** What a person can read in the panel, and what a screen reader or a
+ *  resting pointer says there. */
+const said = (page: Page) => page.evaluate(() => {
+  const out = new Set<string>()
+  for (const root of document.querySelectorAll('[data-testid="side-panel"], [data-testid="panel-toggle"]')) {
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      if (el.closest('.xterm')) continue
+      for (const a of ['title', 'aria-label', 'placeholder']) out.add(el.getAttribute(a) ?? '')
+      out.add([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim())
+    }
+  }
+  return [...out].filter((t) => /[a-z]{2,}/i.test(t))
+})
+
+test('the panel speaks the language of the app', async ({ page }) => {
+  await boot(page)
+  await openCode(page)
+  const heard = new Set<string>()
+  const listen = async () => { for (const t of await said(page)) heard.add(t) }
+  await run(page)
+  await appModules(page, ['/src/stores/settingsStore.ts', '/src/stores/stagedChangesStore.ts', '/src/i18n/en.ts', '/src/i18n/it.ts'])
+  const speak = (language: string) => page.evaluate((l) => (window as unknown as AppWindow).__APP__['/src/stores/settingsStore.ts'].useSettingsStore.getState().updateSettings({ language: l }), language)
+  await speak('it')
+  await listen()
+  await agents(page)
+  await pictures(page)
+  await listen()
+  const show = async (view: string) => {
+    await page.evaluate((v) => {
+      const app = (window as unknown as AppWindow).__APP__
+      app['/src/stores/sidePanelStore.ts'].useSidePanelStore.getState().show(app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId, v)
+    }, view)
+    await still(page)
+    await listen()
+  }
+  for (const one of ['changes', 'results']) await show(one)
+  await show('overview')
+  await page.getByTestId('overview-change').first().click()
+  await still(page)
+  await listen()
+  await page.getByTestId('panel-back').click()
+  await page.evaluate(() => {
+    const app = (window as unknown as AppWindow).__APP__
+    const id = app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId
+    app['/src/stores/codexStore.ts'].useCodexStore.getState().setPlanApproval(id, { planText: '1. x' })
+    const lines = (n: string) => Array.from({ length: 40 }, (_, i) => `${i % 20 ? i : n + i}`).join('\n')
+    for (const f of ['a.ts', 'b.ts']) app['/src/stores/stagedChangesStore.ts'].useStagedChangesStore.getState().stage(id, { path: `/Users/e2e/shop/${f}`, oldContent: lines('o'), newContent: lines('n'), sourceTool: 'file_write' })
+  })
+  await still(page)
+  await listen()
+  await show('changes')
+  await sheet(page).getByTestId('staged-hunk').first().hover()
+  await sheet(page).getByTestId('hunk-reject').first().click()
+  await listen()
+  await page.getByTestId('panel-back').click()
+  for (const file of ['README.md', 'index.html']) {
+    await row(page, file).click()
+    await expect(page.getByTestId('file-preview')).toBeVisible()
+    await still(page)
+    await listen()
+    await page.getByTestId('panel-back').click()
+  }
+  await page.getByTestId('preview-open').click()
+  await still(page)
+  await listen()
+  await page.getByTestId('terminal-toggle').click()
+  await still(page)
+  await listen()
+  // And where nothing is yet.
+  await speak('en')
+  await openNewChat(page)
+  await speak('it')
+  for (const one of ['preview', 'results', 'changes', 'overview']) await show(one)
+  await speak('en')
+  await page.getByRole('button', { name: 'Chat', exact: true }).first().click()
+  await openNewChat(page)
+  await speak('it')
+  for (const one of ['documents', 'preview', 'results']) await show(one)
+
+  const english = await page.evaluate((texts) => {
+    const app = (window as unknown as AppWindow).__APP__
+    const en: Record<string, string> = app['/src/i18n/en.ts'].en
+    const it: Record<string, string> = app['/src/i18n/it.ts'].it
+    const as = (text: string) => new RegExp(`^${text.split(/\{\w+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`)
+    const own = Object.values(it).map(as)
+    const foreign = Object.keys(en).filter((k) => en[k] !== it[k] && /[a-z]{2,}/i.test(en[k].replace(/\{\w+\}/g, ''))).map((k) => as(en[k]))
+    return texts.filter((t) => !own.some((r) => r.test(t)) && foreign.some((r) => r.test(t)))
+  }, [...heard])
+  expect(heard.size).toBeGreaterThan(60)
+  expect(english).toEqual([])
+})
+
+test('Send stays in the message box whatever room the panel leaves', async ({ page }) => {
+  await boot(page, { folder: false, turns: [{ text: 'Done.' }] })
+  await openNewChat(page)
+  await page.getByRole('main').getByRole('button', { name: 'Agent', exact: true }).click()
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toBeVisible()
+  await appModules(page, ['/src/stores/modelStore.ts', '/src/stores/settingsStore.ts', '/src/stores/uiStore.ts'])
+  await page.evaluate(() => {
+    const app = (window as unknown as AppWindow).__APP__
+    app['/src/stores/uiStore.ts'].useUIStore.setState({ sidebarOpen: true })
+    app['/src/stores/settingsStore.ts'].useSettingsStore.getState().updateSettings({ thinkingEnabled: true })
+  })
+  const outside: string[] = []
+  for (let width = 1700; width >= 980; width -= 40) {
+    await page.setViewportSize({ width, height: 800 })
+    const over = await page.evaluate(async () => {
+      const app = (window as unknown as AppWindow).__APP__
+      // The most the row holds: a model that thinks, with a long name.
+      const name = 'a-model-with-a-long-name-that-thinks-27b-instruct'
+      app['/src/stores/modelStore.ts'].useModelStore.setState({ models: [{ name, thinkMode: 'toggle' }], activeModel: name })
+      await new Promise((r) => setTimeout(r, 250))
+      const send = document.querySelector('[data-testid="composer-send-slot"]')!
+      return Math.round(send.getBoundingClientRect().right - send.closest('[class*="@container"]')!.getBoundingClientRect().right)
+    })
+    if (over > 0) outside.push(`${width}: ${over}`)
+  }
+  expect(outside).toEqual([])
 })
