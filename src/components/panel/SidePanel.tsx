@@ -109,6 +109,7 @@ export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
   const box = useRef<HTMLElement>(null)
   useKeysWithPanel(box, slot, open, covers)
   useFocusOfSheet(box, sheet)
+  useKeysStayInside(box, slot, open)
   const stepBack = () => { if (sheet) back(conversationId); else if (narrow) setOpen(surface, false) }
   useDismissOnEscape(open && narrow, stepBack)
   // A command that waits for a yes in the conversation listens to the whole
@@ -322,6 +323,39 @@ function useFocusOfSheet(box: React.RefObject<HTMLElement | null>, sheet: boolea
       from.current = null
     }
   }, [box, sheet])
+}
+
+/**
+ * The keys stay in the panel when what had them goes: a shell that ended, a
+ * change that was applied, the search that was closed. The web view would hand
+ * them to the page, and there the next Enter of the same hand can say yes to a
+ * command that waits in the conversation.
+ */
+function useKeysStayInside(box: React.RefObject<HTMLElement | null>, slot: HTMLElement | null | undefined, open: boolean): void {
+  useEffect(() => {
+    const el = box.current
+    if (!open || !el) return
+    let last: HTMLElement | null = null
+    const gone = (e: HTMLElement) => !e.isConnected || e.matches(':disabled')
+    const came = (e: FocusEvent) => { last = e.target instanceof HTMLElement ? e.target : null }
+    // Away with a click or with Tab is a wish. Some web views also say it for
+    // an element that is taken out, so that is looked at once it is out.
+    const left = (e: FocusEvent) => setTimeout(() => { if (last === e.target && last && !gone(last)) last = null })
+    const watch = new MutationObserver(() => {
+      if (!last || !gone(last)) return
+      const at = document.activeElement
+      if (!at || at === document.body || at === last) (el.querySelector<HTMLElement>(SHEET) ?? el).focus({ preventScroll: true })
+      else last = null
+    })
+    el.addEventListener('focusin', came)
+    el.addEventListener('focusout', left)
+    watch.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+    return () => {
+      el.removeEventListener('focusin', came)
+      el.removeEventListener('focusout', left)
+      watch.disconnect()
+    }
+  }, [box, slot, open])
 }
 
 /** The gap to the conversation: drag it, or move it with the arrow keys. */

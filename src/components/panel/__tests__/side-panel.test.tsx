@@ -265,3 +265,54 @@ describe('moving by itself', () => {
     expect(mark()).toBeTruthy()
   })
 })
+
+describe('the keys and a command that waits in the conversation', () => {
+  /** What the agent chat does while it asks (ChatView.tsx): Enter anywhere is a yes. */
+  const listen = () => {
+    const yes = vi.fn()
+    const on = (e: KeyboardEvent) => { if (e.key === 'Enter') yes() }
+    window.addEventListener('keydown', on)
+    return { yes, stop: () => window.removeEventListener('keydown', on) }
+  }
+  const enter = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter' })
+
+  it('stay in the panel when what had them goes', async () => {
+    const chat = listen()
+    stage()
+    show({ surface: 'code' })
+    screen.getByTestId('apply-all').focus()
+    act(() => useStagedChangesStore.setState({ byChat: {} }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('side-panel')))
+    enter()
+    expect(chat.yes).not.toHaveBeenCalled()
+    chat.stop()
+  })
+
+  it('stay in the sheet that is open, and with a button that is switched off', async () => {
+    show({ surface: 'code' })
+    fireEvent.click(await screen.findByRole('button', { name: 'README.md' }))
+    const back = screen.getByTestId('panel-back') as HTMLButtonElement
+    back.focus()
+    act(() => { back.disabled = true })
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('panel-sheet')))
+  })
+
+  it('are not taken back from somebody who left the panel', async () => {
+    stage()
+    render(<><textarea aria-label="Message" /><PaneRow><main><SidePanel surface="code" /></main></PaneRow></>)
+    screen.getByTestId('apply-all').focus()
+    screen.getByLabelText('Message').focus()
+    act(() => useStagedChangesStore.setState({ byChat: {} }))
+    await act(async () => { await new Promise((done) => setTimeout(done, 5)) })
+    expect(document.activeElement).toBe(screen.getByLabelText('Message'))
+  })
+
+  it('on the switch in the header they are about the panel', () => {
+    const chat = listen()
+    show({ surface: 'code' })
+    screen.getByTestId('panel-toggle').focus()
+    enter()
+    expect(chat.yes).not.toHaveBeenCalled()
+    chat.stop()
+  })
+})

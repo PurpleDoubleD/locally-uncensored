@@ -522,3 +522,95 @@ test('the folder is picked, held during a run and let go', async ({ page }) => {
   await page.getByTestId('explorer-remove-folder').click()
   await expect(page.getByTestId('explorer-pick-folder')).not.toHaveText(/shop/)
 })
+
+/** The user's own shell in an agent chat, with a command of the agent that waits. */
+async function agentAsksBesideTheShell(page: Page) {
+  await boot(page, { folder: false, turns: COMMAND })
+  await openNewChat(page)
+  await page.getByRole('main').getByRole('button', { name: 'Agent', exact: true }).click()
+  expectWorkspaceAsk(page)
+  await page.getByTestId('panel-toggle').click()
+  await run(page, 'go', false)
+  const yes = page.getByRole('main').getByRole('button', { name: /^Approve/ }).first()
+  await expect(yes).toBeVisible({ timeout: 20_000 })
+  return yes
+}
+
+test('agent chat: Enter after the end of the shell answers no question of the chat', async ({ page }) => {
+  const yes = await agentAsksBesideTheShell(page)
+  await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('%')
+  await page.getByTestId('terminal-screen').click()
+  // The shell ends with what had the keys, and they stay in the panel.
+  await page.keyboard.type('exit\r')
+  await expect(page.getByTestId('terminal-ended')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  await expect(yes).toBeVisible()
+  // The same for a button that goes with its shell.
+  await page.getByRole('button', { name: 'Start a new terminal' }).press('Enter')
+  await expect(page.getByTestId('terminal-screen').locator('textarea')).toBeFocused()
+  await page.getByRole('button', { name: 'End this terminal' }).press('Enter')
+  await expect(page.getByTestId('terminal-ended')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  await expect(yes).toBeVisible()
+})
+
+test('agent chat: Enter on the switch of the panel folds it and answers no question', async ({ page }) => {
+  const yes = await agentAsksBesideTheShell(page)
+  await page.getByTestId('panel-toggle').press('Enter')
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByTestId('panel-toggle').press('Enter')
+  await expect(panel(page)).toBeVisible()
+  await expect(yes).toBeVisible()
+})
+
+test('code: a shell takes the keys only from the one who asks for it', async ({ page }) => {
+  await boot(page, { turns: [{ text: 'Done.' }] })
+  await openCode(page)
+  await run(page, 'hello', false)
+  await expect(page.getByRole('main').getByText('Done.')).toBeVisible({ timeout: 20_000 })
+  const keys = page.getByTestId('terminal-screen').locator('textarea')
+  await page.getByTestId('terminal-toggle').click()
+  await expect(keys).toBeFocused()
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toHaveCount(0)
+
+  // The panel opens by itself, for a plan, while a message is being written.
+  await composer(page).focus()
+  await page.keyboard.type('please ')
+  const id = await page.evaluate(() => {
+    const app = (window as unknown as AppWindow).__APP__
+    const id = app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId as string
+    app['/src/stores/codexStore.ts'].useCodexStore.getState().setPlanApproval(id, { planText: 'Do it' })
+    return id
+  })
+  await expect(page.getByTestId('terminal-screen')).toBeVisible()
+  await still(page)
+  await page.keyboard.type('rm')
+  await expect(composer(page)).toHaveValue('please rm')
+
+  // Another chat and back: looking at a chat is not typing in its shell.
+  for (const next of [null, id]) await page.evaluate((c) => (window as unknown as AppWindow).__APP__['/src/stores/chatStore.ts'].useChatStore.setState({ activeConversationId: c }), next)
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await expect(keys).not.toBeFocused()
+  // Lowered and raised by the user it has them again.
+  await page.getByTestId('terminal-toggle').click()
+  await page.getByTestId('terminal-toggle').click()
+  await expect(keys).toBeFocused()
+})
+
+test('code: what the shell was asked once is not answered again when it is drawn again', async ({ page }) => {
+  await boot(page)
+  await openCode(page)
+  await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await page.keyboard.type('ask\r')
+  const answers = () => page.evaluate(() => ((window as unknown as { __E2E_PTY_INPUT__?: string[] }).__E2E_PTY_INPUT__ ?? []).join('').split('\u001b[?').length - 1)
+  await expect.poll(answers).toBe(1)
+  for (let i = 0; i < 4; i++) await page.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
+  await page.waitForTimeout(400)
+  expect(await answers()).toBe(1)
+})

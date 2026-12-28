@@ -2205,6 +2205,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
       }
       case 'pty_write': {
         if (!pty) return Promise.reject('This terminal has ended.')
+        record('__E2E_PTY_INPUT__', args?.data)
         for (const key of String(args?.data ?? '')) {
           if (key !== '\r') { pty.line += key; pty.say(key); continue }
           const line = pty.line.trim()
@@ -2213,6 +2214,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
           if (line === 'exit') { pty.exit(); pty = null; return Promise.resolve(null) }
           if (line === 'ls') pty.say('index.html  package.json  README.md  src\r\n')
           else if (line === 'npm run dev') pty.say('\r\n  VITE ready in 212 ms\r\n\r\n  \u001b[32m➜\u001b[0m  Local: http://localhost:4173/\r\n')
+          // A program that asks the terminal what it is, as vim or fish do.
+          else if (line === 'ask') pty.say('\u001b[c')
           else if (line) pty.say(`ran: ${line}\r\n`)
           pty.say(pty.prompt)
         }

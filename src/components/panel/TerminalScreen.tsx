@@ -5,7 +5,7 @@ import '@xterm/xterm/css/xterm.css'
 import { isMacOS } from '../../api/backend'
 import { shortcutCommandFor } from '../../hooks/useKeyboardShortcuts'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { listenTerminal, resizeTerminal, terminalOutputOf, writeTerminal } from './terminal-session'
+import { listenTerminal, resizeTerminal, takeTerminalOutput, writeTerminal } from './terminal-session'
 
 /** The colours a shell names, readable on the panel's ground in both modes. */
 const DARK = {
@@ -33,8 +33,9 @@ function themeOn(el: HTMLElement) {
   return light ? { ...LIGHT, ...own, black: color } : { ...DARK, ...own, white: color }
 }
 
-/** The shell of a chat, drawn. Everything around it is in TerminalDrawer.tsx. */
-export function TerminalScreen({ conversationId, live }: { conversationId: string; live: boolean }) {
+/** The shell of a chat, drawn. Everything around it is in TerminalDrawer.tsx.
+ *  `wantsKeys`: the user just asked for this shell. */
+export function TerminalScreen({ conversationId, live, wantsKeys }: { conversationId: string; live: boolean; wantsKeys: () => boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const light = useSettingsStore((s) => s.settings.theme === 'light')
   const term = useRef<Terminal | null>(null)
@@ -64,12 +65,18 @@ export function TerminalScreen({ conversationId, live }: { conversationId: strin
       resizeTerminal(conversationId, { cols: t.cols, rows: t.rows })
     }
     resize()
-    t.write(terminalOutputOf(conversationId))
-    const stop = listenTerminal(conversationId, (text) => t.write(text))
-    const typed = t.onData((data) => writeTerminal(conversationId, data))
+    // Programs ask the terminal what it is, inside their output, and xterm
+    // answers as if it were typed. What was on a screen before has its answer:
+    // drawn again it stays silent, or the answer ends up in the prompt.
+    const { seen, fresh } = takeTerminalOutput(conversationId, live)
+    let again = true
+    t.write(seen, () => { again = false })
+    t.write(fresh)
+    const stop = listenTerminal(conversationId, (text) => t.write(text), live)
+    const typed = t.onData((data) => { if (!again) writeTerminal(conversationId, data) })
     const watch = new ResizeObserver(resize)
     watch.observe(el)
-    if (live) t.focus()
+    if (live && wantsKeys()) t.focus()
     return () => {
       stop()
       typed.dispose()
@@ -77,7 +84,7 @@ export function TerminalScreen({ conversationId, live }: { conversationId: strin
       t.dispose()
       term.current = null
     }
-  }, [conversationId, live])
+  }, [conversationId, live, wantsKeys])
 
   // The page takes a changed theme in its own effect, so one frame later.
   useEffect(() => {

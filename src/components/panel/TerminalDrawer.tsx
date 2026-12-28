@@ -5,7 +5,7 @@
  * in the chat, and Tasks). It is a drawer and not a sheet, so it stands next
  * to a file, a page or the overview.
  */
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, type ComponentType } from 'react'
 import { AppWindow, ChevronDown, Loader2, RotateCcw, SquareTerminal } from 'lucide-react'
 import { useCodexStore } from '../../stores/codexStore'
 import { useSidePanelStore, type PanelSurface } from '../../stores/sidePanelStore'
@@ -17,7 +17,7 @@ import { closeTerminal, startTerminal, useTerminalStore } from './terminal-sessi
 
 // The terminal brings a third of a megabyte along, for the few who open it. A
 // phone has no shell of the user, so its bundle leaves the view and xterm out.
-const loadScreen: () => Promise<{ default: ComponentType<{ conversationId: string; live: boolean }> }> =
+const loadScreen: () => Promise<{ default: ComponentType<{ conversationId: string; live: boolean; wantsKeys: () => boolean }> }> =
   import.meta.env.VITE_LU_BUILD_TARGET === 'mobile'
     ? async () => ({ default: () => null })
     : () => import('./TerminalScreen').then((m) => ({ default: m.TerminalScreen }))
@@ -44,8 +44,19 @@ export function TerminalDrawer({ surface, conversationId, terminal, previewOpen,
   const picked = useCodexStore((s) => s.workingDirectory)
   const runRoot = useMentionRoot(surface === 'code' ? 'code' : 'agent')
 
+  // The keys go to a shell the user asked for with a click in here, and to no
+  // other: the panel also opens by itself, and a chat is also only looked at,
+  // while the user writes a message. That message would run as a command.
+  const asked = useRef<string | null>(null)
+  useEffect(() => () => { asked.current = null }, [conversationId])
+  const wantsKeys = useCallback(() => {
+    const at = document.activeElement
+    return asked.current === conversationId && (!at || at === document.body || !!at.closest('aside'))
+  }, [conversationId])
+
   const start = () => {
     if (!conversationId) return
+    asked.current = conversationId
     const where = surface === 'code' && picked ? { workingDirectory: picked } : runRoot ?? {}
     void startTerminal(conversationId, where)
   }
@@ -53,6 +64,7 @@ export function TerminalDrawer({ surface, conversationId, terminal, previewOpen,
   // drawer is up gets none by itself.
   const toggle = () => {
     setUp(!up)
+    asked.current = up ? null : conversationId
     if (!up && !session) start()
   }
   const preview = () => {
@@ -117,7 +129,7 @@ export function TerminalDrawer({ surface, conversationId, terminal, previewOpen,
             </PanelEmpty>
           ) : (
             <Suspense fallback={null}>
-              <TerminalScreen key={`${conversationId}:${session.id ?? session.status}`} conversationId={conversationId} live={running} />
+              <TerminalScreen key={`${conversationId}:${session.id ?? session.status}`} conversationId={conversationId} live={running} wantsKeys={wantsKeys} />
             </Suspense>
           )}
         </div>

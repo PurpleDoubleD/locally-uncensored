@@ -26,6 +26,9 @@ export function PanelToggle() {
     <button
       type="button"
       onClick={() => toggle(mounted.surface)}
+      // Enter here is about the panel: a command that waits for a yes in the
+      // conversation listens to the whole window (SidePanel.tsx, onKeyDown).
+      onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation() }}
       aria-pressed={open}
       aria-label={[label, words].filter(Boolean).join(': ')}
       title={`${words ? `${words}. ` : ''}${label} (${shortcutKeys('toggle-panel')})`}

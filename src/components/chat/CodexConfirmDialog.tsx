@@ -40,11 +40,11 @@ export function plainCommandOf(args: Record<string, unknown> | undefined, window
   return loud.length === 0 ? args.command.trim() : null
 }
 
-/** The keys are in the right panel, in its shell for one, or in a field with
- *  text in it. They stay there: the Enter meant for that would run the command. */
+/** The keys are in the right panel, in its shell for one, on its switch, or in
+ *  a field with text in it. They stay there: the Enter meant for that would run the command. */
 function typesElsewhere(): boolean {
   const at = document.activeElement
-  return !!at?.closest('[data-testid="panel-frame"], [data-testid="panel-overlay"]') || ((at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value.trim() !== '')
+  return !!at?.closest('[data-testid="panel-frame"], [data-testid="panel-overlay"], [data-testid="panel-toggle"]') || ((at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value.trim() !== '')
 }
 
 export function CodexConfirmDialog() {

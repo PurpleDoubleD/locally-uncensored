@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  */
 type Call = [string, Record<string, unknown>]
 const calls: Call[] = []
+const channels: Array<{ onmessage: (e: object) => void }> = []
 let answer: (cmd: string, args: Record<string, unknown>) => Promise<unknown>
 
 vi.mock('../../../api/backend', async (original) => ({
@@ -14,7 +15,7 @@ vi.mock('../../../api/backend', async (original) => ({
   isTauri: () => true,
   backendCall: (cmd: string, args: Record<string, unknown>) => { calls.push([cmd, args]); return answer(cmd, args) },
 }))
-vi.mock('@tauri-apps/api/core', async (original) => ({ ...(await original<object>()), Channel: class { onmessage = () => {} } }))
+vi.mock('@tauri-apps/api/core', async (original) => ({ ...(await original<object>()), Channel: class { constructor() { channels.push(this as never) } onmessage = () => {} } }))
 
 const tick = (ms = 0) => new Promise((done) => setTimeout(done, ms))
 const of = (cmd: string) => calls.filter(([c]) => c === cmd).map(([, a]) => a)
@@ -87,5 +88,21 @@ describe('the shells of the Terminal view', () => {
     expect(of('pty_close')).toEqual([])
     await load()
     expect(of('pty_close')).toEqual([{ id: 'shell-1' }])
+  })
+
+  it('knows what a live view has drawn, so an old question of a program is not answered again', async () => {
+    const { terminal, chat } = await load()
+    await terminal.startTerminal(chat, {})
+    const say = (text: string) => channels.at(-1)!.onmessage({ kind: 'data', text })
+    say('before ')
+    expect(terminal.takeTerminalOutput(chat, true)).toEqual({ seen: '', fresh: 'before ' })
+    const stop = terminal.listenTerminal(chat, () => {}, true)
+    say('seen ')
+    stop()
+    say('while lowered')
+    // A view that answers nothing yet does not count.
+    expect(terminal.takeTerminalOutput(chat, false).fresh).toBe('while lowered')
+    expect(terminal.takeTerminalOutput(chat, true)).toEqual({ seen: 'before seen ', fresh: 'while lowered' })
+    expect(terminal.takeTerminalOutput(chat, true)).toEqual({ seen: 'before seen while lowered', fresh: '' })
   })
 })
