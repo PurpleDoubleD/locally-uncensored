@@ -5,6 +5,7 @@ import { frameFlush } from '../lib/frame-flush'
 import { beginReplyWrite } from '../stores/replyWriteStore'
 import { sendWindowFor } from '../lib/send-window'
 import { markCannotThink } from '../lib/model-compatibility'
+import { clearChat } from "../lib/clear-chat"
 import { v4 as uuid } from "uuid"
 import { questionOnDisk, useChatStore } from "../stores/chatStore"
 import { errorText } from "../types/json-guards"
@@ -904,6 +905,11 @@ export function useChat() {
       const convId = store.activeConversationId
       const agentOn = convId ? useAgentModeStore.getState().isActive(convId) : false
       const cmd = parseAgentCommand(content, agentOn ? 'agent' : 'chat')
+      if (cmd?.command.name === 'clear') {
+        // W134: empty the chat; the notice is the answer (lib/clear-chat.ts).
+        if (convId) clearChat(convId)
+        return
+      }
       if (cmd?.command.name === 'usage') {
         // Both lines are app notices, like /compact below: the command and its
         // answer never reach a model and never cost a round trip.

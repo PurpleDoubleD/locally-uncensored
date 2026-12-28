@@ -102,7 +102,7 @@ describe('D-S07: das Verstecken ist nur mit dem zweiten Weg vertretbar', () => {
     // `buildMessageMenu` reicht die Funktionen unveraendert als `run` durch.
     // Zwei getrennte Handler-Saetze waeren die Doppelung, die dieses Projekt
     // schon mehrfach bezahlt hat.
-    expect(CODE).toMatch(/items=\{buildMessageMenu\(actions, \{ copied, confirmDelete \}\)\}/)
+    expect(CODE).toMatch(/items=\{buildMessageMenu\(actions, \{ copied, confirmDelete, confirmCut \}\)\}/)
     expect(CODE).toMatch(/const actions: MessageMenuHandlers = \{/)
     expect(CODE).toMatch(/onClick=\{actions\.copy\}/)
     expect(CODE).toMatch(/onClick=\{actions\.remove\}/)

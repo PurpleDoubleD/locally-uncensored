@@ -166,6 +166,7 @@ import { yieldSilentRunsTo } from '../lib/silent-runs-yield'
 import { gatePlanTool, codePlanAllowed, planNudgeDue, PLAN_NUDGE } from '../lib/plan-gate'
 import { newVerifyState, recordVerifyRound, verifyNudgeDue, VERIFY_NUDGE } from '../lib/verify-nudge'
 import { withSelfControlTools } from '../lib/settings-tool-names'
+import { clearChat } from '../lib/clear-chat'
 
 // Why a run ended, or was pushed on, belongs in the support log. This used to
 // be a no-op, and a run that never finished its task left nothing to read on
@@ -651,6 +652,13 @@ export function useCodex() {
         })
       }
       activeCodexRuns.delete(convId)
+      return
+    }
+
+    // /clear (W134): empty the chat, the notice is the answer (lib/clear-chat.ts).
+    if (slash?.command.handledLocally && slash.command.name === 'clear') {
+      activeCodexRuns.delete(convId)
+      clearChat(convId)
       return
     }
 

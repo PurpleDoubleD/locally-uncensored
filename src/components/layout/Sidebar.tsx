@@ -1,6 +1,7 @@
+import { clearChat } from '../../lib/clear-chat'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Search, Trash2, Edit3, Check, X, MessageSquare, Code, Radio, Copy, RefreshCw, Square, Wifi, Globe, QrCode, PanelLeftOpen, PanelLeftClose, Smartphone } from 'lucide-react'
+import { Plus, Search, Trash2, Edit3, Check, X, MessageSquare, Code, Radio, Copy, RefreshCw, Square, Wifi, Globe, QrCode, PanelLeftOpen, PanelLeftClose, Smartphone, Eraser } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { HowItWorks } from '../ui/HowItWorks'
 import { HOWTO } from '../../lib/howto'
@@ -130,6 +131,8 @@ export function Sidebar() {
   // (2026-07-30): the buttons existed, but at 10 px and only on hover, and the
   // gesture everyone tries first did nothing at all.
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  // W134: "Clear messages" asks once more in place, like "Delete message".
+  const [clearSure, setClearSure] = useState(false)
   /**
    * Was zuletzt geloescht wurde, fuer die Vorlesehilfe.
    *
@@ -1043,6 +1046,7 @@ export function Sidebar() {
                    die keine Kinder der Option sind. */
                 onContextMenu={(e) => {
                   e.preventDefault()
+                  setClearSure(false)
                   setRowMenu({ id: conv.id, x: e.clientX, y: e.clientY })
                 }}
               >
@@ -1421,6 +1425,24 @@ export function Sidebar() {
               >
                 <Copy size={15} />
                 <span>{tr('sidebar.duplicateChat')}</span>
+              </button>
+            )}
+            {/* W134 (GH #380): start over in the same chat, model and
+                settings kept (lib/clear-chat.ts). Not on a Remote job: its
+                transcript is the record of what the phone asked for. */}
+            {!isRemoteMode && (useChatStore.getState().conversations.find((c) => c.id === rowMenu.id)?.messages.length ?? 0) > 0 && (
+              <button
+                role="menuitem"
+                onClick={() => {
+                  if (!clearSure) { setClearSure(true); return }
+                  clearChat(rowMenu.id)
+                  setClearSure(false)
+                  setRowMenu(null)
+                }}
+                className={'w-full flex items-center gap-2.5 px-3.75 py-[7.5px] hover:bg-gray-100 dark:hover:bg-white/[0.06] ' + (clearSure ? 'text-red-500' : 'text-gray-700 dark:text-gray-300')}
+              >
+                <Eraser size={15} />
+                <span>{clearSure ? tr('sidebar.clearChatSure') : tr('sidebar.clearChat')}</span>
               </button>
             )}
             <button

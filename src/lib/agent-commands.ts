@@ -221,6 +221,16 @@ export const AGENT_COMMANDS: AgentCommand[] = [
   },
 
   {
+    name: 'clear',
+    summary: 'Empty this chat and start over, model and settings stay',
+    // W134 (GH #380): "Chat should be able to delete." Bookkeeping like
+    // /usage: the hook empties the chat itself and no model is asked.
+    scope: 'chat',
+    handledLocally: true,
+    build: () => 'clear',
+  },
+
+  {
     name: 'usage',
     summary: 'Show the tokens the last answer used',
     // Discord 22.10.2026: "Whats the cmd to see how much tokens was used in
