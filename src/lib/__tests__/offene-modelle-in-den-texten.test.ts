@@ -52,7 +52,11 @@ const neuesterAbschnitt = () => {
   const ende = text.indexOf('\n## [', start + 1)
   return ende === -1 ? text.slice(start) : text.slice(start, ende)
 }
-const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 17: 'seventeen', 8: 'eight', 11: 'eleven', 35: 'thirty-five' }
+// 28.12.2026: die Seiten nennen den Stand der Cloud aus docs/cloud-facts.json, das
+// Panel der App und der CHANGELOG den Stand ihrer Version (CLOUD_PITCH). Beide
+// duerfen auseinanderliegen, solange die Cloud zwischen zwei Versionen waechst.
+const AUF_DER_SEITE = JSON.parse(lies('docs/cloud-facts.json')).counts as { open_image: number; open_video: number }
+const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 'nine', 10: 'ten', 14: 'fourteen', 15: 'fifteen', 17: 'seventeen', 8: 'eight', 11: 'eleven', 35: 'thirty-five', 36: 'thirty-six' }
 
 /**
  * Die alte Aussage, an ihrer Form erkannt statt an einem festen Satz: ein
@@ -60,7 +64,7 @@ const ZAHLWORT: Record<number, string> = { 3: 'three', 6: 'six', 7: 'seven', 9: 
  * sechsstellige Kennzahl im Fernzugriff sind keine Modellzahlen.
  */
 const nenntSechsModelle = (text: string) =>
-  /\bsix\b[^.]{0,40}\b(?:video|image)(?:-to-video)?\s+(?:models|endpoints)/i.test(text)
+  /(?<!-)\bsix\b[^.]{0,40}\b(?:video|image)(?:-to-video)?\s+(?:models|endpoints)/i.test(text)
   || /\bthese six\b/i.test(text)
   || /the six models/i.test(text)
 
@@ -95,6 +99,8 @@ const OFFEN_OHNE_SPICY_IM_NAMEN = new Set([
   'minimax-h3-chili-t2v', 'minimax-h3-chili-i2v', 'minimax-h3-chili-ref', 'wan-3.0-pro-t2v', 'wan-3.0-pro-i2v', 'wan-3.0-pro-ref',
   // 19.12.2026
   'seedance-2.6-t2v', 'seedance-2.6-i2v', 'seedance-2.6-ref',
+  // 28.12.2026: Scene to Video
+  'wan-2.7-video-edit',
 ])
 
 const blatt = () => new DOMParser().parseFromString(lies('docs/pricing/index.html'), 'text/html')
@@ -130,9 +136,11 @@ describe('die Zahl der offenen Modelle', () => {
   it('steht auf jeder Verkaufsflaeche als das gezaehlte Zahlwort', () => {
     const wort = ZAHLWORT[CLOUD_PITCH.openVideoModels]
     expect(wort, `fuer ${CLOUD_PITCH.openVideoModels} fehlt das Zahlwort`).toBeTruthy()
+    const seitenwort = ZAHLWORT[AUF_DER_SEITE.open_video]
+    expect(seitenwort, `fuer ${AUF_DER_SEITE.open_video} fehlt das Zahlwort`).toBeTruthy()
     for (const seite of SEITEN) {
       expect(alsText(lies(seite)), `${seite} nennt die offene Videozahl nicht`)
-        .toMatch(new RegExp(`\\b${wort}\\b[^.]{0,40}\\b(?:video|image-to-video)`, 'i'))
+        .toMatch(new RegExp(`\\b${seitenwort}\\b[^.]{0,40}\\b(?:video|image-to-video)`, 'i'))
     }
     expect(neuesterAbschnitt(), `${CHANGELOG} nennt die offene Videozahl nicht`)
       .toMatch(new RegExp(`\\b${wort}\\b[^.]{0,40}\\b(?:video|image-to-video)`, 'i'))
@@ -142,7 +150,7 @@ describe('die Zahl der offenen Modelle', () => {
   // Ueberschrift daneben schon 35 zaehlte. Gelesen wird das rohe HTML, damit
   // auch die strukturierten Daten im Kopf mitzaehlen.
   it('steht auf keiner Verkaufsflaeche neben einer aelteren', () => {
-    const offen = CLOUD_PITCH.openVideoModels
+    const offen = AUF_DER_SEITE.open_video
     const EINER = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
     const ohneMarkenwort = 2 // OpenVideo und OpenVideo + Style LoRA
     const erlaubt = [offen, offen - ohneMarkenwort].map((n) => `thirty-${EINER[n - 31]}`)
@@ -174,7 +182,7 @@ describe('die Zahl der offenen Modelle', () => {
   it('und die Preisseite fuehrt jede offene Videozeile genau einmal', () => {
     const ids = geprueftesTabellenblatt('[data-open-video-row]', 'clipCredits')
     expect(ids, 'die Preistabelle zaehlt anders als der Katalog')
-      .toHaveLength(CLOUD_PITCH.openVideoModels)
+      .toHaveLength(AUF_DER_SEITE.open_video)
     expect(new Set(ids).size, 'ein Modell steht zweimal in der Tabelle').toBe(ids.length)
   })
 
@@ -227,9 +235,9 @@ describe('die Zahl der offenen Modelle', () => {
     // Die Herleitung aus dem Kommentar in cloud-pitch.ts, Zahl fuer Zahl.
     // 14.12.2026: dazu 13 MiniMax H3 (seit 19.12.2026 elf, H3 Enhanced ist weg), 3 Wan 3.0 Pro und Seedance 2.5 Flash im Video,
     // Qwen Edit, Lustify v8 und WAI Illustrious im Bild. Seedream 5.5 traegt fewFilters und zaehlt nicht.
-    expect(teile('[data-open-video-row]', 'clipCredits')).toEqual({ klassisch: 11, ausDemStudio: 24 })
+    expect(teile('[data-open-video-row]', 'clipCredits')).toEqual({ klassisch: 11, ausDemStudio: 25 })
     expect(teile('[data-open-image-row]', 'imageCredits')).toEqual({ klassisch: 3, ausDemStudio: 8 })
-    expect(CLOUD_PITCH.openVideoModels).toBe(11 + 24)
+    expect(AUF_DER_SEITE.open_video).toBe(11 + 25)
     expect(CLOUD_PITCH.openImageModels).toBe(3 + 8)
   })
 
