@@ -1,4 +1,5 @@
 import { resolveMessageAttachments } from '../../lib/chat-attachments'
+import { noClockTemplateKwargs } from '../../lib/clock-share'
 import { finalCodeOf, isCloudFinalCode } from '../../lib/cloud-final-codes'
 import { isCloudAgentStopCode } from '../../lib/agent-core/cloud-agent-stop'
 import { unknownFieldsIn } from './unknown-fields'
@@ -789,6 +790,17 @@ export class OpenAIProvider implements ProviderClient {
     return { enable_thinking: thinking }
   }
 
+  /** Everything a chat template gets as a variable: the Think switch, and with
+   *  "Share date and time with the model" off the date it may not write
+   *  (GH #257, lib/clock-share.ts). Local servers only, LU Cloud never. */
+  private templateKwargs(thinking: boolean | undefined): Record<string, unknown> | undefined {
+    const think = this.templateThinkingKwargs(thinking)
+    const clock = this.isLocalEffortSlot && !OpenAIProvider.templateKwargsRefused.has(this.baseUrl)
+      ? noClockTemplateKwargs()
+      : undefined
+    return think || clock ? { ...clock, ...think } : undefined
+  }
+
   /**
    * Think budget (D12), for the app's own engine only.
    *
@@ -893,7 +905,7 @@ export class OpenAIProvider implements ProviderClient {
    * engine_inproc.rs `thinking_wish`).
    */
   private keepEffortOffEngineTopLevel(body: OpenAIChatRequest): void {
-    if (this.config.managed !== true || !body.chat_template_kwargs || body.reasoning_effort === undefined) return
+    if (this.config.managed !== true || body.chat_template_kwargs?.enable_thinking === undefined || body.reasoning_effort === undefined) return
     OpenAIProvider.engineEffortHeld.set(body, body.reasoning_effort)
     delete body.reasoning_effort
   }
@@ -1284,7 +1296,7 @@ export class OpenAIProvider implements ProviderClient {
     // The knob a template-rendering backend actually reads. See
     // templateThinkingKwargs for the counter-check that reasoning_effort
     // alone leaves the built-in engine's Think button doing nothing.
-    const tmplKwargs = this.templateThinkingKwargs(options?.thinking)
+    const tmplKwargs = this.templateKwargs(options?.thinking)
     if (tmplKwargs) body.chat_template_kwargs = tmplKwargs
     this.applyThinkBudget(body, options)
     await this.applyLocalEffortForm(body, model, options)
@@ -1545,7 +1557,7 @@ export class OpenAIProvider implements ProviderClient {
     const effort = this.thinkingEffort(model, options?.thinking, options)
     if (effort) body.reasoning_effort = effort
     // Same template-kwargs gate as chatStream.
-    const tmplKwargs = this.templateThinkingKwargs(options?.thinking)
+    const tmplKwargs = this.templateKwargs(options?.thinking)
     if (tmplKwargs) body.chat_template_kwargs = tmplKwargs
     this.applyThinkBudget(body, options)
     await this.applyLocalEffortForm(body, model, options)

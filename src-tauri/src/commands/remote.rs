@@ -1343,7 +1343,11 @@ async fn handle_agent_tool(
         "system_info" => crate::commands::system::system_info().await,
         "process_list" => crate::commands::system::process_list().await,
         "screenshot" => crate::commands::system::screenshot().await,
-        "get_current_time" => crate::commands::system::get_current_time(),
+        // GH #257: no clock for the model while the desktop keeps it to itself.
+        "get_current_time" => match clock_refusal() {
+            Some(no) => Err(no),
+            None => crate::commands::system::get_current_time(),
+        },
         other => Err(format!("Unknown tool: {}", other)),
     };
 
@@ -2987,6 +2991,12 @@ static SHARE_CLOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 pub fn set_remote_share_clock(share: bool) -> Result<(), String> {
     SHARE_CLOCK.store(share, std::sync::atomic::Ordering::Relaxed);
     Ok(())
+}
+
+/// The answer of the clock tool while the clock is not shared (GH #257).
+fn clock_refusal() -> Option<String> {
+    (!SHARE_CLOCK.load(std::sync::atomic::Ordering::Relaxed))
+        .then(|| "The user does not share the date and time with the model. Go on without them.".to_string())
 }
 
 async fn handle_config(AxumState(state): AxumState<RemoteState>) -> Json<serde_json::Value> {
@@ -7357,8 +7367,11 @@ mod mobile_environment_tests {
         assert_eq!(super::config_payload(String::new(), String::new())["shareClock"], true);
         super::set_remote_share_clock(false).unwrap();
         let off = super::config_payload(String::new(), String::new());
+        let refused = super::clock_refusal();
         super::set_remote_share_clock(true).unwrap();
         assert_eq!(off["shareClock"], false);
+        assert!(refused.is_some_and(|no| no.contains("does not share the date and time")), "the clock tool must honour the switch");
+        assert_eq!(super::clock_refusal(), None);
         let html = page();
         assert!(html.contains("hostShareClock = cfg.shareClock !== false;"), "the page must read the switch");
         assert!(html.contains("if(hostShareClock) parts.push(hostClockLine());"), "the page must honour the switch");

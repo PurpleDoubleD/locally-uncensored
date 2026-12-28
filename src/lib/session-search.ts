@@ -53,7 +53,7 @@ function excerpt(text: string, hit: number, len = 220): string {
 
 const day = (t?: number) => (t ? new Date(t).toISOString().slice(0, 10) : 'unknown date')
 
-export function searchSessions(query: string, chats: ReadonlyArray<SearchableChat>, opts: { excludeId?: string; limit?: number } = {}): string {
+export function searchSessions(query: string, chats: ReadonlyArray<SearchableChat>, opts: { excludeId?: string; limit?: number; /** Off: the day of each hit stays out (GH #257). */ dates?: boolean } = {}): string {
   const q = words(query)
   if (!q.length) return 'Error: session_search needs a few distinctive words in `query`.'
   const phrase = query.trim().toLowerCase()
@@ -71,7 +71,7 @@ export function searchSessions(query: string, chats: ReadonlyArray<SearchableCha
       if (!found.length) continue
       const score = found.length + titleScore + (phrase.length > 4 && low.includes(phrase) ? 3 : 0)
       const at = m.timestamp ?? chat.updatedAt ?? chat.createdAt ?? 0
-      hits.push({ score, at, line: `- "${chat.title || 'Untitled'}" (${day(at)}, ${m.role}): ${excerpt(text, low.indexOf(found[0]))}` })
+      hits.push({ score, at, line: `- "${chat.title || 'Untitled'}" (${opts.dates === false ? '' : `${day(at)}, `}${m.role}): ${excerpt(text, low.indexOf(found[0]))}` })
     }
   }
   if (!hits.length) return `No earlier chat mentions ${q.join(', ')}.`

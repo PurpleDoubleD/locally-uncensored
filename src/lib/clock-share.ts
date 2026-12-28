@@ -23,3 +23,20 @@ export function clockShared(): boolean {
 export function agentClockLine(now: Date = new Date(), share: boolean = clockShared()): string {
   return share ? hostClockLine(now) : ''
 }
+
+/**
+ * GH #257: some chat templates write today's date into the prompt themselves,
+ * in every chat, Agent off too: Llama 3, gpt-oss, Mistral Small, Granite and
+ * others. llama.cpp hands a template `date_string` and `datetime`; the values
+ * of a request win over them, so an empty one leaves no date. A template that
+ * calls the clock function `strftime_now` cannot be reached that way: the LU
+ * Engine starts those with a template that reads `lu_no_clock`
+ * (src-tauri/src/commands/engine_clock.rs). A template that knows none of the
+ * three ignores them. Undefined while the clock is shared.
+ */
+export function noClockTemplateKwargs(share: boolean = clockShared()): Record<string, unknown> | undefined {
+  return share ? undefined : { date_string: '', datetime: '', lu_no_clock: true }
+}
+
+/** What the old clock tool answers while the clock is not shared. */
+export const CLOCK_NOT_SHARED = 'The user does not share the date and time with the model. Go on without them.'

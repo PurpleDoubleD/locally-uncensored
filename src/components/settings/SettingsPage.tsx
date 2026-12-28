@@ -2546,7 +2546,7 @@ export function SettingsPage() {
                 onChange={() => updateSettings({ shareClockWithModel: settings.shareClockWithModel === false })}
               />
               <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
-                The model is told the date and time in Agent mode, and in a chat when a message uses web search or another tool. Off: no date or time goes to the model, useful for stories and roleplay.
+                The model is told the date and time in Agent mode, and in a chat when a message uses web search or another tool. Off: LU sends no date or time, useful for stories and roleplay. Some models outside the LU Engine, such as gpt-oss on Ollama, add the date on their own.
               </div>
               {/* 314: the OS sandbox. 3.1.7: also the one switch that keeps the
                   agent in its folder (lib/agent-reach.ts); off, it works on

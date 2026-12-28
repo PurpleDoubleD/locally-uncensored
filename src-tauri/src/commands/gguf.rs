@@ -306,6 +306,39 @@ fn scan_general(path: &str) -> Option<GeneralFacts> {
     Some(facts)
 }
 
+/// The chat template inside the file, or `None` without a readable one. Also
+/// `None` for a file with several (`tokenizer.chat_template.tool_use`): one
+/// text handed to the engine would replace all of them. Walks the whole KV
+/// block, vocabulary included, so it is for an engine start, not for a list.
+pub fn chat_template(path: &str) -> Option<String> {
+    let file = File::open(path).ok()?;
+    let mut buf = BufReader::new(file);
+    let mut r = R(&mut buf);
+    let mut magic = [0u8; 4];
+    r.0.read_exact(&mut magic).ok()?;
+    if &magic != GGUF_MAGIC || !(2..=3).contains(&r.u32()?) {
+        return None;
+    }
+    let _tensor_count = r.u64()?;
+    let kv_count = r.u64()?;
+    if kv_count > MAX_KV {
+        return None;
+    }
+    let mut found = None;
+    for _ in 0..kv_count {
+        let key = r.string(MAX_STR)?;
+        let ty = r.u32()?;
+        let val = read_value(&mut r, ty)?;
+        if key.starts_with("tokenizer.chat_template.") {
+            return None;
+        }
+        if let (Val::Str(s), "tokenizer.chat_template") = (val, key.as_str()) {
+            found = Some(s);
+        }
+    }
+    found
+}
+
 /// True when `found` is the key this architecture would write.
 fn matches_arch(found: &Option<(String, u64)>, arch: &str, suffix: &str) -> bool {
     matches!(found, Some((k, _)) if k == &format!("{arch}.{suffix}"))
@@ -780,6 +813,26 @@ mod tests {
         assert_eq!(facts.get("general.architecture"), Some("qwen2"));
         assert_eq!(facts.file_type, Some(7));
         assert!(facts.get("general.description").is_none());
+    }
+
+    #[test]
+    fn reads_the_one_chat_template_behind_the_vocabulary() {
+        let dir = fixtures("chat-template");
+        let write = |name: &str, extra: Option<(&str, &str)>| {
+            let mut w = W::new(3 + extra.is_some() as u64);
+            w.str_field("general.architecture", "llama");
+            w.arr_str_field("tokenizer.ggml.tokens", &["a", "b"]);
+            w.str_field("tokenizer.chat_template", "{{ strftime_now('%Y') }}");
+            if let Some((k, v)) = extra {
+                w.str_field(k, v);
+            }
+            let p = dir.join(name);
+            w.write_to(&p);
+            super::chat_template(p.to_str().unwrap())
+        };
+        assert_eq!(write("one.gguf", None).as_deref(), Some("{{ strftime_now('%Y') }}"));
+        assert_eq!(write("two.gguf", Some(("tokenizer.chat_template.tool_use", "x"))), None);
+        assert_eq!(super::chat_template("/no/such/file.gguf"), None);
     }
 
     #[test]

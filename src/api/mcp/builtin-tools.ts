@@ -77,6 +77,7 @@ import { blockMessageFor, checkPromptSafety } from '../../lib/render/safety'
 import { dropSecretLines, secretAccessOf, secretRefusal } from '../../lib/secret-paths'
 import { MEMORY_TOOL_DEF, runMemoryTool } from '../../lib/memory-tool'
 import { SKILL_SAVE_DEF, SKILL_VIEW_DEF, runSkillSave, runSkillView, type SkillPort } from '../../lib/skill-tools'
+import { CLOCK_NOT_SHARED, clockShared } from '../../lib/clock-share'
 import { SESSION_SEARCH_DEF, searchSessions } from '../../lib/session-search'
 import { pushRunNotice } from '../../lib/run-notices'
 import { useSkillStore } from '../../stores/skillStore'
@@ -2491,6 +2492,9 @@ async function executeTodoWrite(args: ToolArgs, run?: AgentRunContext): Promise<
 }
 
 async function executeGetCurrentTime(_args: ToolArgs): Promise<string> {
+  // GH #257: a model that still calls the retired clock tool gets no clock
+  // the user switched off.
+  if (!clockShared()) return CLOCK_NOT_SHARED
   try {
     const data = await backendCall<CurrentTimeResult>('get_current_time', {})
     return `Local: ${data.iso_local} ${data.timezone}\nUTC:   ${data.iso_utc}\nUnix:  ${data.unix}`
@@ -2775,7 +2779,7 @@ async function executeSkillSave(args: ToolArgs, run?: AgentRunContext): Promise<
 async function executeSessionSearch(args: ToolArgs, run?: AgentRunContext): Promise<string> {
   const { useChatStore } = await import('../../stores/chatStore')
   const a = args as Record<string, unknown>
-  return searchSessions(String(a.query ?? ''), useChatStore.getState().conversations, { excludeId: convOf(run), limit: Number(a.limit) || 5 })
+  return searchSessions(String(a.query ?? ''), useChatStore.getState().conversations, { excludeId: convOf(run), limit: Number(a.limit) || 5, dates: clockShared() })
 }
 
 const EXECUTOR_MAP: Record<
@@ -2977,6 +2981,7 @@ export async function runRetiredTool(
   // name redirect used to drop it here, so a retired tool (code_execute via
   // this path) never saw Stop except through run.abortSignal.
   const result = await exec(args, run, signal)
-  const hint = RETIRED_HINT[name]
+  // Without the clock there is no line in the system prompt to point at.
+  const hint = name === 'get_current_time' && !clockShared() ? undefined : RETIRED_HINT[name]
   return hint ? `${result}\n\n(Note: ${name} is retired, next time use ${hint}.)` : result
 }
