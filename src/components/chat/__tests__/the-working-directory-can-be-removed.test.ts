@@ -32,30 +32,26 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 
 // The tree calls the Tauri bridge on mount. There is no bridge here and the
 // listing is not what this file is about: one empty directory, always.
-vi.mock('../../../api/backend', () => ({
+vi.mock('../../../api/backend', async (original) => ({
+  ...(await original<object>()),
   backendCall: vi.fn(async () => ({ entries: [], truncated: false })),
   isTauri: () => false,
   isMacOS: () => false,
 }))
-// The plan pieces at the bottom of the column pull in half the agent stack and
-// have their own tests.
-vi.mock('../PlanBar', () => ({ PlanBar: () => null }))
-vi.mock('../PlanApprovalBar', () => ({ PlanApprovalBar: () => null }))
 vi.mock('../FilePreview', () => ({ FilePreview: () => null }))
 
-const { ExplorerPanel } = await import('../ExplorerPanel')
+const { SidePanel } = await import('../../panel/SidePanel')
 const { useCodexStore } = await import('../../../stores/codexStore')
 const { useGenerationStore } = await import('../../../stores/generationStore')
 const { useAgentLoopStore } = await import('../../../stores/agentLoopStore')
 const { useAgentModeStore } = await import('../../../stores/agentModeStore')
 const { useSettingsStore } = await import('../../../stores/settingsStore')
-const { useUIStore } = await import('../../../stores/uiStore')
 const { useModelStore } = await import('../../../stores/modelStore')
 const { DEFAULT_SETTINGS } = await import('../../../lib/constants')
 
 const WINDOWS_PATH = 'C:\\Users\\someone\\Documents\\My Projects'
 
-const show = () => render(createElement(ExplorerPanel, { onApprovePlan: () => {} }))
+const show = () => render(createElement(SidePanel, { surface: 'code' }))
 const removeButton = () => screen.queryByTestId('explorer-remove-folder')
 const pickButton = () => screen.queryByTestId('explorer-pick-folder') as HTMLButtonElement
 
@@ -69,7 +65,6 @@ beforeEach(() => {
   useAgentLoopStore.setState({ loops: {} })
   useAgentModeStore.setState({ workspaces: {} })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
-  useUIStore.setState({ explorerCollapsed: false })
   useModelStore.setState({ activeModel: null })
 })
 afterEach(() => cleanup())
@@ -135,7 +130,7 @@ describe('clicking it actually lets go', () => {
     expect(empty.textContent).toContain('~/agent-workspace')
   })
 
-  it('and names the workspace that really wins, not a sandbox it will never use', () => {
+  it('and names the workspace that really wins, not a sandbox it will never use', async () => {
     // review S4: settings.defaultWorkspace beats an empty picker in the run
     // resolver, so promising ~/agent-workspace here was simply untrue.
     useSettingsStore.setState({
@@ -144,7 +139,8 @@ describe('clicking it actually lets go', () => {
     act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
     show()
     fireEvent.click(removeButton()!)
-    const empty = screen.getByTestId('explorer-no-folder')
+    // Its (empty) tree is read first: what stands there is really used.
+    const empty = await screen.findByTestId('explorer-no-folder')
     expect(empty.textContent).toContain('/home/alex/default')
     expect(empty.textContent).not.toContain('~/agent-workspace')
   })
@@ -152,10 +148,14 @@ describe('clicking it actually lets go', () => {
   it('the path itself is gone from the column, not just from the store', () => {
     act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
     const { container } = show()
-    expect(container.textContent).toContain(WINDOWS_PATH)
+    // The name large, the folder it lies in behind it, the whole on hover.
+    expect(container.textContent).toContain('My Projects')
+    expect(container.textContent).toContain('C:\\Users\\someone\\Documents')
+    expect(pickButton().title).toBe(WINDOWS_PATH)
 
     fireEvent.click(removeButton()!)
-    expect(container.textContent).not.toContain(WINDOWS_PATH)
+    expect(container.innerHTML).not.toContain('My Projects')
+    expect(container.innerHTML).not.toContain('someone')
   })
 })
 
@@ -182,7 +182,11 @@ describe('a run in flight holds it', () => {
     })
     show()
     const zeile = screen.getByTestId('explorer-workdir-lock')
-    expect(zeile.textContent).toContain('Stop')
+    expect(zeile.textContent).toBe('held while the agent works')
+    // The whole sentence is on the row around the buttons, which has a hover.
+    const kopf = pickButton().parentElement!
+    expect(kopf.title).toContain('Wait for it to finish or press Stop')
+    expect(pickButton().className).toContain('disabled:pointer-events-none')
     // Negative Probe: ohne Sperre steht die Zeile nicht da.
     cleanup()
     act(() => useCodexStore.getState().endSend())
@@ -308,21 +312,5 @@ describe('the picker is held by exactly the same lock', () => {
     show()
     expect(pickButton().disabled).toBe(true)
     expect(pickButton().getAttribute('title')).toBe(removeButton()!.getAttribute('title'))
-  })
-})
-
-describe('a collapsed column is not a dead end', () => {
-  it('hides its own Remove, because the whole column is gone', () => {
-    // review S7. The way out then lives in the header, which is always shown
-    // and is tested in the-header-can-let-the-folder-go.test.ts.
-    act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
-    useUIStore.setState({ explorerCollapsed: true })
-    show()
-    expect(removeButton()).toBeNull()
-    // Negative control: expanded, the same state shows it.
-    cleanup()
-    useUIStore.setState({ explorerCollapsed: false })
-    show()
-    expect(removeButton()).not.toBeNull()
   })
 })

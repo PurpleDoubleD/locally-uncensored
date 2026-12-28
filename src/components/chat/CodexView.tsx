@@ -55,7 +55,9 @@ import {
   codexFallbackLabel,
 } from '../../lib/codex-workdir'
 import { resolveWorkspacePath } from '../../api/agents/workspace-resolve'
-import { StagedChangesPanel } from './StagedChangesPanel'
+import { StagedChangesBar } from './StagedChangesPanel'
+import { SidePanel } from '../panel/SidePanel'
+import { usePanelOpen, useSidePanelStore } from '../../stores/sidePanelStore'
 import { PhoneWritesLine } from './PhoneWritesLine'
 import { SlashStepsBlock } from './SlashStepsBlock'
 import { CompactBlock } from './CompactBlock'
@@ -204,8 +206,9 @@ export function CodexView() {
   // active one's.
   const loop = useAnyAgentLoopActive()
   const lockReason = codexBusyReason({ sendsInFlight, threads, generating: generatingMap, loop })
-  // The open explorer already says why the folder is held (explorer-workdir-lock).
-  const explorerCollapsed = useUIStore((s) => s.explorerCollapsed)
+  // The open panel says itself why the folder is held (explorer-workdir-lock)
+  // and what waits, so neither stands here a second time.
+  const panelOpen = usePanelOpen('code')
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
 
   // Where the agent goes while no folder is picked: a per-chat workspace or
@@ -367,13 +370,13 @@ export function CodexView() {
 
         {/* R2-21: der Sperrgrund hing bisher nur als `title` am Entfernen-Knopf,
             und ein `disabled` Knopf nimmt keine Mauszeiger-Ereignisse an, also
-            ist der Hinweis nie erschienen (derselbe Fehler wie im ExplorerPanel,
+            ist der Hinweis nie erschienen (derselbe Fehler wie in der Dateiansicht,
             dort mit `explorer-workdir-lock` behoben). Ruhiger Ton, keine
             Warnfarbe: gesperrt ist ein Zustand, der von selbst endet.
-            Nur wenn es den Entfernen-Knopf gibt und der offene Explorer
-            denselben Satz nicht schon zeigt: sonst stand er zweimal
-            nebeneinander, einmal ueber nichts. */}
-        {lockReason && codexWorkingDir && explorerCollapsed && (
+            Nur wenn es den Entfernen-Knopf gibt und das offene Panel denselben
+            Satz nicht schon zeigt: sonst stand er zweimal nebeneinander,
+            einmal ueber nichts. */}
+        {lockReason && codexWorkingDir && !panelOpen && (
           <p
             data-testid="codex-workdir-lock"
             className={`px-3 py-1 ${QUIET_HINT_TEXT} border-b border-gray-200 dark:border-white/[0.04]`}
@@ -412,8 +415,9 @@ export function CodexView() {
 
         {/* Stage-and-Approve queue (B10). Renders nothing when there
             are no pending changes for the active chat, so non-stage-mode
-            users never see it. */}
-        <StagedChangesPanel chatId={activeConversationId} />
+            users never see it. The diffs are in the right panel, and while
+            that is open it has these buttons itself. */}
+        {!panelOpen && <StagedChangesBar chatId={activeConversationId} onReview={() => useSidePanelStore.getState().show('code', activeConversationId, 'overview')} />}
         <PhoneWritesLine chatId={activeConversationId} />
 
         {/* Messages */}
@@ -442,7 +446,7 @@ export function CodexView() {
               {!codexWorkingDir && (
                 <p className={`${QUIET_HINT_TEXT} mt-2`} data-testid="codex-no-folder-hint">
                   No folder picked. The agent works in {fallbackLabel}. Pick a project with
-                  "Select folder..." in the file tree panel on the right.
+                  "Select folder..." in the panel on the right.
                 </p>
               )}
               {/* With the side panel collapsed the latest code chats stand
@@ -870,14 +874,10 @@ export function CodexView() {
         />
       </div>
 
-      {/* Right column: explorer tree + file preview (C3), and at the bottom
-          the plan plus its Approve-and-run card (C2). It owns its own width
-          and collapsed state, both persisted in uiStore. The approve callback
-          is threaded through because the card left the composer and this view
-          is the only place that holds `sendInstruction`. */}
-      <ExplorerPanel onApprovePlan={(text) => sendInstruction(text)} />
+      {/* The right panel. The approve callback is threaded through because
+          this view is the only place that holds `sendInstruction`. */}
+      <SidePanel surface="code" onApprovePlan={(text) => sendInstruction(text)} />
     </div>
   )
 }
 
-import { ExplorerPanel } from './ExplorerPanel'

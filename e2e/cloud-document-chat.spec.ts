@@ -75,7 +75,8 @@ test('cloud chat offers Docs, and the panel says where the text goes', async ({ 
   await expect(page.getByTestId('composer-cloud-state')).toBeVisible()
 
   await docsButton(page).click()
-  await expect(page.getByText(/Document Chat/i).first()).toBeVisible({ timeout: 10_000 })
+  // The Documents view of the right panel (4.0.0).
+  await expect(page.getByTestId('documents-view')).toBeVisible({ timeout: 10_000 })
 
   // The privacy statement, on the lane the mock actually serves: the bundled
   // embeddings server, so the files stay on this machine.
@@ -104,6 +105,7 @@ test('local mode is unchanged: the button is there and says nothing about the cl
   await expect(docsButton(page)).toBeVisible({ timeout: 20_000 })
   await expect(docsButton(page)).toHaveAttribute('title', /Document Chat \(RAG\)/)
   await docsButton(page).click()
+  await expect(page.getByTestId('documents-view')).toBeVisible()
   await expect(page.getByTestId('rag-cloud-privacy')).toHaveCount(0)
   await expect(page.getByTestId('rag-cloud-privacy-remote')).toHaveCount(0)
 })

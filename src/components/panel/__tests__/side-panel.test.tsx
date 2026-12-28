@@ -1,0 +1,267 @@
+// @vitest-environment jsdom
+/**
+ * The right panel as a whole: what stands on the overview, what a sheet over
+ * it still says, what the switch in the header says while it is folded, and
+ * the moments it moves by itself.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+
+const disk = vi.hoisted(() => ({ entries: [] as object[] }))
+vi.mock('../../../api/backend', async (orig) => ({
+  ...(await orig<typeof import('../../../api/backend')>()),
+  isTauri: () => false,
+  backendCall: async (cmd: string) => (cmd === 'fs_list' ? { entries: disk.entries, truncated: false } : cmd === 'fs_read' ? { content: 'hello' } : null),
+}))
+
+import { SidePanel } from '../SidePanel'
+import { PanelToggle } from '../PanelToggle'
+import { PaneRow } from '../PaneRow'
+import { useTerminalStore } from '../terminal-session'
+import { useSidePanelStore } from '../../../stores/sidePanelStore'
+import { useUIStore } from '../../../stores/uiStore'
+import { useChatStore } from '../../../stores/chatStore'
+import { useCodexStore } from '../../../stores/codexStore'
+import { useAgentTaskStore } from '../../../stores/agentTaskStore'
+import { useStagedChangesStore } from '../../../stores/stagedChangesStore'
+import { useTodoStore } from '../../../stores/todoStore'
+import { useCheckpointStore } from '../../../lib/agent-core/checkpoints'
+import type { ComponentProps } from 'react'
+
+const ID = 'c1'
+const stage = (path = 'a.ts') => useStagedChangesStore.getState().stage(ID, { path, oldContent: 'a\n', newContent: 'b\n', diff: '' })
+const plan = () => useCodexStore.getState().setPlanApproval(ID, { planText: 'Do it', previousMode: 'ask' } as never)
+const agent = (id: string, conv = ID) => useAgentTaskStore.getState().start({ id, convId: conv, goal: 'look', context: '', background: true, startedAt: Date.now(), controller: new AbortController() })
+const view = () => screen.getByTestId('side-panel').getAttribute('data-view')
+const mark = () => screen.queryByTestId('panel-mark')
+/** The panel the way the app draws it: the chat owns it, the frame holds it,
+ *  the switch is in the header. */
+const show = (props: ComponentProps<typeof SidePanel>) => render(<><PanelToggle /><PaneRow><main><SidePanel {...props} /></main></PaneRow></>)
+const folded = () => useSidePanelStore.setState({ open: { code: false, chat: false } })
+
+// Not a part of jsdom.
+Element.prototype.scrollIntoView = () => {}
+
+beforeEach(() => {
+  disk.entries = [{ name: 'src', path: '/w/src', isDir: true }, { name: 'README.md', path: '/w/README.md', isDir: false }]
+  useUIStore.setState({ viewportWidth: 1400 })
+  useChatStore.setState({ activeConversationId: ID, conversations: [] })
+  useCodexStore.setState({ workingDirectory: '/w', planApprovalByConversation: {} })
+  useAgentTaskStore.setState({ byConv: {} })
+  useStagedChangesStore.setState({ byChat: {}, notes: {} })
+  useTodoStore.setState({ byConversation: {} })
+  useTerminalStore.setState({ sessions: {} })
+  useSidePanelStore.setState({ open: { code: true, chat: false }, view: {}, file: {}, preview: {}, folded: ['plan'], narrowOpen: false, terminalUp: false })
+})
+afterEach(cleanup)
+
+describe('its place', () => {
+  it('stands after the conversation in the frame of the app, not inside it', () => {
+    show({ surface: 'code' })
+    const panel = screen.getByTestId('side-panel')
+    expect(panel.closest('main')).toBeNull()
+    expect(screen.getByRole('main').compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('the overview', () => {
+  it('names the folder and lists it, and has no empty places', async () => {
+    show({ surface: 'code' })
+    expect(await screen.findByText('README.md')).toBeTruthy()
+    for (const part of ['overview-tasks', 'overview-changes', 'overview-results', 'overview-documents', 'tasks-plan', 'plan-approval-panel']) expect(screen.queryByTestId(part)).toBeNull()
+  })
+
+  it('a plain chat has no folder and no shell, but a place for documents', () => {
+    useSidePanelStore.setState({ open: { code: true, chat: true } })
+    show({ surface: 'chat' })
+    expect(screen.queryByTestId('files-tree')).toBeNull()
+    expect(screen.queryByTestId('terminal-toggle')).toBeNull()
+    expect(screen.getByTestId('overview-documents')).toBeTruthy()
+    // An address on this computer can be shown beside any chat.
+    fireEvent.click(screen.getByTestId('preview-open'))
+    expect(screen.getByTestId('preview-start')).toBeTruthy()
+    expect(screen.queryByTestId('panel-foot')).toBeNull()
+  })
+
+  it('what waits for the user stands before everything else', async () => {
+    useTodoStore.setState({ byConversation: { [ID]: [{ content: 'Read it', status: 'in_progress' }] } } as never)
+    stage(); plan(); agent('a1')
+    show({ surface: 'code', onApprovePlan: () => {} })
+    await screen.findByText('README.md')
+    const order = ['plan-approval-panel', 'staged-changes-panel', 'tasks-plan', 'overview-tasks', 'files-tree'].map((id) => screen.getByTestId(id))
+    for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('what is over makes room: a few rows, a failure first, the rest one click away', () => {
+    act(() => {
+      for (let i = 1; i <= 7; i++) {
+        useAgentTaskStore.getState().start({ id: `a${i}`, convId: ID, goal: `job ${i}`, context: '', background: true, startedAt: i, controller: new AbortController() })
+        useAgentTaskStore.getState().finish(`a${i}`, (i === 1 ? { status: 'failed', error: 'no' } : { status: 'done', output: 'ok' }) as never)
+      }
+    })
+    show({ surface: 'code' })
+    const tasks = screen.getByTestId('overview-tasks')
+    const jobs = () => within(tasks).getAllByText(/^job \d$/).map((e) => e.textContent)
+    expect(jobs()).toHaveLength(4)
+    expect(jobs()[0]).toBe('job 1')
+    fireEvent.click(within(tasks).getByText('3 more finished'))
+    expect(jobs()).toHaveLength(7)
+  })
+
+  it('a folded part says the one thing worth knowing, and stays folded', () => {
+    useTodoStore.setState({ byConversation: { [ID]: [{ content: 'Read it', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }] } } as never)
+    show({ surface: 'code' })
+    const part = screen.getByTestId('tasks-plan')
+    expect(part.textContent).toContain('Fix it')
+    expect(part.textContent).not.toContain('Read it')
+    fireEvent.click(within(part).getByRole('button', { name: /Plan/ }))
+    expect(part.textContent).toContain('Read it')
+    expect(useSidePanelStore.getState().folded).toEqual([])
+  })
+})
+
+describe('a sheet', () => {
+  it('covers the overview without taking it apart, and leads back to it', async () => {
+    show({ surface: 'code' })
+    const row = await screen.findByRole('button', { name: 'README.md' })
+    row.focus()
+    fireEvent.click(row)
+    expect(view()).toBe('file')
+    expect(screen.getByTestId('file-preview').textContent).toContain('README.md')
+    expect(screen.getByTestId('panel-overview').className).toContain('hidden')
+    // The keys follow it, and go back to the row they came from.
+    expect(document.activeElement).toBe(screen.getByTestId('panel-sheet'))
+    fireEvent.keyDown(screen.getByTestId('panel-sheet'), { key: 'Escape' })
+    expect(view()).toBe('overview')
+    expect(document.activeElement).toBe(row)
+  })
+
+  it('belongs to its chat: another chat shows its own', async () => {
+    show({ surface: 'code' })
+    fireEvent.click(await screen.findByRole('button', { name: 'README.md' }))
+    act(() => useChatStore.setState({ activeConversationId: 'other' }))
+    expect(view()).toBe('overview')
+    act(() => useChatStore.setState({ activeConversationId: ID }))
+    expect(view()).toBe('file')
+  })
+
+  it('says what waits in one line, and the comparisons say it themselves', async () => {
+    show({ surface: 'code' })
+    fireEvent.click(await screen.findByRole('button', { name: 'README.md' }))
+    act(() => { stage() })
+    // Nothing the user has open is taken away.
+    expect(view()).toBe('file')
+    fireEvent.click(screen.getByTestId('panel-waiting-line'))
+    expect(view()).toBe('changes')
+    expect(screen.queryByTestId('panel-waiting-line')).toBeNull()
+  })
+
+  it('a plan that waits is on the overview, so its line leads there', async () => {
+    show({ surface: 'code', onApprovePlan: () => {} })
+    fireEvent.click(await screen.findByRole('button', { name: 'README.md' }))
+    act(() => plan())
+    expect(screen.getByTestId('panel-waiting-line').textContent).toContain('A plan is waiting for your approval')
+    fireEvent.click(screen.getByTestId('panel-waiting-line'))
+    expect(view()).toBe('overview')
+  })
+
+  it('a plan is said over the comparisons too, they only show the changes that wait', () => {
+    show({ surface: 'code', onApprovePlan: () => {} })
+    act(() => { useSidePanelStore.getState().show('code', ID, 'changes'); stage(); plan() })
+    expect(view()).toBe('changes')
+    expect(screen.getByTestId('panel-waiting-line').textContent).toBe('A plan is waiting for your approvalShow')
+    fireEvent.click(screen.getByTestId('panel-waiting-line'))
+    expect(view()).toBe('overview')
+  })
+
+  it('a click in the conversation opens the file it names, not every file of that name', async () => {
+    const file = (path: string) => ({ target: { path, workingDirectory: '/w' }, before: { kind: 'text', content: 'old' } })
+    useCheckpointStore.setState({ byConv: { [ID]: [{ messageId: 'm', at: 1, files: Object.fromEntries(['/w/public/index.html', '/w/index.html', '/w/a.ts', '/w/b.ts', '/w/c.ts'].map((p) => [p, file(p)])) }] } } as never)
+    show({ surface: 'code' })
+    act(() => useSidePanelStore.getState().showChange('code', ID, 'index.html'))
+    const open = () => screen.getAllByTestId('session-change').filter((e) => e.querySelector('[aria-expanded="true"]')).map((e) => e.querySelector('button')!.title)
+    await waitFor(() => expect(open()).toEqual(['/w/index.html']))
+    // One of a folder the chat has left since is still found by its end.
+    act(() => { useCodexStore.setState({ workingDirectory: '/elsewhere' }); useSidePanelStore.getState().showChange('code', ID, 'b.ts') })
+    expect(open()).toContain('/w/b.ts')
+    act(() => useCheckpointStore.setState({ byConv: {} }))
+  })
+})
+
+describe('folded', () => {
+  it('a plain chat without anything to show has no switch at all', () => {
+    show({ surface: 'chat' })
+    expect(screen.queryByTestId('panel-toggle')).toBeNull()
+    act(() => useSidePanelStore.getState().setPreview(ID, { kind: 'page', title: 'Shop', code: '<p>' }))
+    expect(screen.getByTestId('panel-toggle')).toBeTruthy()
+  })
+
+  it('the switch says what waits in words, and opens to it', () => {
+    stage(); plan(); folded()
+    show({ surface: 'code', onApprovePlan: () => {} })
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    expect(mark()!.textContent).toBe('2 waiting')
+    expect(screen.getByTestId('panel-toggle').title).toContain('A plan is waiting for your approval, 1 change waiting for you')
+    fireEvent.click(screen.getByTestId('panel-toggle'))
+    expect(screen.getByTestId('plan-approval-panel')).toBeTruthy()
+    expect(mark()).toBeNull()
+  })
+
+  it.each([
+    ['busy', '1', () => { agent('a1') }],
+    ['failed', '1', () => { agent('a1'); useAgentTaskStore.getState().finish('a1', { status: 'failed', error: 'no' } as never) }],
+    ['shell', '', () => useTerminalStore.setState({ sessions: { [ID]: { conversationId: ID, id: 's', cwd: '/w', status: 'running' } } })],
+  ])('%s', (tone, text, happen) => {
+    folded()
+    happen()
+    show({ surface: 'code' })
+    expect(mark()!.getAttribute('data-tone')).toBe(tone)
+    expect(mark()!.textContent).toBe(text)
+  })
+})
+
+describe('moving by itself', () => {
+  it('opens for a plan that waits, because its only button is in here', () => {
+    folded()
+    show({ surface: 'code', onApprovePlan: () => {} })
+    act(() => plan())
+    expect(screen.getByTestId('plan-approval-panel')).toBeTruthy()
+  })
+
+  it('does not open for waiting changes: they have a line in the transcript', () => {
+    folded()
+    show({ surface: 'code' })
+    act(() => { stage() })
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    expect(mark()!.textContent).toBe('1 waiting')
+  })
+
+  it('opens for the first agent, and stays closed when the user closes it', async () => {
+    folded()
+    show({ surface: 'code' })
+    act(() => { agent('a1') })
+    expect(screen.getByTestId('agent-panel')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('panel-toggle'))
+    act(() => { agent('a2') })
+    await waitFor(() => expect(screen.queryByTestId('side-panel')).toBeNull())
+    expect(mark()!.textContent).toBe('2')
+  })
+
+  it('opening a chat that already waits only marks the switch', () => {
+    folded()
+    useChatStore.setState({ activeConversationId: 'other' })
+    show({ surface: 'code', onApprovePlan: () => {} })
+    act(() => { plan() })
+    act(() => { useChatStore.setState({ activeConversationId: ID }) })
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    expect(mark()!.textContent).toBe('1 waiting')
+  })
+
+  it('never covers the conversation in a narrow window', () => {
+    useUIStore.setState({ viewportWidth: 420 })
+    show({ surface: 'code' })
+    act(() => { plan(); agent('a1') })
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    expect(mark()).toBeTruthy()
+  })
+})

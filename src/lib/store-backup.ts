@@ -68,13 +68,15 @@ export const STORE_KEYS = [
   //                             exact loss Morgan reported on 2026-08-11, one
   //                             layer further down than the fix he got
   //   locally-uncensored-todos  the plan a long agent run is working through
-  //   locally-uncensored-ui     explorer geometry
+  //   locally-uncensored-ui     geometry of the chat list
   //   lu_release_notes          which version's notes were already read
   //   locally-uncensored-downloads  downloadMeta/bundleMap, i.e. which model
   //                             bundles are installed; re-deriving it means
   //                             re-downloading tens of GB
   'staged-changes', 'locally-uncensored-todos', 'locally-uncensored-ui',
   'lu_release_notes', 'locally-uncensored-downloads',
+  // 4.0.0: width, open state and tab of the right panel.
+  'lu-side-panel',
   // D1 (3.0.9): the Hugging Face or CivitAI page of each downloaded model
   // file, for "Open source page" in Models. Lost, it cannot be re-derived.
   'locally-uncensored-model-sources',

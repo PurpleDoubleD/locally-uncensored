@@ -39,6 +39,11 @@ declare module 'react-syntax-highlighter/dist/esm/prism-light' {
     customStyle?: CSSProperties
     /** Props for the inner <code> element. */
     codeTagProps?: { style?: CSSProperties; className?: string }
+    /** One row per line, each a <span> that `lineProps` can mark (1-based). */
+    wrapLines?: boolean
+    lineProps?: (line: number) => { style?: CSSProperties; [attribute: string]: unknown }
+    showLineNumbers?: boolean
+    lineNumberStyle?: CSSProperties
     /** The source to highlight. */
     children: string | string[]
   }

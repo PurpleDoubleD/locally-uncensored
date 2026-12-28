@@ -108,6 +108,8 @@ pub mod neuron;
 pub mod oauth;
 pub mod process;
 pub mod proxy;
+#[cfg(desktop)]
+pub mod pty;
 pub mod workflow_fetch;
 pub mod lan_address;
 pub mod remote;

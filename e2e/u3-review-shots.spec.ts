@@ -88,7 +88,8 @@ test.describe('U3 review shots', () => {
         await expect(composer).toBeEnabled({ timeout: 20_000 })
         await composer.fill('mean() breaks on an empty list and median() is missing, fix both')
         await composer.press('Enter')
-        await expect(page.getByTestId('staged-changes-panel')).toBeVisible({ timeout: 20_000 })
+        // Narrow: one line in the transcript. Wide: the Changes view comes up.
+        await expect(page.getByTestId(width < 640 ? 'staged-changes-bar' : 'staged-changes-panel')).toBeVisible({ timeout: 20_000 })
         await page.waitForTimeout(1500)
         await shot(page, `review-${theme}-${width}-1-start`)
         if (width < 640) {

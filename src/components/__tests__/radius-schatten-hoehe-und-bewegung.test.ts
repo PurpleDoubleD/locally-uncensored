@@ -312,7 +312,10 @@ describe('transition-all darf nur schrumpfen', () => {
     // beiden Federn wurden benutzt. Achtzehn Zahlenliterale standen
     // daneben. Eine Leiter, die niemand betritt, ist keine Leiter.
     const n = (CODE.match(/MOTION_S\./g) ?? []).length
-    expect(n).toBeGreaterThanOrEqual(23)
+    // 23 → 20 (4.0.0): die Dokumentenspalte glitt mit zwei Aufrufen herein,
+    // und jede ihrer Zeilen fuer sich. Sie ist jetzt ein Blatt des rechten
+    // Panels: das Panel bewegt sich, die Zeilen stehen.
+    expect(n).toBeGreaterThanOrEqual(20)
   })
 
   it('in diesen Verzeichnissen steht keine nackte Dauer mehr — ausser der einen, die keine ist', () => {

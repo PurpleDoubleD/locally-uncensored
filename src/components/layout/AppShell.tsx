@@ -7,6 +7,7 @@ import { CloudOutageBanner } from './CloudOutageBanner'
 import { RemoteCreateBar } from './RemoteCreateBar'
 import { StorageQuotaToast } from './StorageQuotaToast'
 import { Sidebar } from './Sidebar'
+import { PaneRow } from '../panel/PaneRow'
 import { ChatView } from '../chat/ChatView'
 import { BackendSelector } from '../onboarding/BackendSelector'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
@@ -149,8 +150,8 @@ export function AppShell() {
   useRemoteRecovery()
   useRemoteAnywhere()
   // Targeted, NOT `useUIStore()`. A whole-store subscription here put the
-  // entire app tree behind every uiStore write — and the explorer's resize
-  // handle writes `explorerWidth` on every pointermove, so dragging the
+  // entire app tree behind every uiStore write — and the chat list's resize
+  // handle writes `sidebarWidth` on every pointermove, so dragging the
   // divider re-rendered Titlebar, Header, Sidebar and the whole active view at
   // pointer-event frequency. Only `currentView` matters to this component.
   const currentView = useUIStore((s) => s.currentView)
@@ -1211,7 +1212,7 @@ export function AppShell() {
         {/* B10: the chat store cannot be read, so nothing new is kept. */}
         <ChatsNotSavedHint />
         <StorageQuotaToast />
-        <div className="flex-1 flex overflow-hidden gap-2 p-2">
+        <PaneRow className="flex-1 flex overflow-hidden gap-2 p-2">
           {!isComparing && <Sidebar />}
           <main className="flex-1 overflow-hidden rounded-xl bg-white dark:bg-[#1e1e1e] ring-1 ring-black/[0.04] dark:ring-white/[0.05]">
             {/* Boot-View: statisch, damit der Kaltstart sofort etwas zeigt. */}
@@ -1225,7 +1226,7 @@ export function AppShell() {
             {currentView === 'create' && <LazyView load={loadCreateExperimental} fallback={<CreateSkeleton />} />}
             {currentView === 'voice' && <LazyView load={loadVoiceView} fallback={<VoiceSkeleton />} />}
           </main>
-        </div>
+        </PaneRow>
       </div>
 
       {/* Neurons (3.1.0): its window floats over Chat, Code and Agent. */}

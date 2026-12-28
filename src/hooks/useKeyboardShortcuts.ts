@@ -8,6 +8,7 @@
  * Ctrl+/       — Show shortcuts help
  * Ctrl+,       — Settings (Cmd+, on a Mac, as in every Mac app)
  * Ctrl+Shift+D — Toggle dark/light mode
+ * Ctrl+J       — Show or hide the right panel
  * Escape       — Close any open panel/modal
  *
  * Escape wird NICHT hier behandelt: seit Welle 2 schließt ui/Modal sich selbst
@@ -28,6 +29,8 @@ import { useChatStore } from '../stores/chatStore'
 import { useModelStore } from '../stores/modelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useUIStore } from '../stores/uiStore'
+import { useCodexStore } from '../stores/codexStore'
+import { useSidePanelStore } from '../stores/sidePanelStore'
 import { exportConversation } from '../lib/chat-export'
 import { usesCommandKey } from '../lib/capabilities'
 
@@ -90,6 +93,7 @@ export type ShortcutId =
   | 'toggle-theme'
   | 'show-shortcuts'
   | 'open-settings'
+  | 'toggle-panel'
 
 /** Ein Tastendruck, soweit die Zuordnung ihn liest. */
 export interface ShortcutChord extends ShortcutKeyEvent {
@@ -118,6 +122,7 @@ export function shortcutCommandFor(e: ShortcutChord, inInput: boolean, isMac: bo
     case 'n': return 'new-conversation'
     case 'l': return 'focus-chat-input'
     case 'e': return 'export-chat'
+    case 'j': return 'toggle-panel'
     // Auf dem deutschen Layout IST `/` bereits Shift+7. Dieser Fall darf
     // deshalb nicht hinter einer `!shiftKey`-Sperre liegen, sonst wäre Ctrl+/
     // dort tot — und die Tastatur dieses Hauses ist deutsch.
@@ -181,6 +186,12 @@ export const SHORTCUT_ACTIONS: Readonly<Record<ShortcutId, () => void>> = {
   'open-settings': () => {
     useUIStore.getState().setView('settings')
   },
+
+  // The panel stands beside a conversation, so nothing happens elsewhere.
+  'toggle-panel': () => {
+    if (useUIStore.getState().currentView !== 'chat') return
+    useSidePanelStore.getState().toggle(useCodexStore.getState().chatMode === 'codex' ? 'code' : 'chat')
+  },
 }
 
 /**
@@ -240,6 +251,11 @@ export function useKeyboardShortcuts() {
 
     const id = shortcutCommandFor(e, inInput, IS_MAC)
     if (!id) return
+    // In the terminal every Ctrl key belongs to the shell (Ctrl+L, Ctrl+E,
+    // Ctrl+K), but for the one that folds the panel the shell stands in: a
+    // shell reads Ctrl+J as Enter, which has a key of its own. Command on a
+    // Mac never reaches a shell and stays the app's.
+    if (!e.metaKey && id !== 'toggle-panel' && target?.closest?.('.xterm')) return
     e.preventDefault()
     // `data-lu-composer` ist der stabile Erkennungspunkt des Composer-Feldes
     // (siehe ChatInput.tsx); ein Suchfeld, ein Modal oder eine der Textareas
@@ -269,6 +285,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: 'new-conversation', keys: 'Ctrl+N', description: 'New conversation' },
   { id: 'focus-chat-input', keys: 'Ctrl+L', description: 'Focus chat input' },
   { id: 'export-chat', keys: 'Ctrl+E', description: 'Export chat as Markdown' },
+  { id: 'toggle-panel', keys: 'Ctrl+J', description: 'Show or hide the right panel' },
   { id: 'toggle-theme', keys: 'Ctrl+Shift+D', description: 'Toggle dark/light mode' },
   { id: 'show-shortcuts', keys: 'Ctrl+/', description: 'Show keyboard shortcuts' },
   { id: 'open-settings', keys: 'Ctrl+,', description: 'Open settings' },

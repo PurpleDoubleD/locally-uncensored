@@ -9,6 +9,7 @@ import { useCompareStore, openCompare } from '../../stores/compareStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useProviderStore } from '../../stores/providerStore'
 import { UpdateBadge } from './UpdateBadge'
+import { PanelToggle } from '../panel/PanelToggle'
 import { DownloadBadge } from './DownloadBadge'
 import { CloudSwitch } from '../cloud/CloudSwitch'
 import { loadModel } from '../../api/ollama'
@@ -566,6 +567,7 @@ export function Header() {
         </button>
 
         <UpdateBadge />
+        <PanelToggle />
       </div>
     </header>
   )

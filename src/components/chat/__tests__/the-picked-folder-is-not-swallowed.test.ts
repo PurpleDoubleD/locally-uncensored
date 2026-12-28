@@ -42,15 +42,15 @@ import { render, screen, fireEvent, act, waitFor, cleanup } from '@testing-libra
 // test has (both panel tests red in a full run on 09.10.2026).
 import * as backend from '../../../api/backend'
 import { useCodexStore } from '../../../stores/codexStore'
-import { ExplorerPanel } from '../ExplorerPanel'
+import { SidePanel } from '../../panel/SidePanel'
 import { workspacePickRefusedMessage } from '../../../lib/workspace-rejected'
 
 const src = (...parts: string[]) => readFileSync(resolve(__dirname, '..', '..', '..', ...parts), 'utf8')
 
-/** The body of `pickFolder` in the explorer panel, braces counted. */
+/** The body of `pick` in the panel's useFolderPick, braces counted. */
 function pickFolderBody(): string {
-  const raw = src('components', 'chat', 'ExplorerPanel.tsx')
-  const at = raw.indexOf('const pickFolder')
+  const raw = src('components', 'panel', 'file-tree.ts')
+  const at = raw.indexOf('const pick = async')
   expect(at, 'the folder button lost its handler').toBeGreaterThan(0)
   const open = raw.indexOf('{', raw.indexOf('=>', at))
   let depth = 0
@@ -176,7 +176,7 @@ describe('die Ablehnung im leeren Zustand', () => {
     })
     useCodexStore.setState({ workingDirectory: '' })
 
-    render(createElement(ExplorerPanel, { onApprovePlan: () => {} }))
+    render(createElement(SidePanel, { surface: 'code' }))
     expect(screen.queryByTestId('explorer-no-folder'), 'ohne Klick steht der leere Zustand da')
       .not.toBeNull()
 
@@ -200,7 +200,7 @@ describe('die Ablehnung im leeren Zustand', () => {
     useCodexStore.setState({ workingDirectory: '/Users/x/existing-project' })
 
     const fsList = () => vi.mocked(backend.backendCall).mock.calls.filter(([cmd]) => cmd === 'fs_list').length
-    render(createElement(ExplorerPanel, { onApprovePlan: () => {} }))
+    render(createElement(SidePanel, { surface: 'code' }))
     // The root has loaded once before anything is picked.
     await waitFor(() => expect(fsList()).toBeGreaterThan(0))
 

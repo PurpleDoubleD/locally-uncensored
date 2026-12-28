@@ -936,6 +936,11 @@ input:is(
   --lu-focus-o: 0px;
   --lu-focus-c: var(--color-lu-focus-quiet);
 }
+/* `input:is(...)` steht mit 0,1,1 ueber der Klasse allein: ein Eingabefeld am
+   Kasten hatte sonst doch beides, die Linie und den Kasten. */
+input.lu-fokus-am-kasten {
+  --lu-focus-w: 0px;
+}
 .light textarea,
 .light input:is(
   [type='text'], [type='search'], [type='url'], [type='email'],
@@ -3158,6 +3163,11 @@ input[type="range"].neuron-range:disabled { cursor: not-allowed; opacity: 0.5; }
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent);
 }
+/* The pane of the app as a surface: the right panel, and what sticks to its
+   top while the rest scrolls under it. The values of the main pane and the
+   chat list (AppShell.tsx, Sidebar.tsx). */
+.lu-pane { background-color: #ffffff; }
+.dark .lu-pane { background-color: #1e1e1e; }
 .lu-chat-scrim { background-color: #ffffff; }
 .lu-look[data-mode="dark"] .lu-chat-scrim { background-color: #1e1e1e; }
 .lu-look-has-bg .lu-msg-text { text-shadow: 0 0 6px rgba(255, 255, 255, 0.55); }

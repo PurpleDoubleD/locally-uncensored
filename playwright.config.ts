@@ -80,11 +80,12 @@ export default defineConfig({
         isMobile: true,
       },
     },
-    // WebKit is the engine of the macOS app (WKWebView). Two parts of the app
+    // WebKit is the engine of the macOS app (WKWebView). Three parts of the app
     // run on it, where the engines really differ: the voice session (audio
-    // path) and the chat look (3.1.0: a pinch arrives as gesture events, not
-    // as ctrl + wheel; CSS zoom). `npx playwright test --project=webkit`.
-    { name: 'webkit', testMatch: /(voice-(session|cold-start|thinking)-live|chat-look|w33-rename-dialog-closes|neuron-window-resize)\.spec\.ts/, use: { ...devices['Desktop Safari'] } },
+    // path), the chat look (3.1.0: a pinch arrives as gesture events, not as
+    // ctrl + wheel; CSS zoom) and the right panel (4.0.0: a clicked button gets
+    // no focus). `npx playwright test --project=webkit`.
+    { name: 'webkit', testMatch: /(voice-(session|cold-start|thinking)-live|chat-look|w33-rename-dialog-closes|neuron-window-resize|right-panel)\.spec\.ts/, use: { ...devices['Desktop Safari'] } },
   ],
   webServer: [
     {

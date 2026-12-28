@@ -1,8 +1,9 @@
 /**
- * Preview of ONE file inside the Explorer panel (2.6.6 C3).
+ * One file, as a sheet of the right panel (2.6.6 C3, at the panel's full
+ * height with line numbers since 4.0.0).
  *
- * Text and code go through `fs_read` and the existing CodeBlock highlighter,
- * images through the jailed byte read as a blob URL, HTML through the shared
+ * Text and code go through `fs_read` and the CodeText viewer, Markdown is
+ * drawn as a page with its source one click away, images through the jailed byte read as a blob URL, HTML through the shared
  * sandboxed frame.
  *
  * SECURITY:
@@ -20,10 +21,12 @@
  *     backend's openExternal refuses on purpose.
  */
 
-import { useEffect, useState } from 'react'
-import { AlertTriangle, Loader2, X, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AlertTriangle, Code, Eye, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { backendCall } from '../../api/backend'
-import { CodeBlock } from './CodeBlock'
+import { CodeText } from '../panel/CodeText'
+import { PanelIconButton, SheetHead } from '../panel/parts'
+import { MarkdownRenderer } from './MarkdownRenderer'
 import { HtmlPreviewFrame, ViewportSwitcher } from './HtmlPreviewFrame'
 import { buildDocument, type Viewport } from '../../lib/html-preview'
 import { closePreviewDocument, putPreviewDocument, type PreviewSource } from '../../lib/html-preview-source'
@@ -40,7 +43,17 @@ import { Hinweis } from '../ui/Hinweis'
 interface Props {
   node: ExplorerNode
   root: string
-  onClose: () => void
+  /** The folder it lies in, as the head shows it. */
+  dir?: string
+  /** What else can be done with this file. */
+  actions?: ReactNode
+  /** The chat whose own sandbox holds the file, when there is no real folder. */
+  chatId?: string
+  /** Jump to this line. `lineSeq` moves when the same line is asked for again. */
+  line?: number
+  lineSeq?: number
+  /** Moves after the agent wrote something: the file is read again. */
+  version?: number
 }
 
 type PreviewState =
@@ -97,13 +110,16 @@ function useScriptedPage(doc: string | null, allowScripts: boolean): ScriptedPag
   return state && state.doc === doc ? state.value : { status: 'loading' }
 }
 
-export function FilePreview({ node, root, onClose }: Props) {
+export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, version = 0 }: Props) {
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
   const [viewport, setViewport] = useState<Viewport>('desktop')
   // Off, per file. The panel mounts this component keyed on the path, so
   // opening another file starts a fresh component with scripts off again:
   // an opt-in can never leak from one file to the next.
   const [allowScripts, setAllowScripts] = useState(false)
+  // A Markdown file opens as the page it describes; a jump to a line needs the text.
+  const isMarkdown = previewLanguageFor(node.name) === 'markdown'
+  const [source, setSource] = useState(!isMarkdown || !!line)
   const scripted = useScriptedPage(state.status === 'html' ? state.doc : null, allowScripts)
 
   useEffect(() => {
@@ -111,7 +127,9 @@ export function FilePreview({ node, root, onClose }: Props) {
     let objectUrl: string | null = null
 
     const run = async () => {
-      if (!isWithinRoot(root, node.path)) {
+      const where = chatId ? { chatId } : { workingDirectory: root }
+      // A sandbox root is only known to Rust, which checks every path itself.
+      if (chatId ? /(^|[\\/])\.\.([\\/]|$)/.test(node.path) : !isWithinRoot(root, node.path)) {
         setState({ status: 'error', message: 'This file sits outside the workspace root.' })
         return
       }
@@ -124,7 +142,7 @@ export function FilePreview({ node, root, onClose }: Props) {
         if (kind === 'image') {
           const data = await backendCall<{ base64?: string; bytes?: number }>('fs_read_bytes', {
             path: node.path,
-            workingDirectory: root,
+            ...where,
           })
           if (cancelled) return
           if (!data?.base64) {
@@ -137,7 +155,7 @@ export function FilePreview({ node, root, onClose }: Props) {
         }
         const data = await backendCall<{ content?: string; encoding?: string; bytes?: number }>(
           'fs_read',
-          { path: node.path, workingDirectory: root },
+          { path: node.path, ...where },
         )
         if (cancelled) return
         if (data?.encoding === 'binary' || typeof data?.content !== 'string') {
@@ -161,98 +179,87 @@ export function FilePreview({ node, root, onClose }: Props) {
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [node.path, node.name, node.size, root])
+  }, [node.path, node.name, node.size, root, chatId, version])
 
   return (
-    <div className="flex flex-col min-h-0 flex-1 border-t border-gray-200 dark:border-white/[0.06]">
-      <div className="flex items-center gap-1 px-1.5 py-1 border-b border-gray-200 dark:border-white/[0.04] bg-gray-100/60 dark:bg-white/[0.02]">
-        <span
-          className="text-[0.55rem] font-mono text-gray-700 dark:text-gray-300 truncate flex-1"
-          title={node.path}
-        >
-          {node.name}
-        </span>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="file-preview">
+      <SheetHead title={node.name} note={dir} hint={node.path}>
+        {actions}
         {state.status === 'html' && (
           <>
             <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
-            {/* Der Ein-Zustand traegt Gruen, wie jeder Ein-Zustand in der App
-                (`lib/hinweis.ts`). Vorher war er gelb und behauptete damit
-                einen Zwischenfall: eingeschaltete Skripte sind aber genau
-                das, was der Nutzer hier eben angeklickt hat, und das Symbol
-                daneben sagt schon, dass die Seite jetzt ausgefuehrt wird. */}
+            {/* On wears green like every switch of the app (lib/hinweis.ts). */}
             <button
+              type="button"
               onClick={() => setAllowScripts((v) => !v)}
+              aria-pressed={allowScripts}
               title={
                 allowScripts
                   ? 'Scripts are running for this file. Click to turn them off.'
                   : 'Scripts are off. This page is only rendered, not executed. Click to allow scripts for this file.'
               }
-              className={`flex items-center gap-0.5 px-1 py-0.5 rounded text-[0.5rem] border transition-colors ${
+              className={`t-micro flex shrink-0 items-center gap-1 rounded px-1.5 py-1 transition-colors ${
                 allowScripts
-                  ? 'border-emerald-500/40 text-emerald-500 bg-emerald-500/[0.08]'
-                  : 'border-gray-200 dark:border-white/10 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100'
               }`}
               data-testid="explorer-scripts-toggle"
             >
-              {allowScripts ? <ShieldAlert size={9} /> : <ShieldCheck size={9} />}
+              {allowScripts ? <ShieldAlert size={12} /> : <ShieldCheck size={12} />}
               <span>{allowScripts ? 'Scripts on' : 'Enable scripts'}</span>
             </button>
           </>
         )}
-        <button
-          onClick={onClose}
-          title="Close the preview"
-          className="flex items-center justify-center w-4 h-4 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200 dark:hover:bg-white/5 transition-colors shrink-0"
-        >
-          <X size={10} />
-        </button>
-      </div>
+        {isMarkdown && state.status === 'text' && (
+          <PanelIconButton icon={source ? Eye : Code} label={source ? 'Show as a page' : 'Show the source'} onClick={() => setSource((v) => !v)} />
+        )}
+      </SheetHead>
 
-      <div className="flex-1 min-h-0 overflow-auto scrollbar-thin">
+      <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
         {state.status === 'loading' && (
-          <div className="flex items-center gap-1 px-2 py-2 text-[0.55rem] text-gray-400 dark:text-gray-600">
-            <Loader2 size={10} className="animate-spin" /> Reading...
+          <div className="t-micro flex items-center gap-1.5 px-3 py-2 text-gray-500 dark:text-gray-400">
+            <Loader2 size={12} className="animate-spin" /> Reading...
           </div>
         )}
 
         {state.status === 'error' && (
-          <div className="flex items-start gap-1 px-2 py-2 text-[0.55rem] text-red-500/90">
-            <AlertTriangle size={10} className="mt-[1px] shrink-0" />
+          <div className="t-micro flex items-start gap-1.5 px-3 py-2 text-red-600 dark:text-red-400">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
             <span className="break-words">{state.message}</span>
           </div>
         )}
 
         {state.status === 'binary' && (
-          <p className="px-2 py-2 text-[0.55rem] text-gray-400 dark:text-gray-600">
+          <p className="t-micro px-3 py-2 text-gray-500 dark:text-gray-400">
             Binary file{state.bytes ? `, ${formatCount(state.bytes)} bytes` : ''}. Not previewed.
           </p>
         )}
 
         {state.status === 'text' && (
-          <div className="p-1">
-            <CodeBlock code={state.text} language={previewLanguageFor(node.name)} />
-            {state.truncated && (
-              <Hinweis className="px-1 pb-1">Shortened for the preview. Open the file to see the rest.</Hinweis>
+          <>
+            {source ? (
+              <CodeText text={state.text} language={previewLanguageFor(node.name)} line={line} lineSeq={lineSeq} />
+            ) : (
+              <div className="t-body px-4 py-3"><MarkdownRenderer content={state.text} /></div>
             )}
-          </div>
+            {state.truncated && (
+              <Hinweis className="px-3 pb-2">Shortened for the preview. Open the file to see the rest.</Hinweis>
+            )}
+          </>
         )}
 
         {state.status === 'image' && (
-          <div className="flex items-center justify-center p-2 h-full">
-            <img
-              src={state.url}
-              alt={node.name}
-              className="max-w-full max-h-full object-contain rounded border border-gray-200 dark:border-white/10"
-            />
+          <div className="flex h-full items-center justify-center p-3">
+            <img src={state.url} alt={node.name} className="max-h-full max-w-full object-contain" />
           </div>
         )}
 
         {state.status === 'html' && (
-          <div className="flex items-center justify-center h-full p-1">
+          <div className="flex h-full items-center justify-center">
             {scripted.status === 'loading' ? (
-              <Loader2 size={10} className="animate-spin text-gray-400" />
+              <Loader2 size={12} className="animate-spin text-gray-400" />
             ) : scripted.status === 'error' ? (
-              <span className="px-2 text-[0.55rem] text-red-500/90">The page could not start with scripts: {scripted.message}</span>
+              <span className="t-micro px-3 text-red-600 dark:text-red-400">The page could not start with scripts: {scripted.message}</span>
             ) : (
               // A new frame for each state: a changed sandbox only counts
               // from the next load, so the old frame never got scripts.
@@ -263,7 +270,7 @@ export function FilePreview({ node, root, onClose }: Props) {
                 viewport={viewport}
                 allowScripts={allowScripts}
                 title={`Preview of ${node.name}`}
-                className="w-full h-full bg-white border border-gray-200 dark:border-white/10 rounded"
+                className="h-full w-full bg-white"
               />
             )}
           </div>
@@ -271,7 +278,7 @@ export function FilePreview({ node, root, onClose }: Props) {
       </div>
 
       {state.status === 'html' && (
-        <p className="px-1.5 py-0.5 text-[0.45rem] text-gray-400 dark:text-gray-600 border-t border-gray-200 dark:border-white/[0.04]">
+        <p className="t-micro shrink-0 border-t border-gray-200 px-3 py-1 text-gray-500 dark:border-white/[0.06] dark:text-gray-400">
           Rendered in a sandbox: sibling css and js files do not load.
         </p>
       )}

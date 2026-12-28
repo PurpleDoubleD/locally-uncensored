@@ -34,6 +34,7 @@ import { isOllamaLocal } from '../api/backend'
 import { requestGenerationCancel } from '../api/vram-handoff'
 import { resolveWorkspace } from '../api/agents/workspace-resolve'
 import { useAgentModeStore } from '../stores/agentModeStore'
+import { useCodexStore } from '../stores/codexStore'
 import { streamOllamaChatWithTools } from '../lib/ollama-stream-tools'
 import { questionOnDisk, useChatStore } from '../stores/chatStore'
 import { endTurnDurably } from '../stores/durability'
@@ -3690,6 +3691,8 @@ export function useAgentChat() {
         // imageGenDone/videoGenDone, which this reset does not touch.
         if (batch.some((e) => MUTATING_TOOLS.has(e.ac.toolName))) {
           executedCallKeys.clear()
+          // As after a batch in Code: the right panel reads the folder again.
+          useCodexStore.getState().bumpFileTreeVersion()
         }
 
         // Feed results back into LLM history. Format differs per provider:
@@ -4280,6 +4283,11 @@ export function useAgentChat() {
         const persona = extractionPersonaOf(useChatStore.getState().conversations.find((c) => c.id === convId), personas, activePersonaId, useSettingsStore.getState().settings.personasEnabled !== false)
         void extractMemoriesFromPair(pair.user, pair.assistant, convId, { scope: memoryScope, sourceKind: pair.sourceKind, persona }).catch(() => {})
       }
+
+      // The bump behind a batch only comes when the batch returns. A run that
+      // was stopped inside one has files on the disk and an old list in the
+      // right panel, so once more at the end, as in Code.
+      if (steps.length > 0) useCodexStore.getState().bumpFileTreeVersion()
 
       // ── /loop driver ───────────────────────────────────────────────────
       // Same driver as Code, because a loop that only worked in one of the two

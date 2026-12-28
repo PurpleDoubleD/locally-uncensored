@@ -303,6 +303,10 @@ describe('Punkt 4 — die Ausnahme steht AN der Regel, nicht gegen sie', () => {
     // GH #197: the search box and the text of the large editor, each in a
     // box with focus-within:border-.
     'ui/LongTextField.tsx': 'ui/LongTextField.tsx',
+    // 4.0.0: the search and the address of the right panel. The line under
+    // the search and the frame of the address field show the focus.
+    'panel/Overview.tsx': 'panel/Overview.tsx',
+    'panel/PreviewView.tsx': 'panel/PreviewView.tsx',
   }
 
   it('`lu-fokus-am-kasten` haengt an genau diesen Feldern und sonst nirgends', () => {
@@ -323,6 +327,9 @@ describe('Punkt 4 — die Ausnahme steht AN der Regel, nicht gegen sie', () => {
   it('die Klasse nimmt die Breite, nicht die Regel', () => {
     const regel = CODE.match(/^\.lu-fokus-am-kasten\s*\{[^}]*\}/m)?.[0] ?? ''
     expect(regel).toMatch(/--lu-focus-w:\s*0px/)
+    // Ein `input` braucht sie noch einmal: `input:is(...)` wiegt mehr als die
+    // Klasse allein, und die Haarlinie kam dort trotzdem.
+    expect(CODE).toMatch(/^input\.lu-fokus-am-kasten\s*\{\s*--lu-focus-w:\s*0px;\s*\}/m)
     // Kein `outline: none`: das waere wieder eine zweite Regel gegen die
     // Hausregel statt einer Angabe an sie.
     expect(regel).not.toMatch(/outline/)

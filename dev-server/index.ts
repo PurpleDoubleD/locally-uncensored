@@ -13,6 +13,7 @@ import { registerRemoteStubs } from './remote-stubs'
 import { registerMlxMediaStubs } from './mlx-media-stubs'
 import { registerVoiceLoopStubs } from './voice-loop-stubs'
 import { registerComputerStubs } from './computer-stubs'
+import { registerPtyStubs } from './pty-stubs'
 import { registerDownloadRoutes } from './downloads'
 import { registerExecRoutes } from './exec-routes'
 import { registerFsRoutes } from './fs-routes'
@@ -122,6 +123,7 @@ export function devServerPlugin({ port }: DevServerOptions): Plugin {
       registerMlxMediaStubs(routes)
       registerVoiceLoopStubs(routes)
       registerComputerStubs(routes)
+      registerPtyStubs(routes)
       registerComfyControlRoutes(routes, comfy)
       registerDownloadRoutes(routes)
       registerComfyInstallRoutes(routes, comfy)
