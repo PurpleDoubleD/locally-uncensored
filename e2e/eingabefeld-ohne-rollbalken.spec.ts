@@ -17,13 +17,16 @@ import { bootWithFakeComfy } from './support/fake-comfy'
 async function measure(field: Locator) {
   return field.evaluate((el) => {
     const t = el as HTMLTextAreaElement
-    return { overflowY: getComputedStyle(t).overflowY, scroll: t.scrollHeight, client: t.clientHeight }
+    return { overflowX: getComputedStyle(t).overflowX, overflowY: getComputedStyle(t).overflowY, scroll: t.scrollHeight, client: t.clientHeight }
   })
 }
 
 async function expectNoBar(field: Locator) {
   const m = await measure(field)
   expect(m.overflowY).toBe('hidden')
+  // Der Ausloeser auf macOS 27: der Platzhalter ist dort um den App-Zoom
+  // breiter als das Feld, und der waagerechte Balken deckte ihn zu.
+  expect(m.overflowX).toBe('hidden')
   expect(m.scroll).toBeLessThanOrEqual(m.client + 1)
 }
 
