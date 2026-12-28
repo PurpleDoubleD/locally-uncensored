@@ -30,7 +30,9 @@ import { loraStackView, setLoraStackQuery, setLoraStackScroll } from './loraStac
 import { LoraStrength } from './LoraStrength'
 import { LoraOrder } from './LoraOrder'
 import { cfgHint, loraStrengthHint } from '../../../lib/param-hints'
+import { sceneLocalRunLine } from '../../../lib/render/scene'
 import { MOTION_OWN_WORKFLOW_NOTE, useMotionOwnWorkflow } from './motionWorkflow'
+import { useExtendSizeLine } from './extendWholeClip'
 import { supportsTransparent } from '../../../lib/transparent-image'
 import { isQwenImage21Turbo } from '../../../lib/render/qwen21-turbo'
 import { QWEN_ENCODER_HELP, pickQwenEncoder, qwenEncoderOptions, type QwenEncoderVariant } from '../../../lib/render/qwen-text-encoder'
@@ -80,6 +82,13 @@ export function ParamGroups() {
   // hoeher fuer den MLX-Mac steht; sie war nur nie auf diese Bahn angewandt.
   // Die Wolken-Musikbahn bleibt unberuehrt.
   const isLocalAudio = isAudio && !isCloud
+  // GH #375: Scene to Video on this computer sets size, length and rate
+  // itself (lib/render/scene.ts) and its graph takes no LoRA. A line says
+  // what comes out instead of controls that set nothing.
+  const localScene = meta.id === 'scene' && !isCloud
+  const sceneClip = localScene && s.scene.clip && s.scene.clip.videoUrl === s.videoInput?.url ? s.scene.clip : null
+  // GH #375: an extended clip keeps its size, and Frames sets nothing there.
+  const extendSizeLine = useExtendSizeLine()
   // The Mac's video model this lane runs: the stored pick where the lane can
   // run it, else the first one it can (api/mlx-video mlxVideoLaneEntry).
   const macVideo = isMlxLocal && isVideo
@@ -113,7 +122,7 @@ export function ParamGroups() {
   // LocalOpParams, which carries no LoRA (api/dynamic-workflow.ts), so the
   // stack set nothing there; and VIDEO_LORA_FAMILIES was asked about the
   // Video tab's model, not the lane's.
-  const laneWithoutLoras = meta.id === 'motion' || meta.id === 'lipsync'
+  const laneWithoutLoras = meta.id === 'motion' || meta.id === 'lipsync' || localScene
   // The family of the model the tab runs, from the list, which carries the
   // header sniff. W58: the stack asked the file NAME, so a CivitAI repack of
   // MiniMax H3 under its own name got no LoRAs although its graph takes them.
@@ -182,7 +191,7 @@ export function ParamGroups() {
   // the seed is all that is left here.
   const macMusic = isMlxLocal && isAudio
   const showSteps = !(isCloud && isVideo) && !ownSampling && (!macVideo || macSteps) && !macMusic
-  const showSize = !isAudio && (!macVideo || macSize)
+  const showSize = !isAudio && !localScene && (!macVideo || macSize)
   const showCfg = isCloud ? cloudModelById(cloudModelId)?.cfg === true : !ownSampling && !macVideo && !macMusic
   // Qwen-Image 2.1 Turbo on ComfyUI runs the eight step schedule of its
   // official template (lib/render/qwen21-turbo): a line says which sliders
@@ -383,6 +392,12 @@ export function ParamGroups() {
           <NumberField label="Height" value={s.height} min={64} max={4096} step={64} grid={sizeGrid} mono onChange={(v) => s.setSize(s.width, v)} suffix="px" />
         </div>
         ))}
+        {localScene && (
+          <p className="t-micro text-gray-500" data-testid="scene-local-run">{sceneLocalRunLine(sceneClip)}</p>
+        )}
+        {extendSizeLine && (
+          <p className="t-micro text-gray-500" data-testid="extend-size">{extendSizeLine} Width and Height set what the new part is made at.</p>
+        )}
         {macSize && macClip && macRunSize && (
           // The size the run makes: the fields on the model's grid and inside
           // its own pixels (api/mlx-video mlxVideoRunSize, run_size in Rust).
@@ -594,12 +609,12 @@ export function ParamGroups() {
             </p>
           </div>
         )}
-        {isVideo && !macVideo && !motionWorkflow && (
+        {isVideo && !macVideo && !motionWorkflow && !localScene && (
           <div className="grid grid-cols-2 gap-2">
             {showScenes && s.videoScenes.length > 0 ? (
               // Each scene has its own length above; the rate still counts.
               <div className="t-micro text-gray-500 self-end pb-1">Length per scene above</div>
-            ) : (
+            ) : !extendSizeLine && (
               <Slider
                 label="Frames"
                 min={frameRange.min}
@@ -610,10 +625,10 @@ export function ParamGroups() {
               />
             )}
             <Slider label="FPS" min={1} max={60} step={1} value={s.fps} onChange={s.setFps} />
-            {framesHint && (
+            {framesHint && !extendSizeLine && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-length-hint">{framesHint}</p>
             )}
-            {videoGridLine && (
+            {videoGridLine && !extendSizeLine && (
               <p className="col-span-2 t-micro text-gray-500" data-testid="video-grid-line">{videoGridLine}</p>
             )}
             {!isCloud && (
