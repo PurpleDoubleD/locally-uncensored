@@ -74,7 +74,8 @@ describe('the setup card', () => {
     start('local', 'removebg', false)
     stage()
     const text = document.body.textContent ?? ''
-    expect(text).toContain('The 885 MB cutout model downloads automatically on your first cutout.')
+    expect(text).toContain('This downloads the cutout model, 444 MB.')
+    expect(text).toContain('its 885 MB model comes with your first cutout.')
     expect(text).not.toContain('300 MB')
   })
 })

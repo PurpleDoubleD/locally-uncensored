@@ -21,6 +21,7 @@
  */
 import { pathToFileUrl } from './local-media-url'
 import { remoteFrameRange, type RemoteFrames } from './video-length'
+import { cutoutReady } from './cutout-way'
 
 export type LaneKind = 'image' | 'image-to-image' | 'video' | 'image-to-video' | 'edit' | 'upscale' | 'removebg' | 'music'
 
@@ -140,7 +141,7 @@ export const COMFY_REASONS = {
   offline: 'ComfyUI is not running on your computer yet. Try again in a moment.',
   image: 'No image model is installed on your computer. Install one in Create on your computer.',
   upscale: 'No upscale model is installed on your computer. Install one in Create, Enhance Image, on your computer.',
-  removebg: 'The background removal node (ComfyUI-RMBG) is not installed on your computer. Install it in Create, Remove Background, on your computer.',
+  removebg: 'Background removal is not set up on your computer. Set it up in Create, Remove Background, on your computer.',
   music: 'No music model is installed on your computer. Install ACE Step in Create, Music, on your computer.',
 } as const
 
@@ -397,7 +398,7 @@ export async function comfyCapabilities(): Promise<LaneCaps> {
     getAllNodeInfo().catch(() => ({}) as Record<string, unknown>),
     characterList(),
   ])
-  const rmbg = 'RMBG' in nodes
+  const cutout = cutoutReady(nodes)
   const maxInputs = Math.min(REMOTE_MAX_EDIT_INPUTS, 1 + Math.max(0, ...images.map((m) => extraReferenceSlots(m.type as never, m.name))))
   const imageCaps = images.length ? {} : { available: false, reason: COMFY_REASONS.image }
   const sized = (m: { name: string; type: string }) => imageModelEntry(comfy, m)
@@ -420,7 +421,7 @@ export async function comfyCapabilities(): Promise<LaneCaps> {
       upscale: upscalers.length
         ? { models: upscalers.map((n) => ({ id: n, name: n })), available: true }
         : { models: [], available: false, reason: COMFY_REASONS.upscale },
-      removebg: rmbg ? { models: [], available: true } : { models: [], available: false, reason: COMFY_REASONS.removebg },
+      removebg: cutout ? { models: [], available: true } : { models: [], available: false, reason: COMFY_REASONS.removebg },
       music: audio.length
         ? { models: audio.map(pick), available: true, duration: { min: COMFY_MUSIC_MIN, max: COMFY_MUSIC_MAX, default: MUSIC_DEFAULT_SECONDS } }
         : { models: [], available: false, reason: COMFY_REASONS.music },

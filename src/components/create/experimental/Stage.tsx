@@ -46,7 +46,7 @@ import { FitStage, FIT_SIDE_FROM } from './FitStage'
 import { BatchStrip, UseOriginalButton, useBatchPickers } from './BatchStrip'
 import { addBatchFiles, useBatchOffered, useBatchOriginalOffer } from './batchRun'
 import { filesFromDrop } from './batchFiles'
-import { DEFAULT_CUTOUT_MODEL_SIZE } from '../../../api/cutout-model'
+import { CORE_CUTOUT_MODEL_SIZE, DEFAULT_CUTOUT_MODEL_SIZE } from '../../../api/cutout-model'
 import { useReferenceSlots } from './referenceSlots'
 import { SavedCharacterChips } from './SavedCharacters'
 import { CharacterTourLink } from './CharacterTour'
@@ -894,7 +894,9 @@ const CAP_COPY = {
   rmbg: {
     icon: Scissors,
     title: 'Background removal needs a one-time download',
-    description: `The AI cutout runs fully locally (ComfyUI-RMBG). This installs the node now. The ${DEFAULT_CUTOUT_MODEL_SIZE} cutout model downloads automatically on your first cutout.`,
+    // The first size is BiRefNet on ComfyUI's own nodes, the second RMBG-2.0
+    // of the node pack an older ComfyUI still needs (lib/cutout-way).
+    description: `The AI cutout runs fully locally. This downloads the cutout model, ${CORE_CUTOUT_MODEL_SIZE}. An older ComfyUI gets a node pack instead, and its ${DEFAULT_CUTOUT_MODEL_SIZE} model comes with your first cutout.`,
   },
   'inpaint-nodes': {
     icon: Wand2,
@@ -920,6 +922,7 @@ const CAP_COPY = {
  *  anything was happening at all. Title and description both switch. */
 const BUSY_DESCRIPTION = {
   capability: 'This installs a small node pack and restarts ComfyUI. Cancel any time.',
+  cutout: 'This sets up the cutout in ComfyUI. Cancel any time.',
   // Cancel really does throw the partial file away (cancel_download deletes the
   // .download temp), so the copy says that rather than the friendlier thing.
   // A connection that DROPS is the opposite case: that partial survives and the
@@ -969,7 +972,7 @@ function CapabilityCard({ cap }: { cap: CreateCapability }) {
       icon={copy.icon}
       tone="accent"
       title={installing ? 'Setting this up for you' : copy.title}
-      description={installing ? BUSY_DESCRIPTION.capability : copy.description}
+      description={installing ? (cap === 'rmbg' ? BUSY_DESCRIPTION.cutout : BUSY_DESCRIPTION.capability) : copy.description}
     >
       <InstallCardBody
         run={run} installing={installing} status={status} err={err}

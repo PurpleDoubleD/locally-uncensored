@@ -8,7 +8,8 @@ import { listedLoras, getVAEModels, checkComfyConnection, refreshComfyModels } f
 import { getAllNodeInfo, clearNodeCache } from '../../../api/comfyui-nodes'
 import { installCustomNodes, nodePacksNotLoaded, assertBundleFits, checkBundlesOnDisk, startModelDownload, getDownloadProgress, modelsNotVisibleInComfy, judgeableFolders } from '../../../api/discover'
 import { starterBundleFor } from '../../../lib/starter-bundle'
-import { CUSTOM_NODE_REGISTRY } from '../../../api/model-bundles'
+import { CUSTOM_NODE_REGISTRY, cutoutBundle, type ModelBundle } from '../../../api/model-bundles'
+import { cutoutReady, cutoutWay } from '../../../lib/cutout-way'
 import { backendCall, isMacOS, isLinux } from '../../../api/backend'
 import { asComfyGpuMode, comfyCpuBannerText, type ComfyCpuBannerFacts } from '../../../lib/comfy-cpu-banner'
 import { combineCpuFacts, planCpuRun, readComfyStats } from '../../../api/comfy-cpu-plan'
@@ -24,9 +25,10 @@ import { restartComfyForNewNodes } from '../../../api/comfy-restart'
 import type { CloudQuota } from '../../../lib/render/cloud-jobs'
 
 /** What Create can do with the nodes this ComfyUI lists. */
-function capsFromNodes(names: Set<string>): Record<CreateCapability, boolean> {
+function capsFromNodes(nodes: Readonly<Record<string, unknown>>): Record<CreateCapability, boolean> {
+  const names = new Set(Object.keys(nodes))
   return {
-    rmbg: names.has('RMBG'),
+    rmbg: cutoutReady(nodes),
     'inpaint-nodes': names.has('VAEEncodeForInpaint') || names.has('InpaintModelConditioning'),
     dwpose: names.has('DWPreprocessor'),
     depth: names.has('DepthAnythingV2Preprocessor'),
@@ -120,7 +122,8 @@ interface CreateExpValue {
   /** Install a missing capability in place: ensure ComfyUI runs (installing it
    *  first if needed), download the custom node when one is required, restart,
    *  and re-probe until available. Reports progress via the optional callback
-   *  and throws on failure. 'rmbg' = the RMBG cutout node; 'inpaint-nodes' =
+   *  and throws on failure. 'rmbg' = the cutout, on ComfyUI's own nodes or
+   *  the RMBG pack (lib/cutout-way); 'inpaint-nodes' =
    *  ComfyUI's core inpaint nodes (nothing to clone — present on any current
    *  install once ComfyUI is up). */
   installCapability: (cap: CreateCapability, onProgress?: (msg: string) => void, signal?: AbortSignal) => Promise<void>
@@ -297,7 +300,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     setVaeList(['auto', ...vaes])
     try {
       const nodes = await getAllNodeInfo(true)
-      setCaps(capsFromNodes(new Set(Object.keys(nodes))))
+      setCaps(capsFromNodes(nodes))
     } catch { /* node probe is best-effort */ }
     setCapsAsked(true)
   }, [connected, setCaps])
@@ -449,113 +452,10 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     // damit reine Dopplung derselben Invalidierung.
   }, [repairComfyEnv, startAndAwait])
 
-  // Install a capability in place — mirrors the VHS one-click flow (#72):
-  // ensure ComfyUI runs, clone the custom node + pip install where one is
-  // needed, restart ComfyUI so it registers, then poll /object_info (clearing
-  // the node cache each round so we don't read the stale pre-install
-  // catalogue) until the node shows up. The BiRefNet / RMBG-2.0 cutout model
-  // is fetched by the node itself on the first run.
-  const installCapability = useCallback(async (cap: CreateCapability, onProgress?: (msg: string) => void, signal?: AbortSignal) => {
-    await ensureComfyRunning(onProgress, signal)
-    if (cap === 'inpaint-nodes') {
-      // Core ComfyUI nodes — nothing to clone. If they're still missing after
-      // ComfyUI is up, the install is ancient; re-probe and say so honestly.
-      const nodes = await getAllNodeInfo()
-      const names = new Set(Object.keys(nodes))
-      setCaps(capsFromNodes(names))
-      if (!names.has('VAEEncodeForInpaint') && !names.has('InpaintModelConditioning')) {
-        throw new Error(
-          'This ComfyUI is missing its core inpaint nodes (VAEEncodeForInpaint). Update ComfyUI to a current version.',
-        )
-      }
-      return
-    }
-    // Clone-and-pip capabilities share one flow: install the pack, restart
-    // ComfyUI, poll /object_info (cache-cleared) until the node registers.
-    // Pose (Motion Control) and depth (Scene to Video) come from the same
-    // pack, comfyui_controlnet_aux.
-    const pack = cap === 'dwpose' || cap === 'depth' ? 'controlnet-aux' : 'rmbg'
-    const nodeClass = cap === 'dwpose' ? 'DWPreprocessor' : cap === 'depth' ? 'DepthAnythingV2Preprocessor' : 'RMBG'
-    onProgress?.(cap === 'dwpose'
-      ? 'Downloading & installing the pose extractor (controlnet aux). This can take a minute…'
-      : cap === 'depth'
-        ? 'Downloading & installing the depth extractor (controlnet aux). This can take a minute…'
-        : 'Downloading & installing the background removal node. This can take a minute…')
-    await installCustomNodes([pack])
-    onProgress?.('Restarting ComfyUI to register the node…')
-    await restartComfyForNewNodes()
-    for (let i = 0; i < 20; i++) {
-      onProgress?.(`Waiting for ComfyUI to come back… ${i * 2}s`)
-      await waitOrAbort(2000, signal)
-      try {
-        clearNodeCache()
-        const nodes = await getAllNodeInfo()
-        const names = new Set(Object.keys(nodes))
-        if (names.has(nodeClass)) {
-          setCaps(capsFromNodes(names))
-          return
-        }
-      } catch { /* ComfyUI still restarting — keep polling */ }
-    }
-    const out = await backendCall<{ lines?: string[] }>('comfyui_last_output').catch(() => null)
-    throw new Error(nodePackLoadError(CUSTOM_NODE_REGISTRY[pack].name, nodeClass, out?.lines))
-  }, [setCaps, ensureComfyRunning])
-
-  // One-click starter models for a fresh PC: ensure ComfyUI, then pull the
-  // default bundle for the intent kind (image → SDXL checkpoint, video →
-  // Wan 2.1 files, 2.5.8 lanes → their own starter bundles) through the
-  // existing resumable downloader, streaming percent progress into the card,
-  // then refresh ComfyUI's model enums so the new files are pickable without
-  // a restart. Bundles that need a custom node pack (GGUF loader, pose
-  // extractor) install + register it first — one click really means one click.
-  const installModelBundle = useCallback(async (kind: 'image' | 'video' | 'audio' | 'lipsync' | 'motion' | 'upscale' | '3d', onProgress?: (msg: string) => void, signal?: AbortSignal) => {
-    // macOS takes the MLX path — engine plus the smallest model of that kind.
-    // Everything below this line is the ComfyUI bundle flow, which would start
-    // by installing ComfyUI itself; on a Mac that is the one thing that must
-    // never happen (Rust refuses it too — see process.rs::comfy_supported_here).
-    // Only image and video exist locally there; the other lanes are cloud
-    // teasers on a Mac and never render this card.
-    if (isMacOS()) {
-      // 3D on a Mac is its own engine with its own download (api/mlx-3d.ts),
-      // never this ComfyUI bundle.
-      if (kind === '3d') throw new Error('3D on this Mac sets up from its own card, not through ComfyUI.')
-      if (kind !== 'image' && kind !== 'video' && kind !== 'motion') {
-        throw new Error('This one runs in LU Cloud on a Mac — local generation covers images and video.')
-      }
-      await installMlxStack(kind, onProgress, signal)
-      await fetchModels()
-      return
-    }
-    await ensureComfyRunning(onProgress, signal)
-    // The same pick the setup card reads, see starterBundleFor.
-    const bundle = starterBundleFor(kind, useCreateStore.getState().intent())
-    if (!bundle) throw new Error('No starter bundle available for this intent.')
-    // Before anything is installed or restarted: does what is still missing
-    // fit on the drive at all.
-    await assertBundleFits(bundle, (await checkBundlesOnDisk([bundle])).files)
-    // Only the packs ComfyUI has not loaded. With all of them there this used
-    // to pull them again and restart ComfyUI for nothing.
-    const packs = await nodePacksNotLoaded(bundle.customNodes ?? [])
-    if (packs.length > 0) {
-      onProgress?.('Installing the required node packs. This can take a minute…')
-      await installCustomNodes(packs)
-      onProgress?.('Restarting ComfyUI to register the new nodes…')
-      await restartComfyForNewNodes()
-      for (let i = 0; i < 20; i++) {
-        onProgress?.(`Waiting for ComfyUI to come back… ${i * 2}s`)
-        await waitOrAbort(2000, signal)
-        if (await checkComfyConnection()) break
-      }
-      clearNodeCache()
-      // The card for a missing pack reads these. Without this it asked for the
-      // pack just installed, and its button pulled it and restarted ComfyUI again.
-      const names = await nodesAfterPackInstall({
-        read: async () => new Set(Object.keys(await getAllNodeInfo(true))),
-        expected: packs.flatMap((key) => CUSTOM_NODE_REGISTRY[key]?.requiredNodes ?? []),
-        signal,
-      })
-      if (names) setCaps(capsFromNodes(names))
-    }
+  // The download half of the setup cards: the files of a bundle through the
+  // resumable downloader, then ComfyUI's lists until it names every one of
+  // them, with a restart when its scan does not pick them up.
+  const downloadAndList = useCallback(async (bundle: ModelBundle, onProgress?: (msg: string) => void, signal?: AbortSignal) => {
     // Put the transfer in the header Downloads tray BEFORE the first byte.
     // Until now this path talked to the Rust downloader directly and never
     // touched the store, so the tray read "No active downloads" through a
@@ -661,7 +561,132 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
         )
       }
     }
-  }, [ensureComfyRunning, fetchModels, setCaps])
+  }, [fetchModels])
+
+  // Install a capability in place — mirrors the VHS one-click flow (#72):
+  // ensure ComfyUI runs, clone the custom node + pip install where one is
+  // needed, restart ComfyUI so it registers, then poll /object_info (clearing
+  // the node cache each round so we don't read the stale pre-install
+  // catalogue) until the node shows up. The cutout needs a pack only on a
+  // ComfyUI without its own cutout nodes (GH #436); there the pack fetches its
+  // model itself on the first run.
+  const installCapability = useCallback(async (cap: CreateCapability, onProgress?: (msg: string) => void, signal?: AbortSignal) => {
+    await ensureComfyRunning(onProgress, signal)
+    if (cap === 'inpaint-nodes') {
+      // Core ComfyUI nodes — nothing to clone. If they're still missing after
+      // ComfyUI is up, the install is ancient; re-probe and say so honestly.
+      const nodes = await getAllNodeInfo()
+      const names = new Set(Object.keys(nodes))
+      setCaps(capsFromNodes(nodes))
+      if (!names.has('VAEEncodeForInpaint') && !names.has('InpaintModelConditioning')) {
+        throw new Error(
+          'This ComfyUI is missing its core inpaint nodes (VAEEncodeForInpaint). Update ComfyUI to a current version.',
+        )
+      }
+      return
+    }
+    if (cap === 'rmbg') {
+      const nodes = await getAllNodeInfo(true)
+      const way = cutoutWay(nodes)
+      if (way.kind === 'core' && !way.model) {
+        const bundle = cutoutBundle()
+        await assertBundleFits(bundle, (await checkBundlesOnDisk([bundle])).files)
+        await downloadAndList(bundle, onProgress, signal)
+        setCaps(capsFromNodes(await getAllNodeInfo(true)))
+        return
+      }
+      // It came up with everything there: the card asked before ComfyUI ran.
+      if (way.kind !== 'none') { setCaps(capsFromNodes(nodes)); return }
+    }
+    // Clone-and-pip capabilities share one flow: install the pack, restart
+    // ComfyUI, poll /object_info (cache-cleared) until the node registers.
+    // Pose (Motion Control) and depth (Scene to Video) come from the same
+    // pack, comfyui_controlnet_aux.
+    const pack = cap === 'dwpose' || cap === 'depth' ? 'controlnet-aux' : 'rmbg'
+    const nodeClass = cap === 'dwpose' ? 'DWPreprocessor' : cap === 'depth' ? 'DepthAnythingV2Preprocessor' : 'RMBG'
+    onProgress?.(cap === 'dwpose'
+      ? 'Downloading & installing the pose extractor (controlnet aux). This can take a minute…'
+      : cap === 'depth'
+        ? 'Downloading & installing the depth extractor (controlnet aux). This can take a minute…'
+        : 'Downloading & installing the background removal node. This can take a minute…')
+    await installCustomNodes([pack])
+    onProgress?.('Restarting ComfyUI to register the node…')
+    await restartComfyForNewNodes()
+    for (let i = 0; i < 20; i++) {
+      onProgress?.(`Waiting for ComfyUI to come back… ${i * 2}s`)
+      await waitOrAbort(2000, signal)
+      try {
+        clearNodeCache()
+        const nodes = await getAllNodeInfo()
+        const names = new Set(Object.keys(nodes))
+        if (names.has(nodeClass)) {
+          setCaps(capsFromNodes(nodes))
+          return
+        }
+      } catch { /* ComfyUI still restarting — keep polling */ }
+    }
+    const out = await backendCall<{ lines?: string[] }>('comfyui_last_output').catch(() => null)
+    throw new Error(nodePackLoadError(CUSTOM_NODE_REGISTRY[pack].name, nodeClass, out?.lines))
+  }, [setCaps, ensureComfyRunning, downloadAndList])
+
+  // One-click starter models for a fresh PC: ensure ComfyUI, then pull the
+  // default bundle for the intent kind (image → SDXL checkpoint, video →
+  // Wan 2.1 files, 2.5.8 lanes → their own starter bundles) through the
+  // existing resumable downloader, streaming percent progress into the card,
+  // then refresh ComfyUI's model enums so the new files are pickable without
+  // a restart. Bundles that need a custom node pack (GGUF loader, pose
+  // extractor) install + register it first — one click really means one click.
+  const installModelBundle = useCallback(async (kind: 'image' | 'video' | 'audio' | 'lipsync' | 'motion' | 'upscale' | '3d', onProgress?: (msg: string) => void, signal?: AbortSignal) => {
+    // macOS takes the MLX path — engine plus the smallest model of that kind.
+    // Everything below this line is the ComfyUI bundle flow, which would start
+    // by installing ComfyUI itself; on a Mac that is the one thing that must
+    // never happen (Rust refuses it too — see process.rs::comfy_supported_here).
+    // Only image and video exist locally there; the other lanes are cloud
+    // teasers on a Mac and never render this card.
+    if (isMacOS()) {
+      // 3D on a Mac is its own engine with its own download (api/mlx-3d.ts),
+      // never this ComfyUI bundle.
+      if (kind === '3d') throw new Error('3D on this Mac sets up from its own card, not through ComfyUI.')
+      if (kind !== 'image' && kind !== 'video' && kind !== 'motion') {
+        throw new Error('This one runs in LU Cloud on a Mac — local generation covers images and video.')
+      }
+      await installMlxStack(kind, onProgress, signal)
+      await fetchModels()
+      return
+    }
+    await ensureComfyRunning(onProgress, signal)
+    // The same pick the setup card reads, see starterBundleFor.
+    const bundle = starterBundleFor(kind, useCreateStore.getState().intent())
+    if (!bundle) throw new Error('No starter bundle available for this intent.')
+    // Before anything is installed or restarted: does what is still missing
+    // fit on the drive at all.
+    await assertBundleFits(bundle, (await checkBundlesOnDisk([bundle])).files)
+    // Only the packs ComfyUI has not loaded. With all of them there this used
+    // to pull them again and restart ComfyUI for nothing.
+    const packs = await nodePacksNotLoaded(bundle.customNodes ?? [])
+    if (packs.length > 0) {
+      onProgress?.('Installing the required node packs. This can take a minute…')
+      await installCustomNodes(packs)
+      onProgress?.('Restarting ComfyUI to register the new nodes…')
+      await restartComfyForNewNodes()
+      for (let i = 0; i < 20; i++) {
+        onProgress?.(`Waiting for ComfyUI to come back… ${i * 2}s`)
+        await waitOrAbort(2000, signal)
+        if (await checkComfyConnection()) break
+      }
+      clearNodeCache()
+      // The card for a missing pack reads these. Without this it asked for the
+      // pack just installed, and its button pulled it and restarted ComfyUI again.
+      let nodes: Awaited<ReturnType<typeof getAllNodeInfo>> = {}
+      const names = await nodesAfterPackInstall({
+        read: async () => new Set(Object.keys(nodes = await getAllNodeInfo(true))),
+        expected: packs.flatMap((key) => CUSTOM_NODE_REGISTRY[key]?.requiredNodes ?? []),
+        signal,
+      })
+      if (names) setCaps(capsFromNodes(nodes))
+    }
+    await downloadAndList(bundle, onProgress, signal)
+  }, [ensureComfyRunning, fetchModels, setCaps, downloadAndList])
 
   // Several source images (lib/batch-edit): Create runs the same single run
   // once per image, on the backend the batch started on.

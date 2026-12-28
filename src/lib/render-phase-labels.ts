@@ -29,8 +29,10 @@ import {
   LOADER_NODES, CLIP_LOADER_NODES, VAE_LOADER_NODES, SAMPLER_NODES, DECODE_NODES,
 } from '../api/comfyui-ws'
 
-/** ComfyUI-RMBG's node class, the one node a cutout graph runs. */
-const CUTOUT_NODE = 'RMBG'
+/** The node that does the work of a cutout: ComfyUI-RMBG's, or ComfyUI's own
+ *  with its loader in front (GH #436). */
+const CUTOUT_NODES: ReadonlySet<string> = new Set(['RMBG', 'RemoveBackground'])
+const CUTOUT_LOADER = 'LoadBackgroundRemovalModel'
 
 /** Local Enhance Image (3.0.7): the core node that runs the upscale model
  *  over the picture, part by part, and the loader in front of it. */
@@ -62,7 +64,7 @@ export function phaseForExecutingNode(
   /** Set when the cutout node is about to fetch its model (api/cutout-model). */
   cutoutDownloadLine?: string | null,
 ): RenderPhaseStep | null {
-  if (classType === CUTOUT_NODE) {
+  if (CUTOUT_NODES.has(classType)) {
     // The box, 04.10.2026: the node spent 160 s fetching its model and the
     // waiting area said "Queued..." for all of it, because this node had no
     // label of its own. It is the whole run of a cutout.
@@ -71,7 +73,7 @@ export function phaseForExecutingNode(
   if (classType === ENHANCE_NODE) {
     return { phase: 'sampling', pct: 40, label: 'Enhancing the image...' }
   }
-  if (LOADER_NODES.has(classType) || classType === ENHANCE_LOADER) {
+  if (LOADER_NODES.has(classType) || classType === ENHANCE_LOADER || classType === CUTOUT_LOADER) {
     return { phase: 'loading-model', pct: 15, label: 'Loading model...' }
   }
   if (CLIP_LOADER_NODES.has(classType)) {
@@ -129,7 +131,7 @@ const SAVE_NODES = new Set(['SaveImage', 'SaveAnimatedWEBP', 'SaveAnimatedPNG', 
 /** The nodes whose work IS the render. When ComfyUI reports one of them as
  *  cached, the run only writes the old result out again. */
 function isHeavyNode(classType: string): boolean {
-  return classType === ENHANCE_NODE || classType === CUTOUT_NODE
+  return classType === ENHANCE_NODE || CUTOUT_NODES.has(classType)
     || SAMPLER_NODES.has(classType) || DECODE_NODES.has(classType)
 }
 

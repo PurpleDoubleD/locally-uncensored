@@ -156,6 +156,10 @@ const CORE_NODES = new Set([
   // ComfyUI v0.42.4 source on 19.11.2026 (ImageBatch is marked DEPRECATED
   // there and still registered; it scales image2 to image1).
   'ImageFromBatch', 'ImageBatch', 'EmptyImage', 'ImageToMask',
+  // Remove Background without ComfyUI-RMBG (GH #436), read in ComfyUI v0.46.0
+  // on 28.12.2026: InvertMask [nodes_mask.py 203], JoinImageWithAlpha
+  // [nodes_compositing.py].
+  'InvertMask', 'JoinImageWithAlpha',
   // output
   'SaveImage', 'SaveAnimatedWEBP', 'SaveVideo', 'SaveAudioMP3',
 ])
