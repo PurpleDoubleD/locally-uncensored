@@ -44,7 +44,7 @@ import { RecentChats } from './RecentChats'
 import { RemoteEntry } from '../remote/RemoteEntry'
 import { showsRemoteEntry } from '../remote/remote-entry'
 import { useUIStore } from '../../stores/uiStore'
-import { usePanelOpen, useSidePanelStore } from '../../stores/sidePanelStore'
+import { usePanelOpen, usePanelView, useSidePanelStore } from '../../stores/sidePanelStore'
 import { chatModelReady } from '../../lib/chat-model-ready'
 import { useCompareStore } from '../../stores/compareStore'
 import { exportConversation, missingImagesNote } from '../../lib/chat-export'
@@ -129,12 +129,12 @@ export function ChatView() {
   // when it is not the one the picker stands on. Handed to the picker, which
   // marks itself with a dot and says the whole sentence in its tooltip.
   const conversationModelHint = useConversationModelHint()
-  // Document Chat is a view of the right panel.
+  // Document Chat is a sheet of the right panel.
   const chatPanelOpen = usePanelOpen('chat')
-  const ragPanelOpen = useSidePanelStore((s) => s.tab.chat === 'documents') && chatPanelOpen
+  const ragPanelOpen = usePanelView(activeConversationId) === 'documents' && chatPanelOpen
   const setRagPanelOpen = (open: boolean) => {
     const panel = useSidePanelStore.getState()
-    if (open) panel.show('chat', 'documents')
+    if (open) panel.show('chat', activeConversationId, 'documents')
     else panel.setOpen('chat', false)
   }
   const [exportOpen, setExportOpen] = useState(false)
@@ -352,7 +352,7 @@ export function ChatView() {
           `scrollTo` oder `scrollIntoView` an DIESES Element (grep gegen
           `src/components/chat/`, siehe `flashchip.md` Runde 5); der Verlauf
           traegt seinen eigenen `overflow-y-auto` weiter unten. */}
-      <div className="flex-1 flex overflow-clip min-h-0" data-panel-row>
+      <div className="flex-1 flex overflow-clip min-h-0">
         <div className="flex-1 flex flex-col min-w-0 relative">
           {/* 3.0.4 Gegenprobe on the Windows box (02.10.2026): the Code area
               with no conversation fell through to the chat landing page, which

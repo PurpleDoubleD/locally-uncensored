@@ -1,6 +1,6 @@
 /**
- * Preview of ONE file in the Files view of the right panel (2.6.6 C3, at the
- * panel's full height with line numbers since 4.0.0).
+ * One file, as a sheet of the right panel (2.6.6 C3, at the panel's full
+ * height with line numbers since 4.0.0).
  *
  * Text and code go through `fs_read` and the CodeText viewer, Markdown is
  * drawn as a page with its source one click away, images through the jailed byte read as a blob URL, HTML through the shared
@@ -21,11 +21,11 @@
  *     backend's openExternal refuses on purpose.
  */
 
-import { useEffect, useState } from 'react'
-import { AlertTriangle, ChevronLeft, Code, Eye, Loader2, X, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AlertTriangle, Code, Eye, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { backendCall } from '../../api/backend'
 import { CodeText } from '../panel/CodeText'
-import { PanelBar, PanelIconButton, parentLabel } from '../panel/parts'
+import { PanelIconButton, SheetHead } from '../panel/parts'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { HtmlPreviewFrame, ViewportSwitcher } from './HtmlPreviewFrame'
 import { buildDocument, type Viewport } from '../../lib/html-preview'
@@ -43,7 +43,10 @@ import { Hinweis } from '../ui/Hinweis'
 interface Props {
   node: ExplorerNode
   root: string
-  onClose: () => void
+  /** The folder it lies in, as the head shows it. */
+  dir?: string
+  /** What else can be done with this file. */
+  actions?: ReactNode
   /** The chat whose own sandbox holds the file, when there is no real folder. */
   chatId?: string
   /** Jump to this line. `lineSeq` moves when the same line is asked for again. */
@@ -51,8 +54,6 @@ interface Props {
   lineSeq?: number
   /** Moves after the agent wrote something: the file is read again. */
   version?: number
-  /** The tree stands next to the file, so closing is not "back". */
-  beside?: boolean
 }
 
 type PreviewState =
@@ -109,7 +110,7 @@ function useScriptedPage(doc: string | null, allowScripts: boolean): ScriptedPag
   return state && state.doc === doc ? state.value : { status: 'loading' }
 }
 
-export function FilePreview({ node, root, onClose, chatId, line, lineSeq, version = 0, beside }: Props) {
+export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, version = 0 }: Props) {
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
   const [viewport, setViewport] = useState<Viewport>('desktop')
   // Off, per file. The panel mounts this component keyed on the path, so
@@ -182,12 +183,8 @@ export function FilePreview({ node, root, onClose, chatId, line, lineSeq, versio
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="file-preview">
-      <PanelBar>
-        {!beside && <PanelIconButton icon={ChevronLeft} label="Back to the files" onClick={onClose} data-testid="file-back" />}
-        <span className="t-micro min-w-0 flex-1 truncate text-gray-800 dark:text-gray-200" title={node.path}>
-          {node.name}
-          <span className="pl-1.5 text-gray-400 dark:text-gray-500">{parentLabel(node.path)}</span>
-        </span>
+      <SheetHead title={node.name} note={dir} hint={node.path}>
+        {actions}
         {state.status === 'html' && (
           <>
             <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
@@ -216,8 +213,7 @@ export function FilePreview({ node, root, onClose, chatId, line, lineSeq, versio
         {isMarkdown && state.status === 'text' && (
           <PanelIconButton icon={source ? Eye : Code} label={source ? 'Show as a page' : 'Show the source'} onClick={() => setSource((v) => !v)} />
         )}
-        {beside && <PanelIconButton icon={X} label="Close the file" onClick={onClose} />}
-      </PanelBar>
+      </SheetHead>
 
       <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
         {state.status === 'loading' && (

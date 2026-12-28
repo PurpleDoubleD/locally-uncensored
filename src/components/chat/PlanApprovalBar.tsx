@@ -12,16 +12,17 @@
 //
 // It used to sit above the prompt box. It does not any more: the prompt window
 // is the prompt window and shows nothing about plans (2026-08-22, fifth
-// time of asking). Its home is the Tasks view of the right panel (4.0.0; until
-// then the bottom of the Explorer column). Both rules above are untouched.
+// time of asking). Its home is the top of the right panel (4.0.0; until then
+// the bottom of the Explorer column). Both rules above are untouched.
 
 import { useState } from 'react'
-import { ClipboardCheck, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { useCodexStore } from '../../stores/codexStore'
 import { useGenerationStore } from '../../stores/generationStore'
 import { resolveApproveTargetMode, CODEX_MODE_SHORT, CODEX_MODE_DESCRIPTIONS } from '../../lib/codex-mode'
 import { CODEX_PLAN_APPROVED_INSTRUCTION } from '../../lib/codex-plan-prompt'
+import { NAME, NOTE, ROW_TEXT, TITLE } from '../panel/parts'
 
 export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string) => void }) {
   const [expanded, setExpanded] = useState(true)
@@ -54,31 +55,17 @@ export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string
   }
 
   return (
-    <div className="shrink-0 border-b border-gray-200 px-3 py-2 dark:border-white/[0.06]" data-testid="plan-approval-panel">
-      <div className="flex items-center gap-1.5">
-        <ClipboardCheck size={12} className="shrink-0 text-lu-accent" />
-        <span className="t-control min-w-0 flex-1 truncate text-gray-800 dark:text-gray-200">Plan ready</span>
+    <div className="pb-4" data-testid="plan-approval-panel">
+      <div className="lu-pane sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-1 pl-3.5 pr-2">
+        <span className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
         <button
           onClick={() => setExpanded(!expanded)}
           aria-expanded={expanded}
-          className="t-micro flex shrink-0 items-center gap-1 text-gray-500 transition-colors hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+          title={expanded ? 'Hide the full plan' : 'Show the full plan'}
+          className="flex min-w-0 flex-1 items-center gap-1 self-stretch text-left"
         >
-          <span>{expanded ? 'Hide the full plan' : 'Show the full plan'}</span>
-          <ChevronDown size={12} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
-      {expanded && (
-        <pre className="t-micro mt-1.5 max-h-[45vh] overflow-auto whitespace-pre-wrap break-words leading-relaxed text-gray-700 scrollbar-thin dark:text-gray-300">
-          {approval.planText}
-        </pre>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <button
-          onClick={approve}
-          title={`Runs the plan in ${CODEX_MODE_SHORT[target]} mode. ${CODEX_MODE_DESCRIPTIONS[target]}`}
-          className="lu-control lu-primary"
-        >
-          {`Approve and run (${CODEX_MODE_SHORT[target]})`}
+          <span className={`t-control truncate py-1 ${TITLE}`}>Plan ready</span>
+          <ChevronDown size={12} className={`shrink-0 transition-transform ${NOTE} ${expanded ? '' : '-rotate-90'}`} />
         </button>
         <button
           onClick={() => setPlanApproval(activeConversationId, null)}
@@ -87,7 +74,19 @@ export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string
         >
           Dismiss
         </button>
+        <button
+          onClick={approve}
+          title={`Runs the plan in ${CODEX_MODE_SHORT[target]} mode. ${CODEX_MODE_DESCRIPTIONS[target]}`}
+          className="lu-control lu-primary"
+        >
+          {`Approve and run (${CODEX_MODE_SHORT[target]})`}
+        </button>
       </div>
+      {expanded && (
+        <pre className={`t-control max-h-[45vh] select-text overflow-auto whitespace-pre-wrap break-words px-3.5 pt-1 font-sans scrollbar-thin ${NAME}`}>
+          <span className={ROW_TEXT}>{approval.planText}</span>
+        </pre>
+      )}
     </div>
   )
 }

@@ -45,7 +45,7 @@ const calls = (cmd: string) => tauri.calls.filter((c) => c.cmd === cmd)
 
 describe('B9: Enable scripts in the Explorer preview', () => {
   it('off: the page is only drawn, from srcdoc, with an empty sandbox, and nothing is put up', async () => {
-    const { container } = render(<FilePreview node={node} root="/repo" onClose={() => {}} />)
+    const { container } = render(<FilePreview node={node} root="/repo" />)
     await waitFor(() => expect(frame(container)).not.toBeNull())
     expect(frame(container)!.getAttribute('sandbox')).toBe('')
     expect(frame(container)!.getAttribute('srcdoc')).toContain('<h1 id="t">x</h1>')
@@ -53,7 +53,7 @@ describe('B9: Enable scripts in the Explorer preview', () => {
   })
 
   it('on: a new frame loads the page from the loopback server with scripts, never same-origin', async () => {
-    const { container } = render(<FilePreview node={node} root="/repo" onClose={() => {}} />)
+    const { container } = render(<FilePreview node={node} root="/repo" />)
     await waitFor(() => expect(frame(container)).not.toBeNull())
     const before = frame(container)
     fireEvent.click(screen.getByTestId('explorer-scripts-toggle'))
@@ -67,7 +67,7 @@ describe('B9: Enable scripts in the Explorer preview', () => {
   })
 
   it('off again: the page is taken down and the frame draws without scripts', async () => {
-    const { container } = render(<FilePreview node={node} root="/repo" onClose={() => {}} />)
+    const { container } = render(<FilePreview node={node} root="/repo" />)
     await waitFor(() => expect(frame(container)).not.toBeNull())
     fireEvent.click(screen.getByTestId('explorer-scripts-toggle'))
     await waitFor(() => expect(frame(container)?.getAttribute('src')).toBeTruthy())
@@ -81,7 +81,7 @@ describe('B9: Enable scripts in the Explorer preview', () => {
   })
 
   it('closing the file takes the page down too', async () => {
-    const { container, unmount } = render(<FilePreview node={node} root="/repo" onClose={() => {}} />)
+    const { container, unmount } = render(<FilePreview node={node} root="/repo" />)
     await waitFor(() => expect(frame(container)).not.toBeNull())
     fireEvent.click(screen.getByTestId('explorer-scripts-toggle'))
     await waitFor(() => expect(frame(container)?.getAttribute('src')).toBeTruthy())
@@ -91,7 +91,7 @@ describe('B9: Enable scripts in the Explorer preview', () => {
 
   it('in the browser build the page goes in as srcdoc with its own closed policy that allows inline script', async () => {
     tauri.on = false
-    const { container } = render(<FilePreview node={node} root="/repo" onClose={() => {}} />)
+    const { container } = render(<FilePreview node={node} root="/repo" />)
     await waitFor(() => expect(frame(container)).not.toBeNull())
     fireEvent.click(screen.getByTestId('explorer-scripts-toggle'))
     await waitFor(() => expect(frame(container)?.getAttribute('srcdoc')).toContain('Content-Security-Policy'))

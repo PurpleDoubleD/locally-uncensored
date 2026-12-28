@@ -7,92 +7,93 @@
  * the app's (localServerUrl refuses it), so it cannot reach LU either.
  */
 import { useEffect, useState } from 'react'
-import { ExternalLink, Globe, MonitorPlay, RotateCw, X } from 'lucide-react'
+import { AppWindow, ExternalLink, Globe, RotateCw } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { useSidePanelStore } from '../../stores/sidePanelStore'
 import { fetchLocalhostBytes, isTauri, openExternal } from '../../api/backend'
 import { VIEWPORTS, type Viewport } from '../../lib/html-preview'
-import { localServerUrl, serversIn } from '../../lib/local-server-url'
+import { localServerUrl } from '../../lib/local-server-url'
 import { ViewportSwitcher } from '../chat/HtmlPreviewFrame'
 import { HtmlPreviewPanel } from '../chat/HtmlPreviewPanel'
 import { ICON_SM } from '../ui/icon-size'
-import { PanelBar, PanelEmpty, PanelIconButton } from './parts'
-import { useShellTasks } from './TasksView'
-import { terminalOutputOf } from './terminal-session'
+import { NAME, NOTE, PanelEmpty, PanelIconButton, PanelRow, SheetHead, TITLE } from './parts'
+import { shortAddress, useServers } from './shell-tasks'
 
 export function PreviewView() {
   const conversationId = useChatStore((s) => s.activeConversationId)
-  const target = useSidePanelStore((s) => (conversationId ? s.preview[conversationId] : undefined))
-  const setTarget = (url: string) => {
-    if (conversationId) useSidePanelStore.setState((s) => ({ preview: { ...s.preview, [conversationId]: { kind: 'server', url } } }))
-  }
-  const close = () => { if (conversationId) useSidePanelStore.getState().clearPreview(conversationId) }
+  const target = useSidePanelStore((s) => s.preview[conversationId ?? ''])
+  const setTarget = (url: string) => useSidePanelStore.getState().setPreview(conversationId, { kind: 'server', url })
 
   if (target?.kind === 'page') {
     return (
       <div className="min-h-0 flex-1" data-testid="preview-page">
-        <HtmlPreviewPanel key={target.code} code={target.code} language={target.language} variant="panel" title={target.title} onClose={close} />
+        <HtmlPreviewPanel key={target.code} code={target.code} language={target.language} variant="panel" title={<AddressField shown={target.title} onGo={setTarget} />} />
       </div>
     )
   }
-  if (target?.kind === 'server') return <ServerPage key={target.url} url={target.url} onGo={setTarget} onClose={close} />
+  if (target?.kind === 'server') return <ServerPage key={target.url} url={target.url} onGo={setTarget} />
   return <PreviewStart conversationId={conversationId} onGo={setTarget} />
 }
 
 /** Nothing to show yet: an address, and the servers this chat has running. */
 function PreviewStart({ conversationId, onGo }: { conversationId: string | null; onGo: (url: string) => void }) {
-  const tasks = useShellTasks(conversationId)
-  const servers = [...new Set([...tasks.filter((t) => t.running).flatMap((t) => serversIn(t.output_tail || '')), ...serversIn(terminalOutputOf(conversationId))])].slice(-4)
+  const servers = useServers(conversationId)
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-start">
-      <PanelBar><AddressField url="" onGo={onGo} /></PanelBar>
-      <PanelEmpty
-        icon={MonitorPlay}
-        title="Nothing to preview yet"
-        action={servers.length > 0 ? (
-          <div className="flex flex-col items-center gap-1">
-            {servers.map((url) => (
-              <button key={url} type="button" onClick={() => onGo(url)} className="lu-control lu-control--outline" data-testid="preview-server">{url.replace(/^http:\/\//, '').replace(/\/$/, '')}</button>
-            ))}
-          </div>
-        ) : undefined}
-      >
-        {servers.length > 0
-          ? 'These servers were started in this chat.'
-          : 'Press Preview on a page the model wrote, or type the address of a server on this computer.'}
-      </PanelEmpty>
+      <SheetHead title={<AddressField onGo={onGo} />} />
+      {servers.length > 0 ? (
+        <div className="py-1.5">
+          {servers.map((url) => <PanelRow key={url} mono lead={<Globe size={ICON_SM} />} name={shortAddress(url)} title={url} onClick={() => onGo(url)} testid="preview-server" />)}
+        </div>
+      ) : (
+        <PanelEmpty title="Nothing to preview yet">
+          Press Preview on a page the model wrote, or type the address of a server on this computer.
+        </PanelEmpty>
+      )}
     </div>
   )
 }
 
-function AddressField({ url, onGo }: { url: string; onGo: (url: string) => void }) {
-  const [text, setText] = useState(url)
+/** What is shown, and the field to show something else: the name of a page or
+ *  the address of a server, and an address while it is being typed. */
+function AddressField({ shown = '', url = '', onGo }: { shown?: string; url?: string; onGo: (url: string) => void }) {
+  const [typed, setTyped] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
+  const page = !!shown && !url && typed === null
+  const Icon = page ? AppWindow : Globe
   const go = () => {
-    const next = localServerUrl(text)
+    const next = localServerUrl(typed ?? '')
     // The app's own page in its own frame would be the app inside the app.
-    if (!next || new URL(next).origin === window.location.origin) { setBad(!!text.trim()); return }
-    setBad(false)
+    if (!next || new URL(next).origin === window.location.origin) { setBad(!!typed?.trim()); return }
+    setTyped(null)
     onGo(next)
   }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); go() }} className="flex min-w-0 flex-1 items-center gap-1.5">
-      <Globe size={ICON_SM} className="shrink-0 text-gray-400 dark:text-gray-500" />
+    <form onSubmit={(e) => { e.preventDefault(); go() }} className="flex h-6 min-w-0 flex-1 items-center gap-2 rounded-md border border-transparent px-1.5 transition-colors focus-within:border-gray-300 dark:focus-within:border-white/15">
+      <Icon size={ICON_SM} className={`shrink-0 ${NOTE}`} />
       <input
-        value={text}
-        onChange={(e) => { setText(e.target.value); setBad(false) }}
+        value={typed ?? shown}
+        onFocus={(e) => {
+          setTyped(url)
+          // Once the address stands in it. WebKit focuses what it selects.
+          const field = e.currentTarget
+          requestAnimationFrame(() => { if (document.activeElement === field) field.select() })
+        }}
+        onBlur={() => { setTyped(null); setBad(false) }}
+        onChange={(e) => { setTyped(e.target.value); setBad(false) }}
         placeholder="localhost:5173"
         aria-label="Address on this computer"
         aria-invalid={bad}
+        title={page ? 'Type an address on this computer to show it here' : undefined}
         spellCheck={false}
-        className="t-micro min-w-0 flex-1 bg-transparent text-gray-800 outline-none placeholder:text-gray-400 dark:text-gray-200 dark:placeholder:text-gray-500"
+        className={`lu-fokus-am-kasten ${page ? 't-control py-1' : 't-mono'} min-w-0 flex-1 truncate bg-transparent placeholder:text-gray-400 dark:placeholder:text-gray-500 ${page ? TITLE : NAME}`}
       />
       {bad && <span className="t-micro shrink-0 text-red-600 dark:text-red-400" role="alert">Only addresses on this computer</span>}
     </form>
   )
 }
 
-function ServerPage({ url, onGo, onClose }: { url: string; onGo: (url: string) => void; onClose: () => void }) {
+function ServerPage({ url, onGo }: { url: string; onGo: (url: string) => void }) {
   const [viewport, setViewport] = useState<Viewport>('desktop')
   const [reload, setReload] = useState(0)
   const [answer, setAnswer] = useState<{ reload: number; up: boolean } | null>(null)
@@ -110,21 +111,18 @@ function ServerPage({ url, onGo, onClose }: { url: string; onGo: (url: string) =
   const size = VIEWPORTS[viewport]
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-server-page">
-      <PanelBar>
-        <AddressField url={url} onGo={onGo} />
+      <SheetHead title={<AddressField shown={shortAddress(url)} url={shortAddress(url)} onGo={onGo} />}>
         <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
         <PanelIconButton icon={RotateCw} label="Reload" onClick={() => setReload((n) => n + 1)} />
         <PanelIconButton icon={ExternalLink} label="Open in the browser" onClick={() => void openExternal(url)} />
-        <PanelIconButton icon={X} label="Close the preview" onClick={onClose} />
-      </PanelBar>
+      </SheetHead>
       {answer?.reload === reload && !answer.up ? (
         <PanelEmpty
-          icon={Globe}
           title="Nobody answers there"
           testid="preview-down"
           action={<button type="button" onClick={() => setReload((n) => n + 1)} className="lu-control lu-control--outline">Try again</button>}
         >
-          Start the server, for example in the Terminal, then try again.
+          Start the server, then try again.
         </PanelEmpty>
       ) : (
         <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-gray-100 scrollbar-thin dark:bg-black/20">

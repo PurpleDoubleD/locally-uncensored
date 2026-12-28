@@ -1,9 +1,9 @@
 /**
- * The shells of the Terminal view, outside React: a shell goes on while the
- * user looks at another tab, another chat or another part of LU, and is there
+ * The shells of the drawer, outside React: a shell goes on while the drawer is
+ * down or the user looks at another chat or another part of LU, and is there
  * again with its text when they come back.
  *
- * One shell per folder and chat. It is the user's own terminal, started by
+ * One shell per chat, in its folder. It is the user's own terminal, started by
  * their click and driven by their keys; the agent has no way in (it keeps its
  * own shell tool with its approvals, src-tauri/src/commands/pty.rs).
  */

@@ -1,8 +1,7 @@
 /** Which files a chat changed, and what became of them. */
 import { describe, expect, it } from 'vitest'
 import { changedFiles, compareFile } from '../session-changes'
-import { samePath } from '../ChangesView'
-import { absoluteIn } from '../FilesView'
+import { absoluteIn, dirName, sameFile, samePath } from '../folder'
 import { resultsOf } from '../results'
 import type { Checkpoint } from '../../../lib/agent-core/checkpoints'
 import type { Message } from '../../../types/chat'
@@ -45,11 +44,31 @@ describe('paths', () => {
     expect(samePath('src\\a.ts', 'C:\\r\\src\\a.ts')).toBe(true)
     expect(samePath('a.ts', '/r/src/aa.ts')).toBe(false)
   })
+  it('one of the folder is not the one of the same name further down', () => {
+    const shop = { path: '/r/shop/' }
+    expect(sameFile(shop, 'index.html', '/r/shop/index.html')).toBe(true)
+    expect(sameFile(shop, './index.html', '/r/shop/public/index.html')).toBe(false)
+    expect(sameFile(shop, 'public/index.html', '/r/shop/public/index.html')).toBe(true)
+    expect(sameFile(shop, '/r/shop-2/index.html', '/r/shop/index.html')).toBe(false)
+    expect(sameFile({ path: 'C:\\r\\shop' }, 'src/a.ts', 'C:\\r\\shop\\src\\a.ts')).toBe(true)
+    // The sandbox of a chat has no path of its own here, only its name.
+    const sandbox = { path: '', sandboxChat: 'chat-1' }
+    expect(sameFile(sandbox, 'a.md', '/Users/me/agent-workspace/chat-1/a.md')).toBe(true)
+    expect(sameFile(sandbox, 'a.md', '/Users/me/agent-workspace/chat-1/docs/a.md')).toBe(false)
+  })
   it('a relative path stands under the folder, in its own spelling', () => {
     expect(absoluteIn('/r/', './src/a.ts')).toBe('/r/src/a.ts')
     expect(absoluteIn('C:\\r', 'a.ts')).toBe('C:\\r\\a.ts')
     expect(absoluteIn('/r', '/x/a.ts')).toBe('/x/a.ts')
     expect(absoluteIn('', 'a.ts')).toBe('a.ts')
+  })
+  it('the folder of a file is said from the folder of the chat', () => {
+    expect(dirName('/r/shop/src/a.ts', { path: '/r/shop' })).toBe('src')
+    expect(dirName('/r/shop/a.ts', { path: '/r/shop' })).toBe('')
+    expect(dirName('C:\\r\\shop\\src\\ui\\a.ts', { path: 'C:\\r\\shop' })).toBe('src/ui')
+    expect(dirName('/Users/me/agent-workspace/chat-1/docs/a.md', { path: '', sandboxChat: 'chat-1' })).toBe('docs')
+    // Outside of it the last two say enough.
+    expect(dirName('/etc/some/deep/place/a.conf', { path: '/r/shop' })).toBe('deep/place')
   })
 })
 
@@ -70,6 +89,15 @@ describe('results of a chat', () => {
   it('in plain chat the file is the artifact, not a path that never existed', () => {
     const got = resultsOf([message([call('1', 'file_write', { path: 'note.md' })], { artifacts: [{ id: 'x', name: 'note.md', content: '# Hi', mime: 'text/markdown' }] })])
     expect(got.map((r) => r.kind)).toEqual(['text'])
+  })
+  it('a document that waits, or got a no, is not on the disk and not a result', () => {
+    const wrote = message([call('1', 'file_write', { path: 'docs/note.md' }, 'Staged for review: docs/note.md. The user will apply or reject the change before it lands on disk.')])
+    const applied = (path: string) => ({ id: 's', role: 'system', content: `Applied staged change: ${path}`, timestamp: 2 }) as unknown as Message
+    expect(resultsOf([wrote])).toEqual([])
+    expect(resultsOf([wrote, applied('docs/other.md')])).toEqual([])
+    expect(resultsOf([wrote, applied('docs/note.md')]).map((r) => r.name)).toEqual(['note.md'])
+    expect(resultsOf([wrote, applied('docs/note.md (1 of 2 parts, 1 rejected)')]).map((r) => r.name)).toEqual(['note.md'])
+    expect(resultsOf([message([call('1', 'file_write', { path: 'note.md' }, 'The user declined this change. note.md was not written.')])])).toEqual([])
   })
   it('hidden messages hold no results', () => {
     expect(resultsOf([message([call('1', 'file_write', { path: 'note.md' })], { hidden: true })])).toEqual([])

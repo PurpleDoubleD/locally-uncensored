@@ -32,14 +32,15 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 
 // The tree calls the Tauri bridge on mount. There is no bridge here and the
 // listing is not what this file is about: one empty directory, always.
-vi.mock('../../../api/backend', () => ({
+vi.mock('../../../api/backend', async (original) => ({
+  ...(await original<object>()),
   backendCall: vi.fn(async () => ({ entries: [], truncated: false })),
   isTauri: () => false,
   isMacOS: () => false,
 }))
 vi.mock('../FilePreview', () => ({ FilePreview: () => null }))
 
-const { FilesView } = await import('../../panel/FilesView')
+const { SidePanel } = await import('../../panel/SidePanel')
 const { useCodexStore } = await import('../../../stores/codexStore')
 const { useGenerationStore } = await import('../../../stores/generationStore')
 const { useAgentLoopStore } = await import('../../../stores/agentLoopStore')
@@ -50,7 +51,7 @@ const { DEFAULT_SETTINGS } = await import('../../../lib/constants')
 
 const WINDOWS_PATH = 'C:\\Users\\someone\\Documents\\My Projects'
 
-const show = () => render(createElement(FilesView, { surface: 'code', width: 340 }))
+const show = () => render(createElement(SidePanel, { surface: 'code' }))
 const removeButton = () => screen.queryByTestId('explorer-remove-folder')
 const pickButton = () => screen.queryByTestId('explorer-pick-folder') as HTMLButtonElement
 
@@ -147,10 +148,14 @@ describe('clicking it actually lets go', () => {
   it('the path itself is gone from the column, not just from the store', () => {
     act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
     const { container } = show()
-    expect(container.textContent).toContain(WINDOWS_PATH)
+    // The name large, the folder it lies in behind it, the whole on hover.
+    expect(container.textContent).toContain('My Projects')
+    expect(container.textContent).toContain('C:\\Users\\someone\\Documents')
+    expect(pickButton().title).toBe(WINDOWS_PATH)
 
     fireEvent.click(removeButton()!)
-    expect(container.textContent).not.toContain(WINDOWS_PATH)
+    expect(container.innerHTML).not.toContain('My Projects')
+    expect(container.innerHTML).not.toContain('someone')
   })
 })
 
@@ -177,7 +182,11 @@ describe('a run in flight holds it', () => {
     })
     show()
     const zeile = screen.getByTestId('explorer-workdir-lock')
-    expect(zeile.textContent).toContain('Stop')
+    expect(zeile.textContent).toBe('held while the agent works')
+    // The whole sentence is on the row around the buttons, which has a hover.
+    const kopf = pickButton().parentElement!
+    expect(kopf.title).toContain('Wait for it to finish or press Stop')
+    expect(pickButton().className).toContain('disabled:pointer-events-none')
     // Negative Probe: ohne Sperre steht die Zeile nicht da.
     cleanup()
     act(() => useCodexStore.getState().endSend())

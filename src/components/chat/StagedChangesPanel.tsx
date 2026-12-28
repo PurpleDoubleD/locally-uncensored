@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react'
 import { create } from 'zustand'
-import { Check, X, FileText, Undo2 } from 'lucide-react'
+import { Check, ChevronRight, X, FileText, Undo2 } from 'lucide-react'
 import { useStagedChangesStore, type StagedChange } from '../../stores/stagedChangesStore'
 import { applyStagedChange, rejectStagedChange, rejectAllStagedChanges } from '../../lib/staged-apply'
 import { displayPath } from '../../lib/diff'
 import { buildHunks, type Hunk, type HunkLine } from '../../lib/hunks'
 import { log } from '../../lib/logger'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../lib/hinweis'
-import { DIFF_TONE, DIFF_LINE_NO, DIFF_ADDED_COUNT, DIFF_REMOVED_COUNT, DIFF_HUNK_HEAD } from './diff-tones'
+import { DIFF_TONE, DIFF_LINE_NO, DIFF_ADDED_COUNT, DIFF_REMOVED_COUNT } from './diff-tones'
+import { baseName, dirName, type PanelFolder } from '../panel/folder'
+import { NAME, NOTE, PanelIconButton, ROW_TEXT, TITLE } from '../panel/parts'
 
 interface Props {
   /** Active conversation id — the panel scopes itself to this chat. */
@@ -139,7 +141,7 @@ function useStagedReview(chatId: string | null) {
 function CountLine({ count, totals }: { count: number; totals: { added: number; removed: number } }) {
   return (
     <>
-      <span className="t-micro truncate font-semibold text-gray-800 dark:text-gray-200">
+      <span className={`t-control truncate py-1 ${TITLE}`}>
         {count} {count === 1 ? 'change' : 'changes'} waiting
       </span>
       <span className="t-mono hidden shrink-0 sm:inline">
@@ -150,25 +152,15 @@ function CountLine({ count, totals }: { count: number; totals: { added: number; 
   )
 }
 
-function AllButtons({ onRejectAll, onApplyAll }: { onRejectAll: () => void; onApplyAll: () => void }) {
+function AllButtons({ count, onRejectAll, onApplyAll }: { count: number; onRejectAll: () => void; onApplyAll: () => void }) {
+  const all = count === 1 ? '' : ' all'
   return (
     <>
-      <button
-        onClick={onRejectAll}
-        title="Reject all"
-        aria-label="Reject all"
-        className="flex shrink-0 items-center gap-1 px-1.5 py-1 rounded t-micro font-medium text-gray-600 hover:text-red-700 hover:bg-red-50 dark:text-gray-300 dark:hover:text-red-300 dark:hover:bg-red-500/10 transition-colors"
-        data-testid="reject-all"
-      >
-        <X size={12} />
-        <span className="hidden sm:inline">Reject all</span>
+      <button type="button" onClick={onRejectAll} title="Reject all" className="lu-control" data-testid="reject-all">
+        Reject{all}
       </button>
-      <button
-        onClick={onApplyAll}
-        className="shrink-0 px-2 py-1 rounded-md t-micro font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-        data-testid="apply-all"
-      >
-        Apply all
+      <button type="button" onClick={onApplyAll} title="Apply all" className="lu-control lu-primary" data-testid="apply-all">
+        Apply{all}
       </button>
     </>
   )
@@ -188,7 +180,7 @@ export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () =>
       <span className="flex min-w-0 flex-1 items-center gap-1.5"><CountLine count={changes.length} totals={totals} /></span>
       <button
         onClick={onReview}
-        className="shrink-0 px-1.5 py-1 rounded t-micro font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/[0.06] transition-colors"
+        className="lu-control"
         data-testid="staged-changes-review"
       >
         Review
@@ -196,6 +188,7 @@ export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () =>
       {/* What could not be applied stays in the queue: open it, the reason
           stands at the file. */}
       <AllButtons
+        count={changes.length}
         onRejectAll={rejectAll}
         onApplyAll={() => void applyAll().then(() => { if (useStagedChangesStore.getState().byChat[chatId]?.length) onReview() })}
       />
@@ -203,28 +196,43 @@ export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () =>
   )
 }
 
-/** The changes that wait, file by file, in the Changes view of the panel. */
-export function StagedChangesPanel({ chatId }: Props) {
-  const { changes, totals, applying, errors, applyOne, applyAll, rejectOne, rejectAll, decide } = useStagedReview(chatId)
+/**
+ * The changes that wait, file by file, in the right panel. `brief` is the form
+ * of the overview: the first file with its first lines, the others as rows,
+ * and `onShowAll` leads to the full comparison.
+ */
+export function StagedChangesPanel({ chatId, folder, brief, onShowAll }: Props & { folder?: PanelFolder; brief?: boolean; onShowAll?: () => void }) {
+  const { changes, applying, errors, applyOne, applyAll, rejectOne, rejectAll, decide } = useStagedReview(chatId)
   if (!chatId || changes.length === 0) return null
   return (
     <div data-testid="staged-changes-panel">
       {/* Sticks, so Apply all and Reject all never scroll away with the diffs
           (t14 on the box, 2026-09-06). */}
-      <div className="sticky top-0 z-10 flex min-h-8 items-center gap-1.5 border-b border-gray-200 bg-gray-50 px-3 dark:border-white/[0.06] dark:bg-lu-panel" data-testid="staged-changes-header">
-        <span className="flex min-w-0 flex-1 items-center gap-1.5"><CountLine count={changes.length} totals={totals} /></span>
-        <AllButtons onRejectAll={rejectAll} onApplyAll={() => void applyAll()} />
+      <div
+        className="sticky top-0 z-20 lu-pane flex h-[var(--control-h-lg)] items-center gap-1 pl-3.5 pr-2"
+        data-testid="staged-changes-header"
+      >
+        <span className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
+        <span className={`t-control min-w-0 flex-1 truncate py-1 ${TITLE}`}>
+          {changes.length} {changes.length === 1 ? 'change' : 'changes'} waiting
+        </span>
+        <AllButtons count={changes.length} onRejectAll={rejectAll} onApplyAll={() => void applyAll()} />
       </div>
-      <div data-testid="staged-changes-list">
-        {changes.map((change) => (
+      <div className="pb-2" data-testid="staged-changes-list">
+        {changes.map((change, i) => (
           <StagedFile
             key={change.id}
             change={change}
+            folder={folder}
+            only={changes.length === 1}
+            brief={brief}
+            startOpen={!brief || i === 0}
             busy={applying.has(change.id)}
             error={errors[change.id]}
             onAccept={() => void applyOne(change)}
             onReject={() => rejectOne(change)}
             onDecide={(hunk, d) => decide(change, hunk, d)}
+            onShowAll={onShowAll}
           />
         ))}
       </div>
@@ -232,95 +240,100 @@ export function StagedChangesPanel({ chatId }: Props) {
   )
 }
 
-function StagedFile({ change, busy, error, onAccept, onReject, onDecide }: {
+/** Lines of a waiting file in the overview. */
+const BRIEF_LINES = 14
+
+function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAccept, onReject, onDecide, onShowAll }: {
   change: StagedChange
+  folder?: PanelFolder
+  /** Nothing else waits, so the two buttons above are this file's own. */
+  only: boolean
+  brief?: boolean
+  startOpen: boolean
   busy: boolean
   error?: string
   onAccept: () => void
   onReject: () => void
   onDecide: (hunk: number, decision: 'accepted' | 'rejected' | null) => void
+  onShowAll?: () => void
 }) {
   const hunks = useMemo(() => buildHunks(change.oldContent ?? '', change.newContent).hunks, [change.oldContent, change.newContent])
   const [showAll, setShowAll] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const decisions = change.hunkDecisions ?? {}
   const added = hunks.reduce((a, h) => a + h.added, 0)
   const removed = hunks.reduce((a, h) => a + h.removed, 0)
   const rejected = hunks.filter((h) => decisions[h.index] === 'rejected').length
 
   // Hunks up to the line cap; the rest behind "Show more".
-  let budget = MAX_LINES_PER_FILE
+  let budget = brief ? BRIEF_LINES : MAX_LINES_PER_FILE
   const visible: Hunk[] = []
   for (const h of hunks) {
     if (!showAll && visible.length > 0 && budget - h.lines.length < 0) break
     visible.push(h)
     budget -= h.lines.length
   }
+  const cut = !!brief && visible.length === 1 && visible[0].lines.length > BRIEF_LINES
   const hiddenParts = hunks.length - visible.length
+  const path = displayPath(change.path)
 
   return (
-    <div className="border-b border-gray-200 dark:border-white/[0.06]" data-testid="staged-change">
-      <div className="flex items-center gap-1.5 px-2 py-1 border-b border-gray-100 dark:border-white/[0.06]">
-        {/* The end of a path says which file it is, so the start gives way. */}
-        <span className="t-mono min-w-0 flex-1 truncate text-left text-gray-800 dark:text-gray-200" dir="rtl" title={change.path}>
-          <bdi>{displayPath(change.path)}</bdi>
-        </span>
-        {/* On a phone the path needs the room; the header line has the totals. */}
-        <span className="t-mono shrink-0 hidden sm:inline">
-          {added > 0 && <span className={DIFF_ADDED_COUNT}>+{added}</span>}
-          {removed > 0 && <span className={`${DIFF_REMOVED_COUNT} pl-1`}>-{removed}</span>}
-        </span>
+    <div className={open ? 'pb-2' : ''} data-testid="staged-change">
+      <div className="flex min-h-[var(--control-h-sm)] items-center gap-1 pr-2">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={change.path} data-panel-row="" className="t-control flex min-w-0 flex-1 items-center gap-2 self-stretch pl-3.5 text-left">
+          <ChevronRight size={12} className={`shrink-0 transition-transform ${NOTE} ${open ? 'rotate-90' : ''}`} />
+          {/* With a folder the name stands first; alone the whole path does. */}
+          <span className={`${ROW_TEXT} min-w-0 truncate ${NAME}`}>{folder ? baseName(path) : path}</span>
+          {folder && <span className={`t-micro min-w-0 flex-1 truncate leading-normal ${NOTE}`}>{dirName(change.path, folder)}</span>}
+          <span className="t-mono ml-auto flex shrink-0 gap-1.5">
+            {added > 0 && <span className={DIFF_ADDED_COUNT}>+{added}</span>}
+            {removed > 0 && <span className={DIFF_REMOVED_COUNT}>-{removed}</span>}
+          </span>
+        </button>
         {rejected > 0 && (
-          <span className="t-micro shrink-0 hidden sm:inline text-gray-500 dark:text-gray-400" data-testid="staged-change-rejected-count">
+          <span className={`t-micro shrink-0 ${NOTE}`} data-testid="staged-change-rejected-count">
             {rejected} of {hunks.length} rejected
           </span>
         )}
-        <button
-          onClick={onReject}
-          disabled={busy}
-          title="Reject file"
-          aria-label={`Reject ${displayPath(change.path)}`}
-          className="shrink-0 p-1 rounded text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15 disabled:opacity-50"
-          data-testid="staged-change-reject"
-        >
-          <X size={13} />
-        </button>
-        <button
-          onClick={onAccept}
-          disabled={busy}
-          title={rejected > 0 ? 'Apply the rest' : 'Accept file'}
-          aria-label={`Accept ${displayPath(change.path)}`}
-          className="shrink-0 p-1 rounded text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/15 disabled:opacity-50"
-          data-testid="staged-change-accept"
-        >
-          <Check size={13} />
-        </button>
+        {(!only || rejected > 0) && (
+          <>
+            <PanelIconButton icon={X} tone="no" label={`Reject ${path}`} title="Reject file" onClick={onReject} disabled={busy} data-testid="staged-change-reject" />
+            <PanelIconButton icon={Check} tone="yes" label={`Accept ${path}`} title={rejected > 0 ? 'Apply the rest' : 'Accept file'} onClick={onAccept} disabled={busy} data-testid="staged-change-accept" />
+          </>
+        )}
       </div>
       {error && (
         // One line of red, no red block: the reason must be readable, not loud.
-        <div role="alert" className={`px-2 py-1 ${HINWEIS_ZEILE} ${HINWEIS_TEXT.fehler}`} data-testid="staged-change-error">
+        <div role="alert" className={`px-3.5 pb-1 ${HINWEIS_ZEILE} ${HINWEIS_TEXT.fehler}`} data-testid="staged-change-error">
           {error}
         </div>
       )}
-      {hunks.length === 0 && (
-        <div className="px-2 py-1 t-micro text-gray-500 dark:text-gray-400">No visible change (line endings only).</div>
-      )}
-      {visible.map((h) => (
-        <HunkBlock
-          key={h.index}
-          hunk={h}
-          single={hunks.length === 1}
-          decision={decisions[h.index]}
-          busy={busy}
-          onDecide={(d) => onDecide(h.index, d)}
-        />
-      ))}
-      {hiddenParts > 0 && (
-        <button
-          onClick={() => setShowAll(true)}
-          className="w-full px-2 py-1 t-micro text-left text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 border-t border-gray-100 dark:border-white/[0.06]"
-        >
-          Show {hiddenParts} more {hiddenParts === 1 ? 'part' : 'parts'}
-        </button>
+      {open && (
+        <>
+          {hunks.length === 0 && <div className={`px-3.5 pb-1 t-micro ${NOTE}`}>No visible change (line endings only).</div>}
+          {visible.map((h) => (
+            <HunkBlock
+              key={h.index}
+              hunk={cut ? { ...h, lines: h.lines.slice(0, BRIEF_LINES) } : h}
+              label={hunkLabel(h)}
+              single={hunks.length === 1}
+              // Its two buttons are the ones above, and the numbers say the lines.
+              bare={only && hunks.length === 1}
+              decision={decisions[h.index]}
+              busy={busy}
+              onDecide={(d) => onDecide(h.index, d)}
+            />
+          ))}
+          {(hiddenParts > 0 || cut) && (
+            <button
+              type="button"
+              onClick={() => (brief && onShowAll ? onShowAll() : setShowAll(true))}
+              className={`t-micro px-3.5 py-1.5 text-left hover:text-gray-900 dark:hover:text-gray-50 ${NOTE}`}
+            >
+              {cut ? 'Show the whole change' : `Show ${hiddenParts} more ${hiddenParts === 1 ? 'part' : 'parts'}`}
+            </button>
+          )}
+        </>
       )}
     </div>
   )
@@ -331,21 +344,19 @@ export function hunkLabel(h: Hunk): string {
   return n <= 1 ? `Line ${start}` : `Lines ${start}-${start + n - 1}`
 }
 
-function HunkBlock({ hunk, single, decision, busy, onDecide }: {
+function HunkBlock({ hunk, label, single, bare, decision, busy, onDecide }: {
   hunk: Hunk
+  label: string
   single: boolean
+  bare?: boolean
   decision?: 'accepted' | 'rejected'
   busy: boolean
   onDecide: (decision: 'accepted' | 'rejected' | null) => void
 }) {
   return (
-    <div
-      className="group/hunk border-t first:border-t-0 border-gray-100 dark:border-white/[0.06]"
-      data-testid="staged-hunk"
-      data-decision={decision ?? 'open'}
-    >
-      <div className={`flex items-center gap-1 px-2 py-0.5 ${DIFF_HUNK_HEAD}`}>
-        <span className="t-micro min-w-0 flex-1 truncate">{hunkLabel(hunk)}</span>
+    <div className="group/hunk" data-testid="staged-hunk" data-decision={decision ?? 'open'}>
+      {!bare && <div className="flex min-h-[var(--control-h-sm)] items-center gap-1 pl-3.5 pr-2">
+        <span className={`t-micro min-w-0 flex-1 truncate ${NOTE}`}>{label}</span>
         {decision ? (
           <>
             <span className={`t-micro font-medium ${decision === 'rejected' ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
@@ -354,10 +365,10 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
             <button
               onClick={() => onDecide(null)}
               disabled={busy}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded t-micro text-gray-600 hover:bg-gray-200/70 dark:text-gray-300 dark:hover:bg-white/10 disabled:opacity-50"
+              className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 t-micro hover:bg-gray-200/70 disabled:opacity-50 dark:hover:bg-white/10 ${NAME}`}
               data-testid="hunk-undo"
             >
-              <Undo2 size={11} /> Undo
+              <Undo2 size={12} /> Undo
             </button>
           </>
         ) : (
@@ -365,8 +376,8 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
             <button
               onClick={() => onDecide('rejected')}
               disabled={busy}
-              aria-label={single ? 'Reject this change' : `Reject ${hunkLabel(hunk).toLowerCase()}`}
-              className="px-1.5 py-0.5 rounded t-micro font-medium text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-500/15 disabled:opacity-50"
+              aria-label={single ? 'Reject this change' : `Reject ${label.toLowerCase()}`}
+              className="px-1.5 py-0.5 rounded-md t-micro font-medium text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-500/15 disabled:opacity-50"
               data-testid="hunk-reject"
             >
               Reject
@@ -374,28 +385,33 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
             <button
               onClick={() => onDecide('accepted')}
               disabled={busy}
-              aria-label={single ? 'Accept this change' : `Accept ${hunkLabel(hunk).toLowerCase()}`}
-              className="px-1.5 py-0.5 rounded t-micro font-medium text-emerald-800 bg-emerald-100 hover:bg-emerald-200 dark:text-emerald-200 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 disabled:opacity-50"
+              aria-label={single ? 'Accept this change' : `Accept ${label.toLowerCase()}`}
+              className="px-1.5 py-0.5 rounded-md t-micro font-medium text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-500/15 disabled:opacity-50"
               data-testid="hunk-accept"
             >
               Accept
             </button>
           </span>
         )}
-      </div>
+      </div>}
       {/* A decided hunk folds to its line, so the list gets shorter as the
           review goes on. Undo opens it again. */}
       {!decision && (
-        <div className="overflow-x-auto scrollbar-thin">
-          {/* No ligatures: in a diff "=>" has to read as the two characters it is. */}
-          <div className="t-mono leading-5 min-w-max py-0.5 [font-variant-ligatures:none]">
-            {hunk.lines.map((l, i) => <DiffRow key={i} line={l} />)}
-          </div>
+        <div className={DIFF_BOX}>
+          <div className={DIFF_LINES}>{hunk.lines.map((l, i) => <DiffRow key={i} line={l} />)}</div>
         </div>
       )}
     </div>
   )
 }
+
+/**
+ * The box of a comparison and its lines. In a narrow column a long line wraps,
+ * so no end of it is out of sight; with room the lines keep their columns and
+ * the box scrolls. No ligatures: "=>" has to read as the two characters it is.
+ */
+export const DIFF_BOX = '@container overflow-x-auto scrollbar-thin'
+export const DIFF_LINES = 't-mono min-w-max leading-5 [font-variant-ligatures:none] @max-[27rem]:min-w-0'
 
 export function DiffRow({ line }: { line: HunkLine }) {
   const tone = DIFF_TONE[line.kind]
@@ -405,7 +421,7 @@ export function DiffRow({ line }: { line: HunkLine }) {
     <div className={`flex pr-3 ${tone.row}`} data-kind={line.kind}>
       <span className={`w-9 shrink-0 select-none pr-2 text-right ${DIFF_LINE_NO}`}>{no}</span>
       <span className={`w-3 shrink-0 select-none ${tone.sign}`}>{sign}</span>
-      <span className="whitespace-pre">
+      <span className="whitespace-pre @max-[27rem]:min-w-0 @max-[27rem]:whitespace-pre-wrap @max-[27rem]:break-words">
         {line.text || ' '}
         {line.noNewline && <span className={`pl-2 t-micro ${DIFF_LINE_NO}`}>no newline at end</span>}
       </span>

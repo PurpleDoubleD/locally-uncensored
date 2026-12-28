@@ -25,8 +25,8 @@
  *     INSIDE the transcript, on every surface (MessageList for Chat and Agent,
  *     CodexView's transcript for Code). David, 13.11.2026: like the Claude Code
  *     desktop app. It is part of the conversation, not of the prompt box.
- *   - Approve-and-run (PlanApprovalBar) and the same list once more: the Tasks
- *     view of the right panel (4.0.0; until then the bottom of the Explorer).
+ *   - Approve-and-run (PlanApprovalBar) and the same list once more: the
+ *     overview of the right panel (4.0.0; until then the Explorer's bottom).
  *
  * Run: npx vitest run src/components/chat/__tests__/the-prompt-window-is-the-prompt-window.test.ts
  */
@@ -44,7 +44,7 @@ const THE_RULE =
 
 const WHERE_IT_BELONGS =
   'The plan has a home: pinned under the newest message inside the transcript (PlanBar in ' +
-  'MessageList and in CodexView\'s transcript), and Approve-and-run in the Tasks view of the right panel. Put it there.'
+  'MessageList and in CodexView\'s transcript), and Approve-and-run on the overview of the right panel. Put it there.'
 
 /** Every component file under src/components, by component name. */
 function componentFiles(dir: string, out: Record<string, string> = {}): Record<string, string> {
@@ -226,17 +226,17 @@ describe('and nothing sits immediately at the prompt box either', () => {
 })
 
 describe('the right panel holds the approval card', () => {
-  const tasks = readFileSync(resolve(COMPONENTS, 'panel/TasksView.tsx'), 'utf8')
-  const panel = readFileSync(resolve(COMPONENTS, 'panel/SidePanel.tsx'), 'utf8')
+  const read = (file: string) => readFileSync(resolve(COMPONENTS, file), 'utf8')
 
-  it('in its Tasks view, handed the send of the Code view', () => {
-    expect(tasks).toMatch(/<PlanApprovalBar onApprove=\{onApprovePlan\} \/>/)
-    expect(panel).toMatch(/<TasksView onApprovePlan=\{onApprovePlan\} \/>/)
+  it('on its overview, handed the send of the Code view', () => {
+    expect(read('panel/Overview.tsx')).toMatch(/<PlanApprovalBar onApprove=\{onApprovePlan\} \/>/)
+    expect(read('panel/SidePanel.tsx')).toMatch(/<Overview[^>]*onApprovePlan=\{onApprovePlan\}/)
   })
 
   it('and a folded panel still says a plan is waiting', () => {
     // Without this the only Approve-and-run button in the app would be out of
     // reach. That it shows: panel/__tests__/side-panel.test.tsx.
-    expect(panel).toMatch(/A plan is waiting for your approval/)
+    expect(read('panel/marks.ts')).toMatch(/A plan is waiting for your approval/)
+    expect(read('layout/Header.tsx')).toMatch(/<PanelToggle \/>/)
   })
 })

@@ -196,7 +196,7 @@ const components: Components = {
   },
 }
 
-/** A file the answer names, one click away in the Files view while there is one. */
+/** A file the answer names, one click away while a panel with a folder is there. */
 function FileRef({ path, line, children }: { path: string; line?: number; children: ReactNode }) {
   const files = useSidePanelStore((s) => !!s.mounted?.files)
   if (!files) return children

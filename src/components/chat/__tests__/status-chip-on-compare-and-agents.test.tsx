@@ -6,8 +6,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { taskFace } from '../../panel/AgentRows'
-import { TasksView } from '../../panel/TasksView'
+import { TasksSection, taskFace } from '../../panel/Tasks'
 import { ABCompare } from '../ABCompare'
 import { useAgentTaskStore } from '../../../stores/agentTaskStore'
 import { useChatStore } from '../../../stores/chatStore'
@@ -34,7 +33,7 @@ describe('background agents', () => {
       id: 't1', convId: 'c1', goal: 'look it up', context: '', background: true, startedAt: Date.now(), controller: new AbortController(),
     })
     act(() => { useAgentTaskStore.getState().update('t1', { status: 'running', activity: 'web_search' }) })
-    render(<TasksView />)
+    render(<TasksSection conversationId="c1" onServer={() => {}} />)
     const line = screen.getByTestId('agent-task-activity')
     expect(line.getAttribute('data-status')).toBe('searching')
     expect(line.textContent).toContain('Searching')

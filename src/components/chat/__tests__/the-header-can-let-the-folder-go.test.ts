@@ -69,7 +69,7 @@ beforeEach(() => {
   useAgentModeStore.setState({ workspaces: {} })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
   useChatStore.setState({ conversations: [], activeConversationId: null })
-  useSidePanelStore.setState({ open: { code: true, chat: false }, tab: { code: 'files', chat: 'results' } })
+  useSidePanelStore.setState({ open: { code: true, chat: false }, view: {} })
 })
 afterEach(() => cleanup())
 

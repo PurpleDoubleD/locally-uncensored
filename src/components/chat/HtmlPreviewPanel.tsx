@@ -1,17 +1,19 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { RotateCw, Maximize2, X, Globe } from 'lucide-react'
 import type { Viewport } from '../../lib/html-preview'
 import { HtmlPreviewFrame, ViewportSwitcher } from './HtmlPreviewFrame'
 import { usePreviewSource } from './usePreviewSource'
+import { PanelIconButton, SheetHead } from '../panel/parts'
 
 interface Props {
   code: string
   language?: string
   /** Inline under the code block, filling the modal, or in the right panel. */
   variant: 'inline' | 'modal' | 'panel'
-  /** The name of the page, shown in the panel. */
-  title?: string
-  onClose: () => void
+  /** The name of the page, or the field around it, in the panel. */
+  title?: ReactNode
+  /** The panel has its own way back. */
+  onClose?: () => void
   onExpand?: () => void
 }
 
@@ -36,22 +38,32 @@ export function HtmlPreviewPanel({ code, language, variant, title, onClose, onEx
     else setAskingNetwork(true)
   }
 
+  const network = (
+    <button
+      onClick={toggleNetwork}
+      className={`${ICON_BTN} flex items-center gap-1 t-micro ${allowNetwork ? 'text-emerald-500 dark:text-emerald-400' : ''}`}
+      aria-pressed={allowNetwork}
+      title={allowNetwork ? 'This page may load from the internet (https). Click to turn off.' : 'This page cannot reach the internet. Click to allow it.'}
+      data-testid="html-preview-network"
+    >
+      <Globe size={12} />
+      {allowNetwork ? 'Online' : 'Offline'}
+    </button>
+  )
+
   return (
     <div className="flex flex-col min-h-0 h-full font-sans" data-testid="html-preview-panel" data-network={allowNetwork ? 'on' : 'off'}>
+      {variant === 'panel' ? (
+        <SheetHead title={title ?? 'Page'}>
+          {network}
+          <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
+          <PanelIconButton icon={RotateCw} label="Reload preview" onClick={() => setReloadKey((k) => k + 1)} />
+        </SheetHead>
+      ) : (
       <div className="flex items-center justify-between gap-2 px-2 py-1 border-b border-gray-200 dark:border-white/5 bg-gray-50 dark:bg-white/[0.03]">
         <ViewportSwitcher viewport={viewport} onChange={setViewport} compact={variant !== 'modal'} />
-        {title && <span className="t-micro min-w-0 flex-1 truncate text-gray-800 dark:text-gray-300" title={title}>{title}</span>}
         <div className="flex items-center gap-0.5">
-          <button
-            onClick={toggleNetwork}
-            className={`${ICON_BTN} flex items-center gap-1 t-micro ${allowNetwork ? 'text-emerald-500 dark:text-emerald-400' : ''}`}
-            aria-pressed={allowNetwork}
-            title={allowNetwork ? 'This page may load from the internet (https). Click to turn off.' : 'This page cannot reach the internet. Click to allow it.'}
-            data-testid="html-preview-network"
-          >
-            <Globe size={12} />
-            {allowNetwork ? 'Online' : 'Offline'}
-          </button>
+          {network}
           <button onClick={() => setReloadKey((k) => k + 1)} className={ICON_BTN} aria-label="Reload preview" title="Reload preview">
             <RotateCw size={12} />
           </button>
@@ -65,6 +77,7 @@ export function HtmlPreviewPanel({ code, language, variant, title, onClose, onEx
           </button>
         </div>
       </div>
+      )}
       {askingNetwork && (
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 t-control whitespace-normal text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-white/[0.04] border-b border-gray-200 dark:border-white/10" data-testid="html-preview-network-ask">
           <span className="flex-1 min-w-[12rem] break-words">
@@ -78,7 +91,7 @@ export function HtmlPreviewPanel({ code, language, variant, title, onClose, onEx
           </button>
         </div>
       )}
-      <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center bg-gray-100 dark:bg-black/20 p-2">
+      <div className={`flex-1 min-h-0 overflow-auto flex items-center justify-center bg-gray-100 dark:bg-black/20 ${variant === 'panel' ? '' : 'p-2'}`}>
         {state.status === 'ready' ? (
           <HtmlPreviewFrame
             src={state.source.kind === 'src' ? state.source.src : undefined}
@@ -86,6 +99,8 @@ export function HtmlPreviewPanel({ code, language, variant, title, onClose, onEx
             viewport={viewport}
             allowScripts
             reloadKey={reloadKey}
+            // The panel is the frame of the page there.
+            className={variant === 'panel' ? 'bg-white transition-[width,height]' : undefined}
           />
         ) : state.status === 'error' ? (
           <p className="t-control text-red-500">The preview could not start: {state.message}</p>

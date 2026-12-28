@@ -27,20 +27,20 @@ describe('a file in an answer', () => {
 describe('jumping', () => {
   beforeEach(() => {
     useChatStore.setState({ activeConversationId: 'c1' })
-    useSidePanelStore.setState({ mounted: null, fileFocus: {}, preview: {} })
+    useSidePanelStore.setState({ mounted: null, view: {}, file: {}, preview: {} })
   })
 
   it('does nothing and says so while no panel is on screen', () => {
     expect(jumpToFile('a.ts')).toBe(false)
     expect(jumpToPreview({ kind: 'page', title: 'x', code: '<p>' })).toBe(false)
-    expect(useSidePanelStore.getState().fileFocus).toEqual({})
+    expect(useSidePanelStore.getState()).toMatchObject({ view: {}, file: {}, preview: {} })
   })
 
   it('a plain chat has no files to open, but shows a page', () => {
-    useSidePanelStore.setState({ mounted: { surface: 'chat', files: false } })
+    useSidePanelStore.setState({ mounted: { surface: 'chat', files: false, filled: false } })
     expect(jumpToFile('a.ts')).toBe(false)
     expect(jumpToPreview({ kind: 'page', title: 'x', code: '<p>' })).toBe(true)
-    expect(useSidePanelStore.getState().tab.chat).toBe('preview')
+    expect(useSidePanelStore.getState()).toMatchObject({ open: { chat: true }, view: { c1: 'preview' } })
   })
 })
 

@@ -5,10 +5,12 @@
  * Vorher haengte das ganze Panel an `activeConversationId`, beim Wechsel in
  * eine andere Unterhaltung verschwand jede Spur, obwohl anderswo noch etwas
  * lief und Credits kostete. Diese Tests fahren den echten agentTaskStore und
- * das echte rechte Panel (4.0.0: Reiter Tasks), keine Attrappe.
+ * das echte rechte Panel (4.0.0: sein Ueberblick) samt Schalter, keine
+ * Attrappe.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { PanelToggle } from '../../panel/PanelToggle'
 import { SidePanel } from '../../panel/SidePanel'
 import { useAgentTaskStore } from '../../../stores/agentTaskStore'
 import { useChatStore } from '../../../stores/chatStore'
@@ -34,10 +36,10 @@ beforeEach(() => {
   cleanup()
   useAgentTaskStore.setState({ byConv: {} })
   useChatStore.setState({ activeConversationId: HERE })
-  useSidePanelStore.setState({ open: { code: true, chat: true }, tab: { code: 'tasks', chat: 'tasks' } })
+  useSidePanelStore.setState({ open: { code: true, chat: true }, view: {} })
 })
 
-describe('the Tasks view: background work in another chat stays visible', () => {
+describe('the right panel: background work in another chat stays visible', () => {
   it('shows nothing when no conversation has a background task', () => {
     render(<SidePanel surface="chat" />)
     expect(screen.queryByTestId('agent-panel')).toBeNull()
@@ -48,7 +50,7 @@ describe('the Tasks view: background work in another chat stays visible', () => 
     starte('t1', THERE)
     render(<SidePanel surface="chat" />)
     expect(screen.getByTestId('agent-panel-elsewhere-bar')).toBeTruthy()
-    expect(screen.getByText(/1 background agent running in another chat/)).toBeTruthy()
+    expect(screen.getByText('1 agent in another chat')).toBeTruthy()
     expect(screen.getByText(/costs credits/)).toBeTruthy()
   })
 
@@ -64,8 +66,9 @@ describe('the Tasks view: background work in another chat stays visible', () => 
   it('stays visible even folded, also in a plain chat that has nothing else to show', () => {
     starte('t2', THERE)
     useSidePanelStore.setState({ open: { code: false, chat: false } })
-    render(<SidePanel surface="chat" />)
-    expect(screen.getByTestId('panel-mark-tasks').textContent).toBe('1')
-    expect(screen.getByTestId('panel-rail-tasks').getAttribute('title')).toContain('1 running in other chats, costs credits')
+    render(<><PanelToggle /><SidePanel surface="chat" /></>)
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    expect(screen.getByTestId('panel-mark').textContent).toBe('1')
+    expect(screen.getByTestId('panel-toggle').getAttribute('title')).toContain('1 running in other chats, costs credits')
   })
 })

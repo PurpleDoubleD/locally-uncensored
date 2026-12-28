@@ -206,10 +206,9 @@ export function CodexView() {
   // active one's.
   const loop = useAnyAgentLoopActive()
   const lockReason = codexBusyReason({ sendsInFlight, threads, generating: generatingMap, loop })
-  // The open Files view already says why the folder is held (explorer-workdir-lock).
+  // The open panel says itself why the folder is held (explorer-workdir-lock)
+  // and what waits, so neither stands here a second time.
   const panelOpen = usePanelOpen('code')
-  const panelTab = useSidePanelStore((s) => s.tab.code)
-  const filesShown = panelOpen && panelTab === 'files'
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
 
   // Where the agent goes while no folder is picked: a per-chat workspace or
@@ -276,7 +275,7 @@ export function CodexView() {
     // Bildlaufbehaelter, also faellt min-height auf die Inhaltshoehe zurueck,
     // der Rahmen waechst mit dem Verlauf ueber das Fenster hinaus und schiebt
     // den Composer hinaus. ChatView.tsx Zeile 300 traegt dasselbe min-h-0.
-    <div className="flex-1 flex overflow-clip min-h-0" data-panel-row>
+    <div className="flex-1 flex overflow-clip min-h-0">
       {/* Main panel. min-h-0 aus demselben Grund wie am Rahmen darueber
           (Issue 138, ChatView.tsx Zeile 300): sonst erzwingt der Verlauf in
           dieser Spalte seine volle Inhaltshoehe und der Composer darunter
@@ -374,10 +373,10 @@ export function CodexView() {
             ist der Hinweis nie erschienen (derselbe Fehler wie in der Dateiansicht,
             dort mit `explorer-workdir-lock` behoben). Ruhiger Ton, keine
             Warnfarbe: gesperrt ist ein Zustand, der von selbst endet.
-            Nur wenn es den Entfernen-Knopf gibt und die offene Dateiansicht
-            denselben Satz nicht schon zeigt: sonst stand er zweimal
-            nebeneinander, einmal ueber nichts. */}
-        {lockReason && codexWorkingDir && !filesShown && (
+            Nur wenn es den Entfernen-Knopf gibt und das offene Panel denselben
+            Satz nicht schon zeigt: sonst stand er zweimal nebeneinander,
+            einmal ueber nichts. */}
+        {lockReason && codexWorkingDir && !panelOpen && (
           <p
             data-testid="codex-workdir-lock"
             className={`px-3 py-1 ${QUIET_HINT_TEXT} border-b border-gray-200 dark:border-white/[0.04]`}
@@ -416,9 +415,9 @@ export function CodexView() {
 
         {/* Stage-and-Approve queue (B10). Renders nothing when there
             are no pending changes for the active chat, so non-stage-mode
-            users never see it. The diffs are in the Changes view, and while
+            users never see it. The diffs are in the right panel, and while
             that is open it has these buttons itself. */}
-        {!(panelOpen && panelTab === 'changes') && <StagedChangesBar chatId={activeConversationId} onReview={() => useSidePanelStore.getState().show('code', 'changes')} />}
+        {!panelOpen && <StagedChangesBar chatId={activeConversationId} onReview={() => useSidePanelStore.getState().show('code', activeConversationId, 'overview')} />}
         <PhoneWritesLine chatId={activeConversationId} />
 
         {/* Messages */}
@@ -447,7 +446,7 @@ export function CodexView() {
               {!codexWorkingDir && (
                 <p className={`${QUIET_HINT_TEXT} mt-2`} data-testid="codex-no-folder-hint">
                   No folder picked. The agent works in {fallbackLabel}. Pick a project with
-                  "Select folder..." in the file tree panel on the right.
+                  "Select folder..." in the panel on the right.
                 </p>
               )}
               {/* With the side panel collapsed the latest code chats stand

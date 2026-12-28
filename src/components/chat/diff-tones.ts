@@ -17,7 +17,9 @@ export const DIFF_TONE = {
     sign: 'text-red-700 dark:text-red-400',
   },
   context: {
-    row: 'text-gray-700 dark:text-gray-300',
+    // Thinned out and not `text-gray-700`: index.css draws that one paler in
+    // the dark than its `dark:` partner asks for.
+    row: 'text-gray-900/80 dark:text-gray-50/65',
     sign: 'text-gray-400 dark:text-gray-600',
   },
 } as const

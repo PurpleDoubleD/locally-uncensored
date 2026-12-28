@@ -86,12 +86,13 @@ describe('the plan is pinned under the newest message (CA, 13.11.2026)', () => {
     expect(read('../ChatView.tsx')).not.toMatch(/<PlanBar\b/)
   })
 
-  it('and the Tasks view lists it beside the other work, with the approval on top', () => {
+  it('and the right panel lists it beside the other work, with the approval on top', () => {
     // 4.0.0. The pinned list with its Continue stays the one in the transcript.
-    const src = read('../../panel/TasksView.tsx')
-    expect(src).not.toMatch(/<PlanBar\b/)
-    expect(src).toMatch(/<PlanSteps\b/)
-    expect(src.indexOf('<PlanApprovalBar onApprove={onApprovePlan} />')).toBeLessThan(src.indexOf('<PlanSteps'))
-    expect(src).toMatch(/<PlanApprovalBar onApprove=\{onApprovePlan\} \/>/)
+    const section = read('../../panel/Tasks.tsx')
+    expect(section).not.toMatch(/<PlanBar\b/)
+    expect(section).toMatch(/<PlanSteps\b/)
+    const overview = read('../../panel/Overview.tsx')
+    expect(overview).toMatch(/<PlanApprovalBar onApprove=\{onApprovePlan\} \/>/)
+    expect(overview.indexOf('<PlanApprovalBar')).toBeLessThan(overview.indexOf('<PlanSection'))
   })
 })

@@ -4,8 +4,8 @@
  * panel is on screen (Compare, a phone, a test of one block).
  */
 import { useChatStore } from '../stores/chatStore'
-import { useSidePanelStore, type PreviewTarget } from '../stores/sidePanelStore'
-import { isNarrowViewport, useUIStore } from '../stores/uiStore'
+import { panelCovers, useSidePanelStore, type PreviewTarget } from '../stores/sidePanelStore'
+import { useUIStore } from '../stores/uiStore'
 
 function here() {
   const mounted = useSidePanelStore.getState().mounted
@@ -38,7 +38,7 @@ export function jumpToResult(resultId: string): boolean {
  *  the block shows it in place there. */
 export function jumpToPreview(target: PreviewTarget): boolean {
   const at = here()
-  if (!at || isNarrowViewport(useUIStore.getState().viewportWidth)) return false
+  if (!at || panelCovers(useUIStore.getState().viewportWidth)) return false
   useSidePanelStore.getState().showPreview(at.surface, at.id, target)
   return true
 }

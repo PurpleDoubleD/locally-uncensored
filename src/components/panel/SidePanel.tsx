@@ -1,108 +1,62 @@
 /**
- * The right panel (4.0.0): one column beside the conversation, one tab per
- * view. Until 3.1.10 there were three columns, the Explorer in Code, the
- * background agents and Document Chat, each with its own width and handle.
+ * The right panel (4.0.0): a pane of its own beside the conversation, like the
+ * chat list on the other side. Until 3.1.10 there were three columns inside
+ * the conversation, the Explorer in Code, the background agents and Document
+ * Chat, each with its own width and handle.
  *
  * Rules:
- * - The user opens it, closes it, drags it and picks the tab, and that is kept.
- * - A click in the conversation opens the view it names (sidePanelStore).
- * - On its own the panel only moves for a question to the user (changes that
- *   wait, a plan that waits) and for the first background agent, never away
- *   from a terminal and never in a narrow window. Everything else is a mark at
- *   the tab.
- * - Folded it is a slim rail with the tabs and their marks. In a plain chat
- *   the rail is only there when there is something behind it.
- * - Below NARROW_VIEWPORT_WIDTH it lies over the conversation.
+ * - It opens on the overview (Overview.tsx). A file, the comparisons, a page,
+ *   the results and the documents open from there as one sheet at a time, and
+ *   the sheet takes the room reading needs. In a wide panel both stand side by
+ *   side. The terminal is a drawer under both.
+ * - The user opens it, closes it and drags it, and that is kept. A click in
+ *   the conversation opens the sheet it names (sidePanelStore).
+ * - On its own it only opens for a plan that waits (its only button is in
+ *   here) and for the first background agent, and it never takes away what the
+ *   user has open: what waits is then a line over the sheet.
+ * - Folded it takes no room. The switch in the header says what waits or runs
+ *   (PanelToggle.tsx), and in a plain chat it is only there once the panel has
+ *   something to show.
+ * - In a window too small for both it lies over the conversation
+ *   (PANEL_COVERS_BELOW), and starts folded there.
+ * - Keys typed in here stay in here (onKeyDown): a command that waits for a
+ *   yes in the conversation is not answered by them.
  */
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
-import { FileDiff, FolderOpen, Layers, ListTodo, Loader2, MonitorPlay, PanelRightClose, PanelRightOpen, ScrollText, TerminalSquare } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useChatStore } from '../../stores/chatStore'
 import { useCodexStore } from '../../stores/codexStore'
 import { useAgentTaskStore } from '../../stores/agentTaskStore'
 import { useRAGStore } from '../../stores/ragStore'
-import { useStagedChangesStore } from '../../stores/stagedChangesStore'
-import { isNarrowViewport, useUIStore } from '../../stores/uiStore'
-import { clampPanelWidth, usePanelOpen, useSidePanelStore, type PanelSurface, type PanelTab } from '../../stores/sidePanelStore'
+import { useUIStore } from '../../stores/uiStore'
+import { PANEL_BESIDE_WIDTH, clampPanelWidth, panelCovers, sheetWidthFor, usePanelOpen, usePanelView, useSidePanelStore, type PanelSurface, type PanelView } from '../../stores/sidePanelStore'
 import { useDismissOnEscape } from '../../hooks/useDismissOnEscape'
 import { massstab } from '../../hooks/usePopoverPlatz'
-import { shortcutKeys } from '../../hooks/useKeyboardShortcuts'
+import { FilePreview } from '../chat/FilePreview'
 import { RAGPanel } from '../chat/RAGPanel'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
-import { ICON_SM } from '../ui/icon-size'
-import { ChangesView } from './ChangesView'
-import { FilesView } from './FilesView'
+import { MOTION_S } from '../ui/motion'
+import { ChangeCounts, ChangesView } from './ChangesView'
+import { absoluteIn, baseName, dirName, sameFile, usePanelFolder, type PanelFolder } from './folder'
+import { marksInWords, usePanelMarks } from './marks'
+import { Overview } from './Overview'
+import { LINE, SheetFrame, TITLE } from './parts'
 import { PreviewView } from './PreviewView'
 import { ResultsView } from './ResultsView'
-import { TasksView } from './TasksView'
 import { useChatResults } from './results'
-import { useTerminalStore } from './terminal-session'
+import { useSessionChanges, type SessionChange } from './session-changes'
+import { usePanelSlot } from './slot'
+import { TerminalDrawer } from './TerminalDrawer'
 
-// The terminal brings a third of a megabyte along, for the few who open it.
-// A phone has no shell of the user and never shows this panel, so its bundle
-// leaves the view and xterm out.
-const TerminalView = import.meta.env.VITE_LU_BUILD_TARGET === 'mobile'
-  ? () => null
-  : lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })))
-
-const TABS: Record<PanelTab, { label: string; icon: ComponentType<{ size?: number | string; className?: string }> }> = {
-  files: { label: 'Files', icon: FolderOpen },
-  changes: { label: 'Changes', icon: FileDiff },
-  tasks: { label: 'Tasks', icon: ListTodo },
-  terminal: { label: 'Terminal', icon: TerminalSquare },
-  preview: { label: 'Preview', icon: MonitorPlay },
-  results: { label: 'Results', icon: Layers },
-  documents: { label: 'Documents', icon: ScrollText },
-}
-
-/** Which tabs there are. A plain chat has no folder, no commands and no
- *  plan, so it does not show empty places for them. */
-export function panelTabs(surface: PanelSurface, agent: boolean, agentsAnywhere: boolean): PanelTab[] {
-  if (surface === 'code') return ['files', 'changes', 'tasks', 'terminal', 'preview', 'results']
-  if (agent) return ['files', 'changes', 'tasks', 'terminal', 'preview', 'results', 'documents']
-  return [...(agentsAnywhere ? (['tasks'] as const) : []), 'preview', 'results', 'documents']
-}
-
-interface Mark { tone: 'ask' | 'busy' | 'failed'; count?: number; title: string }
-
-/** What a tab says without being open: a question, work, a failure. */
-function useMarks(conversationId: string | null): Partial<Record<PanelTab, Mark>> {
-  const waiting = useStagedChangesStore((s) => (conversationId ? s.byChat[conversationId]?.length ?? 0 : 0))
-  const planWaiting = useCodexStore((s) => !!conversationId && !!s.planApprovalByConversation[conversationId])
-  const byConv = useAgentTaskStore((s) => s.byConv)
-  const shell = useTerminalStore((s) => (conversationId ? s.sessions[conversationId]?.status === 'running' : false))
-  const all = Object.entries(byConv).flatMap(([id, list]) => list.map((t) => ({ id, status: t.status })))
-  const here = all.filter((t) => t.id === conversationId)
-  const running = here.filter((t) => t.status === 'running').length
-  const failed = here.filter((t) => t.status === 'failed').length
-  const elsewhere = all.filter((t) => t.id !== conversationId && t.status === 'running').length
-  return {
-    ...(waiting ? { changes: { tone: 'ask', count: waiting, title: `${waiting} ${waiting === 1 ? 'change' : 'changes'} waiting for you` } } : {}),
-    ...(planWaiting
-      ? { tasks: { tone: 'ask', title: 'A plan is waiting for your approval' } }
-      : running
-        ? { tasks: { tone: 'busy', count: running, title: `${running} background ${running === 1 ? 'agent' : 'agents'} running` } }
-        : elsewhere
-          ? { tasks: { tone: 'busy', count: elsewhere, title: `${elsewhere} running in other chats, costs credits` } }
-          : failed
-            ? { tasks: { tone: 'failed', count: failed, title: `${failed} failed` } }
-            : {}),
-    ...(shell ? { terminal: { tone: 'busy', title: 'Your terminal is open' } } : {}),
-  } as Partial<Record<PanelTab, Mark>>
-}
-
-const MARK_TONE: Record<Mark['tone'], string> = {
-  ask: 'text-lu-accent-ink dark:text-lu-accent',
-  busy: 'text-gray-500 dark:text-gray-300',
-  failed: 'text-red-600 dark:text-red-400',
-}
-
-function MarkText({ tab, mark }: { tab: PanelTab; mark: Mark }) {
-  return (
-    <span className={`t-mono leading-none ${MARK_TONE[mark.tone]}`} data-testid={`panel-mark-${tab}`} data-tone={mark.tone}>
-      {mark.count ?? <span className="block h-1.5 w-1.5 rounded-full bg-current" />}
-    </span>
-  )
-}
+/** The room between two panes of the app frame (gap-2 in AppShell). */
+const GAP = 8
+/** Over the conversation. The colour of the app frame goes under the fine line
+ *  around it, or the lines of the panes below would shine through. */
+const COVERING = 'absolute inset-y-0 right-0 z-30 shadow-[0_0_0_1px_var(--color-gray-200)] dark:shadow-[0_0_0_1px_var(--color-lu-canvas)]'
+/** What a sheet needs at least when it lies over the conversation. */
+const COVER_MIN_WIDTH = 480
+const SHEET = '[data-testid="panel-sheet"]'
 
 interface Props {
   surface: PanelSurface
@@ -115,169 +69,268 @@ interface Props {
 export function SidePanel({ surface, agent = false, onApprovePlan }: Props) {
   const conversationId = useChatStore((s) => s.activeConversationId)
   const open = usePanelOpen(surface)
-  const stored = useSidePanelStore((s) => s.tab[surface])
-  const setTab = useSidePanelStore((s) => s.setTab)
-  const setOpen = useSidePanelStore((s) => s.setOpen)
-  const viewportWidth = useUIStore((s) => s.viewportWidth)
-  const narrow = isNarrowViewport(viewportWidth)
-  const agentsAnywhere = useAgentTaskStore((s) => Object.values(s.byConv).some((l) => l.length > 0))
-  const tabs = panelTabs(surface, agent, agentsAnywhere)
-  const tab = tabs.includes(stored) ? stored : tabs.includes('results') ? 'results' : tabs[0]
-  const marks = useMarks(conversationId)
+  const view = usePanelView(conversationId)
+  const narrow = panelCovers(useUIStore((s) => s.viewportWidth))
+  const withFolder = surface === 'code' || agent
+  const folder = usePanelFolder(surface)
+  const marks = usePanelMarks(conversationId)
+  const { changes, loading } = useSessionChanges(open ? conversationId : null)
+  const results = useChatResults(conversationId)
+  const documents = useRAGStore((s) => (conversationId ? s.documents[conversationId]?.length ?? 0 : 0))
+  const page = useSidePanelStore((s) => !!s.preview[conversationId ?? ''])
+  const { back, setOpen } = useSidePanelStore.getState()
   useAutoOpen(surface, conversationId, narrow)
+  useKeepOnFirstMessage()
 
-  const files = tabs.includes('files')
+  // The header's switch and the links of the conversation ask for this.
+  const filled = withFolder || results.length > 0 || documents > 0 || page || marks.running + marks.elsewhere + marks.failed > 0
   useEffect(() => {
-    useSidePanelStore.setState({ mounted: { surface, files } })
+    useSidePanelStore.setState({ mounted: { surface, files: withFolder, filled } })
     return () => { useSidePanelStore.setState({ mounted: null }) }
-  }, [surface, files])
+  }, [surface, withFolder, filled])
 
-  // What the conversation and the panel share, measured: the app is drawn
-  // scaled, the chat list beside them has a width of its own, and a pointer
-  // moves in screen pixels.
-  const frame = useRef<HTMLElement>(null)
-  const [{ scale, measured }, setSpace] = useState({ scale: 1, measured: 0 })
-  useEffect(() => {
-    const el = frame.current
-    const row = el?.closest<HTMLElement>('[data-panel-row]')
-    if (!el || !row) return
-    const read = () => setSpace((s) => {
-      const next = { scale: massstab(el).zoom || 1, measured: row.offsetWidth }
-      return next.scale === s.scale && next.measured === s.measured ? s : next
-    })
-    read()
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(read)
-    watch.observe(row)
-    return () => watch.disconnect()
-  }, [open, narrow])
-  const room = measured || viewportWidth
-  const width = clampPanelWidth(useSidePanelStore((s) => s.width), room)
+  const slot = usePanelSlot()
+  const { room, row, scale } = useRoom(slot, open)
+  const [dragging, setDragging] = useState(false)
+  const listWidth = clampPanelWidth(useSidePanelStore((s) => s.width), room)
+  const sheetWidth = sheetWidthFor(useSidePanelStore((s) => s.sheetWidth), listWidth, room)
+  const sheet = view !== 'overview'
+  // Over the conversation; in a very small window over the chat list too.
+  const covers = !narrow ? 'nothing' : room >= COVER_MIN_WIDTH ? 'conversation' : 'everything'
+  const width = covers === 'everything' ? row : covers === 'conversation' ? room : sheet ? sheetWidth : listWidth
+  const beside = sheet && !narrow && width >= PANEL_BESIDE_WIDTH
 
   // Narrow is a state of the window: wide again and narrow again starts folded.
   useEffect(() => { if (!narrow) useSidePanelStore.setState({ narrowOpen: false }) }, [narrow])
-  useDismissOnEscape(open && narrow, () => setOpen(surface, false))
+  // Where only one of both has room, the chat list comes and the panel goes.
+  const chatList = useUIStore((s) => s.sidebarOpen)
+  useEffect(() => { if (chatList && covers === 'everything') useSidePanelStore.setState({ narrowOpen: false }) }, [chatList, covers])
 
-  const results = useChatResults(!open && surface === 'chat' && !agent ? conversationId : null).length
-  const docs = useRAGStore((s) => (conversationId ? s.documents[conversationId]?.length ?? 0 : 0))
-  const page = useSidePanelStore((s) => !!conversationId && !!s.preview[conversationId])
-
-  if (!open) {
-    const plain = surface === 'chat' && !agent
-    const has: Partial<Record<PanelTab, boolean>> = { tasks: !!marks.tasks, preview: page, results: results > 0, documents: docs > 0 }
-    const shown = plain ? tabs.filter((t) => has[t]) : tabs
-    if (shown.length === 0) return null
-    return (
-      <nav ref={frame} aria-label="Panel" data-testid="panel-rail" className="flex w-9 shrink-0 flex-col items-center gap-0.5 border-l border-gray-200 bg-gray-50/50 py-1 dark:border-white/[0.04] dark:bg-white/[0.01]">
-        <RailButton label="Show the panel" title={`Show the panel (${shortcutKeys('toggle-panel')})`} icon={PanelRightOpen} testid="panel-expand" onClick={() => setOpen(surface, true)} />
-        {shown.map((t) => (
-          <RailButton key={t} label={TABS[t].label} title={marks[t] ? `${TABS[t].label}: ${marks[t]!.title}` : TABS[t].label} icon={TABS[t].icon} testid={`panel-rail-${t}`} onClick={() => useSidePanelStore.getState().show(surface, t)}>
-            {marks[t] && <MarkText tab={t} mark={marks[t]!} />}
-          </RailButton>
-        ))}
-      </nav>
-    )
+  const box = useRef<HTMLElement>(null)
+  useKeysWithPanel(box, slot, open, covers)
+  useFocusOfSheet(box, sheet)
+  const stepBack = () => { if (sheet) back(conversationId); else if (narrow) setOpen(surface, false) }
+  useDismissOnEscape(open && narrow, stepBack)
+  // A command that waits for a yes in the conversation listens to the whole
+  // window. Enter on a row in here must not say it, nor Escape say no.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return
+    e.stopPropagation()
+    // Escape in the shell belongs to the shell, and in a field it leaves that.
+    if (e.key === 'Enter' || !(e.target instanceof HTMLElement) || e.target.matches('textarea')) return
+    if (e.target.matches('input') && sheet) box.current?.querySelector<HTMLElement>(SHEET)?.focus()
+    else stepBack()
   }
+
+  // WebKit gives a clicked button no focus. With it the keys follow a sheet
+  // and find back to its row there too.
+  const onClickCapture = (e: MouseEvent<HTMLElement>) => {
+    if (e.target instanceof Element) e.target.closest<HTMLElement>('[data-panel-row]')?.focus({ preventScroll: true })
+  }
+
+  // What waits stands on the overview. While a sheet covers that, one line
+  // under the head of the sheet says it. The comparisons show the changes that
+  // wait themselves, so over them it is only about a plan.
+  const asks = view === 'changes' ? Number(marks.plan) : marks.waiting
+  const waitingLine = asks > 0 && (
+    <WaitingLine text={marksInWords({ waiting: asks, plan: marks.plan, running: 0, elsewhere: 0, failed: 0, shell: false })} onShow={() => (marks.plan ? back(conversationId) : useSidePanelStore.getState().show(surface, conversationId, 'changes'))} />
+  )
 
   const panel = (
     <aside
-      ref={frame}
+      ref={box}
+      tabIndex={-1}
       aria-label="Panel"
       data-testid="side-panel"
-      className={`flex min-h-0 flex-col border-l border-gray-200 bg-gray-50 dark:border-white/[0.06] dark:bg-lu-panel ${narrow ? 'lu-elevated absolute inset-y-0 right-0 z-20 rounded-none' : 'relative h-full shrink-0'}`}
-      style={{ width: narrow ? Math.min(room, 420) : width }}
+      data-view={view}
+      onClickCapture={onClickCapture}
+      className={`lu-pane flex h-full flex-col overflow-hidden rounded-xl outline-none ring-1 ring-black/[0.04] dark:ring-white/[0.05] ${narrow ? COVERING : ''}`}
+      style={{ width }}
     >
-      {!narrow && <Handle width={width} room={room} scale={scale} />}
-      <TabRow tabs={tabs} tab={tab} marks={marks} onPick={(t) => setTab(surface, t)} onClose={() => setOpen(surface, false)} />
-      <div role="tabpanel" aria-label={TABS[tab].label} className="flex min-h-0 flex-1 flex-col">
-        <ErrorBoundary key={`${tab}:${conversationId}`} fallbackClassName="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-          {tab === 'files' && <FilesView surface={surface} width={width} />}
-          {tab === 'changes' && <ChangesView surface={surface} />}
-          {tab === 'tasks' && <TasksView onApprovePlan={onApprovePlan} />}
-          {tab === 'terminal' && (
-            <Suspense fallback={<Loader2 size={ICON_SM} className="m-3 animate-spin text-gray-500" />}><TerminalView surface={surface} /></Suspense>
-          )}
-          {tab === 'preview' && <PreviewView />}
-          {tab === 'results' && <ResultsView surface={surface} />}
-          {tab === 'documents' && <RAGPanel conversationId={conversationId} />}
-        </ErrorBoundary>
+      <div className="flex min-h-0 flex-1">
+        <Overview
+          surface={surface}
+          conversationId={conversationId}
+          withFolder={withFolder}
+          folder={folder}
+          changes={changes}
+          results={results}
+          onApprovePlan={onApprovePlan}
+          // Behind a sheet it stays as it was: the open folders, the place in the list.
+          className={beside ? `flex w-60 shrink-0 border-r ${LINE}` : sheet ? 'hidden' : 'flex flex-1'}
+        />
+        {sheet && (
+          <SheetFrame.Provider value={beside ? { onClose: () => back(conversationId) } : { onBack: () => back(conversationId), line: waitingLine }}>
+            <section tabIndex={-1} data-testid="panel-sheet" className="flex min-h-0 min-w-0 flex-1 flex-col outline-none">
+              <ErrorBoundary key={`${view}:${conversationId}`} fallbackClassName="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+                <Sheet view={view} surface={surface} conversationId={conversationId} folder={folder} changes={changes} loading={loading} results={results} />
+              </ErrorBoundary>
+            </section>
+          </SheetFrame.Provider>
+        )}
       </div>
+      <TerminalDrawer surface={surface} conversationId={conversationId} terminal={withFolder} previewOpen={view === 'preview'} scale={scale} />
     </aside>
   )
-  // A frame without a width of its own carries the overlay, like the chat
-  // column in Sidebar.tsx, so no ancestor has to become its reference.
-  return narrow ? <div data-testid="panel-overlay" className="relative h-full w-0 shrink-0">{panel}</div> : panel
+
+  const frame = (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="panel"
+          // A frame without a width of its own carries the overlay, like the
+          // chat list in Sidebar.tsx, so no ancestor has to become its
+          // reference. It takes back the gap before it, so nothing moves.
+          className={`relative h-full shrink-0 ${narrow ? '-ml-2' : ''}`}
+          initial={{ width: 0, opacity: 0 }}
+          animate={{ width: narrow ? 0 : width, opacity: 1 }}
+          exit={{ width: 0, opacity: 0 }}
+          transition={{ duration: dragging ? 0 : MOTION_S.base }}
+          onKeyDown={onKeyDown}
+          data-testid={narrow ? 'panel-overlay' : 'panel-frame'}
+        >
+          {!narrow && <Handle width={width} room={room} scale={scale} sheet={sheet} onDrag={setDragging} />}
+          {panel}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+  return slot === undefined ? frame : slot && createPortal(frame, slot)
 }
 
-function RailButton({ label, title, icon: Icon, testid, onClick, children }: {
-  label: string
-  title: string
-  icon: ComponentType<{ size?: number | string }>
-  testid: string
-  onClick: () => void
-  children?: React.ReactNode
+function Sheet({ view, surface, conversationId, folder, changes, loading, results }: {
+  view: PanelView
+  surface: PanelSurface
+  conversationId: string | null
+  folder: PanelFolder
+  changes: SessionChange[]
+  loading: boolean
+  results: ReturnType<typeof useChatResults>
 }) {
+  if (view === 'file') return <FileSheet surface={surface} conversationId={conversationId} folder={folder} changes={changes} />
+  if (view === 'changes') return <ChangesView surface={surface} changes={changes} loading={loading} folder={folder} />
+  if (view === 'preview') return <PreviewView />
+  if (view === 'results') return <ResultsView surface={surface} results={results} folder={folder} />
+  if (view === 'documents') return <RAGPanel conversationId={conversationId} />
+  return null
+}
+
+/** One file of the folder. What the agent changed in it is one click away. */
+function FileSheet({ surface, conversationId, folder, changes }: { surface: PanelSurface; conversationId: string | null; folder: PanelFolder; changes: SessionChange[] }) {
+  const focus = useSidePanelStore((s) => s.file[conversationId ?? ''])
+  const version = useCodexStore((s) => s.fileTreeVersion)
+  if (!focus) return null
+  const path = absoluteIn(folder.path, focus.path)
+  const change = changes.find((c) => sameFile(folder, c.path, path))
   return (
-    <button type="button" onClick={onClick} title={title} aria-label={title || label} data-testid={testid} className="flex w-7 flex-col items-center gap-1 rounded py-1.5 text-gray-500 transition-colors hover:bg-gray-200/60 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-gray-100">
-      <Icon size={ICON_SM} />
-      {children}
+    // Keyed on the path: another file is another component, so the per-file
+    // script opt-in cannot survive the switch.
+    <FilePreview
+      key={path}
+      node={{ name: baseName(path), path, isDirectory: false }}
+      root={folder.root}
+      chatId={folder.sandboxChat}
+      dir={dirName(path, folder)}
+      line={focus.line}
+      lineSeq={focus.seq}
+      version={version}
+      actions={change && conversationId ? (
+        <button type="button" onClick={() => useSidePanelStore.getState().showChange(surface, conversationId, path)} title="Show the changes" data-testid="file-changes" className="t-mono flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 transition-colors hover:bg-gray-200/70 dark:hover:bg-white/[0.08]">
+          <ChangeCounts added={change.added} removed={change.removed} />
+        </button>
+      ) : undefined}
+    />
+  )
+}
+
+function WaitingLine({ text, onShow }: { text: string; onShow: () => void }) {
+  return (
+    <button type="button" onClick={onShow} data-testid="panel-waiting-line" className={`t-control flex h-8 shrink-0 items-center gap-2 border-b bg-lu-accent/10 px-3.5 text-left transition-colors hover:bg-lu-accent/20 ${LINE}`}>
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
+      <span className={`min-w-0 flex-1 truncate py-1 ${TITLE}`}>{text}</span>
+      <span className="shrink-0 text-lu-accent-ink dark:text-lu-accent">Show</span>
     </button>
   )
 }
 
-function TabRow({ tabs, tab, marks, onPick, onClose }: {
-  tabs: PanelTab[]
-  tab: PanelTab
-  marks: Partial<Record<PanelTab, Mark>>
-  onPick: (tab: PanelTab) => void
-  onClose: () => void
-}) {
-  const row = useRef<HTMLDivElement>(null)
-  const step = (e: React.KeyboardEvent) => {
-    const at = tabs.indexOf(tab)
-    const to = e.key === 'ArrowRight' ? (at + 1) % tabs.length : e.key === 'ArrowLeft' ? (at + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1
-    if (to < 0) return
-    e.preventDefault()
-    onPick(tabs[to])
-    row.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus()
-  }
-  return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-gray-200 pl-1.5 pr-1.5 dark:border-white/[0.06]">
-      <div ref={row} role="tablist" aria-label="Panel" onKeyDown={step} className="flex min-w-0 flex-1 items-center">
-        {tabs.map((t) => {
-          const Icon = TABS[t].icon
-          const on = t === tab
-          const mark = marks[t]
-          return (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              aria-label={TABS[t].label}
-              tabIndex={on ? 0 : -1}
-              title={mark ? `${TABS[t].label}: ${mark.title}` : TABS[t].label}
-              onClick={() => onPick(t)}
-              data-testid={`panel-tab-${t}`}
-              className={`flex h-7 items-center gap-1.5 rounded px-1.5 transition-colors ${on ? 'min-w-0 text-gray-900 dark:text-gray-100' : 'shrink-0 text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100'}`}
-            >
-              <Icon size={ICON_SM} className="shrink-0" />
-              {on && <span className="t-micro truncate font-medium">{TABS[t].label}</span>}
-              {mark && <MarkText tab={t} mark={mark} />}
-            </button>
-          )
-        })}
-      </div>
-      <button type="button" onClick={onClose} title={`Hide the panel (${shortcutKeys('toggle-panel')})`} aria-label="Hide the panel" data-testid="panel-collapse" className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 transition-colors hover:bg-gray-200/60 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-gray-100">
-        <PanelRightClose size={ICON_SM} />
-      </button>
-    </div>
-  )
+/**
+ * What the conversation and the panel share, measured: the app is drawn
+ * scaled, the chat list beside them has a width of its own, and a pointer
+ * moves in screen pixels. `row` is all of the frame, for the narrow window.
+ */
+function useRoom(slot: HTMLElement | null | undefined, open: boolean): { room: number; row: number; scale: number } {
+  const [space, setSpace] = useState({ room: 0, row: 0, scale: 1 })
+  useLayoutEffect(() => {
+    const frame = slot?.parentElement
+    const main = frame?.querySelector<HTMLElement>(':scope > main')
+    if (!frame || !main) return
+    const read = () => setSpace((s) => {
+      const own = slot?.querySelector<HTMLElement>('[data-testid="panel-frame"]')
+      const next = {
+        room: main.offsetWidth + (own ? own.offsetWidth + GAP : 0),
+        row: frame.clientWidth - 2 * GAP,
+        scale: massstab(main).zoom || 1,
+      }
+      return next.room === s.room && next.row === s.row && next.scale === s.scale ? s : next
+    })
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(read)
+    watch.observe(frame)
+    watch.observe(main)
+    return () => watch.disconnect()
+  }, [slot, open])
+  const viewport = useUIStore((s) => s.viewportWidth)
+  return space.room ? space : { room: viewport, row: viewport, scale: 1 }
 }
 
-/** The edge to the conversation: drag it, or move it with the arrow keys. */
-function Handle({ width, room, scale }: { width: number; room: number; scale: number }) {
-  const setWidth = useSidePanelStore((s) => s.setWidth)
+/**
+ * Where the keys go when the panel comes and goes. Over the conversation it
+ * takes them, and what lies under it gets none, because it cannot be seen.
+ * Folded it hands them to the message field, if they were in here.
+ */
+function useKeysWithPanel(box: React.RefObject<HTMLElement | null>, slot: HTMLElement | null | undefined, open: boolean, covers: 'nothing' | 'conversation' | 'everything'): void {
+  useLayoutEffect(() => {
+    if (!open || covers === 'nothing') return
+    const under = [...(slot?.parentElement?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el !== slot && (covers === 'everything' || el.matches('main')))
+    for (const el of under) el.inert = true
+    return () => { for (const el of under) el.inert = false }
+  }, [slot, open, covers])
+  const was = useRef(open)
+  useLayoutEffect(() => {
+    if (was.current === open) return
+    was.current = open
+    if (open && covers !== 'nothing') box.current?.focus({ preventScroll: true })
+    else if (!open && box.current?.contains(document.activeElement)) document.querySelector<HTMLElement>('[data-lu-composer]')?.focus({ preventScroll: true })
+  }, [box, open, covers])
+}
+
+/** The keyboard follows a sheet that was opened from the panel, and is back at
+ *  the row it came from when the sheet closes. */
+function useFocusOfSheet(box: React.RefObject<HTMLElement | null>, sheet: boolean): void {
+  const from = useRef<HTMLElement | null>(null)
+  const was = useRef(sheet)
+  useLayoutEffect(() => {
+    if (was.current === sheet) return
+    was.current = sheet
+    const at = document.activeElement
+    if (sheet) {
+      from.current = at instanceof HTMLElement && box.current?.contains(at) ? at : null
+      if (from.current) box.current?.querySelector<HTMLElement>(SHEET)?.focus({ preventScroll: true })
+    } else {
+      from.current?.focus({ preventScroll: true })
+      from.current = null
+    }
+  }, [box, sheet])
+}
+
+/** The gap to the conversation: drag it, or move it with the arrow keys. */
+function Handle({ width, room, scale, sheet, onDrag }: { width: number; room: number; scale: number; sheet: boolean; onDrag: (on: boolean) => void }) {
+  const set = (next: number) => {
+    const s = useSidePanelStore.getState()
+    if (sheet) s.setSheetWidth(next, room)
+    else s.setWidth(next, room)
+  }
   return (
     <div
       role="separator"
@@ -290,47 +343,52 @@ function Handle({ width, room, scale }: { width: number; room: number; scale: nu
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
         e.preventDefault()
-        setWidth(width + (e.key === 'ArrowLeft' ? 24 : -24), room)
+        set(width + (e.key === 'ArrowLeft' ? 24 : -24))
       }}
       onPointerDown={(e) => {
         e.preventDefault()
+        onDrag(true)
         const from = e.clientX
         // Captured, so a frame inside the panel cannot swallow the drag.
         const el = e.currentTarget
         el.setPointerCapture(e.pointerId)
-        const move = (ev: PointerEvent) => setWidth(width + (from - ev.clientX) / scale, room)
-        const end = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end) }
+        const move = (ev: PointerEvent) => set(width + (from - ev.clientX) / scale)
+        const end = () => { onDrag(false); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end) }
         el.addEventListener('pointermove', move)
         el.addEventListener('pointerup', end)
         el.addEventListener('pointercancel', end)
       }}
-      className="absolute inset-y-0 -left-0.5 z-10 w-1 cursor-col-resize transition-colors hover:bg-lu-accent/50 focus-visible:bg-lu-accent/50 active:bg-lu-accent/70"
-    />
+      className="group/handle absolute inset-y-0 -left-2 z-20 flex w-2 cursor-col-resize items-center justify-center rounded-full"
+    >
+      <span className="h-10 w-0.5 rounded-full bg-gray-400 opacity-0 transition-opacity group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100 group-active/handle:opacity-100 dark:bg-gray-500" />
+    </div>
   )
 }
 
+/** A chat gets its id with its first message. A file or a page that was open
+ *  before that stays open. */
+function useKeepOnFirstMessage(): void {
+  useEffect(() => useChatStore.subscribe((now, old) => {
+    const id = now.activeConversationId
+    if (id && !old.activeConversationId && !old.conversations.some((c) => c.id === id)) useSidePanelStore.getState().adopt(id)
+  }), [])
+}
+
 /**
- * The three moments the panel moves by itself. Each is a step from nothing to
+ * The two moments the panel opens by itself. Each is a step from nothing to
  * something inside one conversation: opening a chat that already waits only
- * marks the tab, and a panel the user closed is not opened again by the second
- * of five agents.
+ * marks the switch, and a panel the user closed is not opened again by the
+ * second of five agents.
  */
 function useAutoOpen(surface: PanelSurface, conversationId: string | null, narrow: boolean): void {
-  const waiting = useStagedChangesStore((s) => (conversationId ? (s.byChat[conversationId]?.length ?? 0) > 0 : false))
   const plan = useCodexStore((s) => !!conversationId && !!s.planApprovalByConversation[conversationId])
   const agents = useAgentTaskStore((s) => (conversationId ? (s.byConv[conversationId] ?? []).some((t) => t.status === 'running') : false))
-  const seen = useRef({ conversationId, waiting, plan, agents })
+  const seen = useRef({ conversationId, plan, agents })
   useEffect(() => {
     const was = seen.current
-    seen.current = { conversationId, waiting, plan, agents }
+    seen.current = { conversationId, plan, agents }
     if (was.conversationId !== conversationId || narrow) return
     const s = useSidePanelStore.getState()
-    const inTerminal = s.open[surface] && s.tab[surface] === 'terminal'
-    if (inTerminal) return
-    // The only button that runs a plan is in the panel, so it opens for it.
-    if (plan && !was.plan) s.show(surface, 'tasks')
-    // Waiting changes have their own line in the transcript.
-    else if (waiting && !was.waiting && s.open[surface]) s.setTab(surface, 'changes')
-    else if (agents && !was.agents && !s.open[surface]) s.show(surface, 'tasks')
-  }, [surface, conversationId, narrow, waiting, plan, agents])
+    if (!s.open[surface] && ((plan && !was.plan) || (agents && !was.agents))) s.show(surface, conversationId, 'overview')
+  }, [surface, conversationId, narrow, plan, agents])
 }

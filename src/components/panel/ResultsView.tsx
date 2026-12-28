@@ -1,11 +1,11 @@
 /**
- * Results: the pictures, clips, tracks and documents this chat made, in one
- * place. They stay where they were made in the conversation too; here they are
- * found again without scrolling. A page opens in Preview, a file on disk in
- * Files, everything else right here.
+ * Results: the pictures, clips, tracks and documents this chat made, as a part
+ * of the overview and as a sheet with all of them. They stay where they were
+ * made in the conversation too; here they are found again without scrolling. A
+ * page opens in Preview, a file on disk as a file, everything else right here.
  */
 import { useState } from 'react'
-import { Check, ChevronLeft, Copy, Download, FileText, Film, Image as ImageIcon, Layers, Loader2, Music, Play } from 'lucide-react'
+import { Check, Copy, Download, FileText, Film, Image as ImageIcon, Loader2, Music, Play } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { useSidePanelStore, type PanelSurface } from '../../stores/sidePanelStore'
 import { previewLanguageFor } from '../../lib/file-preview'
@@ -19,63 +19,104 @@ import { comfyViewParams, useDisplayableMediaUrl } from '../chat/ToolCallBlock'
 import { isRescuableComfyView, useComfyViewRescueState } from '../chat/comfyViewRescue'
 import { ICON_SM } from '../ui/icon-size'
 import { CodeText } from './CodeText'
-import { PanelBar, PanelEmpty, PanelIconButton, parentLabel } from './parts'
-import { useChatResults, type ChatResult } from './results'
+import { dirName, type PanelFolder } from './folder'
+import { LINE, NOTE, PanelEmpty, PanelIconButton, PanelRow, PanelSectionBox, SheetHead } from './parts'
+import type { ChatResult } from './results'
 
 type MediaResult = Extract<ChatResult, { url: string }>
 
 const ICON = { text: FileText, file: FileText, image: ImageIcon, video: Film, audio: Music } as const
 
-export function ResultsView({ surface }: { surface: PanelSurface }) {
+/** Pictures and documents in the overview before "all of them". */
+const THUMBS = 10
+const DOCS = 4
+
+const isMedia = (r: ChatResult): r is MediaResult => r.kind === 'image' || r.kind === 'video'
+
+/** Where a result opens. */
+function openResult(surface: PanelSurface, conversationId: string | null, r: ChatResult): void {
+  if (!conversationId) return
+  const panel = useSidePanelStore.getState()
+  if (r.kind === 'file') panel.showFile(surface, conversationId, r.path)
+  else if (r.kind === 'text' && isHtmlSnippet(r.artifact.content, previewLanguageFor(r.name))) {
+    panel.showPreview(surface, conversationId, { kind: 'page', title: r.name, code: r.artifact.content, language: previewLanguageFor(r.name) })
+  } else panel.showResult(surface, conversationId, r.id)
+}
+
+interface ListProps { surface: PanelSurface; results: readonly ChatResult[]; folder: PanelFolder }
+
+type PickProps = { onPick?: (id: string) => void }
+
+function Thumbs({ surface, results, onPick }: Pick<ListProps, 'surface' | 'results'> & PickProps) {
   const conversationId = useChatStore((s) => s.activeConversationId)
-  const results = useChatResults(conversationId)
+  return results.filter(isMedia).map((r) => (
+    <button key={r.id} type="button" onClick={() => { onPick?.(r.id); openResult(surface, conversationId, r) }} title={r.name} data-panel-row="" className="relative aspect-square overflow-hidden rounded-md bg-gray-200/60 dark:bg-white/[0.05]" data-testid="result-media">
+      <Media result={r} thumb />
+    </button>
+  ))
+}
+
+function DocumentRows({ surface, results, folder, onPick }: ListProps & PickProps) {
+  const conversationId = useChatStore((s) => s.activeConversationId)
+  return results.filter((r) => !isMedia(r)).map((r) => {
+    const Icon = ICON[r.kind]
+    return (
+      <PanelRow
+        key={r.id}
+        testid="result-row"
+        lead={<Icon size={ICON_SM} />}
+        name={r.name}
+        note={r.kind === 'text' ? formatBytes(r.artifact.content.length) : r.kind === 'file' ? dirName(r.path, folder) : ''}
+        title={r.kind === 'file' ? r.path : r.name}
+        onClick={() => { onPick?.(r.id); openResult(surface, conversationId, r) }}
+      />
+    )
+  })
+}
+
+/** What the chat made, as a part of the overview: the newest of it. */
+export function ResultsSection({ surface, results, folder, onAll }: ListProps & { onAll: () => void }) {
+  if (results.length === 0) return null
+  const media = results.filter(isMedia)
+  const rest = results.filter((r) => !isMedia(r))
+  const more = media.length > THUMBS || rest.length > DOCS
+  return (
+    <PanelSectionBox section="results" title="Results" data-testid="overview-results">
+      {media.length > 0 && (
+        <div className="grid grid-cols-5 gap-1.5 px-3.5 pb-1.5 pt-0.5"><Thumbs surface={surface} results={media.slice(0, THUMBS)} /></div>
+      )}
+      <DocumentRows surface={surface} results={rest.slice(0, DOCS)} folder={folder} />
+      {more && <PanelRow name={`All ${results.length} results`} quiet onClick={onAll} />}
+    </PanelSectionBox>
+  )
+}
+
+export function ResultsView({ surface, results, folder }: ListProps) {
+  const conversationId = useChatStore((s) => s.activeConversationId)
   // Which one is open is kept per chat in the store: a click in the
   // conversation opens one too.
   const openId = useSidePanelStore((s) => (conversationId ? s.resultFocus[conversationId] : undefined))
-
-  const open = (r: ChatResult) => {
-    if (!conversationId) return
-    const panel = useSidePanelStore.getState()
-    if (r.kind === 'file') panel.showFile(surface, conversationId, r.path)
-    else if (r.kind === 'text' && isHtmlSnippet(r.artifact.content, previewLanguageFor(r.name))) {
-      panel.showPreview(surface, conversationId, { kind: 'page', title: r.name, code: r.artifact.content, language: previewLanguageFor(r.name) })
-    } else panel.showResult(surface, conversationId, r.id)
-  }
-
+  // Back leads to where the click was: this list, or the overview.
+  const [picked, setPicked] = useState<string | null>(null)
   const current = results.find((r) => r.id === openId)
-  if (current && current.kind !== 'file') return <ResultPage key={current.id} result={current} onClose={() => { if (conversationId) useSidePanelStore.getState().closeResult(conversationId) }} />
-  if (results.length === 0) {
-    return (
-      <PanelEmpty icon={Layers} title="Nothing made in this chat yet" testid="results-empty">
-        Pictures, videos and documents from this chat are collected here.
-      </PanelEmpty>
-    )
+  if (current && current.kind !== 'file') {
+    return <ResultPage key={current.id} result={current} onBack={picked === current.id && conversationId ? () => useSidePanelStore.getState().closeResult(conversationId) : undefined} />
   }
-  const media = results.filter((r): r is MediaResult => r.kind === 'image' || r.kind === 'video')
-  const rest = results.filter((r) => r.kind !== 'image' && r.kind !== 'video')
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin" data-testid="results-view">
-      {media.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5 p-3">
-          {media.map((r) => (
-            <button key={r.id} type="button" onClick={() => open(r)} title={r.name} className="relative aspect-square overflow-hidden rounded bg-gray-200/60 dark:bg-white/[0.05]" data-testid="result-media">
-              <Media result={r} thumb />
-            </button>
-          ))}
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="results-view">
+      <SheetHead title="Results" note={results.length > 0 ? 'made in this chat' : undefined} />
+      {results.length === 0 ? (
+        <PanelEmpty title="Nothing made in this chat yet" testid="results-empty">
+          Pictures, videos and documents from this chat are collected here.
+        </PanelEmpty>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto py-1.5 scrollbar-thin">
+          {results.some(isMedia) && (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-1.5 px-3.5 pb-2 pt-1.5"><Thumbs surface={surface} results={results} onPick={setPicked} /></div>
+          )}
+          <DocumentRows surface={surface} results={results} folder={folder} onPick={setPicked} />
         </div>
       )}
-      {rest.map((r) => {
-        const Icon = ICON[r.kind]
-        return (
-          <button key={r.id} type="button" onClick={() => open(r)} title={r.kind === 'file' ? r.path : r.name} data-testid="result-row" className="t-micro flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-800 transition-colors hover:bg-gray-200/50 dark:text-gray-300 dark:hover:bg-white/[0.05]">
-            <Icon size={ICON_SM} className="shrink-0 text-gray-500" />
-            <span className="min-w-0 flex-1 truncate">{r.name}</span>
-            <span className="shrink-0 text-gray-400 dark:text-gray-500">
-              {r.kind === 'text' ? formatBytes(r.artifact.content.length) : r.kind === 'file' ? parentLabel(r.path) : ''}
-            </span>
-          </button>
-        )
-      })}
     </div>
   )
 }
@@ -103,7 +144,7 @@ function Media({ result, thumb }: { result: MediaResult; thumb?: boolean }) {
   return <img src={src} alt={thumb ? result.name : result.prompt || result.name} loading="lazy" className={fit} onError={() => setFailed(true)} />
 }
 
-function ResultPage({ result, onClose }: { result: Exclude<ChatResult, { kind: 'file' }>; onClose: () => void }) {
+function ResultPage({ result, onBack }: { result: Exclude<ChatResult, { kind: 'file' }>; onBack?: () => void }) {
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState<ArtifactSaveState>('idle')
   const text = result.kind === 'text' ? result.artifact.content : result.prompt ?? ''
@@ -130,13 +171,11 @@ function ResultPage({ result, onClose }: { result: Exclude<ChatResult, { kind: '
   const canSave = result.kind === 'text' || !!comfy
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="result-page">
-      <PanelBar>
-        <PanelIconButton icon={ChevronLeft} label="Back to the results" onClick={onClose} />
-        <span className="t-micro min-w-0 flex-1 truncate text-gray-800 dark:text-gray-200" title={result.name}>{result.name}</span>
+      <SheetHead title={result.name} hint={result.name} onBack={onBack} backLabel="Back to the results">
         {saved === 'failed' && <span className="t-micro shrink-0 text-red-600 dark:text-red-400">Not saved</span>}
         {text && <PanelIconButton icon={copied ? Check : Copy} label={copied ? 'Copied' : result.kind === 'text' ? 'Copy' : 'Copy the prompt'} onClick={copy} />}
         {canSave && <PanelIconButton icon={saved === 'done' ? Check : Download} label={saved === 'done' ? 'Saved' : 'Download'} disabled={saved === 'saving'} onClick={() => void save()} />}
-      </PanelBar>
+      </SheetHead>
       {result.kind === 'text' ? (
         <div className="min-h-0 flex-1 overflow-auto scrollbar-thin">
           {markdown ? <div className="t-body px-4 py-3"><MarkdownRenderer content={result.artifact.content} /></div> : <CodeText text={result.artifact.content} language={previewLanguageFor(result.name)} />}
@@ -144,7 +183,7 @@ function ResultPage({ result, onClose }: { result: Exclude<ChatResult, { kind: '
       ) : (
         <>
           <div className="flex min-h-0 flex-1 items-center justify-center p-3"><Media result={result} /></div>
-          {result.prompt && <p className="t-micro max-h-28 shrink-0 select-text overflow-y-auto whitespace-pre-wrap break-words border-t border-gray-200 px-3 py-2 text-gray-500 scrollbar-thin dark:border-white/[0.06] dark:text-gray-400">{result.prompt}</p>}
+          {result.prompt && <p className={`t-micro max-h-28 shrink-0 select-text overflow-y-auto whitespace-pre-wrap break-words border-t px-3.5 py-2 scrollbar-thin ${LINE} ${NOTE}`}>{result.prompt}</p>}
         </>
       )}
     </div>

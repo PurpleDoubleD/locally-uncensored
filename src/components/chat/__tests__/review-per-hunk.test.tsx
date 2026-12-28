@@ -95,13 +95,37 @@ describe('per hunk review', () => {
 
   it('file and all buttons still work', async () => {
     stageTwoHunks()
+    useStagedChangesStore.getState().stage(CHAT, { path: 'b.ts', oldContent: '', newContent: 'x\n', diff: '' })
     render(createElement(StagedChangesPanel, { chatId: CHAT }))
-    fireEvent.click(screen.getByTestId('staged-change-reject'))
+    fireEvent.click(screen.getAllByTestId('staged-change-reject')[0])
     expect(lib.rejectStagedChange).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByTestId('reject-all'))
     expect(lib.rejectAllStagedChanges).toHaveBeenCalledWith(CHAT)
     fireEvent.click(screen.getByTestId('apply-all'))
     await waitFor(() => expect(lib.applyStagedChange).toHaveBeenCalled())
+  })
+})
+
+describe('one file waits', () => {
+  it('its two buttons are the ones on top, not a second pair', async () => {
+    stageTwoHunks()
+    render(createElement(StagedChangesPanel, { chatId: CHAT }))
+    expect(screen.getByTestId('reject-all').textContent).toBe('Reject')
+    expect(screen.getByTestId('apply-all').textContent).toBe('Apply')
+    expect(screen.queryByTestId('staged-change-accept')).toBeNull()
+    // A part of it rejected: now the rest can be applied at the file too.
+    fireEvent.click(screen.getAllByTestId('hunk-reject')[0])
+    expect(screen.getByTestId('staged-change-accept').title).toBe('Apply the rest')
+  })
+
+  it('the overview shows its first lines and leads to all of it', () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i}`).join('\n')
+    useStagedChangesStore.getState().stage(CHAT, { path: 'long.md', oldContent: '', newContent: lines, diff: '' })
+    const onShowAll = vi.fn()
+    render(createElement(StagedChangesPanel, { chatId: CHAT, brief: true, onShowAll }))
+    expect(screen.queryByText('line 40')).toBeNull()
+    fireEvent.click(screen.getByText('Show the whole change'))
+    expect(onShowAll).toHaveBeenCalledOnce()
   })
 })
 
