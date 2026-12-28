@@ -722,6 +722,10 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
   // Offline or rate limited is not "No models found": the user would go on
   // trying other words instead of checking the connection.
   const [hfSearchError, setHfSearchError] = useState<string | null>(null)
+  // GitHub #378: the words Hugging Face was last asked for. Typed words it was
+  // not asked for yet are not "not found": the page says that Enter asks.
+  const [hfSearchedFor, setHfSearchedFor] = useState(() => usePageMemoryStore.getState().hfSearch?.query ?? '')
+  const awaitsEnter = isText && search.trim() !== '' && search.trim() !== hfSearchedFor
 
   const handleSearch = async () => {
     if (!search.trim() || !isText) return
@@ -739,7 +743,10 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
         setHfSearchError(hfSearchFailureText(err))
       }
     }
-    if (mine === hfSearchSeq.current) setLoading(false)
+    if (mine === hfSearchSeq.current) {
+      setHfSearchedFor(search.trim())
+      setLoading(false)
+    }
   }
 
   // The search input lives in the ModelManager header. It feeds `search`
@@ -1529,9 +1536,9 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
             {activeTextModels.length > 0 && textGroups.length === 0 && (
               <p className={skin.cls.searchEmpty}>No models of this category here. Pick All, or the other catalogue.</p>
             )}
-            {activeTextModels.length === 0 && (
+            {activeTextModels.length === 0 && (awaitsEnter || !search.trim()) && (
               <p className={skin.cls.searchEmpty}>
-                {search.trim() ? 'No models match your search' : subTab === 'uncensored' ? 'No unfiltered models match your search' : 'No mainstream models match your search'}
+                {search.trim() ? 'Not in this list. Press Enter to search Hugging Face.' : subTab === 'uncensored' ? 'No unfiltered models match your search' : 'No mainstream models match your search'}
               </p>
             )}
           </div>
@@ -1588,7 +1595,7 @@ export function DiscoverModels({ category, search = '', searchSubmitToken = 0, o
         </>
       ) : null}
 
-      {!loading && !(isText && hfSearchError) && filteredBundles.length === 0 && filteredUncensored.length === 0 && filteredMainstream.length === 0 && (
+      {!loading && !(isText && (hfSearchError || awaitsEnter || hfSearchResults.length > 0)) && filteredBundles.length === 0 && filteredUncensored.length === 0 && filteredMainstream.length === 0 && (
         <p className={skin.cls.searchEmpty}>No models found</p>
       )}
 

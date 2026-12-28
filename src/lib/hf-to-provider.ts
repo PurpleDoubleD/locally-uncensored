@@ -17,6 +17,8 @@
  * model never appears in the model list — the bug from Discord/GitHub.
  */
 
+import { isValidRepoId } from './hf-link'
+
 const HF_HOST_RE = /^https?:\/\/(?:huggingface\.co|hf\.co)\/([^/]+)\/([^/]+)\/(?:resolve|raw|blob)\/[^/]+\/(.+)$/i
 
 export interface HfRef {
@@ -56,6 +58,18 @@ export function parseHfRepoRef(text: string): HfRepoRef | null {
   const m = /^(?:https?:\/\/)?(?:www\.)?(?:huggingface\.co|hf\.co)\/([\w.-]+)\/([\w.-]+?)(?::[\w.-]+)?(?:[/?#].*)?$/i.exec(t)
   if (!m || HF_NOT_A_USER.has(m[1].toLowerCase())) return null
   return { user: m[1], repo: m[2], id: `${m[1]}/${m[2]}` }
+}
+
+/**
+ * GitHub #378: the repository a bare `user/repo` names, as the copy button on
+ * a Hugging Face page gives it, or null. Kept apart from the links above: two
+ * words with a slash can also be meant as search words.
+ */
+export function parseHfRepoName(text: string): HfRepoRef | null {
+  const id = (text || '').trim()
+  if (!isValidRepoId(id)) return null
+  const [user, repo] = id.split('/')
+  return HF_NOT_A_USER.has(user.toLowerCase()) ? null : { user, repo, id }
 }
 
 /**
