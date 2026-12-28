@@ -6,6 +6,7 @@ import { useCloudSession } from '../../../hooks/useCloudSession'
 import { useCreateStore, type CreateCapability, type GalleryItem } from '../../../stores/createStore'
 import { listedLoras, getVAEModels, checkComfyConnection, refreshComfyModels } from '../../../api/comfyui'
 import { getAllNodeInfo, clearNodeCache } from '../../../api/comfyui-nodes'
+import { coreCutoutModel } from '../../../api/dynamic-workflow'
 import { installCustomNodes, nodePacksNotLoaded, assertBundleFits, checkBundlesOnDisk, startModelDownload, getDownloadProgress, modelsNotVisibleInComfy, judgeableFolders } from '../../../api/discover'
 import { starterBundleFor } from '../../../lib/starter-bundle'
 import { CUSTOM_NODE_REGISTRY } from '../../../api/model-bundles'
@@ -23,10 +24,12 @@ import { comfyStartupError, nodePackLoadError, COMFY_INSTALLED_BUT_DEAD } from '
 import { restartComfyForNewNodes } from '../../../api/comfy-restart'
 import type { CloudQuota } from '../../../lib/render/cloud-jobs'
 
-/** What Create can do with the nodes this ComfyUI lists. */
-function capsFromNodes(names: Set<string>): Record<CreateCapability, boolean> {
+/** What Create can do with the nodes this ComfyUI lists. With the node info
+ *  itself, a ComfyUI whose own cutout nodes have a model counts for Remove
+ *  Background too (GH #436). */
+function capsFromNodes(names: Set<string>, nodes?: Record<string, unknown>): Record<CreateCapability, boolean> {
   return {
-    rmbg: names.has('RMBG'),
+    rmbg: names.has('RMBG') || (!!nodes && coreCutoutModel(nodes) !== null),
     'inpaint-nodes': names.has('VAEEncodeForInpaint') || names.has('InpaintModelConditioning'),
     dwpose: names.has('DWPreprocessor'),
     depth: names.has('DepthAnythingV2Preprocessor'),
@@ -297,7 +300,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     setVaeList(['auto', ...vaes])
     try {
       const nodes = await getAllNodeInfo(true)
-      setCaps(capsFromNodes(new Set(Object.keys(nodes))))
+      setCaps(capsFromNodes(new Set(Object.keys(nodes)), nodes))
     } catch { /* node probe is best-effort */ }
     setCapsAsked(true)
   }, [connected, setCaps])
@@ -462,7 +465,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
       // ComfyUI is up, the install is ancient; re-probe and say so honestly.
       const nodes = await getAllNodeInfo()
       const names = new Set(Object.keys(nodes))
-      setCaps(capsFromNodes(names))
+      setCaps(capsFromNodes(names, nodes))
       if (!names.has('VAEEncodeForInpaint') && !names.has('InpaintModelConditioning')) {
         throw new Error(
           'This ComfyUI is missing its core inpaint nodes (VAEEncodeForInpaint). Update ComfyUI to a current version.',
@@ -492,7 +495,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
         const nodes = await getAllNodeInfo()
         const names = new Set(Object.keys(nodes))
         if (names.has(nodeClass)) {
-          setCaps(capsFromNodes(names))
+          setCaps(capsFromNodes(names, nodes))
           return
         }
       } catch { /* ComfyUI still restarting — keep polling */ }

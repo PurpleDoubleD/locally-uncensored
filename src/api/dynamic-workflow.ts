@@ -691,6 +691,10 @@ export async function buildDynamicWorkflow(
   if (!isVideo && gp.removebg && gp.inputImage) {
     const rmbgMeta = allNodes['RMBG']
     if (!rmbgMeta) {
+      // ComfyUI's own cutout nodes (v0.42.x), the ones local 3D runs on, when
+      // they and a model for them are there (GH #436).
+      const coreModel = coreCutoutModel(allNodes)
+      if (coreModel) return buildCoreRemoveBgWorkflow(gp, coreModel)
       throw new WorkflowUnavailableError(
         'The background-removal node (ComfyUI-RMBG) is not installed in ComfyUI. Install it from the Remove Background tab, then try again.',
         'unavailable',
@@ -2189,6 +2193,38 @@ function buildRemoveBgWorkflow(params: GenerateParams, rmbgMeta: NodeMetadata): 
     inputs: { images: ['2', 0], filename_prefix: promptFilenamePrefix(params.prompt, false) },
   }
   return workflow
+}
+
+/** The nodes of ComfyUI's own cutout (comfy_extras/nodes_bg_removal.py, plus
+ *  the two core nodes that turn its mask into the picture's alpha). */
+export const CORE_CUTOUT_NODES = ['LoadBackgroundRemovalModel', 'RemoveBackground', 'InvertMask', 'JoinImageWithAlpha']
+
+/**
+ * The model ComfyUI's own cutout can run on, or null when a node of it is
+ * missing or models/background_removal lists nothing. The BiRefNet file of
+ * the local 3D bundle comes first, so both features cut out the same way.
+ */
+export function coreCutoutModel(allNodes: NodePresence): string | null {
+  if (!CORE_CUTOUT_NODES.every((n) => allNodes[n])) return null
+  const listed = nodeComboOptions(allNodes, 'LoadBackgroundRemovalModel', 'bg_removal_name')
+  if (listed.length === 0) return null
+  return listed.includes(TRELLIS2_FILES.cutout) ? TRELLIS2_FILES.cutout : listed[0]
+}
+
+// Background removal on core nodes only, for a ComfyUI without ComfyUI-RMBG:
+// LoadImage → LoadBackgroundRemovalModel → RemoveBackground (a foreground
+// mask) → InvertMask → JoinImageWithAlpha → SaveImage. JoinImageWithAlpha
+// stores 1 - mask as alpha (the LoadImage convention), so the foreground mask
+// is inverted first; without that the background would be the opaque part.
+function buildCoreRemoveBgWorkflow(params: GenerateParams, model: string): ComfyApiGraph {
+  return {
+    '1': { class_type: 'LoadImage', inputs: { image: params.inputImage } },
+    '2': { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: model } },
+    '3': { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['2', 0], image: ['1', 0] } },
+    '4': { class_type: 'InvertMask', inputs: { mask: ['3', 0] } },
+    '5': { class_type: 'JoinImageWithAlpha', inputs: { image: ['1', 0], alpha: ['4', 0] } },
+    '6': { class_type: 'SaveImage', inputs: { images: ['5', 0], filename_prefix: promptFilenamePrefix(params.prompt, false) } },
+  }
 }
 
 // ─── Enhance Image on local ComfyUI (3.0.7) ───
