@@ -9,6 +9,7 @@ import { isRecord, asString } from '../types/json-guards'
 import { RETIRED_SEND_WINDOW_DEFAULT } from '../lib/send-window'
 import { normalizeGpuRoles } from '../lib/gpu-roles'
 import { storedTemperature } from '../lib/sampling'
+import { engineContextFromOldProfile, withLocalContext } from '../lib/local-context'
 // From the leaf, not api/backend: that one imports this store (madge).
 import { isMacOS } from '../lib/device-kind'
 
@@ -134,8 +135,10 @@ export const useSettingsStore = create<SettingsState>()(
       activePersonaId: 'unrestricted',
       _version: STORE_VERSION,
 
+      // A168: a context chosen for Ollama or the LU Engine is chosen for both
+      // (lib/local-context.ts), whichever screen wrote it.
       updateSettings: (partial) =>
-        set((state) => ({ settings: { ...state.settings, ...partial } })),
+        set((state) => ({ settings: { ...state.settings, ...withLocalContext(state.settings, partial) } })),
 
       resetSettings: () => set((state) => ({ settings: { ...DEFAULT_SETTINGS, onboardingDone: state.settings.onboardingDone } })),
 
@@ -242,6 +245,10 @@ export const useSettingsStore = create<SettingsState>()(
         // must not send a half pick to the backend.
         state.settings.backgroundMediaTools = state.settings.backgroundMediaTools !== false
         state.settings.gpuRoles = normalizeGpuRoles(state.settings.gpuRoles)
+        // A168 (3.1.9): the size typed into the Ollama field before 3.1.9 now
+        // also starts the LU Engine, which never read it (lib/local-context).
+        const engineCtx = engineContextFromOldProfile(state.settings)
+        if (engineCtx) state.settings.builtinEngine = engineCtx
         // 3.0.4 halved the paid-provider send window. A stored 64000 is the old
         // default (no UI writes this key), so it follows the new one. Here and
         // not in migrate for the same reason as above: no version bump, and a

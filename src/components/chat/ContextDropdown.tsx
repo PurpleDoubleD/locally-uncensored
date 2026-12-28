@@ -16,7 +16,6 @@ import { useActiveContextWindow, useActiveWindowUse } from '../../hooks/useActiv
 // zeigten denselben Wert verschieden (Gegenprobe G2, 04.09.2026).
 import { formatContextWindow } from '../../lib/formatters'
 import { DEFAULT_SEND_WINDOW_TOKENS } from '../../lib/send-window'
-import { ENGINE_DEFAULT_CTX } from '../../lib/builtin-ctx'
 import { SOURCE_LABEL, withStoredWindow } from '../../lib/context-source'
 import { savedLmStudioContext, withLmStudioPick } from '../../lib/lmstudio-context-pick'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
@@ -135,6 +134,8 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
     return () => { cancelled = true }
   }, [engineModel, tick])
   const builtinCtx = useSettingsStore((s) => s.settings.builtinEngine.ctx)
+  // A168: "Auto" is an unchosen size, whatever number the tuning carries.
+  const builtinChosen = useSettingsStore((s) => s.settings.builtinEngine.ctxChosen === true)
   // The check-mark anchor: built-in reads its own tuning field, not the
   // Ollama/LM Studio override.
   // GH #129: ein eigener OpenAI-kompatibler Server hat weder Ollamas num_ctx
@@ -146,7 +147,7 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
   const globalSendWindow = useSettingsStore((s) => s.settings.codexSendWindowTokens)
   const cloud = ctx.provider === 'cloud'
   const selected = ctx.provider === 'builtin'
-    ? builtinCtx
+    ? (builtinChosen ? builtinCtx : 0)
     : ctx.provider === 'custom'
       ? (ctx.windowKey ? byModel?.[ctx.windowKey] ?? 0 : 0)
       : cloud
@@ -214,7 +215,7 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
    * dem Fenster des Servers ist auf das Fenster geklemmt, und ein Haken auf
    * einer Zahl, die nirgends mehr in der Liste steht, waere unsichtbar.
    */
-  const selectedNow = (ctx.clampedFrom ?? 0) > 0 ? ctx.contextWindow : selected
+  const selectedNow = (ctx.clampedFrom ?? 0) > 0 || (ctx.fittedFrom ?? 0) > 0 ? ctx.contextWindow : selected
 
   /*
    * C77: the hosted API named no window, so this is what the model has, said
@@ -437,7 +438,7 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
               <div className="px-2 pt-0.5 t-micro uppercase tracking-wide text-gray-400">Sent per message</div>
             )}
             <button onClick={() => apply(0)} className={rowCls(selectedNow === 0)}>
-              <span>Auto{ctx.provider === 'ollama' ? ` · ${formatContextWindow(ctx.autoWindow ?? ollamaWindowFor(windowUse, ctx.modelMax))}` : ctx.provider === 'builtin' ? ` · ${formatContextWindow(ENGINE_DEFAULT_CTX)}` : ctx.provider === 'custom' && ctx.source !== 'user' ? ` · ${formatContextWindow(ctx.contextWindow)}` : cloud ? ` · ${formatContextWindow(globalSendWindow)}` : ''}</span>
+              <span>Auto{ctx.provider === 'ollama' ? ` · ${formatContextWindow(ctx.autoWindow ?? ollamaWindowFor(windowUse, ctx.modelMax))}` : ctx.provider === 'builtin' ? (ctx.isTrue && !builtinChosen ? ` · ${formatContextWindow(ctx.contextWindow)}` : '') : ctx.provider === 'custom' && ctx.source !== 'user' ? ` · ${formatContextWindow(ctx.contextWindow)}` : cloud ? ` · ${formatContextWindow(globalSendWindow)}` : ''}</span>
               {selectedNow === 0 && <Check size={10} />}
             </button>
             {options.map((p) => (
@@ -471,7 +472,8 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
                 </div>
               </div>
             )}
-            {cpuNote && cpuNote.model === (ollamaModel ?? engineModel) && (
+            {/* A168: a shortened window says it in the one line below. */}
+            {cpuNote && cpuNote.model === (ollamaModel ?? engineModel) && !((ctx.fittedFrom ?? 0) > 0) && (
               <div
                 data-testid="context-cpu-note"
                 className="mt-0.5 px-2 pt-1 border-t border-gray-100 dark:border-white/[0.06] text-[0.5rem] text-gray-500 dark:text-gray-300 leading-snug flex items-start gap-1 max-w-[220px]"
@@ -487,6 +489,10 @@ export function ContextDropdown({ children }: { children?: ReactNode }) {
                 ? `How much of the chat each message sends. Saved for this model.${ctx.modelWindow && !ctx.modelWindowSettable ? ` Model window ${formatContextWindow(ctx.modelWindow)}, ${SOURCE_LABEL[ctx.modelWindowSource ?? ctx.source]}.` : ''}`
                 : unknownMax
                 ? "This server did not report the model's context length, so LU cannot check these sizes. Pick the size the server runs with. Reloads the model on change."
+                : (ctx.fittedFrom ?? 0) > 0
+                ? `${formatContextWindow(ctx.fittedFrom ?? 0)} does not fit in graphics memory next to this model, so it runs with ${formatContextWindow(ctx.contextWindow)}.`
+                : ctx.provider !== 'custom' && (ctx.clampedFrom ?? 0) > 0
+                ? `${formatContextWindow(ctx.clampedFrom ?? 0)} is more than this model was trained for, so it runs with ${formatContextWindow(ctx.contextWindow)}.`
                 : ctx.provider !== 'custom'
                 ? 'Reloads the model on change.'
                 : (ctx.clampedFrom ?? 0) > 0

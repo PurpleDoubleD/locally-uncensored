@@ -175,18 +175,18 @@ test('expert panel shows live engine status and Apply & Restart uses the edited 
   // beidemal `String(status.ctx)`.
   await expect(page.getByText(/ctx 8192/)).toBeVisible()
 
-  // Raise the context, then Apply & Restart → swap with the new tuning and
-  // the status line re-reads the engine's real ctx.
-  const ctxInput = page.locator('input[placeholder="8192"]')
-  await ctxInput.fill('32768')
+  // Change a setting of the section, then Apply & Restart → swap with the
+  // new tuning. The context is no longer set here (A168, 3.1.9): it has one
+  // place, Settings, Context window.
+  await expect(page.locator('input[placeholder="8192"]')).toHaveCount(0)
+  await page.getByRole('button', { name: /^on$/ }).first().click()
   await page.getByRole('button', { name: /Apply & Restart Engine/i }).click()
-  await expect(page.getByText(/ctx 32768/)).toBeVisible({ timeout: 10_000 })
 
   const swap = await page.evaluate(() => {
-    const calls = (window as unknown as { __E2E_ENGINE_CALLS__?: { cmd: string; tuning?: { ctx?: number; cacheTypeK?: string } }[] }).__E2E_ENGINE_CALLS__ || []
+    const calls = (window as unknown as { __E2E_ENGINE_CALLS__?: { cmd: string; tuning?: { flashAttn?: string; cacheTypeK?: string } }[] }).__E2E_ENGINE_CALLS__ || []
     return calls.filter((c) => c.cmd === 'swap_bundled_model').pop() ?? null
   })
-  expect(swap?.tuning?.ctx).toBe(32768)
+  expect(swap?.tuning?.flashAttn).toBe('on')
   // The full tuning blob rides along (not just ctx) — the whole point of ENG-2.
   expect(swap?.tuning?.cacheTypeK).toBeDefined()
 })

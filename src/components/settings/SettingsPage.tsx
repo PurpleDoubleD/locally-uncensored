@@ -107,6 +107,7 @@ import { usePageMemoryStore } from '../../stores/pageMemoryStore'
 import { SeparateComfyInstall, COMFY_PATH_CONNECT_HINT } from './SeparateComfyInstall'
 import { GitInstallButton } from '../ui/GitInstallButton'
 import { isGitMissing } from '../../lib/git-missing'
+import { reloadEngineWithContext } from '../../lib/engine-context'
 
 // ── User profile picture (Appearance) ───────────────────────────
 // Self-contained like HfDownloadPathSetting. Stores the picture as a
@@ -2175,17 +2176,21 @@ export function SettingsPage() {
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">
               {tr('settings.thinkBudgetNote')}
             </div>
-            {/* Bug AA v2.5.0, Ollama num_ctx override. 0 = use the provider
-                default (Ollama default = 2048 on most builds, which silently
-                clips RAG / long chats). Bump up to use the model's full
-                context window. Ignored by Anthropic / OpenAI providers. */}
+            {/* Bug AA v2.5.0, Ollama num_ctx; since A168 (3.1.9) also the LU
+                Engine's chosen context. 0 = automatic. Ignored by cloud
+                providers; LM Studio keeps its own size per model. */}
             <div className="flex items-center justify-between">
               <span className="t-micro text-gray-700 dark:text-gray-400" title={tr('settings.contextWindowTitle')}>{tr('settings.contextWindow')}</span>
               <BoundedNumberInput
                 ariaLabel={tr('settings.contextWindow')}
                 value={settings.contextWindowOverride ?? 0}
                 max={CONTEXT_WINDOW_MAX}
-                onCommit={(v) => updateSettings({ contextWindowOverride: v })}
+                onCommit={(v) => {
+                  // A168: the same size for the LU Engine, and a running engine
+                  // loads its model again with it (lib/local-context.ts).
+                  updateSettings({ contextWindowOverride: v })
+                  void reloadEngineWithContext().catch(() => {})
+                }}
               />
             </div>
             <div className="t-micro text-gray-500 dark:text-gray-500 leading-relaxed pt-0.5">

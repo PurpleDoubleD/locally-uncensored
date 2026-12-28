@@ -56,6 +56,17 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **A long chat on the LU Engine loses its earlier turns (#381).** "Context
+  window" in Settings only reached Ollama. The LU Engine kept the size it chose
+  for itself, often 8K, and from about 7K tokens on older turns were left out.
+  The field now sets the context for Ollama and the LU Engine alike, a running
+  LU Engine loads its model again with it, and a size from an older version
+  carries over. The counter shows the context the model really runs with:
+  never more than the model was trained for, and "Auto" names the size the
+  engine picked. A size that does not fit in graphics memory next to the
+  model starts as large as fits, all of it on the card, instead of moving
+  layers to the processor, and the chat says so. The field is now in one
+  place; the LU Engine section no longer has its own.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

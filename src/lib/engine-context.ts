@@ -16,7 +16,7 @@
  * the setting already written, so the next load tries it again. The caller
  * may write the old size back when it wants the choice undone.
  */
-import { bundledEngineStatus, swapBundledModel } from '../api/engine'
+import { bundledEngineStatus, clampTuningToModel, swapBundledModel } from '../api/engine'
 import { useSettingsStore } from '../stores/settingsStore'
 
 export type EngineContextOutcome =
@@ -36,5 +36,25 @@ export async function setEngineContextWindow(value: number): Promise<EngineConte
   const status = await bundledEngineStatus()
   if (!status?.running || !status.model_path) return 'saved'
   await swapBundledModel(status.model_path)
+  return 'reloaded'
+}
+
+/**
+ * A168: the context was just written elsewhere (the "Context window" field in
+ * Settings, which sets Ollama and the LU Engine together). A running engine
+ * loads its model again so the size is live now, not at the next start; the
+ * counter in the chat reads the engine's own size afterwards.
+ */
+export async function reloadEngineWithContext(): Promise<EngineContextOutcome> {
+  const status = await bundledEngineStatus()
+  if (!status?.running || !status.model_path) return 'saved'
+  const want = useSettingsStore.getState().settings.builtinEngine
+  // What a start would ask for: never above the trained length (api/engine.ts).
+  const wanted = want.ctxChosen && want.ctx > 0 ? (clampTuningToModel(want, status.model_path)?.ctx ?? want.ctx) : 0
+  // A168: the same ask the engine already answered, also when its plan had
+  // to shorten it to fit graphics memory: a reload would land there again.
+  if (wanted > 0 && (status.ctx === wanted || status.ctxRequested === wanted)) return 'unchanged'
+  await swapBundledModel(status.model_path)
+  window.dispatchEvent(new Event('lu-context-reloaded'))
   return 'reloaded'
 }
