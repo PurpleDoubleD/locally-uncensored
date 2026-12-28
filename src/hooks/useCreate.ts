@@ -2771,6 +2771,9 @@ export function useCreate() {
               // Poll history to catch completion if WebSocket event was missed
               try {
                 const history = await getHistory(promptId)
+                // The done event (or Cancel) came while ComfyUI was answering:
+                // the run is filed. Going on put the picture in twice.
+                if (completionHandled) return
                 // Still running (no entry yet): on to the reachability check.
                 if (!history) throw new Error('no history entry yet')
                 const statusStr = history.status?.status_str
@@ -2860,6 +2863,8 @@ export function useCreate() {
           let abortCheck: ReturnType<typeof setInterval> | null = null
 
           const cleanup = () => {
+            // Whoever ends the run ends it for every reader still waiting.
+            completionHandled = true
             line.stop()
             clearInterval(timeoutTimer)
             clearInterval(heartbeat)
@@ -2985,21 +2990,24 @@ export function useCreate() {
           // when the prompt has also LEFT ComfyUI's queue — a slow render
           // that is still queued extends its own window.
           let lastActivity = Date.now()
+          // One look at a time: a slow answer let the next look start, and
+          // both filed the finished picture.
+          let looking = false
+          let ended = false
+          const run = abortRef.current?.signal
+          const end = () => {
+            ended = true
+            if (pollRef.current) clearInterval(pollRef.current)
+          }
 
-          pollRef.current = setInterval(async () => {
-            if (abortRef.current?.signal.aborted) {
-              if (pollRef.current) clearInterval(pollRef.current)
-              reject(new Error('Cancelled'))
-              return
-            }
-
+          const look = async () => {
             const elapsed = Date.now() - startTime
             if (Date.now() - lastActivity > maxTime) {
               const state = await promptQueueState(promptId).catch(() => 'unknown' as const)
               if (state === 'queued') {
                 lastActivity = Date.now()
               } else if (state === 'gone' && !(await getHistory(promptId).catch(() => null))) {
-                if (pollRef.current) clearInterval(pollRef.current)
+                end()
                 reject(stalled())
                 return
               }
@@ -3012,7 +3020,7 @@ export function useCreate() {
               comfyCheckCounter = 0
               const alive = await checkComfyConnection(undefined, 'queue')
               if (!alive) {
-                if (pollRef.current) clearInterval(pollRef.current)
+                end()
                 reject(await comfyStoppedError(askAfterCrash))
                 return
               }
@@ -3026,11 +3034,13 @@ export function useCreate() {
 
             try {
               const history = await getHistory(promptId)
+              // Cancel came while ComfyUI was answering.
+              if (ended || run?.aborted) return
               setProgress(pct, `Generating... ${elapsedSec}s elapsed`)
               if (!history) return
 
               if (history.status?.completed) {
-                if (pollRef.current) clearInterval(pollRef.current)
+                end()
                 const messages = historyMessages(history)
                 const startMsg = messages.find(([t]) => t === 'execution_start')
                 const endMsg = messages.find(([t]) => t === 'execution_success')
@@ -3062,7 +3072,7 @@ export function useCreate() {
                 if (!found) setError('Generation completed but no output was produced. Check ComfyUI logs.')
                 resolve()
               } else if (history.status?.status_str === 'error') {
-                if (pollRef.current) clearInterval(pollRef.current)
+                end()
                 const messages = historyMessages(history)
                 const errorEntry = messages.find(([t]) => t === 'execution_error')
                 const errMsg = errorEntry?.[1]?.exception_message
@@ -3076,6 +3086,17 @@ export function useCreate() {
             } catch (err) {
               console.warn('[useCreate] Poll error:', err)
             }
+          }
+
+          pollRef.current = setInterval(() => {
+            if (run?.aborted) {
+              end()
+              reject(new Error('Cancelled'))
+              return
+            }
+            if (looking) return
+            looking = true
+            void look().finally(() => { looking = false })
           }, 1000)
         })
       }
