@@ -25,6 +25,12 @@ Der Schalter wirkt ab der nächsten Nachricht, ohne Neustart. Er bleibt ab Werk 
 
 Geprüft und ohne Datum: Personas, Memory-Notiz, Gruppenchat, Zusammenfassung. Agent, Code, Sub-Agent und Remote folgten dem Schalter schon.
 
+## Stand in v3.1.9 und auf `kandidat/319`
+
+Letzter Kommentar des Melders: 24.11.2026, bearbeitet am 25.12.2026. Er schreibt, der Schalter habe geholfen, der Agent sei aus, und den Systemprompt habe er unter "Context use" gefunden. Einen neuen Fehler nennt er nicht.
+
+Nachgestellt wurde auf `kandidat/319` ohne den Fix. v3.1.9 selbst ist nicht gelaufen, der Vergleich des Codes zeigt aber dieselben Lücken: Uhrzeile, Schalter, Uhrzeit-Werkzeug und Chat-Suche sind in beiden Ständen gleich, und keiner von beiden behandelt ein Datum in der Modellvorlage.
+
 ## Nachstellen
 
 Echte Oberfläche (Entwicklungsserver im Browser), davor ein Mitschnitt jeder Anfrage. Die Engine wurde vom Rust-Code dieses Zweigs gestartet, mit dem `lu-llama-server` aus dem installierten LU. Modelle: `qwen2.5:0.5b` über Ollama, und Qwen2.5 0.5B in der Engine mit einer Testvorlage, die das Datum nach Art von gpt-oss einsetzt. Den fertigen Text der Engine zeigt `/apply-template` für genau die mitgeschnittene Anfrage.
@@ -66,6 +72,7 @@ LU_257_ENGINE=<lu-llama-server> LU_257_GGUF=<modell.gguf> cargo test --lib a_rea
 
 - Ollama und LM Studio füllen ihre Vorlagen selbst. gpt-oss auf Ollama bekommt das Datum von Ollama, LU kann das nicht abstellen. Der Text am Schalter sagt das jetzt. Dasselbe gilt für Cloud-Modelle.
 - Hat ein Modell mehrere Vorlagen in der Datei, bleibt seine eigene in Gebrauch. Llama-3-Vorlagen sind trotzdem ohne Datum, ein Aufruf von `strftime_now` nicht.
+- Offene Entscheidung: Der Schalter bleibt ab Werk an. Wer ihn nicht kennt und in einer Sprache schreibt, die LU nicht sicher erkennt (zum Beispiel Französisch), bekommt die Uhrzeile weiterhin auch im normalen Chat.
 - Beschriftungen wie "Current date:" bleiben stehen, nur leer.
 - Ruft ein Agent selbst einen Befehl wie `date` auf oder liest er eine Webseite mit Datum, steht es im Ergebnis. Das ist Inhalt, den er angefordert hat.
 - Windows und Linux sind nicht gelaufen, das gebaute Programm ebenfalls nicht.
