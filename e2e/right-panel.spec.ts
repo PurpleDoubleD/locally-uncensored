@@ -702,6 +702,14 @@ test('the preview is cleared again', async ({ page }) => {
   await address.fill('localhost:4999')
   await address.press('Enter')
   await expect(page.getByTestId('preview-down')).toBeVisible()
+  // Enter on the address that is there asks again, like in a browser.
+  await address.fill('localhost:4173')
+  await address.press('Enter')
+  await expect(page.frameLocator('iframe[title="Preview"]').getByRole('heading', { name: 'Corner Shop' })).toBeVisible()
+  const again = page.waitForRequest((r) => r.url().startsWith('http://localhost:4173') && r.isNavigationRequest(), { timeout: 5000 })
+  await address.click()
+  await address.press('Enter')
+  await again
   await page.getByTestId('preview-clear').click()
   await expect(page.getByTestId('preview-start')).toBeVisible()
   await page.getByTestId('panel-back').click()
