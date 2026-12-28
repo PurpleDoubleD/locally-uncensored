@@ -20,6 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const read = (rel: string) => readFileSync(resolve(here, rel), 'utf8')
 const chatInput = read('../ChatInput.tsx')
 const approvalDialog = read('../ApprovalDialog.tsx')
+const confirmCard = read('../CodexConfirmDialog.tsx')
 const messageList = read('../MessageList.tsx')
 const chatView = read('../ChatView.tsx')
 const codexView = read('../CodexView.tsx')
@@ -50,19 +51,22 @@ describe('a pending approval is always reachable', () => {
 
   // ── Negative controls ────────────────────────────────────────────────────
 
-  it('EXACTLY ONE keyboard layer answers an approval', () => {
-    // Both listeners firing on one Enter would pop TWO entries off the queue:
-    // the tool the user saw, plus the next one, approved without ever being
-    // shown. ChatView keeps the layer because it works off screen too.
+  it('EXACTLY ONE keyboard layer answers an approval, and it only says no', () => {
+    // Two listeners firing on one key would answer TWO entries of the queue.
+    // ChatView keeps the layer because it works off screen too. It is Escape
+    // alone: no key approves (hooks/useEscapeRejects, e2e/approval-keys).
     expect(approvalDialog).not.toContain('addEventListener')
-    expect(chatView).toContain("window.addEventListener('keydown', handler)")
+    expect(approvalDialog).not.toContain('useEscapeRejects(')
+    expect(chatView).toContain('useEscapeRejects(pendingApproval?.id ?? null, rejectToolCall)')
+    expect(chatView).not.toContain('approveToolCall(')
   })
 
-  it('the strip does not steal focus from the message box', () => {
-    // autoFocus on Approve made sense while this was a modal. In the composer
-    // it would yank the caret out of a half-typed message, and it would put
-    // Enter on a focused button while ChatView's handler is also listening.
+  it('no approval puts the focus on a button by itself', () => {
+    // In the composer autoFocus would yank the caret out of a half-typed
+    // message, and the next space or Enter would answer. The Code tab's card
+    // did that on Run until 4.0.0.
     expect(approvalDialog).not.toContain('autoFocus')
+    expect(confirmCard).not.toContain('autoFocus')
   })
 
   it('the list still scrolls on plain streaming content', () => {

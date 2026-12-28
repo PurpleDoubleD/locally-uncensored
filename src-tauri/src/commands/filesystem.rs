@@ -829,19 +829,15 @@ async fn ask_whole_computer_consent() -> bool {
     if WHOLE_COMPUTER_CONSENT.load(std::sync::atomic::Ordering::SeqCst) {
         return true;
     }
-    let answer = rfd::AsyncMessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("Let Voice work on the whole computer?")
-        .set_description(
-            "The voice session will be able to read and change files in any folder you can open, \
+    let allowed = crate::system_ask::system_yes(
+        "Let Voice work on the whole computer?",
+        "The voice session will be able to read and change files in any folder you can open, \
              not only in its workspace folder. System folders and the folders that hold keys and \
              passwords stay closed. This holds until you quit LU or switch back to \"Workspace only\".",
-        )
-        .set_buttons(rfd::MessageButtons::OkCancelCustom("Allow".to_string(), "Cancel".to_string()))
-        .show()
-        .await;
-    let allowed = matches!(&answer, rfd::MessageDialogResult::Ok)
-        || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Allow");
+        "Allow",
+        "Cancel",
+    )
+    .await;
     if allowed {
         WHOLE_COMPUTER_CONSENT.store(true, std::sync::atomic::Ordering::SeqCst);
     }
@@ -934,19 +930,15 @@ async fn ask_agent_reach_consent() -> bool {
     if AGENT_REACH_CONSENT.load(std::sync::atomic::Ordering::SeqCst) {
         return true;
     }
-    let answer = rfd::AsyncMessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("Let the agent work outside its folder?")
-        .set_description(
-            "The agent will be able to read and change files in any folder you can open, not only in \
+    let allowed = crate::system_ask::system_yes(
+        "Let the agent work outside its folder?",
+        "The agent will be able to read and change files in any folder you can open, not only in \
              the folders of its chat. It asks as your approval settings say. System folders and the \
              folders that hold keys and passwords stay closed. This holds until you quit LU.",
-        )
-        .set_buttons(rfd::MessageButtons::OkCancelCustom("Allow".to_string(), "Cancel".to_string()))
-        .show()
-        .await;
-    let allowed = matches!(&answer, rfd::MessageDialogResult::Ok)
-        || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Allow");
+        "Allow",
+        "Cancel",
+    )
+    .await;
     if allowed {
         AGENT_REACH_CONSENT.store(true, std::sync::atomic::Ordering::SeqCst);
     }
@@ -1177,19 +1169,17 @@ pub async fn agent_folder_grant(path: String) -> Result<Option<String>, String> 
     if let Some(why) = crate::agent_sandbox::ask_window_missing() {
         return Err(why);
     }
-    let answer = rfd::AsyncMessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("Allow this folder for the agent?")
-        .set_description(format!(
+    let allowed = crate::system_ask::system_yes(
+        "Allow this folder for the agent?",
+        &format!(
             "In this chat the agent may read and change the files in this folder:\n\n{}\n\n\
              Folders that hold keys, tokens and passwords stay closed.",
             text
-        ))
-        .set_buttons(rfd::MessageButtons::OkCancelCustom("Allow".to_string(), "Cancel".to_string()))
-        .show()
-        .await;
-    let allowed = matches!(&answer, rfd::MessageDialogResult::Ok)
-        || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Allow");
+        ),
+        "Allow",
+        "Cancel",
+    )
+    .await;
     if !allowed {
         return Ok(None);
     }
