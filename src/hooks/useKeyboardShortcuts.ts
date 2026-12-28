@@ -249,12 +249,13 @@ export function useKeyboardShortcuts() {
     // instead of a blanket return.
     const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable === true
 
-    // In the terminal every Ctrl key belongs to the shell (Ctrl+L, Ctrl+E,
-    // Ctrl+K). Command on a Mac never reaches a shell and stays the app's.
-    if (!e.metaKey && target?.closest?.('.xterm')) return
-
     const id = shortcutCommandFor(e, inInput, IS_MAC)
     if (!id) return
+    // In the terminal every Ctrl key belongs to the shell (Ctrl+L, Ctrl+E,
+    // Ctrl+K), but for the one that folds the panel the shell stands in: a
+    // shell reads Ctrl+J as Enter, which has a key of its own. Command on a
+    // Mac never reaches a shell and stays the app's.
+    if (!e.metaKey && id !== 'toggle-panel' && target?.closest?.('.xterm')) return
     e.preventDefault()
     // `data-lu-composer` ist der stabile Erkennungspunkt des Composer-Feldes
     // (siehe ChatInput.tsx); ein Suchfeld, ein Modal oder eine der Textareas
