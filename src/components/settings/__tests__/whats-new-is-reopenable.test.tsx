@@ -22,7 +22,6 @@ afterEach(() => { cleanup() })
 
 function openUpdates() {
   render(<><UpdateSection /><ReleaseNotesModal /></>)
-  fireEvent.click(screen.getByRole('button', { name: 'Updates' }))
 }
 
 describe("What's new can be opened again from Settings", () => {

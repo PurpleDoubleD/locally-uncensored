@@ -15,6 +15,8 @@
 export const CONTEXT_WINDOW_MAX = 1_048_576
 /** Longest answer in tokens. */
 export const MAX_TOKENS_MAX = 1_000_000
+/** Tool calls or steps of one agent run. */
+export const AGENT_LIMIT_MAX = 10_000
 /** Tool calls or steps of one sub-agent. */
 export const SUB_AGENT_LIMIT_MAX = 1_000
 

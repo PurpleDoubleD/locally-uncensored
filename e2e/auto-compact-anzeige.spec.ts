@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { openNewChat } from './support/ui'
+import { openNewChat, openSettingsPage } from './support/ui'
 
 /**
  * Was der Kontext-Chip ueber Auto-Verdichtung verraet.
@@ -69,8 +69,7 @@ test('ausgeschaltet zeigt der Balken keine Marke', async ({ page }) => {
 
 test('die Einstellung: Schalter an, 0 heisst passend zum Modell, aus bleibt aus', async ({ page }) => {
   await boot(page, 0)
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: /^Generation/ }).click()
+  await openSettingsPage(page, 'chat')
   const schalter = page.getByRole('switch', { name: 'Auto-compact' })
   await expect(schalter).toHaveAttribute('aria-checked', 'true')
   const feld = page.getByLabel('Auto-compact at')

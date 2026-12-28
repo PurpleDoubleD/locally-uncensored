@@ -1,6 +1,6 @@
 /**
  * The second half of the #118 leftover: the reader, and the two places in
- * Settings, AI Backends that have to go through it.
+ * Settings, Providers that have to go through it.
  *
  * Counter-check on the real 2.6.7 Windows build (2026-08-29): the Built-in
  * Engine row read "Failed" right after app start, and the Test click that
@@ -82,7 +82,7 @@ describe('readBuiltinSlotStatus: ask the app, not the port', () => {
 const here = dirname(fileURLToPath(import.meta.url))
 const providerConfig = readFileSync(resolve(here, '../../components/settings/ProviderConfig.tsx'), 'utf8')
 
-describe('the AI Backends row goes through that reader', () => {
+describe('the Models row goes through that reader', () => {
   it('the mount check calls probeSlot, not checkConnection directly', () => {
     // The old loop was `const ok = await client.checkConnection()` inside the
     // mount effect, which is what stamped "Failed" on an engine nobody had

@@ -478,7 +478,7 @@ export async function ensureBuiltinAgentCtx(modelName: string): Promise<void> {
   }
 }
 
-// ── What the AI Backends row may say before anyone probed ────────────────────
+// ── What the Models row may say before anyone probed ────────────────────
 
 /** Ask the app about its own engine, without a socket.
  *

@@ -83,8 +83,8 @@ interface Props {
   /** Tool-call id awaiting user approval — when set, the matching tool
    *  block renders Approve/Reject inline (replaces the old popup). */
   pendingApprovalId?: string | null
-  onApprove?: () => void
-  onReject?: () => void
+  onApprove?: (toolCallId: string) => void
+  onReject?: (toolCallId: string) => void
   /** Sends a message in this chat: the pinned plan's "Continue". */
   onContinuePlan?: (text: string) => void
   /** Sends the message that waited for the workspace question (WorkspaceAskCard). */

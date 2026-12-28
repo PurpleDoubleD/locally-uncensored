@@ -51,7 +51,7 @@ describe('the approval card stays reachable', () => {
 
   it('scrolls the approval card into view the moment it exists', () => {
     const src = read('../CodexConfirmDialog.tsx')
-    expect(src).toMatch(/useEffect\(\(\) => \{\s*if \(pending\) card\.current\?\.scrollIntoView\(\{ block: 'nearest' \}\)\s*\}, \[pending\]\)/)
+    expect(src).toMatch(/useEffect\(\(\) => \{\s*card\.current\?\.scrollIntoView\(\{ block: 'nearest' \}\)\s*\}, \[\]\)/)
     expect(src).toMatch(/<div ref=\{card\} className="px-1 py-0\.5" data-codex-confirm>/)
   })
 

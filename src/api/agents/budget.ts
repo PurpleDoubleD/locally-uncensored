@@ -46,8 +46,8 @@ export interface BudgetCaps {
 export type BudgetScope = 'run' | 'sub'
 
 const WO: Record<BudgetScope, string> = {
-  run: 'Settings → General → Generation',
-  sub: 'Settings → Agent → Sub-agents',
+  run: 'Settings → Agent → Limits → Agent runs',
+  sub: 'Settings → Agent → Limits → Sub-agents',
 }
 
 export class AgentBudget {

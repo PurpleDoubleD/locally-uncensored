@@ -1,4 +1,4 @@
-// The microphone test of Settings, Voice & Remote (W52, 3.1.4).
+// The microphone test of Settings, Voice (W52, 3.1.4).
 //
 // Opens the chosen microphone the way a voice session does (echo
 // cancellation, noise suppression and gain control on, api/voice-media.ts)

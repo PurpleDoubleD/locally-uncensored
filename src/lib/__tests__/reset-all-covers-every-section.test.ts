@@ -1,6 +1,6 @@
 /**
- * Jaeger B, B2: "Reset all settings" left the AI Backends as they were,
- * while "Reset AI Backends to defaults" restored them. "Everything" has to
+ * Jaeger B, B2: "Reset all settings" left the Models as they were,
+ * while "Reset Models to defaults" restored them. "Everything" has to
  * cover at least what every section reset covers, and still keep content.
  *
  * Run: npx vitest run src/lib/__tests__/reset-all-covers-every-section.test.ts
@@ -41,7 +41,7 @@ const snapshot = () => JSON.stringify({
 })
 
 describe('Reset all settings', () => {
-  it('restores the AI Backends like the backends section reset does', () => {
+  it('restores the Models like the backends section reset does', () => {
     dirty()
     runSettingsReset('section', 'backends')
     const afterSection = ollama().baseUrl
@@ -54,7 +54,7 @@ describe('Reset all settings', () => {
   })
 
   it('restores at least what every section reset restores, from any tab', () => {
-    const tabs = ['general', 'backends', 'agent', 'voice-remote'] as const
+    const tabs = ['general', 'backends', 'agent', 'voice', 'remote'] as const
     dirty()
     for (const t of tabs) runSettingsReset('section', t)
     const allSections = snapshot()

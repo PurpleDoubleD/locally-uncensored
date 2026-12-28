@@ -28,12 +28,12 @@ export function GalleryRestoreSkipSetting() {
   const remove = (name: string) => updateSettings({ galleryRestoreSkip: skip.filter((s) => s !== name) })
 
   return (
-    <div className="space-y-1.5 pt-2" data-testid="gallery-restore-skip">
-      <div className="t-micro text-gray-700 dark:text-gray-400">Gallery restore leaves out</div>
+    <div className="set-block space-y-2" data-testid="gallery-restore-skip">
+      <div className="t-body text-gray-700 dark:text-gray-300">Gallery restore leaves out</div>
       {skip.length > 0 && (
         <ul className="flex flex-wrap gap-1">
           {skip.map((name) => (
-            <li key={name} className="flex items-center gap-1 pl-2 pr-1 py-0.5 rounded border border-gray-200 dark:border-white/10 t-mono text-gray-700 dark:text-gray-300">
+            <li key={name} className="flex items-center gap-1 rounded-md bg-gray-100 dark:bg-white/[0.06] pl-2 pr-1 py-0.5 t-mono text-gray-700 dark:text-gray-300">
               <span className="[overflow-wrap:anywhere]">{name}</span>
               <button type="button" onClick={() => remove(name)} aria-label={`Restore ${name} again`} title="Restore this folder again"
                 className="p-0.5 rounded text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10">
@@ -50,10 +50,10 @@ export function GalleryRestoreSkipSetting() {
           onKeyDown={(e) => { if (e.key === 'Enter') add() }}
           placeholder="Folder in output, e.g. my_workflows"
           aria-label="Folder to leave out of the gallery restore"
-          className="flex-1 min-w-0 px-2 py-1 rounded bg-transparent border border-gray-200 dark:border-white/10 t-micro text-gray-800 dark:text-gray-200 placeholder-gray-500 focus:outline-none focus:border-gray-400 dark:focus:border-white/20"
+          className="set-field flex-1 min-w-0"
         />
         <button type="button" onClick={add} disabled={!folder || already}
-          className="px-2 py-1 rounded t-micro bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 disabled:opacity-40">
+          className="set-btn">
           Leave out
         </button>
       </div>

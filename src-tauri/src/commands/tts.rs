@@ -287,7 +287,7 @@ fn synthesize_blocking(
     let (onnx, config) = piper_voice_paths(app, &voice)?;
     if !onnx.exists() || !config.exists() {
         return Err(format!(
-            "no_voice: the '{}' voice isn't downloaded — pick/install it in Settings → Voice & Remote.",
+            "no_voice: the '{}' voice isn't downloaded — pick/install it in Settings → Voice.",
             voice
         ));
     }

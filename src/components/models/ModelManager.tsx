@@ -555,15 +555,15 @@ export function ModelManager() {
                     // Nebenbefund 3, R8 re-measure: the sentence names a Start
                     // button that sits inside a collapsed section, and said
                     // nothing about unfolding it. The button knows the whole
-                    // route, so it walks all of it: Settings, the AI Backends
-                    // tab, the ComfyUI section open.
+                    // route, so it walks all of it: Settings, the page
+                    // Pictures and video, at the ComfyUI section.
                     action={{
                       Icon: SettingsIcon,
                       label: 'Open Settings',
-                      onClick: () => openSettingsAt({ tab: 'backends', section: 'comfyui' }),
+                      onClick: () => openSettingsAt({ page: 'media', section: 'ComfyUI (Image & Video)' }),
                     }}
                   >
-                    {rail === 'lora' ? 'LoRA' : mode === 'image' ? 'Image' : 'Video'} models are served by ComfyUI, which isn't running right now, so the ones you've downloaded can't be listed yet. Open Settings, go to AI Backends, and press Start under ComfyUI (Image &amp; Video), then come back.
+                    {rail === 'lora' ? 'LoRA' : mode === 'image' ? 'Image' : 'Video'} models are served by ComfyUI, which isn't running right now, so the ones you've downloaded can't be listed yet. Open Settings, go to Pictures and video, and press Start under ComfyUI (Image &amp; Video), then come back.
                   </skin.EmptyState>
                 )
               ) : rail === 'lora' ? (

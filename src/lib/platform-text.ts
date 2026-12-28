@@ -40,7 +40,7 @@ const TEXTS = {
     mobile: 'Dictation runs on LU Cloud on this device and needs a signed-in account with credits. Sign in to your LU Cloud account.',
   },
   micHintLocal: {
-    desktop: 'Speech-to-text is not installed. Install faster-whisper in Settings → Voice & Remote.',
+    desktop: 'Speech-to-text is not installed. Install faster-whisper in Settings → Voice.',
     mobile: 'Dictation runs on LU Cloud on this device. Sign in to your LU Cloud account to use it.',
   },
 
@@ -84,11 +84,11 @@ const TEXTS = {
     mobile: 'Generation stopped because the model on this device repeated question marks continuously. Open Models and download the model again, or pick a smaller one.',
   },
   engineNotAnswering: {
-    desktop: 'The LU Engine is not answering on {host}. It is either still loading a model, failed to start, or was shut down. Wait for the model to finish loading and send again, or open Settings, AI Backends, LU Engine and start it there.',
+    desktop: 'The LU Engine is not answering on {host}. It is either still loading a model, failed to start, or was shut down. Wait for the model to finish loading and send again, or open Settings, Models, Engine and hardware, LU Engine and start it there.',
     mobile: 'The model on this device is not answering. It is either still loading or the system stopped it to free memory. Wait a moment and send again, or open Models and load it again.',
   },
   engineSwitchedOff: {
-    desktop: 'The LU Engine is switched off in Settings, AI Backends. Turn it back on there, or pick a model from another provider.',
+    desktop: 'The LU Engine is switched off in Settings, Providers. Turn it back on there, or pick a model from another provider.',
     mobile: 'The engine on this device is switched off. Turn it back on in Settings, or pick an LU Cloud model.',
   },
   engineModelFileMissing: {
@@ -104,7 +104,7 @@ const TEXTS = {
     mobile: 'No chat model is on this device yet. Open Models and download one, then test again.',
   },
   engineFileGone: {
-    desktop: 'the file behind that row is not in the LU Engine folder any more. Check Settings, AI Backends, Storage.',
+    desktop: 'the file behind that row is not in the LU Engine folder any more. Check Settings, Models, Storage.',
     mobile: 'the file behind that row is not on this device any more. Open Models and download it again.',
   },
   engineCpuOnly: {
@@ -112,11 +112,11 @@ const TEXTS = {
     mobile: 'Running on the CPU because the GPU start failed, so answers are slower. Pick a smaller model if this is too slow.',
   },
   localBackendUnreachable: {
-    desktop: '{name} is not answering on {host}. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different backend in Settings, AI Backends.',
+    desktop: '{name} is not answering on {host}. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different backend in Settings, Providers.',
     mobile: '{name} is not answering on {host}. It is either not running, still starting up, or listening on a different address. Start it and send again, or pick a different model.',
   },
   remoteBackendUnreachable: {
-    desktop: '{name} is not answering on {host}. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL in Settings, AI Backends, and check your network, then send again.',
+    desktop: '{name} is not answering on {host}. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL in Settings, Providers, and check your network, then send again.',
     mobile: '{name} is not answering on {host}. The request never reached it, so the address may be wrong or the connection may be down. Check the base URL of this provider in Settings and your connection, then send again.',
   },
   ollamaOnlyModel: {

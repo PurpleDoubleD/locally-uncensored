@@ -166,13 +166,13 @@ export function cpuCauseSuffix(facts: CpuRenderFacts | null | undefined): string
   }
   const head = 'Image generation is running on the CPU because no supported GPU path is active, so it is many times slower than it would be on a card.'
   if (facts.hasAmd && facts.isWindows && facts.amdRocmServed) {
-    return ` ${head} Your card is AMD and LU installs a ROCm PyTorch for it on Windows, but this ComfyUI environment does not have it yet. Rebuild it from Settings, ComfyUI, Repair environment.`
+    return ` ${head} Your card is AMD and LU installs a ROCm PyTorch for it on Windows, but this ComfyUI environment does not have it yet. Rebuild it from Settings, Pictures and video, ComfyUI, Repair environment.`
   }
   if (facts.hasAmd && facts.isWindows) {
     return ` ${head} Your card is AMD and LU could not install a PyTorch that drives it on Windows.`
   }
   if (facts.hasAmd) {
-    return ` ${head} Your card is AMD and the PyTorch in this ComfyUI environment cannot reach it. Rebuild it from Settings, ComfyUI, Repair environment.`
+    return ` ${head} Your card is AMD and the PyTorch in this ComfyUI environment cannot reach it. Rebuild it from Settings, Pictures and video, ComfyUI, Repair environment.`
   }
   return ` ${head}`
 }

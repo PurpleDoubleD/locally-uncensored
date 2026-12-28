@@ -9,7 +9,7 @@
  * Plaetze, und die Eingabezeile ist keiner davon:
  *   - ganz oben im Modellmenue des Chats (ModelSelector.tsx, belegt in
  *     components/models/__tests__/der-hinweis-steht-im-modellmenue.test.ts),
- *   - oben in Settings, AI Backends, Providers (ProviderConfig.tsx).
+ *   - oben in Settings, Models, Providers (ProviderConfig.tsx).
  *
  * `EngineMissingBar.tsx` ist geloescht, samt Einhaengung in ChatView und samt
  * eigenem Test. Diese Datei haelt fest, dass nichts davon zurueckkommt, und

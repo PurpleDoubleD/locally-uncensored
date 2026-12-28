@@ -6,7 +6,7 @@
  * (2026-08-30), and the only path found on which a provider card really does
  * disappear without a trace:
  *
- *   Settings, AI Backends, Add Provider, entry "Jan"
+ *   Settings, Providers, Add Provider, entry "Jan"
  *   (http://localhost:1337/v1). Afterwards the providers list holds Jan
  *   (LOCAL) and LU Cloud. The Built-in Engine card is gone, together with the
  *   BUILT-IN ENGINE (EXPERT) section. Nothing on the Jan card says where the
@@ -163,7 +163,7 @@ export function standbyOccupant(slot: HandoverSlot): SlotOccupant | null {
   const d = slot.displaced
   if (!d) return null
   // A slot that has come back to the remembered backend by some other route
-  // (Reset AI Backends, Add Provider on the same entry) owes no card.
+  // (Reset Models, Add Provider on the same entry) owes no card.
   if (!isDifferentBackend(slot, d)) return null
   return d
 }
@@ -220,7 +220,7 @@ export function slotDisableOccupantUpdate(slot: HandoverSlot): Partial<ProviderC
  * Nebenbefund (b) of the R11 re-measure (2026-08-30): a provider added through
  * Add Provider could not be taken off the list again. The card offers Endpoint,
  * Test and Disable, and nothing else, in every state, so the only way back to
- * the shipped list was `Reset AI Backends to defaults`, which also throws away
+ * the shipped list was `Reset Models to defaults`, which also throws away
  * every other backend the user had set up.
  *
  * Remove is not a new mechanic, it is the handover read the other way round.

@@ -5,11 +5,14 @@ import type { AgentToolCall } from '../../types/agent-mode'
 import { MOTION_S } from '../ui/motion'
 import { askingWord } from '../status/run-status'
 import { toolRegistry } from '../../api/mcp/tool-registry'
+import { isSecondClick } from '../../hooks/useEscapeRejects'
 
 interface Props {
   toolCall: AgentToolCall
-  onApprove: () => void
-  onReject: () => void
+  /** Both get the id of the call they answer: a strip on its way out must not
+   *  answer the call that came after it. */
+  onApprove: (toolCallId: string) => void
+  onReject: (toolCallId: string) => void
   /**
    * A surface that is not the chat says who asks, as a whole sentence in
    * place of "Approve" and the words after it (Voice: "Voice wants to change
@@ -28,11 +31,11 @@ interface Props {
  * focus into a modal — readable at a glance, dismissible without breaking
  * flow.
  *
- * Keyboard shortcuts (Enter approves, Escape rejects) are NOT bound here.
- * ChatView owns that layer so the shortcuts also work while the inline
- * buttons on the tool block are off screen; a second listener here would
- * answer TWO queued approvals on one keypress, silently approving a tool the
- * user never saw. Args expand inline via the chevron button if the user wants
+ * Escape (reject) is NOT bound here. ChatView owns that layer
+ * (useEscapeRejects) so it also works while the inline buttons on the tool
+ * block are off screen; a second listener here would answer TWO queued
+ * approvals on one keypress. No key approves by itself: Enter and Space do
+ * what the focused button says, nothing else. Args expand inline via the chevron button if the user wants
  * to inspect what the agent is about to run.
  *
  * What is about to happen stands in words ("change a file"), from the same
@@ -84,20 +87,20 @@ export function ApprovalDialog({ toolCall, onApprove, onReject, question }: Prop
           </button>
           <div className="shrink-0 flex items-center gap-1 ml-1">
             <button
-              onClick={onReject}
+              onClick={() => onReject(toolCall.id)}
               className="px-2 py-0.5 rounded t-micro text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 border border-gray-200 dark:border-white/10 transition-colors"
             >
               Reject
             </button>
             <button
-              onClick={onApprove}
+              onClick={(e) => { if (!isSecondClick(e)) onApprove(toolCall.id) }}
               className="px-2 py-0.5 rounded t-micro text-gray-800 dark:text-gray-100 bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/15 border border-gray-300 dark:border-white/15 transition-colors font-medium"
             >
               Approve
             </button>
           </div>
           <span className="hidden sm:inline shrink-0 text-[0.5rem] text-gray-400 dark:text-gray-600 font-mono ml-1">
-            ⏎ / Esc
+            Esc rejects
           </span>
         </div>
 

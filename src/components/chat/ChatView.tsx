@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useChat } from '../../hooks/useChat'
+import { useEscapeRejects } from '../../hooks/useEscapeRejects'
 import { useChatStore } from '../../stores/chatStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useRAGStore } from '../../stores/ragStore'
@@ -256,28 +257,9 @@ export function ChatView() {
     return () => clearTimeout(t)
   }, [exportToast])
 
-  // Approval keyboard shortcuts: Enter approves, Esc rejects the
-  // head-of-queue tool call. The buttons themselves now live inside
-  // ToolCallBlock so they appear inline on the pending block, but the
-  // keyboard layer stays here so the shortcuts work regardless of
-  // scroll position.
-  useEffect(() => {
-    if (!pendingApproval || !approveToolCall || !rejectToolCall) return
-    const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      const tag = target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault()
-        approveToolCall()
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        rejectToolCall()
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [pendingApproval, approveToolCall, rejectToolCall])
+  // Escape rejects the approval on screen, also while its buttons are scrolled
+  // away. No key approves: that takes the Approve button (useEscapeRejects).
+  useEscapeRejects(pendingApproval?.id ?? null, rejectToolCall)
 
   const handleRemoteReactivate = async () => {
     if (!activeConversationId) return

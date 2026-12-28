@@ -2,7 +2,7 @@
  * Nebenbefund 1 of the R9 re-measure on the real 2.6.7 Windows build
  * (2026-08-30, ergebnis-r9-nachmessung.md).
  *
- * The measured frame: Settings, AI Backends, the LM Studio card, the red
+ * The measured frame: Settings, Providers, the LM Studio card, the red
  * "Disable" button. After the click the card was gone from the list, the only
  * row left was LU Cloud, `activeModel` was null, and the chat model picker
  * said "No models available" with nothing on it to press. The list rendered
@@ -136,7 +136,7 @@ describe('the wiring, so the rule reaches the screen', () => {
   it('the picker names the reason and gives a button to Settings', () => {
     expect(modelSelector).toMatch(/No AI backend is enabled/)
     expect(modelSelector).toMatch(
-      /openSettingsAt\(\{ tab: 'backends' \}\)[\s\S]{0,300}Open Settings/,
+      /openSettingsAt\(\{ page: 'providers' \}\)[\s\S]{0,300}Open Settings/,
     )
   })
 })

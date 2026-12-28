@@ -93,30 +93,6 @@ describe('a repair that had to skip the requirements.txt says so at the end', ()
   })
 })
 
-describe('the ComfyUI section opens itself while a run is on screen', () => {
-  it('opens for every phase that is not idle, and stays shut for an empty idle', async () => {
-    const { comfySectionShouldOpen } = await import('../comfyInstallStore')
-    for (const phase of ['checking', 'python', 'comfyui', 'repair', 'error'] as const) {
-      expect(comfySectionShouldOpen({ phase, notice: '' })).toBe(true)
-    }
-    // Negative control: a settings page with nothing running and nothing to
-    // report must not force the section open, or the accordion would be no
-    // accordion at all.
-    expect(comfySectionShouldOpen({ phase: 'idle', notice: '' })).toBe(false)
-  })
-
-  it('opens for the closing line a finished run left behind', async () => {
-    // Review 03.09.: the panel renders the closing line only while the phase is
-    // idle, so asking about the phase alone folded the section shut in exactly
-    // the one state the line exists in. An eight minute repair then reported
-    // its result to nobody.
-    const { comfySectionShouldOpen } = await import('../comfyInstallStore')
-    expect(comfySectionShouldOpen({ phase: 'idle', notice: 'Repair finished. ComfyUI is ready.' }))
-      .toBe(true)
-    expect(comfySectionShouldOpen({ phase: 'idle', notice: SKIPPED })).toBe(true)
-  })
-})
-
 describe('a run that simply worked still says so', () => {
   it('keeps the closing line of a clean repair, and does not dress it as a warning', async () => {
     await repairThatEndsWith({
@@ -128,8 +104,6 @@ describe('a run that simply worked still says so', () => {
     expect(store().phase).toBe('idle')
     expect(store().notice).toBe('Repair finished. ComfyUI is ready.')
     expect(store().noticeKind).toBe('ok')
-    const { comfySectionShouldOpen } = await import('../comfyInstallStore')
-    expect(comfySectionShouldOpen(store())).toBe(true)
   })
 
   it('marks the line as a warning when the run had to skip the file', async () => {
@@ -154,22 +128,17 @@ describe('a run that simply worked still says so', () => {
 })
 
 describe('the closing line can be put away', () => {
-  it('clears the line and lets the section fold up again', async () => {
-    const { comfySectionShouldOpen } = await import('../comfyInstallStore')
+  it('clears the line and its kind', async () => {
     await repairThatEndsWith({
       status: 'complete',
       logs: ['x'],
       notice: 'Repair finished. ComfyUI is ready.',
       notice_kind: 'ok',
     })
-    expect(comfySectionShouldOpen(store())).toBe(true)
 
     store().clearNotice()
     expect(store().notice).toBe('')
     expect(store().noticeKind).toBe('ok')
-    // The point of the dismiss: without it one finished run kept the section
-    // unfolding itself on every visit for the rest of the session.
-    expect(comfySectionShouldOpen(store())).toBe(false)
   })
 
   it('leaves everything else alone', async () => {

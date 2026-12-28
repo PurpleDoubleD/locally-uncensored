@@ -4,7 +4,7 @@ import { routeCloud, seedOnboardingDone, signInViaGate, cloudSwitch } from './su
 import { mlxCalls, requireCall } from './support/recorded'
 import { gradientPng } from './support/png'
 import { giveMachineMemory } from './support/mac-memory'
-import { appModules, type AppWindow } from './support/ui'
+import { appModules, type AppWindow, openSettingsPage } from './support/ui'
 
 /**
  * What the persona walk of the Mac app found and fixed (09.10.2026,
@@ -938,8 +938,7 @@ for (const platform of ['mac', 'windows'] as const) {
     if (await page.evaluate(() => document.documentElement.classList.contains('dark'))) {
       await page.getByRole('banner').getByTitle(/^(Light|Dark) Mode$/).click()
     }
-    await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'AI Backends', exact: true }).click()
+    await openSettingsPage(page, 'providers')
     await expect(page.getByText('LOCAL', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
     const contrasts = await page.evaluate(() => {
       const lum = (c: number[]) => {

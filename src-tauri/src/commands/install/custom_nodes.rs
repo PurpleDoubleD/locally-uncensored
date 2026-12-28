@@ -570,7 +570,7 @@ pub(crate) fn install_node_requirements(
         return Err(format!(
             "Custom node {} cloned, but cannot install requirements: \
              no Python available. Install Python first \
-             (Settings → ComfyUI → Install Python).",
+             (Settings → Pictures and video → ComfyUI → Install Python).",
             node_name
         ));
     }

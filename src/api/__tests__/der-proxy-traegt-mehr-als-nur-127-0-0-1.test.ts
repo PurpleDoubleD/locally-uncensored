@@ -105,7 +105,7 @@ describe('der Anthropic-Anbieter spricht dieselbe Sprache', () => {
     expect(e.message).not.toContain('proxy_localhost_stream_chunked')
     expect(e.message).toContain('Claude Relay')
     expect(e.message).toContain('127.0.0.1:8787')
-    expect(e.message).toContain('Settings, AI Backends')
+    expect(e.message).toContain('Settings, Providers')
     // Der alte Text: die Zeile, die keine Frage beantwortet.
     expect(e.message).not.toBe('Anthropic: Request failed')
   })

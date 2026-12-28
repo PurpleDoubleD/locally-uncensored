@@ -20,8 +20,8 @@ import { isGitMissing } from '../../lib/git-missing'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-const BTN_ACCENT = 'px-2 py-1 rounded t-micro bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 transition-colors disabled:opacity-30'
-const BTN_PLAIN = 'px-2 py-1 rounded t-micro bg-white/5 text-gray-400 hover:text-gray-200 hover:bg-white/10 transition-colors disabled:opacity-30'
+const BTN_ACCENT = 'set-btn'
+const BTN_PLAIN = 'set-btn'
 
 /** "github.com/owner/repo" for a list row. */
 function shortOrigin(origin: string): string {
@@ -40,7 +40,7 @@ function stateLine(pack: NodePack): string {
 type Busy = { kind: 'install' | 'update' | 'remove' | 'restart'; label: string }
 
 /**
- * Settings, ComfyUI node packs (GitHub wish #14): what sits in
+ * Settings, Pictures and video, ComfyUI node packs (GitHub wish #14): what sits in
  * ComfyUI/custom_nodes, a field for a Git link, Update and Remove per pack.
  * Windows and Linux only; the Mac has no ComfyUI and never renders this.
  */
@@ -149,7 +149,7 @@ export function CustomNodesSettings() {
 
       {!unavailable && (
         <div className="space-y-1">
-          <span className="t-body text-gray-700 dark:text-gray-400">Install from a Git link</span>
+          <span className="t-body text-gray-700 dark:text-gray-300">Install from a Git link</span>
           <div className="flex gap-1.5">
             <input
               type="text"
@@ -157,7 +157,7 @@ export function CustomNodesSettings() {
               value={link}
               onChange={(e) => { setLink(e.target.value); setConfirming(null); setError('') }}
               placeholder="https://github.com/owner/repo"
-              className="flex-1 min-w-0 px-2 py-1 rounded-lg border t-micro font-mono bg-transparent border-white/10 text-gray-300 focus:outline-none focus:border-white/25"
+              className="set-field flex-1 min-w-0 font-mono"
             />
             <button
               onClick={() => { if (parsed?.ok) setConfirming({ url: parsed.url, folder: parsed.folder }) }}
@@ -169,8 +169,8 @@ export function CustomNodesSettings() {
           </div>
           {parsed && !parsed.ok && <p className={`t-micro ${HINWEIS_TEXT.ruhig}`}>{parsed.reason}</p>}
           {confirming && (
-            <div className="rounded-lg border border-white/10 bg-white/[0.03] p-2 space-y-1.5" data-testid="node-pack-confirm">
-              <p className="t-micro text-gray-300 leading-relaxed">{FOREIGN_CODE_NOTICE}</p>
+            <div className="set-block space-y-1.5" data-testid="node-pack-confirm">
+              <p className="t-micro text-gray-700 dark:text-gray-300 leading-relaxed">{FOREIGN_CODE_NOTICE}</p>
               <p className="t-micro text-gray-500 font-mono break-all">
                 {confirming.url} into custom_nodes/{confirming.folder}
               </p>
@@ -189,7 +189,7 @@ export function CustomNodesSettings() {
       )}
 
       {busy && (
-        <div className="flex items-center gap-1.5 t-micro text-gray-400">
+        <div className="flex items-center gap-1.5 t-micro text-gray-700 dark:text-gray-300">
           <Loader2 size={11} className="animate-spin shrink-0" />
           <span>{busy.label}</span>
         </div>
@@ -205,7 +205,7 @@ export function CustomNodesSettings() {
             ))}
           </div>
           {log.lines.length > 8 && (
-            <button onClick={() => setShowLog((s) => !s)} className="t-micro text-gray-500 hover:text-gray-300">
+            <button onClick={() => setShowLog((s) => !s)} className="t-micro text-gray-500 hover:text-gray-800 dark:hover:text-gray-200">
               {showLog ? 'Show the last lines only' : `Show the full log (${log.lines.length} lines)`}
             </button>
           )}
@@ -225,7 +225,7 @@ export function CustomNodesSettings() {
       {!unavailable && (
         <div className="space-y-1 pt-1">
           <div className="flex items-center justify-between">
-            <span className="t-body text-gray-700 dark:text-gray-400">
+            <span className="t-body text-gray-700 dark:text-gray-300">
               Installed{list?.available ? ` (${packs.length})` : ''}
             </span>
             <button
@@ -233,13 +233,13 @@ export function CustomNodesSettings() {
               disabled={loading || busy !== null}
               title="Read the custom_nodes folder again"
               aria-label="Refresh the node pack list"
-              className="p-1 rounded text-gray-500 hover:text-gray-300 disabled:opacity-30"
+              className="p-1 rounded text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 disabled:opacity-30"
             >
               <RefreshCw size={11} className={loading ? 'animate-spin' : ''} />
             </button>
           </div>
           {list?.available && (
-            <p className="t-micro text-gray-600 font-mono break-all">{list.path}</p>
+            <p className="t-micro text-gray-500 font-mono break-all">{list.path}</p>
           )}
           {list?.available && packs.length === 0 && (
             <p className="t-micro text-gray-500">No node packs in this folder yet.</p>
@@ -249,7 +249,7 @@ export function CustomNodesSettings() {
               const noUpdate = whyNoUpdate(pack)
               const key = `${pack.inDisabledDir ? 'd/' : ''}${pack.folder}`
               return (
-                <li key={key} className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-2 py-1.5">
+                <li key={key} className="set-block">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -270,7 +270,7 @@ export function CustomNodesSettings() {
                         <p className="t-micro text-gray-500 font-mono break-all">{shortOrigin(pack.origin)}</p>
                       )}
                       {pack.kind === 'git' && stateLine(pack) && (
-                        <p className="t-micro text-gray-600 flex items-center gap-1">
+                        <p className="t-micro text-gray-500 flex items-center gap-1">
                           <GitBranch size={9} className="shrink-0" /> {stateLine(pack)}
                         </p>
                       )}
@@ -302,7 +302,7 @@ export function CustomNodesSettings() {
               )
             })}
           </ul>
-          <p className="t-micro text-gray-600 leading-relaxed">
+          <p className="t-micro text-gray-500 leading-relaxed">
             Remove moves the folder to the trash, so you can restore it from there.
           </p>
         </div>

@@ -38,6 +38,7 @@ import { useCodexConfirmStore } from '../../stores/codexConfirmStore'
 import { SYSTEM_DIALOG_WAIT_LINE, useApprovalWaitStore } from '../../lib/agent-core/agent-approval'
 import { suggestRuleFor } from '../../lib/agent-core/command-rules'
 import { toolCallTitle, diffStat, shellExitCode, hasToolTitle, stripAnsi } from '../../lib/tool-call-title'
+import { isSecondClick } from '../../hooks/useEscapeRejects'
 import { toolRegistry } from '../../api/mcp/tool-registry'
 import { jumpToChange, jumpToFile } from '../../lib/panel-jump'
 import { useSidePanelStore } from '../../stores/sidePanelStore'
@@ -181,8 +182,8 @@ const FILE_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'image_read'
 
 interface Props {
   toolCall: AgentToolCall
-  onApprove?: () => void
-  onReject?: () => void
+  onApprove?: (toolCallId: string) => void
+  onReject?: (toolCallId: string) => void
 }
 
 // Complete over the registry (audit D4): 16 of 29 tools had no entry and fell
@@ -781,9 +782,8 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
               {/* Approval buttons — subtle green / red as the user
                   asked for ("approve grün, reject rot, sauber, keine
                   Neonfarben"). Sits inline in the pending tool block
-                  instead of a popup over the input. Enter / Esc still
-                  trigger the head-of-queue approval (handled in
-                  ChatView). */}
+                  instead of a popup over the input. Esc rejects from
+                  anywhere (ChatView); no key approves by itself. */}
               {/* 3.1.7: the call reaches outside the chat's folders. Said in
                   words, and answered here at the computer only. */}
               {isPending && toolCall.reach && (
@@ -794,7 +794,7 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
               {isPending && onApprove && onReject && (
                 <div className="flex items-center gap-1.5 pt-1">
                   <button
-                    onClick={(e) => { e.stopPropagation(); onApprove() }}
+                    onClick={(e) => { e.stopPropagation(); if (!isSecondClick(e)) onApprove(toolCall.id) }}
                     className="flex items-center gap-1 px-2.5 py-1 rounded t-micro font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 dark:bg-emerald-500/10 hover:bg-emerald-500/15 dark:hover:bg-emerald-500/15 border border-emerald-500/20 dark:border-emerald-500/25 transition-colors"
                   >
                     <Check size={10} /> Approve
@@ -803,8 +803,9 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                     <button
                       onClick={(e) => {
                         e.stopPropagation()
+                        if (isSecondClick(e)) return
                         useCommandRulesStore.getState().allow(toolCall.ruleScope!, alwaysRule)
-                        onApprove()
+                        onApprove(toolCall.id)
                       }}
                       data-testid="approve-always-here"
                       title="Approves this command, and from now on commands that start like this run without asking in this folder. You can remove the rule in Settings → Agent."
@@ -817,8 +818,9 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                     <button
                       onClick={(e) => {
                         e.stopPropagation()
+                        if (isSecondClick(e)) return
                         allowReachForChat(activeConvId)
-                        onApprove()
+                        onApprove(toolCall.id)
                       }}
                       data-testid="approve-outside-for-chat"
                       title="Approves this call, and for the rest of this chat (until LU quits) the agent reads, writes and runs outside its folders without this extra question. Cards for system folders, the registry and admin rights still come."
@@ -828,12 +830,12 @@ A user 2026-06-07 fix this lived inside the collapsed details, so a
                     </button>
                   )}
                   <button
-                    onClick={(e) => { e.stopPropagation(); onReject() }}
+                    onClick={(e) => { e.stopPropagation(); onReject(toolCall.id) }}
                     className="flex items-center gap-1 px-2.5 py-1 rounded t-micro font-medium text-red-700 dark:text-red-300 bg-red-500/10 dark:bg-red-500/10 hover:bg-red-500/15 dark:hover:bg-red-500/15 border border-red-500/20 dark:border-red-500/25 transition-colors"
                   >
                     <X size={10} /> Reject
                   </button>
-                  <span className="ml-1 t-micro text-gray-400 dark:text-gray-600 font-mono">⏎ / Esc</span>
+                  <span className="ml-1 t-micro text-gray-400 dark:text-gray-600 font-mono">Esc rejects</span>
                 </div>
               )}
             </div>

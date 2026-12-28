@@ -4,7 +4,7 @@
  *
  * R13D Nebenfund 1 (3.0.1 box-gruen r13d, 2026-09-21): add two custom local
  * OpenAI-compatible providers in a row and remove both again, and the LU
- * Engine card is gone from Settings, AI Backends, Providers, with no card
+ * Engine card is gone from Settings, Models, Providers, with no card
  * anywhere and no restart bringing it back. Root cause lives in
  * `lib/openai-slot-handover.ts`: the shared `openai` slot remembers only ONE
  * displaced backend (`ProviderConfig.displaced`, a single object, not a

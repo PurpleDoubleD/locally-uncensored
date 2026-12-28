@@ -73,7 +73,7 @@ describe('ein fremder lokaler Server, der nicht laeuft', () => {
     const e = await fehlerVon(new OpenAIProvider(lmStudio).chatStream('irgendwas', []))
     expect(e.message).toContain('LM Studio')
     expect(e.message).toContain('127.0.0.1:1234')
-    expect(e.message).toContain('Settings, AI Backends')
+    expect(e.message).toContain('Settings, Providers')
     expect(e.message).not.toContain('proxy_localhost_stream_chunked')
     expect(e.message).not.toMatch(/network/i)
   })

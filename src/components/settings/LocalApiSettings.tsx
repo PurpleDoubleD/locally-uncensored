@@ -7,6 +7,7 @@ import {
 } from '../../lib/local-api'
 import { backendCall } from '../../api/backend'
 import { InlineToggle } from './InlineToggle'
+import { SettingRow, SettingSwitch } from './SettingRow'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
 
 /**
@@ -69,33 +70,16 @@ export function LocalApiSettings() {
 
   return (
     <div className="space-y-3">
-      <p className="t-micro text-gray-600">
+      <p className="t-micro text-gray-500">
         One OpenAI-compatible address for every model on this machine: LU Engine, Ollama
         and LM Studio under a single URL. Anything that can talk to OpenAI can talk to your
         local models through it. It always needs the API key LU generates below, also on
         this machine.
       </p>
 
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-xs font-medium">Local API</div>
-          <div className="t-micro text-gray-600">{reichweiteText(lan)}</div>
-        </div>
-        <button
-          onClick={() => (laeuft ? stoppen() : starten())}
-          disabled={!laeuft && !startbar.ok}
-          data-testid="local-api-toggle"
-          className={`px-3 py-1.5 rounded text-xs transition-colors ${
-            laeuft
-              ? 'bg-red-600/80 hover:bg-red-600 text-white'
-              : startbar.ok
-                ? 'bg-blue-600 hover:bg-blue-500 text-white'
-                : 'bg-gray-700 text-gray-500 cursor-not-allowed'
-          }`}
-        >
-          {laeuft ? 'Stop' : 'Start'}
-        </button>
-      </div>
+      <SettingRow label="Local API" hint={reichweiteText(lan)}>
+        <SettingSwitch label="Local API" on={laeuft} onChange={() => (laeuft ? stoppen() : starten())} disabled={!laeuft && !startbar.ok} testId="local-api-toggle" />
+      </SettingRow>
 
       {/* Beide Zeilen halten den Start auf, also tragen sie denselben Ton: wer
           hier nichts tut, bekommt keine API. Frueher stand die obere in Gelb
@@ -112,47 +96,29 @@ export function LocalApiSettings() {
             {nutzungZeilen(nutzung.u, nutzung.jetzt).map(({ feld, wert }) => (
               <div key={feld} className={`flex items-center justify-between gap-2 ${feld === 'Last model' ? 'col-span-2' : ''}`}>
                 <span className="t-micro text-gray-500">{feld}</span>
-                <span className="t-mono text-gray-300 truncate" title={wert}>{wert}</span>
+                <span className="t-mono text-gray-700 dark:text-gray-300 truncate" title={wert}>{wert}</span>
               </div>
             ))}
           </div>
-          {ohneZahlenText(nutzung.u) && <div className="t-micro text-gray-600">{ohneZahlenText(nutzung.u)}</div>}
+          {ohneZahlenText(nutzung.u) && <div className="t-micro text-gray-500">{ohneZahlenText(nutzung.u)}</div>}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <label className="t-micro text-gray-500">
-          Port
-          <input
-            type="number"
-            value={port}
-            onChange={(e) => setPort(Number(e.target.value))}
-            disabled={laeuft}
-            className="mt-1 w-full bg-black/30 border border-white/10 rounded px-2 py-1 text-xs disabled:opacity-50"
-          />
-          {!portUrteil.ok && <span className={`block mt-1 ${HINWEIS_TEXT.fehler}`}>{portUrteil.grund}</span>}
-        </label>
-        <div className="t-micro text-gray-500">
-          Reachable on the network
-          <div className="mt-1">
-            <InlineToggle
-              enabled={lan}
-              onChange={() => setLan(!lan)}
-              label={lan ? 'LAN' : 'this machine only'}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="t-micro text-gray-500">Start with LU</div>
-          <div className="t-micro text-gray-600">Starts the API every time LU opens, with the settings above. Useful when LU runs on a server.</div>
-        </div>
+      <div>
+        <SettingRow label="Port" hint={portUrteil.ok ? undefined : <span className={HINWEIS_TEXT.fehler}>{portUrteil.grund}</span>}>
+          <input aria-label="Port" type="number" value={port} onChange={(e) => setPort(Number(e.target.value))} disabled={laeuft} className="set-field w-24 text-right" />
+        </SettingRow>
         <InlineToggle
+          label="Reachable on the network"
+          hint={lan ? 'Every device in your network can reach it, with the key.' : 'This machine only.'}
+          enabled={lan}
+          onChange={() => setLan(!lan)}
+        />
+        <InlineToggle
+          label="Start with LU"
+          hint="Starts the API every time LU opens, with the settings above. Useful when LU runs on a server."
           enabled={mitLuStarten}
           onChange={() => setMitLuStarten(!mitLuStarten)}
-          label={mitLuStarten ? 'on' : 'off'}
         />
       </div>
 
@@ -169,9 +135,9 @@ export function LocalApiSettings() {
           onBlur={() => setCorsRoh(corsOrigins.join(', '))}
           disabled={laeuft}
           placeholder="http://localhost:3000"
-          className="w-full bg-black/30 border border-white/10 rounded px-2 py-1 t-mono text-xs disabled:opacity-50"
+          className="set-field w-full t-mono"
         />
-        <div className="t-micro text-gray-600">{corsText(corsOrigins)}</div>
+        <div className="t-micro text-gray-500">{corsText(corsOrigins)}</div>
       </div>
 
       <div className="space-y-1">
@@ -185,15 +151,15 @@ export function LocalApiSettings() {
             type={zeigeToken ? 'text' : 'password'}
             value={token}
             placeholder="none yet"
-            className="flex-1 bg-black/30 border border-white/10 rounded px-2 py-1 text-xs font-mono"
+            className="set-field flex-1 font-mono"
           />
-          <button onClick={() => setZeigeToken((v) => !v)} className="p-1 text-gray-500 hover:text-gray-300" title={zeigeToken ? 'Hide' : 'Show'}>
+          <button onClick={() => setZeigeToken((v) => !v)} className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200" title={zeigeToken ? 'Hide' : 'Show'}>
             {zeigeToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
           </button>
-          <button onClick={() => kopiere('token', token)} disabled={!token} className="p-1 text-gray-500 hover:text-gray-300 disabled:opacity-30" title="Copy">
+          <button onClick={() => kopiere('token', token)} disabled={!token} className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 disabled:opacity-30" title="Copy">
             {kopiert === 'token' ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
-          <button onClick={() => neuesToken()} disabled={laeuft} className="px-2 py-1 rounded t-micro bg-white/5 hover:bg-white/10 disabled:opacity-40">
+          <button onClick={() => neuesToken()} disabled={laeuft} className="set-btn">
             {token ? 'New' : 'Generate'}
           </button>
         </div>
@@ -207,7 +173,7 @@ export function LocalApiSettings() {
               <code className="flex-1 truncate bg-black/30 border border-white/10 rounded px-2 py-1 t-mono">
                 {feld === 'API Key' && !zeigeToken ? '•'.repeat(16) : wert}
               </code>
-              <button onClick={() => kopiere(feld, wert)} className="p-1 text-gray-500 hover:text-gray-300" title="Copy">
+              <button onClick={() => kopiere(feld, wert)} className="p-1 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200" title="Copy">
                 {kopiert === feld ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
@@ -228,7 +194,7 @@ export function LocalApiSettings() {
           onClick={() => setAnleitungOffen((v) => !v)}
           aria-expanded={anleitungOffen}
           data-testid="local-api-howto"
-          className="flex items-center gap-1 t-micro text-gray-400 hover:text-gray-200"
+          className="flex items-center gap-1 t-micro text-gray-700 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-200"
         >
           {anleitungOffen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
           Use with SillyTavern / other apps
@@ -237,7 +203,7 @@ export function LocalApiSettings() {
           <div className="mt-2 space-y-2">
             {clientAnleitung(base).map((a) => (
               <div key={a.titel}>
-                <div className="t-micro text-gray-400">{a.titel}</div>
+                <div className="t-micro text-gray-700 dark:text-gray-300">{a.titel}</div>
                 <ol className="list-decimal pl-4 space-y-0.5">
                   {a.schritte.map((s) => (
                     <li key={s} className="t-micro text-gray-500 break-words">{s}</li>

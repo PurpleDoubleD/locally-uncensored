@@ -26,8 +26,8 @@ interface Props {
   notes?: BandNote[]
   renderNote?: (block: AgentBlock) => ReactNode
   pendingApprovalId?: string | null
-  onApprove?: () => void
-  onReject?: () => void
+  onApprove?: (toolCallId: string) => void
+  onReject?: (toolCallId: string) => void
 }
 
 /**

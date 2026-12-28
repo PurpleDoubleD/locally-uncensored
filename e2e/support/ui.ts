@@ -130,3 +130,30 @@ export async function answerWorkspaceAsk(page: Page): Promise<void> {
   await sandbox.click()
   await expect(page.getByTestId('workspace-ask')).toHaveCount(0, { timeout: 10_000 })
 }
+
+/**
+ * Opens one page of the settings (3.1.9: one page per topic, in a rail on the
+ * left, or in a list where the window has no room for the rail). `id` is the
+ * page id of src/components/settings/settings-nav.ts.
+ */
+export async function openSettingsPage(page: Page, id: string): Promise<void> {
+  const shown = page.getByTestId('settings-page')
+  if (!(await shown.isVisible().catch(() => false))) {
+    const nav = page.getByRole('navigation', { name: 'Main' })
+    const direct = nav.getByRole('button', { name: 'Settings', exact: true })
+    const menu = nav.getByRole('button', { name: 'Main navigation' })
+    await expect(direct.or(menu).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
+    if (await direct.isVisible()) await direct.click()
+    else {
+      await menu.click()
+      await nav.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    }
+    await expect(shown).toBeVisible({ timeout: 15_000 })
+  }
+  const inRail = page.locator(`[data-settings-page="${id}"]`)
+  const strip = page.getByTestId('account-strip')
+  if (id === 'account' && (await strip.isVisible().catch(() => false))) await strip.getByRole('button').first().click()
+  else if (await inRail.isVisible().catch(() => false)) await inRail.click()
+  else await page.getByTestId('settings-page-select').selectOption(id)
+  await expect(shown).toHaveAttribute('data-page', id)
+}

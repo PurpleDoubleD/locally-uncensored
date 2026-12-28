@@ -6,7 +6,7 @@
  * picker, pick an LM Studio model, then click an LU Engine tile. From there
  * the picker lists LU Engine models only, although LM Studio's server is still
  * up on 1234, and the card that offers to start it stays away, correctly,
- * because it IS running. The way back was Settings, AI Backends, Providers,
+ * because it IS running. The way back was Settings, Models, Providers,
  * Enable on the standby card, and nothing in the picker said so. The way out
  * had been one click.
  *

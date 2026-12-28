@@ -125,7 +125,7 @@ export async function run(page: Page, text = 'The cart total ignores the count. 
   await answerWorkspaceAsk(page)
   if (!approve) return
   await expect(async () => {
-    const yes = page.getByRole('button', { name: /^(Approve|Apply|Apply all|Run ⏎|Run)$/ }).first()
+    const yes = page.getByRole('button', { name: /^(Approve|Apply|Apply all|Run)$/ }).first()
     if (await yes.isVisible().catch(() => false)) await yes.click()
     await expect(page.getByRole('main').getByText('The shop runs on port 4173.')).toBeVisible({ timeout: 300 })
     // Nothing left that waits for a yes.

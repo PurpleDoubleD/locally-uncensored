@@ -10,7 +10,7 @@
 // progress on screen.
 
 import { useMemo, useState } from 'react'
-import { Upload, FileText, CheckCircle2, AlertTriangle, Loader2, MessagesSquare } from 'lucide-react'
+import { Upload, FileText, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react'
 import { Hinweis } from '../ui/Hinweis'
 import { conversationToFile, type NormalisedConversation, type ParseProgress } from '../../lib/parsers/chatbot-export'
 import { parseExportFileOffThread } from '../../lib/parsers/chatbot-export-offthread'
@@ -177,12 +177,9 @@ export function ChatbotImporter() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2.5 p-2.5 rounded-lg border border-blue-200 dark:border-blue-500/20 bg-blue-50 dark:bg-blue-500/[0.08] text-blue-900 dark:text-blue-200">
-        <MessagesSquare size={14} className="mt-0.5 shrink-0" />
-        <div className="t-micro leading-relaxed">
-          <strong>Bring your chat history over.</strong> Choose a ChatGPT export and every conversation becomes its own chat here, with its title, its date and its messages. Images and files from the export are not copied; a short note marks where they were. Everything stays on this machine.
-        </div>
-      </div>
+      <p className="t-micro text-gray-500 max-w-[58ch]">
+        Bring your chat history over. Choose a ChatGPT export and every conversation becomes its own chat here, with its title, its date and its messages. Images and files from the export are not copied; a short note marks where they were. Everything stays on this machine.
+      </p>
 
       <div>
         <label className="block cursor-pointer">
@@ -193,7 +190,7 @@ export function ChatbotImporter() {
             disabled={busy}
             className="sr-only"
           />
-          <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 text-[0.7rem] ${
+          <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 t-body ${
             busy
               ? 'border-white/8 text-gray-500 cursor-not-allowed'
               : 'border-white/15 hover:border-white/30 text-gray-300 hover:bg-white/[0.03]'
@@ -202,7 +199,7 @@ export function ChatbotImporter() {
             <span>{parsing ? parseProgressText(parseProgress) : 'Choose export file (.zip or .json)'}</span>
           </div>
         </label>
-        <div className="text-[0.55rem] text-gray-500 mt-1 leading-relaxed">
+        <div className="t-micro text-gray-500 mt-1 leading-relaxed">
           In ChatGPT: Settings, Data controls, Export data. The mail that follows links to a .zip; choose that file, or the <code className="font-mono">conversations.json</code> inside it. Exports from other chatbots in the same form work too.
         </div>
       </div>
@@ -224,7 +221,7 @@ export function ChatbotImporter() {
       {conversations.length > 0 && (
         <>
           <div className="flex items-center justify-between gap-2 t-micro">
-            <span className="text-gray-400">
+            <span className="text-gray-700 dark:text-gray-300">
               {countLabel(conversations.length, 'conversation')} found
               {' · '}
               {formatCount(selected.size)} selected
@@ -233,7 +230,7 @@ export function ChatbotImporter() {
             </span>
             <button
               onClick={toggleAll}
-              className="shrink-0 text-gray-400 hover:text-white disabled:opacity-40"
+              className="shrink-0 text-gray-700 dark:text-gray-300 hover:text-white disabled:opacity-40"
               disabled={importing || filtered.length === 0}
             >
               {allFilteredSelected ? 'Select none' : 'Select all'}
@@ -248,7 +245,7 @@ export function ChatbotImporter() {
               placeholder="Filter by title"
               aria-label="Filter conversations by title"
               disabled={importing}
-              className="w-full px-2 py-1 rounded border border-white/10 bg-transparent t-micro text-gray-200 placeholder:text-gray-500 focus:outline-none focus:border-white/25"
+              className="set-field w-full"
             />
           )}
 
@@ -272,8 +269,8 @@ export function ChatbotImporter() {
                     className="mt-0.5"
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="t-micro text-gray-200 truncate">{c.title}</div>
-                    <div className="text-[0.55rem] text-gray-500">
+                    <div className="t-micro text-gray-700 dark:text-gray-300 truncate">{c.title}</div>
+                    <div className="t-micro text-gray-500">
                       {countLabel(c.messageCount, 'message')}
                       {date ? ` · ${new Date(date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}` : ''}
                     </div>
@@ -293,7 +290,7 @@ export function ChatbotImporter() {
             {filtered.length > limit && (
               <button
                 onClick={() => setLimit(l => l + PAGE)}
-                className="w-full py-1 t-micro text-gray-400 hover:text-white"
+                className="w-full py-1 t-micro text-gray-700 dark:text-gray-300 hover:text-white"
               >
                 Show {formatCount(Math.min(PAGE, filtered.length - limit))} more ({formatCount(filtered.length - limit)} not shown)
               </button>
@@ -307,7 +304,7 @@ export function ChatbotImporter() {
             <button
               onClick={() => void handleImportChats()}
               disabled={selected.size === 0 || importing}
-              className="px-3 py-1.5 rounded text-[0.7rem] font-medium bg-blue-500 hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed text-white inline-flex items-center gap-1.5"
+              className="set-btn"
             >
               {importing ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
               {importing && importProgress
@@ -318,7 +315,7 @@ export function ChatbotImporter() {
               onClick={() => void handleImportDocuments()}
               disabled={selected.size === 0 || importing || !conversationId}
               title={conversationId ? undefined : 'Open a chat first'}
-              className="px-2 py-1.5 rounded t-micro text-gray-400 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-2 py-1.5 rounded t-micro text-gray-700 dark:text-gray-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Add to the open chat's documents instead
             </button>

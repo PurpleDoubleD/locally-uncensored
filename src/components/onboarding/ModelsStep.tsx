@@ -180,7 +180,7 @@ export function ModelsStep({ skin, scan, fleet, step, setStep, pulledModels, set
       // zaehlt die `useState` des Ordners).
       destDir = settingsOverride || (await detectProviderModelPath(providers.openai?.name || 'LM Studio'))
       if (!destDir) {
-        setDownloadError('Could not determine model directory. Please check app permissions, or set a custom path in Settings → Models.')
+        setDownloadError('Could not determine model directory. Please check app permissions, or set a custom path in Settings → Storage.')
         return
       }
     }

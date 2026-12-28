@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
@@ -124,15 +125,13 @@ test('Chat: der Composer im Fokus traegt eine Haarlinie, keinen Akzentrahmen', a
 
 test('Einstellungen: ein Textfeld im Fokus', async ({ page }) => {
   await bootLokal(page)
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click()
+  await openSettingsPage(page, 'chat')
   // Das erste sichtbare Textfeld des Blattes, welches es auch sei: die neue
   // Regel gilt allen, und ein namentlich gesuchtes Feld haette nur bewiesen,
   // dass genau dieses eine stimmt.
-  // Die Abschnitte des Blattes sind zugeklappt; „Generation" traegt die
-  // Zahlenfelder (Max Tokens und Nachbarn). Ein `type="number"` ist eine
+  // Die Seite Chat traegt die Zahlenfelder (Max Tokens und Nachbarn). Ein `type="number"` ist eine
   // Texteingabe im Sinne der neuen Regel: man schreibt hinein.
-  await page.getByRole('button', { name: 'Generation', exact: true }).first().click()
-  const feld = page.locator('input[type="text"], input[type="number"], input:not([type])').first()
+  const feld = page.getByTestId('settings-page').locator('input[type="text"], input[type="number"], input:not([type])').first()
   await expect(feld).toBeVisible()
   await feld.scrollIntoViewIfNeeded()
   console.log('Settings-Feld:', await feld.evaluate((e: HTMLInputElement) =>

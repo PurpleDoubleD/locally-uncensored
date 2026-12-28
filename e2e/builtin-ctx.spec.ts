@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
-import { openNewChat } from './support/ui'
+import { openNewChat, openSettingsPage } from './support/ui'
 
 /**
  * ENG-5 acceptance — the built-in engine's context window is HONEST end to end:
@@ -9,7 +9,7 @@ import { openNewChat } from './support/ui'
  *      tuning is injected from settings into swap_bundled_model), and the
  *      TokenCounter denominator follows the engine's reported ctx — not a
  *      hardcoded guess (the pre-2.6.0 counter lied with a fixed 16k).
- *   2. The Settings → AI Backends expert panel (ENG-2) shows the live engine
+ *   2. The Settings → Providers expert panel (ENG-2) shows the live engine
  *      status incl. its real ctx and "Apply & Restart Engine" relaunches with
  *      the edited tuning.
  *
@@ -152,12 +152,10 @@ test('context dropdown relaunches the built-in engine and the counter follows', 
 test('expert panel shows live engine status and Apply & Restart uses the edited tuning', async ({ page }) => {
   await completeBuiltinOnboarding(page)
 
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: /AI Backends/i }).click()
+  await openSettingsPage(page, 'engine')
 
   // The expert section only renders while the managed engine occupies the
-  // openai slot, which the onboarding just configured. It is a collapsed
-  // <Section>; open it first.
+  // openai slot, which the onboarding just configured.
   //
   // Der Abschnitt hiess bis zum 02.09.2026 "Built-in Engine (expert)", die
   // Zeile darunter "Expert settings for the built-in engine". Commit 69cfeaf0
@@ -166,7 +164,6 @@ test('expert panel shows live engine status and Apply & Restart uses the edited 
   // im Satz oben weiter der openai-Slot. Der Test wurde nicht mitgezogen und
   // war seitdem rot; in der gebauten Windows-App am 04.09.2026 nachgesehen,
   // dort kommt "Built-in Engine" nirgends mehr vor.
-  await page.getByRole('button', { name: /LU Engine \(expert\)/i }).click()
   await expect(page.getByText(/Expert settings for the LU Engine/i)).toBeVisible()
   await expect(page.getByText(/Engine running/)).toBeVisible()
   // `ctx 8192`, nicht `ctx 8,192`. Auch das ist Gegenprobe G2 vom 04.09.2026:

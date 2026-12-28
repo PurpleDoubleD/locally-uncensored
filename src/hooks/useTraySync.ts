@@ -146,8 +146,8 @@ async function refresh(): Promise<void> {
 export function openTrayAction(action: unknown): void {
   const ui = useUIStore.getState()
   if (action === 'models') ui.setView('models')
-  // The account and its plan live in Settings → General (AccountPanel).
-  else if (action === 'plan') ui.openSettingsAt({ tab: 'general' })
+  // The account and its plan live in Settings, at the foot of the rail (AccountPanel).
+  else if (action === 'plan') ui.openSettingsAt({ page: 'account' })
 }
 
 export function useTraySync(): void {

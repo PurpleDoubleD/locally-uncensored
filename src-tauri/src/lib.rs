@@ -90,6 +90,8 @@ mod e2e_remote;
 mod test_login;
 mod runtime_root;
 mod storage_move;
+#[cfg(desktop)]
+mod system_ask;
 mod system_tray;
 mod tray_menu;
 // Watchers: tasks the AI runs by itself at a set time (watchers.rs).

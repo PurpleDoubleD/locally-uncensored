@@ -19,7 +19,8 @@
 
 import { useEffect, useRef } from 'react'
 import { Terminal } from 'lucide-react'
-import { useCodexConfirmStore } from '../../stores/codexConfirmStore'
+import { useCodexConfirmStore, type CodexConfirmRequest } from '../../stores/codexConfirmStore'
+import { isSecondClick, useEscapeRejects } from '../../hooks/useEscapeRejects'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { toolRegistry } from '../../api/mcp/tool-registry'
 import { useCommandRulesStore } from '../../stores/commandRulesStore'
@@ -40,33 +41,44 @@ export function plainCommandOf(args: Record<string, unknown> | undefined, window
   return loud.length === 0 ? args.command.trim() : null
 }
 
-/** The keys are in the right panel, in its shell for one, on its switch, or in
- *  a field with text in it. They stay there: the Enter meant for that would run the command. */
-function typesElsewhere(): boolean {
-  const at = document.activeElement
-  return !!at?.closest('[data-testid="panel-frame"], [data-testid="panel-overlay"], [data-testid="panel-toggle"]') || ((at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value.trim() !== '')
+/** A number per request, so every request gets a card of its own. */
+const cardIds = new WeakMap<CodexConfirmRequest, string>()
+let lastCardId = 0
+function cardId(req: CodexConfirmRequest): string {
+  let id = cardIds.get(req)
+  if (!id) cardIds.set(req, (id = `card-${++lastCardId}`))
+  return id
 }
 
+/**
+ * The card never takes the focus. It used to put it on Run, so a space or an
+ * Enter meant for the message ran the command (4.0.0). And it is keyed by the
+ * request: with one card for all, the focus stayed on Run when the next
+ * command came in, and a held Enter ran that one too, unseen.
+ */
 export function CodexConfirmDialog() {
   const pending = useCodexConfirmStore((s) => s.pending)
-  const answer = useCodexConfirmStore((s) => s.answer)
+  return pending ? <ConfirmCard key={cardId(pending)} pending={pending} /> : null
+}
+
+function ConfirmCard({ pending }: { pending: CodexConfirmRequest }) {
+  const answerHead = useCodexConfirmStore((s) => s.answer)
+  // Only the request on this card, never the one behind it.
+  const answer = (allow: boolean) => {
+    if (useCodexConfirmStore.getState().pending === pending) answerHead(allow)
+  }
   const updateSettings = useSettingsStore((s) => s.updateSettings)
   const allowRule = useCommandRulesStore((s) => s.allow)
   const card = useRef<HTMLDivElement>(null)
-  const yes = useRef<HTMLButtonElement>(null)
 
   // The card is the one thing the run waits for, so it must be on screen the
   // moment it exists. The transcript's auto-scroll only follows while the
   // reader sits near the bottom; a reader who scrolled up to check the plan
   // never saw the card and the run looked stuck (t10, 2026-09-06).
   useEffect(() => {
-    if (pending) card.current?.scrollIntoView({ block: 'nearest' })
-  }, [pending])
-  useEffect(() => {
-    if (pending && !typesElsewhere()) yes.current?.focus()
-  }, [pending])
-
-  if (!pending) return null
+    card.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  useEscapeRejects(cardId(pending), () => answer(false))
 
   const plain = plainCommandOf(pending.args)
   const cwd = typeof pending.args?.cwd === 'string' && pending.args.cwd.trim() ? pending.args.cwd.trim() : null
@@ -118,15 +130,14 @@ export function CodexConfirmDialog() {
 
         <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2 pb-2.5">
           <button
-            ref={yes}
-            onClick={() => answer(true)}
+            onClick={(e) => { if (!isSecondClick(e)) answer(true) }}
             className="lu-control lu-primary inline-flex items-center gap-1.5 px-3 t-control font-medium"
           >
-            Run <kbd className="t-micro opacity-60 font-sans">⏎</kbd>
+            Run
           </button>
           {rule && (
             <button
-              onClick={alwaysHere}
+              onClick={(e) => { if (!isSecondClick(e)) alwaysHere() }}
               data-testid="confirm-always-here"
               title="Runs this command, and from now on commands that start like this run without asking in this folder. You can remove the rule in Settings → Agent."
               className="inline-flex items-center gap-1 px-3 py-1 rounded-md t-control text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors max-w-full"
@@ -138,7 +149,7 @@ export function CodexConfirmDialog() {
           )}
           {pending.reach && chatAllowanceCovers(pending.reach.risks) && pending.conversationId && (
             <button
-              onClick={() => { allowReachForChat(pending.conversationId); answer(true) }}
+              onClick={(e) => { if (isSecondClick(e)) return; allowReachForChat(pending.conversationId); answer(true) }}
               data-testid="confirm-outside-for-chat"
               title="Runs this call, and for the rest of this chat (until LU quits) the agent works outside its folders without this extra question. Cards for system folders, the registry and admin rights still come."
               className="inline-flex items-center gap-1 px-3 py-1 rounded-md t-control text-gray-800 dark:text-gray-100 border border-gray-300 dark:border-white/15 hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors"
@@ -154,7 +165,7 @@ export function CodexConfirmDialog() {
           </button>
           <div className="flex-1" />
           <button
-            onClick={stopAsking}
+            onClick={(e) => { if (!isSecondClick(e)) stopAsking() }}
             // What the click does, not more: it allows this command and
             // clears a switch in Settings, which is kept and is not bound to
             // a session. The run that is going resolved its gate when it
