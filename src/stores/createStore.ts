@@ -440,7 +440,10 @@ export interface GalleryItem {
   unavailable?: boolean
   /** Runtime-only: why. 'offline' = ComfyUI did not answer; 'gone' = ComfyUI
    *  answered and the file is not in its output any more. */
-  unavailableReason?: 'offline' | 'gone'
+  // offline: the engine does not answer. gone: ComfyUI answered 404. unplayable:
+  // the file is there and was read, this window cannot play it (#394). unread:
+  // ComfyUI answers but did not hand the file over.
+  unavailableReason?: 'offline' | 'gone' | 'unplayable' | 'unread'
   /** Runtime-only: bumped when ComfyUI comes back, so a tile that errored
    *  while it was down loads again (Discord 2026-09-26: "why do I
    *  keep getting that?" — the flag never cleared until a restart). */
@@ -2565,7 +2568,8 @@ export const useCreateStore = create<CreateState>()(
         if (!running || s.comfyRunning) return { comfyRunning: running }
         // ComfyUI is back: every local tile that failed while it was away
         // gets another go instead of staying dark until the next restart.
-        const retry = (g: GalleryItem) => g.unavailable && g.unavailableReason !== 'gone' && !g.jobId && !g.localPath
+        // A file that is gone, or that this window cannot play, stays as it is.
+        const retry = (g: GalleryItem) => g.unavailable && g.unavailableReason !== 'gone' && g.unavailableReason !== 'unplayable' && !g.jobId && !g.localPath
         if (!s.gallery.some(retry)) return { comfyRunning: running }
         return {
           comfyRunning: running,

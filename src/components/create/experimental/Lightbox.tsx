@@ -100,7 +100,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
   const isTauriHost = isTauri()
   const isGenerating = useCreateStore((s) => s.isGenerating)
   const { enhanceVideo, quota } = useCreateExp()
-  const { src: mediaUrl, onError: onMediaError } = useComfyMedia(item)
+  const { src: mediaUrl, onError: onMediaError, onLoad: onMediaLoad } = useComfyMedia(item)
   // D3: "Move to folder" from the large view. Keyed by the entry, so the
   // dialog never comes back up for another one.
   const [movingId, setMovingId] = useState<string | null>(null)
@@ -450,6 +450,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
                   autoPlay
                   loop
                   onError={onMediaError}
+                  onLoadedData={onMediaLoad}
                   onClick={(e) => e.stopPropagation()}
                   className="max-w-full max-h-full object-contain rounded-lg"
                 />
@@ -468,6 +469,7 @@ export function Lightbox({ item, onClose, onSaveCharacter, onNavigate, onEdit, p
                   alt={item.prompt}
                   draggable={false}
                   onError={onMediaError}
+                  onLoad={onMediaLoad}
                   onClick={(e) => { e.stopPropagation(); dragMoved.current = false }}
                   onWheel={onWheel}
                   onMouseDown={onPanStart}
