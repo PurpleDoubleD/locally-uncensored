@@ -15,13 +15,13 @@ import { useStagedChangesStore } from '../../stores/stagedChangesStore'
 import { useSidePanelStore, type PanelSurface } from '../../stores/sidePanelStore'
 import { DIFF_BOX, DIFF_LINES, DiffRow, StagedChangesPanel, hunkLabel } from '../chat/StagedChangesPanel'
 import { DIFF_ADDED_COUNT, DIFF_HUNK_HEAD, DIFF_REMOVED_COUNT } from '../chat/diff-tones'
-import type { Hunk } from '../../lib/hunks'
+import { MORE_LINES, hunksUpTo, moreLabel } from '../../lib/hunks'
 import { ICON_SM } from '../ui/icon-size'
 import { baseName, dirName, sameFile, samePath, type PanelFolder } from './folder'
 import { LINE, NAME, NOTE, PanelEmpty, PanelIconButton, PanelRow, PanelSectionBox, ROW_TEXT, SheetHead } from './parts'
 import type { SessionChange } from './session-changes'
 
-/** Lines drawn per file before "Show all". */
+/** Lines drawn per file before "Show more". */
 const LINES_PER_FILE = 200
 /** Rows in the overview before "all of them". */
 const ROWS = 8
@@ -101,25 +101,18 @@ export function ChangesView({ surface, changes, loading, folder }: { surface: Pa
   )
 }
 
-/** The parts drawn before "Show more", at least one. */
-function firstParts(hunks: Hunk[]): Hunk[] {
-  let lines = 0
-  const end = hunks.findIndex((h) => (lines += h.lines.length) >= LINES_PER_FILE)
-  return end < 0 ? hunks : hunks.slice(0, end + 1)
-}
-
 function FileChange({ change, folder, startOpen, focusSeq, onOpen }: { change: SessionChange; folder: PanelFolder; startOpen: boolean; focusSeq: number; onOpen: () => void }) {
   // A click in the conversation opens it, a later click here folds it again.
   const [fold, setFold] = useState({ open: startOpen, seq: 0 })
   const open = focusSeq > fold.seq || fold.open
-  const [all, setAll] = useState(false)
+  const [limit, setLimit] = useState(LINES_PER_FILE)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focusSeq) box.current?.scrollIntoView({ block: 'start' })
   }, [focusSeq])
 
-  const shown = all ? change.hunks : firstParts(change.hunks)
-  const more = change.hunks.length - shown.length
+  const { shown, ...left } = hunksUpTo(change.hunks, limit)
+  const more = moreLabel(left)
   return (
     <div ref={box} className={`border-b ${LINE}`} data-testid="session-change" data-state={change.state}>
       {/* Sticks, so a long comparison always says which file it is. */}
@@ -144,9 +137,9 @@ function FileChange({ change, folder, startOpen, focusSeq, onOpen }: { change: S
               </div>
             ))}
           </div>
-          {more > 0 && (
-            <button type="button" onClick={() => setAll(true)} className={`t-micro px-3.5 py-1.5 hover:text-gray-900 dark:hover:text-gray-50 ${NOTE}`}>
-              Show {more} more {more === 1 ? 'part' : 'parts'}
+          {more && (
+            <button type="button" onClick={() => setLimit((n) => n + MORE_LINES)} className={`t-micro px-3.5 py-1.5 hover:text-gray-900 dark:hover:text-gray-50 ${NOTE}`}>
+              {more}
             </button>
           )}
         </div>

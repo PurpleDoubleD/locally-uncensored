@@ -16,6 +16,7 @@
 // them), so the hunks the panel shows match the stored diff.
 
 import { diffLines } from './diff'
+import { formatCount } from './formatters'
 
 export interface HunkLine {
   kind: 'context' | 'add' | 'remove'
@@ -165,6 +166,37 @@ export function buildHunks(oldText: string, newText: string, context = 3): HunkM
     })
   }
   return { hunks, segments, oldLines: a, newLines: b }
+}
+
+/** What one click on "Show more" adds to a comparison. A file of twenty
+ *  thousand lines drawn at once holds the whole window for seconds. */
+export const MORE_LINES = 2000
+
+/** The hunks that fit into `max` lines. The first is always there, and one too
+ *  long for a click is cut, so a new file (one single hunk) keeps to the limit
+ *  too. `parts` and `lines` are what is left out behind it. */
+export function hunksUpTo(hunks: readonly Hunk[], max: number): { shown: Hunk[]; parts: number; lines: number } {
+  const shown: Hunk[] = []
+  let room = max
+  for (const h of hunks) {
+    if (h.lines.length <= room) {
+      shown.push(h)
+      room -= h.lines.length
+      continue
+    }
+    if (room > 0 && (shown.length === 0 || h.lines.length > MORE_LINES)) {
+      shown.push({ ...h, lines: h.lines.slice(0, room) })
+      return { shown, parts: hunks.length - shown.length, lines: h.lines.length - room }
+    }
+    break
+  }
+  return { shown, parts: hunks.length - shown.length, lines: 0 }
+}
+
+/** The button behind them. */
+export function moreLabel({ parts, lines }: { parts: number; lines: number }): string {
+  if (lines > 0) return `Show ${formatCount(Math.min(lines, MORE_LINES))} more ${lines === 1 ? 'line' : 'lines'}`
+  return parts > 0 ? `Show ${parts} more ${parts === 1 ? 'part' : 'parts'}` : ''
 }
 
 function isLastWithoutEol(lines: string[], i: number): boolean {

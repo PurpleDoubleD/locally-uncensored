@@ -4,7 +4,7 @@ import { Check, ChevronRight, X, FileText, Undo2 } from 'lucide-react'
 import { useStagedChangesStore, type StagedChange } from '../../stores/stagedChangesStore'
 import { applyStagedChange, rejectStagedChange, rejectAllStagedChanges } from '../../lib/staged-apply'
 import { displayPath } from '../../lib/diff'
-import { buildHunks, type Hunk, type HunkLine } from '../../lib/hunks'
+import { MORE_LINES, buildHunks, hunksUpTo, moreLabel, type Hunk, type HunkLine } from '../../lib/hunks'
 import { log } from '../../lib/logger'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../lib/hinweis'
 import { DIFF_TONE, DIFF_LINE_NO, DIFF_ADDED_COUNT, DIFF_REMOVED_COUNT } from './diff-tones'
@@ -258,7 +258,7 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
   onShowAll?: () => void
 }) {
   const hunks = useMemo(() => buildHunks(change.oldContent ?? '', change.newContent).hunks, [change.oldContent, change.newContent])
-  const [showAll, setShowAll] = useState(false)
+  const [limit, setLimit] = useState(brief ? BRIEF_LINES : MAX_LINES_PER_FILE)
   const [open, setOpen] = useState(startOpen)
   const decisions = change.hunkDecisions ?? {}
   const added = hunks.reduce((a, h) => a + h.added, 0)
@@ -266,15 +266,8 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
   const rejected = hunks.filter((h) => decisions[h.index] === 'rejected').length
 
   // Hunks up to the line cap; the rest behind "Show more".
-  let budget = brief ? BRIEF_LINES : MAX_LINES_PER_FILE
-  const visible: Hunk[] = []
-  for (const h of hunks) {
-    if (!showAll && visible.length > 0 && budget - h.lines.length < 0) break
-    visible.push(h)
-    budget -= h.lines.length
-  }
-  const cut = !!brief && visible.length === 1 && visible[0].lines.length > BRIEF_LINES
-  const hiddenParts = hunks.length - visible.length
+  const { shown: visible, ...left } = hunksUpTo(hunks, limit)
+  const more = brief && left.lines > 0 ? 'Show the whole change' : moreLabel(left)
   const path = displayPath(change.path)
 
   return (
@@ -314,7 +307,7 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
           {visible.map((h) => (
             <HunkBlock
               key={h.index}
-              hunk={cut ? { ...h, lines: h.lines.slice(0, BRIEF_LINES) } : h}
+              hunk={h}
               label={hunkLabel(h)}
               single={hunks.length === 1}
               // Its two buttons are the ones above, and the numbers say the lines.
@@ -324,13 +317,13 @@ function StagedFile({ change, folder, only, brief, startOpen, busy, error, onAcc
               onDecide={(d) => onDecide(h.index, d)}
             />
           ))}
-          {(hiddenParts > 0 || cut) && (
+          {more && (
             <button
               type="button"
-              onClick={() => (brief && onShowAll ? onShowAll() : setShowAll(true))}
+              onClick={() => (brief && onShowAll ? onShowAll() : setLimit((n) => n + MORE_LINES))}
               className={`t-micro px-3.5 py-1.5 text-left hover:text-gray-900 dark:hover:text-gray-50 ${NOTE}`}
             >
-              {cut ? 'Show the whole change' : `Show ${hiddenParts} more ${hiddenParts === 1 ? 'part' : 'parts'}`}
+              {more}
             </button>
           )}
         </>
