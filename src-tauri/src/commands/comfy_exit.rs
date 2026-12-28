@@ -76,16 +76,18 @@ pub struct ComfyExit {
 /// Windows NTSTATUS codes a process can end with, the ones that mean memory.
 const WIN_NO_MEMORY: u32 = 0xC000_0017;
 const WIN_COMMITMENT_LIMIT: u32 = 0xC000_012D;
-/// The ones that mean a native crash.
-const WIN_CRASHES: &[u32] = &[
-    0xC000_0005, // access violation
-    0xC000_0409, // stack buffer overrun, fail fast
-    0xC000_0374, // heap corruption
-    0xC000_001D, // illegal instruction
-    0xC000_00FD, // stack overflow
-    0xC000_0135, // a DLL was not found
-    0xC000_0142, // a DLL failed to initialise
-];
+/// Closed with its console window. An end from outside, not a crash.
+const WIN_CONTROL_C: u32 = 0xC000_013A;
+/// A C++ exception nothing caught.
+const WIN_CPP_EXCEPTION: u32 = 0xE06D_7363;
+
+/// A native crash by its Windows code. Every other fault of the system counts,
+/// not a list of the known ones: 0xC0000005 access violation, 0xC0000409 fail
+/// fast, 0xC0000006 a model file that could not be read. A code that is not on
+/// a list was "closed during the run" with no code to look up.
+fn is_windows_crash(status: u32) -> bool {
+    status == WIN_CPP_EXCEPTION || (status >> 16 == 0xC000 && status != WIN_CONTROL_C)
+}
 
 /// Lines that mean the graphics card ran out of memory.
 const GRAPHICS_MEMORY_LINES: &[&str] = &[
@@ -102,7 +104,10 @@ const GRAPHICS_MEMORY_LINES: &[&str] = &[
 const SYSTEM_MEMORY_LINES: &[&str] = &[
     "paging file is too small",
     "winerror 1455",
+    // The same from Rust code (safetensors), in the language of the system.
+    "os error 1455",
     "defaultcpuallocator: not enough memory",
+    "defaultcpuallocator: can't allocate memory",
     "memoryerror",
     "cannot allocate memory",
     "std::bad_alloc",
@@ -145,7 +150,7 @@ pub fn classify_exit(code: Option<i32>, signal: Option<i32>, tail: &[String]) ->
         if status == WIN_NO_MEMORY || status == WIN_COMMITMENT_LIMIT {
             return ComfyExitKind::SystemMemory;
         }
-        if WIN_CRASHES.contains(&status) {
+        if is_windows_crash(status) {
             return ComfyExitKind::Crash;
         }
     }
@@ -378,6 +383,29 @@ mod tests {
         assert_eq!(classify_exit(Some(FAIL_FAST), None, &[]), ComfyExitKind::Crash);
         let tail = lines(&["Windows fatal exception: access violation", "Thread 0x0000 (most recent call first):"]);
         assert_eq!(classify_exit(Some(1), None, &tail), ComfyExitKind::Crash);
+    }
+
+    #[test]
+    fn every_windows_fault_code_is_a_crash_and_a_closed_console_is_not() {
+        // In-page error (the model file could not be read), illegal
+        // instruction, an uncaught C++ exception.
+        for code in [0xC000_0006_u32, 0xC000_001D, 0xE06D_7363] {
+            assert_eq!(classify_exit(Some(code as i32), None, &[]), ComfyExitKind::Crash, "{code:#X}");
+        }
+        // Closed with its console, ended by a tool with -1, or by exit 1.
+        for code in [0xC000_013A_u32, 0xFFFF_FFFF, 1] {
+            assert_eq!(classify_exit(Some(code as i32), None, &[]), ComfyExitKind::Ended, "{code:#X}");
+        }
+    }
+
+    #[test]
+    fn the_page_file_in_another_language_and_the_allocator_on_linux_are_the_computer() {
+        for l in [
+            "SafetensorError: Die Auslagerungsdatei ist zu klein. (os error 1455)",
+            "RuntimeError: [enforce fail at alloc_cpu.cpp:118] DefaultCPUAllocator: can't allocate memory: you tried to allocate 1073741824 bytes.",
+        ] {
+            assert_eq!(classify_exit(Some(1), None, &lines(&[l])), ComfyExitKind::SystemMemory, "{l}");
+        }
     }
 
     #[test]
