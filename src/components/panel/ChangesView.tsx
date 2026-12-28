@@ -12,13 +12,14 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, FileText } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { useStagedChangesStore } from '../../stores/stagedChangesStore'
-import { useSidePanelStore, type PanelSurface } from '../../stores/sidePanelStore'
+import { useSidePanelStore } from '../../stores/sidePanelStore'
 import { DIFF_BOX, DIFF_LINES, DiffRow, StagedChangesPanel, hunkLabel } from '../chat/StagedChangesPanel'
 import { DIFF_ADDED_COUNT, DIFF_HUNK_HEAD, DIFF_REMOVED_COUNT } from '../chat/diff-tones'
 import { MORE_LINES, hunksUpTo, moreLabel } from '../../lib/hunks'
 import { ICON_SM } from '../ui/icon-size'
 import { baseName, dirName, sameFile, samePath, type PanelFolder } from './folder'
 import { LINE, NAME, NOTE, PanelEmpty, PanelIconButton, PanelRow, PanelSectionBox, ROW_TEXT, SheetHead } from './parts'
+import type { ChatResult } from './results'
 import type { SessionChange } from './session-changes'
 
 /** Lines drawn per file before "Show more". */
@@ -42,12 +43,16 @@ const totals = (changes: readonly SessionChange[]) => ({
   removed: changes.reduce((n, c) => n + c.removed, 0),
 })
 
-/** The changed files as a part of the overview. */
-export function ChangesSection({ changes, folder, onOpen }: { changes: readonly SessionChange[]; folder: PanelFolder; onOpen: (path?: string) => void }) {
-  if (changes.length === 0) return null
+/** The changed files as a part of the overview. A document the agent made
+ *  stands under Results and not here again; the sheet has the comparison of
+ *  every file. */
+export function ChangesSection({ changes, results, folder, onOpen }: { changes: readonly SessionChange[]; results: readonly ChatResult[]; folder: PanelFolder; onOpen: (path?: string) => void }) {
+  const made = changes.filter((c) => c.state === 'new' && results.some((r) => r.kind === 'file' && sameFile(folder, r.path, c.path)))
+  const rows = changes.filter((c) => !made.includes(c))
+  if (rows.length === 0) return null
   return (
-    <PanelSectionBox section="changes" title="Changes" meta={<ChangeCounts {...totals(changes)} />} data-testid="overview-changes">
-      {changes.slice(0, ROWS).map((c) => (
+    <PanelSectionBox section="changes" title="Changes" meta={<ChangeCounts {...totals(rows)} />} data-testid="overview-changes">
+      {rows.slice(0, ROWS).map((c) => (
         <PanelRow
           key={c.key}
           name={baseName(c.path)}
@@ -58,12 +63,12 @@ export function ChangesSection({ changes, folder, onOpen }: { changes: readonly 
           testid="overview-change"
         />
       ))}
-      {changes.length > ROWS && <PanelRow name={`All ${changes.length} files`} quiet onClick={() => onOpen()} />}
+      {rows.length > ROWS && <PanelRow name={`All ${changes.length} files`} quiet onClick={() => onOpen()} />}
     </PanelSectionBox>
   )
 }
 
-export function ChangesView({ surface, changes, loading, folder }: { surface: PanelSurface; changes: readonly SessionChange[]; loading: boolean; folder: PanelFolder }) {
+export function ChangesView({ changes, loading, folder }: { changes: readonly SessionChange[]; loading: boolean; folder: PanelFolder }) {
   const conversationId = useChatStore((s) => s.activeConversationId)
   const waiting = useStagedChangesStore((s) => (conversationId ? s.byChat[conversationId]?.length ?? 0 : 0))
   const focus = useSidePanelStore((s) => (conversationId ? s.changeFocus[conversationId] : undefined))
@@ -91,7 +96,7 @@ export function ChangesView({ surface, changes, loading, folder }: { surface: Pa
               // One file is the answer itself; several start as a list.
               startOpen={changes.length === 1 || (i === 0 && changes.length < 4)}
               focusSeq={c === focused ? focus!.seq : 0}
-              onOpen={() => useSidePanelStore.getState().showFile(surface, conversationId, c.path, c.hunks[0]?.changedNew.from)}
+              onOpen={() => useSidePanelStore.getState().showFile(conversationId, c.path, c.hunks[0]?.changedNew.from)}
             />
           ))}
           {changes.length > 0 && <p className={`t-micro px-3.5 py-3 ${NOTE}`}>Changes made by commands are not in this list.</p>}

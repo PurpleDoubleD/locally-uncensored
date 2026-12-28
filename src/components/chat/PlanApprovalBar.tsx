@@ -9,6 +9,9 @@
 //   2. The execution never lands in Bypass implicitly. The target mode is
 //      resolved from the user's own visible choices and printed ON the button,
 //      so "Approve and run (Ask)" is a promise about what happens next.
+//   3. The button never stands without the text: the card does not scroll with
+//      the page of the panel, the plan scrolls inside it, and folded away it
+//      takes the button along.
 //
 // It used to sit above the prompt box. It does not any more: the prompt window
 // is the prompt window and shows nothing about plans (2026-08-22, fifth
@@ -22,7 +25,7 @@ import { useCodexStore } from '../../stores/codexStore'
 import { useGenerationStore } from '../../stores/generationStore'
 import { resolveApproveTargetMode, CODEX_MODE_SHORT, CODEX_MODE_DESCRIPTIONS } from '../../lib/codex-mode'
 import { CODEX_PLAN_APPROVED_INSTRUCTION } from '../../lib/codex-plan-prompt'
-import { NAME, NOTE, ROW_TEXT, TITLE } from '../panel/parts'
+import { LINE, NAME, NOTE, ROW_TEXT, TITLE } from '../panel/parts'
 
 export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string) => void }) {
   const [expanded, setExpanded] = useState(true)
@@ -55,14 +58,14 @@ export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string
   }
 
   return (
-    <div className="pb-4" data-testid="plan-approval-panel">
-      <div className="lu-pane sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-1 pl-3.5 pr-2">
+    <div className={`flex min-h-0 flex-col border-b ${LINE}`} data-testid="plan-approval-panel">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 pl-3.5 pr-2">
         <span className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-lu-accent-edge dark:bg-lu-accent" />
         <button
           onClick={() => setExpanded(!expanded)}
           aria-expanded={expanded}
           title={expanded ? 'Hide the full plan' : 'Show the full plan'}
-          className="flex min-w-0 flex-1 items-center gap-1 self-stretch text-left"
+          className="flex min-h-8 min-w-24 flex-1 items-center gap-1 text-left"
         >
           <span className={`t-control truncate py-1 ${TITLE}`}>Plan ready</span>
           <ChevronDown size={12} className={`shrink-0 transition-transform ${NOTE} ${expanded ? '' : '-rotate-90'}`} />
@@ -74,16 +77,16 @@ export function PlanApprovalBar({ onApprove }: { onApprove: (instruction: string
         >
           Dismiss
         </button>
-        <button
+        {expanded && <button
           onClick={approve}
           title={`Runs the plan in ${CODEX_MODE_SHORT[target]} mode. ${CODEX_MODE_DESCRIPTIONS[target]}`}
           className="lu-control lu-primary"
         >
           {`Approve and run (${CODEX_MODE_SHORT[target]})`}
-        </button>
+        </button>}
       </div>
       {expanded && (
-        <pre className={`t-control max-h-[45vh] select-text overflow-auto whitespace-pre-wrap break-words px-3.5 pt-1 font-sans scrollbar-thin ${NAME}`}>
+        <pre className={`t-control min-h-14 flex-1 select-text overflow-auto whitespace-pre-wrap break-words px-3.5 pb-3 pt-1 font-sans scrollbar-thin ${NAME}`}>
           <span className={ROW_TEXT}>{approval.planText}</span>
         </pre>
       )}

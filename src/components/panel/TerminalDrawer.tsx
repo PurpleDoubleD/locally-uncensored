@@ -69,8 +69,8 @@ export function TerminalDrawer({ surface, conversationId, terminal, previewOpen,
   }
   const preview = () => {
     const panel = useSidePanelStore.getState()
-    if (!target && server && conversationId) panel.showPreview(surface, conversationId, { kind: 'server', url: server })
-    else panel.show(surface, conversationId, 'preview')
+    if (!target && server && conversationId) panel.showPreview(conversationId, { kind: 'server', url: server })
+    else panel.show(conversationId, 'preview')
   }
 
   if (!terminal && previewOpen) return null

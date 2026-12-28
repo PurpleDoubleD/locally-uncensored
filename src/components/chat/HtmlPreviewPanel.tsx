@@ -12,6 +12,8 @@ interface Props {
   variant: 'inline' | 'modal' | 'panel'
   /** The name of the page, or the field around it, in the panel. */
   title?: ReactNode
+  /** What else the panel can do with the page. */
+  actions?: ReactNode
   /** The panel has its own way back. */
   onClose?: () => void
   onExpand?: () => void
@@ -26,7 +28,7 @@ const ICON_BTN =
  * opaque origin and no network; the globe switch opens https for this one page
  * after a second, explicit yes, and closing the preview forgets it.
  */
-export function HtmlPreviewPanel({ code, language, variant, title, onClose, onExpand }: Props) {
+export function HtmlPreviewPanel({ code, language, variant, title, actions, onClose, onExpand }: Props) {
   const [viewport, setViewport] = useState<Viewport>('desktop')
   const [reloadKey, setReloadKey] = useState(0)
   const [allowNetwork, setAllowNetwork] = useState(false)
@@ -58,6 +60,7 @@ export function HtmlPreviewPanel({ code, language, variant, title, onClose, onEx
           {network}
           <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
           <PanelIconButton icon={RotateCw} label="Reload preview" onClick={() => setReloadKey((k) => k + 1)} />
+          {actions}
         </SheetHead>
       ) : (
       <div className="flex items-center justify-between gap-2 px-2 py-1 border-b border-gray-200 dark:border-white/5 bg-gray-50 dark:bg-white/[0.03]">

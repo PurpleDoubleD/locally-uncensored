@@ -6,6 +6,7 @@ import { isMacOS } from '../../api/backend'
 import { shortcutCommandFor } from '../../hooks/useKeyboardShortcuts'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { listenTerminal, resizeTerminal, takeTerminalOutput, writeTerminal } from './terminal-session'
+import { countLikeTheShell } from './terminal-width'
 
 /** The colours a shell names, readable on the panel's ground in both modes. */
 const DARK = {
@@ -50,8 +51,10 @@ export function TerminalScreen({ conversationId, live, wantsKeys }: { conversati
       cursorBlink: live,
       disableStdin: !live,
       scrollback: 5000,
+      allowProposedApi: true,
       theme: themeOn(el),
     })
+    countLikeTheShell(t)
     const fit = new FitAddon()
     t.loadAddon(fit)
     // The panel's own shortcut also folds it from inside the shell

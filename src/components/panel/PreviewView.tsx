@@ -6,8 +6,8 @@
  * project; its page needs its own origin to work, and that origin is never
  * the app's (localServerUrl refuses it), so it cannot reach LU either.
  */
-import { useEffect, useState } from 'react'
-import { AppWindow, ExternalLink, Globe, RotateCw } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AppWindow, Eraser, ExternalLink, Globe, RotateCw } from 'lucide-react'
 import { useChatStore } from '../../stores/chatStore'
 import { useSidePanelStore } from '../../stores/sidePanelStore'
 import { fetchLocalhostBytes, isTauri, openExternal } from '../../api/backend'
@@ -22,16 +22,17 @@ import { shortAddress, useServers } from './shell-tasks'
 export function PreviewView() {
   const conversationId = useChatStore((s) => s.activeConversationId)
   const target = useSidePanelStore((s) => s.preview[conversationId ?? ''])
+  const clear = <PanelIconButton icon={Eraser} label="Clear the preview" onClick={() => useSidePanelStore.getState().setPreview(conversationId, undefined)} data-testid="preview-clear" />
   const setTarget = (url: string) => useSidePanelStore.getState().setPreview(conversationId, { kind: 'server', url })
 
   if (target?.kind === 'page') {
     return (
       <div className="min-h-0 flex-1" data-testid="preview-page">
-        <HtmlPreviewPanel key={target.code} code={target.code} language={target.language} variant="panel" title={<AddressField shown={target.title} onGo={setTarget} />} />
+        <HtmlPreviewPanel key={target.code} code={target.code} language={target.language} variant="panel" title={<AddressField shown={target.title} onGo={setTarget} />} actions={clear} />
       </div>
     )
   }
-  if (target?.kind === 'server') return <ServerPage key={target.url} url={target.url} onGo={setTarget} />
+  if (target?.kind === 'server') return <ServerPage key={target.url} url={target.url} onGo={setTarget} actions={clear} />
   return <PreviewStart conversationId={conversationId} onGo={setTarget} />
 }
 
@@ -93,7 +94,7 @@ function AddressField({ shown = '', url = '', onGo }: { shown?: string; url?: st
   )
 }
 
-function ServerPage({ url, onGo }: { url: string; onGo: (url: string) => void }) {
+function ServerPage({ url, onGo, actions }: { url: string; onGo: (url: string) => void; actions: ReactNode }) {
   const [viewport, setViewport] = useState<Viewport>('desktop')
   const [reload, setReload] = useState(0)
   const [answer, setAnswer] = useState<{ reload: number; up: boolean } | null>(null)
@@ -115,6 +116,7 @@ function ServerPage({ url, onGo }: { url: string; onGo: (url: string) => void })
         <ViewportSwitcher viewport={viewport} onChange={setViewport} compact />
         <PanelIconButton icon={RotateCw} label="Reload" onClick={() => setReload((n) => n + 1)} />
         <PanelIconButton icon={ExternalLink} label="Open in the browser" onClick={() => void openExternal(url)} />
+        {actions}
       </SheetHead>
       {answer?.reload === reload && !answer.up ? (
         <PanelEmpty

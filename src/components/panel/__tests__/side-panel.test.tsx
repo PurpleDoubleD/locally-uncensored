@@ -24,6 +24,8 @@ import { useChatStore } from '../../../stores/chatStore'
 import { useCodexStore } from '../../../stores/codexStore'
 import { useAgentTaskStore } from '../../../stores/agentTaskStore'
 import { useStagedChangesStore } from '../../../stores/stagedChangesStore'
+import { useCodexConfirmStore } from '../../../stores/codexConfirmStore'
+import { useRAGStore } from '../../../stores/ragStore'
 import { useTodoStore } from '../../../stores/todoStore'
 import { useCheckpointStore } from '../../../lib/agent-core/checkpoints'
 import type { ComponentProps } from 'react'
@@ -37,7 +39,7 @@ const mark = () => screen.queryByTestId('panel-mark')
 /** The panel the way the app draws it: the chat owns it, the frame holds it,
  *  the switch is in the header. */
 const show = (props: ComponentProps<typeof SidePanel>) => render(<><PanelToggle /><PaneRow><main><SidePanel {...props} /></main></PaneRow></>)
-const folded = () => useSidePanelStore.setState({ open: { code: false, chat: false } })
+const folded = () => useSidePanelStore.setState({ openIn: [] })
 
 // Not a part of jsdom.
 Element.prototype.scrollIntoView = () => {}
@@ -52,7 +54,7 @@ beforeEach(() => {
   useStagedChangesStore.setState({ byChat: {}, notes: {} })
   useTodoStore.setState({ byConversation: {} })
   useTerminalStore.setState({ sessions: {} })
-  useSidePanelStore.setState({ open: { code: true, chat: false }, view: {}, file: {}, preview: {}, folded: ['plan'], narrowOpen: false, terminalUp: false })
+  useSidePanelStore.setState({ openIn: [ID, 'other'], view: {}, file: {}, preview: {}, folded: ['plan'], narrowOpen: null, terminalUp: false })
 })
 afterEach(cleanup)
 
@@ -73,7 +75,7 @@ describe('the overview', () => {
   })
 
   it('a plain chat has no folder and no shell, but a place for documents', () => {
-    useSidePanelStore.setState({ open: { code: true, chat: true } })
+    useRAGStore.setState({ documents: { [ID]: [{ id: 'd', name: 'a.pdf' }] } } as never)
     show({ surface: 'chat' })
     expect(screen.queryByTestId('files-tree')).toBeNull()
     expect(screen.queryByTestId('terminal-toggle')).toBeNull()
@@ -82,6 +84,7 @@ describe('the overview', () => {
     fireEvent.click(screen.getByTestId('preview-open'))
     expect(screen.getByTestId('preview-start')).toBeTruthy()
     expect(screen.queryByTestId('panel-foot')).toBeNull()
+    act(() => useRAGStore.setState({ documents: {} }))
   })
 
   it('what waits for the user stands before everything else', async () => {
@@ -168,7 +171,7 @@ describe('a sheet', () => {
 
   it('a plan is said over the comparisons too, they only show the changes that wait', () => {
     show({ surface: 'code', onApprovePlan: () => {} })
-    act(() => { useSidePanelStore.getState().show('code', ID, 'changes'); stage(); plan() })
+    act(() => { useSidePanelStore.getState().show(ID, 'changes'); stage(); plan() })
     expect(view()).toBe('changes')
     expect(screen.getByTestId('panel-waiting-line').textContent).toBe('A plan is waiting for your approvalShow')
     fireEvent.click(screen.getByTestId('panel-waiting-line'))
@@ -179,11 +182,11 @@ describe('a sheet', () => {
     const file = (path: string) => ({ target: { path, workingDirectory: '/w' }, before: { kind: 'text', content: 'old' } })
     useCheckpointStore.setState({ byConv: { [ID]: [{ messageId: 'm', at: 1, files: Object.fromEntries(['/w/public/index.html', '/w/index.html', '/w/a.ts', '/w/b.ts', '/w/c.ts'].map((p) => [p, file(p)])) }] } } as never)
     show({ surface: 'code' })
-    act(() => useSidePanelStore.getState().showChange('code', ID, 'index.html'))
+    act(() => useSidePanelStore.getState().showChange(ID, 'index.html'))
     const open = () => screen.getAllByTestId('session-change').filter((e) => e.querySelector('[aria-expanded="true"]')).map((e) => e.querySelector('button')!.title)
     await waitFor(() => expect(open()).toEqual(['/w/index.html']))
     // One of a folder the chat has left since is still found by its end.
-    act(() => { useCodexStore.setState({ workingDirectory: '/elsewhere' }); useSidePanelStore.getState().showChange('code', ID, 'b.ts') })
+    act(() => { useCodexStore.setState({ workingDirectory: '/elsewhere' }); useSidePanelStore.getState().showChange(ID, 'b.ts') })
     expect(open()).toContain('/w/b.ts')
     act(() => useCheckpointStore.setState({ byConv: {} }))
   })
@@ -319,7 +322,7 @@ describe('the keys and a command that waits in the conversation', () => {
 })
 
 describe('a file or a comparison that is not the usual', () => {
-  const open = (path: string, line?: number) => act(async () => { useSidePanelStore.getState().showFile('code', ID, path, line) })
+  const open = (path: string, line?: number) => act(async () => { useSidePanelStore.getState().showFile(ID, path, line) })
 
   it('says that a file is gone, and passes on every other reason of the backend', async () => {
     // Rust answers with a sentence, not with an Error.
@@ -350,5 +353,106 @@ describe('a file or a comparison that is not the usual', () => {
     fireEvent.click(screen.getByText(/^Show 2.?000 more lines$/))
     expect(drawn()).toBe(2200)
     act(() => useCheckpointStore.setState({ byConv: {} }))
+  })
+})
+
+describe('room for the conversation', () => {
+  it('a new chat starts without the panel, also when it is open in the one before', () => {
+    useChatStore.setState({ activeConversationId: 'new' })
+    show({ surface: 'code' })
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    expect(screen.getByTestId('panel-toggle')).toBeTruthy()
+    act(() => useChatStore.setState({ activeConversationId: ID }))
+    expect(screen.getByTestId('side-panel')).toBeTruthy()
+  })
+
+  it('a plain chat with nothing on the overview has no pane of nothing, and way back from a sheet leads to the chat', () => {
+    show({ surface: 'chat' })
+    expect(screen.queryByTestId('side-panel')).toBeNull()
+    act(() => useSidePanelStore.getState().show(ID, 'documents'))
+    expect(view()).toBe('documents')
+    fireEvent.click(screen.getByTestId('panel-back'))
+    expect(useSidePanelStore.getState().openIn).not.toContain(ID)
+  })
+
+  it('in a narrow window it makes way for a question, and its switch waits for the answer', () => {
+    useUIStore.setState({ viewportWidth: 700 })
+    const frame = (asked: boolean) => <><PanelToggle /><PaneRow><main><SidePanel surface="chat" agent asked={asked} /></main></PaneRow></>
+    const { rerender } = render(frame(false))
+    fireEvent.click(screen.getByTestId('panel-toggle'))
+    expect(useSidePanelStore.getState().narrowOpen).toBe(ID)
+    rerender(frame(true))
+    expect(useSidePanelStore.getState().narrowOpen).toBeNull()
+    expect(screen.getByTestId('panel-toggle').getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByTestId('panel-toggle'))
+    expect(useSidePanelStore.getState().narrowOpen).toBeNull()
+    rerender(frame(false))
+    fireEvent.click(screen.getByTestId('panel-toggle'))
+    expect(useSidePanelStore.getState().narrowOpen).toBe(ID)
+  })
+
+  it('the command card of Code is such a question, one of another chat is not', () => {
+    useUIStore.setState({ viewportWidth: 700 })
+    show({ surface: 'code' })
+    const ask = (conversationId: string) => act(() => useCodexConfirmStore.setState({ pending: { toolName: 'shell_execute', command: 'x', cloudReason: false, conversationId } }))
+    fireEvent.click(screen.getByTestId('panel-toggle'))
+    ask('other')
+    expect(useSidePanelStore.getState().narrowOpen).toBe(ID)
+    ask(ID)
+    expect(useSidePanelStore.getState().narrowOpen).toBeNull()
+    act(() => useCodexConfirmStore.setState({ pending: null }))
+  })
+})
+
+describe('a plan that waits', () => {
+  it('stands over the page and not on it, so its button cannot be left alone by a scroll', async () => {
+    plan()
+    show({ surface: 'code', onApprovePlan: () => {} })
+    const card = screen.getByTestId('plan-approval-panel')
+    expect(card.closest('.overflow-y-auto')).toBeNull()
+    expect((await screen.findByTestId('files-tree')).closest('.overflow-y-auto')).not.toBeNull()
+  })
+
+  it('folded away it has no button to run it', () => {
+    plan()
+    show({ surface: 'code', onApprovePlan: () => {} })
+    expect(screen.getByRole('button', { name: /^Approve and run/ })).toBeTruthy()
+    fireEvent.click(screen.getByTitle('Hide the full plan'))
+    expect(screen.queryByText('Do it')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Approve and run/ })).toBeNull()
+  })
+})
+
+describe('the preview', () => {
+  it('can be cleared, and the server that runs is offered again', () => {
+    useSidePanelStore.setState({ view: { [ID]: 'preview' }, preview: { [ID]: { kind: 'page', title: 'Shop', code: '<p>' } } })
+    show({ surface: 'code' })
+    fireEvent.click(screen.getByTestId('preview-clear'))
+    expect(useSidePanelStore.getState().preview[ID]).toBeUndefined()
+    expect(screen.getByTestId('preview-start')).toBeTruthy()
+  })
+})
+
+describe('a document the agent made', () => {
+  it('stands under Results and not under Changes as well, an edited file stays there', async () => {
+    disk.read = () => ({ content: 'now', encoding: 'utf8' })
+    const call = (path: string) => ({ id: path, toolName: 'file_write', args: { path }, status: 'completed', result: 'ok', timestamp: 1, completedAt: 2 })
+    useChatStore.setState({ conversations: [{ id: ID, title: 't', model: 'm', systemPrompt: '', createdAt: 0, updatedAt: 0, messages: [{ id: 'm', role: 'assistant', content: '', timestamp: 1, agentBlocks: [{ id: 'b', type: 'tool_call', toolCall: call('report.md') }] }] }] } as never)
+    const file = (path: string, kind: string) => ({ target: { path, workingDirectory: '/w' }, before: kind === 'text' ? { kind, content: 'old' } : { kind } })
+    useCheckpointStore.setState({ byConv: { [ID]: [{ messageId: 'm', at: 1, files: { a: file('/w/report.md', 'missing'), b: file('/w/a.ts', 'text') } }] } } as never)
+    show({ surface: 'code' })
+    await waitFor(() => expect(screen.getAllByTestId('overview-change').map((e) => e.textContent)).toEqual([expect.stringContaining('a.ts')]))
+    expect(screen.getByTestId('overview-results').textContent).toContain('report.md')
+    act(() => useCheckpointStore.setState({ byConv: {} }))
+  })
+})
+
+describe('the folder changes without the agent', () => {
+  it('is read again when the user comes back to the window', async () => {
+    show({ surface: 'code' })
+    await screen.findByText('README.md')
+    disk.entries = [...disk.entries, { name: 'mine.txt', path: '/w/mine.txt', isDir: false }]
+    fireEvent(window, new Event('focus'))
+    expect(await screen.findByText('mine.txt', undefined, { timeout: 4000 })).toBeTruthy()
   })
 })

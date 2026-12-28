@@ -21,7 +21,7 @@
  *     backend's openExternal refuses on purpose.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Code, Eye, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { backendCall } from '../../api/backend'
 import { CodeText } from '../panel/CodeText'
@@ -116,6 +116,7 @@ function useScriptedPage(doc: string | null, allowScripts: boolean): ScriptedPag
 
 export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, version = 0 }: Props) {
   const [state, setState] = useState<PreviewState>({ status: 'loading' })
+  const picture = useRef<{ base64: string; url: string } | null>(null)
   const [viewport, setViewport] = useState<Viewport>('desktop')
   // Off, per file. The panel mounts this component keyed on the path, so
   // opening another file starts a fresh component with scripts off again:
@@ -128,7 +129,6 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
 
   useEffect(() => {
     let cancelled = false
-    let objectUrl: string | null = null
 
     const run = async () => {
       const where = chatId ? { chatId } : { workingDirectory: root }
@@ -153,8 +153,12 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
             setState({ status: 'error', message: 'The image could not be read.' })
             return
           }
-          objectUrl = base64ToBlobUrl(data.base64, imageMimeFor(node.name))
-          setState({ status: 'image', url: objectUrl })
+          // Looked at again and the same: the picture on screen stays.
+          if (picture.current?.base64 !== data.base64) {
+            if (picture.current) URL.revokeObjectURL(picture.current.url)
+            picture.current = { base64: data.base64, url: base64ToBlobUrl(data.base64, imageMimeFor(node.name)) }
+          }
+          setState({ status: 'image', url: picture.current.url })
           return
         }
         const data = await backendCall<{ content?: string; encoding?: string; bytes?: number }>(
@@ -181,9 +185,12 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
     run()
     return () => {
       cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [node.path, node.name, node.size, root, chatId, version])
+  useEffect(() => () => {
+    if (picture.current) URL.revokeObjectURL(picture.current.url)
+    picture.current = null
+  }, [])
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="file-preview">

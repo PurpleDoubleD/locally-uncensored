@@ -47,13 +47,14 @@ export function useFileTree(folder: PanelFolder): FileTree {
   const [busy, setBusy] = useState<string[]>([])
   const [error, setError] = useState<{ key: string; text: string } | null>(null)
 
-  const load = async (dir: string) => {
-    setBusy((b) => (b.includes(dir) ? b : [...b, dir]))
+  // `quiet`: looked at again by itself, so no spinner flickers in the rows.
+  const load = async (dir: string, quiet = false) => {
+    if (!quiet) setBusy((b) => (b.includes(dir) ? b : [...b, dir]))
     try {
       const listing = sandboxChat
         ? parseListing(await backendCall('fs_list', { path: dir, recursive: false, pattern: null, chatId: sandboxChat }))
         : await loadChildren(dir, root, fsList)
-      patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: listing } }))
+      if (JSON.stringify(listing) !== JSON.stringify(useTrees.getState().byKey[key]?.listings[dir])) patch(key, (t) => ({ ...t, listings: { ...t.listings, [dir]: listing } }))
       if (dir === root) setError(null)
     } catch (e) {
       // A sandbox that no run has written to yet is not on disk. That is an
@@ -64,10 +65,10 @@ export function useFileTree(folder: PanelFolder): FileTree {
       setBusy((b) => b.filter((p) => p !== dir))
     }
   }
-  const refresh = () => {
+  const refresh = (quiet = false) => {
     if (!root) return
-    void load(root)
-    for (const dir of useTrees.getState().byKey[key]?.expanded ?? []) void load(dir)
+    void load(root, quiet)
+    for (const dir of useTrees.getState().byKey[key]?.expanded ?? []) void load(dir, quiet)
   }
 
   // R2-20: a remembered folder is asked about before the first listing, so the
@@ -90,7 +91,7 @@ export function useFileTree(folder: PanelFolder): FileTree {
   useEffect(() => {
     if (seen.current === version) return
     seen.current = version
-    refresh()
+    refresh(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version])
 
@@ -101,7 +102,7 @@ export function useFileTree(folder: PanelFolder): FileTree {
   }
 
   const rows = useMemo(() => flattenTree(root, tree.listings, tree.expanded), [root, tree])
-  return { rows, listings: tree.listings, root: (root && tree.listings[root]) || null, busy, error: error?.key === key ? error.text : null, toggle, refresh }
+  return { rows, listings: tree.listings, root: (root && tree.listings[root]) || null, busy, error: error?.key === key ? error.text : null, toggle, refresh: () => refresh() }
 }
 
 /** The files whose name or path fits, over the whole folder. Null while the

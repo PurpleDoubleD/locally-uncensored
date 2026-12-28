@@ -41,7 +41,7 @@ test('code: the overview after a real run, and every sheet from it', async ({ pa
   // One page: the plan in a line, what runs, what changed, what was made.
   await expect(page.getByTestId('tasks-plan')).toContainText('Count every piece in the total')
   await expect(page.getByTestId('overview-tasks')).toContainText('npm run dev')
-  await expect(page.getByTestId('overview-change')).toHaveCount(3)
+  await expect(page.getByTestId('overview-change')).toHaveCount(2)
   await expect(page.getByTestId('overview-results')).toContainText('change-note.md')
   await page.getByRole('button', { name: 'Show plan' }).or(page.getByTitle('Show plan')).first().click()
   await expect(page.getByTestId('tasks-plan')).toContainText('Note the change for the shop owner')
@@ -331,6 +331,7 @@ test('a file that is open before the first message stays open after it', async (
   await boot(page, { turns: [{ text: 'Done.' }] })
   await page.getByRole('button', { name: 'Code', exact: true }).first().click()
   await page.evaluate(() => (window as unknown as AppWindow).__APP__['/src/stores/chatStore.ts'].useChatStore.setState({ activeConversationId: null }))
+  await page.getByTestId('panel-toggle').click()
   await row(page, 'README.md').click()
   await expect(page.getByTestId('file-preview')).toContainText('Corner Shop')
   await run(page, 'hello', false)
@@ -384,8 +385,10 @@ test('a narrow window: folded first, then over the conversation', async ({ page 
   await expect(panel(page)).toHaveCount(0)
   await expect(composer(page)).toBeFocused()
 
-  // Wide again it is what it was: beside, and open in Code.
+  // Wide again it is what it was in this chat: folded, and beside when opened.
   await page.setViewportSize({ width: 1300, height: 800 })
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByTestId('panel-toggle').click()
   await expect(page.getByTestId('panel-frame')).toBeAttached()
 })
 
@@ -445,7 +448,7 @@ test('agent chat: the same panel over the folder of the chat', async ({ page }) 
   expectWorkspaceAsk(page)
   await run(page, 'write a test and a note')
   await expect(page.getByTestId('files-tree')).toContainText('docs')
-  await expect(page.getByTestId('overview-change')).toHaveCount(2)
+  await expect(page.getByTestId('overview-change')).toHaveCount(1)
   // The long path beside it gives way, the name is not cut by a hair.
   expect(await overview(page).getByText('Sandbox', { exact: true }).evaluate((el) => {
     const text = document.createRange()
@@ -613,4 +616,88 @@ test('code: what the shell was asked once is not answered again when it is drawn
   await expect(page.getByTestId('terminal-screen')).toContainText('shop %')
   await page.waitForTimeout(400)
   expect(await answers()).toBe(1)
+})
+
+test('code: a plan that waits keeps its text beside its button, wherever the pointer is and however far the page is scrolled', async ({ page }) => {
+  const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`${ROOT}/file-${String(i).padStart(2, '0')}.txt`, 'x']))
+  await boot(page, { height: 620, turns: [{ text: 'Done.' }], options: { disk: files } })
+  await openCode(page)
+  await run(page, 'hello', false)
+  await expect(page.getByRole('main').getByText('Done.')).toBeVisible({ timeout: 20_000 })
+  await row(page, 'file-11.txt').hover()
+  const before = (await row(page, 'file-11.txt').boundingBox())!.y
+  const text = Array.from({ length: 40 }, (_, i) => `${i + 1}. Step number ${i + 1}`).join('\n')
+  await page.evaluate((planText) => {
+    const app = (window as unknown as AppWindow).__APP__
+    app['/src/stores/codexStore.ts'].useCodexStore.getState().setPlanApproval(app['/src/stores/chatStore.ts'].useChatStore.getState().activeConversationId, { planText })
+  }, text)
+  const card = page.getByTestId('plan-approval-panel')
+  const yes = card.getByRole('button', { name: /^Approve and run/ })
+  const together = async () => {
+    await expect(yes).toBeInViewport({ ratio: 1 })
+    const seen = await card.locator('pre').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const at = document.elementFromPoint(box.left + 20, box.top + 12)
+      return { height: box.height, onTop: !!at && el.contains(at) }
+    })
+    expect(seen.height).toBeGreaterThan(40)
+    expect(seen.onTop).toBe(true)
+  }
+  await together()
+  // And the file under the pointer is still the one it was.
+  expect(Math.abs((await row(page, 'file-11.txt').boundingBox())!.y - before)).toBeLessThan(4)
+  await row(page, 'file-59.txt').scrollIntoViewIfNeeded()
+  await together()
+  // The terminal takes most of the room, the text keeps some.
+  await page.getByTestId('terminal-toggle').click()
+  await together()
+  await card.getByTitle('Hide the full plan').click()
+  await expect(yes).toHaveCount(0)
+})
+
+test('a small window: the panel makes way for the question of the agent', async ({ page }) => {
+  await boot(page, { width: 760, height: 800, folder: false, turns: COMMAND, options: { replyChunkDelayMs: 150 } })
+  await openNewChat(page)
+  await page.getByRole('main').getByRole('button', { name: 'Agent', exact: true }).click()
+  expectWorkspaceAsk(page)
+  await run(page, 'go', false)
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toBeVisible()
+  const yes = page.getByRole('main').getByRole('button', { name: /^Approve/ }).first()
+  await expect(yes).toBeVisible({ timeout: 20_000 })
+  await expect(panel(page)).toHaveCount(0)
+  // Nothing opens over it, not even with the switch.
+  await page.getByTestId('panel-toggle').click({ force: true })
+  await page.waitForTimeout(300)
+  await expect(panel(page)).toHaveCount(0)
+  await yes.click()
+  await expect(page.getByRole('main').getByText('All done now.')).toBeVisible({ timeout: 20_000 })
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toBeVisible()
+})
+
+test('a new plain chat has no empty pane beside it, whatever was open before', async ({ page }) => {
+  await boot(page, { turns: undefined, options: { agentTurns: undefined, assistantReply: `Here:\n\n\`\`\`html\n${PAGE}\`\`\`\n` } })
+  await openNewChat(page)
+  await composer(page).fill('a page')
+  await composer(page).press('Enter')
+  await page.getByTestId('code-preview-button').click()
+  await expect(page.getByTestId('preview-page')).toBeVisible()
+  await openNewChat(page)
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.getByTestId('panel-toggle')).toHaveCount(0)
+})
+
+test('the preview is cleared again', async ({ page }) => {
+  await boot(page)
+  await openCode(page)
+  await page.getByTestId('preview-open').click()
+  const address = page.getByRole('textbox', { name: 'Address on this computer' })
+  await address.fill('localhost:4999')
+  await address.press('Enter')
+  await expect(page.getByTestId('preview-down')).toBeVisible()
+  await page.getByTestId('preview-clear').click()
+  await expect(page.getByTestId('preview-start')).toBeVisible()
+  await page.getByTestId('panel-back').click()
+  await expect(page.getByTestId('preview-open')).toHaveText('Preview')
 })

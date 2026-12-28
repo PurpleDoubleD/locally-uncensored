@@ -49,9 +49,9 @@ export function Overview({ surface, conversationId, withFolder, folder, changes,
 
   const problem = withFolder ? folderPick.refused ?? tree.error : null
   const searchable = withFolder && !!folder.root && !problem && tree.rows.length > 0
-  const openFile = (path: string) => panel().showFile(surface, conversationId, path)
+  const openFile = (path: string) => panel().showFile(conversationId, path)
   const openFirst = () => { if (hits?.[0]) openFile(hits[0].abs) }
-  const { scroller, above } = useStillUnderPointer(hits === undefined)
+  const { scroller, above, plan } = useStillUnderPointer(hits === undefined)
   const [scrolled, setScrolled] = useState(false)
 
   return (
@@ -77,21 +77,27 @@ export function Overview({ surface, conversationId, withFolder, folder, changes,
         </Head>
       )}
 
+      {/* Over the page and not on it, so its button never stands without the
+          text: neither a scroll nor the pointer on the files moves it away. */}
+      <div ref={plan} className="flex max-h-[60%] shrink-0 flex-col">
+        {onApprovePlan && <PlanApprovalBar onApprove={onApprovePlan} />}
+      </div>
+
       <div ref={scroller} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin [overflow-anchor:none]">
         {hits !== undefined ? <FileHits hits={hits} onOpen={openFile} /> : (
           <>
             <div ref={above} className="peer">
-              {onApprovePlan && <PlanApprovalBar onApprove={onApprovePlan} />}
-              <StagedChangesPanel chatId={conversationId} folder={folder} brief onShowAll={() => panel().show(surface, conversationId, 'changes')} />
+              <StagedChangesPanel chatId={conversationId} folder={folder} brief onShowAll={() => panel().show(conversationId, 'changes')} />
               <PlanSection conversationId={conversationId} />
-              <TasksSection conversationId={conversationId} onServer={(url) => { if (conversationId) panel().showPreview(surface, conversationId, { kind: 'server', url }) }} />
+              <TasksSection conversationId={conversationId} onServer={(url) => { if (conversationId) panel().showPreview(conversationId, { kind: 'server', url }) }} />
               <ChangesSection
                 changes={changes}
+                results={results}
                 folder={folder}
-                onOpen={(path) => (path && conversationId ? panel().showChange(surface, conversationId, path) : panel().show(surface, conversationId, 'changes'))}
+                onOpen={(path) => (path && conversationId ? panel().showChange(conversationId, path) : panel().show(conversationId, 'changes'))}
               />
-              <ResultsSection surface={surface} results={results} folder={folder} onAll={() => panel().show(surface, conversationId, 'results')} />
-              {surface === 'chat' && <DocumentsSection conversationId={conversationId} onOpen={() => panel().show(surface, conversationId, 'documents')} />}
+              <ResultsSection results={results} folder={folder} onAll={() => panel().show(conversationId, 'results')} />
+              {surface === 'chat' && <DocumentsSection conversationId={conversationId} onOpen={() => panel().show(conversationId, 'documents')} />}
             </div>
             {withFolder && (
               // Alone on the page the files need no heading.
@@ -218,26 +224,30 @@ function DocumentsSection({ conversationId, onOpen }: { conversationId: string |
 
 /**
  * While the pointer is over the files, the files stay under it: a run that
- * writes adds rows above them, and a click must not land on another file. Not
- * every web view does that by itself, so the scroller leaves it to this.
+ * writes adds rows above them, and a plan that waits takes room over the page.
+ * A click must not land on another file. Not every web view does that by
+ * itself, so the scroller leaves it to this.
  */
 function useStillUnderPointer(shown: boolean) {
   const scroller = useRef<HTMLDivElement>(null)
   const above = useRef<HTMLDivElement>(null)
+  const plan = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const box = scroller.current
     const el = above.current
     if (!box || !el || typeof ResizeObserver === 'undefined') return
-    let height = el.offsetHeight
+    const tall = () => el.offsetHeight + (plan.current?.offsetHeight ?? 0)
+    let height = tall()
     const watch = new ResizeObserver(() => {
       // Behind an open sheet nothing has a height, and nothing moved.
       if (!box.offsetParent) return
-      const now = el.offsetHeight
+      const now = tall()
       if (now !== height && el.nextElementSibling?.matches(':hover')) box.scrollTop += now - height
       height = now
     })
     watch.observe(el)
+    if (plan.current) watch.observe(plan.current)
     return () => watch.disconnect()
   }, [shown])
-  return { scroller, above }
+  return { scroller, above, plan }
 }
