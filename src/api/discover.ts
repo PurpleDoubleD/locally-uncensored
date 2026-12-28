@@ -17,7 +17,7 @@ import type { DiscoverModel, ModelBundle } from "./model-bundles"
 import { formatCount } from '../lib/formatters'
 import { BUILTIN_BACKEND_ID } from '../lib/onboarding-backend'
 import { customModelDirs } from './engine'
-import { extractGgufQuant, hfUrlToTreePath, parseHfRepoRef, parseHfUrl } from '../lib/hf-to-provider'
+import { extractGgufQuant, hfUrlToTreePath, parseHfRepoName, parseHfRepoRef, parseHfUrl } from '../lib/hf-to-provider'
 import { IMAGE_PART } from './image-parts'
 import { kimiK3CatalogEntries } from './kimi-k3-catalog'
 import { INKLING_USAGE_POLICY, inklingCatalogEntries } from './inkling-catalog'
@@ -1694,7 +1694,7 @@ export function deriveQ4FilenameFromRepo(repoName: string): string {
  * the page can tell "nothing matches" from "nobody answered".
  */
 export class HfSearchError extends Error {
-  /** `no-gguf`: a pasted link names a repo without a GGUF file (Discussion #356). */
+  /** `no-gguf`: a pasted link or name is a repo without a GGUF file (Discussion #356). */
   readonly kind: 'offline' | 'rate-limit' | 'no-gguf'
   constructor(kind: 'offline' | 'rate-limit' | 'no-gguf', detail: string) {
     super(detail)
@@ -1719,12 +1719,17 @@ const RATE_LIMIT = /rate.?limit|too many requests|\b429\b/i
 export async function searchHuggingFaceModels(query: string): Promise<DiscoverModel[]> {
   // A120 (Discussion #356): a pasted link goes to its repo, not into the
   // search words. The file list says whether there is anything to run.
-  const ref = parseHfRepoRef(query)
+  // GitHub #378: a bare `user/repo` goes there too. Without a GGUF file it is
+  // searched, which lists the GGUF copies that carry its name.
+  const link = parseHfRepoRef(query)
+  const ref = link ?? parseHfRepoName(query)
+  let noGguf = false
   if (ref) {
     if (isRetiredModelName(ref.id)) return []
     const choices = await fetchGgufChoices(ref.id)
-    if (choices && choices.length === 0) throw new HfSearchError('no-gguf', ref.id)
-    if (choices) return [repoHit(ref.id, null, choices)]
+    noGguf = choices?.length === 0
+    if (noGguf && link) throw new HfSearchError('no-gguf', ref.id)
+    if (choices?.length) return [repoHit(ref.id, null, choices)]
     // The list could not be read (offline, gated, misspelled): search by its id.
   }
   let repos: Array<{ id: string; downloads?: number; modelId?: string }>
@@ -1733,7 +1738,8 @@ export async function searchHuggingFaceModels(query: string): Promise<DiscoverMo
     // and the previous case-sensitive `includes('gguf')` missed those, so a
     // user pasting a full repo path like `bartowski/Foo-GGUF` got a search
     // string mangled to `bartowski/Foo-GGUF gguf` which matched 0 HF rows.
-    // A repo id from a link is searched as it is.
+    // A repo id is searched as it is: `filter=gguf` keeps the rest out, and
+    // the word would miss a GGUF repo whose name does not say it.
     const searchQuery = ref ? ref.id : /gguf/i.test(query) ? query : `${query} gguf`
     const url = `https://huggingface.co/api/models?search=${encodeURIComponent(searchQuery)}&filter=gguf&sort=downloads&direction=-1&limit=20`
 
@@ -1767,6 +1773,7 @@ export async function searchHuggingFaceModels(query: string): Promise<DiscoverMo
     if (isRetiredModelName(repo.id)) continue
     models.push(repoHit(repo.id, repo.downloads || 0))
   }
+  if (ref && noGguf && models.length === 0) throw new HfSearchError('no-gguf', ref.id)
   return models
 }
 
