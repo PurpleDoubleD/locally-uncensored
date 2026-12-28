@@ -767,6 +767,16 @@ jobs:
         shell: bash
         run: bash scripts/pin-appimage-tools.sh
 
+      # GH #286, #394, #413: without this the AppImage cannot play the MP4
+      # clips ComfyUI writes. Why and what: the header of the script.
+      - name: Video decoder for the AppImage (H.264)
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        timeout-minutes: 10
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: bash scripts/appimage-video-plugins.sh install
+
       # ── Dry run: its own updater key, its own endpoint, a plain build ────
       # Not the release key: one that exists for this run only, made the way
       # the Mac lane and the Windows signing probe make theirs. bash on both
@@ -1003,6 +1013,12 @@ jobs:
           # then it is a second --config, the overlay that sets
           # bundle.windows.signCommand (scripts/windows-signing-setup.ps1).
           args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }} ${{ steps.winsign.outputs.config_args }}
+
+      # After either build, dry run or release.
+      - name: The AppImage brings its video decoder
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: bash scripts/appimage-video-plugins.sh check src-tauri/target/release/bundle/appimage/*.AppDir
 
       # TEST-LOGIN (3.1.3): a shipped build carries no test sign in
       # (src-tauri/src/test_login.rs). The web bundle and the built program
