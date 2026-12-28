@@ -80,17 +80,20 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
   const limit = !canPage ? count : page.key === viewKey ? page.n : GALLERY_PAGE
   const shown = limit >= count ? gallery : gallery.slice(0, limit)
   const scroller = useRef<HTMLDivElement | null>(null)
-  const sentinel = useRef<HTMLDivElement | null>(null)
+  // The line at the end of the list, as state and not as a ref: the panel
+  // starts folded in and the list only mounts when it opens, which changes no
+  // other dependency. With a ref nothing watched the line then, and the
+  // gallery stopped at sixty until the count or the view changed.
+  const [end, setEnd] = useState<HTMLDivElement | null>(null)
   const more = shown.length < count
   useEffect(() => {
-    const end = sentinel.current
-    if (!more || !end) return
+    if (!end) return
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) setPage((p) => ({ key: viewKey, n: (p.key === viewKey ? p.n : GALLERY_PAGE) + GALLERY_PAGE }))
     }, { root: scroller.current, rootMargin: '400px 0px' })
     io.observe(end)
     return () => io.disconnect()
-  }, [more, viewKey, count, limit])
+  }, [end, viewKey, count, limit])
   // Several at once (D3, 3.0.9): Cmd/Ctrl-click, Shift range, Cmd/Ctrl+A,
   // Escape. The menu and the bar act on `sel.ids` with the tile's own code.
   const [stored, setSel] = useState<GallerySelection>(EMPTY_SELECTION)
@@ -369,7 +372,7 @@ export function CreatePanel({ open, onOpenChange, activeId, onSelect, onEdit }: 
               </div>
             )}
             {more && (
-              <div ref={sentinel} className="py-3 text-center t-label text-gray-500" data-testid="gallery-more">
+              <div ref={setEnd} className="py-3 text-center t-label text-gray-500" data-testid="gallery-more">
                 {shown.length} of {count}
               </div>
             )}
