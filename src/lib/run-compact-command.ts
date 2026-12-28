@@ -49,7 +49,7 @@ import {
   MIN_MESSAGES_SINCE_COMPACT,
 } from './compact-trigger'
 import { budgetBesideTheCatalog, effectiveSendWindow, sendWindowFor } from './send-window'
-import { MAX_RUN_FAILURES, newRunCompactState, runCompactionDue, type RunCompactState } from './run-compact-midway'
+import { MAX_RUN_FAILURES, newRunCompactState, runCompactionDue, type RunCompaction, type RunCompactState } from './run-compact-midway'
 import { log } from './logger'
 import { budgetBelowTheFit } from './fit-to-window'
 import { sendsToALanBackend } from './lan-openai-slot'
@@ -407,6 +407,79 @@ export function runCompactStateForTurn(convId: string): RunCompactState {
   return state
 }
 
+/** A message of the run's first payload and the stored message it came from. */
+export interface StoredWire {
+  id: string
+  wire: object
+}
+
+/**
+ * Keep a summary the run wrote for its working copy (GH #275).
+ *
+ * The run usually crosses its threshold when a new tool result arrives, so it
+ * is the run that summarises the earlier turns. That summary was thrown away
+ * with the working copy, and the next turn start asked the model for the same
+ * one again: two calls for each compaction, and on a 16K window one in every
+ * turn (real run 27.12.2026, Qwen3.5 9B, 20 to 30 seconds each).
+ *
+ * Stored only when it stands for exactly what the record will say:
+ *  - it replaced nothing but earlier turns, all of them from the start of the
+ *    payload on. A window the trim had already cut, or a message of this run,
+ *    fails the comparison by identity.
+ *  - an earlier summary in the payload went into it (a merge).
+ * Otherwise false, and the check at the next turn start does its work.
+ */
+export function keepRunCompaction<T extends object>(opts: {
+  conversationId: string
+  /** The answer this run is writing. */
+  runMessageId: string
+  /** The stored messages of the run's first payload, in order. */
+  stored: readonly StoredWire[]
+  done: RunCompaction<T>
+}): boolean {
+  const { done, stored } = opts
+  if (done.hadPrevious && !done.merged) return false
+  if (done.dropped.length === 0 || done.dropped.length > stored.length) return false
+  if (!done.dropped.every((m, i) => m === stored[i].wire)) return false
+
+  const conv = useChatStore.getState().conversations.find((c) => c.id === opts.conversationId)
+  if (!conv) return false
+  const { messages } = conv
+  const runAt = messages.findIndex((m) => m.id === opts.runMessageId)
+  if (runAt < 0) return false
+  const questionAt = messages.findLastIndex((m, i) => i < runAt && m.role === 'user' && !m.hidden)
+  const cutAt = messages.findIndex((m) => m.id === stored[done.dropped.length - 1].id)
+  if (cutAt < 0 || cutAt >= questionAt) return false
+  const anchorAt = messages.findLastIndex((m, i) => i <= cutAt && isModelVisible(m))
+
+  const records = conv.compactions ?? []
+  const previous = newestCompaction(records)
+  const previousAt = previous ? messages.findIndex((m) => m.id === previous.upToMessageId) : -1
+  if (anchorAt <= previousAt) return false
+
+  const covered = messages.slice(previousAt + 1, anchorAt + 1).filter(isModelVisible)
+  const chain = done.merged && previousAt >= 0 ? chainToSend(records, records.length - 1) : []
+  const catalog = useSendSizeStore.getState().byConv[opts.conversationId]?.toolsTokens ?? 0
+  useChatStore.getState().recordCompaction(opts.conversationId, {
+    id: uuid(),
+    summary: renderCompactSummary(done.summary),
+    upToMessageId: messages[anchorAt].id,
+    replaced: covered.length,
+    atMessageCount: messages.length,
+    tokensBefore: covered.reduce((n, m) => n + estimateTokens(m.content) + MESSAGE_OVERHEAD_TOKENS, 0)
+      + chain.reduce((n, r) => n + estimateTokens(r.summary), 0),
+    tokensAfter: summaryTokens(done.summary),
+    trigger: 'auto',
+    at: Date.now(),
+    ...(done.merged ? { merged: true } : {}),
+    contextBefore: done.tokensBefore + catalog,
+    contextAfter: done.tokensAfter + catalog,
+    // The answer being written is not part of the view before the cut.
+    endMessageId: messages[runAt - 1].id,
+  })
+  return true
+}
+
 /** One line for the transcript, in the user's terms rather than the code's. */
 export function compactOutcomeMessage(outcome: CompactOutcome): string {
   if (outcome.ok) {
@@ -513,8 +586,9 @@ export async function resolveSendWindow(
  * first step? Asked about the payload the loop builds from the stored
  * conversation, against the budget the loop builds it against.
  *
- * The run's own summary (compactRunMidway) only shortens the loop's working
- * copy, on purpose: within a run the store keeps every result whole. But the
+ * The run's own summary (compactRunMidway) shortens the loop's working copy,
+ * and is stored only when it covers earlier turns alone (keepRunCompaction):
+ * within a run the store keeps every result whole. But the
  * size report the loop leaves behind is then the size of that summarised
  * copy, and the hidden tool chain written back after the run is skipped as
  * already measured (computeContextFill). The check at the next turn start

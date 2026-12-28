@@ -150,7 +150,7 @@ import { noteStoppedIfEmpty } from '../lib/stopped-note'
 import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { buildLoopRecheck, loopPassSaysDone } from '../lib/agent-commands'
 import { applyStoredCompaction } from '../lib/compact-summary'
-import { maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
+import { keepRunCompaction, maybeAutoCompact, runCompactStateForTurn, type StoredWire } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
 import { TokenCalibration } from '../lib/token-calibration'
@@ -1525,6 +1525,10 @@ export function useAgentChat() {
     // image tool: the note names it, the bytes would only be refused, on this
     // turn and on every later one that carries the history.
     const imagesToModel = sendImagesToModel(!!opts?.createTools || imageToolTakesAttachments, seesImages)
+    // GH #275: which stored message each of these came from, so a summary the
+    // run writes about earlier turns can be kept (keepRunCompaction).
+    const storedWire: StoredWire[] = []
+    const fromStore = (id: string, wire: ChatMessage): ChatMessage => { storedWire.push({ id, wire }); return wire }
     let agentMessages: ChatMessage[] = [
       ...(agentSystemPrompt ? [{ role: 'system' as const, content: agentSystemPrompt }] : []),
       // 2.6.8: a recorded compaction stands in for everything up to its
@@ -1540,7 +1544,7 @@ export function useAgentChat() {
         (isMobile() ? withoutUnansweredTurns(convForPayload.messages) : convForPayload.messages).filter((m) => m.role !== 'system' && (m.content.trim() !== '' || m.hidden)),
         convForPayload.compactions,
       ).messages
-        .map((m) => ({
+        .map((m) => fromStore(m.id, {
           role: m.role as 'user' | 'assistant' | 'tool',
           content: m.role === 'user' && cavemanReminder
             ? `${cavemanReminder}\n${m.content}`
@@ -2154,6 +2158,7 @@ export function useAgentChat() {
             state: laufVerdichtung,
             decay: { enabled: decayOn },
             onCompacted: convId ? (block) => addBlock(runState, convId, assistantMessage.id, block) : undefined,
+            keep: convId ? (done) => keepRunCompaction({ conversationId: convId, runMessageId: assistantMessage.id, stored: storedWire, done }) : undefined,
           })
           if (verdichtet.compacted) {
             // The summary stands in for the older steps from here on.

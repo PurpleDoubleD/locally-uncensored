@@ -17,8 +17,10 @@
  *
  * ── WHAT IT CHANGES, AND WHAT NOT ──────────────────────────────────────────
  *
- * Only the loop's working copy. The store, the visible transcript and the
- * hidden tool chain saved at the end of the run keep every result complete;
+ * Only the loop's working copy. A summary that covers nothing but earlier
+ * turns is also stored with the chat (`keep`, GH #275), so the next turn starts
+ * from it instead of writing it again. The visible transcript and the hidden
+ * tool chain saved at the end of the run keep every result complete;
  * the loops already keep the run's own messages apart from the copies a trim
  * makes (useCodex `notRunOwn`, useAgentChat `werkzeugKette`), and the copies
  * this module makes are of the same kind. A visible notice says it happened.
@@ -370,6 +372,27 @@ export interface RunCompactInput<T extends DecayMessage> {
    * written in front of the answer, as before.
    */
   onCompacted?: (block: AgentBlock) => void
+  /**
+   * GH #275: offered every compaction that worked, before it is announced.
+   * True means the caller stored it with the chat (keepRunCompaction). The
+   * record then draws the line in the transcript, so no block or notice is
+   * written for the same thing.
+   */
+  keep?: (done: RunCompaction<T>) => boolean
+}
+
+/** One compaction inside a run, as `keep` gets to see it. */
+export interface RunCompaction<T> {
+  /** The working messages the summary stands in for, in order. */
+  dropped: T[]
+  summary: CompactSummary
+  /** The working array already carried an earlier summary. */
+  hadPrevious: boolean
+  /** That earlier summary is part of this one. */
+  merged: boolean
+  /** Payload estimate before and after. */
+  tokensBefore: number
+  tokensAfter: number
 }
 
 export interface RunCompactOutcome<T> {
@@ -494,7 +517,12 @@ export async function compactRunMidway<T extends DecayMessage>(
   // after MAX_RUN_FAILURES and the mechanical trim carries on.
   if (mergeOverflowed) input.state.failures++
   else input.state.failures = 0
-  if (input.onCompacted) {
+  const kept = input.keep?.({
+    dropped, summary, hadPrevious: Boolean(previous), merged: Boolean(result.merged), tokensBefore: plan.tokens, tokensAfter,
+  }) === true
+  if (kept) {
+    // The stored record is the line in the transcript.
+  } else if (input.onCompacted) {
     input.onCompacted(compactionBlock(dropped.length, plan.tokens, tokensAfter))
   } else if (convId) {
     addNotice(convId, input.beforeMessageId, 'info',
