@@ -57,6 +57,15 @@ der ganze Eintrag verloren, jetzt in keiner (Test „a memory longer than the to
 dropped whole“). Zwei vorhandene Tests hatten sich auf das Weglassen verlassen; ihre Budgets sind jetzt so klein,
 dass wirklich kein Platz bleibt.
 
+Gegenprobe auf dem veröffentlichten v3.1.9 (nur Einzeltests, nicht e2e): 32 von 36 grün, darunter alle
+ursprünglichen Fälle der Meldung. Rot sind genau die vier Tests zu dem, was dieser Zweig behebt: umgeschriebener
+Eintrag wird ersetzt (2 Tests), langer Eintrag fällt weg (281 Fälle), falscher Hinweistext.
+
+Der Kommentar des Melders vom 01.12.2026 meldet keinen neuen Fehler. Er bestätigt ganze Einträge, richtige Anzeige,
+Anheften und den Schalter, stellt klar, dass bei ihm ein automatischer Eintrag überschrieben wurde, und nennt die drei
+Wünsche, die auf `kandidat/319` schon enthalten sind. Offen lässt er nur, wie gut die Suche unter vielen japanischen
+Einträgen trifft; das will er bei Bedarf getrennt melden.
+
 Bilder in [issue-255-bilder](issue-255-bilder): `1-lang-*`, `2-anzeige-*`, `3-*`, je `vorher-311` und `nachher`.
 
 Der e2e-Lauf hier nutzte einen Chromium, der schon auf dem Mac lag, über eine Wegwerf-Konfiguration, weil der
