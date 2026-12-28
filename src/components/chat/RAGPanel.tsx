@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { AlertCircle, AlertTriangle, ChevronRight, Eraser, FileText, Loader2, Plus, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { Hinweis } from '../ui/Hinweis'
-import { useRAG } from '../../hooks/useRAG'
+import { installsBundledEmbed, useRAG } from '../../hooks/useRAG'
 import { useRAGStore } from '../../stores/ragStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useEmbedLane } from '../../hooks/useEmbedLane'
@@ -206,6 +206,22 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
 
   const safeChunks = Array.isArray(lastRetrievedChunksReactive) ? lastRetrievedChunksReactive : []
 
+  const [bundled, setBundled] = useState(false)
+  useEffect(() => {
+    if (!embeddingInstallPrompt) return
+    let live = true
+    void installsBundledEmbed().then((yes) => { if (live) setBundled(yes) })
+    return () => { live = false }
+  }, [embeddingInstallPrompt])
+  // The offer stays up with its reason: the files that wait are still waiting.
+  const install = async () => {
+    setError(null)
+    const failed = await installEmbeddingAndDrainQueue()
+    if (!failed) return
+    setError(t('panel.installFailed', { reason: failed }))
+    useRAGStore.getState().setEmbeddingInstallPrompt(true)
+  }
+
   const pick = () => fileInputRef.current?.click()
   const pull = embeddingPullProgress
   const pulling = pull?.status?.startsWith('downloading')
@@ -261,10 +277,10 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
             <div className="flex items-center gap-1 pl-3.5 pr-2">
               <span className={`t-control min-w-0 flex-1 truncate py-1 ${TITLE}`}>{tr('panel.embedNeeded')}</span>
               <button type="button" onClick={() => cancelEmbeddingInstall()} className="lu-control">{tr('panel.cancel')}</button>
-              <button type="button" onClick={() => installEmbeddingAndDrainQueue()} className="lu-control lu-primary">{tr('panel.download')}</button>
+              <button type="button" onClick={() => void install()} className="lu-control lu-primary">{tr('panel.download')}</button>
             </div>
             <p className={`t-micro px-3.5 pt-0.5 leading-relaxed ${NOTE}`}>
-              {tr('panel.embedWhat', { model: embeddingModelReactive ?? 'nomic-embed-text' })}
+              {tr('panel.embedWhat', { model: embeddingModelReactive ?? 'nomic-embed-text', size: bundled ? '84 MB' : '274 MB' })}
               {embeddingQueuedCount > 0 && ` ${tr(embeddingQueuedCount === 1 ? 'panel.fileQueued' : 'panel.filesQueued', { n: embeddingQueuedCount })}`}
             </p>
           </div>

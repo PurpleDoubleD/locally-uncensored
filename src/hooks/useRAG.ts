@@ -25,6 +25,14 @@ export interface UploadOptions {
   trackPause?: boolean
 }
 
+/** Which model the install card fetches: the file of the LU Engine, or the one
+ *  Ollama pulls when Ollama is there and the LU Engine is not in use. */
+export async function installsBundledEmbed(): Promise<boolean> {
+  return isManagedBuiltinActive() || !hasForeignBackends() || !(await checkConnection(EMBED_PROBE_TIMEOUT_MS))
+}
+
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)) || "unknown"
+
 export function useRAG(conversationId: string | null) {
   const {
     documents,
@@ -129,7 +137,7 @@ export function useRAG(conversationId: string | null) {
    * get a smoothly-updating progress bar whether they install via Onboarding,
    * RAGPanel install card, or any future entry point.
    */
-  const pullEmbeddingModel = useCallback(async (): Promise<boolean> => {
+  const pullEmbeddingModel = useCallback(async (): Promise<string | null> => {
     const {
       embeddingModel,
       setPullingEmbeddingModel,
@@ -149,19 +157,16 @@ export function useRAG(conversationId: string | null) {
     // had no working install path from this card. Ask whether Ollama is
     // actually reachable, and fall to the bundled GGUF when it is not, which is
     // the lane rag.ts would take anyway.
-    const ollamaReachable = isManagedBuiltinActive() || !hasForeignBackends()
-      ? false
-      : await checkConnection(EMBED_PROBE_TIMEOUT_MS)
-    if (isManagedBuiltinActive() || !ollamaReachable) {
+    if (await installsBundledEmbed()) {
       try {
         await installBundledEmbedModel((completed, total) =>
           setEmbeddingPullProgress({ completed, total, status: "downloading" }),
         )
         setEmbeddingPullProgress({ completed: 1, total: 1, status: "success" })
-        return true
+        return null
       } catch (err) {
         log.error("[EmbeddingPull] bundled install failed", { err })
-        return false
+        return reasonOf(err)
       } finally {
         setPullingEmbeddingModel(false)
         setTimeout(() => setEmbeddingPullProgress(null), 1500)
@@ -179,10 +184,10 @@ export function useRAG(conversationId: string | null) {
         })
       })
       await promise
-      return true
+      return null
     } catch (err) {
       log.error("[EmbeddingPull] failed", { err })
-      return false
+      return reasonOf(err)
     } finally {
       setPullingEmbeddingModel(false)
       // Leave the progress visible briefly so the success state isn't a
@@ -371,11 +376,12 @@ export function useRAG(conversationId: string | null) {
    * waited. The drain re-enters `uploadDocument` so any later error handling
    * (extraction failures, bogus PDFs) reuses the same surface.
    */
-  const installEmbeddingAndDrainQueue = useCallback(async (): Promise<void> => {
+  /** Answers why it did not work, or null. The files that wait stay queued then. */
+  const installEmbeddingAndDrainQueue = useCallback(async (): Promise<string | null> => {
     const { setEmbeddingInstallPrompt, clearEmbeddingQueue } = useRAGStore.getState()
-    const ok = await pullEmbeddingModel()
+    const failed = await pullEmbeddingModel()
     setEmbeddingInstallPrompt(false)
-    if (!ok) return // error surfaced via console; user sees status in progress card
+    if (failed) return failed
     // Drain queue — copy first because uploadDocument doesn't touch the
     // queue, but a stale snapshot is safer than reading state mid-loop.
     const queue = [...useRAGStore.getState().embeddingQueuedFiles]
@@ -389,6 +395,7 @@ export function useRAG(conversationId: string | null) {
         log.error("[EmbeddingDrain] queued file failed", { name: queued.name, err })
       }
     }
+    return null
   }, [pullEmbeddingModel, uploadDocument])
 
   const cancelEmbeddingInstall = useCallback(() => {

@@ -48,6 +48,7 @@ vi.mock('../../api/rag', () => ({
 }))
 
 import { useRAG } from '../useRAG'
+import { useRAGStore } from '../../stores/ragStore'
 
 beforeEach(() => {
   managed = false
@@ -59,17 +60,17 @@ beforeEach(() => {
 
 async function install() {
   const { result } = renderHook(() => useRAG('conv-1'))
-  let ok = false
+  let failed: string | null = 'not asked'
   await act(async () => {
-    ok = await result.current.pullEmbeddingModel()
+    failed = await result.current.pullEmbeddingModel()
   })
-  return ok
+  return failed
 }
 
 describe('the install card reaches a real shop from wherever it was opened', () => {
   it('built-in engine: the bundled GGUF, as before', async () => {
     managed = true
-    expect(await install()).toBe(true)
+    expect(await install()).toBeNull()
     expect(installBundled).toHaveBeenCalledTimes(1)
     expect(pullTauri).not.toHaveBeenCalled()
   })
@@ -77,7 +78,7 @@ describe('the install card reaches a real shop from wherever it was opened', () 
   it('no Ollama reachable: the bundled GGUF instead of a pull that cannot start (B1)', async () => {
     managed = false
     ollamaUp = false
-    expect(await install()).toBe(true)
+    expect(await install()).toBeNull()
     expect(installBundled).toHaveBeenCalledTimes(1)
     expect(pullTauri).not.toHaveBeenCalled()
   })
@@ -95,8 +96,21 @@ describe('the install card reaches a real shop from wherever it was opened', () 
     // Negative control: the new fallback must not hijack the case that worked.
     managed = false
     ollamaUp = true
-    expect(await install()).toBe(true)
+    expect(await install()).toBeNull()
     expect(pullTauri).toHaveBeenCalledTimes(1)
     expect(installBundled).not.toHaveBeenCalled()
+  })
+
+  it('one that fails says why, and the file that waits is kept', async () => {
+    managed = true
+    installBundled.mockRejectedValueOnce(new Error('disk full'))
+    const file = new File(['x'], 'a.txt')
+    useRAGStore.setState({ embeddingQueuedFiles: [file] })
+    const { result } = renderHook(() => useRAG('conv-1'))
+    let failed: string | null = null
+    await act(async () => { failed = await result.current.installEmbeddingAndDrainQueue() })
+    expect(failed).toBe('disk full')
+    expect(useRAGStore.getState().embeddingQueuedFiles).toEqual([file])
+    useRAGStore.setState({ embeddingQueuedFiles: [] })
   })
 })
