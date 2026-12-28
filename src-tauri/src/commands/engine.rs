@@ -761,14 +761,21 @@ fn slot_save_dir_arg(dir: &Path) -> Option<String> {
     if SLOT_DIR_REFUSED.load(std::sync::atomic::Ordering::SeqCst) {
         return None;
     }
+    let picked = ascii_folder_arg(dir);
+    if picked.is_none() {
+        tracing::warn!(target: "engine", dir = %dir.display(), "the KV-slot folder has no ASCII name, the LU Engine starts without slot save");
+    }
+    picked
+}
+
+/// A folder of ours as llama.cpp can open it through a narrow path, or `None`
+/// when Windows has no ASCII name for it. Also for the template file
+/// (engine_clock.rs).
+pub(crate) fn ascii_folder_arg(dir: &Path) -> Option<String> {
     let long = dir.to_string_lossy().to_string();
     #[cfg(windows)]
     {
-        let picked = ascii_slot_dir(long, || get_short_path_name(dir).map(|p| p.to_string_lossy().to_string()));
-        if picked.is_none() {
-            tracing::warn!(target: "engine", dir = %dir.display(), "the KV-slot folder has no ASCII name, the LU Engine starts without slot save");
-        }
-        picked
+        ascii_slot_dir(long, || get_short_path_name(dir).map(|p| p.to_string_lossy().to_string()))
     }
     #[cfg(not(windows))]
     {
@@ -4893,12 +4900,26 @@ fn spawn_engine_attempt(
     backend_dir: Option<&Path>,
 ) -> Result<String, StartFailure> {
     use super::engine_cuda::{self as cu, Backend};
+    // GH #257: a chat template that writes the date itself is started with one
+    // that can leave it out (engine_clock.rs). A template file the engine
+    // refuses costs one more start, without it, and never the model.
+    let start = |cuda: Option<&cu::CudaLaunch>| {
+        let template = super::engine_clock::template_arg(model_path);
+        let up = spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, cuda, template.as_deref());
+        match up {
+            Err(f) if template.is_some() && super::engine_clock::template_refused(&f.stderr) && !stop_was_requested(state) => {
+                tracing::warn!(target: "engine", port, stderr = %f.stderr, "the LU Engine refused the template file, starting with the one in the model");
+                spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, cuda, None)
+            }
+            up => up,
+        }
+    };
     // 314-CUDA: the processor retry never loads CUDA; every other attempt
     // asks the pack (engine_cuda.rs). Without a pack this is `(None, None)`
     // and the start below is the one LU always made.
     let (launch, note) = if flags.cpu_fallback { (None, None) } else { cuda_launch_for(state, binary, backend_dir) };
     let Some(launch) = launch else {
-        let up = spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, None);
+        let up = start(None);
         if up.is_ok() {
             // A Mac computes on Metal and the processor retry on neither.
             let on = (!flags.cpu_fallback && !cfg!(target_os = "macos")).then_some(Backend::Vulkan);
@@ -4906,7 +4927,7 @@ fn spawn_engine_attempt(
         }
         return up;
     };
-    match spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, Some(&launch)) {
+    match start(Some(&launch)) {
         Ok(text) => {
             cu::record_started(Some(Backend::Cuda), None);
             Ok(text)
@@ -4918,7 +4939,7 @@ fn spawn_engine_attempt(
             // cause, and only then is CUDA left alone for this session.
             tracing::warn!(target: "engine", port, stderr = %f.stderr, "the LU Engine did not start on CUDA, trying Vulkan");
             let why = cu::failure_note(&f.stderr);
-            let again = spawn_engine_process(state, binary, args, model_path, port, ctx, flags, backend_dir, None);
+            let again = start(None);
             if again.is_ok() {
                 cu::record_cuda_failure(why);
             }
@@ -5015,6 +5036,7 @@ fn spawn_engine_process(
     flags: AttemptFlags,
     backend_dir: Option<&Path>,
     cuda: Option<&super::engine_cuda::CudaLaunch>,
+    template_file: Option<&str>,
 ) -> Result<String, StartFailure> {
     log_cpu_features_once();
     // A stop that arrived between two attempts (the settle before a retry, a
@@ -5038,6 +5060,11 @@ fn spawn_engine_process(
     // The key the engine answers to, in its environment (engine_key.rs).
     super::engine_key::apply(&mut cmd);
     cmd.args(args);
+    // GH #257, like the card below: not part of the argv that is the
+    // idempotence key, and in every attempt.
+    if let Some(file) = template_file {
+        cmd.args(["--chat-template-file", file]);
+    }
     // 3.0.8 (A2): the chat role's card, as the device the engine offloads to.
     // Without it a two-card box spreads the model over both, and the video on
     // the other card runs out of memory. Added here, not in build_server_args,
@@ -12036,6 +12063,44 @@ srv    llama_server: exiting due to model loading error";
             .and_then(|rest| rest.split('}').next())
             .expect("build-llama.sh names LLAMA_COMMIT");
         assert_eq!(ENGINE_LLAMA_COMMIT, pinned);
+    }
+
+    /// GH #257 on a real engine: the start of the app, then what the engine
+    /// makes of a message with and without the switch. LU_257_ENGINE is a
+    /// llama-server, LU_257_GGUF a model whose template calls `strftime_now`.
+    /// LU_257_HOLD=<file> keeps the engine up while that file exists and
+    /// writes its key into it, for a run of the whole app against it.
+    #[cfg(desktop)]
+    #[test]
+    #[ignore = "needs a real llama-server and a real model"]
+    fn a_real_engine_leaves_the_date_out_of_the_template_when_asked() {
+        let engine = std::env::var("LU_257_ENGINE").expect("LU_257_ENGINE");
+        let model = std::env::var("LU_257_GGUF").expect("LU_257_GGUF");
+        let port = 18257;
+        let state = crate::state::AppState::new();
+        let args = super::build_server_args(&model, &EngineTuning { ctx: 4096, ..Default::default() }, port, None, None, None);
+        let flags = super::AttemptFlags { auto_layers: true, cpu_fallback: false };
+        if let Err(f) = super::spawn_engine_attempt(&state, Path::new(&engine), &args, &model, port, Some(4096), flags, None) {
+            panic!("the engine did not start: {}", f.stderr);
+        }
+        let prompt = |kwargs: serde_json::Value| {
+            let body = serde_json::json!({"messages": [{"role": "user", "content": "hi"}], "chat_template_kwargs": kwargs});
+            let request = reqwest::blocking::Client::new().post(format!("http://127.0.0.1:{port}/apply-template")).json(&body);
+            super::super::engine_key::authorize_blocking(request).send().unwrap().text().unwrap()
+        };
+        let year = chrono::Local::now().format("%Y").to_string();
+        let on = prompt(serde_json::json!({}));
+        let off = prompt(serde_json::json!({"date_string": "", "datetime": "", "lu_no_clock": true}));
+        eprintln!("ON  {on}\nOFF {off}");
+        if let Ok(hold) = std::env::var("LU_257_HOLD") {
+            std::fs::write(&hold, super::super::engine_key::engine_key()).unwrap();
+            while Path::new(&hold).exists() {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        }
+        super::stop_engine_on_request(&state);
+        assert!(on.contains(&year), "shared: the template's own date is there");
+        assert!(!off.contains(&year), "not shared: no date");
     }
 
     /// The check against the real installers (A91). Point
