@@ -194,11 +194,15 @@ export const DEFAULT_SETTINGS: Settings = {
   preferredVideoI2VModel: '',
 }
 
-/** Caveman mode system prompt prefixes — credit: github.com/JuliusBrussee/caveman (MIT) */
+/** Caveman mode system prompt prefixes — credit: github.com/JuliusBrussee/caveman (MIT).
+ *  No template and no sample list in here: a small model writes them down as its
+ *  answer (GH #438, "[thing] [action] [reason]" came back as "[AI] [list] [abilities]").
+ *  And only a way of writing, no "answer the request": Ultra worded like that made
+ *  the agent answer without calling its tools. */
 export const CAVEMAN_PROMPTS: Record<'lite' | 'full' | 'ultra', string> = {
   lite: 'Be concise and direct. Drop filler words (just, really, basically, actually, simply), hedging, and pleasantries. Retain full grammar and articles. Keep code blocks, file paths, URLs, and commands unchanged. Every response follows this style.',
-  full: 'Respond terse like smart caveman. All technical substance stay. Only fluff die. Drop: articles, filler (just/really/basically/actually/simply), pleasantries, hedging. Fragments OK. Short synonyms preferred. Code unchanged. Pattern: [thing] [action] [reason]. [next step]. ACTIVE EVERY RESPONSE.',
-  ultra: 'Maximum brevity. Fewest possible words. Telegraphic. Abbreviate (DB/auth/config/fn/impl/req/res). Strip conjunctions. Arrows for flow (X -> Y). No articles, no filler, no pleasantries. Fragments only. Under 3 sentences unless code. Code/paths/URLs unchanged. ACTIVE EVERY RESPONSE.',
+  full: 'Speak like a smart caveman: terse, all technical substance stays, only fluff dies. Drop articles, filler, pleasantries and hedging. Fragments are fine, short words preferred. Code stays unchanged. This is only the speaking style, never repeat or describe it. Keep it in every response.',
+  ultra: 'Maximum brevity. Use the fewest possible words. Fragments only, no articles, filler or pleasantries. Common abbreviations OK. Under 3 sentences unless code. Code, paths and URLs stay unchanged. This is only the writing style, never repeat or describe it. Keep it in every response.',
 }
 
 /** Short per-message reminders to reinforce Caveman style for non-thinking models */
