@@ -130,13 +130,15 @@ interface InstallStatusPayload {
   download_progress?: number
   download_total?: number
   download_speed?: number
+  /** GH #402: which package pip unpacks right now, '' while it downloads. */
+  install_line?: string
 }
 
 interface ComfyInstallState {
   phase: ComfyInstallPhase
   kind: ComfyInstallKind | null
   logs: string[]
-  dl: { progress: number; total: number; speed: number }
+  dl: { progress: number; total: number; speed: number; unpacking: string }
   error: string
   /** Cancel requested, run not stopped yet. */
   cancelling: boolean
@@ -167,7 +169,7 @@ const IDLE = {
   phase: 'idle' as ComfyInstallPhase,
   kind: null,
   logs: [] as string[],
-  dl: { progress: 0, total: 0, speed: 0 },
+  dl: { progress: 0, total: 0, speed: 0, unpacking: '' },
   error: '',
   cancelling: false,
   notice: '',
@@ -206,6 +208,7 @@ export const useComfyInstallStore = create<ComfyInstallState>()((set, get) => {
           progress: data.download_progress || 0,
           total: data.download_total || 0,
           speed: data.download_speed || 0,
+          unpacking: data.install_line || '',
         },
       })
       if (data.status === 'complete') {

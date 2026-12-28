@@ -395,10 +395,10 @@ impl DownloadBar {
 /// How long back the speed of a download looks. The disk grows in pieces
 /// minutes apart and the network count in steps, so the gain of one second
 /// was "0.0 MB/s" most of the time while 3 MB/s were coming in.
-const SPEED_WINDOW: std::time::Duration = std::time::Duration::from_secs(20);
+pub(crate) const SPEED_WINDOW: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Bytes per second over the samples of the window, oldest first.
-fn speed_over(samples: &std::collections::VecDeque<(std::time::Instant, u64)>) -> u64 {
+pub(crate) fn speed_over(samples: &std::collections::VecDeque<(std::time::Instant, u64)>) -> u64 {
     let (Some((first_at, first)), Some((last_at, last))) = (samples.front(), samples.back()) else {
         return 0;
     };

@@ -31,7 +31,7 @@ import { backendCall, isMacOS, isWindows, localFetch, comfyuiUrl } from '../../a
 import { comfyPathPlaceholder } from '../../lib/comfy-path-placeholder'
 import { formatBytes } from '../../lib/formatters'
 import { probeRunningComfyPort } from './comfyPortProbe'
-import { isRunning, formatElapsed, lastLog, type InstallerStatusResponse } from './installer-state'
+import { isRunning, formatElapsed, lastLog, currentDownload, unpackStep, type InstallerStatusResponse } from './installer-state'
 import type { Step } from './wizard-steps'
 import type { OnboardingSkin } from './onboarding-skin'
 import type { InstallerFleet } from './use-installer-fleet'
@@ -280,6 +280,7 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
             received: status.download_progress || 0,
             total: status.download_total || 0,
             speed: status.download_speed || 0,
+            unpack: unpackStep(status),
           })
           if (status.status === 'complete' || status.status === 'done') {
             clearInterval(poll)
@@ -620,8 +621,19 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
               {diskPressure}
             </Hinweis>
           )}
+          {/* GH #402: the downloads are in and pip unpacks. The byte bar stood
+              at 100 % with a speed that kept falling, which read as a slow
+              line. This names the package and counts them. */}
+          {comfyInstall.unpack.line && (
+            <div className="space-y-1 mb-2" data-testid="comfy-unpack">
+              {comfyInstall.unpack.total > 0 && <ProgressBar progress={(comfyInstall.unpack.done / comfyInstall.unpack.total) * 100} />}
+              <p className={`t-micro ${isDark ? 'text-gray-500' : 'text-gray-400'}`} data-testid="comfy-unpack-line">
+                Downloads are done. {comfyInstall.unpack.line}
+              </p>
+            </div>
+          )}
           {/* Download progress bar (shown during download phase) */}
-          {comfyInstall.logs.some(l => l.includes('Downloading')) && comfyInstall.total > 0 && (
+          {!comfyInstall.unpack.line && comfyInstall.logs.some(l => l.includes('Downloading')) && comfyInstall.total > 0 && (
             <div className="space-y-1 mb-2">
               <ProgressBar progress={comfyInstall.total > 0 ? (comfyInstall.received / comfyInstall.total) * 100 : 0} />
               <div className="flex justify-between">
@@ -629,9 +641,16 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
                   {formatBytes(comfyInstall.received)} / {formatBytes(comfyInstall.total)}
                 </span>
                 <span className={`text-[0.55rem] ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                  {comfyInstall.speed > 0 ? `${formatBytes(comfyInstall.speed)}/s` : ''}
+                  {comfyInstall.speed > 0 ? `${formatBytes(comfyInstall.speed)}/s` : comfyInstall.received < comfyInstall.total ? 'waiting for data' : ''}
                 </span>
               </div>
+              {/* GH #402: pip names its packages one after the other, so 100 %
+                  of 121 MB was a fifth of the way. */}
+              {currentDownload(comfyInstall.logs) && (
+                <p className={`t-micro ${isDark ? 'text-gray-500' : 'text-gray-400'}`} data-testid="comfy-download-now">
+                  Now: {currentDownload(comfyInstall.logs)}. More packages can follow, then the total grows.
+                </p>
+              )}
             </div>
           )}
           <div className={`text-[0.55rem] font-mono max-h-24 overflow-y-auto space-y-0.5 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>

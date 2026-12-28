@@ -88,8 +88,35 @@ export interface InstallerStatusResponse {
   download_progress?: number
   download_total?: number
   download_speed?: number
+  /** GH #402: "Installing package 23 of 63: torch" while pip unpacks, else ''. */
+  install_line?: string
+  install_done?: number
+  install_total?: number
   /** Nur Dev-Server; die Rust-Seite meldet Fehler als abgelehntes Promise. */
   error?: string
+}
+
+/** Packages pip is done with while it unpacks, and the line that says so. */
+export interface UnpackStep { line: string; done: number; total: number }
+
+export const NO_UNPACK: UnpackStep = { line: '', done: 0, total: 0 }
+
+/** The unpacking part of a status answer. Older backends do not send it. */
+export function unpackStep(s: { install_line?: string; install_done?: number; install_total?: number }): UnpackStep {
+  return s.install_line ? { line: s.install_line, done: s.install_done ?? 0, total: s.install_total ?? 0 } : NO_UNPACK
+}
+
+/**
+ * The package pip fetches right now, from its own newest "Downloading" line:
+ * "torch (2.0 GB)". '' when pip has not started one. The small metadata files
+ * it reads first are no packages.
+ */
+export function currentDownload(logs: readonly string[]): string {
+  for (let i = logs.length - 1; i >= 0; i--) {
+    const m = /^Downloading (\S+) \(([\d.]+ \w+)\)$/.exec(logs[i])
+    if (m && !m[1].endsWith('.metadata')) return `${m[1].split('/').pop()!.split('-')[0]} (${m[2]})`
+  }
+  return ''
 }
 
 /** Wo ein Installer steht. Vier Zustaende, nicht drei Boolesche. */
@@ -108,6 +135,8 @@ export interface InstallerState {
   total: number
   /** Bytes pro Sekunde. */
   speed: number
+  /** Was nach dem Download gerade eingerichtet wird, '' solange geladen wird (GH #402). */
+  unpack: UnpackStep
   /** `Date.now()` beim Start; `null`, sobald der Lauf vorbei ist. */
   startedAt: number | null
 }
@@ -120,6 +149,7 @@ export const IDLE_INSTALLER: InstallerState = {
   received: 0,
   total: 0,
   speed: 0,
+  unpack: NO_UNPACK,
   startedAt: null,
 }
 
@@ -127,7 +157,7 @@ export type InstallerAction =
   /** Knopf gedrueckt. `at` ist die Startzeit, `log` eine optionale erste Zeile. */
   | { type: 'start'; at: number; log?: string }
   /** Ein Poll-Tick. Alle Felder optional — das Backend liefert nicht immer alle. */
-  | { type: 'progress'; status?: string; logs?: string[]; received?: number; total?: number; speed?: number }
+  | { type: 'progress'; status?: string; logs?: string[]; received?: number; total?: number; speed?: number; unpack?: UnpackStep }
   /** `status === 'complete'`. */
   | { type: 'ready' }
   /** `status === 'error'`, ein geworfener Fehler, oder ein Abbruch. */
@@ -163,6 +193,7 @@ export function installerReducer(state: InstallerState, action: InstallerAction)
         received: action.received ?? state.received,
         total: action.total ?? state.total,
         speed: action.speed ?? state.speed,
+        unpack: action.unpack ?? state.unpack,
       }
     case 'ready':
       return { ...state, phase: 'ready', error: '', startedAt: null }

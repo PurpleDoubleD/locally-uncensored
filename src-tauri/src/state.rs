@@ -158,6 +158,14 @@ pub struct InstallState {
     pub download_progress: u64,
     pub download_total: u64,
     pub download_speed: f64,
+    /// What pip unpacks after its downloads, package by package (GH #402).
+    /// Empty while it downloads and between two pip runs.
+    #[serde(default)]
+    pub install_line: String,
+    #[serde(default)]
+    pub install_done: u32,
+    #[serde(default)]
+    pub install_total: u32,
 }
 
 impl Default for InstallState {
@@ -171,6 +179,9 @@ impl Default for InstallState {
             download_progress: 0,
             download_total: 0,
             download_speed: 0.0,
+            install_line: String::new(),
+            install_done: 0,
+            install_total: 0,
         }
     }
 }

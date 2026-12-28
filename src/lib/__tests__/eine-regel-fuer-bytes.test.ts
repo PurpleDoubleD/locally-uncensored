@@ -163,3 +163,11 @@ describe('keine zweite Rechnung', () => {
     expect(karte).toContain('const sizeLabel = formatBytes(artifact.content.length)')
   })
 })
+
+describe('GH #402: the bracket next to the install spinner after the downloads', () => {
+  it('names what is unpacked instead of a full byte count', () => {
+    const full = { progress: 126_982_553, total: 126_982_553, speed: 0 }
+    expect(downloadSuffix({ ...full, unpacking: 'Installing package 23 of 63: torch' })).toBe(' (Installing package 23 of 63: torch)')
+    expect(downloadSuffix({ ...full, unpacking: '' })).toBe(' (121.1 MB of 121.1 MB)')
+  })
+})

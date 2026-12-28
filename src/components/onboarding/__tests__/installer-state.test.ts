@@ -42,6 +42,9 @@ import {
   elapsedSeconds,
   formatElapsed,
   lastLog,
+  unpackStep,
+  currentDownload,
+  NO_UNPACK,
   type InstallerState,
 } from '../installer-state'
 
@@ -274,5 +277,28 @@ describe('AS-09: die Zerlegung ist eine, keine Verschiebung', () => {
     const machine = readFileSync(resolve(__dirname, '..', 'installer-state.ts'), 'utf8')
     expect((machine.match(/^export (function|const|type|interface) /gm) ?? []).length).toBeGreaterThan(5)
     expect(useReducers).toBe(4)
+  })
+})
+
+describe('what pip unpacks after its downloads (GH #402)', () => {
+  it('comes from the status answer and is gone when the next download starts', () => {
+    const step = unpackStep({ install_line: 'Installing package 2 of 3: torch', install_done: 1, install_total: 3 })
+    expect(step).toEqual({ line: 'Installing package 2 of 3: torch', done: 1, total: 3 })
+    let s = installerReducer(IDLE_INSTALLER, { type: 'start', at: 1 })
+    s = installerReducer(s, { type: 'progress', unpack: step })
+    expect(s.unpack).toEqual(step)
+    expect(installerReducer(s, { type: 'progress', unpack: unpackStep({ install_line: '' }) }).unpack).toEqual(NO_UNPACK)
+    expect(installerReducer(s, { type: 'start', at: 2 }).unpack).toEqual(NO_UNPACK)
+  })
+
+  it('names the package on its way, not the metadata before it or the words of LU', () => {
+    const logs = ['Downloading PyTorch + Torchvision + Torchaudio (~2 GB total). On a typical', 'Downloading comfyui_workflow_templates_json-0.1.137-py3-none-any.whl (4.8 MB)', 'Downloading torch-2.16.0-cp312-cp312-win_amd64.whl.metadata (3.5 kB)']
+    expect(currentDownload(logs)).toBe('comfyui_workflow_templates_json (4.8 MB)')
+    expect(currentDownload(logs.slice(0, 1))).toBe('')
+    expect(currentDownload(['Downloading https://download.pytorch.org/whl/cu130/torch-2.14.1%2Bcu130-cp312-cp312-win_amd64.whl (1990.6 MB)'])).toBe('torch (1990.6 MB)')
+  })
+
+  it('an older backend that does not send it shows none', () => {
+    expect(unpackStep({})).toEqual(NO_UNPACK)
   })
 })

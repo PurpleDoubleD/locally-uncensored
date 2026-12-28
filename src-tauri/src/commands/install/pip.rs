@@ -18,6 +18,7 @@
 //! `torch`, `voice` oder der Aufrufer — dieses Modul bekommt fertige
 //! Argumente und führt sie aus.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -31,6 +32,8 @@ use crate::python::python_command;
 
 use super::children::TrackedInstallerChild;
 use super::pip_scratch::{apply_pip_scratch, disk_full_hint};
+use super::pip_unpack::{collected_packages, UnpackStep, Unpacking};
+use crate::install_state::{speed_over, SPEED_WINDOW};
 
 // ── pip helpers (issue #32: PyTorch / ComfyUI install reliability) ───────────
 
@@ -258,9 +261,25 @@ pub(crate) fn download_progress(read: u64, finished: u64, total: u64, shown: u64
     read.max(finished).min(total).max(shown)
 }
 
+/// Where the byte counter stood when the newest wheel was announced. The
+/// counter also counts what pip reads from the disk, so it runs ahead of the
+/// downloads. Counted from the start of the run, that lead filled every wheel
+/// after it from its first byte (GH #402). It ends with its own wheel now.
+struct WheelCounter {
+    announced: u64,
+    base: u64,
+    last: u64,
+}
+
+fn show_unpack_step(s: &mut InstallState, step: UnpackStep) {
+    s.install_line = step.line;
+    s.install_done = step.done;
+    s.install_total = step.total;
+}
+
 /// The byte meter of one pip run, for callers that run pip with a loop of
-/// their own (the character trainer). The same two meters as the install
-/// loop below: the sizes pip announces line by line, and what the process
+/// their own (the character trainer). The install loop below
+/// uses it too: the sizes pip announces line by line, and what the process
 /// tree has fetched since the run began.
 ///
 /// The trainer setup fetched 2753.1 MB of PyTorch behind a spinner and the
@@ -270,13 +289,17 @@ pub(crate) fn download_progress(read: u64, finished: u64, total: u64, shown: u64
 pub(crate) struct PipMeter {
     announced: AtomicU64,
     finished: AtomicU64,
-    baseline: Mutex<Option<(u64, Instant)>>,
+    counter: Mutex<Option<WheelCounter>>,
+    /// The last seconds of `shown`, for the speed.
+    samples: Mutex<VecDeque<(Instant, u64)>>,
+    /// pip is past its downloads.
+    unpacking: AtomicBool,
     shown: AtomicU64,
 }
 
 impl PipMeter {
     pub(crate) fn new() -> Self {
-        Self { announced: AtomicU64::new(0), finished: AtomicU64::new(0), baseline: Mutex::new(None), shown: AtomicU64::new(0) }
+        Self { announced: AtomicU64::new(0), finished: AtomicU64::new(0), counter: Mutex::new(None), samples: Mutex::new(VecDeque::new()), unpacking: AtomicBool::new(false), shown: AtomicU64::new(0) }
     }
 
     /// One line of pip's output.
@@ -286,31 +309,52 @@ impl PipMeter {
             // the ones before it are in.
             self.finished.store(self.announced.load(Ordering::Relaxed), Ordering::Relaxed);
             self.announced.fetch_add(bytes, Ordering::Relaxed);
+            self.unpacking.store(false, Ordering::Relaxed);
         } else if pip_downloads_finished(trimmed) {
             self.finished.store(self.announced.load(Ordering::Relaxed), Ordering::Relaxed);
+            self.unpacking.store(true, Ordering::Relaxed);
         }
     }
 
     /// Progress, total and bytes per second with `read` bytes fetched by the
     /// process tree so far (`None` where the platform cannot say). Nothing
     /// before pip has announced a first wheel.
+    ///
+    /// The speed is that of the last seconds, and none once pip unpacks. It
+    /// was all bytes by the time since the start, so it kept falling after
+    /// the last wheel was in: 121.1 MB stood at 83.8 KB/s after 25 minutes
+    /// (GH #402).
     pub(crate) fn reading(&self, read: Option<u64>) -> Option<(u64, u64, f64)> {
         let total = self.announced.load(Ordering::Relaxed);
         if total == 0 {
             return None;
         }
-        let mut baseline = self.baseline.lock().unwrap_or_else(|e| e.into_inner());
-        let (base, since) = *baseline.get_or_insert((read.unwrap_or(0), Instant::now()));
+        let read = read.unwrap_or(0);
+        let mut counter = self.counter.lock().unwrap_or_else(|e| e.into_inner());
+        let at = counter.get_or_insert(WheelCounter { announced: total, base: read, last: read });
+        if at.announced != total {
+            (at.announced, at.base) = (total, at.last);
+        }
+        // A child that exits takes its counter along.
+        at.last = at.last.max(read);
+        let finished = self.finished.load(Ordering::Relaxed);
         let progress = download_progress(
-            read.unwrap_or(0).saturating_sub(base),
-            self.finished.load(Ordering::Relaxed),
+            finished.saturating_add(read.saturating_sub(at.base)),
+            finished,
             total,
             self.shown.load(Ordering::Relaxed),
         );
         self.shown.store(progress, Ordering::Relaxed);
-        let elapsed = since.elapsed().as_secs_f64();
-        let speed = if elapsed > 0.5 { progress as f64 / elapsed } else { 0.0 };
-        Some((progress, total, speed))
+        if self.unpacking.load(Ordering::Relaxed) {
+            return Some((progress, total, 0.0));
+        }
+        let now = Instant::now();
+        let mut samples = self.samples.lock().unwrap_or_else(|e| e.into_inner());
+        samples.push_back((now, progress));
+        while samples.len() > 2 && samples.front().is_some_and(|(at, _)| now.duration_since(*at) > SPEED_WINDOW) {
+            samples.pop_front();
+        }
+        Some((progress, total, speed_over(&samples) as f64))
     }
 
     /// The reading for the process `pid` right now.
@@ -932,10 +976,10 @@ fn pip_install_streaming_with_retry_using(
             s.download_progress = 0;
             s.download_total = 0;
             s.download_speed = 0.0;
+            show_unpack_step(&mut s, UnpackStep::default());
         }
-        let announced_total = Arc::new(AtomicU64::new(0));
-        // Announced bytes of the wheels pip is through with.
-        let finished_total = Arc::new(AtomicU64::new(0));
+        let meter = Arc::new(PipMeter::new());
+        let unpacking: Arc<Mutex<Option<Unpacking>>> = Arc::new(Mutex::new(None));
 
         let mut cmd = command(python_bin);
         cmd.args(args)
@@ -966,8 +1010,9 @@ fn pip_install_streaming_with_retry_using(
 
         // Stream stdout to install logs
         let stdout_state = install_state.clone();
-        let announced = announced_total.clone();
-        let finished = finished_total.clone();
+        let lines_meter = meter.clone();
+        let lines_unpacking = unpacking.clone();
+        let interpreter = python_bin.to_string();
         let stdout_handle = std::thread::spawn(move || {
             if let Some(out) = stdout {
                 let reader = BufReader::new(out);
@@ -982,13 +1027,10 @@ fn pip_install_streaming_with_retry_using(
                     let line = os_error::english_child_text(&line).into_owned();
                     let trimmed = line.trim();
                     if !trimmed.is_empty() {
-                        if let Some(bytes) = parse_pip_download_size(trimmed) {
-                            // pip fetches one wheel after the other: a new
-                            // one starts when the ones before it are in.
-                            finished.store(announced.load(Ordering::Relaxed), Ordering::Relaxed);
-                            announced.fetch_add(bytes, Ordering::Relaxed);
-                        } else if pip_downloads_finished(trimmed) {
-                            finished.store(announced.load(Ordering::Relaxed), Ordering::Relaxed);
+                        lines_meter.line(trimmed);
+                        if let Some(names) = collected_packages(trimmed) {
+                            *lines_unpacking.lock().unwrap_or_else(|e| e.into_inner()) =
+                                Some(Unpacking::start(names, &interpreter));
                         }
                         if let Ok(mut s) = stdout_state.lock() {
                             s.logs.push(trimmed.to_string());
@@ -1029,8 +1071,6 @@ fn pip_install_streaming_with_retry_using(
         // wheel sizes into progress and speed for the install status, which
         // the UI renders next to the rebuild spinner.
         let pid = child.id();
-        let mut io_baseline: Option<(u64, Instant)> = None;
-        let mut shown: u64 = 0;
         // macOS reads what pip received through nettop (install_state).
         let mut received = crate::install_state::ReceivedGain::default();
         let mut tick: u32 = 0;
@@ -1051,8 +1091,13 @@ fn pip_install_streaming_with_retry_using(
                 Ok(None) => {
                     tick += 1;
                     if tick.is_multiple_of(5) {
-                        let total = announced_total.load(Ordering::Relaxed);
-                        if total > 0 {
+                        let step = unpacking.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(Unpacking::step);
+                        if let Some(step) = step {
+                            if let Ok(mut s) = install_state.lock() {
+                                show_unpack_step(&mut s, step);
+                            }
+                        }
+                        if meter.announced.load(Ordering::Relaxed) > 0 {
                             // macOS has no counter of what a process read:
                             // there nettop says what pip received from the
                             // network. The voice setup stood at "5.0 B of
@@ -1065,21 +1110,7 @@ fn pip_install_streaming_with_retry_using(
                             } else {
                                 Some(received.step(crate::install_state::received_bytes(pid)).unwrap_or(0))
                             };
-                            if let Some(read) = probe {
-                                let (base, since) =
-                                    *io_baseline.get_or_insert((read, Instant::now()));
-                                // A child that exits takes its counter along.
-                                // The bar never goes backwards over that.
-                                let progress = download_progress(
-                                    read.saturating_sub(base),
-                                    finished_total.load(Ordering::Relaxed),
-                                    total,
-                                    shown,
-                                );
-                                shown = progress;
-                                let elapsed = since.elapsed().as_secs_f64();
-                                let speed =
-                                    if elapsed > 0.5 { progress as f64 / elapsed } else { 0.0 };
+                            if let Some((progress, total, speed)) = meter.reading(probe) {
                                 if let Ok(mut s) = install_state.lock() {
                                     s.download_progress = progress;
                                     s.download_total = total;
@@ -1108,6 +1139,7 @@ fn pip_install_streaming_with_retry_using(
                 s.download_progress = s.download_total;
             }
             s.download_speed = 0.0;
+            show_unpack_step(&mut s, UnpackStep::default());
         }
 
         if exit_status.success() {
@@ -1257,7 +1289,75 @@ mod tests {
     use super::*;
     use super::super::comfy_job::requirements_fallback_log;
 
-    // ── Download-Anzeige am Rebuilding-Spinner (#162) ───────────────────
+    /// GH #402: the speed was all bytes divided by the time since the start.
+    /// After the last wheel no byte came in any more, so it fell and fell:
+    /// 121.1 MB stood at 83.8 KB/s after 25 minutes of unpacking, and the
+    /// reporter took a fast line for a slow one.
+    #[test]
+    fn the_speed_does_not_keep_falling_once_the_downloads_are_in() {
+        let meter = PipMeter::new();
+        meter.line("Downloading torch-2.0-py3-none-any.whl (10.0 MB)");
+        assert!(meter.reading(Some(0)).is_some());
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let (done, total, speed) = meter.reading(Some(10_000_000)).unwrap();
+        assert_eq!((done, total), (10_000_000, 10_000_000));
+        assert!(speed > 5_000_000.0, "{speed}");
+        meter.line("Installing collected packages: torch");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(meter.reading(Some(10_000_000)), Some((10_000_000, 10_000_000, 0.0)));
+    }
+
+    /// GH #402: the byte counter also counts what pip reads from the disk. What
+    /// it was ahead stayed, so the next wheels stood at 100 % from their first
+    /// byte, and a download that crawled looked like one that was done.
+    #[test]
+    fn a_counter_that_is_ahead_does_not_fill_the_next_wheel() {
+        const MB: u64 = 1_000_000;
+        let meter = PipMeter::new();
+        meter.line("Downloading a-1.0-py3-none-any.whl (50.0 MB)");
+        meter.reading(Some(0));
+        assert_eq!(meter.reading(Some(90 * MB)).unwrap().0, 50 * MB);
+        meter.line("Downloading b-1.0-py3-none-any.whl (20.0 MB)");
+        assert_eq!(meter.reading(Some(90 * MB)).unwrap().0, 50 * MB, "nothing of b has arrived");
+        assert_eq!(meter.reading(Some(95 * MB)).unwrap().0, 55 * MB);
+        assert_eq!(meter.reading(Some(300 * MB)).unwrap().0, 70 * MB);
+    }
+
+    /// The same in the real pip loop, with a pip that downloads one wheel and
+    /// then only unpacks.
+    #[cfg(unix)]
+    #[test]
+    fn a_running_pip_shows_no_speed_while_it_unpacks() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = crate::commands::install::installer_children_test_lock();
+        let dir = tempfile::tempdir().unwrap();
+        let python = dir.path().join("python");
+        std::fs::write(&python, "#!/bin/sh\necho 'Downloading demo-1.0-py3-none-any.whl (10.0 MB)'\nsleep 1.5\necho 'Installing collected packages: demo'\nsleep 3\n").unwrap();
+        std::fs::set_permissions(&python, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // An AppState another test drops ends every tracked installer child of
+        // this process, this one too (see the ssl test below). Then once more.
+        for _ in 0..10 {
+            let state = Arc::new(Mutex::new(InstallState::default()));
+            let (seen, bin) = (state.clone(), python.clone());
+            let run = std::thread::spawn(move || {
+                pip_install_streaming_with_retry_cancellable(&[], bin.to_str().unwrap(), 1, &state, None)
+            });
+            while !run.is_finished() && !seen.lock().unwrap().logs.iter().any(|l| l.starts_with("Installing collected")) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1800));
+            let now = seen.lock().unwrap().clone();
+            if run.join().unwrap().is_err() {
+                continue;
+            }
+            assert_eq!(now.download_speed, 0.0, "a speed next to an unpacking pip");
+            assert_eq!(now.install_line, "Installing 1 package");
+            let after = seen.lock().unwrap().clone();
+            assert_eq!((after.install_line.as_str(), after.install_total), ("", 0), "the step ends with its pip run");
+            return;
+        }
+        panic!("the stand-in for pip never ran to its end");
+    }
 
     /// Der Fortschrittsbalken der ComfyUI-Reparatur stand auf Windows still.
     ///
