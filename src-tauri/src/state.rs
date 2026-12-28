@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::process::Child;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use tokio_util::sync::CancellationToken;
@@ -283,6 +283,10 @@ pub struct AppState {
     /// Document-Chat / RAG so embeddings no longer require Ollama. `None` until
     /// started via `start_bundled_embed`; reaped in `shutdown_subprocesses`.
     pub bundled_embed: Mutex<Option<BundledEngine>>,
+    /// How often the embeddings server was stopped on purpose. A start that is
+    /// still waiting for its child compares it to tell a stop from a death,
+    /// because only a death earns the attempt without the card (GH #398).
+    pub embed_stops: AtomicU64,
     /// Arc so the ComfyUI install worker thread can persist a custom install
     /// target as the active path on completion.
     pub comfy_path: Arc<Mutex<Option<String>>>,
@@ -513,6 +517,7 @@ impl AppState {
             bundled_engine: Mutex::new(None),
             engine_stop_requested: AtomicBool::new(false),
             bundled_embed: Mutex::new(None),
+            embed_stops: AtomicU64::new(0),
             comfy_path: Arc::new(Mutex::new(None)),
             comfy_port: Mutex::new(initial_port),
             comfy_host: Mutex::new(initial_host),
@@ -728,6 +733,7 @@ impl AppState {
 
         // Built-in embeddings server (P5) — same plain-kill treatment.
         if let Ok(mut embed) = self.bundled_embed.lock() {
+            self.embed_stops.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if let Some(ref mut e) = *embed {
                 let _ = e.child.kill();
                 println!("[Engine] LU Engine embeddings server stopped (explicit shutdown)");

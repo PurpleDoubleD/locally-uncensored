@@ -2590,10 +2590,45 @@ fn wait_for_health(port: u16, timeout: Duration) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(300));
     }
-    Err(format!(
+    Err(health_timeout_message(port, timeout))
+}
+
+fn health_timeout_message(port: u16, timeout: Duration) -> String {
+    format!(
         "LU Engine did not become healthy on port {port} within {}s (the budget scales with model size, huge GGUFs can take minutes on a cold first load)",
         timeout.as_secs()
-    ))
+    )
+}
+
+/// `wait_for_health` for the embeddings server, which also ends when the child
+/// is gone instead of waiting out the budget on a dead process. The flag says
+/// whether it died by itself: a stop takes the child out of the slot too, and
+/// counts itself in `embed_stops`.
+#[cfg(desktop)]
+fn wait_for_embed(state: &AppState, port: u16, timeout: Duration, stops_before: u64) -> Result<(), (String, bool)> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if engine_healthy(port) {
+            return Ok(());
+        }
+        let exit = {
+            let mut slot = state.bundled_embed.lock().unwrap();
+            // Read with the slot held: a stop counts itself before it lets go.
+            if state.embed_stops.load(std::sync::atomic::Ordering::SeqCst) != stops_before {
+                return Err((format!("The embeddings server was stopped while it was starting on port {port}"), false));
+            }
+            match slot.as_mut() {
+                Some(e) => e.child.try_wait().ok().flatten().map(|s| (s.code(), unix_exit_signal(&s))),
+                // Reaped by a status read, so there is no exit code left to name.
+                None => Some((None, None)),
+            }
+        };
+        if let Some((code, signal)) = exit {
+            return Err((format!("The embeddings server exited before it could serve on port {port} ({})", exit_cause_words(code, signal)), true));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    Err((health_timeout_message(port, timeout), false))
 }
 
 /// How a health wait ended.
@@ -4407,11 +4442,12 @@ fn start_after_stop(
     // attempt is the same start without the part: the card keeps its layers,
     // the model answers, and the note says that it cannot see. Running it on
     // the processor instead would change the one thing that was not at fault.
+    let (mut failure, mut mmproj, mut image_note) = (failure, mmproj, image_note);
     if mmproj.is_some() && stderr_blames_the_image_part(&failure.stderr) {
         tracing::warn!(target: "engine", port, "the engine could not load the image part, retrying without it");
         std::thread::sleep(Duration::from_millis(1500));
         let args = build_server_args(model_path, tuning, port, slot_dir, None, auto_ngl);
-        return match spawn_engine_attempt(
+        match spawn_engine_attempt(
             state,
             &binary,
             &args,
@@ -4439,10 +4475,17 @@ fn start_after_stop(
                 );
                 answer["retried"] = serde_json::json!(true);
                 note_image_part(state, &mut answer, Some(IMAGE_PART_REFUSED_NOTE));
-                Ok(answer)
+                return Ok(answer);
             }
-            Err(second) => Err(start_failure_message(&second, port, deadline, SecondAttempt::SameOffload, backend_dir.as_deref())),
-        };
+            // GH #398: dead again without the part, so the part was not (all
+            // of) it. The attempt without the card below is still to come.
+            Err(second) if second.died && !stop_was_requested(state) => {
+                failure = second;
+                mmproj = None;
+                image_note = Some(IMAGE_PART_REFUSED_NOTE);
+            }
+            Err(second) => return Err(start_failure_message(&second, port, deadline, SecondAttempt::SameOffload, backend_dir.as_deref())),
+        }
     }
 
     tracing::warn!(target: "engine", port, "the first start attempt exited before it served, retrying once");
@@ -4480,9 +4523,12 @@ fn start_after_stop(
     // one experiment. If layers went onto a graphics card and the process died
     // before it served, the card is the first thing worth taking out of the
     // picture, so the second attempt runs on the processor. Slower, and it
-    // serves. When the first attempt was already on the processor there is
-    // nothing to take away and the retry stays what it was.
+    // serves.
     let offload_was_tried = gpu_layers_in(&desired_args).is_some_and(|n| n > 0);
+    // GH #398: a first attempt with no layers on the card had the card open
+    // all the same, so there is still something to take away. Only a start
+    // that died of the port or the slot folder is repeated as it was.
+    let without_card = retry_drops_the_card(offload_was_tried, retry_port != port || slot_dropped);
     let second_attempt = if offload_was_tried {
         SecondAttempt::CpuOnly
     } else {
@@ -4500,10 +4546,8 @@ fn start_after_stop(
             "the retry drops GPU offload and runs the LU Engine on the processor"
         );
         build_server_args(model_path, &retry_tuning, retry_port, slot_dir, mmproj, None)
-    } else if retry_port != port || slot_dropped {
-        build_server_args(model_path, &retry_tuning, retry_port, slot_dir, mmproj, auto_ngl)
     } else {
-        desired_args.clone()
+        build_server_args(model_path, &retry_tuning, retry_port, slot_dir, mmproj, auto_ngl)
     };
     // A retry that ran on the processor was not an auto layer count, whatever
     // the request said, so the idempotence check must not treat it as one: the
@@ -4517,11 +4561,11 @@ fn start_after_stop(
         model_path,
         retry_port,
         ctx,
-        AttemptFlags { auto_layers: retry_auto, cpu_fallback: offload_was_tried },
+        AttemptFlags { auto_layers: retry_auto, cpu_fallback: without_card },
         backend_dir.as_deref(),
     ) {
         Ok(startup) => {
-            if offload_was_tried {
+            if without_card {
                 tracing::warn!(
                     target: "engine",
                     port = retry_port,
@@ -4551,12 +4595,20 @@ fn start_after_stop(
                 backend_dir.as_deref(),
             );
             answer["retried"] = serde_json::json!(true);
-            answer["cpuOnly"] = serde_json::json!(offload_was_tried);
+            answer["cpuOnly"] = serde_json::json!(without_card);
             note_image_part(state, &mut answer, image_note);
             Ok(answer)
         }
         Err(second) => Err(start_failure_message(&second, retry_port, deadline, second_attempt, backend_dir.as_deref())),
     }
+}
+
+/// Whether the second attempt runs without the graphics card. Always when the
+/// first had layers on it, and also when it had none (GH #398): `-ngl 0` still
+/// opens the card. Not when the first died of something else that the retry
+/// has just changed, the port or the slot folder.
+fn retry_drops_the_card(offload_was_tried: bool, other_cause: bool) -> bool {
+    offload_was_tried || !other_cause
 }
 
 /// What a start answers when there is nothing to report about it. The exact
@@ -5043,16 +5095,16 @@ fn spawn_engine_process(
     // the other card runs out of memory. Added here, not in build_server_args,
     // so every attempt and every restart gets it from one place.
     //
-    // A40 (GH #259, 3.1.2): on a Mac the processor-only attempt also says
-    // `--device none`. `-ngl 0` alone keeps no layers on the GPU, but
-    // llama.cpp still opens the Metal backend for the context and compiles
-    // its shader library there, so a Metal library the system compiler
-    // refuses killed the "CPU" retry with the same error as the first try.
-    // With no device the Metal context is never created. Mac only for now:
-    // on Windows and Linux the Vulkan behaviour of this flag is not measured
-    // on the box yet, and the chat-card pin below is never set on a Mac.
-    if flags.cpu_fallback && cfg!(target_os = "macos") {
-        tracing::info!(target: "engine", "the processor-only attempt runs with --device none, so Metal is not opened at all");
+    // A40 (GH #259, 3.1.2; everywhere since GH #398): the processor-only
+    // attempt also says `--device none`. `-ngl 0` alone keeps no layers on the
+    // card, but llama.cpp still opens it for the context, and the image part
+    // is computed there. On a Mac a Metal library the compiler refuses killed
+    // the "CPU" retry that way, on Windows an RX 7600 died in it six times out
+    // of six with 0xC0000005, the same death as on the card. With no device
+    // neither is opened (measured on the pinned build: three contexts and the
+    // image part on the card with `-ngl 0`, none with `--device none`).
+    if flags.cpu_fallback {
+        tracing::info!(target: "engine", "the processor-only attempt runs with --device none, so the graphics card is not opened at all");
         cmd.args(["--device", "none"]);
     } else if let Some(launch) = cuda {
         // 314-CUDA: always named. With the pack loaded the card is listed
@@ -6266,7 +6318,7 @@ pub(crate) fn sidecar_gone_payload(sidecar: &str, port: u16, exit: &SidecarExit)
     })
 }
 
-/// One look of the watch at the chat engine. `start` is the gate a start
+/// One look of the watch at one sidecar. `start` is the gate a start
 /// holds for its whole load: while it is held, a child that dies belongs to
 /// that start, which reads its exit code and says why it failed.
 ///
@@ -6301,10 +6353,10 @@ pub fn spawn_sidecar_watch(app: AppHandle) {
             if let Some((port, exit)) = watched_engine_exit(&crate::commands::process::ENGINE_START, &state.bundled_engine) {
                 gone.push((SIDECAR_ENGINE, port, exit));
             }
-            if let Ok(mut guard) = state.bundled_embed.lock() {
-                if let Some((port, exit)) = reaped_sidecar_port(&mut guard) {
-                    gone.push((SIDECAR_EMBED, port, exit));
-                }
+            // GH #398: the same gate for the embeddings server, whose start
+            // reads the death of its child too since it has a second attempt.
+            if let Some((port, exit)) = watched_engine_exit(&crate::commands::process::EMBED_START, &state.bundled_embed) {
+                gone.push((SIDECAR_EMBED, port, exit));
             }
             for (sidecar, port, exit) in gone {
                 let _ = app.emit(SIDECAR_GONE_EVENT, sidecar_gone_payload(sidecar, port, &exit));
@@ -6422,19 +6474,73 @@ fn start_bundled_embed_blocking(
         })
     })?;
 
-    let embed_args = build_embed_args(&model_path, port);
+    let cpu_only = serve_embeddings(state, &binary, &model_path, port, resolve_engine_backend_dir(app).as_deref())?;
+    tracing::info!(target: "engine", port, cpu_only, "the LU Engine embeddings server is serving");
+    Ok(serde_json::json!({
+        "status": "started",
+        "port": port,
+        "model_path": model_path,
+        "cpuOnly": cpu_only,
+    }))
+}
+
+/// Why one start of the embeddings server did not serve.
+#[cfg(desktop)]
+struct EmbedFailure {
+    message: String,
+    /// Our own child ended by itself. A slow load, a stop and a stranger on
+    /// the port are not that, and a second attempt would not help them.
+    died: bool,
+}
+
+/// Start the embeddings server, on the graphics card first. A server that dies
+/// there is started once more without the card (GH #398: an RX 7600 crashed
+/// with 0xC0000005 on an 80 MB model, and Document Chat had no way out).
+/// `true` when it runs on the processor.
+#[cfg(desktop)]
+fn serve_embeddings(state: &AppState, binary: &Path, model_path: &str, port: u16, backend_dir: Option<&Path>) -> Result<bool, String> {
+    match spawn_embed_attempt(state, binary, model_path, port, backend_dir, false) {
+        Ok(()) => return Ok(false),
+        Err(f) if !f.died => return Err(f.message),
+        Err(_) => {}
+    }
+    tracing::warn!(target: "engine", port, "the embeddings server exited before it served, starting it again without the graphics card");
+    spawn_embed_attempt(state, binary, model_path, port, backend_dir, true).map(|()| true).map_err(|f| f.message)
+}
+
+/// One spawn of the embeddings server and the wait for it.
+#[cfg(desktop)]
+fn spawn_embed_attempt(
+    state: &AppState,
+    binary: &Path,
+    model_path: &str,
+    port: u16,
+    backend_dir: Option<&Path>,
+    without_card: bool,
+) -> Result<(), EmbedFailure> {
+    let stops_before = state.embed_stops.load(std::sync::atomic::Ordering::SeqCst);
+    let mut embed_args = build_embed_args(model_path, port);
+    if without_card {
+        // Neither layers nor a context on the card, see spawn_engine_process.
+        if let Some(at) = embed_args.iter().position(|a| a == "-ngl") {
+            embed_args[at + 1] = "0".into();
+        }
+        embed_args.extend(["--device".into(), "none".into()]);
+    }
     tracing::info!(
         target: "engine",
         port,
-        command = %command_line(&binary, &embed_args),
+        command = %command_line(binary, &embed_args),
         "starting the LU Engine embeddings server"
     );
-    let mut cmd = crate::process_util::hidden_command(&binary);
+    let mut cmd = crate::process_util::hidden_command(binary);
     super::engine_key::apply(&mut cmd);
     cmd.args(&embed_args);
     // 3.0.8 (A2): the embeddings sit next to the chat model, on its card.
-    if let Some(device) = chat_engine_device(state, &binary, resolve_engine_backend_dir(app).as_deref()) {
-        cmd.args(["--device", device.as_str()]);
+    if !without_card {
+        if let Some(device) = chat_engine_device(state, binary, backend_dir) {
+            cmd.args(["--device", device.as_str()]);
+        }
     }
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -6453,20 +6559,20 @@ fn start_bundled_embed_blocking(
     // K1 (3.0.1): this is the same dynamic-ISA binary the chat engine spawns
     // (`spawn_engine_attempt`), so it needs the same companion-library
     // directory; see apply_engine_backend_dir.
-    apply_engine_backend_dir(&mut cmd, resolve_engine_backend_dir(app).as_deref());
+    apply_engine_backend_dir(&mut cmd, backend_dir);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Failed to spawn embeddings server: {}", os_error::english(&e)))?;
+        .map_err(|e| EmbedFailure { message: format!("Failed to spawn embeddings server: {}", os_error::english(&e)), died: false })?;
     // Same orphan rule as the chat engine above.
     tie_child_to_app_lifetime(child.id());
     let diagnostics = child.stderr.take().map(super::shell::drain);
 
     *state.bundled_embed.lock().unwrap() = Some(BundledEngine {
         child,
-        model_path: model_path.clone(),
+        model_path: model_path.to_string(),
         port,
         // No --ctx-size on the embed server; args recorded for symmetry (its
         // idempotence check stays model_path-based, embeds have no tuning).
@@ -6474,20 +6580,20 @@ fn start_bundled_embed_blocking(
         args: embed_args,
         // The embeddings server sends a fixed `-ngl 999` and nothing measures
         // anything for it: these models are a few hundred MiB and fit on
-        // whatever is there, so there is also no GPU start for it to lose.
+        // whatever is there.
         auto_layers: false,
-        cpu_fallback: false,
+        cpu_fallback: without_card,
         sanity_note: None,
         image_part_note: None,
         stderr: diagnostics.as_ref().map(|(buf, _)| std::sync::Arc::clone(buf)),
     });
 
-    if let Err(e) = wait_for_health(port, health_timeout_for(&model_path)) {
+    if let Err((e, died)) = wait_for_embed(state, port, health_timeout_for(model_path), stops_before) {
         let why = diagnostics
             .map(|(buf, _)| tail_lines(&super::shell::captured_text(&buf), 12))
             .unwrap_or_default();
         stop_embed_locked(state);
-        return Err(embed_start_failure_message(&e, &why));
+        return Err(EmbedFailure { message: embed_start_failure_message(&e, &why), died });
     }
 
     // Same stranger-on-the-port guard as the chat engine: a healthy probe is
@@ -6506,18 +6612,13 @@ fn start_bundled_embed_blocking(
             .map(|(buf, _)| tail_lines(&super::shell::captured_text(&buf), 12))
             .unwrap_or_default();
         stop_embed_locked(state);
-        return Err(format!(
+        let message = format!(
             "Port {port} answers health checks, but the embeddings server this app just started exited immediately. Another llama-server (likely left over from a previous session or crash) is occupying the port. Quit that process or reboot, then try again.{}",
             if why.is_empty() { String::new() } else { format!("\n\n{why}") }
-        ));
+        );
+        return Err(EmbedFailure { message, died: false });
     }
-
-    tracing::info!(target: "engine", port, "the LU Engine embeddings server is serving");
-    Ok(serde_json::json!({
-        "status": "started",
-        "port": port,
-        "model_path": model_path,
-    }))
+    Ok(())
 }
 
 /// Stop the managed embeddings server, killing the child. Idempotent.
@@ -6571,6 +6672,7 @@ pub async fn bundled_embed_status(app: AppHandle) -> Result<serde_json::Value, S
 pub(crate) fn stop_embed_locked(state: &AppState) -> bool {
     let mut guard = state.bundled_embed.lock().unwrap();
     if let Some(mut embed) = guard.take() {
+        state.embed_stops.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let _ = embed.child.kill();
         let _ = embed.child.wait();
         tracing::info!(target: "engine", port = embed.port, "the LU Engine embeddings server was stopped");
@@ -7110,6 +7212,7 @@ mod phone_tests {
             "fn cuda_launch_for(",
             "fn list_engine_devices_on_cuda(\n",
             "fn start_bundled_embed_blocking(\n    app: &AppHandle,",
+            "fn spawn_embed_attempt(\n",
         ] {
             assert!(
                 SRC.contains(&format!("\n#[cfg(desktop)]\n{signature}")),
@@ -8574,17 +8677,98 @@ program_source:1571:27: note: subexpression not valid in a constant expression
     }
 
     #[test]
-    fn the_processor_only_attempt_on_a_mac_opens_no_metal_device() {
+    fn the_processor_only_attempt_opens_no_graphics_card() {
         // `-ngl 0` alone still creates the Metal context, which is where the
         // shader library is compiled. Only `--device none` keeps it shut, so
         // the retry has to send it, and only when it is the processor retry.
         let src = include_str!("engine.rs");
         let body = &src[src.find("\nfn spawn_engine_process(\n").expect("spawn_engine_process")..];
         let body = &body[..body.find("\n}\n").expect("end of spawn_engine_process")];
-        let gate = body.find("if flags.cpu_fallback && cfg!(target_os = \"macos\") {").expect("the processor retry gate");
+        // GH #398: on every system. The card stayed open on Windows and Linux.
+        let gate = body.find("if flags.cpu_fallback {").expect("the processor retry gate");
         let none = body.find("cmd.args([\"--device\", \"none\"]);").expect("--device none");
         let pin = body.find("chat_engine_device(state, binary, backend_dir)").expect("chat card pin");
         assert!(gate < none && none < pin, "--device none is sent before, and instead of, the chat card pin");
+    }
+
+    // ── GH #398: a card that kills the engine, played by examples/fake_engine ──
+
+    /// A port nothing listens on, given back for the stand-in to take.
+    fn port_for_the_stand_in() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    #[test]
+    fn a_card_that_crashes_the_engine_leaves_the_processor_attempt_alive() {
+        let state = AppState::new();
+        let engine = crate::test_support::example_binary("fake_engine");
+        let port = port_for_the_stand_in();
+        let attempt = |tuning: &EngineTuning, cpu_fallback: bool| {
+            let args = build_server_args("/m.gguf", tuning, port, None, Some("/m.mmproj.gguf"), None);
+            spawn_engine_attempt(&state, &engine, &args, "/m.gguf", port, None, AttemptFlags { auto_layers: false, cpu_fallback }, None)
+        };
+        let on_card = attempt(&EngineTuning::default(), false).expect_err("the card kills it");
+        assert!(on_card.died);
+        assert_eq!(on_card.exit_code, Some(if cfg!(windows) { 0xC000_0005u32 as i32 } else { 139 }));
+        // No layers on the card is not enough, it is opened all the same.
+        let no_layers = on_the_processor(&EngineTuning::default());
+        assert!(attempt(&no_layers, false).expect_err("-ngl 0 opens the card").died);
+        assert!(attempt(&no_layers, true).is_ok(), "the attempt without the card has to serve");
+        assert!(state.bundled_engine.lock().unwrap().as_ref().unwrap().cpu_fallback, "the window says it from this mark");
+        stop_engine_locked(&state);
+    }
+
+    #[test]
+    fn a_dead_first_attempt_is_followed_by_one_without_the_card() {
+        assert!(retry_drops_the_card(true, false), "layers were on the card");
+        assert!(retry_drops_the_card(false, false), "GPU Layers 0 had the card open too");
+        assert!(!retry_drops_the_card(false, true), "the port or the slot folder was the cause");
+        let src = include_str!("engine.rs");
+        let start = &src[src.find("\nfn start_after_stop(\n").expect("start_after_stop")..];
+        let start = &start[..start.find("\n}\n").expect("end of start_after_stop")];
+        assert!(start.contains("AttemptFlags { auto_layers: retry_auto, cpu_fallback: without_card }"));
+        assert!(start.contains("answer[\"cpuOnly\"] = serde_json::json!(without_card);"), "the window has to say it");
+        // Dead without the image part as well: the attempt without the card is
+        // still made, and says that it cannot see.
+        let again = start.find("Err(second) if second.died && !stop_was_requested(state) => {").expect("falls through");
+        assert!(again < start.find("let without_card = ").unwrap());
+    }
+
+    #[test]
+    fn embeddings_that_die_on_the_card_run_on_the_processor() {
+        let state = AppState::new();
+        let engine = crate::test_support::example_binary("fake_engine");
+        let port = port_for_the_stand_in();
+        let began = Instant::now();
+        assert_eq!(serve_embeddings(&state, &engine, "/nomic.gguf", port, None), Ok(true));
+        assert!(began.elapsed() < Duration::from_secs(20), "a dead server is not waited for until the budget ends");
+        {
+            let slot = state.bundled_embed.lock().unwrap();
+            let live = slot.as_ref().expect("it serves");
+            assert_eq!(gpu_layers_in(&live.args), Some(0));
+            assert!(live.args.ends_with(&["--device".to_string(), "none".to_string()]), "{:?}", live.args);
+        }
+        assert!(stop_embed_locked(&state));
+    }
+
+    #[test]
+    fn embeddings_stopped_while_they_load_do_not_come_back() {
+        let state = Arc::new(AppState::new());
+        let engine = crate::test_support::example_binary("fake_engine");
+        let stopper = {
+            let state = Arc::clone(&state);
+            std::thread::spawn(move || {
+                let began = Instant::now();
+                while !stop_embed_locked(&state) {
+                    assert!(began.elapsed() < Duration::from_secs(10), "the start never parked a child");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            })
+        };
+        let out = serve_embeddings(&state, &engine, "/slow.gguf", port_for_the_stand_in(), None);
+        stopper.join().unwrap();
+        assert!(out.unwrap_err().contains("was stopped"), "a stop is not a crash");
+        assert!(state.bundled_embed.lock().unwrap().is_none(), "the stopped server came back");
     }
 
     #[test]
