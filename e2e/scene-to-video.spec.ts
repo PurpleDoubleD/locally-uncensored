@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
+import { appModules, type AppWindow } from './support/ui'
 import { routeCloud, seedOnboardingDone, signInViaGate, cloudSwitch } from './support/cloud-mock'
 
 /**
@@ -225,11 +226,11 @@ const VACE = 'wan2.1_vace_1.3B_fp16.safetensors'
 const ANIMATE = 'Wan2.2-Animate-14B-Q4_K_M.gguf'
 type Graph = Record<string, { class_type: string; inputs: Record<string, unknown> }>
 
-async function openLocal(page: Page, opts: { models: string[]; depth: boolean }) {
+async function openLocal(page: Page, opts: { models: string[]; depth: boolean; lora?: string }) {
   await page.setViewportSize({ width: 1296, height: 900 })
   await page.addInitScript(tauriMockInit, { assistantReply: DEFAULT_ASSISTANT_REPLY, modelName: DEFAULT_MODEL_NAME, platform: 'windows' as const })
   await seedOnboardingDone(page)
-  await page.addInitScript(({ models, depth }) => {
+  await page.addInitScript(({ models, depth, lora }) => {
     const w = window as unknown as { __PROMPTS__: string[]; __TAURI_INTERNALS__: { invoke: (c: string, a: { url?: string; method?: string; body?: string; filename?: string; files?: Array<{ filename: string }> }) => Promise<unknown> } }
     if (!localStorage.getItem('create-store')) localStorage.setItem('create-store', JSON.stringify({ state: { backend: 'local' }, version: 2 }))
     w.__PROMPTS__ = []
@@ -249,6 +250,7 @@ async function openLocal(page: Page, opts: { models: string[]; depth: boolean })
     nodes.VAELoader = { input: { required: { vae_name: combo(['wan_2.1_vae.safetensors']) } } }
     nodes.CheckpointLoaderSimple = { input: { required: { ckpt_name: combo(['juggernaut.safetensors']) } } }
     nodes.KSampler = { input: { required: { sampler_name: combo(['euler']), scheduler: combo(['simple']) } } }
+    if (lora) nodes.LoraLoaderModelOnly = nodes.LoraLoader = { input: { required: { lora_name: combo([lora]) } } }
     bridge.invoke = (command, args) => {
       if (command === 'sniff_model_files') return Promise.resolve([])
       if (command === 'comfy_upload_image') return Promise.resolve(JSON.stringify({ name: (args as { filename?: string }).filename, subfolder: '', type: 'input' }))
@@ -334,6 +336,61 @@ test('local: a clip under two seconds is named before anything runs', async ({ p
   await promptField(page).fill('a room')
   await expect(createButton(page)).toBeDisabled()
   await shoot(page, 'local-06-too-short')
+})
+
+test('local: Advanced settings show what a scene comes out at, and no control the run does not read (#375)', async ({ page }) => {
+  await openLocal(page, { models: [VACE], depth: true, lora: 'wan_look_lora.safetensors' })
+  await scenePill(page).click()
+  await expect(page.locator('[data-scene-empty]')).toBeVisible({ timeout: 15_000 })
+  // The reporter's settings, as another video tab leaves them behind.
+  await appModules(page, ['/src/stores/createStore.ts'])
+  await page.evaluate(() => {
+    const { useCreateStore } = (window as unknown as AppWindow).__APP__['/src/stores/createStore.ts']
+    useCreateStore.setState({
+      width: 1280, height: 720, fps: 22, longVideoSeconds: 15, longVideoMode: 'sections', expertOpen: true,
+      selectedLoras: [{ name: 'wan_look_lora.safetensors', strength: 1 }],
+    })
+  })
+  const drawer = page.locator('aside').filter({ hasText: 'Advanced settings' })
+  const openSettings = async () => {
+    await page.locator('[data-prompt-window] button[title="Advanced settings"]').click()
+    await expect(drawer.getByText('Steps', { exact: true })).toBeVisible()
+  }
+  await openSettings()
+  await shoot(page, 'local-07-settings-empty')
+  const line = drawer.getByTestId('scene-local-run')
+  await expect(line).toHaveText('On your PC a scene comes out at 480p, up to 16 fps and 5 s long. Its shape follows the video.')
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+
+  await page.getByTestId('scene-stage-input').setInputFiles({ name: 'room.mp4', mimeType: 'video/mp4', buffer: CLIP })
+  await expect(page.locator('[data-scene-previews] figcaption').first()).toHaveText('Scene · 5.0 s · 16:9', { timeout: 15_000 })
+  await promptField(page).fill('a cozy living room')
+  await openSettings()
+  await expect(line).toHaveText('On your PC this scene comes out at 832×480 px, up to 16 fps and 4.8 s long.')
+  for (const dead of ['Width', 'Height', '720p', 'Frames', 'FPS', 'Length', 'Made as', /LoRA stack/, /Workflow/]) {
+    await expect(drawer.getByText(dead, typeof dead === 'string' ? { exact: true } : {})).toHaveCount(0)
+  }
+  // What the run does read stays.
+  for (const live of ['Steps', 'Guidance', 'Sampler', 'Scheduler']) await expect(drawer.getByText(live, { exact: true })).toBeVisible()
+  await expect(drawer.getByText(/^Seed/)).toBeVisible()
+  await shoot(page, 'local-08-settings-clip')
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+
+  // The graph makes what the line said.
+  await createButton(page).click()
+  await expect.poll(async () => (await posted(page)).length, { timeout: 30_000 }).toBe(1)
+  const graph = (await posted(page))[0]
+  const of = (t: string) => Object.values(graph).filter((n) => n.class_type === t)
+  expect(of('WanVaceToVideo')[0].inputs).toMatchObject({ width: 832, height: 480, length: 77 })
+  expect(of('VHS_LoadVideo')[0].inputs).toMatchObject({ force_rate: 16 })
+  // And the gallery keeps no LoRA the run never loaded.
+  await expect.poll(() => page.evaluate(() => {
+    const { useCreateStore } = (window as unknown as AppWindow).__APP__['/src/stores/createStore.ts']
+    const g = useCreateStore.getState().gallery[0]
+    return g ? g.loras ?? [] : null
+  }), { timeout: 40_000 }).toEqual([])
 })
 
 // ── Mac ────────────────────────────────────────────────────────────────────

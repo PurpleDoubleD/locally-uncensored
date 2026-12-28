@@ -5,7 +5,6 @@ import { useCreateStore } from '../../../stores/createStore'
 import {
   classifyModel,
   resolveLocalOpPick,
-  sceneLaneModels,
   videoLaneModels,
 } from '../../../api/comfyui'
 import { ParamGroups } from './ParamGroups'
@@ -81,8 +80,6 @@ export function AdvancedDrawer({
   const modelName =
     intent === 'motion'
       ? resolveLocalOpPick(localOpModel, motionModels)
-      : intent === 'scene'
-      ? resolveLocalOpPick(localOpModel, sceneLaneModels(motionModels))
       : mode === 'image'
         ? imageModel
         : effectiveVideoModel
@@ -111,8 +108,9 @@ export function AdvancedDrawer({
           <ParamGroups />
 
           {/* Workflows are ComfyUI graphs. A Mac runs MLX and can run none,
-              so the row that asks for a tagged workflow is not shown there. */}
-          {backend === 'local' && modelName && !isMlxImageHost() && (
+              so the row that asks for a tagged workflow is not shown there.
+              Scene to Video always runs LU's own graph (GH #375). */}
+          {backend === 'local' && modelName && !isMlxImageHost() && intent !== 'scene' && (
             <div className="border-t border-white/10 px-1 pb-4 pt-4">
               <WorkflowFinder
                 modelName={modelName}
