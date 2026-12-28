@@ -43,6 +43,19 @@ Mac mit macOS 26.3.1, drei Testbauten mit eigenem Profil, Code-Tab, Bypass, Thin
 - **Wiederholung, eingespielt:** Der Befehl startet einen „Server“ neu, die Prozessnummer wechselt, die Ausgabe bleibt gleich, davor steht jedes Mal ein anderer Satz. Die Befehle liefen wirklich, die Antworten des Modells waren vorgegeben.
 - **Wiederholung, echtes Modell (nur v3.1.9):** Der Hinweis des Wächters kam an, danach änderte das Modell seinen Weg. Der Lauf endete nach 98 Sekunden und 23 Aufrufen, ohne Stopp. Es hat dabei geschummelt und die Ausgabe selbst auf „ready“ gesetzt.
 
+## Warum steht Code im Denkblock? (Frage von David)
+
+Das Modell schreibt ihn wirklich beim Denken, LU ordnet ihn richtig zu. Geprüft mit Qwen3.5 9B an llama.cpp:
+
+- **Aufgabe mit der Bitte, den Code erst im Denken zu entwerfen:** Im Rohstrom steht der Codeblock vor `</think>`. Der Text bis dahin ist Zeichen für Zeichen der Denktext, den LU ausgibt. Nichts von der Antwort landet im Denkblock.
+- **Neutrale Aufgabe:** 480 Zeichen Gedanke ohne Code, dann direkt die Datei.
+- **Übernahme:** Keine. Das Modell schrieb den Code nach dem Denken noch einmal in den Werkzeugaufruf, im Test exakt gleich (1.956 Zeichen), also doppelte Zeit.
+- **Grenze:** LU begrenzt das Denken standardmäßig nicht. Bei der LU Engine geht es über „Think budget“ oder die Stufen Low (1.024) und Medium (4.096), High hat keine Grenze. An einen fremden llama.cpp-Server schickt LU keine Denkgrenze, dort gilt nur die Gesamtlänge der Antwort.
+
+Der eingespielte lange Zug in diesem Nachweis enthielt die Bitte um Code im Denken und war auf 16.500 Tokens verlängert. Er zeigt also nicht, wie oft das im Alltag vorkommt. Der Melder beschreibt es bei seinem Modell mit Think = High ebenfalls.
+
+Möglich, aber nicht gebaut und nicht getestet: im Code-Tab den Hinweis mitgeben, im Denken nur zu planen und Code gleich mit dem Werkzeug zu schreiben, und für die LU Engine eine Standardgrenze setzen.
+
 ## Schritte zum Nachstellen
 
 1. `llama-server` extern starten, in LU als OpenAI-kompatiblen Anbieter eintragen, Code-Tab, leerer Ordner, Bypass, Think = High.
