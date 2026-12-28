@@ -511,8 +511,10 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
         // venv is discarded for good, so a new environment that does not
         // import never leaves the customer with neither one.
         update("installing", "Step 4/4: Checking that the new environment really starts...");
-        match verify_and_heal_environment(&venv_py, &comfy_dir, &reqs, &install_status, Some(&cancel_flag)) {
-            Ok(()) => {}
+        // A171: Ok(Some(..)) is a new environment that starts once the custom
+        // nodes are left out. It stays; the node is named at the end.
+        let mut node_blocker = match verify_and_heal_environment(&venv_py, &comfy_dir, &reqs, &install_status, Some(&cancel_flag)) {
+            Ok(blocker) => blocker,
             Err(e) if e == "cancelled" => {
                 abort_and_restore(
                     "cancelled",
@@ -555,7 +557,7 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
                 );
                 return;
             }
-        }
+        };
 
         // The new environment is built, populated and VERIFIED, and it is
         // already at its final path: nothing above this line ever renamed
@@ -625,39 +627,42 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
                     "installing",
                     "Re-checking the environment after restoring custom node dependencies...",
                 );
-                if let Err(e) = verify_and_heal_environment(&venv_py, &comfy_dir, &reqs, &install_status, Some(&cancel_flag)) {
-                    if e == "cancelled" {
-                        update(
-                            "cancelled",
-                            "Repair cancelled during the post-restore environment check. ComfyUI's \
-                             environment itself was already rebuilt and verified.",
+                match verify_and_heal_environment(&venv_py, &comfy_dir, &reqs, &install_status, Some(&cancel_flag)) {
+                    Ok(blocker) => node_blocker = blocker,
+                    Err(e) => {
+                        if e == "cancelled" {
+                            update(
+                                "cancelled",
+                                "Repair cancelled during the post-restore environment check. ComfyUI's \
+                                 environment itself was already rebuilt and verified.",
+                            );
+                            return;
+                        }
+                        // A3: the same rule that governs the FIRST verification
+                        // governs this one too. The constraints file above is
+                        // the primary defense, but it cannot cover every way a
+                        // node's own install could break something (an
+                        // `install.py`, F10, still open); this is the backstop,
+                        // and it must stop the run rather than report "complete"
+                        // over an environment that no longer starts. The venv
+                        // itself is left exactly as it is (its own build already
+                        // passed verification once): only the node loop's
+                        // outcome is undone, by naming it, not by rolling back
+                        // the whole rebuild.
+                        error!(nodes = ?outcome.reinstalled, "comfyui repair: custom node dependencies left the environment unable to start");
+                        let suspects = outcome.reinstalled.join(", ");
+                        update("error",
+                            &format!(
+                                "The environment was rebuilt and verified, but restoring custom node \
+                                 dependencies left it unable to start again. One of these likely \
+                                 caused it: {}. Disabling that node (move its folder out of \
+                                 custom_nodes and add .disabled to the name) and repairing again \
+                                 usually clears it.\n\n{}",
+                                suspects, e
+                            ),
                         );
                         return;
                     }
-                    // A3: the same rule that governs the FIRST verification
-                    // governs this one too. The constraints file above is
-                    // the primary defense, but it cannot cover every way a
-                    // node's own install could break something (an
-                    // `install.py`, F10, still open); this is the backstop,
-                    // and it must stop the run rather than report "complete"
-                    // over an environment that no longer starts. The venv
-                    // itself is left exactly as it is (its own build already
-                    // passed verification once): only the node loop's
-                    // outcome is undone, by naming it, not by rolling back
-                    // the whole rebuild.
-                    error!(nodes = ?outcome.reinstalled, "comfyui repair: custom node dependencies left the environment unable to start");
-                    let suspects = outcome.reinstalled.join(", ");
-                    update("error",
-                        &format!(
-                            "The environment was rebuilt and verified, but restoring custom node \
-                             dependencies left it unable to start again. One of these likely \
-                             caused it: {}. Disabling that node (move its folder out of \
-                             custom_nodes and add .disabled to the name) and repairing again \
-                             usually clears it.\n\n{}",
-                            suspects, e
-                        ),
-                    );
-                    return;
                 }
             }
             broken_nodes = outcome.failures;
@@ -672,7 +677,11 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
         let node_names: Vec<&str> = broken_nodes.iter().map(|(name, _)| name.as_str()).collect();
         let mut unrestored: Vec<&str> = lost.clone();
         unrestored.extend(node_names.iter().copied());
-        let (notice_text, closing) = if unrestored.is_empty() {
+        let (notice_text, closing) = if let Some(b) = &node_blocker {
+            // A171: the repair worked, and ComfyUI still will not start until
+            // the user deals with one of their nodes. LU does not touch it.
+            (format!("Repair finished. {b}"), format!("Environment repaired. {b}"))
+        } else if unrestored.is_empty() {
             (
                 "Repair finished. ComfyUI is ready.".to_string(),
                 "Environment repaired. ComfyUI now runs from its own venv; start it again."
@@ -694,7 +703,7 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
         if let Ok(mut s) = install_status.lock() {
             let (line, kind) = finished_notice(&notice_text, requirements_fallback.as_ref());
             s.notice = line;
-            s.notice_kind = kind.to_string();
+            s.notice_kind = if node_blocker.is_some() { "warn" } else { kind }.to_string();
         }
         update("complete", &closing);
     });
@@ -1401,18 +1410,21 @@ pub fn update_comfyui(state: State<'_, AppState>, app: tauri::AppHandle) -> Resu
         // core moves on, one wheel does not land, and the update reports
         // finished over an environment that no longer imports.
         update("installing", "Step 3/3: Checking that the environment really starts...");
-        if let Err(e) = verify_and_heal_environment(&python_bin, &comfy_dir, &reqs, &install_status, Some(&cancel_flag)) {
-            if e == "cancelled" {
-                update("cancelled", &rollback_after_cancelled_update(&comfy_dir, &old_commit, "the environment check"));
+        let node_blocker = match verify_and_heal_environment(&python_bin, &comfy_dir, &reqs, &install_status, Some(&cancel_flag)) {
+            Ok(blocker) => blocker,
+            Err(e) => {
+                if e == "cancelled" {
+                    update("cancelled", &rollback_after_cancelled_update(&comfy_dir, &old_commit, "the environment check"));
+                    return;
+                }
+                error!("comfyui update left an environment that does not import");
+                // 314-PINS: the way back. The new core does not run on what pip
+                // left behind, so the code goes back to `old_commit` like after
+                // a cancel, and the message says so.
+                update("error", &rollback_after_failed_update(&comfy_dir, &old_commit, &e));
                 return;
             }
-            error!("comfyui update left an environment that does not import");
-            // 314-PINS: the way back. The new core does not run on what pip
-            // left behind, so the code goes back to `old_commit` like after
-            // a cancel, and the message says so.
-            update("error", &rollback_after_failed_update(&comfy_dir, &old_commit, &e));
-            return;
-        }
+        };
 
         println!("[Update] ComfyUI update complete");
         // The box, 03.10.2026: the guard at the top stopped LU's own ComfyUI,
@@ -1422,9 +1434,16 @@ pub fn update_comfyui(state: State<'_, AppState>, app: tauri::AppHandle) -> Resu
         // watching on that word, and the render goes on as soon as the port
         // answers. A start that fails does not undo the update, it is said in
         // the closing line with its reason.
-        update("installing", "Starting ComfyUI again...");
-        let restarted = crate::commands::process::start_comfyui_blocking(&state).map(|_| ());
-        let (done, restart_failed) = update_finished_line(&restarted);
+        // A171: with a custom node that stops the start, a restart only fails
+        // on that node again. The update stands and the node is named.
+        let (done, restart_failed) = match &node_blocker {
+            Some(b) => (format!("Update finished. {b}"), true),
+            None => {
+                update("installing", "Starting ComfyUI again...");
+                let restarted = crate::commands::process::start_comfyui_blocking(&state).map(|_| ());
+                update_finished_line(&restarted)
+            }
+        };
         if let Ok(mut s) = install_status.lock() {
             let (line, kind) = finished_notice(&done, requirements_fallback.as_ref());
             s.notice = line;
