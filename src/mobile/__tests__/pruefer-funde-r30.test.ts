@@ -112,6 +112,8 @@ const ALLOWED: readonly Allowed[] = [
   {
     reason: 'Desktop only: the phone loads the file but never takes the path that shows this (ComfyUI, the image and video engine of a Mac, Piper, benchmarks, the slash command /compact, the desktop catalogue and release notes; the phone has its own in strings/release-notes.ts) or it is a log line.',
     at: {
+      // The right panel (4.0.0): the phone loads the dictionary and has no panel.
+      'i18n/en.ts': ['No files yet', 'No folder yet', 'No output yet.', 'No shell in this chat yet', 'Nothing to preview yet', 'Nothing made in this chat yet'],
       'lib/render-budget.ts': ['Your card is AMD and LU installs a ROCm PyTorch'],
       'lib/comfy-cpu-banner.ts': ['LU installs AMD\'s own ROCm build of PyTorch'],
       'lib/plugins/rea.ts': ['The REA package is not on this computer yet'],
