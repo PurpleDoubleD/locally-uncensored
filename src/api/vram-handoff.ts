@@ -48,6 +48,7 @@ import { setChatBackendsRestore, holdChatBackends } from '../lib/chat-backends-g
 import { gpuRolesSeparate } from '../lib/gpu-roles'
 import { makeRoom, readCard, waitForFreedVram } from '../lib/vram-room'
 import { cpuMemoryFailureText, isCpuAllocatorError } from '../lib/comfy-cpu-memory'
+import { amdInt8FailureText, isAmdInt8Error } from '../lib/amd-int8'
 import { comfyCpuFacts } from './comfy-cpu-plan'
 import { backendCall, ollamaUrl, localFetch, isOllamaLocal, isWindows, fetchLocalhostBytes } from './backend'
 import { apiNodes, type ComfyApiGraph } from '../types/comfy-graph'
@@ -2037,6 +2038,11 @@ async function pollAndExtract(promptId: string, prompt: string, kindLabel: strin
         if (isCpuAllocatorError(raw)) {
           const onCpu = (await comfyCpuFacts().catch(() => null))?.onCpu === true
           return `${kindLabel} generation failed: ${cpuMemoryFailureText({ nodeType: errEntry?.node_type, onCpu, isWindows: isWindows() })}`
+        }
+        // GH #400: the same card fails the same way every time, so the model
+        // in the chat is told not to try again.
+        if (isAmdInt8Error(raw)) {
+          return `${kindLabel} generation failed: ${amdInt8FailureText(kindLabel === 'Video' ? 'video' : 'image')} Do not retry with the same model.`
         }
         const arch = /hiperrorinvalidvalue/i.test(raw) ? await getAmdGpuArch().catch(() => null) : null
         const hint = comfyErrorHint(errEntry?.node_type, errEntry?.exception_type, raw, arch)

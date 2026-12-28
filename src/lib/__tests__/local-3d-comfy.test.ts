@@ -159,6 +159,14 @@ describe('runComfyThreeD', () => {
     await expect(run).rejects.toThrow('CUDA out of memory (KSampler)')
   })
 
+  it('puts AMD\'s int8 line into words (GH #400)', async () => {
+    const raw = 'CUDA error: HIPBLAS_STATUS_INVALID_VALUE when calling `hipblasLtMatmulAlgoGetHeuristic( ltHandle, computeDesc.descriptor() )`'
+    const run = runComfyThreeD({ imageName: 'chair.png', detail: 'draft', cutout: false })
+    await vi.waitFor(() => expect(wsListeners.length).toBe(1))
+    wsListeners[0]({ type: 'execution_error', data: { prompt_id: 'p1', exception_message: raw, node_type: 'KSampler' } })
+    await expect(run).rejects.toThrow(/^Your AMD card most likely cannot run this model/)
+  })
+
   it('queues nothing on a ComfyUI too old for the graph, and says to update', async () => {
     // A RemeshMesh without 'solid' (ComfyUI 0.36 to 0.41), found before the run.
     buildLocalThreeDWorkflow.mockRejectedValue(new WorkflowUnavailableError(THREE_D_NEEDS_UPDATE, 'unavailable', undefined, { needsComfyUpdate: true }))
