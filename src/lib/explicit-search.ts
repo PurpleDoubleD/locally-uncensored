@@ -158,6 +158,10 @@ export interface SearchFallbackInput {
   finalTurnWithoutCall: boolean
   /** Tool calls that ran in this run so far. */
   callsRunSoFar: number
+  /** Of those, the calls of a search tool (`SEARCH_TOOLS`). */
+  searchesRunSoFar: number
+  /** Of those, the pages read with `web_fetch`. */
+  pagesReadSoFar: number
   /** The search tool is in the list this run may use (toggle on, permission not blocked). */
   searchOffered: boolean
   /** A read only turn may not be widened. */
@@ -187,13 +191,21 @@ export function searchOwedQuery(text: string): string | null {
 /**
  * The search the loop runs in place of the model, or null. One per run, only
  * when the user ordered a search or asked a question that changes with time
- * (GH #294), the search tool is offered, and the model ended its first answer
- * without calling anything.
+ * (GH #294), the search tool is offered, and the model ends its answer without
+ * having searched.
+ *
+ * What counts as "searched": a call of a search tool. A page the model opened
+ * at an address it knew is none, so "search the web: ..." answered from one
+ * `web_fetch` never reached the search service the user had set up. For a
+ * question that was not an order, any other tool may hold the answer (a file
+ * of the project), so there only page reads do not count.
  */
 export function searchFallbackQuery(input: SearchFallbackInput): string | null {
-  if (!input.finalTurnWithoutCall || input.callsRunSoFar > 0) return null
-  if (!input.searchOffered || input.readOnly || input.alreadyDone) return null
-  return searchOwedQuery(input.userText)
+  if (!input.finalTurnWithoutCall || !input.searchOffered || input.readOnly || input.alreadyDone) return null
+  if (input.searchesRunSoFar > 0) return null
+  const ordered = explicitSearchQuery(input.userText)
+  if (ordered) return ordered
+  return input.callsRunSoFar > input.pagesReadSoFar ? null : timeSensitiveQuery(input.userText)
 }
 
 /**

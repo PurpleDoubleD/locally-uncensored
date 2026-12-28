@@ -18,12 +18,14 @@ vi.mock('../../../api/backend', async (orig) => ({
   openExternal: vi.fn(),
 }))
 
+import { ToolCallBand } from '../ToolCallBand'
 import { ToolCallBlock } from '../ToolCallBlock'
 import { useSettingsStore } from '../../../stores/settingsStore'
 import { useWebUrlConfirmStore } from '../../../stores/webUrlConfirmStore'
 import { useChatStore } from '../../../stores/chatStore'
 import { DEFAULT_SETTINGS } from '../../../lib/constants'
 import { researchResultText } from '../../../lib/web-evidence'
+import { searchedWithLine, webSearchResultText } from '../../../lib/search-providers'
 import { guardWebUrl } from '../../../lib/web-url-provenance'
 import type { AgentToolCall } from '../../../types/agent-mode'
 import type { AgentRunContext } from '../../../api/agent-context'
@@ -54,6 +56,33 @@ describe('sources under a web tool', () => {
     const cards = [...document.querySelectorAll('[data-testid="web-source-card"]')]
     expect(cards.map((c) => c.textContent)).toEqual(['[1]Releasesgithub.com', '[2]Xx.example · snippet only'])
     expect(cards[1].querySelector('[aria-label="This page contains text addressed to an AI"]')).not.toBeNull()
+  })
+})
+
+describe('GH #294: the call says which search service answered', () => {
+  const show = (toolName: string, result: string) =>
+    render(createElement(ToolCallBlock, { toolCall: { id: 'c1', toolName, args: { query: 'q' }, status: 'completed', result, timestamp: 1 } as AgentToolCall }))
+  const source = { id: 1, url: 'https://a.example/', title: 'A', domain: 'a.example', passages: ['text'], via: 'local' as const, flags: [] }
+
+  it('names the service, closed as the block is', () => {
+    show('web_research', researchResultText([source], 'q', { searchedWith: searchedWithLine({ provider: 'tavily' }) }))
+    expect(q('searched-with')!.textContent).toBe('Searched with Tavily.')
+  })
+
+  it("names the user's own service when it did not answer", () => {
+    show('web_search', webSearchResultText({ results: [{ title: 'A', url: 'https://a.example/', snippet: 's' }], provider: 'exa', providerError: 'HTTP 401 (check the API key)', providerAsked: 'tavily' }, 'q'))
+    expect(q('searched-with')!.textContent).toBe('Searched with Exa. Tavily did not answer: HTTP 401 (check the API key).')
+  })
+})
+
+describe('GH #294: several steps folded into one row', () => {
+  it('still say who answered, each line once', () => {
+    const call = (id: string, provider: string): AgentToolCall => ({
+      id, toolName: 'web_search', args: { query: id }, status: 'completed', timestamp: 1,
+      result: webSearchResultText({ results: [{ title: 'A', url: 'https://a.example/', snippet: 's' }], provider }, id),
+    } as AgentToolCall)
+    render(createElement(ToolCallBand, { calls: [call('a', 'tavily'), call('b', 'tavily'), call('c', 'exa')] }))
+    expect([...document.querySelectorAll('[data-testid="searched-with"]')].map((e) => e.textContent)).toEqual(['Searched with Tavily.', 'Searched with Exa.'])
   })
 })
 

@@ -104,8 +104,10 @@ export interface WebSearchHit {
 export interface WebSearchResult {
   results?: WebSearchHit[]
   provider?: string
-  /** Set when the CONFIGURED provider failed and a free fallback answered. */
+  /** Set when a service the user set up (chosen, or with a key on Auto) did not deliver. */
   providerError?: string
+  /** Which service `providerError` is about (GH #294). */
+  providerAsked?: string
   error?: string
   /** 3.0.8: every tier failed (none could be asked). `error` holds the
    *  sentence for the model (`search_tiers::UNAVAILABLE`). */

@@ -55,7 +55,7 @@ import { fileUrlToPath, pathToFileUrl } from '../../lib/local-media-url'
 import { chatChoicesLine, chatResultMedia, resolveChatInputRef, withChatChoices } from '../../lib/chat-media-refs'
 import { attachmentLabel, chatImageAttachments, stagedAttachmentName } from '../../lib/chat-attachment-input'
 import { searchUserAgentArg } from '../../lib/search-user-agent'
-import { searchProviderLabel, webSearchResultText } from '../../lib/search-providers'
+import { searchedWithLine, webSearchResultText } from '../../lib/search-providers'
 import { researchResultText, sourcesMarker, webDataBlock, type WebResearchResult } from '../../lib/web-evidence'
 import { guardWebUrl, rememberUrls } from '../../lib/web-url-provenance'
 import { BROWSER_EXECUTORS, BROWSER_TOOL_DEFS, browserActsHere, browserExistsHere, isBrowserActTool } from '../../lib/browser-tools'
@@ -704,10 +704,7 @@ async function executeWebResearch(args: ToolArgs, run?: AgentRunContext): Promis
     return `Error: The search found pages for "${query}" but none could be read. Try other words, or web_search for the links.`
   }
   rememberUrls(run?.conversationId, sources.flatMap((s) => [s.url, s.finalUrl ?? '']).filter(Boolean))
-  const note = typeof data.providerError === 'string' && data.providerError
-    ? `[Note: the chosen search service did not answer (${data.providerError}). Results are from ${searchProviderLabel(data.provider)}.]`
-    : undefined
-  return researchResultText(sources, query, { failedCount: data.failed?.length ?? 0, note })
+  return researchResultText(sources, query, { failedCount: data.failed?.length ?? 0, searchedWith: searchedWithLine(data) })
 }
 
 /** The body limit of `web_fetch`, as in src-tauri/src/commands/web_reach.rs (`MAX_BODY`). */

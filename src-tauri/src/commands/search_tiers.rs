@@ -221,16 +221,16 @@ pub(crate) fn chain(req: &Request) -> Vec<Tier> {
 }
 
 /// Run the chain and answer the JSON `web_search` returns:
-/// `{results, provider, tried, providerError?}` on a hit,
+/// `{results, provider, tried, providerError?, providerAsked?}` on a hit (the
+/// last two when a service the user set up did not deliver: why, and which),
 /// `{results: [], noResults: true, tried}` when tiers answered but found
 /// nothing, `{results: [], unavailable: true, error, tried}` when none could
 /// be asked.
 pub(crate) async fn run(req: &Request<'_>, ends: &Endpoints, timing: &Timing) -> Value {
     let started = Instant::now();
     let count = req.count.clamp(1, 20);
-    let chosen = Tier::from_id(req.provider);
     let mut tried: Vec<Value> = Vec::new();
-    let mut provider_error: Option<String> = None;
+    let mut provider_error: Option<(Tier, String)> = None;
     let mut any_empty = false;
 
     for tier in chain(req) {
@@ -244,22 +244,20 @@ pub(crate) async fn run(req: &Request<'_>, ends: &Endpoints, timing: &Timing) ->
             Outcome::Hits(results) => {
                 tried.push(json!({"tier": tier.id(), "outcome": "results", "count": results.len()}));
                 let mut v = json!({"results": results, "provider": tier.id(), "tried": tried});
-                if let Some(err) = provider_error {
-                    v["providerError"] = json!(err);
-                }
+                name_provider_error(&mut v, provider_error);
                 return v;
             }
             Outcome::Empty => {
                 any_empty = true;
                 tried.push(json!({"tier": tier.id(), "outcome": "empty"}));
-                if chosen == Some(tier) && provider_error.is_none() {
-                    provider_error = Some(format!("{} found nothing", tier.label()));
+                if set_up_by_user(tier, req) && provider_error.is_none() {
+                    provider_error = Some((tier, format!("{} found nothing", tier.label())));
                 }
             }
             Outcome::Failed(why) => {
                 tried.push(json!({"tier": tier.id(), "outcome": "failed", "detail": why.clone()}));
-                if chosen == Some(tier) && provider_error.is_none() {
-                    provider_error = Some(why);
+                if set_up_by_user(tier, req) && provider_error.is_none() {
+                    provider_error = Some((tier, why));
                 }
             }
         }
@@ -270,10 +268,31 @@ pub(crate) async fn run(req: &Request<'_>, ends: &Endpoints, timing: &Timing) ->
     } else {
         json!({"results": [], "unavailable": true, "error": UNAVAILABLE, "tried": tried})
     };
-    if let Some(err) = provider_error {
-        v["providerError"] = json!(err);
-    }
+    name_provider_error(&mut v, provider_error);
     v
+}
+
+/// The service the user expects to be asked: the chosen one, and on Auto every
+/// one they gave a key. GH #294: on Auto a Tavily that refused the key was
+/// passed over without a word, and only its own account page showed that it
+/// never answered a search.
+fn set_up_by_user(tier: Tier, req: &Request<'_>) -> bool {
+    match Tier::from_id(req.provider) {
+        Some(chosen) => chosen == tier,
+        None => match tier {
+            Tier::Brave => !req.keys.brave.trim().is_empty(),
+            Tier::Tavily => !req.keys.tavily.trim().is_empty(),
+            Tier::Exa => !req.keys.exa.trim().is_empty(),
+            _ => false,
+        },
+    }
+}
+
+fn name_provider_error(v: &mut Value, error: Option<(Tier, String)>) {
+    if let Some((tier, why)) = error {
+        v["providerError"] = json!(why);
+        v["providerAsked"] = json!(tier.id());
+    }
 }
 
 async fn ask(tier: Tier, req: &Request<'_>, count: usize, ends: &Endpoints, timing: &Timing, left: Duration) -> Outcome {
@@ -740,7 +759,8 @@ async fn tavily(query: &str, count: usize, key: &str, endpoint: &str, timeout: D
     let req = client
         .post(endpoint)
         .header("Authorization", format!("Bearer {key}"))
-        .json(&json!({ "api_key": key, "query": query, "max_results": count.min(20) }));
+        // The key goes in the header alone, as Tavily documents it.
+        .json(&json!({ "query": query, "max_results": count.min(20) }));
     let text = match read_ok(req).await {
         Ok(t) => t,
         Err(e) => return Outcome::Failed(format!("{e} (check the API key)")),

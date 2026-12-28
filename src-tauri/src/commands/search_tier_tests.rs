@@ -644,6 +644,48 @@ async fn tavily_with_a_key_answers() {
     assert_eq!(t.header("authorization"), Some("Bearer tvly-1"));
 }
 
+/// GH #294: the chosen service is the one that is asked, with the user's key,
+/// and no other one is while it answers.
+#[tokio::test]
+async fn a_chosen_tavily_is_the_only_service_asked() {
+    let s = stub(|r| match r.path.as_str() {
+        "/tavily" => reply(200, JSON, json!({"results": [{"title": "Doc", "url": "https://docs.example/", "content": "Body"}]}).to_string()),
+        "/exa" => exa_hits(),
+        _ => dead(r),
+    })
+    .await;
+    let mut req = request("When did Dolly Parton die", "tavily");
+    req.keys.tavily = "tvly-1".into();
+    let v = run(&req, &s.endpoints(), &fast()).await;
+    assert_eq!(v["provider"], "tavily");
+    assert!(v.get("providerError").is_none());
+    let all = s.hits("/");
+    assert_eq!(all.iter().map(|h| h.path.as_str()).collect::<Vec<_>>(), vec!["/tavily"]);
+    let body: Value = serde_json::from_str(&all[0].body).unwrap();
+    assert_eq!(body, json!({"query": "When did Dolly Parton die", "max_results": 5}));
+}
+
+/// GH #294: on Auto a key means "I want that service". When it does not
+/// deliver, the answer names it, as it does for a chosen one.
+#[tokio::test]
+async fn on_auto_a_service_with_a_key_that_fails_is_named() {
+    let s = stub(|r| match r.path.as_str() {
+        "/tavily" => reply(401, JSON, "{}"),
+        "/exa" => exa_hits(),
+        _ => dead(r),
+    })
+    .await;
+    let mut req = request("rust", "auto");
+    req.keys.tavily = "tvly-bad".into();
+    let v = run(&req, &s.endpoints(), &fast()).await;
+    assert_eq!(v["provider"], "exa");
+    assert_eq!(v["providerError"], "HTTP 401 (check the API key)");
+    assert_eq!(v["providerAsked"], "tavily");
+    // Without a key nothing was promised, so nothing is reported.
+    let v = run(&request("rust", "auto"), &s.endpoints(), &fast()).await;
+    assert!(v.get("providerError").is_none() && v.get("providerAsked").is_none());
+}
+
 #[tokio::test]
 async fn the_whole_chain_ends_inside_its_deadline() {
     let s = stub(|r| slow(dead(r), Duration::from_secs(3))).await;

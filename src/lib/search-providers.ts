@@ -8,7 +8,7 @@
 
 import type { SearchProvider } from '../types/settings'
 import type { WebSearchResult, WebSearchTry } from '../types/bridge'
-import { WEB_DATA_SENTENCE, webDataBlock } from './web-evidence'
+import { SOURCES_ARE_NEWER, WEB_DATA_SENTENCE, webDataBlock } from './web-evidence'
 
 export interface SearchProviderOption {
   id: SearchProvider
@@ -71,6 +71,37 @@ export function triedLine(tried: WebSearchTry[] | undefined): string {
     .join('; ')
 }
 
+/** One line of plain text, without the brackets that end the line below. */
+const oneLine = (s: string) => s.replace(/[[\]\s]+/g, ' ').trim().replace(/\.+$/, '')
+
+/**
+ * Who answered a search, as the first line of the tool result: "[Searched with
+ * Tavily.]", or "[Searched with Exa. Tavily did not answer: HTTP 401 (check
+ * the API key).]". GH #294: a user with a Tavily key saw no call in their
+ * Tavily account and nothing in LU said that another service had answered. The
+ * chat shows the line under the call (`searchedWith`), the model reads it too.
+ */
+export function searchedWithLine(data: Pick<WebSearchResult, 'provider' | 'providerError' | 'providerAsked'>): string {
+  const by = TIER_NAMES[data.provider ?? '']
+  if (!by) return ''
+  const why = typeof data.providerError === 'string' ? oneLine(data.providerError) : ''
+  if (!why) return `[Searched with ${by}.]`
+  const asked = TIER_NAMES[data.providerAsked ?? ''] ?? 'The chosen search service'
+  const failed = /found nothing$/i.test(why) ? `${asked} found nothing` : `${asked} did not answer: ${why}`
+  return `[Searched with ${by}. ${failed}.]`
+}
+
+/** The line of `searchedWithLine` for the chat, read from the first line only: page text cannot fake it. */
+export function searchedWith(result: string | undefined): string | null {
+  return /^\[(Searched with [^\]\n]+)\](?:\n|$)/.exec(result ?? '')?.[1] ?? null
+}
+
+/** The line under a finished search call, null for every other call. */
+export function searchedWithOfCall(call: { toolName: string; status: string; result?: string }): string | null {
+  const isSearch = call.toolName === 'web_search' || call.toolName === 'web_research'
+  return isSearch && call.status === 'completed' ? searchedWith(call.result) : null
+}
+
 /**
  * What the model reads after `web_search`. A failure starts with `Error:`, as
  * every tool failure here does (lib/tool-result-failure.ts), so a workflow step
@@ -85,13 +116,9 @@ export function webSearchResultText(data: WebSearchResult, query: string): strin
     const lines = data.results
       .map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}\n   ${r.snippet}`)
       .join('\n\n')
-    // A configured service that did not answer is named, so a bad key does
-    // not look like "search is broken".
-    const note = typeof data.providerError === 'string' && data.providerError
-      ? `\n\n[Note: the chosen search service did not answer (${data.providerError}). Results above are from ${searchProviderLabel(data.provider)}.]`
-      : ''
+    const by = searchedWithLine(data)
     // P-L: snippets are text of foreign pages too, so they come as data.
-    return `${WEB_DATA_SENTENCE}\n${webDataBlock(lines)}${note}`
+    return `${by ? `${by}\n` : ''}${SOURCES_ARE_NEWER}\n${WEB_DATA_SENTENCE}\n${webDataBlock(lines)}`
   }
   if (data.noResults) {
     return `No results for "${query}". Try other words or a broader query, or answer from what you know.`

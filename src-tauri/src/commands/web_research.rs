@@ -411,6 +411,9 @@ pub(crate) async fn research(query: &str, want: usize, search: Value, read: Read
     if let Some(e) = search.get("providerError") {
         v["providerError"] = e.clone();
     }
+    if let Some(asked) = search.get("providerAsked") {
+        v["providerAsked"] = asked.clone();
+    }
     v
 }
 
