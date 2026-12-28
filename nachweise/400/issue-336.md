@@ -14,6 +14,7 @@ Gebaute Oberfläche mit nachgebildetem Rust-Teil in einem eigenen WKWebView. „
 | Stand | WebKit 27.2, immer, dunkel | WebKit 27.2, immer, hell |
 |---|---|---|
 | v3.1.6 | 11 / 11 | 11 / 11 |
+| v3.1.9 (veröffentlicht) | 0 / 11 | nicht gemessen, Lauf brach zweimal ab |
 | `kandidat/319` (60adbc840) | 0 / 11 | 0 / 11 |
 | mit diesem Fix | 0 / 0 | 0 / 0 |
 
