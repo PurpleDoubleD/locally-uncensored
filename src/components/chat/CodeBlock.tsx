@@ -8,6 +8,7 @@ import SyntaxHighlighter from 'react-syntax-highlighter/dist/esm/prism-light'
 import oneDark from 'react-syntax-highlighter/dist/esm/styles/prism/one-dark'
 import a11yOneLight from 'react-syntax-highlighter/dist/esm/styles/prism/a11y-one-light'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { jumpToPreview } from '../../lib/panel-jump'
 import { Copy, Check, ChevronDown, Play } from 'lucide-react'
 
 // Loaded on the first Preview click only: most chats never open one.
@@ -140,6 +141,12 @@ export function highlightLanguageFor(language?: string): string {
   return PRISM_LANGUAGES.has(mapped) ? mapped : 'text'
 }
 
+/** What a page calls itself, for the head of its preview. */
+export function pageTitle(code: string): string {
+  const title = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(code)?.[1]?.replace(/\s+/g, ' ').trim()
+  return title || (code.trimStart().toLowerCase().startsWith('<svg') ? 'SVG' : 'Page')
+}
+
 interface Props {
   code: string
   language?: string
@@ -255,7 +262,11 @@ export const CodeBlock = memo(function CodeBlock({ code, language }: Props) {
         <div className="flex items-center gap-3">
           {canPreview && (
             <button
-              onClick={() => setPreview(preview === 'off' ? 'inline' : 'off')}
+              onClick={() => {
+                if (preview !== 'off') setPreview('off')
+                // Beside the conversation where the right panel is; in place elsewhere.
+                else if (!jumpToPreview({ kind: 'page', title: pageTitle(code), code, language })) setPreview('inline')
+              }}
               className="flex items-center gap-1 t-micro text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
               aria-pressed={preview !== 'off'}
               data-testid="code-preview-button"

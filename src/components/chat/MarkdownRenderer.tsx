@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -7,6 +7,8 @@ import { MATH_OPTIONS, contentNeedsKatex } from '../../lib/markdown-math'
 import { CodeBlock } from './CodeBlock'
 import { codeBlockText } from '../../lib/markdown-code'
 import { openExternal } from '../../api/backend'
+import { fileRef, jumpToFile } from '../../lib/panel-jump'
+import { useSidePanelStore } from '../../stores/sidePanelStore'
 import { useComfyViewRescue, isInlineVideoUrl } from './comfyViewRescue'
 import { log } from '../../lib/logger'
 import type { Components, Options } from 'react-markdown'
@@ -122,11 +124,9 @@ const components: Components = {
       return <CodeBlock code={codeBlockText(children)} language={match?.[1]} />
     }
 
-    return (
-      <code className="bg-gray-200 dark:bg-white/10 px-1.5 py-0.5 rounded text-gray-800 dark:text-gray-200 text-sm font-mono" {...props}>
-        {children}
-      </code>
-    )
+    const inline = <code className="bg-gray-200 dark:bg-white/10 px-1.5 py-0.5 rounded text-gray-800 dark:text-gray-200 text-sm font-mono" {...props}>{children}</code>
+    const ref = typeof children === 'string' ? fileRef(children) : null
+    return ref ? <FileRef path={ref.path} line={ref.line}>{inline}</FileRef> : inline
   },
   p({ children }) {
     return <p className="mb-3 leading-relaxed">{children}</p>
@@ -194,6 +194,17 @@ const components: Components = {
       </button>
     )
   },
+}
+
+/** A file the answer names, one click away in the Files view while there is one. */
+function FileRef({ path, line, children }: { path: string; line?: number; children: ReactNode }) {
+  const files = useSidePanelStore((s) => !!s.mounted?.files)
+  if (!files) return children
+  return (
+    <button type="button" onClick={() => jumpToFile(path, line)} title="Open in the panel" data-testid="file-ref" className="inline cursor-pointer text-left hover:underline">
+      {children}
+    </button>
+  )
 }
 
 /** The Markdown of one text, without the wrapper. */

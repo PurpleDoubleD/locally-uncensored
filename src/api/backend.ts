@@ -849,6 +849,12 @@ export async function backendCall<T = unknown>(
     shell_task_status: { path: "/local-api/shell-task-status", method: "POST" },
     shell_task_kill: { path: "/local-api/shell-task-kill", method: "POST" },
     shell_task_list: { path: "/local-api/shell-task-list", method: "POST" },
+    // The Terminal view of the right panel (4.0.0). A shell needs the app's
+    // Rust process; the dev server says so (dev-server/pty-stubs.ts).
+    pty_open: { path: "/local-api/pty-open", method: "POST" },
+    pty_write: { path: "/local-api/pty-write", method: "POST" },
+    pty_resize: { path: "/local-api/pty-resize", method: "POST" },
+    pty_close: { path: "/local-api/pty-close", method: "POST" },
     fs_read: { path: "/local-api/fs-read", method: "POST" },
     // Capped, jailed byte read for the Explorer image preview (2.6.6 C3).
     // Without this entry the browser dev surface answered "Unknown backend

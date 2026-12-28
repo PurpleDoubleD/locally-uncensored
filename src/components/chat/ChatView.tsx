@@ -6,12 +6,11 @@ import { useChatStore } from '../../stores/chatStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useRAGStore } from '../../stores/ragStore'
 import { useAgentModeStore } from '../../stores/agentModeStore'
-import { AgentPanel } from './AgentPanel'
+import { SidePanel } from '../panel/SidePanel'
 import { MessageList } from './MessageList'
 import { ChatInput } from './ChatInput'
 import { useSteerQueue } from '../../hooks/useSteerQueue'
 import { COMPOSER_MAX_W } from './composer-width'
-import { RAGPanel } from './RAGPanel'
 import { DocsButton } from './DocsButton'
 import { RetrievalErrorBar } from './RetrievalErrorBar'
 import { ChatNotices } from './ChatNotices'
@@ -20,7 +19,6 @@ import { useDocsAvailability } from '../../hooks/useDocsAvailability'
 import { AgentModeToggle } from './AgentModeToggle'
 import { FlashChatNotice } from './FlashChatNotice'
 import { AgentWorkspaceBadge } from './AgentWorkspaceBadge'
-import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { CHAT_BASE_SYSTEM_PROMPT } from '../../lib/system-prompt'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { HowItWorks } from '../ui/HowItWorks'
@@ -46,6 +44,7 @@ import { RecentChats } from './RecentChats'
 import { RemoteEntry } from '../remote/RemoteEntry'
 import { showsRemoteEntry } from '../remote/remote-entry'
 import { useUIStore } from '../../stores/uiStore'
+import { usePanelOpen, useSidePanelStore } from '../../stores/sidePanelStore'
 import { chatModelReady } from '../../lib/chat-model-ready'
 import { useCompareStore } from '../../stores/compareStore'
 import { exportConversation, missingImagesNote } from '../../lib/chat-export'
@@ -130,7 +129,14 @@ export function ChatView() {
   // when it is not the one the picker stands on. Handed to the picker, which
   // marks itself with a dot and says the whole sentence in its tooltip.
   const conversationModelHint = useConversationModelHint()
-  const [ragPanelOpen, setRagPanelOpen] = useState(false)
+  // Document Chat is a view of the right panel.
+  const chatPanelOpen = usePanelOpen('chat')
+  const ragPanelOpen = useSidePanelStore((s) => s.tab.chat === 'documents') && chatPanelOpen
+  const setRagPanelOpen = (open: boolean) => {
+    const panel = useSidePanelStore.getState()
+    if (open) panel.show('chat', 'documents')
+    else panel.setOpen('chat', false)
+  }
   const [exportOpen, setExportOpen] = useState(false)
   const [exportToast, setExportToast] = useState<string>('')
   const [toolsDropdownOpen, setToolsDropdownOpen] = useState(false)
@@ -346,7 +352,7 @@ export function ChatView() {
           `scrollTo` oder `scrollIntoView` an DIESES Element (grep gegen
           `src/components/chat/`, siehe `flashchip.md` Runde 5); der Verlauf
           traegt seinen eigenen `overflow-y-auto` weiter unten. */}
-      <div className="flex-1 flex overflow-clip min-h-0">
+      <div className="flex-1 flex overflow-clip min-h-0" data-panel-row>
         <div className="flex-1 flex flex-col min-w-0 relative">
           {/* 3.0.4 Gegenprobe on the Windows box (02.10.2026): the Code area
               with no conversation fell through to the chat landing page, which
@@ -958,26 +964,9 @@ export function ChatView() {
           </>)}
         </div>
 
-        {/* RAG Panel */}
-        <AnimatePresence>
-          {ragPanelOpen && activeConversationId && (
-            <ErrorBoundary fallbackClassName="w-[280px] shrink-0 h-full border-l border-gray-200 dark:border-white/5 bg-white dark:bg-lu-overlay flex flex-col items-center justify-center p-6 gap-3">
-              <RAGPanel conversationId={activeConversationId} onClose={() => setRagPanelOpen(false)} />
-            </ErrorBoundary>
-          )}
-        </AnimatePresence>
-
-        {/* Hintergrundagenten, ganz aussen rechts.
-            HIER und nicht in CodexView, obwohl der Code-Modus eigene Spalten
-            hat: diese eine Montage deckt BEIDE Bereiche ab, weil CodexView
-            innerhalb dieser Zeile gerendert wird. Im Code-Modus steht das
-            Panel damit rechts NEBEN dem Explorer statt in ihm, zwei
-            Spalten mit zwei Aufgaben, und keine musste die andere aufnehmen.
-            Es rendert `null`, solange diese Konversation keine
-            Hintergrundaufgabe hat, also auch im normalen Chat immer: dort
-            kommt `delegate_task` gar nicht erst in die Werkzeugliste
-            (CHAT_TOOLS), festgehalten in multiagent-nicht-im-chat.test.ts. */}
-        <AgentPanel />
+        {/* The right panel. The Code view brings its own, because only it can
+            run an approved plan. */}
+        {chatMode !== 'codex' && !remoteEntry && <SidePanel surface="chat" agent={isAgentActive} />}
       </div>
 
       {/* Export toast */}

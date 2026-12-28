@@ -1,8 +1,12 @@
 import { useState } from 'react'
-import { FileText, Download, Check, Copy } from 'lucide-react'
+import { FileText, Download, Check, Copy, PanelRightOpen } from 'lucide-react'
 import type { ChatArtifact } from '../../types/chat'
 import { saveOrShare, saveSucceeded, type SaveOutcome } from '../../lib/save-or-share'
 import { formatBytes } from '../../lib/formatters'
+import { previewLanguageFor } from '../../lib/file-preview'
+import { jumpToPreview, jumpToResult } from '../../lib/panel-jump'
+import { useSidePanelStore } from '../../stores/sidePanelStore'
+import { isHtmlSnippet } from './CodeBlock'
 
 /**
  * In-chat file artifact (2026-06-12). In PLAIN chat a "file write" never
@@ -30,6 +34,13 @@ export function saveStateAfter(outcome: SaveOutcome): ArtifactSaveState {
 export function ChatArtifactCard({ artifact }: { artifact: ChatArtifact }) {
   const [copied, setCopied] = useState(false)
   const [saveState, setSaveState] = useState<ArtifactSaveState>('idle')
+
+  const inPanel = useSidePanelStore((s) => !!s.mounted)
+  const open = () => {
+    const language = previewLanguageFor(artifact.name)
+    const page = isHtmlSnippet(artifact.content, language)
+    if (!page || !jumpToPreview({ kind: 'page', title: artifact.name, code: artifact.content, language })) jumpToResult(artifact.id)
+  }
 
   const lines = artifact.content.split('\n')
   const preview = lines.slice(0, PREVIEW_LINES).join('\n')
@@ -72,6 +83,17 @@ export function ChatArtifactCard({ artifact }: { artifact: ChatArtifact }) {
         <span className="text-[0.55rem] text-gray-400 dark:text-gray-500 shrink-0 whitespace-nowrap">
           {lines.length} {lines.length === 1 ? 'line' : 'lines'} · {sizeLabel}
         </span>
+        {inPanel && (
+          <button
+            onClick={open}
+            title="Open in the panel"
+            aria-label="Open in the panel"
+            data-testid="artifact-open"
+            className="p-1 rounded text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors shrink-0"
+          >
+            <PanelRightOpen size={12} />
+          </button>
+        )}
         <button
           onClick={handleCopy}
           title={copied ? 'Copied' : 'Copy contents'}

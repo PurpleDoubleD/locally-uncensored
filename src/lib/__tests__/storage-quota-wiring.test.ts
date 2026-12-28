@@ -113,7 +113,7 @@ describe('quota-safe storage is actually wired up', () => {
     vi.stubGlobal('localStorage', throwingLocalStorage())
     const { useUIStore } = await import('../../stores/uiStore')
 
-    expect(() => useUIStore.getState().setExplorerCollapsed(true)).not.toThrow()
+    expect(() => useUIStore.getState().setSidebarOpen(true)).not.toThrow()
     expect(quotaEvents).toContain('lu:storage-quota-exceeded')
   })
 

@@ -30,6 +30,7 @@ const SERVER_ONLY: Record<string, Record<string, string>> = {
   'api/mcp/http-fetch.ts': { url: 'the endpoint of an MCP server added by URL; MCPHttpClient refuses anything but http(s)' },
   'hooks/useCloudCreate.ts': { 'vj.result_url': 'signed result URL of a cloud job', 'src.result_url': 'signed result URL of a cloud job', 'job.result_url!': 'signed result URL of a cloud job' },
   'components/create/experimental/PresetWorkshop.tsx': { 'fresh.result_url': 'signed result URL of a cloud job' },
+  'components/panel/PreviewView.tsx': { url: 'the address of a server on this computer: localServerUrl answers http on loopback or nothing' },
   'components/chat/create/save-media.ts': { url: 'result URL of an order card, always a server file' },
   // The Character area: the picture of a cloud character, the base look or
   // the last preview as /api/loras signs it (https). A saved photo character

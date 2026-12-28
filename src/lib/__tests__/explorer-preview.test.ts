@@ -117,8 +117,8 @@ describe('scripts are off in the Explorer preview', () => {
     expect(src).toMatch(/allowScripts=\{allowScripts\}/)
     // ... and the panel mounts a FRESH preview per path, so an opt-in on one
     // file cannot carry over to the next one.
-    expect(code('../../components/chat/ExplorerPanel.tsx')).toMatch(
-      /<FilePreview key=\{selected\.path\}/,
+    expect(code('../../components/panel/FilesView.tsx')).toMatch(
+      /<FilePreview\s+key=\{selected\.node\.path\}/,
     )
     // The frame never hard-codes the permissive sandbox: no bare `allowScripts`
     // prop (which is JSX for true) and no literal sandbox attribute.
@@ -162,7 +162,9 @@ describe('a preview outside the workspace root is refused', () => {
     expect(firstInvocation).toBeGreaterThan(guard)
     // Every read carries the picked root, so the Rust jail is the same one the
     // agent runs under.
-    expect(src.match(/workingDirectory: root/g) ?? []).toHaveLength(2)
+    // Without a picked folder it is the chat's own sandbox, by the chat's id.
+    expect(src).toContain('const where = chatId ? { chatId } : { workingDirectory: root }')
+    expect(src.match(/path: node\.path,\s*\.\.\.where/g) ?? []).toHaveLength(2)
   })
 })
 

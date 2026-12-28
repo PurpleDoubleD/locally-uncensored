@@ -37,25 +37,20 @@ vi.mock('../../../api/backend', () => ({
   isTauri: () => false,
   isMacOS: () => false,
 }))
-// The plan pieces at the bottom of the column pull in half the agent stack and
-// have their own tests.
-vi.mock('../PlanBar', () => ({ PlanBar: () => null }))
-vi.mock('../PlanApprovalBar', () => ({ PlanApprovalBar: () => null }))
 vi.mock('../FilePreview', () => ({ FilePreview: () => null }))
 
-const { ExplorerPanel } = await import('../ExplorerPanel')
+const { FilesView } = await import('../../panel/FilesView')
 const { useCodexStore } = await import('../../../stores/codexStore')
 const { useGenerationStore } = await import('../../../stores/generationStore')
 const { useAgentLoopStore } = await import('../../../stores/agentLoopStore')
 const { useAgentModeStore } = await import('../../../stores/agentModeStore')
 const { useSettingsStore } = await import('../../../stores/settingsStore')
-const { useUIStore } = await import('../../../stores/uiStore')
 const { useModelStore } = await import('../../../stores/modelStore')
 const { DEFAULT_SETTINGS } = await import('../../../lib/constants')
 
 const WINDOWS_PATH = 'C:\\Users\\someone\\Documents\\My Projects'
 
-const show = () => render(createElement(ExplorerPanel, { onApprovePlan: () => {} }))
+const show = () => render(createElement(FilesView, { surface: 'code', width: 340 }))
 const removeButton = () => screen.queryByTestId('explorer-remove-folder')
 const pickButton = () => screen.queryByTestId('explorer-pick-folder') as HTMLButtonElement
 
@@ -69,7 +64,6 @@ beforeEach(() => {
   useAgentLoopStore.setState({ loops: {} })
   useAgentModeStore.setState({ workspaces: {} })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
-  useUIStore.setState({ explorerCollapsed: false })
   useModelStore.setState({ activeModel: null })
 })
 afterEach(() => cleanup())
@@ -135,7 +129,7 @@ describe('clicking it actually lets go', () => {
     expect(empty.textContent).toContain('~/agent-workspace')
   })
 
-  it('and names the workspace that really wins, not a sandbox it will never use', () => {
+  it('and names the workspace that really wins, not a sandbox it will never use', async () => {
     // review S4: settings.defaultWorkspace beats an empty picker in the run
     // resolver, so promising ~/agent-workspace here was simply untrue.
     useSettingsStore.setState({
@@ -144,7 +138,8 @@ describe('clicking it actually lets go', () => {
     act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
     show()
     fireEvent.click(removeButton()!)
-    const empty = screen.getByTestId('explorer-no-folder')
+    // Its (empty) tree is read first: what stands there is really used.
+    const empty = await screen.findByTestId('explorer-no-folder')
     expect(empty.textContent).toContain('/home/alex/default')
     expect(empty.textContent).not.toContain('~/agent-workspace')
   })
@@ -308,21 +303,5 @@ describe('the picker is held by exactly the same lock', () => {
     show()
     expect(pickButton().disabled).toBe(true)
     expect(pickButton().getAttribute('title')).toBe(removeButton()!.getAttribute('title'))
-  })
-})
-
-describe('a collapsed column is not a dead end', () => {
-  it('hides its own Remove, because the whole column is gone', () => {
-    // review S7. The way out then lives in the header, which is always shown
-    // and is tested in the-header-can-let-the-folder-go.test.ts.
-    act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
-    useUIStore.setState({ explorerCollapsed: true })
-    show()
-    expect(removeButton()).toBeNull()
-    // Negative control: expanded, the same state shows it.
-    cleanup()
-    useUIStore.setState({ explorerCollapsed: false })
-    show()
-    expect(removeButton()).not.toBeNull()
   })
 })

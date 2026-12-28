@@ -248,7 +248,8 @@ describe('die Leiter ist angewandt, wo dieses Paket hinreicht — und nur da', (
       'components/models/skin/classic.tsx',
       'components/models/skin/mac.tsx',
       'components/chat/CodexView.tsx',
-      'components/chat/RAGPanel.tsx',
+      // Alle Leerzustaende des rechten Panels, auch der der Dokumente (4.0.0).
+      'components/panel/parts.tsx',
     ]) {
       expect(quelltext(FILES, f), `${f} hat keinen 28er-Leerzustand mehr`).toContain('size={28}')
     }

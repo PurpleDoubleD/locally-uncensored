@@ -94,6 +94,9 @@ test('the Code tab streams on the built-in engine instead of painting in one tic
   await expect(main.getByText(answer)).toBeVisible({ timeout: 20_000 })
 })
 
+/** What the agent read. The Files view of the right panel lists folders too. */
+const agentReads = async (page: Page) => (await toolCalls(page)).filter((c) => c.cmd === 'fs_read')
+
 test('a run survives a tab switch and is still stoppable afterwards', async ({ page }) => {
   // The run has to be going for the whole trip to another view and back, and a
   // script of tool rounds cannot promise that: the mock answers on timers, so
@@ -111,7 +114,7 @@ test('a run survives a tab switch and is still stoppable afterwards', async ({ p
 
   await instruct(page, 'walk the whole source tree')
   // The first tool call has reached the bridge and waits there.
-  await expect.poll(async () => (await toolCalls(page)).length, { timeout: 20_000 }).toBe(1)
+  await expect.poll(async () => (await agentReads(page)).length, { timeout: 20_000 }).toBe(1)
 
   // Look at another view and come back. AppShell mounts ChatView on
   // `currentView === 'chat'`, so this really unmounts CodexView and rebuilds
@@ -131,7 +134,7 @@ test('a run survives a tab switch and is still stoppable afterwards', async ({ p
   const stop = page.getByRole('button', { name: /Stop/i })
   await expect(stop).toBeVisible({ timeout: 20_000 })
   // Still the same run, and still inside its first tool call.
-  expect((await toolCalls(page)).length).toBe(1)
+  expect((await agentReads(page)).length).toBe(1)
 
   await stop.click()
   // The held call answers now, the way a tool that was in flight when Stop
@@ -150,7 +153,7 @@ test('a run survives a tab switch and is still stoppable afterwards', async ({ p
   // event for "no event", so this half needs a window, but the count it is
   // compared with is exact now and no longer a reading taken after a settle.
   await page.waitForTimeout(2_500)
-  expect((await toolCalls(page)).length).toBe(1)
+  expect((await agentReads(page)).length).toBe(1)
 })
 
 /**

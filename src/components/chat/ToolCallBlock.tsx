@@ -3,7 +3,7 @@ import { allowReachForChat } from '../../lib/agent-reach-live'
 import { useState, useEffect, memo } from 'react'
 import { IMAGE_READ_TOOL, pictureIdInResult, thumbFor } from '../../lib/agent-read-image'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square } from 'lucide-react'
+import { Search, Globe, BookOpenText, AppWindowMac as AppWindow, FileText, FileEdit, Terminal, Image, Film, Loader2, Check, X, Clock, AlertCircle, FolderOpen, Monitor, GitBranch, GitCommitHorizontal, GitPullRequest, FlaskConical, History, Users, Database, Download, Square, PanelRightOpen } from 'lucide-react'
 import type { AgentToolCall } from '../../types/agent-mode'
 import { getBlockToolCalls } from '../../api/agents/block-helpers'
 import { getComfyHost, getComfyPort, downloadComfyFile } from '../../api/backend'
@@ -39,6 +39,9 @@ import { SYSTEM_DIALOG_WAIT_LINE, useApprovalWaitStore } from '../../lib/agent-c
 import { suggestRuleFor } from '../../lib/agent-core/command-rules'
 import { toolCallTitle, diffStat, shellExitCode, hasToolTitle, stripAnsi } from '../../lib/tool-call-title'
 import { toolRegistry } from '../../api/mcp/tool-registry'
+import { jumpToChange, jumpToFile } from '../../lib/panel-jump'
+import { useSidePanelStore } from '../../stores/sidePanelStore'
+import { ICON_SM } from '../ui/icon-size'
 import { commandIcon } from '../../lib/shell-command-classify'
 import { requestGenerationCancel } from '../../api/vram-handoff'
 import { cancelBackgroundJob } from '../../lib/background-cancels'
@@ -131,7 +134,7 @@ export function localMediaUrlFromResult(result: string | null | undefined): stri
  * rather than every one ever produced. Anything that is not one of our file
  * URLs is handed straight back.
  */
-function useDisplayableMediaUrl(url: string | null): { url: string | null; missing: boolean } {
+export function useDisplayableMediaUrl(url: string | null): { url: string | null; missing: boolean } {
   const path = url ? fileUrlToPath(url) : null
   // Only the READ is state now; what the element shows is derived from it by
   // displayableMedia (lib/local-media-url), which also carries the "a stored
@@ -172,6 +175,8 @@ export function localMediaFilenameFromResult(result: string | null | undefined):
   const m = result.match(/^(?:Image|Video) generated:\s*(\S+)/)
   return m ? m[1] : null
 }
+
+const FILE_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'image_read'])
 
 interface Props {
   toolCall: AgentToolCall
@@ -346,6 +351,10 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   // 3.1.8: a step the folder limit or a closed place stopped never ran, so
   // the row does not say "Ran" (AgentBlockNote below says why).
   const stopped = useAgentBlockStore((st) => !!st.entries[toolCall.id])
+  // A file this call is about, while a panel can show it.
+  const filesInPanel = useSidePanelStore((s) => !!s.mounted?.files)
+  const filePath = filesInPanel && FILE_TOOLS.has(toolCall.toolName) && toolCall.status === 'completed' && typeof toolCall.args?.path === 'string' ? toolCall.args.path : null
+  const fileLine = typeof toolCall.args?.offset === 'number' && toolCall.args.offset > 0 ? toolCall.args.offset : undefined
   const title = toolCallTitle(toolCall.toolName, toolCall.args, waitsOnCard ? 'pending_approval' : toolCall.status, toolRegistry.displayName(toolCall.toolName), toolCall.result ?? toolCall.error, stopped)
   const stat = diffStat(toolCall.diff)
   const isShell = toolCall.toolName === 'shell_execute'
@@ -456,7 +465,7 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
   return (
     <div className="mb-0.5" data-tool={toolCall.toolName} data-status={toolCall.status}>
       {/* Header line — monochrome, only status icon has subtle color */}
-      <div className="flex items-center gap-1">
+      <div className="group/tool flex items-center gap-1">
         <button
           onClick={() => setOpen(!open)}
           className="flex items-center gap-2 py-1 text-left hover:opacity-80 transition-opacity flex-1 min-w-0"
@@ -514,6 +523,20 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
             </span>
           )}
         </button>
+        {/* The row itself unfolds the step; this opens its file, or for an
+            edit the comparison, beside the conversation. */}
+        {filePath && (
+          <button
+            type="button"
+            onClick={() => (stat ? jumpToChange(filePath) : jumpToFile(filePath, fileLine))}
+            title={stat ? 'Show the changes' : 'Open the file'}
+            aria-label={stat ? 'Show the changes' : 'Open the file'}
+            data-testid="tool-open-in-panel"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-400 transition-opacity hover:text-gray-900 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover/tool:opacity-100 dark:text-gray-500 dark:hover:text-gray-100"
+          >
+            <PanelRightOpen size={ICON_SM} />
+          </button>
+        )}
         {/* Real abort (2026-06-16): stop a running image/video generation.
             Fires ComfyUI /interrupt AND aborts the agent loop so it won't
             auto-start a replacement. VRAM is restored by runHandoff's finally. */}

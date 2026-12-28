@@ -283,6 +283,17 @@ export interface TauriMockOptions {
    * and with the mock answering at once that is a few hundred milliseconds.
    */
   holdTools?: boolean
+  /**
+   * A folder that keeps state, absolute path to content (4.0.0, right panel):
+   * fs_list lists it, fs_read reads it and says "not found" for the rest,
+   * fs_write changes it. Takes the place of `files`.
+   */
+  disk?: Record<string, string>
+  /** Ports on this machine the page may ask directly; the spec answers them
+   *  with page.route. */
+  openPorts?: string[]
+  /** Background commands, answered by id in the order they are started. */
+  shellTasks?: Array<{ output: string; running?: boolean; exitCode?: number }>
   /** Canned file contents served to fs_read, keyed by path suffix. */
   files?: Record<string, string>
   /** fs_write answers like the real bridge (`status: 'saved'`), so the file
@@ -411,6 +422,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
     const realFetch = w.fetch.bind(w)
     const open = new Set<string>([location.port])
     if (opts.ollamaLive) open.add('11434')
+    for (const port of opts.openPorts ?? []) open.add(port)
     // The voice loop's port: the real sidecar's in a live spec, otherwise the
     // mock's own, which specs answer with page.route.
     if (opts.voiceLoop) open.add(String(opts.voiceLoop.session?.port ?? 47720))
@@ -917,6 +929,16 @@ export function tauriMockInit(opts: TauriMockOptions) {
     return parts
   }
 
+  /** The folder of `disk`, and a call's path in it. */
+  const disk = opts.disk ? { ...opts.disk } : null
+  const onDisk = (m: any): string => {
+    const path = String(m?.path ?? '.')
+    if (path.startsWith('/')) return path
+    const root = m?.workingDirectory || `/Users/e2e/agent-workspace/${m?.chatId ?? 'chat'}`
+    return path === '.' || path === '' ? root : `${root}/${path.replace(/^\.\//, '')}`
+  }
+  const shellRuns: any[] = []
+  let pty: { say: (text: string) => void; prompt: string; line: string; exit: () => void } | null = null
   /** Tool answers waiting for the spec, see `holdTools`. */
   const heldTools: Array<() => void> = []
   let toolsReleased = false
@@ -1952,6 +1974,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
         return opts.streamCommandWaitsForEof ? commandDone : Promise.resolve(null)
       }
       case 'proxy_localhost_stream':
+        // A spec that names its open ports: a plain look at any other finds nobody.
+        if (opts.openPorts && args?.method === 'GET' && !opts.openPorts.includes(new URL(args.url).port)) return Promise.reject('connection refused')
         ;(w.__E2E_CHAT_BODIES__ = w.__E2E_CHAT_BODIES__ || []).push(args?.body ?? '')
         if (ollamaSpeaksItsOwnChat(args?.url || '')) return Promise.resolve(enc(ollamaChatAnswer(args?.body ?? '', true)))
         return Promise.resolve(enc(chatSse(opts.assistantReply)))
@@ -2110,12 +2134,20 @@ export function tauriMockInit(opts: TauriMockOptions) {
       // re-ran after the edit" (audit B1) from the outside.
       case 'fs_read': {
         record('__E2E_TOOL_CALLS__', { cmd, path: m?.path })
+        if (disk) {
+          const text = disk[onDisk(m)]
+          return text === undefined ? Promise.reject('File not found') : afterToolDelay({ content: text, encoding: 'utf8', bytes: text.length })
+        }
         const files = opts.files || {}
         const key = Object.keys(files).find((k) => String(m?.path || '').endsWith(k))
         return afterToolDelay({ content: key ? files[key] : '', encoding: 'utf8' })
       }
       case 'fs_write':
         record('__E2E_TOOL_CALLS__', { cmd, path: m?.path, content: m?.content })
+        if (disk) {
+          disk[onDisk(m)] = String(m?.content ?? '')
+          return afterToolDelay({ status: 'saved', path: onDisk(m) })
+        }
         return afterToolDelay(opts.realWriteStatus ? { status: 'saved', path: m?.path } : { ok: true, path: m?.path })
       case 'fs_delete':
         record('__E2E_TOOL_CALLS__', { cmd, path: m?.path })
@@ -2131,10 +2163,64 @@ export function tauriMockInit(opts: TauriMockOptions) {
         return Promise.resolve({ ok: true, status: m?.last ? 'saved' : 'partial', path: m?.last ? `/Users/e2e/agent-workspace/${m?.chatId ?? 'chat'}/${m?.path}` : undefined })
       case 'fs_list':
         record('__E2E_TOOL_CALLS__', { cmd, path: m?.path })
+        if (disk) {
+          const dir = onDisk(m).replace(/\/$/, '')
+          const seen = new Map<string, any>()
+          for (const [file, text] of Object.entries(disk)) {
+            if (!file.startsWith(`${dir}/`)) continue
+            const [name, ...deeper] = file.slice(dir.length + 1).split('/')
+            seen.set(name, { name, path: `${dir}/${name}`, isDir: deeper.length > 0, size: deeper.length ? 0 : text.length, modified: 0 })
+          }
+          return afterToolDelay({ entries: [...seen.values()], truncated: false })
+        }
         return afterToolDelay({ entries: [] })
       case 'shell_execute':
         record('__E2E_TOOL_CALLS__', { cmd, command: m?.command, timeout: m?.timeout })
         return afterToolDelay({ stdout: 'e2e shell ok', stderr: '', exitCode: 0, timedOut: false })
+      case 'shell_task_start': {
+        const plan = (opts.shellTasks ?? [])[shellRuns.length] ?? { output: '' }
+        const id = `task-${shellRuns.length + 1}`
+        shellRuns.push({ id, command: String(m?.command ?? ''), cwd: m?.cwd ?? null, started_at: Math.floor(Date.now() / 1000), finished_at: plan.running ? null : Math.floor(Date.now() / 1000), exit_code: plan.running ? null : plan.exitCode ?? 0, running: !!plan.running, cancelled: false, output_tail: plan.output })
+        return Promise.resolve({ id })
+      }
+      case 'shell_task_status':
+        return Promise.resolve(shellRuns.find((t) => t.id === m?.id) ?? null)
+      case 'shell_task_list':
+        return Promise.resolve({ tasks: shellRuns })
+      case 'shell_task_kill': {
+        const t = shellRuns.find((r) => r.id === m?.id)
+        if (t) Object.assign(t, { running: false, cancelled: true, finished_at: Math.floor(Date.now() / 1000) })
+        return Promise.resolve({ ok: !!t, cancelled: !!t })
+      }
+      // The user's own terminal: a shell that knows `ls` and `exit` and
+      // echoes what is typed, enough to see that keys arrive and text comes back.
+      case 'pty_open': {
+        const cwd = args?.workingDirectory || `/Users/e2e/agent-workspace/${args?.chatId ?? 'chat'}`
+        const say = (text: string) => args.onEvent.onmessage({ kind: 'data', text })
+        const prompt = `\u001b[32m${cwd.split('/').pop()}\u001b[0m % `
+        pty = { say, prompt, line: '', exit: () => args.onEvent.onmessage({ kind: 'exit', code: 0 }) }
+        record('__E2E_TOOL_CALLS__', { cmd, workingDirectory: args?.workingDirectory, chatId: args?.chatId })
+        setTimeout(() => say(prompt), 20)
+        return Promise.resolve({ id: 'pty-1', cwd })
+      }
+      case 'pty_write': {
+        if (!pty) return Promise.reject('This terminal has ended.')
+        for (const key of String(args?.data ?? '')) {
+          if (key !== '\r') { pty.line += key; pty.say(key); continue }
+          const line = pty.line.trim()
+          pty.line = ''
+          pty.say('\r\n')
+          if (line === 'exit') { pty.exit(); pty = null; return Promise.resolve(null) }
+          if (line === 'ls') pty.say('index.html  package.json  README.md  src\r\n')
+          else if (line === 'npm run dev') pty.say('\r\n  VITE ready in 212 ms\r\n\r\n  \u001b[32m➜\u001b[0m  Local: http://localhost:4173/\r\n')
+          else if (line) pty.say(`ran: ${line}\r\n`)
+          pty.say(pty.prompt)
+        }
+        return Promise.resolve(null)
+      }
+      case 'pty_close':
+        if (pty) { pty.exit(); pty = null }
+        return Promise.resolve(null)
       case 'repo_map':
         return Promise.resolve({ files: [], count: 0 })
 

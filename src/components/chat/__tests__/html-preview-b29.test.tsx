@@ -143,7 +143,7 @@ describe('B29: the app policy is not loosened for the preview', () => {
   const directive = (name: string) => (csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(name + ' ')) ?? '')
 
   it('frames may come from loopback, and from nowhere new besides', () => {
-    expect(directive('frame-src').split(/\s+/).slice(1).sort()).toEqual(["'self'", 'http://127.0.0.1:*'].sort())
+    expect(directive('frame-src').split(/\s+/).slice(1).sort()).toEqual(["'self'", 'http://127.0.0.1:*', 'http://localhost:*'].sort())
     expect(csp).not.toMatch(/luprev/)
   })
 

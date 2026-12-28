@@ -11,10 +11,8 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
-  ChevronsRight,
   AlertTriangle,
   Download,
-  MessageSquarePlus,
   Eraser,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -27,10 +25,10 @@ import { useEmbedLane } from '../../hooks/useEmbedLane'
 import { laneIsOnThisMachine } from '../../api/embed-availability'
 import { formatBytes } from '../../lib/formatters'
 import { MOTION_S } from '../ui/motion'
+import { PanelBar, PanelEmpty, PanelIconButton } from '../panel/parts'
 
 interface Props {
   conversationId: string | null
-  onClose?: () => void
 }
 
 const ACCEPT = '.pdf,.docx,.txt'
@@ -55,47 +53,19 @@ function ScoreBadge({ score }: { score: number }) {
   )
 }
 
-export function RAGPanel({ conversationId, onClose }: Props) {
-  // Show placeholder when no conversation is active
+/** The documents of a chat: the Documents view of the right panel. */
+export function RAGPanel({ conversationId }: Props) {
   if (!conversationId) {
     return (
-      <motion.div
-        className="w-[280px] shrink-0 h-full border-l border-gray-200 dark:border-white/5 bg-white dark:bg-lu-overlay flex flex-col"
-        initial={{ width: 0, opacity: 0 }}
-        animate={{ width: 280, opacity: 1 }}
-        exit={{ width: 0, opacity: 0 }}
-        transition={{ duration: MOTION_S.base }}
-      >
-        <div className="px-3 py-2.5 border-b border-gray-200 dark:border-white/5 flex items-center justify-between">
-          <span className="text-xs font-medium text-gray-700 dark:text-gray-200">Document Chat</span>
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="p-0.5 rounded hover:bg-gray-100 dark:hover:bg-white/10 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
-              title="Collapse panel"
-              aria-label="Collapse panel"
-            >
-              <ChevronsRight size={14} />
-            </button>
-          )}
-        </div>
-        <div className="flex-1 flex flex-col items-center justify-center">
-          <MessageSquarePlus size={28} className="text-gray-300 dark:text-gray-600 mb-3" />
-          <p className="text-sm text-gray-400 dark:text-gray-500 text-center px-6">
-            Start a conversation first
-          </p>
-          <p className="t-micro text-gray-300 dark:text-gray-600 text-center px-6 mt-1">
-            Document chat will be available once a conversation is active.
-          </p>
-        </div>
-      </motion.div>
+      <PanelEmpty icon={FileText} title="No chat open" testid="documents-empty">
+        Start a chat first, then add the documents it should answer from.
+      </PanelEmpty>
     )
   }
-
-  return <RAGPanelInner conversationId={conversationId} onClose={onClose} />
+  return <RAGPanelInner conversationId={conversationId} />
 }
 
-function RAGPanelInner({ conversationId, onClose }: { conversationId: string; onClose?: () => void }) {
+function RAGPanelInner({ conversationId }: { conversationId: string }) {
   const cloudMode = useSettingsStore((s) => s.settings.appMode) === 'cloud'
   // Same one measurement the composer's Docs button reads (hooks/useEmbedLane),
   // so the button's tooltip and this paragraph can never say different things.
@@ -234,20 +204,13 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
     : '0%'
 
   return (
-    <motion.div
-      className="w-[280px] shrink-0 h-full border-l border-gray-200 dark:border-white/5 bg-white dark:bg-lu-overlay flex flex-col"
-      initial={{ width: 0, opacity: 0 }}
-      animate={{ width: 280, opacity: 1 }}
-      exit={{ width: 0, opacity: 0 }}
-      transition={{ duration: MOTION_S.base }}
-    >
-      {/* Header: Title + on/off toggle + Clear-all + Collapse */}
-      <div className="px-3 py-2.5 border-b border-gray-200 dark:border-white/5 flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-gray-700 dark:text-gray-200 flex-1">Document Chat</span>
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="documents-view">
+      <PanelBar>
+        <span className="t-micro min-w-0 flex-1 truncate text-gray-800 dark:text-gray-300">Answer from documents</span>
         <button
           onClick={toggleRAG}
-          className="flex items-center text-xs"
-          title={isEnabled ? 'Disable RAG (keeps files)' : 'Enable RAG'}
+          className="flex shrink-0 items-center"
+          title={isEnabled ? 'Off (keeps the files)' : 'On'}
           aria-label={isEnabled ? 'Disable RAG' : 'Enable RAG'}
         >
           {isEnabled ? (
@@ -257,30 +220,18 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
           )}
         </button>
         {documents.length > 0 && (
-          <button
+          <PanelIconButton
+            icon={Eraser}
+            label="Clear all documents"
+            title="Clear all documents from this chat"
             onClick={() => {
               if (confirm(`Remove all ${documents.length} document${documents.length === 1 ? '' : 's'} from this chat? This cannot be undone.`)) {
                 clearAll()
               }
             }}
-            className="p-1 rounded hover:bg-red-500/15 text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors"
-            title="Clear all documents from this chat"
-            aria-label="Clear all documents"
-          >
-            <Eraser size={13} />
-          </button>
+          />
         )}
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="p-1 rounded hover:bg-gray-100 dark:hover:bg-white/10 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
-            title="Collapse panel"
-            aria-label="Collapse panel"
-          >
-            <ChevronsRight size={14} />
-          </button>
-        )}
-      </div>
+      </PanelBar>
 
       {/* Where the text actually goes, said in Cloud mode because in Cloud mode
           it is a fair question (A9). The sentence follows the measured lane:
@@ -447,13 +398,9 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
 
       {/* RAG explanation when disabled */}
       {!isEnabled && documents.length === 0 && (
-        <div className="px-3 pt-2">
-          <div className="p-2 rounded-lg bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10">
-            <p className="t-micro text-gray-500 dark:text-gray-400 leading-relaxed">
-              Upload documents and enable the toggle to chat with your files. The AI will use document content to answer your questions.
-            </p>
-          </div>
-        </div>
+        <p className="t-micro px-3 pt-2 leading-relaxed text-gray-500 dark:text-gray-400">
+          Add documents and switch this on: the answers then draw on what is in them.
+        </p>
       )}
 
       {/* Loading chunks from IndexedDB */}
@@ -637,6 +584,6 @@ function RAGPanelInner({ conversationId, onClose }: { conversationId: string; on
           Embedding: {embeddingModelReactive ?? 'nomic-embed-text'}
         </p>
       </div>
-    </motion.div>
+    </div>
   )
 }
