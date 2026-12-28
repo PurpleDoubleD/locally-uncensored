@@ -845,3 +845,32 @@ test('the panel speaks the language of the app', async ({ page }) => {
   expect(heard.size).toBeGreaterThan(60)
   expect(english).toEqual([])
 })
+
+test('Send stays in the message box whatever room the panel leaves', async ({ page }) => {
+  await boot(page, { folder: false, turns: [{ text: 'Done.' }] })
+  await openNewChat(page)
+  await page.getByRole('main').getByRole('button', { name: 'Agent', exact: true }).click()
+  await page.getByTestId('panel-toggle').click()
+  await expect(panel(page)).toBeVisible()
+  await appModules(page, ['/src/stores/modelStore.ts', '/src/stores/settingsStore.ts', '/src/stores/uiStore.ts'])
+  await page.evaluate(() => {
+    const app = (window as unknown as AppWindow).__APP__
+    app['/src/stores/uiStore.ts'].useUIStore.setState({ sidebarOpen: true })
+    app['/src/stores/settingsStore.ts'].useSettingsStore.getState().updateSettings({ thinkingEnabled: true })
+  })
+  const outside: string[] = []
+  for (let width = 1700; width >= 980; width -= 40) {
+    await page.setViewportSize({ width, height: 800 })
+    const over = await page.evaluate(async () => {
+      const app = (window as unknown as AppWindow).__APP__
+      // The most the row holds: a model that thinks, with a long name.
+      const name = 'a-model-with-a-long-name-that-thinks-27b-instruct'
+      app['/src/stores/modelStore.ts'].useModelStore.setState({ models: [{ name, thinkMode: 'toggle' }], activeModel: name })
+      await new Promise((r) => setTimeout(r, 250))
+      const send = document.querySelector('[data-testid="composer-send-slot"]')!
+      return Math.round(send.getBoundingClientRect().right - send.closest('[class*="@container"]')!.getBoundingClientRect().right)
+    })
+    if (over > 0) outside.push(`${width}: ${over}`)
+  }
+  expect(outside).toEqual([])
+})
