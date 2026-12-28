@@ -1235,13 +1235,15 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             nicht mehr als `shrink-0` an jedem einzelnen Knopf. */}
         {/* Narrow (a phone-wide window, 375 px with the rail open): the row
             had 470 px of controls in 253, and Sampling, the model and Send
-            were pushed out past the right edge. Below 28rem the labels of
-            Docs, Plugins and Effort shrink to their icons, and Sampling, the
-            model and Send move to a second line of their own. That line is
-            there by WIDTH alone, never by what is running, so the composer
-            still keeps one height while it works (see below). The WebKit of
-            macOS takes the 115 percent the app is drawn at for more room, so
-            28rem apply at 390 px there and 33rem at 460. */}
+            were pushed out past the right edge. The right panel (4.0.0) brings
+            that width to an ordinary window: beside it Send was 118 px outside
+            in an agent chat. So the row has two steps. Below 43rem every label
+            shrinks to its icon; below 32rem Sampling, the model and Send move
+            to a second line of their own. That line is there by WIDTH alone,
+            never by what is running, so the composer still keeps one height
+            while it works (see below). The WebKit of macOS takes the 115
+            percent the app is drawn at for more room: 43rem apply at 598 px
+            there and 32rem at 445. */}
         {/* The query container sits one level out: a container query cannot
             style the container itself, and the row has to wrap. */}
         {/* The live trace of the microphone while a take runs (14.11.2026):
@@ -1249,7 +1251,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
             room; moves with the voice, says so when nothing arrives. */}
         {isVoiceRecording && micLiveAt !== null && <MicLevelTrace since={micLiveAt} className="px-3 pb-1.5" />}
         <div className="@container">
-        <div className="flex flex-nowrap items-center gap-1 px-2 py-1.5 min-h-[38px] border-t border-gray-200 dark:border-white/[0.05] @max-[28rem]:flex-wrap">
+        <div className="flex flex-nowrap items-center gap-1 px-2 py-1.5 min-h-[38px] border-t border-gray-200 dark:border-white/[0.05] @max-[32rem]:flex-wrap">
           {/* Clip button */}
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -1318,7 +1320,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
           >
             <Brain size={11} />
             {/* In a narrow composer the icon and the tooltip carry it. */}
-            <span className="@max-[33rem]:hidden">{tr('chat.think')}</span>
+            <span className="@max-[43rem]:hidden">{tr('chat.think')}</span>
           </button>
 
           {/* Reasoning effort. Same shape and size as the Think button beside
@@ -1343,7 +1345,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
               title={effortHint}
             >
               <Gauge size={11} />
-              <span className="@max-[28rem]:sr-only">{effortText}</span>
+              <span className="@max-[43rem]:sr-only">{effortText}</span>
             </button>
           )}
           {showEffortGreyed && (
@@ -1355,7 +1357,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
               title={tr('chat.effortAria', { level: effortNote ?? '' })}
             >
               <Gauge size={11} />
-              <span className="@max-[28rem]:sr-only">{tr('chat.effort')}</span>
+              <span className="@max-[43rem]:sr-only">{tr('chat.effort')}</span>
             </button>
           )}
 
@@ -1396,7 +1398,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
           {/* The right cluster. `contents` in a wide row, so the controls sit
               in the one row exactly as before; in a narrow one its own full
               width line, right aligned. */}
-          <div className="contents @max-[28rem]:flex @max-[28rem]:basis-full @max-[28rem]:min-w-0 @max-[28rem]:items-center @max-[28rem]:justify-end @max-[28rem]:gap-1" data-testid="composer-right-cluster">
+          <div className="contents @max-[32rem]:flex @max-[32rem]:basis-full @max-[32rem]:min-w-0 @max-[32rem]:items-center @max-[32rem]:justify-end @max-[32rem]:gap-1" data-testid="composer-right-cluster">
           {/* Sampling controls sit next to the picker: same row, collapsed. */}
           <div className="shrink-0"><SamplingControls /></div>
 

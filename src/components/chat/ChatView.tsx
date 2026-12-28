@@ -938,13 +938,14 @@ export function ChatView() {
                     <button
                       onClick={() => setToolsDropdownOpen(!toolsDropdownOpen)}
                       aria-expanded={toolsDropdownOpen}
+                      title="Tools"
                       className="lu-control"
                     >
                       {/* Kein eigener Gruenton mehr: das Icon erbt die
                           Farbe des Controls, sonst traegt ein neutrales
                           Control wieder einen Akzent von sich aus. */}
                       <Wrench size={11} />
-                      <span>Tools</span>
+                      <span className="@max-[43rem]:sr-only">Tools</span>
                       <ChevronDown size={9} className={`transition-transform ${toolsDropdownOpen ? 'rotate-180' : ''}`} />
                     </button>
                     {toolsDropdownOpen && (

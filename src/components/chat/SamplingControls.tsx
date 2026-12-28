@@ -308,8 +308,8 @@ export function SamplingControls() {
       >
         {/* In a narrow composer (the row is the @container, ChatInput.tsx)
             an icon stands in for the word; title and aria-label keep it. */}
-        <SlidersHorizontal size={10} className="hidden @max-[33rem]:inline-block mr-1 -mt-px" />
-        <span className="@max-[33rem]:hidden">Sampling: </span>
+        <SlidersHorizontal size={10} className="hidden @max-[43rem]:inline-block mr-1 -mt-px" />
+        <span className="@max-[43rem]:hidden">Sampling: </span>
         {value.temperature.toFixed(2)}
         {/* Ein geaenderter Regler ist kein Zwischenfall, also traegt der
             Stern den ruhigen Ton und keine eigene Warnfarbe. */}

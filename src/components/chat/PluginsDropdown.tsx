@@ -214,11 +214,12 @@ export function PluginsDropdown({
           onClick={() => setMenuOpen(!open)}
           aria-expanded={open}
           data-active={anyPluginActive || undefined}
+          title="Plugins"
           className="lu-control relative"
         >
           {triggerDot}
           <Plug size={10} />
-          <span className="@max-[28rem]:sr-only">Plugins</span>
+          <span className="@max-[43rem]:sr-only">Plugins</span>
           {anyPluginActive && (
             <div className="flex gap-0.5">
               {createOn && <div data-testid="plugins-dot-create" className="w-1 h-1 rounded-full bg-lu-accent" />}
