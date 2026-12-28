@@ -10,7 +10,7 @@ import { markCannotThink } from '../lib/model-compatibility'
 import { v4 as uuid } from 'uuid'
 import { useCodexStore } from '../stores/codexStore'
 import { useModelStore } from '../stores/modelStore'
-import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
+import { runCompactForConversation, compactOutcomeMessage, keepRunCompaction, maybeAutoCompact, runCompactStateForTurn, type StoredWire } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
 import { TokenCalibration } from '../lib/token-calibration'
@@ -1045,6 +1045,9 @@ export function useCodex() {
       useChatStore.getState().conversations.find(c => c.id === convId) ?? conv
 
     const decayRestored = settings.contextDecay !== false
+    // GH #275: which stored message each of these came from, so a summary the
+    // run writes about earlier turns can be kept (keepRunCompaction).
+    const storedWire: StoredWire[] = []
     let messages: ChatMessage[] = [
       { role: 'system', content: systemPrompt },
       // 2.6.8: a recorded compaction stands in for everything up to its
@@ -1078,6 +1081,7 @@ export function useCodex() {
           // turn replayed tool results with no tool_call_id and the upstream
           // (lu-cloud) 422'd "tool_call_id: Field required", wedging the chat.
           if (m.tool_call_id) msg.tool_call_id = m.tool_call_id
+          storedWire.push({ id: m.id, wire: msg })
           return msg
         }),
     ]
@@ -1606,6 +1610,7 @@ export function useCodex() {
             state: laufVerdichtung,
             decay: { enabled: decayOn },
             onCompacted: addBlock,
+            keep: (done) => keepRunCompaction({ conversationId: convId!, runMessageId: assistantMsg.id, stored: storedWire, done }),
           })
           if (verdichtet.compacted) {
             messages = verdichtet.messages
