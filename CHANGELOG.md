@@ -2,7 +2,7 @@
 
 All notable changes to Locally Uncensored are documented here.
 
-## [3.1.9] - unreleased
+## [3.1.10] - unreleased
 
 3.1.9 closes almost every open issue. Voice calls can see your camera or
 screen, recordings can be cut down by telling LU what to keep, the app speaks

@@ -1138,10 +1138,10 @@ const NOTE_318: ReleaseNote = {
   ],
 }
 
-// 3.1.9: the new things first, then the 3.1.8 sheet for whoever skipped it.
-const NOTE_319: ReleaseNote = {
+// 3.1.10: the new things first, then the 3.1.8 sheet for whoever skipped it.
+const NOTE_3110: ReleaseNote = {
   ...NOTE_318,
-  version: '3.1.9',
+  version: '3.1.10',
   headline: 'Voice calls see your camera or screen, recordings get cut to what you ask for, and LU speaks Italian.',
   lines: [
     {
@@ -1173,7 +1173,7 @@ const NOTE_319: ReleaseNote = {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
-  NOTE_319,
+  NOTE_3110,
   NOTE_318,
   NOTE_317,
   NOTE_316,
