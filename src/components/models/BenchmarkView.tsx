@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { formatElapsed } from '../../lib/format-elapsed'
 import { ArrowLeft, Trophy, Zap, Play, Square, Trash2, Download, ListChecks } from 'lucide-react'
 import { Hinweis } from '../ui/Hinweis'
 import { HINWEIS_TEXT } from '../../lib/hinweis'
@@ -209,6 +210,12 @@ export function BenchmarkView() {
                         {entry.avgTokens !== null && (
                           <span title="Average tokens spent per prompt, reasoning included. Fewer for the same answers is the cheaper model.">
                             {entry.avgTokens} tok
+                          </span>
+                        )}
+                        {/* W135: the whole benchmark of this model, the last run. */}
+                        {entry.lastDurationMs !== null && (
+                          <span title="How long the last benchmark of this model took, all prompts together">
+                            {formatElapsed(entry.lastDurationMs / 1000)}
                           </span>
                         )}
                         {entry.thinkShare !== null && entry.thinkShare > 0 && (
