@@ -18,6 +18,7 @@ import { isMobile } from '../lib/device-kind'
 import { isRecord } from '../types/json-guards'
 import { cleanFolderName, moveFolder, newFolderId, sanitizeFolders, FOLDER_CAP, UNSORTED_VIEW, type GalleryFolder } from '../lib/gallery-folders'
 import { withTag, withoutTag } from '../lib/gallery-tags'
+import { plainSubfolder, withResult } from '../lib/gallery-file'
 import { downgradeMirror, sanitizeEntries } from '../lib/gallery-persist'
 
 /**
@@ -2370,7 +2371,7 @@ export const useCreateStore = create<CreateState>()(
         // The cap used to drop the oldest renders silently, taking the only
         // reference to their blob: URLs with them — the bytes stayed pinned
         // for the rest of the session with nothing left to revoke them by.
-        const { kept: gallery, dropped } = capGallery([filed, ...s.gallery])
+        const { kept: gallery, dropped } = capGallery(withResult(s.gallery, filed))
         for (const g of dropped) releaseItemMedia(g)
         const said = { ...marked, ...(dropped.length > 0 ? { galleryNotice: GALLERY_TRIMMED_NOTICE } : {}) }
         if (s.backend !== 'cloud') return { gallery, ...said }
@@ -2508,8 +2509,9 @@ export const useCreateStore = create<CreateState>()(
       restoreGalleryItems: (items) => {
         const s = get()
         const ids = new Set(s.gallery.map((g) => g.id))
-        const files = new Set(s.gallery.map((g) => `${g.subfolder ?? ''}/${g.filename}`))
-        const fresh = items.filter((g) => !ids.has(g.id) && !files.has(`${g.subfolder ?? ''}/${g.filename}`))
+        const file = (g: GalleryItem) => `${plainSubfolder(g.subfolder)}/${g.filename}`
+        const files = new Set(s.gallery.map(file))
+        const fresh = items.filter((g) => !ids.has(g.id) && !files.has(file(g)))
         if (fresh.length === 0) return 0
         const joined = [...s.gallery, ...fresh].sort((a, b) => b.createdAt - a.createdAt)
         const { kept, dropped } = capGallery(joined)

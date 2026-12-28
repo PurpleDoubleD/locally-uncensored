@@ -31,6 +31,7 @@ import type { StateStorage } from 'zustand/middleware'
 import { coalescedJSONStorage, type CoalescedStorage } from './coalescedStorage'
 import { log } from './logger'
 import { sanitizeTags } from './gallery-tags'
+import { oneEntryPerPicture } from './gallery-file'
 
 export const GALLERY_KEY = 'lu-gallery'
 /** The old list, exactly as it was before the first move. Written once, never
@@ -279,6 +280,8 @@ export async function startGalleryPersistence<T extends StoredEntry>(deps: Galle
 
   if (!deps.durable) {
     state = 'unavailable'
+    const { items, gone } = oneEntryPerPicture(deps.getItems())
+    if (gone.length > 0) deps.setItems(items)
     return handle
   }
 
@@ -328,9 +331,17 @@ export async function startGalleryPersistence<T extends StoredEntry>(deps: Galle
   const memory = deps.getItems()
   const joined = joinAtStart({ stored: doc?.items ?? null, memory, hydrated: deps.hydratedItems?.() ?? before, deleted })
   deleted = joined.deleted
+  // Until 4.0.0 a finished picture could be filed twice. Joined here, once per
+  // launch: only entries, no file. The ids count as deleted, or the small copy
+  // of the create-store blob would bring the second entry back.
+  const single = oneEntryPerPicture(joined.items)
+  if (single.gone.length > 0) {
+    deleted = rememberDeleted(deleted, single.gone)
+    log.info('[gallery] double entries joined', { joined: single.gone.length })
+  }
   ready = true
   deps.setUncapped(true)
-  if (joined.items.length !== memory.length || joined.items.some((g, i) => g !== memory[i])) deps.setItems(joined.items)
+  if (single.items.length !== memory.length || single.items.some((g, i) => g !== memory[i])) deps.setItems(single.items)
   if (joined.added > 0 || doc) log.info('[gallery] gallery list loaded', { stored: doc?.items.length ?? 0, joined: joined.added })
 
   unsubscribe = deps.subscribe((items, prev) => {

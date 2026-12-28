@@ -10,6 +10,7 @@
 
 import { backendCall, isTauri } from '../api/backend'
 import { invokeMedia } from '../api/mlx-invoke'
+import { plainSubfolder } from './gallery-file'
 
 /**
  * The fields of a gallery item read here. Declared locally rather than
@@ -28,7 +29,7 @@ interface GalleryRender {
 export function isTrashableRender(item: GalleryRender, remaining: readonly GalleryRender[]): boolean {
   if (!item.filename || item.jobId || item.remoteUrl || item.localPath) return false
   if ((item.comfyType ?? 'output') !== 'output') return false
-  return !remaining.some((g) => g.filename === item.filename && (g.subfolder ?? '') === (item.subfolder ?? ''))
+  return !remaining.some((g) => g.filename === item.filename && plainSubfolder(g.subfolder) === plainSubfolder(item.subfolder))
 }
 
 /** A render of the Mac's engines: a file on this Mac that no other entry shows. */
@@ -72,7 +73,7 @@ export function deleteFates<T extends GalleryRender & { id: string }>(ids: reado
 export function deleteFateOf<T extends GalleryRender>(all: readonly T[]): (item: T) => DeleteFate {
   const comfy = new Map<string, number>()
   const mac = new Map<string, number>()
-  const comfyKey = (g: GalleryRender) => `${g.subfolder ?? ''}\u0000${g.filename}`
+  const comfyKey = (g: GalleryRender) => `${plainSubfolder(g.subfolder)}\u0000${g.filename}`
   for (const g of all) {
     if (g.filename) comfy.set(comfyKey(g), (comfy.get(comfyKey(g)) ?? 0) + 1)
     if (g.localPath) mac.set(g.localPath, (mac.get(g.localPath) ?? 0) + 1)
