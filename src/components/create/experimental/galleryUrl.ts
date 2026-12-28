@@ -52,13 +52,21 @@ export function recoverGalleryUrl(item: GalleryItem): void {
     // which of the two it is: an engine that does not answer (the tile comes
     // back by itself when it does, see setComfyRunning), or an engine that
     // answers and no longer has the file.
+    // An engine that answers is asked for the file itself: only its 404 says
+    // the file is gone (#394). Before, any failure with ComfyUI up read as
+    // "no longer in the output folder", also for a clip that is there and
+    // only does not play in this window.
     if (!item.unavailable) {
-      void checkComfyConnection().catch(() => false).then((up) => {
-        useCreateStore.getState().updateGalleryItem(item.id, { unavailable: true, unavailableReason: up ? 'gone' : 'offline' })
+      void checkComfyConnection().catch(() => false).then(async (up) => {
         if (!up) {
+          useCreateStore.getState().updateGalleryItem(item.id, { unavailable: true, unavailableReason: 'offline' })
           useCreateStore.getState().setComfyRunning(false)
           watchForEngine()
+          return
         }
+        const file = await checkComfyFile(item)
+        const unavailableReason = file === 'missing' ? 'gone' : file === 'present' ? 'unplayable' : 'unread'
+        useCreateStore.getState().updateGalleryItem(item.id, { unavailable: true, unavailableReason })
       })
     }
     return
@@ -132,6 +140,35 @@ async function restoreFromDisk(item: GalleryItem): Promise<void> {
   }
 }
 
+/** The bytes of the file were read, and this window still cannot show them:
+ *  the file is in the output folder, the WebView lacks the codec (WebKitGTK
+ *  on Linux, #394 / A108). Not retried when ComfyUI comes back, nothing about
+ *  the engine would change it. */
+export function markGalleryItemUnplayable(item: GalleryItem): void {
+  useCreateStore.getState().updateGalleryItem(item.id, { unavailable: true, unavailableReason: 'unplayable' })
+}
+
+/** True when a fetch failed because the server answered 404. The Rust proxy
+ *  reports "HTTP 404: <body>", a plain fetch here "HTTP 404". */
+export function isNotFound(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /^HTTP 404\b/.test(msg)
+}
+
+/**
+ * Does ComfyUI still have this output. Asks /view for its first byte only
+ * (Range 0-0), so a long clip is not loaded to answer the question. Only a
+ * 404 counts as missing; any other failure is `unknown`.
+ */
+export async function checkComfyFile(item: GalleryItem): Promise<'present' | 'missing' | 'unknown'> {
+  try {
+    await fetchLocalhostBytes(getImageUrl(item.filename, item.subfolder, item.comfyType ?? 'output'), { Range: 'bytes=0-0' })
+    return 'present'
+  } catch (err) {
+    return isNotFound(err) ? 'missing' : 'unknown'
+  }
+}
+
 /** Clear a tile's offline flag once its media actually loads (onLoad). */
 export function markGalleryItemAvailable(item: GalleryItem): void {
   if (item.unavailable) useCreateStore.getState().updateGalleryItem(item.id, { unavailable: undefined })
@@ -174,22 +211,31 @@ function guessMime(filename: string): string {
  * use whenever ComfyUI allows the origin.
  */
 export async function proxiedComfyBlobUrl(item: GalleryItem): Promise<string | null> {
+  const got = await comfyBlob(item)
+  return got.kind === 'ok' ? got.url : null
+}
+
+/** What the proxy fetch of a ComfyUI output gave: the bytes as a blob: URL,
+ *  a 404 (the file is gone), another failure, or `skip` when the item is not
+ *  a ComfyUI output at all. */
+export type ComfyBlob =
+  | { kind: 'ok'; url: string }
+  | { kind: 'missing' }
+  | { kind: 'failed' }
+  | { kind: 'skip' }
+
+export async function comfyBlob(item: GalleryItem): Promise<ComfyBlob> {
   // `localPath` marks an item whose bytes we own on disk (the MLX lanes). It is
   // not a ComfyUI output, so asking ComfyUI for its filename can only waste a
   // round trip — and on a Mac that happens to run ComfyUI for something else,
   // ask the wrong server about a file it never made.
-  if (!isTauri() || item.jobId || item.remoteUrl || item.dataUrl || item.localPath) return null
+  if (!isTauri() || item.jobId || item.remoteUrl || item.dataUrl || item.localPath) return { kind: 'skip' }
   try {
-    const bytes = await fetchLocalhostBytes(
-    getImageUrl(
-    item.filename,
-    item.subfolder,
-    item.comfyType ?? 'output',
-  ),
-)
-    return URL.createObjectURL(new Blob([bytes], { type: guessMime(item.filename) }))
-  } catch {
-    return null
+    const bytes = await fetchLocalhostBytes(getImageUrl(item.filename, item.subfolder, item.comfyType ?? 'output'))
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: guessMime(item.filename) }))
+    return { kind: 'ok', url: blobUrl }
+  } catch (err) {
+    return isNotFound(err) ? { kind: 'missing' } : { kind: 'failed' }
   }
 }
 
