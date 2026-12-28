@@ -928,24 +928,6 @@ pub fn only_main_window(label: &str) -> Result<(), String> {
 }
 
 #[cfg(desktop)]
-static DIALOG: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-/// A yes or no in a window of the system, one at a time.
-#[cfg(desktop)]
-async fn system_yes(title: &str, body: &str, yes: &str, no: &str) -> bool {
-    let _one = DIALOG.lock().await;
-    let answer = rfd::AsyncMessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title(title)
-        .set_description(body)
-        .set_buttons(rfd::MessageButtons::OkCancelCustom(yes.to_string(), no.to_string()))
-        .show()
-        .await;
-    matches!(&answer, rfd::MessageDialogResult::Ok)
-        || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == yes)
-}
-
-#[cfg(desktop)]
 fn status() -> Status {
     let s = current();
     Status { mode: s.mode, policy: s.policy }
@@ -981,7 +963,7 @@ pub async fn agent_approval_set_mode(window: tauri::WebviewWindow, mode: Mode, s
             Mode::Off => "Agent commands will run without an approval from LU's Rust side. The app window alone decides again whether you are asked.",
             _ => "The Approve button in the chat answers approvals again, instead of a system dialog. A script in a taken-over app window could then answer them too.",
         };
-        if !system_yes("Loosen the approval guard?", body, "Loosen", "Cancel").await {
+        if !crate::system_ask::system_yes("Loosen the approval guard?", body, "Loosen", "Cancel").await {
             return Ok(status());
         }
     }
@@ -1018,7 +1000,7 @@ pub async fn agent_approval_set_policy(window: tauri::WebviewWindow, policy: Pol
             body.push_str(line);
             body.push('\n');
         }
-        if system_yes("Allow more without asking?", body.trim_end(), "Allow", "Cancel").await {
+        if crate::system_ask::system_yes("Allow more without asking?", body.trim_end(), "Allow", "Cancel").await {
             next
         } else {
             now.policy.strict_part(&next)
@@ -1060,7 +1042,7 @@ pub async fn agent_approval_request(window: tauri::WebviewWindow, request: Appro
                 return Err(format!("Not run: {why}"));
             }
             let (title, body) = dialog_text(&request);
-            let yes = system_yes(&title, &body, "Run", "Don't run").await;
+            let yes = crate::system_ask::system_yes(&title, &body, "Run", "Don't run").await;
             // The user may have switched the guard while the dialog was open.
             if current().mode != Mode::System {
                 return Err("The approval guard changed while the dialog was open. Nothing ran.".into());

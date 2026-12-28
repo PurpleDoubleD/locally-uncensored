@@ -989,15 +989,13 @@ pub async fn agent_sandbox_set(mode: Mode, blockNetwork: bool) -> Result<Status,
         if let Some(why) = ask_window_missing() {
             return Err(why);
         }
-        let answer = rfd::AsyncMessageDialog::new()
-            .set_level(rfd::MessageLevel::Warning)
-            .set_title("Loosen the agent sandbox?")
-            .set_description(what)
-            .set_buttons(rfd::MessageButtons::OkCancelCustom("Loosen".to_string(), "Cancel".to_string()))
-            .show()
-            .await;
-        let yes = matches!(&answer, rfd::MessageDialogResult::Ok)
-            || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == "Loosen");
+        let yes = crate::system_ask::system_yes(
+            "Loosen the agent sandbox?",
+            what,
+            "Loosen",
+            "Cancel",
+        )
+        .await;
         if !yes {
             return tokio::task::spawn_blocking(status).await.map_err(|e| e.to_string());
         }

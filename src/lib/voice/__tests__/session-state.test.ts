@@ -86,7 +86,7 @@ describe('voice session: starting', () => {
 
   it('names the window by the title Rust gives it', () => {
     const rust = readFileSync(resolve(__dirname, '../../../../src-tauri/src/commands/filesystem.rs'), 'utf8')
-    expect(rust).toContain(`.set_title("${WHOLE_COMPUTER_WINDOW_TITLE}")`)
+    expect(rust).toContain(`system_yes(\n        "${WHOLE_COMPUTER_WINDOW_TITLE}",`)
   })
 
   it('a start that gives up names what it waited for, and points to Repair only where something may be broken', () => {
