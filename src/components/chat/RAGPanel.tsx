@@ -13,22 +13,11 @@ import { ICON_SM } from '../ui/icon-size'
 import { MOTION_S } from '../ui/motion'
 import { ToggleSwitch } from '../ui/ToggleSwitch'
 import { LINE, NAME, NOTE, PanelEmpty, PanelIconButton, PanelRow, SheetHead, TITLE } from '../panel/parts'
-import { t, translate, useT, type MessageKey, type Translate } from '../../i18n'
-import { en } from '../../i18n/en'
+import { t, useT } from '../../i18n'
+import { inWords } from '../../lib/in-words'
 
 interface Props {
   conversationId: string | null
-}
-
-/** What the reading and the search of documents say in English (hooks/useRAG,
- *  lib/rag-prompt), in the language of the app. Anything else is a reason of
- *  the system and stays as it came. */
-const SAID: MessageKey[] = ['panel.docsNotSearched', 'panel.noEmbedBackend', 'panel.noTextInFile']
-function inWords(tr: Translate, text: string): string {
-  const key = SAID.find((k) => en[k] === text)
-  if (key) return tr(key)
-  const ctx = /\d+/.exec(text)?.[0] ?? ''
-  return translate('en', 'panel.smallContext', { ctx }) === text ? tr('panel.smallContext', { ctx }) : text
 }
 
 const ACCEPT = '.pdf,.docx,.txt'
@@ -255,13 +244,13 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
             eine Zeile: der Abruf ist wirklich gescheitert (`lib/hinweis.ts`). */}
         {retrievalError && (
           <Hinweis ton="fehler" icon={<AlertTriangle size={ICON_SM} className="mt-0.5 shrink-0" />} className="px-3.5 pt-2.5">
-            <span data-testid="rag-retrieval-error">{inWords(tr, retrievalError)}</span>
+            <span data-testid="rag-retrieval-error">{inWords(retrievalError, tr)}</span>
           </Hinweis>
         )}
 
         {/* Ruhig, denn ein kleines Kontextfenster ist eine Eigenschaft des
             gewaehlten Modells und kein Zwischenfall. */}
-        {contextWarning && <Hinweis className="px-3.5 pt-2.5">{inWords(tr, contextWarning)}</Hinweis>}
+        {contextWarning && <Hinweis className="px-3.5 pt-2.5">{inWords(contextWarning, tr)}</Hinweis>}
 
         {/* In-app install prompt (Bug F45-followup), so the user stays in the
             app. It is up when the sheet opens without the model (the probe
@@ -326,7 +315,7 @@ function RAGPanelInner({ conversationId }: { conversationId: string }) {
         {documents.length > 0 && !chunksLoaded && (
           <p className={`t-micro flex items-center gap-2 px-3.5 py-1.5 ${NOTE}`}><Loader2 size={ICON_SM} className="shrink-0 animate-spin" /> {tr('panel.loadsRead')}</p>
         )}
-        {error && <Hinweis ton="fehler" icon={<AlertCircle size={ICON_SM} className="mt-0.5 shrink-0" />} className="px-3.5 py-1.5">{inWords(tr, error)}</Hinweis>}
+        {error && <Hinweis ton="fehler" icon={<AlertCircle size={ICON_SM} className="mt-0.5 shrink-0" />} className="px-3.5 py-1.5">{inWords(error, tr)}</Hinweis>}
 
         {/* Where the text actually goes, said in Cloud mode because in Cloud mode
             it is a fair question (A9). The sentence follows the measured lane:

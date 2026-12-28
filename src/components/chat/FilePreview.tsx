@@ -42,6 +42,7 @@ import { formatCount } from '../../lib/formatters'
 import { Hinweis } from '../ui/Hinweis'
 import { useT, type MessageKey } from '../../i18n'
 import { en } from '../../i18n/en'
+import { inWords } from '../../lib/in-words'
 
 interface Props {
   node: ExplorerNode
@@ -238,7 +239,7 @@ export function FilePreview({ node, root, dir, actions, chatId, line, lineSeq, v
         {state.status === 'error' && (
           <div className="t-micro flex items-start gap-1.5 px-3 py-2 text-red-600 dark:text-red-400">
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
-            <span className="break-words">{state.message in en ? tr(state.message as MessageKey) : state.message}</span>
+            <span className="break-words">{state.message in en ? tr(state.message as MessageKey) : inWords(state.message, tr)}</span>
           </div>
         )}
 

@@ -508,6 +508,15 @@ export const en = {
   'panel.smallContext': "Your model's context window is only {ctx} tokens. RAG works best with 4096+ tokens — pick a model with a larger context window (or raise it in your backend's settings).",
   'panel.noEmbedBackend': 'No embedding backend is running. Start the LU Engine (or Ollama) and try again.',
   'panel.noTextInFile': 'No text could be extracted from this file. The document may be empty or contain only images.',
+  'panel.sys.noFolder': 'This folder does not exist: {path}',
+  'panel.sys.manyTerminals': 'Too many terminals are open. End one of them first.',
+  'panel.sys.driveRoot': 'Not an allowed workspace folder (a drive or filesystem root is not a workspace): {path}',
+  'panel.sys.homeRoot': 'Not an allowed workspace folder (a home or mount container is not a workspace): {path}',
+  'panel.sys.systemRoot': 'Not an allowed workspace folder (system or credential directory): {path}',
+  'panel.sys.notPicked': "Not an allowed workspace folder (only a folder you chose in LU's folder picker can be a workspace, pick it again to allow it): {path}",
+  'panel.sys.noFile': 'File not found: {path}',
+  'panel.sys.notAFolder': 'Not a directory: {path}',
+  'panel.sys.tooLarge': 'File is too large to preview: {n} bytes (limit {max})',
   'panel.openInPanel': 'Open in the panel',
 } as const
 

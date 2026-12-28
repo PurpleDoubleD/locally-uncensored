@@ -16,6 +16,7 @@
  * Stelle dieser Reparatur, die niemand messen kann.
  */
 import { t } from '../i18n'
+import { inWords } from './in-words'
 
 /**
  * Der Grund aus einem geworfenen Ding. `backendCall` wirft nicht immer ein
@@ -52,7 +53,7 @@ export function workspaceRejectedMessage(pfad: string, fehler: unknown): string 
  * hat.
  */
 export function workspacePickRefusedMessage(fehler: unknown): string {
-  return t('panel.folderRefused', { reason: grundText(fehler) })
+  return t('panel.folderRefused', { reason: inWords(grundText(fehler)) })
 }
 
 /**
@@ -74,5 +75,5 @@ export function workspacePickRefusedMessage(fehler: unknown): string {
  * nennt nur den Knopf, der den Dialog oeffnet.
  */
 export function rememberedWorkspaceRefusedMessage(pfad: string, fehler: unknown): string {
-  return t('panel.folderRemembered', { path: pfad, reason: grundText(fehler) })
+  return t('panel.folderRemembered', { path: pfad, reason: inWords(grundText(fehler)) })
 }

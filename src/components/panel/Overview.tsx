@@ -21,6 +21,7 @@ import type { ChatResult } from './results'
 import type { SessionChange } from './session-changes'
 import { PlanSection, TasksSection } from './Tasks'
 import { useT } from '../../i18n'
+import { inWords } from '../../lib/in-words'
 
 /** With a mouse the rarer buttons come with the pointer or the keyboard. */
 const ON_HOVER = '[@media(hover:hover)]:opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100'
@@ -49,7 +50,7 @@ export function Overview({ surface, conversationId, withFolder, folder, changes,
   const setQuery = (q: string | null) => setSearch(q === null ? null : { key: folder.key, query: q })
   const hits = useFileSearch(folder, query ?? '')
 
-  const problem = withFolder ? folderPick.refused ?? tree.error : null
+  const problem = withFolder ? folderPick.refused ?? (tree.error && inWords(tree.error, tr)) : null
   const searchable = withFolder && !!folder.root && !problem && tree.rows.length > 0
   const openFile = (path: string) => panel().showFile(conversationId, path)
   const openFirst = () => { if (hits?.[0]) openFile(hits[0].abs) }

@@ -15,6 +15,7 @@ import { LINE, NOTE, PanelEmpty, PanelIconButton, StopIcon, TITLE } from './part
 import { shortAddress, useServers } from './shell-tasks'
 import { closeTerminal, startTerminal, useTerminalStore } from './terminal-session'
 import { useT } from '../../i18n'
+import { inWords } from '../../lib/in-words'
 
 // The terminal brings a third of a megabyte along, for the few who open it. A
 // phone has no shell of the user, so its bundle leaves the view and xterm out.
@@ -127,7 +128,7 @@ export function TerminalDrawer({ surface, conversationId, terminal, previewOpen,
               testid="terminal-empty"
               action={<button type="button" onClick={start} className="lu-control lu-control--outline" data-testid="terminal-start">{tr(session ? 'panel.tryAgain' : 'panel.start')}</button>}
             >
-              {session ? session.error : tr('panel.terminalStartsIn')}
+              {session ? inWords(session.error ?? '', tr) : tr('panel.terminalStartsIn')}
             </PanelEmpty>
           ) : (
             <Suspense fallback={null}>
