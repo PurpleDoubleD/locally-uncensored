@@ -193,6 +193,17 @@ export function isManagedBuiltinActive(): boolean {
   return cfg.enabled && cfg.managed === true
 }
 
+/**
+ * GH #381: the engine runs with a context the counter has to read again. The
+ * load at app start goes through `swapBundledModel` and told nobody: with 64K
+ * chosen and an engine that could only take 16K, the counter kept saying 64K.
+ * Said here, for every caller, once the engine is up; a failed start throws
+ * before it and leaves the counter as it was.
+ */
+function tellTheCounter(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('lu-context-reloaded'))
+}
+
 /** Start the built-in engine with a specific GGUF. Idempotent for the same
  * model + tuning (the Rust side compares the resulting argv).
  *
@@ -210,6 +221,7 @@ export async function startBundledEngine(modelPath: string, tuning?: BuiltinEngi
   // to it has to be told, or the very next request is refused by a port
   // nobody is listening on, which is the ticket's own symptom.
   syncBuiltinEnginePort(res?.port)
+  tellTheCounter()
   return res
 }
 
@@ -277,6 +289,7 @@ export async function swapBundledModel(modelPath: string, tuning?: BuiltinEngine
     }),
   )
   syncBuiltinEnginePort(res?.port)
+  tellTheCounter()
   return res
 }
 
