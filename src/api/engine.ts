@@ -11,6 +11,7 @@
  * `backendCall` maps camelCase args → snake_case Rust params (Tauri).
  */
 
+import { clampCtxToTrain } from '../lib/builtin-ctx'
 import { backendCall } from './backend'
 import { pathsFoldCase } from '../lib/capabilities'
 import { syncBuiltinEnginePort } from './builtin-ensure'
@@ -172,6 +173,17 @@ export function bundledCtxTrain(nameOrPrefixed: string): number {
 }
 
 /**
+ * A168: a chosen context above what the GGUF was trained for is started as
+ * the trained length. The tokens above it are never used (the counter and the
+ * history budget stop there), and their cache would only take memory. The
+ * Settings field is shared with Ollama, so 64K there meets 32K models too.
+ */
+export function clampTuningToModel(tuning: BuiltinEngineTuning | undefined, modelPath: string): BuiltinEngineTuning | undefined {
+  const file = modelPath.split(/[\\/]/).pop() ?? ''
+  return clampCtxToTrain(tuning, bundledCtxTrain(file.replace(/\.gguf$/i, '')))
+}
+
+/**
  * True when the active OpenAI-compat backend is the app-managed built-in engine
  * (occupies the `openai` slot with `managed: true`). Drives the model-list
  * source: bundled GGUFs via `list_bundled_models`, not `/v1/models`.
@@ -179,6 +191,17 @@ export function bundledCtxTrain(nameOrPrefixed: string): number {
 export function isManagedBuiltinActive(): boolean {
   const cfg = useProviderStore.getState().providers.openai
   return cfg.enabled && cfg.managed === true
+}
+
+/**
+ * GH #381: the engine runs with a context the counter has to read again. The
+ * load at app start goes through `swapBundledModel` and told nobody: with 64K
+ * chosen and an engine that could only take 16K, the counter kept saying 64K.
+ * Said here, for every caller, once the engine is up; a failed start throws
+ * before it and leaves the counter as it was.
+ */
+function tellTheCounter(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('lu-context-reloaded'))
 }
 
 /** Start the built-in engine with a specific GGUF. Idempotent for the same
@@ -191,13 +214,14 @@ export async function startBundledEngine(modelPath: string, tuning?: BuiltinEngi
   const res = await trackEngineSwap(
     backendCall<EngineStartResult>('start_bundled_engine', {
       modelPath,
-      tuning: tuning ?? tuningFromSettings(),
+      tuning: clampTuningToModel(tuning ?? tuningFromSettings(), modelPath),
     }),
   )
   // The engine may have landed on another port (GH #118). The slot that talks
   // to it has to be told, or the very next request is refused by a port
   // nobody is listening on, which is the ticket's own symptom.
   syncBuiltinEnginePort(res?.port)
+  tellTheCounter()
   return res
 }
 
@@ -260,11 +284,12 @@ export async function swapBundledModel(modelPath: string, tuning?: BuiltinEngine
   const res = await trackEngineSwap(
     backendCall<EngineStartResult>('swap_bundled_model', {
       modelPath,
-      tuning: tuning ?? tuningFromSettings(),
+      tuning: clampTuningToModel(tuning ?? tuningFromSettings(), modelPath),
       ...(opts?.imageFirst ? { imageFirst: true } : {}),
     }),
   )
   syncBuiltinEnginePort(res?.port)
+  tellTheCounter()
   return res
 }
 

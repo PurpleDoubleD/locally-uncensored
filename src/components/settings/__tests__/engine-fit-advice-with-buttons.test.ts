@@ -133,15 +133,16 @@ describe('Settings, LU Engine', () => {
     expect(screen.getByRole('button', { name: 'Context 16K' })).toBeTruthy()
   })
 
-  it('marks a context typed into the field as chosen', async () => {
+  it('has no context field of its own: the one field is Settings, Context window (A168)', async () => {
     useSettingsStore.getState().updateSettings({ builtinEngine: { ...DEFAULTS } })
     render(createElement(BuiltinEngineSettings))
     await act(async () => { await Promise.resolve() })
-    const field = screen.getByPlaceholderText('8192')
-    fireEvent.change(field, { target: { value: '16384' } })
+    expect(screen.queryByPlaceholderText('8192')).toBeNull()
+    // A size from that field is the engine's chosen context (lib/local-context.ts).
+    useSettingsStore.getState().updateSettings({ contextWindowOverride: 16384 })
     expect(useSettingsStore.getState().settings.builtinEngine).toMatchObject({ ctx: 16384, ctxChosen: true })
-    fireEvent.change(field, { target: { value: '0' } })
-    expect(useSettingsStore.getState().settings.builtinEngine).toMatchObject({ ctx: 0, ctxChosen: false })
+    useSettingsStore.getState().updateSettings({ contextWindowOverride: 0 })
+    expect(useSettingsStore.getState().settings.builtinEngine).toMatchObject({ ctxChosen: false })
   })
 })
 

@@ -76,3 +76,15 @@ export function preservedSwapCtx(input: SwapCtxInput): number | undefined {
 function num(v: number | null | undefined): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0
 }
+
+/**
+ * A168: a chosen context above what the GGUF was trained for starts as the
+ * trained length. The tokens above it are never used (the counter and the
+ * history budget stop there), and their cache would only take memory. The
+ * Settings field is shared with Ollama, so 64K there meets 32K models too.
+ * `train` 0 or unknown changes nothing.
+ */
+export function clampCtxToTrain<T extends { ctx: number }>(tuning: T | undefined, train: number | null | undefined): T | undefined {
+  const t = num(train)
+  return tuning && t > 0 && tuning.ctx > t ? { ...tuning, ctx: t } : tuning
+}

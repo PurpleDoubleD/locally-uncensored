@@ -8,7 +8,7 @@
  * - Token estimation: script aware, see lib/token-estimate.ts (GH #167)
  */
 
-import { getModelContextCached } from '../api/ollama'
+import { getModelContextCached, ollamaRunningWindow } from '../api/ollama'
 import { isCompatProviderId } from '../api/providers/compat-id'
 import { getProviderForModel, getProviderIdFromModel } from '../api/providers'
 import { useModelStore } from '../stores/modelStore'
@@ -111,7 +111,8 @@ export async function getChatWindowTokens(modelName: string): Promise<number> {
   try {
     if (getProviderIdFromModel(modelName) === 'ollama') {
       const override = useSettingsStore.getState().settings.contextWindowOverride
-      if (override && override > 0) return override
+      // A168: never more than the model runs with (Ollama caps at its trained length).
+      if (override && override > 0) return ollamaRunningWindow(modelName, override)
       return ollamaWindowFor('chat', await getModelContextCached(modelName))
     }
   } catch {

@@ -489,6 +489,11 @@ pub(crate) fn model_is_short_of_memory(
     free_now: Option<&crate::commands::gpu::VramReading>,
     mac: bool,
 ) -> bool {
+    // A168: a chosen context that was shortened is short of memory too, so
+    // what LU itself holds on the card is let go before it is settled.
+    if decision.ctx_fitted_from.is_some() {
+        return true;
+    }
     if mac {
         return mac_shortfall(decision, free_now) > 0;
     }
@@ -874,6 +879,14 @@ fn ctx_in(args: &[String]) -> Option<u32> {
 /// chosen context has to match exactly.
 pub(crate) fn same_measured_request(running: &[String], requested: &[String], ctx_flexible: bool, running_asked: Option<u32>) -> bool {
     if !ctx_flexible {
+        // A168: a chosen context the plan shortened to fit runs with less
+        // than it asks for; the same ask again is the same request, or every
+        // check would restart the engine.
+        let fitted = running_asked.is_some() && running_asked == ctx_in(requested) && ctx_in(running) < ctx_in(requested);
+        if fitted {
+            let flags = ["-ngl", "--n-cpu-moe", "--n-cpu-ffn", "--cache-ram", "--ctx-size"];
+            return argv_without(running, &flags) == argv_without(requested, &flags);
+        }
         return argv_without_gpu_layers(running) == argv_without_gpu_layers(requested);
     }
     let flags = ["-ngl", "--n-cpu-moe", "--n-cpu-ffn", "--cache-ram", "--ctx-size"];
@@ -8489,6 +8502,12 @@ mod tests {
         assert!(same_measured_request(&running, &agent, true, Some(65536)));
         // A chosen context has to match exactly.
         assert!(!same_measured_request(&running, &default, false, Some(8192)));
+        // A168: a chosen 64K the plan shortened to 32K to fit the card: the
+        // same ask again is no restart, a new one is.
+        let chosen = |ctx: u32| build_server_args("/m.gguf", &EngineTuning { ctx, ctx_chosen: true, ..Default::default() }, 8127, None, None, None);
+        assert!(same_measured_request(&running, &chosen(65536), false, Some(65536)));
+        assert!(!same_measured_request(&running, &chosen(131072), false, Some(65536)));
+        assert!(!same_measured_request(&running, &chosen(16384), false, Some(65536)));
         // Anything else that differs is a different request.
         let q8 = build_server_args("/m.gguf", &EngineTuning { cache_type_k: "q8_0".into(), ..Default::default() }, 8127, None, None, None);
         assert!(!same_measured_request(&running, &q8, true, Some(8192)));

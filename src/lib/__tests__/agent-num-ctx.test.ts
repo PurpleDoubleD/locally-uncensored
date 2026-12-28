@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // answer are the only I/O in the resolver.
 vi.mock('../../api/ollama', () => ({
   getModelContextCached: vi.fn(),
+  // A168: Ollama caps at the trained length; here the model takes what is sent.
+  ollamaRunningWindow: vi.fn(async (_model: string, sent: number) => sent),
 }))
 vi.mock('../context-compaction', () => ({
   getModelMaxTokens: vi.fn(),
@@ -163,10 +165,12 @@ describe('resolveAgentNumCtx — one num_ctx per model, per turn', () => {
       expect(await resolveAgentNumCtx('claude-opus-4', 'anthropic', 0, 'anthropic::claude-opus-4')).toBe(200000)
     })
 
-    it('NEGATIVE CONTROL: the user override still wins over everything', async () => {
+    // A168: the Settings field is the size Ollama and the LU Engine are
+    // STARTED with. On any other backend it said nothing about the server,
+    // and a budget of 24576 against a server that loaded 4096 overflowed.
+    it('the Settings field is no budget for a server that loaded less', async () => {
       loadedCtx = 4096
-      expect(await resolveAgentNumCtx('qwen3-4b', 'openai', 24576, 'openai::qwen3-4b')).toBe(24576)
-      expect(providerFor).not.toHaveBeenCalled()
+      expect(await resolveAgentNumCtx('qwen3-4b', 'openai', 24576, 'openai::qwen3-4b')).toBe(4096)
     })
 
     it('NEGATIVE CONTROL: Ollama never asks the openai probe', async () => {

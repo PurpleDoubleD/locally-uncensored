@@ -18,7 +18,7 @@
  * model (a dedicated small extraction model, say) are free to resolve their own.
  */
 
-import { getModelContextCached } from '../api/ollama'
+import { getModelContextCached, ollamaRunningWindow } from '../api/ollama'
 import { isCompatProviderId } from '../api/providers/compat-id'
 import { getProviderForModel } from '../api/providers'
 import { ollamaWindowFor } from './context-window'
@@ -74,6 +74,12 @@ export async function resolveAgentNumCtxWithConfidence(
   override: number | undefined,
   fullModelName?: string,
 ): Promise<{ ctx: number; gemessen: boolean }> {
+  // A168: the field is the size Ollama and the LU Engine are started with,
+  // not a fact about every backend. On Ollama it is what is sent (and what
+  // runs, up to the trained length); elsewhere the backend is asked, so an
+  // engine that runs with less never gets a budget for more.
+  if (override && providerId !== 'ollama') override = 0
+  if (override && providerId === 'ollama') override = await ollamaRunningWindow(modelId, override)
   let ctx: number = override || 8192
   // Hat ueberhaupt jemand geantwortet? Ein Override ist eine Angabe des
   // Nutzers und zaehlt als Antwort; alles andere erst, wenn die Abfrage
