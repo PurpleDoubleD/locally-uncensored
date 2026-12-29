@@ -5,7 +5,7 @@ import { useCreateStore } from '../../../stores/createStore'
 import { useCreateExp } from './CreateContext'
 import { cloudModelById, defaultCloudModel } from '../../../stores/cloudCatalogStore'
 import { classifyModel } from '../../../api/comfyui'
-import { readsEditStrength, EDIT_STRENGTH_HINT, EDIT_STRENGTH_HINT_MAC } from '../../../lib/edit-references'
+import { readsEditStrength, editsByReference, EDIT_STRENGTH_HINT, EDIT_STRENGTH_HINT_MAC } from '../../../lib/edit-references'
 import { latentDownscale, nativeHiresFinalSize, type HiresUpscaleMethod } from '../../../api/hires-fix'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { macHiresPass } from '../../../lib/mac-hires'
@@ -648,7 +648,7 @@ export function ParamGroups() {
           </>
         )}
 
-        {isEdit && !isMlxLocal && !(!isCloud && readsEditStrength(laneType, laneModel)) && (
+        {isEdit && !isMlxLocal && !(!isCloud && (readsEditStrength(laneType, laneModel) || editsByReference(laneType))) && (
           <Slider label="Denoise (raw)" min={0.05} max={1} step={0.05} value={s.denoise} onChange={s.setDenoise} format={(v) => v.toFixed(2)} />
         )}
         {(macEdit || (isEdit && !isCloud && readsEditStrength(laneType, laneModel))) && (

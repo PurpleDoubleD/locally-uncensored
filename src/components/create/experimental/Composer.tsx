@@ -9,7 +9,7 @@ import { useMacMemoryGb } from '../../../lib/mac-memory'
 import { applyAspect } from '../../../lib/create-resolution'
 import { useCreateStore, MODEL_TYPE_DEFAULTS, EDIT_MAX_DENOISE, imageQualityLadder, type ImageQuality } from '../../../stores/createStore'
 import { classifyModel, resolveLocalOpPick } from '../../../api/comfyui'
-import { readsEditStrength, EDIT_STRENGTH_HINT, EDIT_DENOISE_HINT } from '../../../lib/edit-references'
+import { readsEditStrength, editsByReference, EDIT_STRENGTH_HINT, EDIT_DENOISE_HINT } from '../../../lib/edit-references'
 import { useCreateExp } from './CreateContext'
 import { intentToJob, quotaCostKind } from '../../../lib/render/cloud-jobs'
 import { meterState } from '../../../lib/render/credits-meter'
@@ -926,6 +926,7 @@ export function LaneControls() {
   // template's edit, as on the Mac (lib/edit-references, B46).
   const listedImageType = imageModelList.find((m) => m.name === imageModel)?.type
   const qwenStrength = backend === 'local' && !mlxLocal && readsEditStrength(listedImageType ?? classifyModel(imageModel), imageModel)
+  const referenceEdit = backend === 'local' && !mlxLocal && editsByReference(listedImageType ?? classifyModel(imageModel))
   const videoModelList = useCreateStore((s) => s.videoModelList)
   // Motion Control on the Mac runs the model of its own list.
   const motionModelList = useCreateStore((s) => s.motionModelList)
@@ -1043,7 +1044,7 @@ export function LaneControls() {
           )}
         </div>
 
-        {meta.id === 'edit' && !mlxLocal && !qwenStrength && (
+        {meta.id === 'edit' && !mlxLocal && !qwenStrength && !referenceEdit && (
           <div className="w-44">
             <Slider label="Edit strength" min={0.05} max={EDIT_MAX_DENOISE} step={0.05} value={Math.min(denoise, EDIT_MAX_DENOISE)} onChange={setDenoise} format={(v) => v.toFixed(2)} hint={EDIT_DENOISE_HINT} />
           </div>

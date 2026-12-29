@@ -119,3 +119,14 @@ export const EDIT_DENOISE_HINT = 'Higher lets the prompt change more. Lower keep
 export function readsEditStrength(type: ModelType | null | undefined, modelName: string): boolean {
   return type === 'qwenimage' || (type === 'qwenimage1' && isQwenImageEditModel(modelName))
 }
+
+/**
+ * Whether a local ComfyUI edit with this model reads the source as a
+ * reference and samples from an empty latent at denoise 1.0, so neither the
+ * img2img denoise nor an Edit strength reaches the graph: FLUX.3 (the official
+ * template image_flux3_klein_distilled_image_edit). Create shows no strength
+ * slider for it.
+ */
+export function editsByReference(type: ModelType | null | undefined): boolean {
+  return type === 'flux3'
+}
