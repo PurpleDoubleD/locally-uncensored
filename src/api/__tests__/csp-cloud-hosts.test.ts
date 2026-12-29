@@ -30,9 +30,17 @@ describe('CSP connect-src cloud provider hosts (GH #71)', () => {
     'https://api.deepseek.com',
     'https://api.mistral.ai',
     'https://api.minimax.io',
+    'https://api.hop-base.com',
     'https://api.anthropic.com',
   ])('connect-src whitelists %s', (host) => {
-    expect(connectSrc).toContain(host)
+    expect(connectSrc.split(/\s+/)).toContain(host)
+  })
+
+  it.each(['tauri.linux.conf.json', 'tauri.ios.conf.json'])('allows the HopBase origin in %s', (file) => {
+    const config = JSON.parse(readFileSync(resolve(here, '../../../src-tauri', file), 'utf8'))
+    const policy: string = config.app.security.csp
+    const sources = policy.split(';').find(d => d.trim().startsWith('connect-src'))
+    expect(sources?.trim().split(/\s+/)).toContain('https://api.hop-base.com')
   })
 
   it('keeps the existing localhost + model-download hosts', () => {

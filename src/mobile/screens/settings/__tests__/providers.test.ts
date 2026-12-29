@@ -1,10 +1,10 @@
 /** Own providers: the list, the address rule, and how a failed test reads. */
 import { describe, expect, it } from 'vitest'
-import { cleanBaseUrl, findOwnProvider, looksLikeKey, ownProviders, testFailure } from '../parts/providers'
+import { cleanBaseUrl, findOwnProvider, looksLikeKey, ownProviders, slotOf, testFailure } from '../parts/providers'
 
 describe('ownProviders', () => {
   it('lists the hosted providers of the design, then Anthropic and the custom endpoint', () => {
-    expect(ownProviders('Custom endpoint').map((p) => p.id)).toEqual(['openrouter', 'groq', 'together', 'deepseek', 'mistral', 'minimax', 'openai', 'anthropic', 'custom'])
+    expect(ownProviders('Custom endpoint').map((p) => p.id)).toEqual(['openrouter', 'groq', 'together', 'deepseek', 'mistral', 'minimax', 'hopbase', 'openai', 'anthropic', 'custom'])
   })
 
   it('takes names and addresses from the presets of the logic layer', () => {
@@ -13,6 +13,12 @@ describe('ownProviders', () => {
     expect(groq?.baseUrl).toBe('https://api.groq.com/openai/v1')
     expect(groq?.kind).toBe('compat')
     expect(findOwnProvider('anthropic', 'x')?.kind).toBe('anthropic')
+  })
+
+  it('keeps HopBase in its own slot alongside the on-device engine', () => {
+    const provider = findOwnProvider('hopbase', 'Custom endpoint')
+    expect(provider).toMatchObject({ name: 'HopBase', kind: 'compat', baseUrl: 'https://api.hop-base.com/v1' })
+    expect(slotOf(provider!)).toBe('openai-hopbase')
   })
 
   it('names no desktop program', () => {
