@@ -7080,6 +7080,23 @@ mod phone_tests {
         assert!(embed.contains("\"port\": port,"), "the answer names the port it took");
     }
 
+    /// A182: the memory is read when the old model is gone. Read before, it
+    /// would count the model that is about to give way as taken.
+    #[test]
+    fn a_phone_unloads_then_measures_then_loads() {
+        let chat = body_of("#[cfg(mobile)]\nfn start_bundled_engine_blocking(");
+        let embed = body_of("#[cfg(mobile)]\nfn start_bundled_embed_blocking(");
+        for (body, stop, load) in [
+            (chat, "stop_engine_locked(state);", "load_into(state, &model_path"),
+            (embed, "stop_embed_locked(state);", "inproc::launch_with_fallback("),
+        ] {
+            let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} is there"));
+            assert_eq!(body.matches("ram_guard(").count(), 1, "measured once");
+            assert!(at(stop) < at("ram_guard(&model_path)"), "{stop} comes first");
+            assert!(at("ram_guard(&model_path)") < at(load), "then the check, then {load}");
+        }
+    }
+
     #[test]
     fn the_embed_walk_never_meets_the_chat_engine_walk() {
         let engine = engine_port_candidates(DEFAULT_ENGINE_PORT);

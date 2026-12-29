@@ -294,6 +294,24 @@ export function memoryLimitFor(device: FitDevice, momentary = false): { limitMb:
   return reported < tableMb ? { limitMb: reported, source: 'reported' } : { limitMb: tableMb, source: 'table' }
 }
 
+/** Android: what one model may count on, as a share of the built-in memory. `ANDROID_MODEL_SHARE_PERCENT` of the engine. */
+export const ANDROID_MODEL_SHARE = 0.4
+/** Android: the share of the need that has to be free already. `ANDROID_FREE_ALREADY_PERCENT` of the engine. */
+export const ANDROID_FREE_ALREADY = 0.5
+
+/**
+ * Android, right before a load: does the system make room for this model.
+ * "Available" leaves out what the apps in the background hold, and those give
+ * way to the app on screen. The rule of the engine (`ram_verdict` in
+ * engine_inproc.rs), so that loading ahead does not hold back what a message
+ * then loads (A182). Never true on iOS, where the figure is a hard limit.
+ */
+export function androidMakesRoom(device: FitDevice, needMb: number): boolean {
+  const { platform, ramGb, availableMb } = device
+  if (platform !== 'android' || !(needMb > 0) || !(typeof availableMb === 'number' && availableMb > 0)) return false
+  return needMb <= ramGb * 1024 * ANDROID_MODEL_SHARE && availableMb >= needMb * ANDROID_FREE_ALREADY
+}
+
 /** File size from parameter count and quantization. Undefined when either is unusable. */
 export function estimateFileBytes(paramsB: number | undefined, quant: string | undefined): number | undefined {
   if (!paramsB || !Number.isFinite(paramsB) || paramsB <= 0 || !quant) return undefined

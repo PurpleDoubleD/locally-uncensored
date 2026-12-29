@@ -227,13 +227,18 @@ export function remainingBytes(row: DownloadProgress, expectedBytes?: number): n
 
 const DESKTOP_WORDS = /settings|ai backends|log file|ollama|lm ?studio|comfy|gpu layers|llama-server|vram|sidecar|troubleshoot/i
 
+/** The refusal of the engine, `no_room_message` in engine_inproc.rs. A note about the model that came back may follow. */
+const NO_MEMORY = /^Not enough memory for this model: it needs about /
+
 /**
  * A reason from the engine that may be shown on the phone: its first
  * sentence, unless it speaks about things only the desktop has. Then nothing.
+ * A refusal for memory is shown whole: its second sentence says what helps.
  */
 export function phoneReason(reason: unknown): string {
   const text = (reason instanceof Error ? reason.message : String(reason ?? '')).trim()
   if (!text) return ''
+  if (NO_MEMORY.test(text)) return text.replace(/\s*\n\s*/g, ' ')
   const first = withoutPaths((text.split(/(?<=[.!?])\s/)[0] ?? '').trim())
   if (!first || DESKTOP_WORDS.test(first) || first.length > 160) return ''
   return /[.!?]$/.test(first) ? first : `${first}.`

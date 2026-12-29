@@ -134,6 +134,12 @@ describe('reasons of the engine', () => {
     expect(phoneReason(undefined)).toBe('')
   })
 
+  it('shows a refusal for memory whole: what is free, what is built in, what helps (A182)', () => {
+    const said = "Not enough memory for this model: it needs about 3.4 GB, and 1.2 GB of this device's 11.0 GB are free. Close other apps and try again, or choose a smaller model."
+    expect(phoneReason(said)).toBe(said)
+    expect(phoneReason(`${said}\n\nThe model that was serving before is running again.`)).toBe(`${said} The model that was serving before is running again.`)
+  })
+
   it('recognizes a start that failed for memory', () => {
     expect(isMemoryFailure('Not enough memory for this model: it needs about 5000 MB and 3000 MB are free.')).toBe(true)
     expect(isMemoryFailure(new Error('out of memory'))).toBe(true)

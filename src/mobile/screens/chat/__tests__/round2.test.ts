@@ -77,6 +77,15 @@ describe('preloadFit', () => {
     expect(preloadFit({ platform: 'android', ramGb: 12 } as never, 0.5 * gb)).toBe('fits')
     expect(preloadFit({ platform: 'android', ramGb: 3 } as never, 20 * gb)).toBe('no-room')
   })
+  // A182: the 12 GB phone of the report, with the 4B model LU proposes for it.
+  it('loads ahead what the engine would load, although less than the need is free', () => {
+    const file = 'Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf'
+    const at = (platform: 'android' | 'ios', ramGb: number, availableMb: number) => preloadFit({ platform, ramGb, availableMb }, 2_707_514_688, undefined, file)
+    expect(at('android', 11, 2647)).toBe('fits')
+    expect(at('android', 11, 1500)).toBe('no-room')
+    expect(at('android', 7.4, 2647)).toBe('no-room')
+    expect(at('ios', 12, 2647)).toBe('no-room')
+  })
 })
 
 describe('files of the agent folder', () => {

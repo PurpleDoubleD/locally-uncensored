@@ -251,31 +251,98 @@ pub(crate) fn available_memory() -> Option<u64> {
     (available > 0).then_some(available)
 }
 
-/// Refuse a load that cannot fit, before the old model is gone and before the
-/// system kills the app for trying.
+/// The memory of the machine at one moment, as far as the system says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MemoryNow {
+    /// What can be taken without anybody giving anything up.
+    pub available: Option<u64>,
+    /// What is built in, less what the kernel keeps for itself.
+    pub total: Option<u64>,
+    /// Android: "available" is not the end. It leaves out what the apps in
+    /// the background hold, and the system ends those when the app on screen
+    /// needs room. On iOS the figure is the limit of the app itself.
+    pub background_gives_way: bool,
+}
+
+impl MemoryNow {
+    fn read() -> Self {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        let total = sys.total_memory();
+        MemoryNow {
+            available: available_memory(),
+            total: (total > 0).then_some(total),
+            background_gives_way: cfg!(target_os = "android"),
+        }
+    }
+}
+
+/// Android: the share of the built-in memory, in percent, one model may count
+/// on when less than its need is free. Not measured on a phone: it stays under
+/// the budgets the badges promise (44 percent on 12 GB,
+/// src/mobile/data/device-memory.ts).
+pub(crate) const ANDROID_MODEL_SHARE_PERCENT: u64 = 40;
+/// Android: the part of the need, in percent, that has to be free already. It
+/// covers what the system can never take back while the model runs (KV cache,
+/// buffers) and a good part of the weights. The rest are pages of the mapped
+/// file, which come in as the background goes.
+pub(crate) const ANDROID_FREE_ALREADY_PERCENT: u64 = 50;
+
+/// Refuse a load that cannot fit, before the system kills the app for trying.
+/// Called when the old model is gone: until then it counts as taken.
 pub(crate) fn ram_guard(model_path: &str) -> Result<(), String> {
     let size = std::fs::metadata(model_path)
         .map_err(|e| format!("Could not read the model file: {}", crate::os_error::english(&e)))?
         .len();
-    ram_verdict(size, available_memory())
+    ram_verdict(size, MemoryNow::read())
 }
 
 /// The decision behind [`ram_guard`], pure. An unknown amount of memory is
 /// not a refusal: a guard that cannot measure must not be the reason nothing
 /// loads.
-pub(crate) fn ram_verdict(model_bytes: u64, available: Option<u64>) -> Result<(), String> {
-    let Some(available) = available else {
+pub(crate) fn ram_verdict(model_bytes: u64, now: MemoryNow) -> Result<(), String> {
+    let Some(available) = now.available else {
         return Ok(());
     };
     let needed = memory_needed_for(model_bytes);
-    if needed > available {
-        return Err(format!(
-            "Not enough memory for this model: it needs about {} MB and this device has {} MB available right now. Close other apps or choose a smaller model.",
-            needed / (1024 * 1024),
-            available / (1024 * 1024),
-        ));
+    if needed <= available {
+        return Ok(());
     }
-    Ok(())
+    // A182: 12 GB phone, 4B model, 3.4 GB needed, 2.6 GB free. That is the
+    // model LU proposes for such a phone.
+    if now.background_gives_way
+        && now.total.is_some_and(|total| needed <= total / 100 * ANDROID_MODEL_SHARE_PERCENT)
+        && available >= needed / 100 * ANDROID_FREE_ALREADY_PERCENT
+    {
+        return Ok(());
+    }
+    Err(no_room_message(needed, available, now))
+}
+
+/// Need, free and built in, and what helps. The Models page of a phone shows
+/// it whole (`phoneReason`).
+fn no_room_message(needed: u64, available: u64, now: MemoryNow) -> String {
+    let (need, free) = (memory_words(needed), memory_words(available));
+    let room = match (now.total, now.background_gives_way) {
+        (Some(total), true) => format!("{free} of this device's {} are free", memory_words(total)),
+        (Some(total), false) => format!("LU can use {free} of this device's {} right now", memory_words(total)),
+        (None, _) => format!("{free} are free"),
+    };
+    let help = if now.total.is_some_and(|total| needed >= total) {
+        "Choose a smaller model."
+    } else {
+        "Close other apps and try again, or choose a smaller model."
+    };
+    format!("Not enough memory for this model: it needs about {need}, and {room}. {help}")
+}
+
+/// "850 MB" or "3.4 GB", as the pages of the phone write it.
+fn memory_words(bytes: u64) -> String {
+    const MB: u64 = 1024 * 1024;
+    if bytes < 1000 * MB {
+        return format!("{} MB", bytes / MB);
+    }
+    format!("{:.1} GB", (bytes as f64 / (1024 * MB) as f64).max(1.0))
 }
 
 // ── Load settings ───────────────────────────────────────────────────────────
@@ -3303,20 +3370,67 @@ mod tests {
         assert_eq!(clamp_ctx(0), MIN_CTX);
     }
 
+    const MB: u64 = 1024 * 1024;
+    const GB: u64 = 1024 * MB;
+    /// Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf, the size in the catalogue.
+    const QWEN35_4B: u64 = 2_707_514_688;
+
+    fn android(available: u64, total: u64) -> MemoryNow {
+        MemoryNow { available: Some(available), total: Some(total), background_gives_way: true }
+    }
+
+    fn iphone(available: u64, total: u64) -> MemoryNow {
+        MemoryNow { background_gives_way: false, ..android(available, total) }
+    }
+
+    /// A182: "needs about 3448 MB and this device has 2647 MB available" on a
+    /// Galaxy S25 Ultra. A 12 GB phone reports about 11 GB.
     #[test]
-    fn the_memory_guard_refuses_what_cannot_fit_and_names_both_numbers() {
-        let gb = 1024 * 1024 * 1024u64;
-        // 4 GB model, 3 GB available.
-        let err = ram_verdict(4 * gb, Some(3 * gb)).unwrap_err();
-        assert!(err.contains("5265 MB"), "{err}");
-        assert!(err.contains("3072 MB"), "{err}");
-        // 400 MB model, 3 GB available.
-        assert!(ram_verdict(400 * 1024 * 1024, Some(3 * gb)).is_ok());
+    fn a_12_gb_android_phone_loads_the_4b_model_from_the_report() {
+        assert_eq!(memory_needed_for(QWEN35_4B) / MB, 3448, "the number of the report");
+        assert_eq!(ram_verdict(QWEN35_4B, android(2647 * MB, 11 * GB)), Ok(()));
+        // The line: half of the need has to be free already.
+        assert!(ram_verdict(QWEN35_4B, android(1730 * MB, 11 * GB)).is_ok());
+        assert!(ram_verdict(QWEN35_4B, android(1700 * MB, 11 * GB)).is_err());
+    }
+
+    #[test]
+    fn the_wider_line_is_for_android_and_for_phones_that_have_the_memory() {
+        // The same numbers on an iPhone: there the figure is a hard limit.
+        assert!(ram_verdict(QWEN35_4B, iphone(2647 * MB, 11 * GB)).is_err());
+        // An 8 GB phone reports about 7.4 GB. The model is over its share, so
+        // what is free decides, as before.
+        let eight = 7577 * MB;
+        assert!(ram_verdict(QWEN35_4B, android(2647 * MB, eight)).is_err());
+        assert!(ram_verdict(QWEN35_4B, android(3500 * MB, eight)).is_ok());
+        // Built-in memory unknown: what is free decides.
+        assert!(ram_verdict(QWEN35_4B, MemoryNow { total: None, ..android(2647 * MB, 0) }).is_err());
+    }
+
+    #[test]
+    fn a_refusal_names_need_free_and_built_in_and_what_helps() {
+        assert_eq!(
+            ram_verdict(QWEN35_4B, android(1200 * MB, 11 * GB)).unwrap_err(),
+            "Not enough memory for this model: it needs about 3.4 GB, and 1.2 GB of this device's 11.0 GB are free. Close other apps and try again, or choose a smaller model."
+        );
+        assert_eq!(
+            ram_verdict(QWEN35_4B, iphone(900 * MB, 5 * GB)).unwrap_err(),
+            "Not enough memory for this model: it needs about 3.4 GB, and LU can use 900 MB of this device's 5.0 GB right now. Close other apps and try again, or choose a smaller model."
+        );
+        // No closing of apps helps a model larger than the phone.
+        let err = ram_verdict(12 * GB, android(6 * GB, 11 * GB)).unwrap_err();
+        assert!(err.ends_with("are free. Choose a smaller model."), "{err}");
+    }
+
+    #[test]
+    fn what_fits_into_the_free_memory_loads_everywhere() {
+        assert!(ram_verdict(400 * MB, iphone(3 * GB, 6 * GB)).is_ok());
+        assert!(ram_verdict(400 * MB, android(3 * GB, 6 * GB)).is_ok());
     }
 
     #[test]
     fn a_guard_that_cannot_measure_does_not_refuse() {
-        assert!(ram_verdict(u64::MAX / 4, None).is_ok());
+        assert!(ram_verdict(u64::MAX / 400, MemoryNow { available: None, ..android(0, 11 * GB) }).is_ok());
     }
 
     // ── The handle ──────────────────────────────────────────────────────────

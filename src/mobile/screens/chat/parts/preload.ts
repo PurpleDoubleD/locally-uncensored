@@ -17,7 +17,7 @@ import { bareBuiltinModelName } from '../../../../lib/builtin-model-identity'
 import { whenSlotIdle } from '../../../../lib/model-slot'
 import { preloadChatModel, setEnginePreloadFitCheck, type PreloadFit, type PreloadOutcome } from '../../../../lib/engine-view'
 import { useSettingsStore } from '../../../../stores/settingsStore'
-import { assessFit, fitModelOfFile, type FitDevice } from '../../../lib/device-fit'
+import { androidMakesRoom, assessFit, fitModelOfFile, type FitDevice } from '../../../lib/device-fit'
 import { getFitDevice } from '../../../platform'
 
 /**
@@ -29,8 +29,8 @@ import { getFitDevice } from '../../../platform'
 export function preloadFit(device: FitDevice | null, fileBytes: number, contextLength?: number, filename = ''): PreloadFit {
   if (!device || !(device.ramGb > 0) || !(fileBytes > 0)) return 'unknown'
   // The check right before a load asks what is free now, not the table of the class (GERAETE-PASSUNG.md, 1a).
-  const verdict = assessFit({ device, model: fitModelOfFile(filename, fileBytes), contextLength: contextLength && contextLength > 0 ? contextLength : undefined, momentary: true }).verdict
-  return verdict === 'too-large' ? 'no-room' : 'fits'
+  const { verdict, needMb } = assessFit({ device, model: fitModelOfFile(filename, fileBytes), contextLength: contextLength && contextLength > 0 ? contextLength : undefined, momentary: true })
+  return verdict === 'too-large' && !androidMakesRoom(device, needMb) ? 'no-room' : 'fits'
 }
 
 async function fitOfModel(modelName: string): Promise<PreloadFit> {

@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { APPLE_DEVICES, MEMORY_BUDGETS, RAM_CLASSES, type MobilePlatform } from '../../data/device-memory'
-import { MOBILE_CHAT_MODELS, MOBILE_EMBED_MODEL, MOBILE_RECOMMENDATIONS, TIGHT_RECOMMENDATIONS, mobileModelById, type MobileModel } from '../../data/mobile-models'
+import { MOBILE_CHAT_MODELS, MOBILE_EMBED_MODEL, MOBILE_RECOMMENDATIONS, TIGHT_RECOMMENDATIONS, mobileModelById, recommendedModelsFor, type MobileModel } from '../../data/mobile-models'
 import {
+  ANDROID_FREE_ALREADY,
+  ANDROID_MODEL_SHARE,
   CTX_STEP,
   DEFAULT_EMBED_BYTES,
   FIT_SHARE,
@@ -13,6 +18,7 @@ import {
   COMFORT_PARAMS_B,
   knownShape,
   paramsOf,
+  androidMakesRoom,
   assessFit,
   defaultContextFor,
   estimateFileBytes,
@@ -554,6 +560,29 @@ describe('reported available memory, for the check right before loading (momenta
     expect(assessFit({ device: { platform: 'android', ramGb: 8, availableMb: 2000 }, model, momentary: true }).verdict).toBe('too-large')
     expect(assessFit({ device: { platform: 'android', ramGb: 8 }, model, momentary: true }).verdict).toBe('fits')
     expect(maxContextFor({ device: { platform: 'android', ramGb: 8, availableMb: 2000 }, model, momentary: true })).toBe(0)
+  })
+
+  it('knows when Android makes room, by the same two numbers as the engine (A182)', () => {
+    const phone = (availableMb: number | undefined, ramGb = 11, platform: 'android' | 'ios' = 'android') => ({ platform, ramGb, availableMb })
+    expect(androidMakesRoom(phone(2647), 3448)).toBe(true)
+    expect(androidMakesRoom(phone(1700), 3448)).toBe(false)
+    expect(androidMakesRoom(phone(2647, 7.4), 3448)).toBe(false)
+    expect(androidMakesRoom(phone(2647, 11, 'ios'), 3448)).toBe(false)
+    expect(androidMakesRoom(phone(undefined), 3448)).toBe(false)
+    const engine = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../src-tauri/src/commands/engine_inproc.rs'), 'utf8')
+    expect(engine).toContain(`ANDROID_MODEL_SHARE_PERCENT: u64 = ${ANDROID_MODEL_SHARE * 100};`)
+    expect(engine).toContain(`ANDROID_FREE_ALREADY_PERCENT: u64 = ${ANDROID_FREE_ALREADY * 100};`)
+  })
+
+  it('lets every Android phone load the models LU proposes for it, with half of the need free', () => {
+    for (const { ramGb: nominal } of MEMORY_BUDGETS.android) {
+      // What a phone reports: 12 GB are about 11.
+      const ramGb = nominal * 0.92
+      for (const model of Object.values(recommendedModelsFor('android', ramGb)!)) {
+        const { needMb } = assessFit({ device: { platform: 'android', ramGb }, model: fitModel(model) })
+        expect(androidMakesRoom({ platform: 'android', ramGb, availableMb: Math.ceil(needMb / 2) }, needMb), `${model.id} on ${nominal} GB, ${needMb} MB`).toBe(true)
+      }
+    }
   })
 
   it('treats 0, the answer of the iOS simulator, and nonsense as not reported', () => {
