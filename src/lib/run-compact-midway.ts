@@ -42,6 +42,7 @@ import {
 } from './context-decay'
 import {
   attachNoteToUserMaterial,
+  COMPACT_TRIGGER_RATIO,
   estimateMessageTokens,
   KEEP_RECENT,
 } from './context-compaction'
@@ -66,6 +67,7 @@ import {
   type TranscriptTurn,
 } from './compact-summary'
 import { resolveCompactThreshold } from './compact-trigger'
+import { compactWindow, effectiveSendWindow, type SendWindowInput } from './send-window'
 import { formatCount } from './formatters'
 import { useChatStore } from '../stores/chatStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -159,6 +161,39 @@ export interface RunCompactPlan {
   pinIndex?: number | null
 }
 
+export interface RunCompactAtInput extends Pick<SendWindowInput, 'providerId' | 'modelWindow' | 'localBackend'> {
+  /** Real tokens as the estimate counts them (TokenCalibration.budget). */
+  inEstimate: (tokens: number) => number
+  /** Estimated size of the tool catalogue that rides beside the messages. */
+  catalogTokens: number
+  /** The budget the mechanical trim runs with, and whether it waits. */
+  trimBudget: number
+  hysteresis: boolean
+}
+
+/**
+ * Estimated tokens of MESSAGES at which a run compacts (A186), so that the
+ * whole request, tool list included, stands at the percentage of the window
+ * the counter shows. Null: the run is measured against its budget as before
+ * (a paid provider, Small-Model Mode), or auto-compact is off.
+ *
+ * Never after the trim, which would cut the older steps without a summary,
+ * and never before the share of the budget: a tool list that eats most of a
+ * small window must not leave a point the run is always past.
+ */
+export function runCompactAt(
+  settings: { autoCompact?: boolean; autoCompactThreshold?: number; smallModelMode?: boolean },
+  input: RunCompactAtInput,
+): number | null {
+  const window = compactWindow({ ...input, smallModelMode: settings.smallModelMode })
+  if (!(window > effectiveSendWindow({ ...input, smallModelMode: settings.smallModelMode })) || !(input.trimBudget > 0)) return null
+  const threshold = resolveCompactThreshold(settings, window, input.modelWindow)
+  if (threshold === null) return null
+  const wanted = Math.floor(input.inEstimate(threshold * window)) - Math.max(0, input.catalogTokens)
+  const trimAt = Math.floor(input.trimBudget * (input.hysteresis ? COMPACT_TRIGGER_RATIO : 1))
+  return Math.max(1, Math.min(trimAt, Math.max(wanted, Math.floor(threshold * input.trimBudget))))
+}
+
 /** The text of a message, whatever shape its content has. */
 function textOf(m: DecayMessage): string {
   if (typeof m.content === 'string') return m.content
@@ -230,6 +265,8 @@ export function planRunCompaction<T extends DecayMessage>(input: {
   messages: T[]
   budgetTokens: number
   threshold: number | null
+  /** runCompactAt: the size the run compacts at, instead of `threshold` of the budget. */
+  compactAt?: number | null
   state: RunCompactState
   decay?: DecayOptions<T>
 }): RunCompactPlan {
@@ -245,7 +282,7 @@ export function planRunCompaction<T extends DecayMessage>(input: {
   if (state.lastLength !== null && messages.length - state.lastLength < RUN_MESSAGES_SINCE_COMPACT) {
     return no('cooldown')
   }
-  if (ratio < threshold) return no('below')
+  if (input.compactAt ? tokens < input.compactAt : ratio < threshold) return no('below')
 
   const first = messages[0]?.role === 'system' ? 1 : 0
   const keepBudget = budgetTokens * RUN_KEEP_SHARE
@@ -354,6 +391,14 @@ export interface RunCompactInput<T extends DecayMessage> {
   messages: T[]
   /** The budget the next request is built against (send window minus catalog). */
   budgetTokens: number
+  /**
+   * runCompactAt. Given, `messages` is the whole run and not the window the
+   * trim left of it: a step that jumps from below this point past the trim
+   * would otherwise be cut, read as small again, and never be summarised. It
+   * costs no more calls, a summary that worked shortens the run itself and
+   * one that failed is held by the cooldown and MAX_RUN_FAILURES.
+   */
+  compactAt?: number | null
   /** The model's context window, for the size of the summary call itself. */
   modelWindow?: number
   activeModel: string | null
@@ -401,6 +446,7 @@ export async function compactRunMidway<T extends DecayMessage>(
     messages: input.messages,
     budgetTokens: input.budgetTokens,
     threshold,
+    compactAt: input.compactAt,
     state: input.state,
     decay: input.decay,
   })
@@ -514,11 +560,11 @@ export async function compactRunMidway<T extends DecayMessage>(
  * Would compactRunMidway compact now? The same checks, no side effects
  * (C59 E6: the memory step comes first).
  */
-export function runCompactionDue<T extends DecayMessage>(input: Pick<RunCompactInput<T>, 'messages' | 'budgetTokens' | 'modelWindow' | 'activeModel' | 'state' | 'decay'>): boolean {
+export function runCompactionDue<T extends DecayMessage>(input: Pick<RunCompactInput<T>, 'messages' | 'budgetTokens' | 'compactAt' | 'modelWindow' | 'activeModel' | 'state' | 'decay'>): boolean {
   const settings = useSettingsStore.getState().settings
   if (settings.autoCompact === false || !input.activeModel) return false
   const threshold = resolveCompactThreshold(settings, input.budgetTokens, input.modelWindow ?? input.budgetTokens)
-  return planRunCompaction({ messages: input.messages, budgetTokens: input.budgetTokens, threshold, state: input.state, decay: input.decay }).reason === 'over'
+  return planRunCompaction({ messages: input.messages, budgetTokens: input.budgetTokens, threshold, compactAt: input.compactAt, state: input.state, decay: input.decay }).reason === 'over'
 }
 
 /** The note a big model gets once, in place of its first compaction (E6). */

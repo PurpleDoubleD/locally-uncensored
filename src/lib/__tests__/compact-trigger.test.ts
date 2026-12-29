@@ -13,6 +13,7 @@ import {
   confidenceMargin,
   numeratorMargin,
   usableThreshold,
+  compactThresholdCeiling,
   MARGIN_BUILT,
   MARGIN_USAGE_REAL,
   MARGIN_USAGE_ESTIMATED,
@@ -159,10 +160,22 @@ describe('der Verlässlichkeitsabschlag', () => {
   })
 
   it('zieht die Schwelle vor, wo die Zahlen unsicher sind', () => {
-    const sicher = shouldAutoCompact({ ...feuernd, source: 'built', windowIsTrue: true })
-    const unsicher = shouldAutoCompact({ ...feuernd, source: 'estimate', windowIsTrue: false })
+    const gross = { ...feuernd, window: 64000 }
+    const sicher = shouldAutoCompact({ ...gross, source: 'built', windowIsTrue: true })
+    const unsicher = shouldAutoCompact({ ...gross, source: 'estimate', windowIsTrue: false })
     expect(unsicher.effectiveThreshold).toBeLessThan(sicher.effectiveThreshold)
     expect(sicher.effectiveThreshold).toBe(0.8)
+  })
+
+  // A186: der Abschlag schuetzt vor dem Ueberlauf, also geht er oben ab, vom
+  // hoechsten Punkt, den das Fenster traegt, und nicht von der Einstellung.
+  it('laesst eine eingestellte Schwelle stehen, die weit vom Rand liegt', () => {
+    const bei = (threshold: number, source: 'usage' | 'estimate') =>
+      shouldAutoCompact({ ...feuernd, window: 64000, threshold, source, real: source === 'usage', windowIsTrue: true }).effectiveThreshold
+    expect(bei(0.85, 'usage')).toBe(0.85)
+    expect(bei(0.5, 'estimate')).toBe(0.5)
+    expect(bei(0.85, 'estimate')).toBeCloseTo(0.88 - MARGIN_ESTIMATE)
+    expect(bei(0.95, 'usage')).toBeCloseTo(0.88 - MARGIN_USAGE_REAL)
   })
 
   // Genau der Fall, für den der Abschlag existiert: die Schätzung liest zu
@@ -177,8 +190,9 @@ describe('der Verlässlichkeitsabschlag', () => {
   })
 
   it('unterschreitet nie den Boden', () => {
+    // Ein winziges Fenster: die Zusammenfassung allein fuellt es fast.
     const r = shouldAutoCompact({
-      ...feuernd, threshold: MIN_THRESHOLD, source: 'estimate', windowIsTrue: false,
+      ...feuernd, window: 2500, threshold: MIN_THRESHOLD, source: 'estimate', windowIsTrue: false,
     })
     expect(r.effectiveThreshold).toBe(MIN_EFFECTIVE_THRESHOLD)
     expect(r.effectiveThreshold).toBeGreaterThanOrEqual(MIN_EFFECTIVE_THRESHOLD)
@@ -217,7 +231,7 @@ describe('zusammen mit der echten Füllstandsrechnung', () => {
       threshold: 0.8,
     })
     expect(r.margin).toBe(MARGIN_ESTIMATE)
-    expect(r.effectiveThreshold).toBeCloseTo(0.8 - MARGIN_ESTIMATE)
+    expect(r.effectiveThreshold).toBeCloseTo(compactThresholdCeiling(16384) - MARGIN_ESTIMATE)
   })
 
   it('ein gebauter Anker führt zum Abschlag null', () => {

@@ -45,6 +45,9 @@ export interface ChatSendBudgetInput {
    *  A local conversation keeps exactly this much of its window free for the
    *  answer (GH #201), see chatAnswerReserve. */
   answerTokens?: number
+  /** Real tokens per estimated one, when the estimate reads high on this chat
+   *  (chatEstimateFactor, A186). Local only: a billed budget stays as it is. */
+  estimateFactor?: number
 }
 
 /** What a local conversation keeps free for the answer when no answer length
@@ -161,7 +164,10 @@ export function chatSendBudget(input: ChatSendBudgetInput): number | null {
   // held back 52K tokens of history for an answer of a few thousand.
   if (!isPaidProvider(input.providerId, input.localBackend)) {
     const w = Number.isFinite(input.modelWindow) && input.modelWindow > 0 ? Math.floor(input.modelWindow) : 0
-    return w > 0 ? w - chatAnswerReserve(w, input.answerTokens) : null
+    if (w <= 0) return null
+    const real = w - chatAnswerReserve(w, input.answerTokens)
+    const factor = input.estimateFactor
+    return factor && factor > 0 && factor < 1 ? Math.floor(real / factor) : real
   }
   const window = effectiveSendWindow({
     providerId: input.providerId,

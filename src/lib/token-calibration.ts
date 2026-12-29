@@ -13,19 +13,59 @@
  * So after every step the loop holds the estimate it sent against the real
  * prompt count the backend reported, and divides its budgets by the ratio for
  * the steps after: the trigger, the trim and the last check then measure in the
- * model's own tokens. Only upward (an estimate that reads high is safe), and at
+ * model's own tokens. Upward only unless asked otherwise (readsHighToo), and at
  * most double (a count from a backend that reports something else entirely
  * must not starve the run).
  */
 export const MAX_CALIBRATION = 2
 
+/**
+ * How far below one the ratio may go (A186). On plain words, many numbers or
+ * CJK the estimate reads HIGH, up to 1.4 times the model's count (Windows run
+ * d307-k). That was called safe, but the history was then trimmed and
+ * summarised at two thirds of the window the person set.
+ */
+export const MIN_CALIBRATION = 0.7
+
+/** A ratio below this is not a tokenizer. It is a server that reports only
+ *  the part of the prompt it had not cached, and says nothing. */
+const IMPLAUSIBLE_BELOW = 0.6
+
+/**
+ * Real tokens per estimated token of a plain chat, for an estimate that reads
+ * high: MIN_CALIBRATION to 1. Never above 1: an estimate that reads low is
+ * caught by the threshold, which counts what the model reported.
+ */
+export function chatEstimateFactor(real: number | undefined | null, estimated: number): number {
+  if (!(typeof real === 'number' && real > 0 && estimated > 0)) return 1
+  const ratio = real / estimated
+  return ratio < IMPLAUSIBLE_BELOW ? 1 : Math.min(1, Math.max(MIN_CALIBRATION, ratio))
+}
+
+export interface CalibrationOptions {
+  /** Also correct an estimate that reads high. For a local model only: on a
+   *  billed one a larger budget would be a larger bill. */
+  readsHighToo?: boolean
+  /** The ratio the run before measured on the same model. */
+  start?: number
+}
+
 export class TokenCalibration {
   private ratio = 1
+  private readonly readsHighToo: boolean
+
+  constructor(opts: CalibrationOptions = {}) {
+    this.readsHighToo = opts.readsHighToo === true
+    if (this.readsHighToo && typeof opts.start === 'number' && opts.start > 0) {
+      this.ratio = Math.min(MAX_CALIBRATION, Math.max(MIN_CALIBRATION, opts.start))
+    }
+  }
 
   /** One step: what the loop estimated it sent, and what the backend counted. */
   observe(estimated: number, real: number | undefined | null): void {
     if (!(typeof real === 'number' && real > 0 && estimated > 0)) return
-    this.ratio = Math.min(MAX_CALIBRATION, Math.max(1, real / estimated))
+    const low = this.readsHighToo ? chatEstimateFactor(real, estimated) : 1
+    this.ratio = Math.min(MAX_CALIBRATION, Math.max(low, real / estimated))
   }
 
   /** Real tokens per estimated token, 1 until a step reported. */

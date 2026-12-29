@@ -1,9 +1,9 @@
 import { useChatStore } from '../../stores/chatStore'
 import { computeContextFill } from '../../lib/token-usage'
 import { useActiveContextWindow, useActiveWindowUse } from '../../hooks/useActiveContextWindow'
-import { effectiveSendWindow } from '../../lib/send-window'
+import { compactWindow } from '../../lib/send-window'
 import { getProviderIdFromModel } from '../../api/providers'
-import { useSendSizeStore } from '../../stores/sendSizeStore'
+import { builtAnchor, useSendSizeStore } from '../../stores/sendSizeStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useModelStore } from '../../stores/modelStore'
 import { shouldAutoCompact, autoCompactHint, resolveCompactThreshold } from '../../lib/compact-trigger'
@@ -75,7 +75,7 @@ export function TokenCounter() {
   const fill = computeContextFill(
     messages,
     sent && !speaker
-      ? { tokens: sent.tokens + sent.toolsTokens, atMessageCount: sent.atMessageCount }
+      ? builtAnchor(sent)
       : undefined,
     speaker ? { anchorModelId: speaker.model } : undefined,
   )
@@ -161,17 +161,12 @@ export function TokenCounter() {
     // Die 32K-Regel gilt fuer das Modellfenster, nicht fuer das Sendefenster.
     ctx.contextWindow > 0 ? ctx.contextWindow : maxTokens,
   )
-  // A136 (5): the base the trigger counts against. An agent or Code turn
-  // sends at most the send window, a share of the model window
-  // (effectiveSendWindow, as in resolveSendWindow), and the trigger divides
-  // by that. The counter divided by the whole window, so its mark sat at 85
-  // percent while the trigger fired at about 68, and a chat read as compacted
-  // "at 59 percent". The figures stay the model's; the mark and the hint move.
-  // Plain chat hands the model window to the trigger, a cloud window is a send
-  // window already.
+  // A136 (5): the base the trigger counts against, asked of the same function
+  // (compactWindow, as in resolveSendWindow). Since A186 it is the window this
+  // counter shows; only Small-Model Mode counts against its own, smaller one.
   const counterModel = speaker?.model || pickerModel
   const triggerWindow = windowUse === 'agent' && ctx.provider !== 'cloud' && counterModel
-    ? effectiveSendWindow({ providerId: getProviderIdFromModel(counterModel), modelWindow: maxTokens, smallModelMode, localBackend: true }) || maxTokens
+    ? compactWindow({ providerId: getProviderIdFromModel(counterModel), modelWindow: maxTokens, smallModelMode, localBackend: true }) || maxTokens
     : maxTokens
   const autoUrteil = autoSchwelle !== null
     ? shouldAutoCompact({

@@ -19,7 +19,7 @@ import { MicLevelTrace } from '../../../../components/voice/MicLevelTrace'
 import { useVoiceStore } from '../../../../stores/voiceStore'
 import { useChatStore } from '../../../../stores/chatStore'
 import { useModelStore } from '../../../../stores/modelStore'
-import { useSendSizeStore } from '../../../../stores/sendSizeStore'
+import { builtAnchor, useSendSizeStore } from '../../../../stores/sendSizeStore'
 import { nav } from '../../../nav'
 import { CHAT_STRINGS } from '../../../strings/chat'
 import { Chip, Icon, Spinner } from '../../../ui'
@@ -221,7 +221,7 @@ function ContextChipWhenKnown(props: { chatId: string; onCompact: () => void; bu
   const meter = usePhoneMeter(chatId, window)
   if (!messages || messages.length === 0) return null
   if (!(window > 0)) return null
-  const fill = computeContextFill(messages, sent ? { tokens: sent.tokens + sent.toolsTokens, atMessageCount: sent.atMessageCount } : undefined)
+  const fill = computeContextFill(messages, sent ? builtAnchor(sent) : undefined)
   const percent = meter ? meter.percent : contextPercent(Math.min(fill.used, window), window)
   const state = meter?.state ?? 'fits'
   const level = contextLevel(percent)

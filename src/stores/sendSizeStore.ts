@@ -41,6 +41,18 @@ export interface SendSizeReport {
    * the next turn start sizes the stored payload as the run will (A83).
    */
   calibration?: number
+  /** The model `calibration` was measured on. Another one counts differently. */
+  model?: string
+}
+
+/**
+ * The report as the anchor of the context fill (computeContextFill). Where
+ * the run measured that the estimate reads high, in the model's own tokens
+ * (A186): the auto-compact threshold is held against this number.
+ */
+export function builtAnchor(sent: SendSizeReport): { tokens: number; atMessageCount: number } {
+  const factor = sent.calibration && sent.calibration > 0 ? Math.min(1, sent.calibration) : 1
+  return { tokens: Math.round((sent.tokens + sent.toolsTokens) * factor), atMessageCount: sent.atMessageCount }
 }
 
 /**

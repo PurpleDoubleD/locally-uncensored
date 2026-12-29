@@ -81,7 +81,9 @@ describe('fitToWindow, the last check', () => {
 describe('every path runs it before the request leaves', () => {
   it('plain chat, inside the try whose catch explains it', () => {
     const src = readFileSync('src/hooks/useChat.ts', 'utf8')
-    expect(src).toMatch(/const fitted = fitToWindow\(continued \?\? budgeted, modelWindowTokens, 0, \{/)
+    expect(src).toMatch(/const fitted = fitToWindow\(continued \?\? budgeted, windowInEstimate, 0, \{/)
+    // The model's own window, in the estimate's tokens where that reads high (A186).
+    expect(src).toContain('const windowInEstimate = Math.floor(modelWindowTokens / estimateFactor)')
     expect(src).toMatch(/try \{\n\s*if \(!fitted\.fits\) throw new ContextFullError/)
   })
 

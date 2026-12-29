@@ -36,7 +36,7 @@ vi.mock('../compact-run', async (importOriginal) => {
 
 import { runCompactSummary } from '../compact-run'
 import { maybeAutoCompact } from '../run-compact-command'
-import { compactRunMidway, newRunCompactState } from '../run-compact-midway'
+import { compactRunMidway, newRunCompactState, runCompactAt } from '../run-compact-midway'
 import { applyStoredCompaction, EMPTY_SUMMARY, type CompactSummary } from '../compact-summary'
 import { trimWorkingHistory, type DecayMessage } from '../context-decay'
 import { estimateMessageTokens } from '../context-compaction'
@@ -123,8 +123,13 @@ async function agentTurn(convId: string, n: number, atTurnStart: (convId: string
     const budget = budgetAt(factor)
     if (step === 1) working = [...working, call, result]
     const window = trimWorkingHistory(working, budget, { enabled: true, hysteresis: true }).messages
+    // As both loops since A186: the point is a share of the window the counter
+    // shows, asked about the whole run.
+    const compactAt = runCompactAt(useSettingsStore.getState().settings, {
+      providerId: 'ollama', modelWindow: WINDOW, localBackend: true, inEstimate: (t) => t / factor, catalogTokens: CATALOG, trimBudget: budget, hysteresis: true,
+    })
     const outcome = await compactRunMidway({
-      messages: window, budgetTokens: budget, modelWindow: WINDOW, activeModel: MODEL, convId, beforeMessageId: reply.id, state, decay: { enabled: true },
+      messages: compactAt === null ? window : working, compactAt, budgetTokens: budget, modelWindow: WINDOW, activeModel: MODEL, convId, beforeMessageId: reply.id, state, decay: { enabled: true },
     })
     if (process.env.A83_TRACE) console.info(`turn ${n} step ${step}: store payload ${estimateMessageTokens(payloadFromStore(convId) as never)}, window ${estimateMessageTokens(window as never)}, budget ${budget}, midway ${outcome.reason}`)
     if (outcome.compacted) {

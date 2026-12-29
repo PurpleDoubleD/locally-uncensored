@@ -2,12 +2,12 @@
 /**
  * A136 (5): the mark on the context bar sits where auto-compaction fires.
  *
- * An Agent or Code turn on a local model sends at most 80 percent of the
- * model window, and the trigger divides by that. The counter divided by the
- * whole window, so on a 128K engine its mark sat at 85 percent while the
- * trigger fired at about 68, and David read a compaction "at 59 percent".
- * The figures stay the model's; the mark moves to the trigger's base. A plain
- * chat hands the trigger the whole window, so its mark does not move.
+ * An Agent or Code turn on a local model counted against 80 percent of the
+ * model window while the counter divided by the whole one, so on a 128K engine
+ * the mark sat at 85 percent, the trigger fired at about 68, and David read a
+ * compaction "at 59 percent". A136 moved the mark to the trigger. A186 moved
+ * the trigger to the window the counter shows, so both sit on the number in
+ * Settings. Small-Model Mode still counts against its own, smaller window.
  *
  * Run: npx vitest run src/components/chat/__tests__/die-marke-sitzt-wo-der-ausloeser-feuert-a136.test.tsx
  */
@@ -48,18 +48,28 @@ afterEach(cleanup)
 const markAt = () => parseFloat((screen.getByTestId('auto-compact-mark') as HTMLElement).style.left)
 
 describe('the auto-compaction mark', () => {
-  it('in Agent and Code sits on the send window, 80 percent of the model window', () => {
+  it('in Agent and Code sits where it does in a plain chat, on the number in Settings', () => {
     use = 'agent'
     render(<TokenCounter />)
     const plain = (() => { cleanup(); use = 'chat'; render(<TokenCounter />); return markAt() })()
     cleanup(); use = 'agent'; render(<TokenCounter />)
-    expect(markAt()).toBeCloseTo(plain * 0.8, 1)
+    expect(markAt()).toBeCloseTo(plain, 1)
+    expect(markAt()).toBeCloseTo(80, 1)
+  })
+
+  it('in Small-Model Mode sits on that mode\'s own window', () => {
+    use = 'agent'
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, smallModelMode: true } }))
+    render(<TokenCounter />)
+    // On 6000 tokens the summary needs room from 63 % on, less the 3 points
+    // of a real report.
+    expect(markAt()).toBeCloseTo((0.6 * 6000 / 131072) * 100, 1)
   })
 
   it('in a plain chat stays on the whole window', () => {
     use = 'chat'
     render(<TokenCounter />)
-    // Threshold 0.8 minus the margin of a real usage report (0.03).
-    expect(markAt()).toBeCloseTo(77, 0)
+    // The number in Settings: a real count needs no margin at 80 percent.
+    expect(markAt()).toBeCloseTo(80, 1)
   })
 })

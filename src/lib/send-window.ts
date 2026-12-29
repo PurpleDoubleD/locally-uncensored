@@ -131,6 +131,20 @@ export function effectiveSendWindow(input: SendWindowInput): number {
   return Math.min(base, cap)
 }
 
+/**
+ * The window "Compact at" is a share of (A186): the one the counter shows.
+ *
+ * On a local model that is the model's window. The 80 % above is how far the
+ * mechanical trim lets a history grow back, not a window anyone set; taken as
+ * the base, 85 % of 64K fired at 44K. A paid step is held to its send window
+ * and the counter divides by that. Small-Model Mode is a smaller window by
+ * the person's own choice.
+ */
+export function compactWindow(input: SendWindowInput): number {
+  if (input.smallModelMode || isPaidProvider(input.providerId, input.localBackend)) return effectiveSendWindow(input)
+  return Number.isFinite(input.modelWindow) && input.modelWindow > 0 ? Math.floor(input.modelWindow) : 0
+}
+
 /** What the messages of a step are left with at the very least, however large the catalogue is. */
 export const MIN_MESSAGE_BUDGET = 4096
 

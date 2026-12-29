@@ -56,6 +56,7 @@ vi.mock('../compact-run', async (importOriginal) => {
 
 import { maybeAutoCompact, runCompactForConversation, runCompactStateForTurn } from '../run-compact-command'
 import { MAX_RUN_FAILURES } from '../run-compact-midway'
+import { compactWindow } from '../send-window'
 import { compactCuts, layerItems } from '../compact-layers'
 import { useRunActivityStore } from '../../stores/runActivityStore'
 import { useSendSizeStore } from '../../stores/sendSizeStore'
@@ -557,7 +558,7 @@ describe('Auto-Kompaktierung, die schiefgeht, sagt es', () => {
 
 // ── Ein Nenner fuer Anzeige UND Entscheidung ──────────────────────────────
 
-describe('Der Auto-Ausloeser rechnet gegen das SENDEfenster, nicht das Modellfenster', () => {
+describe('Der Auto-Ausloeser rechnet gegen das Fenster, das der Zaehler zeigt', () => {
   const zusammenfassen = vi.mocked(runCompactSummary)
 
   beforeEach(() => {
@@ -567,38 +568,48 @@ describe('Der Auto-Ausloeser rechnet gegen das SENDEfenster, nicht das Modellfen
   afterEach(() => { vi.restoreAllMocks() })
 
   /**
-   * WARUM: die Agentenschleife baut ihre Nachrichten gegen
-   * `effectiveSendWindow` — einen Anteil des Modellfensters, bei bezahlten
-   * Anbietern zusaetzlich gekappt. Derselbe Wert ist der Nenner des
-   * Fuellbalkens. Der Ausloeser nahm stattdessen das rohe Modellfenster.
+   * WARUM: bei bezahlten Anbietern ist der Nenner des Fuellbalkens das
+   * gekappte Sendefenster. Der Ausloeser nahm stattdessen das rohe
+   * Modellfenster.
    *
    * Folge, bevor das behoben war: Balken bei 94 % samt "triggers on the next
    * message", Ausloeser rechnet 0.3 und tut nie etwas. Nicht einmal, sondern
    * fuer immer — der Nutzer sieht eine eingeschaltete Funktion, die stumm
    * nichts tut, und das ist der Zustand, den dieser ganze Bereich vermeiden
    * soll.
+   *
+   * A186: bei einem lokalen Modell zeigt der Zaehler das ganze Fenster, der
+   * Ausloeser nahm dort 80 % davon und kam bei 64K rund 10K zu frueh.
    */
-  it('kompaktiert, wenn das SENDEfenster voll ist, obwohl das Modellfenster Platz haette', async () => {
-    // 32768 Modellfenster (die Attrappe), davon geht `effectiveSendWindow`
-    // auf einen Anteil herunter. Ein Gespraech, das den Anteil reisst, aber
-    // unter dem rohen Fenster bliebe, muss ausloesen.
+  it('bezahlt: das Sendefenster, lokal: das Modellfenster', () => {
+    expect(compactWindow({ providerId: 'lu-cloud', modelWindow: 200000, sendWindowTokens: 64000 })).toBe(64000)
+    expect(compactWindow({ providerId: 'ollama', modelWindow: 64000 })).toBe(64000)
+    expect(compactWindow({ providerId: 'openai', modelWindow: 64000, localBackend: true })).toBe(64000)
+    expect(compactWindow({ providerId: 'ollama', modelWindow: 64000, smallModelMode: true })).toBe(6000)
+  })
+
+  it('kompaktiert lokal erst, wenn das gezeigte Fenster so voll ist wie eingestellt', async () => {
+    // 32768 Modellfenster (die Attrappe). 22K sind 67 %: frueher wurde hier
+    // schon zusammengefasst, weil 80 % des Fensters der Nenner war.
     setzeSchwelle(0.8)
     const id = seedGespraech(MIN_MESSAGES_TO_COMPACT + 4)
-    // ~21k Zeichen ≈ 5,3k Token: ueber 0.8 des Anteils, deutlich unter 0.8
-    // des rohen 32768er-Fensters.
-    for (let i = 0; i < 22; i++) {
-      useChatStore.getState().addMessage(id, {
-        id: `f${i}`, role: i % 2 === 0 ? 'user' : 'assistant',
-        content: 'y'.repeat(4000), timestamp: 2000 + i,
-      })
+    const fuelle = (von: number, bis: number) => {
+      for (let i = von; i < bis; i++) {
+        useChatStore.getState().addMessage(id, {
+          id: `f${i}`, role: i % 2 === 0 ? 'user' : 'assistant',
+          content: 'y'.repeat(4000), timestamp: 2000 + i,
+        })
+      }
     }
+    fuelle(0, 22)
     zusammenfassen.mockResolvedValue({
       ok: true,
       summary: { task: 'T', requests: 'R', progress: 'P', decisions: 'D', facts: 'F', open: 'O', rest: '' },
     } as never)
 
-    const rec = await maybeAutoCompact({ conversationId: id, activeModel: MODELL })
-    expect(rec).not.toBeNull()
+    expect(await maybeAutoCompact({ conversationId: id, activeModel: MODELL })).toBeNull()
+    fuelle(22, 27)
+    expect(await maybeAutoCompact({ conversationId: id, activeModel: MODELL })).not.toBeNull()
   })
 
   it('laesst ein selbst uebergebenes Fenster unangetastet', async () => {
