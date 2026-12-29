@@ -92,6 +92,10 @@ catalogue.
 - **Video on Linux (#286).** When the window cannot play a clip, LU reads the
   frames, length and size it needs with ffmpeg: Extend, 3D from video, frames
   for a character, Swap, Motion and Scene.
+- **Lip sync with Wan 2.2 S2V (#463).** The models no longer claim to run on
+  12 GB cards. Create says before the start when size and voice can be too much
+  for your card, and after a run that ran out of graphics memory it says what
+  to lower. Reported by patmansk.
 - **The LTX 2.5 Frames slider** ends at 241, where a run stops, on the
   computer and the phone.
 - **Own workflows with a custom sampler** take the run's seed. Thanks to

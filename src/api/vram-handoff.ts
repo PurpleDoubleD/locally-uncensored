@@ -44,6 +44,7 @@
  * of call #2 and re-trigger the exact OOM we are avoiding.
  */
 
+import { AIMDO_MEMORY_HINT, GPU_MEMORY_HINT } from '../lib/lipsync-memory'
 import { setChatBackendsRestore, holdChatBackends } from '../lib/chat-backends-gate'
 import { gpuRolesSeparate } from '../lib/gpu-roles'
 import { makeRoom, readCard, waitForFreedVram } from '../lib/vram-room'
@@ -2173,10 +2174,10 @@ export function comfyErrorHint(
   // so it is an out of memory under another name. "could not start recording"
   // is the same graph failing at its very start.
   if (m.includes('aimdo memory compile error')) {
-    return 'ComfyUI ran out of graphics memory while it compiled the model for this run. Use fewer images or a smaller size, or pick a lighter model. If it keeps failing at a size that worked before, restart ComfyUI under Settings, Pictures and video to free the memory it holds.'
+    return AIMDO_MEMORY_HINT
   }
   if (m.includes('out of memory') || m.includes('outofmemory') || _excType === 'torch.OutOfMemoryError') {
-    return 'Ran out of GPU memory. Try a shorter clip / lower resolution, set VRAM hand-off to "always" in Settings so the chat model is evicted first, or pick a lighter model.'
+    return GPU_MEMORY_HINT
   }
   // "CUDA error: unknown error" (cudaErrorUnknown, GH discussion 130): the
   // driver lost the card mid-call and has no better name for it. It surfaces on

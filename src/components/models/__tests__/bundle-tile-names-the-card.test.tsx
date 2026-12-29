@@ -82,9 +82,6 @@ describe('a bundle tile compares itself with the detected card', () => {
   // The same run: the tooltip of a card without a stated floor left out that
   // the model runs at all, under a verdict reading "Tight ...: runs".
   it('the tooltip of every verdict says from where it runs', () => {
-    expect(tile('Wan 2.2 S2V FP8 (Talking Character)', 12)).toContain(
-      'title="Runs on smaller cards too, with part of the model kept outside graphics memory. Loads fully into graphics memory from 16.8 GB."',
-    )
     expect(tile('Qwen-Image 2.1 (Generate and Edit)', 12)).toContain(
       'title="Runs on smaller cards too, with part of the model kept outside graphics memory. Loads fully into graphics memory from 12 GB."',
     )

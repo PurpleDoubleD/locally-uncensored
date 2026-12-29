@@ -154,8 +154,12 @@ describe('the words', () => {
 })
 
 describe('every bundle in the catalogue carries the two numbers', () => {
-  /** The entries whose text names no number: their need is the model's. */
-  const NO_NUMBER = ['Krea 2 Companion Files (Text Encoder + VAE)', 'FLUX.3 Image Klein Companion Files (Text Encoder + VAE)']
+  /** The entries whose text names no number: the companion files, whose need is
+   *  the model's, and S2V, where no number is measured (GitHub #463). */
+  const NO_NUMBER = [
+    'Krea 2 Companion Files (Text Encoder + VAE)', 'FLUX.3 Image Klein Companion Files (Text Encoder + VAE)',
+    'Wan 2.2 S2V Q4 (Talking Character, GGUF)', 'Wan 2.2 S2V FP8 (Talking Character)',
+  ]
 
   it('as the rule derives them, from its own text and files', () => {
     const all = allBundles()
@@ -225,8 +229,6 @@ describe('every bundle in the catalogue carries the two numbers', () => {
     ['ACE Step 1.5 Turbo (Music)', 6, 10.8, 'tight fits fits fits'],
     ['YuE2 (Songs from Style and Lyrics)', 6, 8, 'fits fits fits fits'],
     ['ACE Step v1 3.5B (Music, lighter)', 4, 8.7, 'tight fits fits fits'],
-    ['Wan 2.2 S2V Q4 (Talking Character, GGUF)', 10, 14.4, 'big tight fits fits'],
-    ['Wan 2.2 S2V FP8 (Talking Character)', 0, 16.8, 'tight tight tight fits'],
     ['Wan VACE 1.3B (Motion Control, light)', 8, 10, 'tight fits fits fits'],
     ['Wan 2.2 Animate Q4 (Motion Control, GGUF)', 10, 12.2, 'big tight fits fits'],
   ]
@@ -244,7 +246,8 @@ describe('every bundle in the catalogue carries the two numbers', () => {
     ])
     // The box, 04.10.2026: the Krea 2 companion files had neither a verdict
     // nor a "For ..." line. Every entry without a number says what it is for.
-    for (const b of allBundles().filter((x) => typeof x.vramMinGB !== 'number')) expect(b.addonFor, b.name).toBeTruthy()
+    // The S2V models say in their description what decides it (GitHub #463).
+    for (const b of allBundles().filter((x) => typeof x.vramMinGB !== 'number' && x.workflow !== 'wans2v')) expect(b.addonFor, b.name).toBeTruthy()
     // Every LoRA add-on of the catalogue is one of them.
     for (const b of getLoraAddonBundles()) expect(b.addonFor, b.name).toBeTruthy()
   })
