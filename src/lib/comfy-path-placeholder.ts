@@ -19,7 +19,10 @@
  * ist lokale Bilderzeugung Apple MLX, und der Assistent ueberspringt diesen
  * Schritt), aber das Feld in den Einstellungen kann dort stehen, und `~/ComfyUI`
  * ist dort so richtig wie auf Linux.
+ *
+ * Das "e.g." davor (A187, Discord 27.12.2026): ohne es las jemand `C:\ComfyUI`
+ * als eingetragenen Wert und drueckte Connect auf einem leeren Feld.
  */
 export function comfyPathPlaceholder(onWindows: boolean): string {
-  return onWindows ? 'C:\\ComfyUI' : '~/ComfyUI'
+  return onWindows ? 'e.g. C:\\ComfyUI' : 'e.g. ~/ComfyUI'
 }

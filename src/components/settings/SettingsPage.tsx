@@ -79,6 +79,7 @@ import { releaseNoteFor } from '../../lib/release-notes'
 import { timeAgo } from '../../lib/time-ago'
 import { backendCall, isTauri, isMacOS, isWindows, openExternal } from '../../api/backend'
 import { comfyPathPlaceholder } from '../../lib/comfy-path-placeholder'
+import { connectComfyPath } from '../../lib/comfy-connect'
 import { troubleshootHinweis, type TroubleshootHinweis } from './troubleshoot-message'
 import { isMlxImageHost } from '../../api/mlx-image'
 import { ArrowUpCircle, KeyRound, RefreshCw } from 'lucide-react'
@@ -1045,15 +1046,16 @@ export function ComfyUISettings() {
     // Die Zeile nennt einen Ordner. Nach dem Wechsel redet sie ueber eine
     // andere Installation als die, die im Feld steht.
     clearInstallNotice()
-    try {
-      const { backendCall } = await import('../../api/backend')
-      await backendCall('set_comfyui_path', { path: customPath.trim() })
-      setPathSuccess(true)
-      setStatus(prev => prev ? { ...prev, found: true, path: customPath.trim() } : { running: false, found: true, path: customPath.trim() })
-      setTimeout(() => setPathSuccess(false), 3000)
-    } catch (err) {
-      setPathError(err instanceof Error ? err.message : 'Invalid path, main.py not found')
+    const answer = await connectComfyPath(customPath)
+    if (!answer.ok) {
+      setPathError(answer.reason)
+      return
     }
+    // The folder LU really uses: for a portable outer folder, the ComfyUI in it.
+    setCustomPath(answer.path)
+    setPathSuccess(true)
+    setStatus(prev => prev ? { ...prev, found: true, path: answer.path } : { running: false, found: true, path: answer.path })
+    setTimeout(() => setPathSuccess(false), 3000)
   }
 
   if (loading) {

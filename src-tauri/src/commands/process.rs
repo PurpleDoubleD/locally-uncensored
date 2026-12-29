@@ -1341,6 +1341,16 @@ fn resolve_comfyui_path(input: &str) -> Option<String> {
     None
 }
 
+/// A ComfyUI folder as a person enters it: Explorer's "Copy as path" puts
+/// quotes around it, and the field's own example on Linux starts with `~`.
+fn typed_comfyui_path(input: &str) -> String {
+    let p = input.trim().trim_matches('"').trim();
+    match crate::commands::filesystem::expand_home(p) {
+        Some(full) => full.to_string_lossy().to_string(),
+        None => p.to_string(),
+    }
+}
+
 /// Whether find_comfyui_path may look beyond the explicit sources (env var,
 /// app config) and search the disk. False on macOS: ComfyUI is never used
 /// there, and the search would trip the Desktop and Music permission dialogs.
@@ -3669,6 +3679,7 @@ pub fn set_comfyui_path(path: String, state: State<'_, AppState>) -> Result<serd
     // `models/` + `custom_nodes/` lives under `~\Documents\ComfyUI` or
     // `%APPDATA%\ComfyUI` depending on the install picker. We transparently
     // re-route in that case so the error doesn't look unfixable.
+    let path = typed_comfyui_path(&path);
     let resolved = resolve_comfyui_path(&path)
         .ok_or_else(|| {
             if Path::new(&path).join("main.py").is_file() {
@@ -4522,6 +4533,20 @@ mod tests {
 
     fn resolved(p: &Path) -> Option<PathBuf> {
         resolve_comfyui_path(&p.to_string_lossy()).map(PathBuf::from)
+    }
+
+    #[test]
+    fn a_pasted_path_loses_its_quotes_and_a_tilde_is_the_home_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("My ComfyUI");
+        comfyui(&dir, ".");
+        let plain = dir.to_string_lossy().to_string();
+        assert_eq!(typed_comfyui_path(&format!(" \"{plain}\" ")), plain);
+        assert_eq!(typed_comfyui_path(&plain), plain);
+        assert_eq!(typed_comfyui_path("E:\\AI\\ComfyUI"), "E:\\AI\\ComfyUI");
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(PathBuf::from(typed_comfyui_path("~/ComfyUI")), home.join("ComfyUI"));
+        assert_eq!(resolved(Path::new(&typed_comfyui_path(&format!("\"{plain}\"")))), Some(dir));
     }
 
     #[test]

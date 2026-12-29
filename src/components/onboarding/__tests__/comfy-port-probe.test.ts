@@ -47,9 +47,10 @@ describe('aq: ComfyStep.tsx wires the probe into the zero-match branch of both p
 
   it('calls it after BOTH detect_all_comfyui_installs and legacy find_comfyui come back empty', () => {
     // Once for the detect_all_comfyui_installs success path, once for the
-    // catch() degrade path (older builds without that command).
+    // catch() degrade path (older builds without that command), and once for
+    // the Re-Scan button (A187), which asks find_comfyui alone.
     const hits = src.split("probeRunningComfyPort(localFetch, comfyuiUrl('/internal/folder_paths'))").length - 1
-    expect(hits).toBe(2)
+    expect(hits).toBe(3)
   })
 
   it('a positive probe sets both found and ready', () => {

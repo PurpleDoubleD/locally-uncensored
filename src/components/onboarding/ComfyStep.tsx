@@ -29,6 +29,7 @@ import { Hinweis } from '../ui/Hinweis'
 import { ProgressBar } from '../ui/ProgressBar'
 import { backendCall, isMacOS, isWindows, localFetch, comfyuiUrl } from '../../api/backend'
 import { comfyPathPlaceholder } from '../../lib/comfy-path-placeholder'
+import { connectComfyPath } from '../../lib/comfy-connect'
 import { formatBytes } from '../../lib/formatters'
 import { probeRunningComfyPort } from './comfyPortProbe'
 import { isRunning, formatElapsed, lastLog, type InstallerStatusResponse } from './installer-state'
@@ -68,7 +69,14 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
   const [comfyDetecting, setComfyDetecting] = useState(() => !isMacOS())
   const [comfyFound, setComfyFound] = useState<{ found: boolean; path?: string; complete?: boolean } | null>(null)
 
-  const [comfyPathInput, setComfyPathInput] = useState('')
+  /** The path field and what the last click on Connect or Re-Scan came to.
+   *  One state, because typing ends the message about the old text (A187). */
+  const [manual, setManual] = useState<{
+    path: string
+    result: 'none' | 'connecting' | 'failed' | 'scan-missed'
+    reason?: string
+  }>({ path: '', result: 'none' })
+  const connecting = manual.result === 'connecting'
   const [comfyReady, setComfyReady] = useState(false)
   // Bug #3 (a user v2.4.3): multi-install disambiguation. When
   // `detect_all_comfyui_installs` returns more than one hit the user picks
@@ -202,6 +210,65 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
     setComfyFound({ found: true, path: choice.path, complete: choice.complete })
     if (choice.complete) setComfyReady(true)
     setComfyChoices([])
+  }
+
+  // A187: every way out of a Connect click is visible. Same call as the Path
+  // field in Settings (lib/comfy-connect.ts).
+  const connectTo = async (typed: string) => {
+    if (connecting) return
+    comfyDo({ type: 'warn', error: '' })
+    setManual({ path: typed, result: 'connecting' })
+    const answer = await connectComfyPath(typed)
+    if (!answer.ok) {
+      setManual({ path: typed, result: 'failed', reason: answer.reason })
+      return
+    }
+    setManual({ path: answer.path, result: 'none' })
+    setComfyFound({ found: true, path: answer.path, complete: true })
+    setComfyReady(true)
+    // Level (b): the path is saved, so `ready` stands. Only the convenience
+    // auto-start failed, and that is worth one line rather than undoing a
+    // save that worked.
+    try {
+      await backendCall('start_comfyui')
+    } catch (e) {
+      comfyDo({ type: 'warn', error: withDetail(
+        'The path was saved, but ComfyUI did not start from it. Check that the folder holds a complete ComfyUI install, then start it from Settings → Pictures and video → ComfyUI.',
+        e,
+      ) })
+    }
+  }
+
+  /** "I already have ComfyUI…": pick its folder, which connects it too. */
+  const pickExisting = async () => {
+    let chosen: string | null = null
+    try {
+      chosen = await backendCall<string | null>('pick_folder')
+    } catch (e) {
+      const reason = withDetail('The folder picker did not open. Type or paste the path into the field instead.', e)
+      setManual(m => ({ ...m, result: 'failed', reason }))
+      return
+    }
+    if (chosen) await connectTo(chosen)
+  }
+
+  const rescan = async () => {
+    setComfyDetecting(true)
+    setComfyFound(null)
+    setManual(m => ({ ...m, result: 'none' }))
+    comfyDo({ type: 'warn', error: '' })
+    try {
+      const result = await backendCall<{ found: boolean; path?: string; complete?: boolean }>('find_comfyui')
+      // Like the first scan: a ComfyUI that runs from an unknown place counts.
+      const running = !result.found && await probeRunningComfyPort(localFetch, comfyuiUrl('/internal/folder_paths'))
+      setComfyFound(running ? { found: true, complete: true } : result)
+      if (running || (result.found && result.complete !== false)) setComfyReady(true)
+      if (!result.found && !running) setManual(m => ({ ...m, result: 'scan-missed' }))
+    } catch (e) {
+      setComfyFound({ found: false, complete: false })
+      comfyDo({ type: 'warn', error: withDetail('The scan for ComfyUI did not run.', e) })
+    }
+    setComfyDetecting(false)
   }
 
   // P14 pre-flight: ensure Python is on the box before triggering ComfyUI's
@@ -450,11 +517,8 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
             <Download size={14} /> Install ComfyUI (Recommended)
           </button>
           <button
-            onClick={() => {
-              // Show path input inline
-              setComfyPathInput('')
-              setComfyFound({ found: false })
-            }}
+            onClick={() => void pickExisting()}
+            disabled={connecting}
             // D-S39, zweite Haelfte („vier Buttons in vier Behandlungen"):
             // dieser Knopf trug die Sekundaerbehandlung und stellte seine
             // Geometrie daneben per `style` wieder um — Breite und Ausrichtung
@@ -466,53 +530,38 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
             // der leisen Rolle — er ist die Nebenaktion und bleibt es.
             className={`${secondaryBtn} w-full justify-center`}
           >
-            <FolderOpen size={14} /> I already have ComfyUI
+            <FolderOpen size={14} /> I already have ComfyUI…
           </button>
 
           {/* Manual path input */}
-          {comfyPathInput !== undefined && (
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={comfyPathInput}
-                onChange={e => setComfyPathInput(e.target.value)}
-                placeholder={comfyPathPlaceholder(isWindows())}
-                className={`flex-1 px-2 py-1.5 rounded-lg border text-[0.65rem] font-mono ${
-                  isDark ? 'bg-black border-white/10 text-white' : 'bg-white border-gray-300 text-gray-900'
-                }`}
-              />
-              <button
-                onClick={async () => {
-                  if (!comfyPathInput.trim()) return
-                  try {
-                    await backendCall('set_comfyui_path', { path: comfyPathInput.trim() })
-                    setComfyReady(true)
-                    // Level (b): the path — the thing the user typed —
-                    // was saved, so this stays out of the outer catch and
-                    // `ready` stands. Only the convenience auto-start
-                    // failed, and that is worth one line rather than
-                    // undoing a save that worked.
-                    try {
-                      await backendCall('start_comfyui')
-                    } catch (e) {
-                      comfyDo({ type: 'warn', error: withDetail(
-                        'The path was saved, but ComfyUI did not start from it. Check that the folder holds a complete ComfyUI install, then start it from Settings → Pictures and video → ComfyUI.',
-                        e,
-                      ) })
-                    }
-                  } catch (err) {
-                    comfyDo({ type: 'warn', error: err instanceof Error ? err.message : 'Invalid path' })
-                  }
-                }}
-                className={primaryBtn}
-              >
-                Connect
-              </button>
-            </div>
-          )}
-          {comfyPathInput !== undefined && comfyPathInput.trim() !== '' && (
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              aria-label="ComfyUI folder"
+              value={manual.path}
+              onChange={e => setManual({ path: e.target.value, result: 'none' })}
+              onKeyDown={e => { if (e.key === 'Enter') void connectTo(manual.path) }}
+              readOnly={connecting}
+              placeholder={comfyPathPlaceholder(isWindows())}
+              className={`flex-1 px-2 py-1.5 rounded-lg border text-[0.65rem] font-mono ${
+                isDark ? 'bg-black border-white/10 text-white' : 'bg-white border-gray-300 text-gray-900'
+              }`}
+            />
+            <button
+              onClick={() => void connectTo(manual.path)}
+              disabled={connecting}
+              className={primaryBtn}
+            >
+              {connecting ? <><Loader2 size={12} className="animate-spin" /> Connecting…</> : 'Connect'}
+            </button>
+          </div>
+          {manual.result === 'failed' ? (
+            <Hinweis ton="fehler" className="text-left whitespace-pre-line break-words">{manual.reason}</Hinweis>
+          ) : manual.result === 'scan-missed' ? (
+            <Hinweis className="text-left">No ComfyUI found. If you have one, choose “I already have ComfyUI…” and pick its folder.</Hinweis>
+          ) : manual.path.trim() !== '' && !connecting ? (
             <Hinweis className="text-left">{COMFY_PATH_CONNECT_HINT}</Hinweis>
-          )}
+          ) : null}
           {/* Funnel 3.1.0 (Nr. 14): a small card hears about LU Cloud here,
               before the download, not after a slow first clip. */}
           <OnboardingCloudHint />
@@ -677,14 +726,8 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
         {!isRunning(comfyInstall) && !isRunning(pythonInstall) && (!comfyFound?.found || comfyFound.complete === false) && !comfyReady && (
           <>
             <button
-              onClick={() => {
-                setComfyDetecting(true)
-                setComfyFound(null)
-                backendCall<{ found: boolean; path?: string; complete?: boolean }>('find_comfyui')
-                  .then(result => { setComfyFound(result); if (result.found && result.complete !== false) setComfyReady(true) })
-                  .catch(() => setComfyFound({ found: false, complete: false }))
-                  .finally(() => setComfyDetecting(false))
-              }}
+              onClick={() => void rescan()}
+              disabled={comfyDetecting || connecting}
               className={secondaryBtn}
             >
               <RefreshCw size={12} /> Re-Scan

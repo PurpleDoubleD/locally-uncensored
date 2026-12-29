@@ -315,7 +315,7 @@ describe('D-S39 (2): die vier Knoepfe des ComfyUI-Schrittes tragen zwei Rezepte'
 
   it('die zwei, die schon auf dem Rezept liefen, laufen weiter darauf', () => {
     expect(COMFY).toContain('className="lu-primary w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-[0.7rem] transition-all"')
-    expect(COMFY).toMatch(/className=\{primaryBtn\}\s*>\s*\n\s*Connect/)
+    expect(COMFY).toMatch(/className=\{primaryBtn\}\s*>\s*\n\s*\{connecting \?[^\n]*: 'Connect'\}/)
   })
 
   it('„I already have ComfyUI" holt seine Form nicht mehr aus einem Inline-Stil', () => {
