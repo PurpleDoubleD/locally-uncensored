@@ -974,7 +974,7 @@ pub async fn fs_agent_reach(chatId: String, on: bool) -> Result<bool, String> {
 /// a path, spelled out. None when the path starts with none of them or the
 /// variable is not set. Only for runs that may leave their folder: inside the
 /// jail a `~` folder is just a folder.
-fn expand_home(path: &str) -> Option<PathBuf> {
+pub(crate) fn expand_home(path: &str) -> Option<PathBuf> {
     let p = path.trim();
     let (name, rest): (String, &str) = if let Some(rest) = p.strip_prefix('~') {
         if !(rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')) {

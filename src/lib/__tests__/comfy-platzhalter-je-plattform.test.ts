@@ -73,20 +73,20 @@ describe('der ComfyUI-Platzhalter je Plattform', () => {
   it('Windows bekommt den Laufwerkspfad', () => {
     alsKiste(KISTEN.windows)
     expect(isWindows()).toBe(true)
-    expect(comfyPathPlaceholder(isWindows())).toBe('C:\\ComfyUI')
+    expect(comfyPathPlaceholder(isWindows())).toBe('e.g. C:\\ComfyUI')
   })
 
   it('Linux bekommt einen Linux-Pfad, nicht C:', () => {
     alsKiste(KISTEN.linux)
     expect(isWindows()).toBe(false)
-    expect(comfyPathPlaceholder(isWindows())).toBe('~/ComfyUI')
+    expect(comfyPathPlaceholder(isWindows())).toBe('e.g. ~/ComfyUI')
     expect(comfyPathPlaceholder(isWindows())).not.toContain('C:')
   })
 
   it('macOS ebenso', () => {
     alsKiste(KISTEN.mac)
     expect(isWindows()).toBe(false)
-    expect(comfyPathPlaceholder(isWindows())).toBe('~/ComfyUI')
+    expect(comfyPathPlaceholder(isWindows())).toBe('e.g. ~/ComfyUI')
   })
 })
 
@@ -98,13 +98,13 @@ describe('Schritt 2 des Assistenten, gezeichnet', () => {
   it('auf Linux steht kein Windows-Pfad im Feld', async () => {
     alsKiste(KISTEN.linux)
     await schrittZeichnen()
-    expect(platzhalterImFeld()).toBe('~/ComfyUI')
+    expect(platzhalterImFeld()).toBe('e.g. ~/ComfyUI')
   })
 
   it('auf Windows steht er weiter da', async () => {
     alsKiste(KISTEN.windows)
     await schrittZeichnen()
-    expect(platzhalterImFeld()).toBe('C:\\ComfyUI')
+    expect(platzhalterImFeld()).toBe('e.g. C:\\ComfyUI')
   })
 
   /**

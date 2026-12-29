@@ -128,7 +128,7 @@ describe('the closing line can be dismissed', () => {
 
   it('so does pointing the panel at another folder', async () => {
     await panelShowing('Repair finished. ComfyUI is ready.', 'ok')
-    const feld = screen.getByPlaceholderText('C:\\ComfyUI')
+    const feld = screen.getByPlaceholderText('e.g. C:\\ComfyUI')
     await act(async () => { fireEvent.change(feld, { target: { value: 'D:\\Andere\\ComfyUI' } }) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })) })
     expect(useComfyInstallStore.getState().notice).toBe('')
