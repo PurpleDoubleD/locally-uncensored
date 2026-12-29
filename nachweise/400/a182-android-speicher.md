@@ -30,7 +30,7 @@ this device's 11.7 GB are free. Close other apps and try again, or choose a smal
 model." Die Engine-Meldung auf dem Handy zeigt ihn jetzt ganz, vorher stand dort nur
 „Not enough free memory to load … right now."
 
-Die 40 und 50 Prozent sind gerechnet, nicht an einem Handy gemessen.
+Die 40 und 50 Prozent sind gerechnet und im Emulator geprüft, nicht an einem Handy.
 
 ## Tests
 - Rust: mit der alten Regel wird der Test mit den Zahlen der Meldung rot, mit der
@@ -53,11 +53,56 @@ echter Größe, Start über das echte Kommando `start_bundled_engine`.
 | nachher | 2633 MB | Speicherprüfung bestanden, danach „could not be loaded" wegen der Attrappe |
 | nachher | 1516 MB | abgelehnt, mit dem neuen Text |
 
+## Schutz bei knappem Speicher (Nachtrag)
+Solange ein Chatmodell geladen ist, sieht LU auf Android jede Sekunde selbst nach.
+„Verfügbar" zählt die Seiten der Modelldatei mit. Liegt das ganze Modell im Speicher,
+ist der Wert also mindestens so groß wie die Datei.
+
+| Stufe | Grenze | was LU tut |
+|---|---|---|
+| knapp | halbe Modellgröße, mindestens 5 % des Speichers und 300 MB, 3 Messungen in Folge | entlädt, sobald seit 5 s keine Antwort läuft |
+| kritisch | ein Viertel der Modellgröße, mindestens 3 % und 200 MB, 2 Messungen in Folge | entlädt sofort, eine laufende Antwort endet mit einem Satz |
+
+Der Text der Antwort bleibt stehen. Darunter: „The answer stops here because this device
+ran short of memory. The model was unloaded and loads again with your next message."
+Keine neue Einstellung, iOS unverändert.
+
+**Dabei gefunden und behoben:** Android meldet Speichermangel (`onLowMemory`) zum Teil
+erst eine Minute später. Im Emulator hat das ein frisch geladenes Modell mitten in der
+Antwort entladen, bei rund 10 GB frei. LU glaubt der Meldung jetzt nur, wenn das Modell
+in dem Moment nicht in den verfügbaren Speicher passt oder der Speicher knapp ist.
+
+### Lauf im Emulator mit geladenem Modell
+Android 14, 12 GB. Das Testmodell ist selbst erzeugt (2,5 GB, Zufallsgewichte), es lädt
+und schreibt wirklich, nur ohne Sinn. Der Speicher wurde mit einem Hilfsprogramm belegt,
+das Android nicht beenden kann, im zweiten Block dazu mit einer Hilfs-App aus vielen
+Hintergrund-Prozessen.
+
+| Lage | Ergebnis |
+|---|---|
+| 2,6 GB verfügbar, nichts weicht | 112 Textteile in 15 s, volles Tempo |
+| 2,2 GB verfügbar, nichts weicht | 2 Textteile in 15 s: das Modell passt nicht mehr ganz hinein |
+| 1,8 GB frei vor dem Start, Hintergrund-Apps offen | Android beendet 17 Prozesse, danach 2,7 GB verfügbar, volles Tempo, LU bleibt offen |
+| Antwort läuft, knapp (rund 0,8 GB) | LU wartet |
+| Antwort läuft, kritisch (509 MB) | nach 5 s entladen, Text und Hinweis stehen im Chat |
+| Senden, solange knapp | abgelehnt mit Bedarf, frei und gesamt |
+| Senden, sobald Platz ist | Modell lädt wieder und antwortet, die verspäteten Warnungen werden übergangen |
+| keine Antwort läuft, knapp (978 MB) | entladen, Hinweis mit „Load now" |
+
+LU lief in allen Läufen weiter, Android hat es nie beendet.
+
+### Tests
+Schwellen, Ablauf (knapp, warten, entladen, neu zählen), Ruhezeit nach einer Antwort,
+Satz am Ende einer abgebrochenen Antwort, verspätete Warnung. Hinweis und erneutes Laden
+in `engine-view.test.ts`. Rust 4144 grün, TypeScript 29 640 grün, clippy, `tsc -b` und
+eslint sauber, Android und iOS typgeprüft.
+
 ## Was nur ein echtes Gerät zeigt
-- Ob das 4B-Modell auf dem S25 Ultra bei rund 2,6 GB freiem Speicher wirklich lädt
-  und antwortet, ohne dass Android LU beendet, und wie schnell es dann ist.
-- Ob Samsungs Speicherverwaltung den Hintergrund rechtzeitig räumt.
-- Der Schutz danach ist auf neuen Geräten schwächer: Ab Android 14 bekommen Apps die
-  Stufe „RUNNING_CRITICAL" nicht mehr, auf die LU das Modell entlädt. Es bleibt die
-  Abfrage alle 5 Sekunden, und die gibt nur das Dokumentmodell frei.
-- Der neue Text wurde nicht auf einem Bildschirm angesehen.
+- Ob das 4B-Modell auf dem S25 Ultra bei rund 2,6 GB freiem Speicher lädt und flüssig
+  antwortet. Das hängt daran, wie viel Samsung im Hintergrund räumt.
+- Ob die Grenzen auf dem Gerät früh genug greifen, bevor Android LU beendet, und ob sie
+  im Alltag nicht zu früh greifen.
+- Wie langsam ein Modell wird, das nicht ganz in den Speicher passt. Das hängt am
+  Flash-Speicher des Geräts.
+- Während das Modell noch lädt, kann LU nicht abbrechen. Reicht es dann nicht, entlädt
+  LU es direkt danach.

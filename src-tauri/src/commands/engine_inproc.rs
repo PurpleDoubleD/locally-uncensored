@@ -278,7 +278,9 @@ impl MemoryNow {
 }
 
 /// Android: the share of the built-in memory, in percent, one model may count
-/// on when less than its need is free. Not measured on a phone: it stays under
+/// on when less than its need is free. Not measured on a phone. On the emulator
+/// a 2.4 GB model started at 1.8 GB free, and Android ended 17 background
+/// processes for it. It stays under
 /// the budgets the badges promise (44 percent on 12 GB,
 /// src/mobile/data/device-memory.ts).
 pub(crate) const ANDROID_MODEL_SHARE_PERCENT: u64 = 40;
@@ -1119,9 +1121,41 @@ struct Shared {
 pub struct InProcChild {
     cmd_tx: std_mpsc::Sender<Job>,
     abort: Arc<AtomicBool>,
+    duty: Arc<Duty>,
     cancel: CancellationToken,
     worker: Option<JoinHandle<()>>,
     server: Option<JoinHandle<()>>,
+}
+
+/// What the chat engine is doing, for the memory watch: a running answer is
+/// worth waiting for, and one that has to go is told why.
+#[derive(Default)]
+struct Duty {
+    answering: AtomicBool,
+    /// When the last answer ended. `None`: there was none yet.
+    last_answer: Mutex<Option<std::time::Instant>>,
+    stopping_for_memory: AtomicBool,
+}
+
+impl Duty {
+    fn answer<T>(&self, run: impl FnOnce() -> T) -> T {
+        self.answering.store(true, Ordering::Relaxed);
+        let done = run();
+        *self.last_answer.lock().unwrap_or_else(|p| p.into_inner()) = Some(std::time::Instant::now());
+        self.answering.store(false, Ordering::Relaxed);
+        done
+    }
+
+    /// No answer is running, and none ended a moment ago: between two steps
+    /// of an agent the engine rests for a second or two.
+    fn at_rest(&self, now: std::time::Instant) -> bool {
+        !self.answering.load(Ordering::Relaxed)
+            && self
+                .last_answer
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .is_none_or(|at| now.duration_since(at) >= REST_AFTER_ANSWER)
+    }
 }
 
 /// The "exit status" of an in-process engine. There is no process, but the
@@ -1133,6 +1167,17 @@ fn exited() -> std::process::ExitStatus {
 }
 
 impl InProcChild {
+    /// See [`Duty::at_rest`].
+    pub(crate) fn at_rest(&self) -> bool {
+        self.duty.at_rest(std::time::Instant::now())
+    }
+
+    /// Called before `kill` when memory is the reason: a running answer ends
+    /// with [`ANSWER_STOPPED_FOR_MEMORY`] instead of just breaking off.
+    pub(crate) fn stopping_for_memory(&self) {
+        self.duty.stopping_for_memory.store(true, Ordering::Relaxed);
+    }
+
     /// `Ok(Some(_))` once the worker thread has ended, which is the moment the
     /// model is gone. `Ok(None)` while it serves.
     pub fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
@@ -1296,6 +1341,7 @@ struct Ready {
 fn launch(kind: Kind, model_path: &str, n_ctx_req: u32, port: u16, gpu_layers: u32, tuning: LoadTuning) -> Result<Up, String> {
     let (cmd_tx, cmd_rx) = std_mpsc::channel::<Job>();
     let abort = Arc::new(AtomicBool::new(false));
+    let duty = Arc::new(Duty::default());
     let cancel = CancellationToken::new();
     let model_name = Path::new(model_path)
         .file_stem()
@@ -1326,6 +1372,7 @@ fn launch(kind: Kind, model_path: &str, n_ctx_req: u32, port: u16, gpu_layers: u
         ready_tx,
         cmd_rx,
         abort.clone(),
+        duty.clone(),
     );
 
     let (bind_tx, bind_rx) = std_mpsc::channel::<Result<(), String>>();
@@ -1336,6 +1383,7 @@ fn launch(kind: Kind, model_path: &str, n_ctx_req: u32, port: u16, gpu_layers: u
     let child = InProcChild {
         cmd_tx,
         abort,
+        duty,
         cancel,
         worker: Some(worker),
         server: Some(server),
@@ -1385,6 +1433,7 @@ fn spawn_worker(
     ready_tx: std_mpsc::Sender<Result<Ready, String>>,
     rx: std_mpsc::Receiver<Job>,
     abort: Arc<AtomicBool>,
+    duty: Arc<Duty>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let backend = match ensure_backend() {
@@ -1485,7 +1534,9 @@ fn spawn_worker(
                 Job::Stop => break,
                 Job::Chat(j) => {
                     if let Some(f) = format.as_ref() {
-                        run_chat(&model, &mut ctx, n_ctx, f, j, &abort);
+                        let out = j.out.clone();
+                        duty.answer(|| run_chat(&model, &mut ctx, n_ctx, f, j, &abort));
+                        say_if_stopped_for_memory(&duty, &out);
                     } else {
                         let _ = j.out.send(Item::Error(
                             "this server runs in embeddings mode and does not serve chat".into(),
@@ -1724,6 +1775,14 @@ fn send_pieces(out: &tokio::sync::mpsc::UnboundedSender<Item>, pieces: Vec<Piece
         }
     }
     true
+}
+
+/// The last item of an answer that was given up for memory. After a finished
+/// answer nobody reads it any more.
+fn say_if_stopped_for_memory(duty: &Duty, out: &tokio::sync::mpsc::UnboundedSender<Item>) {
+    if duty.stopping_for_memory.load(Ordering::Relaxed) {
+        let _ = out.send(Item::Error(ANSWER_STOPPED_FOR_MEMORY.to_string()));
+    }
 }
 
 fn run_chat(model: &LlamaModel, ctx: &mut LlamaContext, n_ctx: u32, format: &ChatFormat, job: ChatJob, abort: &AtomicBool) {
@@ -2653,9 +2712,39 @@ fn unload_for_memory(app: &tauri::AppHandle, level: &str, reaction: MemoryReacti
     tracing::warn!(target: "engine", level = %level, chat, embeddings, "unloaded for a memory warning");
     let _ = app.emit(
         MEMORY_UNLOAD_EVENT,
-        serde_json::json!({ "level": level, "chat": chat, "embeddings": embeddings, "message": message }),
+        serde_json::json!({ "level": if level == SIMULATED_WARNING { "critical" } else { level }, "chat": chat, "embeddings": embeddings, "message": message }),
     );
     (chat, embeddings)
+}
+
+/// A warning made by the app itself (acceptance builds). It counts as
+/// critical and is not held against what is free.
+pub(crate) const SIMULATED_WARNING: &str = "simulated";
+
+/// Android: is a critical warning of the system still true? It says so when no
+/// background app is left to end, and it can say so a minute late: on the
+/// emulator it took a freshly loaded model out of a running answer with 9 GB
+/// free. Believed when the model does not fit into what is available, or when
+/// the watch calls it short too. Without a measurement it is believed.
+pub(crate) fn critical_warning_holds(now: MemoryNow, model_bytes: u64) -> bool {
+    let (Some(available), Some(total)) = (now.available, now.total) else { return true };
+    available < model_bytes || shortage(available, total, model_bytes) != Shortage::None
+}
+
+/// The warning as it is acted on: a critical one that no longer holds is
+/// nothing. Everywhere but on Android the warning is taken as it comes.
+#[cfg(mobile)]
+fn warning_is_stale(state: &crate::state::AppState, level: &str) -> bool {
+    if !cfg!(target_os = "android") || level == "low" || level == SIMULATED_WARNING {
+        return false;
+    }
+    let model = state.bundled_engine.lock().ok().and_then(|g| g.as_ref().map(|e| e.model_path.clone()));
+    let model_bytes = model.and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0);
+    let stale = !critical_warning_holds(MemoryNow::read(), model_bytes);
+    if stale {
+        tracing::info!(target: "engine", level = %level, "a memory warning arrived late, there is room again");
+    }
+    stale
 }
 
 /// React to a memory warning of the system. Returns at once: stopping an
@@ -2676,6 +2765,9 @@ pub(crate) fn on_memory_warning(app: &tauri::AppHandle, level: &str) {
     let level = level.to_string();
     std::thread::spawn(move || {
         let state = app.state::<crate::state::AppState>();
+        if warning_is_stale(&state, &level) {
+            return;
+        }
         let chat_loaded = state.bundled_engine.lock().map(|g| g.is_some()).unwrap_or(false);
         let embed_loaded = state.bundled_embed.lock().map(|g| g.is_some()).unwrap_or(false);
         let reaction = memory_reaction(&level, chat_loaded, embed_loaded);
@@ -2695,10 +2787,124 @@ pub(crate) fn answer_warning_from_load(app: &tauri::AppHandle) -> bool {
 
     let Some(level) = take_warning_from_load() else { return false };
     let state = app.state::<crate::state::AppState>();
+    if warning_is_stale(&state, &level) {
+        return false;
+    }
     let chat_loaded = state.bundled_engine.lock().map(|g| g.is_some()).unwrap_or(false);
     let embed_loaded = state.bundled_embed.lock().map(|g| g.is_some()).unwrap_or(false);
     let reaction = memory_reaction(&level, chat_loaded, embed_loaded);
     unload_for_memory(app, &level, reaction, MEMORY_DURING_LOAD_MESSAGE).0
+}
+
+// ── Android: watching the memory (A182) ─────────────────────────────────────
+//
+// From Android 14 on an app on screen no longer hears that memory runs low
+// (TRIM_MEMORY_RUNNING_LOW and _CRITICAL are not sent any more). What still
+// arrives is onLowMemory, when no background app is left to end, and it can be
+// a minute late. The system's own lowMemory flag turns on when it is nearly
+// over. So LU looks itself, once a second, while a chat model is loaded.
+
+/// How often the watch looks.
+const WATCH_EVERY: Duration = Duration::from_secs(1);
+/// How long after an answer the engine counts as busy.
+const REST_AFTER_ANSWER: Duration = Duration::from_secs(5);
+/// Looks in a row that have to say "short". A dip while the system is ending
+/// other apps is no shortage.
+const SHORT_LOOKS: u32 = 3;
+/// And for "critical", where waiting costs more.
+const CRITICAL_LOOKS: u32 = 2;
+
+/// What a running answer ends with when the model had to go.
+pub(crate) const ANSWER_STOPPED_FOR_MEMORY: &str =
+    "The answer stops here because this device ran short of memory. The model was unloaded and loads again with your next message.";
+
+/// How short the memory is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shortage {
+    None,
+    /// The model goes as soon as no answer is running.
+    Short,
+    /// The model goes now. The next step is the end of the app.
+    Critical,
+}
+
+/// The lines. "Available" counts the pages of the mapped model file, because
+/// the system could take them back. So with the model whole in memory it is at
+/// least the size of the file, and half of that means the system has taken
+/// most of the model apart: on the emulator a 2.4 GB model wrote 7.5 tokens a
+/// second with 2.6 GB available and one in seven seconds with 2.2 GB. Half of
+/// the file is "short", a quarter is "critical". For small models a share of
+/// the built-in memory counts instead, 5 and 3 percent.
+pub(crate) fn shortage(available: u64, total: u64, model_bytes: u64) -> Shortage {
+    const MB: u64 = 1024 * 1024;
+    if available < (total / 100 * 3).max(200 * MB).max(model_bytes / 4) {
+        Shortage::Critical
+    } else if available < (total / 100 * 5).max(300 * MB).max(model_bytes / 2) {
+        Shortage::Short
+    } else {
+        Shortage::None
+    }
+}
+
+/// What the watch remembers from one look to the next.
+#[derive(Debug, Default)]
+pub(crate) struct MemoryWatch {
+    short: u32,
+    critical: u32,
+}
+
+impl MemoryWatch {
+    /// One look. The answer is what goes now. A shortage that meets a running
+    /// answer is not forgotten: the first look after it still counts it.
+    pub(crate) fn look(&mut self, now: Shortage, at_rest: bool) -> MemoryReaction {
+        self.short = if now >= Shortage::Short { self.short + 1 } else { 0 };
+        self.critical = if now == Shortage::Critical { self.critical + 1 } else { 0 };
+        if self.critical >= CRITICAL_LOOKS || (self.short >= SHORT_LOOKS && at_rest) {
+            *self = Self::default();
+            return MemoryReaction::UnloadEverything;
+        }
+        MemoryReaction::Nothing
+    }
+}
+
+/// Watch the memory until no chat model is loaded any more. One watch at a
+/// time; every load calls this once its model is in the state.
+#[cfg(target_os = "android")]
+pub(crate) fn watch_memory(app: &tauri::AppHandle) {
+    use tauri::Manager;
+
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    if WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<crate::state::AppState>();
+        let mut watch = MemoryWatch::default();
+        loop {
+            std::thread::sleep(WATCH_EVERY);
+            let engine = state.bundled_engine.lock().ok().and_then(|g| g.as_ref().map(|e| (e.child.at_rest(), e.model_path.clone())));
+            let Some((at_rest, model_path)) = engine else {
+                WATCHING.store(false, Ordering::SeqCst);
+                // A load that finished between the look and this line was told
+                // that somebody is watching.
+                let loaded = state.bundled_engine.lock().map(|g| g.is_some()).unwrap_or(false);
+                if loaded && !WATCHING.swap(true, Ordering::SeqCst) {
+                    continue;
+                }
+                return;
+            };
+            let now = MemoryNow::read();
+            let (Some(available), Some(total)) = (now.available, now.total) else { continue };
+            let model_bytes = std::fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0);
+            let level = shortage(available, total, model_bytes);
+            let reaction = watch.look(level, at_rest);
+            if reaction != MemoryReaction::Nothing {
+                tracing::warn!(target: "engine", available_mb = available / (1024 * 1024), at_rest, ?level, "memory is short, the model goes");
+                unload_for_memory(&app, "critical", reaction, MEMORY_UNLOAD_MESSAGE);
+            }
+        }
+    });
 }
 
 #[cfg(test)]
@@ -3433,6 +3639,87 @@ mod tests {
         assert!(ram_verdict(u64::MAX / 400, MemoryNow { available: None, ..android(0, 11 * GB) }).is_ok());
     }
 
+    // ── Android: the memory watch (A182) ────────────────────────────────────
+
+    #[test]
+    fn the_lines_of_the_watch_follow_the_model_and_the_built_in_memory() {
+        // The 4B model on a 12 GB phone: 1291 and 645 MB.
+        let big = |available: u64| shortage(available * MB, 11 * GB, QWEN35_4B);
+        assert_eq!(big(1300), Shortage::None);
+        assert_eq!(big(1290), Shortage::Short);
+        assert_eq!(big(650), Shortage::Short);
+        assert_eq!(big(640), Shortage::Critical);
+        // A 400 MB model on the same phone: 563 and 337 MB.
+        let small = |available: u64| shortage(available * MB, 11 * GB, 400 * MB);
+        assert_eq!(small(570), Shortage::None);
+        assert_eq!(small(560), Shortage::Short);
+        assert_eq!(small(330), Shortage::Critical);
+        // 3.7 GB, a 4 GB phone: the floors count.
+        let four = |available: u64| shortage(available * MB, 3789 * MB, 400 * MB);
+        assert_eq!(four(310), Shortage::None);
+        assert_eq!(four(290), Shortage::Short);
+        assert_eq!(four(190), Shortage::Critical);
+    }
+
+    /// Found on the emulator: the warning came 80 seconds after the shortage
+    /// and hit the next model, in the middle of its answer.
+    #[test]
+    fn a_warning_that_comes_late_unloads_nothing() {
+        assert!(!critical_warning_holds(android(9000 * MB, 11 * GB), QWEN35_4B), "there is room again");
+        // The model does not fit into what is there: every word costs seconds.
+        assert!(critical_warning_holds(android(1890 * MB, 11 * GB), QWEN35_4B));
+        assert!(critical_warning_holds(android(500 * MB, 11 * GB), 0), "short without a model as well");
+        assert!(critical_warning_holds(MemoryNow { available: None, ..android(0, 11 * GB) }, QWEN35_4B), "unknown is believed");
+        // The one the acceptance build makes always works.
+        assert_eq!(memory_reaction(SIMULATED_WARNING, true, true), MemoryReaction::UnloadEverything);
+    }
+
+    #[test]
+    fn a_shortage_unloads_a_resting_model_and_a_dip_does_not() {
+        let mut watch = MemoryWatch::default();
+        for level in [Shortage::Short, Shortage::Short, Shortage::None, Shortage::Short, Shortage::Short] {
+            assert_eq!(watch.look(level, true), MemoryReaction::Nothing);
+        }
+        assert_eq!(watch.look(Shortage::Short, true), MemoryReaction::UnloadEverything);
+        // The next model starts with a clean count.
+        assert_eq!(watch.look(Shortage::Short, true), MemoryReaction::Nothing);
+    }
+
+    #[test]
+    fn a_running_answer_is_waited_for_until_it_gets_critical() {
+        let mut watch = MemoryWatch::default();
+        for _ in 0..60 {
+            assert_eq!(watch.look(Shortage::Short, false), MemoryReaction::Nothing);
+        }
+        assert_eq!(watch.look(Shortage::Short, true), MemoryReaction::UnloadEverything, "the answer is done");
+
+        let mut watch = MemoryWatch::default();
+        assert_eq!(watch.look(Shortage::Critical, false), MemoryReaction::Nothing);
+        assert_eq!(watch.look(Shortage::Critical, false), MemoryReaction::UnloadEverything);
+    }
+
+    #[test]
+    fn the_engine_rests_a_moment_after_its_last_answer() {
+        let duty = Duty::default();
+        let now = std::time::Instant::now();
+        assert!(duty.at_rest(now), "just loaded, nothing asked");
+        duty.answer(|| assert!(!duty.at_rest(now + Duration::from_secs(60)), "an answer is running"));
+        let now = std::time::Instant::now();
+        assert!(!duty.at_rest(now), "an agent may ask again at once");
+        assert!(duty.at_rest(now + REST_AFTER_ANSWER));
+    }
+
+    #[test]
+    fn an_answer_given_up_for_memory_ends_with_a_sentence() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Item>();
+        let duty = Duty::default();
+        say_if_stopped_for_memory(&duty, &tx);
+        assert!(rx.try_recv().is_err(), "any other stop says nothing");
+        duty.stopping_for_memory.store(true, Ordering::Relaxed);
+        say_if_stopped_for_memory(&duty, &tx);
+        assert!(matches!(rx.try_recv(), Ok(Item::Error(e)) if e == ANSWER_STOPPED_FOR_MEMORY));
+    }
+
     // ── The handle ──────────────────────────────────────────────────────────
 
     fn handle_around(worker: JoinHandle<()>, server: JoinHandle<()>) -> (InProcChild, std_mpsc::Receiver<Job>, CancellationToken) {
@@ -3441,6 +3728,7 @@ mod tests {
         let child = InProcChild {
             cmd_tx,
             abort: Arc::new(AtomicBool::new(false)),
+            duty: Arc::default(),
             cancel: cancel.clone(),
             worker: Some(worker),
             server: Some(server),
@@ -3499,6 +3787,7 @@ mod tests {
         let mut child = InProcChild {
             cmd_tx,
             abort: Arc::new(AtomicBool::new(false)),
+            duty: Arc::default(),
             cancel,
             worker: Some(worker),
             server: Some(server),

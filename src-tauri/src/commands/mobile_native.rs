@@ -30,7 +30,9 @@ pub fn setup(app: &AppHandle) {
     let handle = app.clone();
     native.on_event(move |event, payload| {
         if event == events::MEMORY_WARNING {
-            let level = payload.get("level").and_then(|l| l.as_str()).unwrap_or("critical").to_string();
+            let word = |key: &str| payload.get(key).and_then(|v| v.as_str());
+            let simulated = crate::commands::engine_inproc::SIMULATED_WARNING;
+            let level = if word("source") == Some(simulated) { simulated } else { word("level").unwrap_or("critical") }.to_string();
             crate::commands::engine_inproc::on_memory_warning(&handle, &level);
         }
     });

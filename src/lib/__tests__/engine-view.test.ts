@@ -17,6 +17,9 @@
  *
  * Run: npx vitest run src/lib/__tests__/engine-view.test.ts
  */
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
@@ -72,7 +75,7 @@ vi.mock('../../api/backend', async (orig) => ({
   },
 }))
 
-import { ensureBuiltinEngineAlive } from '../../api/builtin-ensure'
+import { ensureBuiltinEngineAlive, explainEngineTransportMessage } from '../../api/builtin-ensure'
 import { useLuEngineSwitchStore } from '../../stores/luEngineSwitchStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useProviderStore } from '../../stores/providerStore'
@@ -320,6 +323,14 @@ describe('after the system took the memory back', () => {
     await refreshEngineView()
     expect(__engineFactsForTests().memoryNote).toBeNull()
     expect(__engineFactsForTests().loadedName).toBe('Qwen3-0.6B-Q4_K_M')
+  })
+
+  // A182: the sentence a running answer ends with must reach the chat as it is, not as "the engine does not answer".
+  it('an answer given up for memory keeps the sentence of the engine', () => {
+    const rust = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../src-tauri/src/commands/engine_inproc.rs'), 'utf8')
+    const said = /ANSWER_STOPPED_FOR_MEMORY: &str =\s*"([^"]+)"/.exec(rust)![1]
+    expect(said).toBe('The answer stops here because this device ran short of memory. The model was unloaded and loads again with your next message.')
+    expect(explainEngineTransportMessage(said, 'http://127.0.0.1:8127/v1')).toBeNull()
   })
 
   it('an unload of the document reader alone is not an unload of the chat model', () => {
