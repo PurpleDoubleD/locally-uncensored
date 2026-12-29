@@ -12,6 +12,8 @@ import type { ImageRef } from './image-ref'
  *   the source (TextEncodeQwenImage21 `resolution`, as `editCanvas` mirrors).
  * - Qwen-Image-Edit 2509/2511 goes through FluxKontextImageScale, which picks
  *   the trained size closest to the source, about one megapixel.
+ * - FLUX.3 scales the source to one megapixel (ReferenceMultiLatent), and its
+ *   autoencoder crops to its grid of 16.
  * - Every other edit encodes the source as it is (VAEEncode).
  *
  * An estimate for the size line and the 4096 limit: the HiRes node itself
@@ -41,5 +43,10 @@ export function editHiresBase(opts: {
     return editCanvas(qwenEditResolution(width, height), source)
   }
   if (modelType === 'qwenimage1' && modelName && isQwenImageEditModel(modelName)) return editCanvas(1024, source)
+  if (modelType === 'flux3') {
+    const scale = Math.sqrt((1024 * 1024) / (source.width * source.height))
+    const side = (v: number) => Math.max(16, Math.floor(Math.round(v * scale) / 16) * 16)
+    return { width: side(source.width), height: side(source.height) }
+  }
   return { width: source.width, height: source.height }
 }
