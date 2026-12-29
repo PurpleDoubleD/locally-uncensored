@@ -5,9 +5,10 @@
 // (A183, Discord 26.12.2026).
 import type { DragEvent } from 'react'
 
-/** Over a place. One that takes nothing right now (all slots used) shows it as
- *  refused. It still claims the event: left alone, the browser would open the
- *  file in place of the app. */
+/** Over a place. One that takes nothing right now (all slots used) asks for the
+ *  "not here" cursor; the Mac's WebKit still drops a file, so dropOnSlot counts
+ *  on its own. It claims the event either way: left alone, the browser would
+ *  open the file in place of the app. */
 export function dragOverSlot(e: DragEvent, takes: boolean): void {
   e.preventDefault()
   e.stopPropagation()
