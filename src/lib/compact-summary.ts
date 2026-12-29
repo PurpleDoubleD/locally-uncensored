@@ -43,6 +43,7 @@
  */
 
 import { estimateTokens, attachNoteToUserMaterial } from './context-compaction'
+import { withoutOwnRefusal } from './own-refusal'
 
 /** One section of the summary, in the order they are asked for and rendered. */
 export interface CompactSummary {
@@ -181,11 +182,17 @@ export interface TranscriptTurn {
  * Head-and-tail, not head-only: the last turns before the cut are the ones the
  * conversation is standing on right now, and a head-only cap would summarise
  * the beginning of a long run and lose the part that matters most.
+ *
+ * The filter's own refusal sentence is left out of answers and tool results
+ * (lib/own-refusal.ts). What the person wrote goes in word for word.
  */
 export function renderTranscript(turns: TranscriptTurn[], maxChars = DEFAULT_TRANSCRIPT_CHARS): string {
   const lines = turns
     .filter((t) => typeof t.content === 'string' && t.content.trim() !== '')
-    .map((t) => `${t.role}: ${stripCompactSummary(t.content).trim()}`)
+    .map((t) => {
+      const text = stripCompactSummary(t.content).trim()
+      return `${t.role}: ${t.role === 'user' ? text : withoutOwnRefusal(text)}`
+    })
   const whole = lines.join('\n\n')
   if (whole.length <= maxChars) return whole
   const half = Math.floor(maxChars / 2)
@@ -298,7 +305,7 @@ export function buildMergePrompt(
   opts: CompactPromptOptions = {},
 ): string {
   const transcript = renderTranscript(turns, opts.maxTranscriptChars)
-  const record = summaryParts(previous).join('\n\n')
+  const record = withoutOwnRefusal(summaryParts(previous).join('\n\n'))
   const length = lengthRule(opts.maxSummaryChars, true)
   const focus = opts.focus?.trim()
   const focusLine = focus
@@ -499,7 +506,7 @@ function summaryParts(s: CompactSummary): string[] {
 export function renderCompactSummary(s: CompactSummary): string {
   const parts = summaryParts(s)
   if (!parts.length) return ''
-  return `${COMPACT_OPEN}\n${COMPACT_PREAMBLE}\n\n${parts.join('\n\n')}\n${COMPACT_CLOSE}`
+  return `${COMPACT_OPEN}\n${COMPACT_PREAMBLE}\n\n${withoutOwnRefusal(parts.join('\n\n'))}\n${COMPACT_CLOSE}`
 }
 
 /**
@@ -943,7 +950,8 @@ export function applyStoredCompaction<T extends IdentifiedMessage>(
 
   // Seit 3.0.7: ab dem neuesten zusammengefuehrten Stand, nicht mehr immer ab
   // dem ersten Datensatz. Alte Chats ohne einen solchen schicken die Kette.
-  const rendered = chainToSend(kette, letzter).map((r) => r.summary).join('\n\n')
+  // A record written before 4.0.0 may still carry the filter's sentence.
+  const rendered = withoutOwnRefusal(chainToSend(kette, letzter).map((r) => r.summary).join('\n\n'))
   return spliceSummary(
     messages as unknown as Array<T & { role: string }>,
     schnitt + 1,

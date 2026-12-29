@@ -15,6 +15,7 @@ import { extractJsonObject } from './json-scan'
 import { isRecord, asString, asStringArray } from '../types/json-guards'
 import type { MemoryType } from '../types/agent-mode'
 import { onlyStatesAGap } from './memory-gap'
+import { withoutOwnRefusal } from './own-refusal'
 
 export interface ExtractedMemory {
   type: MemoryType
@@ -68,7 +69,7 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 ${userMessage.substring(0, 500)}
 
 ## Assistant replied:
-${assistantResponse.substring(0, 500)}
+${withoutOwnRefusal(assistantResponse).substring(0, 500)}
 
 Analyze this exchange. What (if anything) should be remembered?`
 
@@ -341,8 +342,8 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 {"action": "ADD|UPDATE|NOOP", "targetId": "<id or omit>", "mergedContent": "<merged text or omit>"}`
 
   const userPrompt = `## New fact
-title: ${newFact.title.substring(0, 120)}
-content: ${newFact.content.substring(0, 500)}
+title: ${withoutOwnRefusal(newFact.title).substring(0, 120)}
+content: ${withoutOwnRefusal(newFact.content).substring(0, 500)}
 
 How does this new fact relate to the existing memories? Respond with the JSON decision.`
 

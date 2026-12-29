@@ -67,6 +67,7 @@ import {
 } from './compact-summary'
 import { resolveCompactThreshold } from './compact-trigger'
 import { formatCount } from './formatters'
+import { withoutOwnRefusal } from './own-refusal'
 import { useChatStore } from '../stores/chatStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { COMPACTING_ACTIVITY, useRunActivityStore } from '../stores/runActivityStore'
@@ -202,7 +203,7 @@ function callsLine(m: DecayMessage): string {
  */
 export function runTurn(m: DecayMessage, resultChars = RUN_RESULT_CHARS): TranscriptTurn {
   const text = stripCompactSummary(textOf(m))
-  if (isToolResult(m)) return { role: 'tool result', content: headTail(text, resultChars) }
+  if (isToolResult(m)) return { role: 'tool result', content: headTail(withoutOwnRefusal(text), resultChars) }
   if (m.role === 'assistant') {
     const calls = callsLine(m)
     return { role: 'assistant', content: [text.trim(), calls].filter(Boolean).join('\n') }
