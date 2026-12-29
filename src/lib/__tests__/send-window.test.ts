@@ -8,6 +8,7 @@
  * budget itself, and the denominator the user sees.
  */
 
+import { builtAnchor } from '../../stores/sendSizeStore'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
@@ -139,7 +140,7 @@ describe('A2: the counter divides by the send window', () => {
 
   it('feeds the built-request size in as the numerator', () => {
     expect(src).toMatch(/useSendSizeStore/)
-    expect(src).toMatch(/atMessageCount: sent\.atMessageCount/)
+    expect(src).toMatch(/\? builtAnchor\(sent\)/)
   })
 
   it('explains the cap and the decay in the tooltip', () => {
@@ -191,7 +192,12 @@ describe('A2 meter honesty: the tool catalog is part of the request', () => {
       resolve(__dirname, '..', '..', 'components', 'chat', 'TokenCounter.tsx'),
       'utf8',
     )
-    expect(src).toMatch(/tokens: sent\.tokens \+ sent\.toolsTokens/)
+    expect(src).toMatch(/\? builtAnchor\(sent\)/)
+    const report = { tokens: 732, toolsTokens: 1856, window: 64000, atMessageCount: 2, trimmedResults: 0, savedChars: 0 }
+    expect(builtAnchor(report)).toEqual({ tokens: 2588, atMessageCount: 2 })
+    // Read high by the estimate: in the model's own tokens. Never larger (A186).
+    expect(builtAnchor({ ...report, calibration: 0.75 }).tokens).toBe(1941)
+    expect(builtAnchor({ ...report, calibration: 1.25 }).tokens).toBe(2588)
   })
 
   it('the numerator really moves by the catalog, it is not a cosmetic field', () => {

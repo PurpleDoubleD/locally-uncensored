@@ -5,7 +5,7 @@ import { formatContextWindow } from '../../../../../lib/formatters'
 import { getMobileContextCap } from '../../../../../lib/model-slot'
 import { isModelVisible, KEEP_AFTER_COMPACT } from '../../../../../lib/run-compact-command'
 import { computeContextFill } from '../../../../../lib/token-usage'
-import { useSendSizeStore } from '../../../../../stores/sendSizeStore'
+import { builtAnchor, useSendSizeStore } from '../../../../../stores/sendSizeStore'
 import { useSettingsStore } from '../../../../../stores/settingsStore'
 import { MOBILE_MAX_CTX } from '../../../../lib/device-fit'
 import { useSheet } from '../../../../nav'
@@ -55,7 +55,7 @@ export function ContextPage({ chat }: { chat: ChatSettings }) {
   const cloudWindows = useSettingsStore((s) => s.settings.cloudSendWindowByModel)
 
   const messages = conversation?.messages ?? []
-  const fill = computeContextFill(messages, sent ? { tokens: sent.tokens + sent.toolsTokens, atMessageCount: sent.atMessageCount } : undefined)
+  const fill = computeContextFill(messages, sent ? builtAnchor(sent) : undefined)
   const window = ctx.sendWindow > 0 ? ctx.sendWindow : ctx.contextWindow
   // A model of this phone: the figure of the chip, by the counting the request is cut with (round 16, F11).
   const meter = usePhoneMeter(chat.key, window)

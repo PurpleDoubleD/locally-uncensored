@@ -150,11 +150,11 @@ import { noteStoppedIfEmpty } from '../lib/stopped-note'
 import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { buildLoopRecheck, loopPassSaysDone } from '../lib/agent-commands'
 import { applyStoredCompaction } from '../lib/compact-summary'
-import { maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
+import { maybeAutoCompact, measuredFactor, runCompactStateForTurn } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
 import { TokenCalibration } from '../lib/token-calibration'
-import { compactRunMidway, runCompactionDue, MEMORY_FLUSH_NOTE } from '../lib/run-compact-midway'
+import { compactRunMidway, runCompactAt, runCompactionDue, MEMORY_FLUSH_NOTE } from '../lib/run-compact-midway'
 import { generateEmbeddings } from '../api/rag'
 import { truncateToolResult } from '../lib/truncate-tool-result'
 import { fitRequestForPhone, measuredRequest, phoneFitApplies, phoneResultChars, questionOf, withPhoneToolCap, type PhoneMeasure } from '../lib/phone-context-fit'
@@ -1789,7 +1789,9 @@ export function useAgentChat() {
     /** Size of the tool catalogue the step before sent. Zero before the first step. */
     let catalogTokens = 0
     // The run's estimate held against the model's own count (lib/token-calibration.ts).
-    const calib = new TokenCalibration()
+    // A186: on a local model an estimate that reads high is corrected too, from
+    // the first step on where the run before measured it.
+    const calib = new TokenCalibration({ readsHighToo: !isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)), start: convId ? measuredFactor(convId, activeModel) : undefined })
     let stepEstimate = 0
     // Canonical arguments (lib/agent-core/repeat-note.ts): a re-ordered or
     // re-spaced copy of a call is the same call.
@@ -2086,6 +2088,16 @@ export function useAgentChat() {
         // (fitToWindow) shortens turns before the trim has engaged.
         const underTheFit = budgetBelowTheFit(besideCatalog, calib.budget(agentCtx), catalogTokens, decayOn)
         const sendBudget = personaNote ? Math.max(1, underTheFit - noteTokens(personaNote)) : underTheFit
+        // A186: "Compact at" as a share of the window the counter shows.
+        const compactAt = runCompactAt(settings, {
+          providerId,
+          modelWindow: agentCtx,
+          localBackend: sendsToALanBackend(providerId, activeModel),
+          inEstimate: (tokens) => calib.budget(tokens),
+          catalogTokens: catalogTokens + (personaNote ? noteTokens(personaNote) : 0),
+          trimBudget: sendBudget,
+          hysteresis: decayOn,
+        })
         let sendMessages: ChatMessage[] = agentMessages.slice()
         let trimmedReadKeys: ReadonlySet<string> = NO_TRIMMED_KEYS
         try {
@@ -2121,7 +2133,7 @@ export function useAgentChat() {
           }).messages
           let stepWindow = windowOf(agentMessages)
           if (fullToolRun && !memoryFlushDone && runCompactionDue({
-            messages: stepWindow, budgetTokens: sendBudget, modelWindow: agentCtx, activeModel, state: laufVerdichtung, decay: { enabled: decayOn },
+            messages: compactAt === null ? stepWindow : agentMessages, budgetTokens: sendBudget, compactAt, modelWindow: agentCtx, activeModel, state: laufVerdichtung, decay: { enabled: decayOn },
           })) {
             memoryFlushDone = true
             agentMessages.push({ role: 'user', content: MEMORY_FLUSH_NOTE } as ChatMessage)
@@ -2130,8 +2142,9 @@ export function useAgentChat() {
           const verdichtet = memoryFlushDone && agentMessages[agentMessages.length - 1]?.content === MEMORY_FLUSH_NOTE
             ? { compacted: false as const, messages: agentMessages }
             : await compactRunMidway({
-            messages: stepWindow,
+            messages: compactAt === null ? stepWindow : agentMessages,
             budgetTokens: sendBudget,
+            compactAt,
             modelWindow: agentCtx,
             activeModel,
             convId,
@@ -2174,6 +2187,7 @@ export function useAgentChat() {
               trimmedResults: built.trimmedCount,
               savedChars: built.savedChars,
               calibration: calib.factor,
+              model: activeModel,
             })
             if (built.trimmedCount > 0 || built.prunedPlans > 0 || built.droppedImages > 0) {
               const auditId = useToolAuditStore.getState().record({

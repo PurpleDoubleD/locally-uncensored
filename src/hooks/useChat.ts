@@ -3,7 +3,7 @@ import { noteSentSystemPrompt } from '../stores/contextBreakdownStore'
 import { create } from "zustand"
 import { frameFlush } from '../lib/frame-flush'
 import { beginReplyWrite } from '../stores/replyWriteStore'
-import { sendWindowFor } from '../lib/send-window'
+import { isPaidProvider, sendWindowFor } from '../lib/send-window'
 import { markCannotThink } from '../lib/model-compatibility'
 import { v4 as uuid } from "uuid"
 import { questionOnDisk, useChatStore } from "../stores/chatStore"
@@ -41,7 +41,7 @@ import { isTooManyMessagesError, halveHistory, TOO_MANY_MESSAGES_MAX_HALVINGS } 
 import { requestGenerationCancel } from "../api/vram-handoff"
 import { useAgentChat } from "./useAgentChat"
 import { parseAgentCommand, parseLoopSpec } from '../lib/agent-commands'
-import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact } from '../lib/run-compact-command'
+import { runCompactForConversation, compactOutcomeMessage, estimateFactorOf, maybeAutoCompact } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { applyStoredCompaction } from '../lib/compact-summary'
 import { planResend } from '../lib/resend-plan'
@@ -1553,6 +1553,17 @@ export function useChat() {
     //
     // Costs nothing when auto-compact is switched off: maybeAutoCompact reads
     // the switch first and returns on the cheap path.
+    //
+    // A186: the budget, the last check and the question below count with the
+    // estimate. Where the model's own counts say it reads high on this chat,
+    // they are read that much larger, or the trim runs far below the
+    // threshold the person set. Not on a billed model: a larger budget there
+    // is a larger bill.
+    const convBeforeSend = useChatStore.getState().conversations.find((c) => c.id === convId) ?? conv
+    const estimateFactor = isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel))
+      ? 1
+      : estimateFactorOf(convBeforeSend, activeModel, systemPrompt, modelWindowTokens)
+    const windowInEstimate = Math.floor(modelWindowTokens / estimateFactor)
     if (autoCompactOn(settings)) {
       // 3.0.7: would the send budget below trim this payload? Then the
       // summary goes first. The trim measures with the token estimate and the
@@ -1561,7 +1572,7 @@ export function useChat() {
       // turns while auto compact still read 'below' (Windows run, 32K). The
       // probe is the payload below without its per message decorations, which
       // are a few tokens each and do not move a 15 percent trigger.
-      const convBefore = useChatStore.getState().conversations.find((c) => c.id === convId) ?? conv
+      const convBefore = convBeforeSend
       const trimImminent = sendBudgetWouldTrim(
         [
           ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
@@ -1577,6 +1588,7 @@ export function useChat() {
           contextDecay: settings.contextDecay,
           localBackend: sendsToALanBackend(providerId, activeModel),
           answerTokens: settings.maxTokens,
+          estimateFactor,
         },
       )
       await maybeAutoCompact({
@@ -1675,6 +1687,7 @@ export function useChat() {
       // schon mit (useAgentChat, useCodex, useABCompare, run-compact-command).
       localBackend: sendsToALanBackend(providerId, activeModel),
       answerTokens: settings.maxTokens,
+      estimateFactor,
       notice: 'chat' as const,
     }
 
@@ -1741,7 +1754,7 @@ export function useChat() {
     // never past it. Ollama would cut the start of the chat silently. The
     // verdict is acted on inside the try below, so the turn ends with the
     // sentence that says why (explainSendRefusal), never with nothing.
-    const fitted = fitToWindow(continued ?? budgeted, modelWindowTokens, 0, {
+    const fitted = fitToWindow(continued ?? budgeted, windowInEstimate, 0, {
       steady: chatBudgetHysteresis({ providerId, localBackend: sendsToALanBackend(providerId, activeModel) }),
     })
     const messages = fitted.messages

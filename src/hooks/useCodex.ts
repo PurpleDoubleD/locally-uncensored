@@ -10,11 +10,11 @@ import { markCannotThink } from '../lib/model-compatibility'
 import { v4 as uuid } from 'uuid'
 import { useCodexStore } from '../stores/codexStore'
 import { useModelStore } from '../stores/modelStore'
-import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
+import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact, measuredFactor, runCompactStateForTurn } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
 import { TokenCalibration } from '../lib/token-calibration'
-import { compactRunMidway } from '../lib/run-compact-midway'
+import { compactRunMidway, runCompactAt } from '../lib/run-compact-midway'
 import { applyStoredCompaction } from '../lib/compact-summary'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useChatStore, flushChatPersist } from '../stores/chatStore'
@@ -1356,7 +1356,9 @@ export function useCodex() {
     // The catalogue size of the step before, for the fit check (fit-to-window).
     let lastToolsEstimate = 0
     // The run's estimate held against the model's own count (lib/token-calibration.ts).
-    const calib = new TokenCalibration()
+    // A186: on a local model an estimate that reads high is corrected too, from
+    // the first step on where the run before measured it.
+    const calib = new TokenCalibration({ readsHighToo: !isPaidProvider(providerId, sendsToALanBackend(providerId, activeModel)), start: measuredFactor(convId, activeModel) })
     const numCtx: number = await resolveAgentNumCtx(
       modelId, providerId, settings.contextWindowOverride, activeModel,
     )
@@ -1588,6 +1590,17 @@ export function useCodex() {
           // asked about this window, as it always was. See the same lines
           // in useAgentChat.ts.
           const stepBudget = budgetBelowTheFit(sendWindow, calib.budget(numCtx), lastToolsEstimate, decayOn)
+          // A186: "Compact at" as a share of the window the counter shows.
+          // Where the server showed it takes less, stepBudget holds it lower.
+          const compactAt = runCompactAt(settings, {
+            providerId,
+            modelWindow: numCtx,
+            localBackend: sendsToALanBackend(providerId, activeModel),
+            inEstimate: (tokens) => calib.budget(tokens),
+            catalogTokens: lastToolsEstimate,
+            trimBudget: stepBudget,
+            hysteresis: decayOn,
+          })
           const windowOf = (all: ChatMessage[]) => trimWorkingHistory(all, stepBudget, {
             enabled: decayOn,
             hysteresis: decayOn,
@@ -1596,8 +1609,9 @@ export function useCodex() {
           }).messages
           let stepWindow = windowOf(messages)
           const verdichtet = await compactRunMidway({
-            messages: stepWindow,
+            messages: compactAt === null ? stepWindow : messages,
             budgetTokens: sendWindow,
+            compactAt,
             modelWindow: numCtx,
             activeModel,
             convId,
@@ -1632,6 +1646,7 @@ export function useCodex() {
               trimmedResults: built.trimmedCount,
               savedChars: built.savedChars,
               calibration: calib.factor,
+              model: activeModel,
             })
             // Without a trace, support cannot tell decay apart from model
             // flakiness: a run that re-reads a file looks identical either

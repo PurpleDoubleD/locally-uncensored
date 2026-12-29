@@ -55,6 +55,13 @@
  * reported anything yet), and adding them would put a user's 0.8 at 0.6 —
  * far enough off the setting that the number in Settings would stop meaning
  * anything. The worst single margin applies.
+ *
+ * And they come off the ROOM AT THE TOP, not off the setting (A186). The
+ * margin is there so an estimate that is wrong does not overflow the window,
+ * and at 50 % nothing overflows. Taken off every threshold, it made 85 % of
+ * 64K into 82 or 73 %, and 50 % into 38. Now it lowers the highest point a
+ * window can carry (compactThresholdCeiling), and a threshold below that is
+ * exactly the one the person set.
  */
 
 /** Where the fill number came from. Mirrors ContextFill['source']. */
@@ -240,13 +247,14 @@ export function adaptiveCompactThreshold(window: number): number {
 }
 
 /**
- * The highest threshold a window can carry: past it the summary call itself
- * no longer fits beside the payload. A fixed threshold the user set is held
- * under this, so a 95 % on an 8K model still compacts while it can.
+ * The highest threshold a window can carry: past it there is no room for the
+ * answer (the last check, lib/fit-to-window.ts, shortens turns from the same
+ * 12 % on), or for the summary on a small window. A fixed threshold the user
+ * set is held under this. Settings says so next to the field.
  */
 export function compactThresholdCeiling(window: number): number {
   if (!(Number.isFinite(window) && window > 0)) return MAX_THRESHOLD
-  const raw = 1 - SUMMARY_RESERVE_TOKENS / window
+  const raw = 1 - Math.max(SUMMARY_RESERVE_TOKENS / window, ANSWER_ROOM_SHARE)
   return Math.round(Math.min(MAX_THRESHOLD, Math.max(MIN_THRESHOLD, raw)) * 100) / 100
 }
 
@@ -309,7 +317,7 @@ export function shouldAutoCompact(input: CompactTriggerInput): CompactTriggerRes
   const margin = confidenceMargin(input)
   const effectiveThreshold = threshold === null
     ? 0
-    : Math.max(MIN_EFFECTIVE_THRESHOLD, threshold - margin)
+    : Math.max(MIN_EFFECTIVE_THRESHOLD, Math.min(threshold, compactThresholdCeiling(input.window) - margin))
   const ratio = input.window > 0 ? input.used / input.window : 0
   const no = (reason: CompactTriggerReason): CompactTriggerResult => ({
     shouldCompact: false, ratio, effectiveThreshold, margin, reason,

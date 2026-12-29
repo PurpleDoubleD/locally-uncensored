@@ -40,7 +40,9 @@ import {
   summaryTokens,
   type TranscriptTurn,
 } from './compact-summary'
-import { estimateTokens } from './context-compaction'
+import { estimateMessageTokens, estimateTokens, MAX_SEND_MESSAGES } from './context-compaction'
+import { plainHistoryTurns } from './plain-history'
+import { chatEstimateFactor } from './token-calibration'
 import { computeContextFill, type FillMessage } from './token-usage'
 import {
   shouldAutoCompact,
@@ -48,12 +50,12 @@ import {
   resolveCompactThreshold,
   MIN_MESSAGES_SINCE_COMPACT,
 } from './compact-trigger'
-import { budgetBesideTheCatalog, effectiveSendWindow, sendWindowFor } from './send-window'
-import { MAX_RUN_FAILURES, newRunCompactState, runCompactionDue, type RunCompactState } from './run-compact-midway'
+import { budgetBesideTheCatalog, compactWindow, effectiveSendWindow, sendWindowFor } from './send-window'
+import { MAX_RUN_FAILURES, newRunCompactState, runCompactAt, runCompactionDue, type RunCompactState } from './run-compact-midway'
 import { log } from './logger'
-import { budgetBelowTheFit } from './fit-to-window'
+import { answerRoom, budgetBelowTheFit } from './fit-to-window'
 import { sendsToALanBackend } from './lan-openai-slot'
-import { useSendSizeStore } from '../stores/sendSizeStore'
+import { builtAnchor, useSendSizeStore } from '../stores/sendSizeStore'
 import { COMPACTING_ACTIVITY, useRunActivityStore } from '../stores/runActivityStore'
 import type { CompactionRecord, Message } from '../types/chat'
 import { formatCount } from './formatters'
@@ -121,7 +123,7 @@ function contextFillOf(conv: { id: string; messages: Message[] }) {
   const sent = useSendSizeStore.getState().byConv[conv.id]
   return computeContextFill(
     conv.messages as unknown as FillMessage[],
-    sent ? { tokens: sent.tokens + sent.toolsTokens, atMessageCount: sent.atMessageCount } : undefined,
+    sent ? builtAnchor(sent) : undefined,
   )
 }
 
@@ -459,7 +461,7 @@ export function compactOutcomeMessage(outcome: CompactOutcome): string {
  */
 export async function resolveSendWindow(
   activeModel: string,
-): Promise<{ window: number; isTrue: boolean; modelWindow: number }> {
+): Promise<{ window: number; compactWindow: number; isTrue: boolean; modelWindow: number }> {
   const { modelId } = getProviderForModel(activeModel)
   // Der Aufloeser sagt jetzt selbst, ob er gemessen oder geraten hat. Hier
   // stand `window !== 8192`: ein Ratespiel an der Zahl, und in beide
@@ -496,16 +498,18 @@ export async function resolveSendWindow(
   // Nutzlast des einfachen Chats kennt diese Kappe nicht.
   const st = useSettingsStore.getState().settings
   const anbieter = getProviderIdFromModel(activeModel)
-  const gekappt = effectiveSendWindow({
+  const eingabe = {
     providerId: anbieter,
     modelWindow: window,
     sendWindowTokens: sendWindowFor(st, activeModel),
     capEnabled: st.contextDecay !== false,
     smallModelMode: st.smallModelMode,
     localBackend: sendsToALanBackend(anbieter, activeModel),
-  })
+  }
+  const gekappt = effectiveSendWindow(eingabe)
   if (gekappt > 0) window = gekappt
-  return { window, isTrue, modelWindow }
+  // A186: what "Compact at" is a share of, the window the counter shows.
+  return { window, compactWindow: compactWindow(eingabe) || window, isTrue, modelWindow }
 }
 
 /**
@@ -527,6 +531,7 @@ export async function resolveSendWindow(
  * smaller than the window by the tool catalogue and, from its second step
  * on, by the tokenizer's ratio (TokenCalibration): the reasons the run
  * reached its threshold first. The working copy and the meter stay as they are.
+ * Since A186 the point itself is runCompactAt, the same the loop asks.
  */
 export function agentRunWouldCompact(
   conv: { id: string; messages: Message[]; compactions?: Parameters<typeof applyStoredCompaction>[1] },
@@ -551,14 +556,73 @@ export function agentRunWouldCompact(
       ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
     })),
   ]
+  const settings = useSettingsStore.getState().settings
+  const providerId = getProviderIdFromModel(activeModel)
+  const factor = measuredFactor(conv.id, activeModel)
   return runCompactionDue({
     messages: probe as Parameters<typeof runCompactionDue>[0]['messages'],
     budgetTokens: budget,
+    compactAt: runCompactAt(settings, {
+      providerId,
+      modelWindow,
+      localBackend: sendsToALanBackend(providerId, activeModel),
+      inEstimate: (tokens) => tokens / factor,
+      catalogTokens: useSendSizeStore.getState().byConv[conv.id]?.toolsTokens ?? 0,
+      trimBudget: budget,
+      hysteresis: decayOn,
+    }),
     modelWindow,
     activeModel,
     state: newRunCompactState(),
     decay: { enabled: decayOn },
   })
+}
+
+/**
+ * Real tokens per estimated one, as the run before measured them; 1 without a
+ * run. Below 1 (the estimate reads high) only for the model it was measured
+ * on: another tokenizer may count this text in full.
+ */
+export function measuredFactor(convId: string, activeModel: string): number {
+  const last = useSendSizeStore.getState().byConv[convId]
+  if (!last?.calibration || !(last.calibration > 0)) return 1
+  return last.calibration >= 1 || last.model === activeModel ? last.calibration : 1
+}
+
+/**
+ * How far the token estimate reads HIGH on this plain chat (A186): the newest
+ * answer of this model with a real count, held against the estimate of what
+ * was sent for it. 1 when nothing can be said, and that is the old behaviour:
+ * no count, another model, an agent answer (its request had steps the chat
+ * does not show), or a request that had already left turns out.
+ *
+ * Only a request the estimate itself saw fit is a sample: a larger one may
+ * have gone out shortened (fitToWindow), and its small count would read as
+ * "the estimate is far too high" and let the next one overflow.
+ */
+export function estimateFactorOf(
+  conv: { messages: Message[]; compactions?: CompactionRecord[] },
+  activeModel: string,
+  systemPrompt: string,
+  window: number,
+): number {
+  const sent = applyStoredCompaction(plainHistoryTurns(conv.messages), conv.compactions).messages
+  if (!(window > 0) || sent.length > MAX_SEND_MESSAGES) return 1
+  const system = estimateTokens(systemPrompt) + MESSAGE_OVERHEAD_TOKENS
+  let before = system
+  const upTo = sent.map((m) => {
+    const here = before
+    before += estimateMessageTokens([m] as unknown as Parameters<typeof estimateMessageTokens>[0])
+    return here
+  })
+  for (let i = sent.length - 1; i >= 0; i--) {
+    const m = sent[i]
+    if (m.role !== 'assistant' || !m.usage || m.usage.estimated || !(m.usage.promptTokens > 0)) continue
+    if (m.historyTrim || m.agentBlocks?.length || m.modelId !== activeModel) return 1
+    if (upTo[i] > window - answerRoom(window)) continue
+    return chatEstimateFactor(m.usage.promptTokens, upTo[i])
+  }
+  return 1
 }
 
 /** The message budget an agent run of this chat builds against, 0 if unknown. */
@@ -579,7 +643,7 @@ export function agentRunBudget(convId: string, activeModel: string, modelWindow:
   // this run's catalogue later, and its calibration starts over at one.
   const last = useSendSizeStore.getState().byConv[convId]
   const catalog = last?.toolsTokens ?? 0
-  const factor = last?.calibration && last.calibration > 1 ? last.calibration : 1
+  const factor = measuredFactor(convId, activeModel)
   const inModelTokens = (tokens: number) => Math.max(1, Math.floor(tokens / factor))
   const budget = budgetBelowTheFit(
     budgetBesideTheCatalog(inModelTokens(sendWindow), catalog),
@@ -677,6 +741,7 @@ export async function maybeAutoCompact(opts: {
   const fill = contextFillOf(conv)
 
   let window = opts.window
+  let shownWindow = opts.window ?? 0
   let windowIsTrue = opts.windowIsTrue ?? false
   // The model window, for the 32K rule of the default threshold. A window
   // handed in is already the model window (plain chat).
@@ -684,13 +749,14 @@ export async function maybeAutoCompact(opts: {
   if (window === undefined) {
     const resolved = await resolveSendWindow(opts.activeModel)
     window = resolved.window
+    shownWindow = resolved.compactWindow
     windowIsTrue = resolved.isTrue
     modelWindow = resolved.modelWindow
   }
 
   // The threshold follows the window unless the user fixed one, so it is
   // resolved only now that the window is known.
-  const threshold = resolveCompactThreshold(settings, window, modelWindow) ?? undefined
+  const threshold = resolveCompactThreshold(settings, shownWindow, modelWindow) ?? undefined
 
   const runWouldCompact = opts.agentRun
     ? agentRunWouldCompact(conv, opts.agentRun.systemPrompt, opts.activeModel, modelWindow || window)
@@ -699,7 +765,7 @@ export async function maybeAutoCompact(opts: {
 
   const verdict = shouldAutoCompact({
     used: fill.used,
-    window,
+    window: shownWindow,
     source: fill.source,
     real: fill.real,
     windowIsTrue,
