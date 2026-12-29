@@ -34,7 +34,11 @@ Regler vorher, danach weg:
 - `image-refs-in-the-strip.test.tsx`: 2 neue Fälle für die Regler, vorher rot, jetzt grün.
 - `e2e/flux3-klein-edit-reference.spec.ts`: Bild rein, Text, Create, abgeschickter Ablauf bei nachgebildetem ComfyUI. Alter Code 2 von 2 rot, jetzt 2 von 2 grün.
 - **Andere Modelle:** 75 Abläufe (15 Modelle, je Erzeugen, Bearbeiten, Bearbeiten mit Stärke 1, Maske, Vorlagenbilder) vor und nach dem Umbau verglichen. Geändert haben sich nur die zwei FLUX.3-Bearbeitungen. Wo ein Modell etwas ablehnt, wurde die Meldung verglichen. ERNIE-Image brach in dieser Nachbildung immer mit fehlendem Textmodell ab.
-- Vitest gesamt 29.649 bestanden, 0 Fehler. Browsertests rund um Create 34 grün. `tsc -b` und eslint sauber.
+- Vitest gesamt 29.649 bestanden, 0 Fehler. `tsc -b` und eslint sauber.
+- Alle Browsertests (Chromium): 873 grün, 123 übersprungen, 12 rot. Keiner der 12 kommt von hier:
+  - 7 (Diktat, Mikrofon) brauchen einen Browser, der auf dem Mac fehlt. Sie sind also nicht geprüft.
+  - 4 (`memory-import-dedupe`, `memory-import-history`, zweimal `remote-memory:85`) sind ohne diese Änderung genauso rot.
+  - `character-hub:199` wackelt: mit und ohne diese Änderung je 4 von 8 rot. Nach Swap zeigt Motion Control manchmal „Sam“ statt „Bean“.
 
 ## Fremder Commit 4b2728519 (PR #360)
 Vollständig gelesen, nichts davon ausgeführt oder übernommen.
