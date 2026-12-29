@@ -23,6 +23,7 @@
 import type { ProviderId } from './providers/types'
 import type { ModelTier } from '../lib/render/model-tier'
 import { withVramNeed } from '../lib/vram-fit'
+import { S2V_MEMORY_FACT } from '../lib/lipsync-memory'
 
 export interface DiscoverModel {
   name: string
@@ -1981,10 +1982,12 @@ export function getLipsyncBundles(): ModelBundle[] {
   return withVramNeed([
     {
       name: 'Wan 2.2 S2V Q4 (Talking Character, GGUF)',
-      description: 'A portrait plus any voice becomes a talking video. Q4 quant, the pick for 12 GB cards.',
+      description: `A portrait plus any voice becomes a talking video. The smaller file, Q4 quant. ${S2V_MEMORY_FACT}`,
       tags: ['Wan 2.2', 'S2V', 'GGUF'],
       totalSizeGB: 20.0,
-      vramRequired: '10-12 GB',
+      // No number and so no verdict on the card: none is measured (GitHub
+      // #463, lib/lipsync-memory).
+      vramRequired: 'depends on size and voice length',
       workflow: 'wans2v',
       tier: 'standard',
       customNodes: ['gguf'],
@@ -2002,10 +2005,10 @@ export function getLipsyncBundles(): ModelBundle[] {
     },
     {
       name: 'Wan 2.2 S2V FP8 (Talking Character)',
-      description: 'The full precision friendly variant. Bigger file; offloads below 16 GB VRAM, so renders take longer there.',
+      description: `A portrait plus any voice becomes a talking video. The bigger file, FP8. ${S2V_MEMORY_FACT}`,
       tags: ['Wan 2.2', 'S2V', 'FP8'],
       totalSizeGB: 22.4,
-      vramRequired: '16 GB best, offloads on less',
+      vramRequired: 'depends on size and voice length',
       workflow: 'wans2v',
       tier: 'standard',
       url: 'https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged',

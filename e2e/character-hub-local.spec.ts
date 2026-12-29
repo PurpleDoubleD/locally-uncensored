@@ -150,3 +150,17 @@ test('local mode, Windows: the old local character is there, Image, Motion and T
   expect(types((await posted(page))[2])).toContain('WanSoundImageToVideo')
   await shoot(page, 'd-talk')
 })
+
+// GitHub #463: Wan 2.2 S2V ran out of graphics memory on a 24 GB card. The
+// 12 GB card of this machine is told before the start, in plain sight.
+test('local mode, Windows: Talk says before the start what the graphics card may not hold', async ({ page }) => {
+  await bootLocal(page)
+  await openCharacterHub(page)
+  await savePhotoCharacter(page, 'Sam', 6)
+  await page.locator('[data-hub-action="talk"]').click()
+  await page.locator('[data-talk-controls] input[type=file][accept^="audio"]').first().setInputFiles({ name: 'line.wav', mimeType: 'audio/wav', buffer: wav() })
+  const note = '[data-testid="lipsync-memory-note"]'
+  await expect(page.locator(note)).toHaveText('This can run out of graphics memory on your 12 GB card. 320p and a voice of up to 2 seconds need the least.')
+  expect(await clickable(page, note)).toBe(true)
+  await shoot(page, 'e-talk-memory')
+})

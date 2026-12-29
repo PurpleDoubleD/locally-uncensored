@@ -58,6 +58,7 @@ import { hubPortrait, hubPortraitName } from './hub/hubCharacters'
 import { HUB_SWAP_SOON } from '../../../lib/create/character-hub'
 import { useCharacterHubReleased } from '../../../lib/create/character-hub-release'
 import { mediaSeconds } from './useStudioPrice'
+import { lipsyncFrames, lipsyncMemoryNote } from '../../../lib/lipsync-memory'
 import { galleryLabelShort } from '../../../lib/render/gallery-label'
 import { TRAIN_VRAM_PRESETS, LOW_VRAM_NOTE, trainStepsNote, trainVramSuggestion, type TrainVramPreset } from '../../../lib/trainer-presets'
 import { STYLE_MODE_NOTE, STYLE_NAME_PLACEHOLDER, STYLE_TRIGGER_HINT_OFF, STYLE_TRIGGER_HINT_ON, STYLE_TRIGGER_LABEL, TRAIN_KINDS, trainPresetsFor, type TrainKind } from '../../../lib/train-kind'
@@ -962,6 +963,29 @@ export function LocalCharacterDelete({ file, trigger }: { file: string; trigger:
 
 // ── Talking character (lipsync) ─────────────────────────────────────────────
 
+/** Wan 2.2 S2V through ComfyUI: what this size and voice can mean for the
+ *  graphics card, said before the start (GitHub #463, lib/lipsync-memory). */
+function useLipsyncMemoryNote(): string | null {
+  const local = useCreateStore((s) => s.backend) === 'local' && !isMlxImageHost()
+  const { list, value } = useLocalPick()
+  const width = useCreateStore((s) => s.width)
+  const height = useCreateStore((s) => s.height)
+  const fps = useCreateStore((s) => s.fps)
+  const url = useCreateStore((s) => s.audioInput?.url)
+  const card = useGraphicsCardGb()
+  const [voice, setVoice] = useState<{ url: string; seconds: number | undefined } | null>(null)
+  const s2v = local && list.some((m) => m.name === value)
+  useEffect(() => {
+    if (!url || !s2v) return
+    let alive = true
+    void mediaSeconds(url, 'audio').then((seconds) => { if (alive) setVoice({ url, seconds }) })
+    return () => { alive = false }
+  }, [url, s2v])
+  if (!s2v) return null
+  const seconds = voice && voice.url === url ? voice.seconds : undefined
+  return lipsyncMemoryNote({ width, height, frames: lipsyncFrames(seconds, fps), cardGb: card })
+}
+
 function LipsyncControls() {
   const cloudOpModel = useCreateStore((s) => s.cloudOpModel)
   const audioInput = useCreateStore((s) => s.audioInput)
@@ -976,6 +1000,7 @@ function LipsyncControls() {
   useCloudCatalogStore((s) => s.fetchedAt)
   const model = cloudModelById(modelForOp('video', 'lipsync', cloudOpModel))
   const needsClip = !macLocal && model?.lipsync_source === 'video'
+  const memoryNote = useLipsyncMemoryNote()
 
   // Talk in the Character area (sketches v2): one line per input, the
   // character's portrait (or the clip to re-sync), then the voice.
@@ -1000,6 +1025,7 @@ function LipsyncControls() {
           </button>
         )}
       </HubLine>
+      {memoryNote && <p className="hub-dim pt-2 text-center hub-fs-12" data-testid="lipsync-memory-note">{memoryNote}</p>}
       {macLocal && <div className="pt-2.5"><MacTalkingWords /></div>}
     </div>
   )

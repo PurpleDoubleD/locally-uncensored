@@ -62,6 +62,7 @@ import {
   type RenderEvictionPhase,
 } from '../api/vram-handoff'
 import { cpuCauseSuffix } from '../lib/render-budget'
+import { isGraphicsMemoryError, lipsyncFrames, lipsyncMemoryFailure, type LipsyncRun } from '../lib/lipsync-memory'
 import { backendCall, isWindows } from '../api/backend'
 import { comfyStoppedError, type ComfyAfterCrash } from '../lib/comfy-crash'
 import {
@@ -2150,6 +2151,8 @@ export function useCreate() {
       : null
     // B28: the live preview of a video run, taken down in the finally below.
     let offPreview: (() => void) | null = null
+    // What a Lip sync run was, for the message when it does not fit the card.
+    let lipsyncRun: LipsyncRun | null = null
     // Set once the run is in ComfyUI: hands a finished history entry's files to the gallery.
     let toGallery: ((outputs: ComfyHistoryEntry['outputs']) => boolean) | null = null
     const handoff = elapsedLine((text) => setProgress(0, text), HANDOFF_LINE.freeing)
@@ -2300,9 +2303,6 @@ export function useCreate() {
         if (localOp === 'lipsync' && state.audioInput) {
           setProgress(3, 'Uploading the voice audio...')
           audioFile = await uploadMediaFile(state.audioInput.blob, state.audioInput.name)
-          // Size the clip to the speech: a fixed 77 frames would cut a longer
-          // voice mid-sentence. Cap at ~7.5s (121 frames @16fps) so a long
-          // narration doesn't quietly queue a 10-minute render on 12 GB.
           const audioSeconds = await new Promise<number>((resolve) => {
             const probe = new Audio()
             const objUrl = URL.createObjectURL(state.audioInput!.blob)
@@ -2311,9 +2311,7 @@ export function useCreate() {
             probe.onerror = () => { URL.revokeObjectURL(objUrl); resolve(0) }
             probe.src = objUrl
           })
-          if (audioSeconds > 0 && Number.isFinite(audioSeconds)) {
-            laneFrames = Math.min(121, Math.max(25, Math.round(audioSeconds * (fps || 16)) + 1))
-          }
+          laneFrames = lipsyncFrames(audioSeconds, fps) ?? laneFrames
         }
         if (localOp === 'motion' && state.videoInput) {
           setProgress(3, 'Uploading the driving video...')
@@ -2388,6 +2386,7 @@ export function useCreate() {
           drivingVideo,
           firstFrame,
         }
+        if (localOp === 'lipsync') lipsyncRun = laneParams
         // A workflow of the user's own, picked for this model in Advanced
         // settings, runs instead of LU's Motion Control graph. Discord,
         // 15.10.2026: the Wan 2.2 Animate example workflow ran in ComfyUI
@@ -3118,6 +3117,7 @@ export function useCreate() {
         // processor ran out of memory, and the plan says by how much.
         const msg = isCpuAllocatorError(raw)
           ? cpuMemoryFailureText({ nodeType: comfyNodeOf(err) ?? nodeTypeInMessage(raw), onCpu: cpuFacts?.onCpu === true, plan: cpuPlan, isWindows: isWindows() })
+          : lipsyncRun && isGraphicsMemoryError(raw) ? lipsyncMemoryFailure(lipsyncRun)
           : raw
         useCreateStore.getState().setError(`Generation failed: ${msg}`)
         console.error('[useCreate] Generation error:', err)

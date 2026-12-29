@@ -195,7 +195,7 @@ GLM 5.3 is in the catalog too, but its smallest local quant is 217 GB, so on a d
 | HunyuanVideo 1.5 FP8 | 12+ GB | Strong frame to frame consistency. |
 | LTX Video 2.3 22B FP8 | 16+ GB | The newest LTX. |
 
-Music runs on ACE Step 1.5 Turbo at 6-8 GB, and Talking Character on Wan 2.2 S2V from 10-12 GB.
+Music runs on ACE Step 1.5 Turbo at 6-8 GB, and Talking Character on Wan 2.2 S2V, where size and voice length decide: a 24 GB AMD card ran out at 480p.
 
 ## Bring your own engine
 
