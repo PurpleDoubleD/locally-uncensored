@@ -10,6 +10,7 @@ import { singleModelSlot } from '../lib/capabilities'
 import { saveVector, loadVectors, deleteVector, clearAll as clearAllVectors, type MemoryVectorRecord } from '../lib/memoryEmbedDB'
 import { scoreMemoriesBlended, isStale, type BlendCandidate } from '../lib/memory-retrieval'
 import { onlyStatesAGap } from '../lib/memory-gap'
+import { withoutOwnRefusal } from '../lib/own-refusal'
 import type { ResolutionDecision } from '../lib/memory-extraction'
 import { isRecord, prop, asString, asNumber, asStringArray } from '../types/json-guards'
 import { log } from '../lib/logger'
@@ -515,15 +516,16 @@ export function renderMemoryContext(ordered: MemoryFile[], budgetTokens: number,
     let section = header
 
     for (const item of items) {
-      const clean = sanitizeForInjection(item.content)
-      const lineOf = (fit: { text: string }) => `- ${item.title}: ${fit.text.replace(/\n/g, ' ')}\n`
+      const clean = sanitizeForInjection(withoutOwnRefusal(item.content))
+      const title = withoutOwnRefusal(item.title)
+      const lineOf = (fit: { text: string }) => `- ${title}: ${fit.text.replace(/\n/g, ' ')}\n`
       let fitted = fitMemoryText(clean, maxChars)
       let line = lineOf(fitted)
       if (overBudget(result + section + line)) {
         // The rest of the budget holds part of it: that part goes, cut at a
         // sentence and marked, rather than nothing.
         const before = result + section
-        const room = Math.floor(cappedTokens * charsPerToken(before + line)) - before.length - item.title.length - 48
+        const room = Math.floor(cappedTokens * charsPerToken(before + line)) - before.length - title.length - 48
         if (room >= MEMORY_CHARS_MIN) {
           fitted = fitMemoryText(clean, Math.min(maxChars, room))
           line = lineOf(fitted)
