@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Create, 3D to Blender: what the frontend sends to Rust and what the menu shows.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...
 let tauri = true
 let mobile = false
 vi.mock('../in-tauri', () => ({ isTauri: () => tauri }))
-vi.mock('../../lib/device-kind', () => ({ isMobile: () => mobile }))
+vi.mock('../../lib/device-kind', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/device-kind')>()), isMobile: () => mobile }))
 
 import {
   BLENDER_TEXT, blenderHeaders, blenderMenu, blenderMenuHint, blenderModelName, forgetBlenderStatus,
@@ -22,7 +23,8 @@ beforeEach(() => {
   tauri = true
   mobile = false
 })
-afterEach(() => vi.useRealTimers())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+const on = (platform: string, userAgent: string) => vi.stubGlobal('navigator', { platform, userAgent })
 
 describe('status', () => {
   it('is not asked outside the desktop app or on a phone', async () => {
@@ -53,7 +55,22 @@ describe('status', () => {
 })
 
 describe('calls', () => {
-  it('the GLB goes as the raw body, the name as an encoded header', async () => {
+  // The CSP lets raw bytes through on Windows only; elsewhere Rust got a JSON
+  // list and said "This is not a 3D model LU can hand to Blender."
+  it.each([['MacIntel', 'Macintosh'], ['Linux x86_64', 'X11; Linux x86_64']])('on %s the GLB goes as base64, for all three entries', async (platform, ua) => {
+    on(platform, ua)
+    invoke.mockResolvedValue([1])
+    await openInBlender(GLB, 'Mug')
+    await makeWithBlender(GLB, 'Mug', 'blend', 'j')
+    await makeWithBlender(GLB, 'Mug', 'fbx', 'j')
+    expect(invoke.mock.calls.map(([cmd, body]) => [cmd, body])).toEqual([
+      ['blender_open', { b64: 'Z2xURgIAAAA=' }], ['blender_convert', { b64: 'Z2xURgIAAAA=' }], ['blender_convert', { b64: 'Z2xURgIAAAA=' }],
+    ])
+    expect(invoke.mock.calls[2][2].headers).toEqual({ 'x-lu-name': 'Mug', 'x-lu-format': 'fbx', 'x-lu-job': 'j' })
+  })
+
+  it('on Windows the GLB goes as the raw body, the name as an encoded header', async () => {
+    on('Win32', 'Windows NT 10.0')
     invoke.mockResolvedValue(4242)
     expect(await openInBlender(GLB, 'a red mug, "café"')).toBe(4242)
     const [cmd, body, opts] = invoke.mock.calls[0]
@@ -64,6 +81,7 @@ describe('calls', () => {
   })
 
   it('a .blend or FBX comes back as bytes', async () => {
+    on('Win32', 'Windows NT 10.0')
     invoke.mockResolvedValue(new Uint8Array([1, 2, 3]).buffer)
     const out = await makeWithBlender(GLB, 'Mug', 'fbx', 'job-1')
     expect(Array.from(out)).toEqual([1, 2, 3])
@@ -76,7 +94,7 @@ describe('calls', () => {
   it('stop names the job and never throws', async () => {
     invoke.mockRejectedValue(new Error('gone'))
     await expect(stopBlender('job-1')).resolves.toBeUndefined()
-    expect(invoke).toHaveBeenCalledWith('blender_cancel', { job: 'job-1' }, undefined)
+    expect(invoke).toHaveBeenCalledWith('blender_cancel', { job: 'job-1' })
   })
 
   it('headers are plain ASCII whatever the name holds', () => {

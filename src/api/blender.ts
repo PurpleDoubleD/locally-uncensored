@@ -6,10 +6,11 @@
  *   makeWithBlender(glb, name, format, job) -> bytes of a .blend or .fbx
  *   stopBlender(job)                      -> stops that run
  *
- * The GLB goes to Rust as the raw body of the call, the name and the format
- * as headers. Rust only ever runs a Blender it found itself.
+ * The GLB goes to Rust as the body of the call (api/invoke-bytes), the name and
+ * the format as headers. Rust only ever runs a Blender it found itself.
  */
 import { isTauri } from './in-tauri'
+import { invokeWithBytes } from './invoke-bytes'
 import { isMobile } from '../lib/device-kind'
 import type { GalleryItem } from '../stores/createStore'
 
@@ -27,9 +28,9 @@ export function blenderPossible(): boolean {
   return isTauri() && !isMobile()
 }
 
-async function invoke<T>(cmd: string, args?: unknown, headers?: Record<string, string>): Promise<T> {
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const core = await import('@tauri-apps/api/core')
-  return core.invoke<T>(cmd, args as Record<string, unknown> | Uint8Array | undefined, headers ? { headers } : undefined)
+  return core.invoke<T>(cmd, args)
 }
 
 let cached: { at: number; status: BlenderStatus } | null = null
@@ -59,11 +60,11 @@ export function blenderHeaders(name: string, extra: Record<string, string> = {})
 }
 
 export async function openInBlender(glb: Uint8Array, name: string): Promise<number> {
-  return invoke<number>('blender_open', glb, blenderHeaders(name))
+  return invokeWithBytes<number>('blender_open', glb, blenderHeaders(name))
 }
 
 export async function makeWithBlender(glb: Uint8Array, name: string, format: BlenderFormat, job: string): Promise<Uint8Array> {
-  const out = await invoke<ArrayBuffer | Uint8Array | number[]>('blender_convert', glb, blenderHeaders(name, { 'x-lu-format': format, 'x-lu-job': job }))
+  const out = await invokeWithBytes<ArrayBuffer | Uint8Array | number[]>('blender_convert', glb, blenderHeaders(name, { 'x-lu-format': format, 'x-lu-job': job }))
   return out instanceof Uint8Array ? out : new Uint8Array(out as ArrayBuffer)
 }
 
