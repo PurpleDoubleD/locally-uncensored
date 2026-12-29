@@ -116,6 +116,16 @@ export const EDIT_STRENGTH_HINT_MAC = '1.00 is the full edit. Lower keeps more o
 /** The line under the Edit strength of an img2img edit (the denoise). */
 export const EDIT_DENOISE_HINT = 'Higher lets the prompt change more. Lower keeps more of the original.'
 
+/**
+ * Whether a local ComfyUI edit with this model has no strength at all: FLUX.3
+ * reads the source as a reference and samples from an empty latent at denoise
+ * 1, as its official edit templates do (dynamic-workflow.ts, GH #359). Create
+ * shows no slider for it, because the graph would not read one.
+ */
+export function editsWithoutStrength(type: ModelType | null | undefined): boolean {
+  return type === 'flux3'
+}
+
 export function readsEditStrength(type: ModelType | null | undefined, modelName: string): boolean {
   return type === 'qwenimage' || (type === 'qwenimage1' && isQwenImageEditModel(modelName))
 }

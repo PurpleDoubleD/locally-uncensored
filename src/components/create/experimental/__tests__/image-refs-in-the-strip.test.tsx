@@ -36,6 +36,7 @@ vi.mock('../../../../api/backend', async (orig) => ({
 vi.mock('../../../../hooks/useGraphicsMemory', () => ({ useGraphicsCardGb: () => null }))
 
 import { Composer } from '../Composer'
+import { ParamGroups } from '../ParamGroups'
 import { ReferenceStrip, SourceImageTag } from '../ReferenceStrip'
 import { useCreateStore } from '../../../../stores/createStore'
 import { readsEditStrength } from '../../../../lib/edit-references'
@@ -45,6 +46,7 @@ const QWEN21 = 'qwen_image_2.1_int8_convrot.safetensors'
 const EDIT_PLUS = 'qwen_image_edit_2509_fp8_e4m3fn.safetensors'
 const QWEN1 = 'qwen_image_fp8_e4m3fn.safetensors'
 const SDXL = 'juggernautXL_v9.safetensors'
+const FLUX3 = 'flux3-image-klein-int8-convrot.safetensors'
 const refs = (n: number) => Array.from({ length: n }, (_, i) => ({ ...SOURCE, filename: `r${i}.png`, url: `data:image/png;base64,r${i}` }))
 
 function editWith(model: string, type: string, references = 0) {
@@ -128,6 +130,25 @@ describe('the Edit strength shows only where the run reads it', () => {
     editWith(QWEN1, 'qwenimage1')
     composer()
     expect(value()).toContain('0.70')
+  })
+
+  it('FLUX.3 has none: its edit reads the source as a reference (GH #359)', () => {
+    editWith(FLUX3, 'flux3')
+    composer()
+    expect(slider()).toBeNull()
+  })
+
+  it('FLUX.3 has no "Denoise (raw)" in Advanced settings either, SDXL keeps it', () => {
+    useCreateStore.setState({ expertOpen: true })
+    editWith(SDXL, 'sdxl')
+    const first = render(<ParamGroups />)
+    expect(screen.getByText('Denoise (raw)')).toBeTruthy()
+    first.unmount()
+    editWith(FLUX3, 'flux3')
+    render(<ParamGroups />)
+    expect(screen.getByText('Scheduler')).toBeTruthy()
+    expect(screen.queryByText('Denoise (raw)')).toBeNull()
+    expect(slider()).toBeNull()
   })
 
   it('which families read editStrength', () => {

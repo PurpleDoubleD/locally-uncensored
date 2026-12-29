@@ -132,6 +132,11 @@ const CORE_NODES = new Set([
   // cond2, negative, cfg_conds, cfg_cond2_negative, style regular|nested;
   // nested = negative + cfg2 x (cond2 + cfg1 x (cond1 - cond2) - negative)].
   'DualCFGGuider',
+  // FLUX.3 edit (GH #359), read in ComfyUI v0.41.0, v0.46.0 and v0.50.0 on
+  // 29.12.2026: ReferenceMultiLatent [nodes_edit_model.py: positive, negative,
+  // vae, resolution "keep resolution"|"resize" (megapixels), images.image0..;
+  // out positive, negative, empty_latent].
+  'ReferenceMultiLatent',
   'YuE2GenerateMusic', 'EmptyYuE2LatentAudio',
   // lora
   'LoraLoader', 'LoraLoaderModelOnly',

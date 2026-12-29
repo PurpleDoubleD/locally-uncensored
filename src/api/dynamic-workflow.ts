@@ -1235,6 +1235,16 @@ export async function buildDynamicWorkflow(
   // the source goes through TextEncodeQwenImageEditPlus on both sides and is
   // the latent itself, sampled at denoise 1.0 like the template.
   const isQwen1Edit = !isVideo && strategy === 'unet_qwenimage1' && !!gp.inputImage && isQwenImageEditModel(params.model)
+  // FLUX.3 edit (GH #359): the source is a reference on both conditionings and
+  // the sampler starts from an empty latent, as in the official templates
+  // image_flux3_klein_distilled_image_edit and image_flux3_klein_image_edit.
+  // Until 3.1.10 it went through img2img below, which re-noises the whole
+  // picture, so parts nobody asked about changed too. A mask is refused above.
+  const isFlux3Edit = !isVideo && strategy === 'unet_flux3' && !!gp.inputImage
+  if (isFlux3Edit) {
+    requireRelease(allNodes, ['ReferenceMultiLatent'],
+      'Editing with FLUX.3 needs a newer ComfyUI. Update ComfyUI, then try again.', strategy)
+  }
   // Extra reference images, only for a family that takes them and only as
   // many as it has slots for (lib/edit-references); anything else ignores them.
   const references = (isQwenEdit || isQwen1Edit)
@@ -1508,7 +1518,8 @@ export async function buildDynamicWorkflow(
   // edit is excluded: its reference image is already wired into the text
   // encoder above, and its sampler runs at denoise 1.0 like the official
   // template (instruction editing, not a partial re-noise of the source).
-  const isI2I = !isVideo && !isInpaint && !isQwenEdit && !isQwen1Edit && params.inputImage && (params.denoise ?? 1.0) < 1.0
+  // The same goes for Qwen-Image-Edit and FLUX.3.
+  const isI2I = !isVideo && !isInpaint && !isQwenEdit && !isQwen1Edit && !isFlux3Edit && params.inputImage && (params.denoise ?? 1.0) < 1.0
 
   const latentId = String(n++)
 
@@ -1650,6 +1661,25 @@ export async function buildDynamicWorkflow(
     const encId = String(n++)
     workflow[encId] = { class_type: 'VAEEncode', inputs: { pixels: qwen1EditImageRef, vae: [vaeSourceId, vaeOutputSlot] } }
     latentRef = [encId, 0]
+    delete workflow[latentId]
+  }
+
+  if (isFlux3Edit) {
+    const loadId = String(n++)
+    const refId = String(n++)
+    workflow[loadId] = { class_type: 'LoadImage', inputs: { image: gp.inputImage } }
+    // Scales the source to a megapixel and encodes it itself. Its third
+    // output is an empty latent of that size, so the edit keeps the shape.
+    workflow[refId] = {
+      class_type: 'ReferenceMultiLatent',
+      inputs: {
+        positive: positiveRef, negative: negativeRef, vae: [vaeSourceId, vaeOutputSlot],
+        resolution: 'resize', 'resolution.megapixels': 1, 'images.image0': [loadId, 0],
+      },
+    }
+    positiveRef = [refId, 0]
+    negativeRef = [refId, 1]
+    latentRef = [refId, 2]
     delete workflow[latentId]
   }
 
