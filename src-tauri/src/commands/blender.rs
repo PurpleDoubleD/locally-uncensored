@@ -679,18 +679,11 @@ fn header(request: &tauri::ipc::Request<'_>, key: &str) -> String {
         .unwrap_or_default()
 }
 
-fn body(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
-    match request.body() {
-        tauri::ipc::InvokeBody::Raw(b) => Ok(b.clone()),
-        _ => Err(NOT_A_MODEL.into()),
-    }
-}
-
 /// Body: the GLB. Header `x-lu-name`: the model's name (URI-encoded).
 /// Answers the process id of the Blender it started.
 #[tauri::command]
 pub async fn blender_open(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<u32, String> {
-    let glb = body(&request)?;
+    let glb = crate::commands::ipc_bytes::bytes_of(&request)?;
     let name = header(&request, "x-lu-name");
     let root = blender_root(&app)?;
     tokio::task::spawn_blocking(move || open_blocking(&root, &name, &glb)).await.map_err(|e| e.to_string())?
@@ -700,7 +693,7 @@ pub async fn blender_open(app: tauri::AppHandle, request: tauri::ipc::Request<'_
 /// `x-lu-job` (for `blender_cancel`). Answers the bytes of the file.
 #[tauri::command]
 pub async fn blender_convert(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
-    let glb = body(&request)?;
+    let glb = crate::commands::ipc_bytes::bytes_of(&request)?;
     let name = header(&request, "x-lu-name");
     let job = header(&request, "x-lu-job");
     let format = Format::parse(&header(&request, "x-lu-format"))?;

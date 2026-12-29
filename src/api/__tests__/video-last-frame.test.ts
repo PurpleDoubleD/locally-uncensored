@@ -2,12 +2,15 @@
  * Issue #286: the clip goes to the desktop app as the raw body of
  * `video_last_frame`, and the answer comes back as a PNG.
  */
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 
 const invoke = vi.fn()
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }))
 
 import { lastFrameByFfmpeg } from '../video-last-frame'
+
+// The raw body of Windows; the other desktops are in invoke-bytes.test.ts.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32', userAgent: 'Windows NT 10.0' }) })
 
 describe('lastFrameByFfmpeg', () => {
   it('sends the bytes of the clip and makes the answer a PNG', async () => {

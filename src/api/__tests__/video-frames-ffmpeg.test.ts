@@ -3,7 +3,7 @@
  * `video_frames`, the header says which frames, and the PNGs come back in one
  * answer, each after its length.
  */
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 
 const invoke = vi.fn()
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }))
@@ -12,6 +12,9 @@ import { framesByFfmpeg, pickHeader, probeByFfmpeg, unpackFrames } from '../vide
 
 const packed = (...frames: number[][]) => new Uint8Array(frames.flatMap((f) => [0, 0, 0, f.length, ...f]))
 const bytesOf = async (b: Blob) => Array.from(new Uint8Array(await b.arrayBuffer()))
+
+// The raw body of Windows; the other desktops are in invoke-bytes.test.ts.
+beforeEach(() => { vi.stubGlobal('navigator', { platform: 'Win32', userAgent: 'Windows NT 10.0' }) })
 
 describe('video_frames', () => {
   it('says which frames in the words Rust reads', () => {

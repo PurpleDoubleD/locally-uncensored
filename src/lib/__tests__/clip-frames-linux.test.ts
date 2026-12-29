@@ -66,6 +66,20 @@ describe('frames across a clip on Linux (3D "From video", frames for a character
     expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
   })
 
+  it('a clip whose sound plays but whose picture the window cannot decode goes there too (Windows, A191)', async () => {
+    const target = new EventTarget()
+    const real = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => (tag !== 'video' ? real(tag) : {
+      muted: false, preload: '', playsInline: false, videoWidth: 0, videoHeight: 0, duration: 4, readyState: 4,
+      addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target),
+      removeAttribute: () => {}, load: () => {},
+      set src(_u: string) { queueMicrotask(() => target.dispatchEvent(new Event('loadeddata'))) },
+    })) as typeof document.createElement)
+    const d = deps()
+    expect(await clipFramesAcross('blob:clip', 8, {}, d)).toHaveLength(8)
+    expect(d.outside).toHaveBeenCalledWith(clip, { even: 8 })
+  })
+
   it('asks for a count inside the range the window takes too', async () => {
     linuxWindow()
     const d = deps()

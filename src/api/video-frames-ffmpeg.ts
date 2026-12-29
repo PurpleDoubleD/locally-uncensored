@@ -3,11 +3,13 @@
  * window cannot play (issue #286, lib/clip-frames).
  * Rust: `video_frames` in src-tauri/src/commands/video_last_frame.rs.
  *
- * The clip goes to Rust as the raw body of the call and the header
+ * The clip goes to Rust as the body of the call (api/invoke-bytes) and the header
  * `x-lu-frames` says which frames: `even:N`, N frames spread evenly over the
  * clip, or `at:T`, the frame at T seconds. The PNGs come back in one answer,
  * each after its length as four bytes, big endian.
  */
+
+import { invokeWithBytes } from './invoke-bytes'
 
 export type FfmpegPick = { even: number } | { at: number }
 
@@ -34,9 +36,7 @@ export function unpackFrames(bytes: Uint8Array): Blob[] {
 }
 
 export async function framesByFfmpeg(clip: Blob, pick: FfmpegPick): Promise<Blob[]> {
-  const core = await import('@tauri-apps/api/core')
-  const body = new Uint8Array(await clip.arrayBuffer())
-  const out = await core.invoke<ArrayBuffer | Uint8Array | number[]>('video_frames', body, { headers: { 'x-lu-frames': pickHeader(pick) } })
+  const out = await invokeWithBytes<ArrayBuffer | Uint8Array | number[]>('video_frames', clip, { 'x-lu-frames': pickHeader(pick) })
   return unpackFrames(out instanceof Uint8Array ? out : new Uint8Array(out instanceof ArrayBuffer ? out : Uint8Array.from(out)))
 }
 
@@ -49,9 +49,7 @@ export interface ClipFacts {
 
 /** Length and size of a clip, read by ffmpeg (`video_probe` in Rust). */
 export async function probeByFfmpeg(clip: Blob): Promise<ClipFacts> {
-  const core = await import('@tauri-apps/api/core')
-  const body = new Uint8Array(await clip.arrayBuffer())
-  const facts = await core.invoke<ClipFacts>('video_probe', body)
+  const facts = await invokeWithBytes<ClipFacts>('video_probe', clip)
   if (!(facts?.seconds > 0) || !(facts.width > 0) || !(facts.height > 0)) throw new Error('The app could not tell how long this video is.')
   return facts
 }
