@@ -19,6 +19,7 @@ import { laneImageModel } from '../../../lib/image-engines'
 import { imageRefWords, withImageRef } from '../../../lib/image-ref-names'
 import { loadImageRef } from './loadImage'
 import { GALLERY_DRAG_TYPE, fetchGalleryItemBlob } from './galleryUrl'
+import { dragOverSlot, dropOnSlot } from './slotDrop'
 import { cn } from '../ui/cn'
 
 const TILE = 'w-16 h-16 rounded-lg shrink-0'
@@ -100,8 +101,8 @@ export function EndImageSlot() {
     <div className="mt-3 flex flex-col items-center gap-1.5" data-testid="end-image-slot">
       <div
         className="flex items-center gap-2"
-        onDragOver={(e) => { if (supported) e.preventDefault() }}
-        onDrop={(e) => { e.preventDefault(); if (supported && !loading) void fileFromDrop(e, gallery).then(take) }}
+        onDragOver={(e) => dragOverSlot(e, supported)}
+        onDrop={(e) => { dropOnSlot(e); if (supported && !loading) void fileFromDrop(e, gallery).then(take) }}
       >
         {endImage ? (
           <div className={cn(TILE, 'relative')} data-not-sent={supported ? undefined : 'true'}>
@@ -206,9 +207,9 @@ export function ImageReferenceStrip() {
     <div className="mt-3 flex flex-col items-center gap-2" data-testid="image-references">
       <div
         className="flex flex-wrap justify-center items-center gap-2 rounded-xl p-1 max-w-md"
-        onDragOver={(e) => { if (canAdd) e.preventDefault() }}
+        onDragOver={(e) => dragOverSlot(e, canAdd)}
         onDrop={(e) => {
-          e.preventDefault()
+          dropOnSlot(e)
           if (!canAdd || loading) return
           if (e.dataTransfer.files.length) { void takeFiles(Array.from(e.dataTransfer.files)); return }
           void fileFromDrop(e, gallery).then((f) => (f ? takeFiles([f]) : undefined))
