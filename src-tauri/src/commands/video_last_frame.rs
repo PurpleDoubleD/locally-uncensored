@@ -10,7 +10,9 @@
 //!
 //! The ffmpeg is looked for like the one for the phone's gallery previews
 //! (video_thumb.rs): the PATH, the engine venvs, ComfyUI's Python. Nothing is
-//! downloaded. The clip is written into a temporary folder of its own, its
+//! downloaded. Where no ffmpeg reads the clip, ComfyUI's own PyAV is asked
+//! (video_clip_av.rs, A191): on Windows the window decodes the sound of an
+//! HEVC clip but not its picture, and an ffmpeg is rarely there. The clip is written into a temporary folder of its own, its
 //! container is told from its first bytes (only MP4/MOV and Matroska/WebM),
 //! and ffmpeg reads only that local file.
 //!
@@ -24,6 +26,7 @@
 //! read only that through a video element: Scene and the length of a Swap or
 //! Motion clip (src/lib/clip-frames.ts clipFacts).
 
+use crate::commands::video_clip_av::{self, Ask};
 use crate::commands::video_thumb::ffmpeg_candidates;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -42,9 +45,12 @@ const MAX_PNG_BYTES: u64 = 256 * 1024 * 1024;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 pub(crate) const NOT_A_CLIP: &str = "this file is not an MP4, MOV or WebM video.";
+/// Never the video's fault, so it must not read like it.
+pub(crate) const NO_BYTES: &str = "LU could not hand this video from its window to the app.";
 pub(crate) const NO_FFMPEG: &str =
-    "this video does not play in the app window here, and there is no ffmpeg to read it. Install ffmpeg, then pick the clip again.";
-pub(crate) const UNREADABLE: &str = "ffmpeg could not read this video either. It may be damaged.";
+    "LU cannot read the picture of this video on this computer. Convert it to an MP4 with H.264, or install ffmpeg, then pick it again.";
+pub(crate) const UNREADABLE: &str =
+    "LU could not read this video. Convert it to an MP4 with H.264 and pick it again. If that fails too, the file may be damaged.";
 
 /// The container of a clip from its first bytes, as ffmpeg's demuxer name and
 /// a file ending: an ISO media box (`ftyp`, or `moov`/`mdat`/`wide`/`free` in
@@ -97,7 +103,7 @@ fn run_logged(mut cmd: Command, log: &Path, limit: Duration) -> Option<String> {
     Some(String::from_utf8_lossy(&text[..text.len().min(1024 * 1024)]).into_owned())
 }
 
-fn wait_until(mut cmd: Command, limit: Duration) -> bool {
+pub(crate) fn wait_until(mut cmd: Command, limit: Duration) -> bool {
     let Ok(mut child) = cmd.spawn() else { return false };
     let started = Instant::now();
     loop {
@@ -113,7 +119,7 @@ fn wait_until(mut cmd: Command, limit: Duration) -> bool {
     }
 }
 
-fn read_png(png: &Path) -> Option<Vec<u8>> {
+pub(crate) fn read_png(png: &Path) -> Option<Vec<u8>> {
     let meta = std::fs::metadata(png).ok()?;
     if meta.len() == 0 || meta.len() > MAX_PNG_BYTES {
         return None;
@@ -288,7 +294,7 @@ pub(crate) fn frames_png(clip: &[u8], pick: FramePick, ffmpegs: &[PathBuf], limi
 /// Length and size of a clip, as the window reports them for a video
 /// element: the size as shown, so a phone clip stored on its side with a
 /// rotation of 90 degrees counts as standing.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ClipFacts {
     pub seconds: f64,
     pub width: u32,
@@ -340,22 +346,73 @@ pub(crate) fn clip_facts(clip: &[u8], ffmpegs: &[PathBuf], limit: Duration) -> R
     Err(if no_length { NO_LENGTH } else { UNREADABLE }.to_string())
 }
 
+/// What reads a clip on this computer: the ffmpegs found, and ComfyUI's Python.
+struct Readers {
+    ffmpegs: Vec<PathBuf>,
+    comfy: Option<PathBuf>,
+    app: tauri::AppHandle,
+}
+
+impl Readers {
+    /// Off the main thread: a ComfyUI not known yet is searched on the disk.
+    fn find(app: tauri::AppHandle) -> Self {
+        use tauri::Manager;
+        let comfy = app
+            .try_state::<crate::state::AppState>()
+            .and_then(|s| crate::commands::process::comfy_path_or_search(&s.comfy_path))
+            .map(PathBuf::from);
+        let path_env = std::env::var_os("PATH");
+        let ffmpegs = ffmpeg_candidates(path_env.as_deref(), &crate::os_paths::data_dir(), comfy.as_deref());
+        Self { ffmpegs, comfy, app }
+    }
+
+    /// The Python ComfyUI runs with. Looked up only when it is needed: for a
+    /// ComfyUI without a venv it may ask every Python on the machine.
+    fn comfy_python(&self) -> Option<String> {
+        use tauri::Manager;
+        let state = self.app.try_state::<crate::state::AppState>()?;
+        crate::commands::process::comfy_tool_python(&state, self.comfy.as_deref()?).ok()
+    }
+}
+
+/// The answer of ffmpeg, else the one of ComfyUI's PyAV, else ffmpeg's error.
+/// A file that is no video goes to nobody.
+pub(crate) fn or_comfy<T>(
+    by_ffmpeg: Result<T, String>,
+    python: impl FnOnce() -> Option<String>,
+    by_av: impl FnOnce(&str) -> Option<T>,
+) -> Result<T, String> {
+    match by_ffmpeg {
+        Err(e) if e != NOT_A_CLIP => python().and_then(|p| by_av(&p)).ok_or(e),
+        done => done,
+    }
+}
+
+/// The clip out of the body of a call: raw bytes, or `{"b64": "..."}` where the
+/// window cannot send raw bytes (src/api/invoke-bytes.ts, the Mac and Linux).
+fn clip_of(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
+    clip_in(request.body())
+}
+
+fn clip_in(body: &tauri::ipc::InvokeBody) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    match body {
+        tauri::ipc::InvokeBody::Raw(b) => Ok(b.clone()),
+        tauri::ipc::InvokeBody::Json(v) => v
+            .get("b64")
+            .and_then(|b| b.as_str())
+            .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+            .ok_or_else(|| NO_BYTES.to_string()),
+    }
+}
+
 /// Body: the clip. Answers its length and size (ClipFacts).
 #[tauri::command]
 pub async fn video_probe(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<ClipFacts, String> {
-    use tauri::Manager;
-    let clip = match request.body() {
-        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
-        _ => return Err(NOT_A_CLIP.to_string()),
-    };
-    let comfy = app
-        .try_state::<crate::state::AppState>()
-        .and_then(|s| crate::commands::process::comfy_path_or_search(&s.comfy_path))
-        .map(PathBuf::from);
+    let clip = clip_of(&request)?;
     tokio::task::spawn_blocking(move || {
-        let path_env = std::env::var_os("PATH");
-        let ffmpegs = ffmpeg_candidates(path_env.as_deref(), &crate::os_paths::data_dir(), comfy.as_deref());
-        clip_facts(&clip, &ffmpegs, PROBE_TIMEOUT)
+        let r = Readers::find(app);
+        or_comfy(clip_facts(&clip, &r.ffmpegs, PROBE_TIMEOUT), || r.comfy_python(), |p| video_clip_av::facts(&clip, p, FRAME_TIMEOUT))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -365,25 +422,20 @@ pub async fn video_probe(app: tauri::AppHandle, request: tauri::ipc::Request<'_>
 /// Answers the PNGs, packed by `pack_frames`.
 #[tauri::command]
 pub async fn video_frames(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
-    use tauri::Manager;
     let pick = request
         .headers()
         .get("x-lu-frames")
         .and_then(|v| v.to_str().ok())
         .and_then(parse_pick)
         .ok_or_else(|| BAD_PICK.to_string())?;
-    let clip = match request.body() {
-        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
-        _ => return Err(NOT_A_CLIP.to_string()),
-    };
-    let comfy = app
-        .try_state::<crate::state::AppState>()
-        .and_then(|s| crate::commands::process::comfy_path_or_search(&s.comfy_path))
-        .map(PathBuf::from);
+    let clip = clip_of(&request)?;
     let frames = tokio::task::spawn_blocking(move || {
-        let path_env = std::env::var_os("PATH");
-        let ffmpegs = ffmpeg_candidates(path_env.as_deref(), &crate::os_paths::data_dir(), comfy.as_deref());
-        frames_png(&clip, pick, &ffmpegs, FRAMES_TIMEOUT)
+        let r = Readers::find(app);
+        or_comfy(
+            frames_png(&clip, pick, &r.ffmpegs, FRAMES_TIMEOUT),
+            || r.comfy_python(),
+            |p| video_clip_av::frames(&clip, Ask::Frames(pick), p, FRAMES_TIMEOUT),
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -393,19 +445,14 @@ pub async fn video_frames(app: tauri::AppHandle, request: tauri::ipc::Request<'_
 /// Body: the clip. Answers the PNG of its last frame.
 #[tauri::command]
 pub async fn video_last_frame(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
-    use tauri::Manager;
-    let clip = match request.body() {
-        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
-        _ => return Err(NOT_A_CLIP.to_string()),
-    };
-    let comfy = app
-        .try_state::<crate::state::AppState>()
-        .and_then(|s| crate::commands::process::comfy_path_or_search(&s.comfy_path))
-        .map(PathBuf::from);
+    let clip = clip_of(&request)?;
     let png = tokio::task::spawn_blocking(move || {
-        let path_env = std::env::var_os("PATH");
-        let ffmpegs = ffmpeg_candidates(path_env.as_deref(), &crate::os_paths::data_dir(), comfy.as_deref());
-        last_frame_png(&clip, &ffmpegs, FRAME_TIMEOUT)
+        let r = Readers::find(app);
+        or_comfy(
+            last_frame_png(&clip, &r.ffmpegs, FRAME_TIMEOUT),
+            || r.comfy_python(),
+            |p| video_clip_av::frames(&clip, Ask::Last, p, FRAME_TIMEOUT)?.into_iter().next(),
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -622,5 +669,55 @@ esac"#
         let started = Instant::now();
         assert_eq!(last_frame_png(&MP4_HEAD, &[stuck], Duration::from_millis(300)), Err(UNREADABLE.to_string()));
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    // A191: a Windows computer without ffmpeg has ComfyUI's PyAV.
+    #[test]
+    fn comfyuis_python_is_asked_only_when_no_ffmpeg_read_the_clip() {
+        let python = || Some("py".to_string());
+        assert_eq!(or_comfy(Ok(1), || panic!("not needed"), |_| Some(2)), Ok(1));
+        assert_eq!(or_comfy(Err(NO_FFMPEG.into()), python, |p| (p == "py").then_some(2)), Ok(2));
+        assert_eq!(or_comfy(Err(UNREADABLE.into()), python, |_| Some(2)), Ok(2));
+        assert_eq!(or_comfy(Err(NO_LENGTH.into()), python, |_| Some(2)), Ok(2));
+        assert_eq!(or_comfy(Err::<i32, _>(NO_FFMPEG.into()), || None, |_| Some(2)), Err(NO_FFMPEG.to_string()));
+        assert_eq!(or_comfy(Err::<i32, _>(UNREADABLE.into()), python, |_| None), Err(UNREADABLE.to_string()));
+        // Not a video at all: no program is started for it.
+        assert_eq!(or_comfy(Err::<i32, _>(NOT_A_CLIP.into()), || panic!("not a video"), |_| None), Err(NOT_A_CLIP.to_string()));
+    }
+
+    // A191: on the Mac and on Linux the clip arrived as JSON and was called
+    // "not an MP4, MOV or WebM video".
+    #[test]
+    fn a_clip_arrives_raw_or_as_base64() {
+        use tauri::ipc::InvokeBody;
+        assert_eq!(clip_in(&InvokeBody::Raw(MP4_HEAD.to_vec())), Ok(MP4_HEAD.to_vec()));
+        assert_eq!(clip_in(&InvokeBody::Json(serde_json::json!({ "b64": "AAAAGGZ0eXBpc29t" }))), Ok(MP4_HEAD.to_vec()));
+        for bad in [serde_json::json!({}), serde_json::json!({ "b64": "%" }), serde_json::json!([0, 0, 0, 24])] {
+            assert_eq!(clip_in(&InvokeBody::Json(bad)), Err(NO_BYTES.to_string()));
+        }
+    }
+
+    #[test]
+    fn every_dead_end_names_a_way_out() {
+        for text in [NO_FFMPEG, UNREADABLE] {
+            assert!(text.contains("Convert it to an MP4 with H.264"), "{text}");
+        }
+    }
+
+    /// The real decoder of this computer on a clip whose picture no window
+    /// decodes; nothing to prove on a computer without ffmpeg.
+    #[test]
+    fn a_real_ffmpeg_reads_the_clip_no_window_decodes() {
+        let clip = include_bytes!("../../../e2e/fixtures/picture-not-decodable.mp4");
+        let ffmpegs = ffmpeg_candidates(std::env::var_os("PATH").as_deref(), Path::new("/nonexistent"), None);
+        if ffmpegs.is_empty() {
+            eprintln!("skipped: no ffmpeg on this computer");
+            return;
+        }
+        let frames = frames_png(clip, FramePick::Even(4), &ffmpegs, FRAMES_TIMEOUT).unwrap();
+        assert_eq!(frames.len(), 4);
+        assert_ne!(frames[0], frames[3]);
+        let facts = clip_facts(clip, &ffmpegs, PROBE_TIMEOUT).unwrap();
+        assert_eq!((facts.width, facts.height), (160, 90));
     }
 }

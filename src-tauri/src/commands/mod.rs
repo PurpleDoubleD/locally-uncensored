@@ -124,6 +124,9 @@ pub mod video_thumb;
 // Desktop only: it starts a process.
 #[cfg(desktop)]
 pub mod video_last_frame;
+// The same through ComfyUI's own PyAV where no ffmpeg reads the clip (A191).
+#[cfg(desktop)]
+mod video_clip_av;
 // Colour settle across the seams of a long video, on ComfyUI's Python.
 // Desktop only: it starts a process.
 #[cfg(desktop)]

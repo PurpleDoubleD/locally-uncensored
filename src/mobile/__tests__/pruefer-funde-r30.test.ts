@@ -63,7 +63,6 @@ const ALLOWED: readonly Allowed[] = [
       'mobile/lib/diagnostics.ts': ['Device figures: not read yet', 'Last speed: not measured yet'],
       'lib/model-slot.ts': ['The document reader is not installed yet.'],
       'lib/platform-text.ts': ['No chat model is on this device yet.', 'has no chat model to load yet.'],
-      'lib/video-frames.ts': ['The video has no picture yet. Let it load'],
     },
   },
   {

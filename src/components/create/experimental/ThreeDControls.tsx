@@ -176,7 +176,7 @@ function VideoFrames({ maxViews }: { maxViews: number }) {
   const onFile = async (f: File | undefined) => {
     if (!f) return
     setReading(true)
-    setName(f.name)
+    setError(null)
     const url = URL.createObjectURL(f)
     try {
       // Read by ffmpeg in the app where the window cannot play the clip (#286).
@@ -186,6 +186,8 @@ function VideoFrames({ maxViews }: { maxViews: number }) {
         refs.push(await loadImageRef(new File([b], `${f.name.replace(/\.[^.]+$/, '')}-frame-${i + 1}.jpg`, { type: b.type || 'image/jpeg' })))
       }
       setFrames(refs)
+      // Only now: after a failed read the frames shown are still the old video's.
+      setName(f.name)
       setPicked(evenPick(refs.length, want))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

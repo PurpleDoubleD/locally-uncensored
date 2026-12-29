@@ -4,7 +4,7 @@
  * own size and comes back as a JPEG, and a video without a picture says so.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { DEFAULT_EVEN_FRAMES, MAX_EVEN_FRAMES, MIN_EVEN_FRAMES, clampFrameCount, evenFrameTimes, frameFileName, framesAcrossVideo, grabFrame, lastFrame } from '../video-frames'
+import { DEFAULT_EVEN_FRAMES, MAX_EVEN_FRAMES, MIN_EVEN_FRAMES, clampFrameCount, evenFrameTimes, frameFileName, framesAcrossVideo, grabFrame, lastFrame, NO_PICTURE_DECODER } from '../video-frames'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -29,7 +29,26 @@ describe('grabFrame', () => {
   })
 
   it('a video that has not loaded says so', async () => {
-    await expect(grabFrame({ videoWidth: 0, videoHeight: 0 } as HTMLVideoElement)).rejects.toThrow('The video has no picture yet. Let it load, then try again.')
+    await expect(grabFrame({ videoWidth: 0, videoHeight: 0 } as HTMLVideoElement)).rejects.toThrow('The video is still loading.')
+  })
+
+  it('a loaded video without a picture says that waiting will not help, and what will (A191)', async () => {
+    await expect(grabFrame({ videoWidth: 0, videoHeight: 0, readyState: 4 } as HTMLVideoElement)).rejects.toThrow(NO_PICTURE_DECODER)
+    expect(NO_PICTURE_DECODER).toContain('Convert it to an MP4 with H.264')
+  })
+
+  it('waits until the frame is really there instead of saving a black photo (WebKit)', async () => {
+    let drawn = 0
+    const canvas = {
+      width: 0, height: 0,
+      // The first two draws leave the canvas empty, as WebKit does right after "seeked".
+      getContext: () => ({ drawImage: () => { drawn++ }, getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, drawn < 3 ? 0 : 255]) }) }),
+      toBlob: (cb: (b: Blob | null) => void) => cb(new Blob([`after ${drawn}`])),
+    }
+    const real = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => (tag === 'canvas' ? canvas : real(tag))) as typeof document.createElement)
+    const blob = await grabFrame({ videoWidth: 64, videoHeight: 64 } as HTMLVideoElement)
+    expect(await blob.text()).toBe('after 3')
   })
 
   it('a frame the browser will not hand out is an error, not a broken photo', async () => {
@@ -114,6 +133,20 @@ describe('framesAcrossVideo', () => {
     // The decoder is let go at once.
     expect(video.removeAttribute).toHaveBeenCalledWith('src')
     expect(video.load).toHaveBeenCalled()
+  })
+
+  it('a clip that loads with sound only stops at once, before any seek (A191)', async () => {
+    const { video, seeks } = fakeMedia(4)
+    Object.assign(video, { videoWidth: 0, videoHeight: 0 })
+    await expect(framesAcrossVideo('blob:clip', 4)).rejects.toThrow(NO_PICTURE_DECODER)
+    expect(seeks).toEqual([])
+  })
+
+  it('a browser recording tells its length once it was at its end', async () => {
+    const { video, seeks } = fakeMedia(Infinity)
+    Object.defineProperty(video, 'duration', { get: () => (seeks.length ? 4 : Infinity) })
+    expect(await framesAcrossVideo('blob:clip', 4)).toHaveLength(4)
+    expect(seeks).toEqual([1e7, 0.5, 1.5, 2.5, 3.5])
   })
 
   it('stops after the frame in hand when the window closes', async () => {
