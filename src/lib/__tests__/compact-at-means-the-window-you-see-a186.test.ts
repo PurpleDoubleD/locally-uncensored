@@ -153,7 +153,7 @@ describe('Settings says what is kept free', () => {
   it.each(['en', 'it'])('%s', (lang) => {
     const note = readFileSync(`src/i18n/${lang}.ts`, 'utf8').split('\n').find((l) => l.includes("'settings.compactNote'"))!
     expect(note).toContain('88%')
-    expect(note).toContain('12%')
+    expect(note).toMatch(/estimate|stimata/)
     expect(compactThresholdCeiling(WINDOW)).toBe(0.88)
     expect(resolveCompactThreshold({ autoCompactThreshold: 0.95 }, WINDOW)).toBe(0.88)
   })
