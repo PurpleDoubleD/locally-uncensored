@@ -2,24 +2,40 @@
 // No decoder, no dependency. The video has to come from a blob: URL (or the
 // app's own origin), a frame of a foreign URL cannot be read back.
 
+/**
+ * The clip is loaded, its sound may even play, and there is still no picture:
+ * the window has no decoder for it (A191: HEVC on a Windows without the codec,
+ * ProRes, MPEG-4 Part 2). Waiting never helps, so the sentence says what does.
+ */
+export const NO_PICTURE_DECODER = 'This video’s picture is in a format that cannot be read here. Convert it to an MP4 with H.264, then try again.'
+
 /** The frame the video shows right now, as a JPEG. */
-export function grabFrame(video: HTMLVideoElement, quality = 0.92): Promise<Blob> {
+export async function grabFrame(video: HTMLVideoElement, quality = 0.92): Promise<Blob> {
   const width = video.videoWidth
   const height = video.videoHeight
-  if (!width || !height) return Promise.reject(new Error('The video has no picture yet. Let it load, then try again.'))
+  if (!width || !height) {
+    throw new Error(video.readyState >= 1 ? NO_PICTURE_DECODER : 'The video is still loading. Try again in a moment.')
+  }
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
-  if (!ctx) return Promise.reject(new Error('Could not read this frame.'))
-  return new Promise<Blob>((resolve, reject) => {
-    try {
+  if (!ctx) throw new Error('Could not read this frame.')
+  try {
+    ctx.drawImage(video, 0, 0, width, height)
+    // WebKit says "seeked" before the frame can be drawn, see lastFrame. A
+    // drawn frame is opaque everywhere, so one pixel answers for all.
+    for (let tries = 0; nothingDrawn(ctx, 1, 1); tries++) {
+      if (tries >= FRAME_TRIES) throw new Error('no frame')
+      await new Promise((r) => setTimeout(r, FRAME_WAIT_MS))
       ctx.drawImage(video, 0, 0, width, height)
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not read this frame.'))), 'image/jpeg', quality)
-    } catch {
-      reject(new Error('Could not read this frame.'))
     }
-  })
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (blob) return blob
+  } catch {
+    // Said below.
+  }
+  throw new Error('Could not read this frame.')
 }
 
 /** The file name of the n-th frame of a character. */
@@ -93,6 +109,13 @@ export async function framesAcrossVideo(
   video.src = src
   try {
     await loaded
+    if (!video.videoWidth || !video.videoHeight) throw new Error(NO_PICTURE_DECODER)
+    if (!Number.isFinite(video.duration)) {
+      // A browser's recording knows its length only once it was at its end.
+      const found = waitFor(video, 'seeked', 'move through the video')
+      video.currentTime = 1e7
+      await found
+    }
     const times = evenFrameTimes(video.duration, count)
     if (times.length === 0) throw new Error('Could not read how long this video is.')
     const frames: Blob[] = []

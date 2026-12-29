@@ -8,11 +8,14 @@
  * a Swap or Motion clip) fall back the same way (clipFacts, clipSeconds).
  *
  * First the window itself: a video element, a seek, a canvas
- * (lib/video-frames). That is how it works on Windows and the Mac. On Linux
+ * (lib/video-frames). That is how it works on Windows and the Mac, except for
+ * a clip of which the window decodes only the sound (A191: HEVC on a Windows
+ * without the codec, ProRes): it loads, but has no picture. On Linux
  * the window is WebKitGTK, which plays video through GStreamer; the AppImage
  * brings its own GStreamer without an H.264 decoder, and a system without
  * gst-libav has none either. There an MP4 does not even load, and the
- * desktop app reads the frames with ffmpeg instead (api/video-frames-ffmpeg).
+ * desktop app reads the frames instead (api/video-frames-ffmpeg), with ffmpeg
+ * or else with ComfyUI's own PyAV.
  * Its PNGs are turned into the same JPEGs the window makes, so nothing after
  * this can tell the two ways apart.
  */
