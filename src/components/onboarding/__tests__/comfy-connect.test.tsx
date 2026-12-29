@@ -103,6 +103,8 @@ describe('A187: Connect in the setup always answers', () => {
     fireEvent.change(field(), { target: { value: 'E:\\AI\\portable' } })
     connect()
     expect((await screen.findByRole('alert')).textContent).toMatch(/did not start from it[\s\S]*no python/)
+    expect(screen.queryByText('ComfyUI is ready')).toBeNull()
+    expect(screen.getByText('E:\\AI\\portable\\ComfyUI')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Continue/ })).toBeTruthy()
   })
 })

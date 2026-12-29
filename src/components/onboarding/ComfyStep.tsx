@@ -225,12 +225,11 @@ export function ComfyStep({ skin, fleet, step, setStep }: ComfyStepProps) {
     }
     setManual({ path: answer.path, result: 'none' })
     setComfyFound({ found: true, path: answer.path, complete: true })
-    setComfyReady(true)
-    // Level (b): the path is saved, so `ready` stands. Only the convenience
-    // auto-start failed, and that is worth one line rather than undoing a
-    // save that worked.
+    // Level (b): the path is saved, so the wizard can go on either way. A
+    // failed auto-start is worth one line, and no green "ready" beside it.
     try {
       await backendCall('start_comfyui')
+      setComfyReady(true)
     } catch (e) {
       comfyDo({ type: 'warn', error: withDetail(
         'The path was saved, but ComfyUI did not start from it. Check that the folder holds a complete ComfyUI install, then start it from Settings → Pictures and video → ComfyUI.',
