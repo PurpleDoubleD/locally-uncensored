@@ -25,6 +25,8 @@ export interface FitAction {
   ctx?: number
   /** The KV cache type it sets for K and V. */
   kv?: 'q8_0' | 'q4_0'
+  /** Sets GPU layers back to Auto (A188). */
+  autoLayers?: true
 }
 
 /** Only what Rust may send: a context in tokens or a KV type LU offers. */
@@ -34,7 +36,8 @@ export function isFitAction(v: unknown): v is FitAction {
   if (typeof a.label !== 'string' || !a.label) return false
   const ctxOk = a.ctx === undefined || (typeof a.ctx === 'number' && Number.isInteger(a.ctx) && a.ctx >= 1024 && a.ctx <= 1_048_576)
   const kvOk = a.kv === undefined || a.kv === 'q8_0' || a.kv === 'q4_0'
-  return ctxOk && kvOk && (a.ctx !== undefined || a.kv !== undefined)
+  const autoOk = a.autoLayers === undefined || a.autoLayers === true
+  return ctxOk && kvOk && autoOk && (a.ctx !== undefined || a.kv !== undefined || a.autoLayers === true)
 }
 
 /** The buttons of a status answer, without anything that is not one. */
@@ -51,6 +54,7 @@ export function fitActionsOf(raw: unknown): FitAction[] {
 export function tuningAfter(tuning: BuiltinEngineTuning, action: FitAction): BuiltinEngineTuning {
   let next = { ...tuning }
   if (action.ctx !== undefined) next = { ...next, ctx: action.ctx, ctxChosen: true }
+  if (action.autoLayers) next = { ...next, gpuLayers: -1 }
   if (action.kv !== undefined) {
     next = { ...next, cacheTypeK: action.kv, cacheTypeV: action.kv }
     if (next.flashAttn === 'off') next = { ...next, flashAttn: 'auto' }

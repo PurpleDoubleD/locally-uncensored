@@ -186,6 +186,9 @@ import { platformPromptLine } from '../lib/host-platform'
 import { agentClockLine } from '../lib/clock-share'
 import { buildTurnContext, freshPartStart, withTurnContext } from '../lib/turn-context'
 import { explainSendRefusal } from '../lib/template-refusal'
+import { isGraphicsMemoryError } from '../lib/graphics-memory'
+import { moreRoomFor } from '../api/more-room'
+import { messageErrorFor } from '../lib/message-error'
 import { emptyAnswerExplanation } from '../lib/answer-notes'
 import { beginModelSwitchWatch, cutByModelSwitch, finishReasonAfterSwitch, MODEL_SWITCH_FINISH } from '../lib/model-switch-stop'
 import { httpStatusOf, isTerminalModelError, retryDelayMs } from '../lib/http-status'
@@ -4131,6 +4134,11 @@ export function useAgentChat() {
             convId!, assistantMessage.id,
             (runState.content ? runState.content + '\n\n' : '') + sendRefusal,
           )
+          // A188: the card ran out of memory. The field carries the button.
+          if (isGraphicsMemoryError(err)) {
+            useChatStore.getState().updateMessageError(convId!, assistantMessage.id,
+              messageErrorFor(err, { cloud: false }, runState.content, moreRoomFor(err, activeModel, 'restart')))
+          }
         } else if (/failed to fetch|connection refused|connection reset|error sending request|proxy_localhost|network ?error|timed out|timeout|tcp connect|llama runner process|backend unreachable|HTTP 5\d\d/i.test(errorMsg)) {
           // Connection-class failure — after the transient retries above this
           // means the backend really dropped mid-run (crashed, was killed, or

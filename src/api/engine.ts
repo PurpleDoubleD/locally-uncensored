@@ -255,13 +255,16 @@ export async function bundledEngineStatus() {
  * counter-check raced: two switches in a row, then a send into the restart gap.
  * Registering it here is what lets the send path wait it out. */
 /** `imageFirst` (W60): a picture waits for this start, so the model keeps its
- *  image part from now on, also when that costs layers (engine.rs). */
-export async function swapBundledModel(modelPath: string, tuning?: BuiltinEngineTuning, opts?: { imageFirst?: boolean }) {
+ *  image part from now on, also when that costs layers (engine.rs).
+ *  `moreRoom` (A188): the card ran out of memory during an answer, so this
+ *  model leaves more of it free for the rest of the session. */
+export async function swapBundledModel(modelPath: string, tuning?: BuiltinEngineTuning, opts?: { imageFirst?: boolean; moreRoom?: boolean }) {
   const res = await trackEngineSwap(
     backendCall<EngineStartResult>('swap_bundled_model', {
       modelPath,
       tuning: tuning ?? tuningFromSettings(),
       ...(opts?.imageFirst ? { imageFirst: true } : {}),
+      ...(opts?.moreRoom ? { moreRoom: true } : {}),
     }),
   )
   syncBuiltinEnginePort(res?.port)

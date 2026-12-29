@@ -24,6 +24,7 @@
 import { detailOf, withDetail } from './error-text'
 import { httpStatusOf } from './http-status'
 import { isContextOverflow } from './context-overflow'
+import { explainGraphicsMemory } from './graphics-memory'
 
 /**
  * Wordings from the templates themselves plus the wrappers the engines put
@@ -77,6 +78,10 @@ export function explainSendRefusal(err: unknown): string | null {
   // fit-to-window.ts: the request was measured too big and never sent (CA,
   // 14.11.2026). Same sentence as the engine's own refusal, no detail to add.
   if (err instanceof Error && err.name === 'ContextFullError') return CONTEXT_OVERFLOW_REFUSAL_SENTENCE
+  // The card is full (A188). Not a refusal, but the same need: a sentence in
+  // place of the raw line.
+  const cardFull = explainGraphicsMemory(err)
+  if (cardFull) return cardFull
   if (isTemplateRefusal(err)) return withDetail(TEMPLATE_REFUSAL_SENTENCE, err)
   if (httpStatusOf(err) === 400 && TEMPERATURE_MARKERS.test(detailOf(err))) return withDetail(TEMPERATURE_REFUSAL_SENTENCE, err)
   if (httpStatusOf(err) === 400 && isContextOverflow(detailOf(err))) return withDetail(CONTEXT_OVERFLOW_REFUSAL_SENTENCE, err)

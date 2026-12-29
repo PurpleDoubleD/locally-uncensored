@@ -21,6 +21,7 @@ import type { Message, MessageError, MessageErrorKind } from '../types/chat'
 import { splitLogicNote } from './logic-notes'
 import { stripRejectedEcho } from './rejected-call'
 import { CONTEXT_OVERFLOW_DETAIL, isContextOverflow } from './context-overflow'
+import { GRAPHICS_MEMORY_SENTENCE, isGraphicsMemoryError } from './graphics-memory'
 
 export type { MessageError, MessageErrorKind }
 
@@ -85,6 +86,7 @@ export function classifyRunError(err: unknown, ctx: RunErrorContext): { kind: Me
   // by the one rule (lib/request-limit.ts): the server's words, or the app's
   // fallback. The reason IS the message; a reader puts no title above it.
   if (code === 'rate_limit' && reason) return { kind: 'limit', detail: reason }
+  if (!ctx.cloud && isGraphicsMemoryError(err)) return { kind: 'engine', detail: GRAPHICS_MEMORY_SENTENCE }
   // The provider layer says "network" for every request that got no answer, also for the engine of
   // the device that is not up. There the reason names the engine, and that is the more useful kind.
   const read = kindFromReason(reason || 'Connection failed', ctx.cloud)
@@ -93,8 +95,8 @@ export function classifyRunError(err: unknown, ctx: RunErrorContext): { kind: Me
 }
 
 /** The field for a message: kind and reason, and how much of `content` is the answer itself. */
-export function messageErrorFor(err: unknown, ctx: RunErrorContext, answerSoFar: string): MessageError {
-  return { ...classifyRunError(err, ctx), at: answerSoFar.length }
+export function messageErrorFor(err: unknown, ctx: RunErrorContext, answerSoFar: string, extra: Pick<MessageError, 'moreRoom'> = {}): MessageError {
+  return { ...classifyRunError(err, ctx), at: answerSoFar.length, ...extra }
 }
 
 /* ---------- reading ---------- */

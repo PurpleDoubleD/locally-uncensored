@@ -13,6 +13,7 @@ import { ChatInput } from './ChatInput'
 import { SteerNote } from './SteerNote'
 import { RewindHere } from './RewindHere'
 import { RunErrorActions } from './RunErrorActions'
+import { MoreRoomButton } from './MoreRoomButton'
 import { useSteerQueue } from '../../hooks/useSteerQueue'
 import { ChatFileChip } from './ChatFileChip'
 import { FILE_ONLY_TEXT } from '../../lib/chat-files'
@@ -782,6 +783,10 @@ export function CodexView() {
                         <div className="flex justify-end opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                           <RewindHere conversationId={activeConversationId} message={msg} />
                         </div>
+                      )}
+                      {/* A188: the graphics card ran out of memory. */}
+                      {!readOnly && msg.role === 'assistant' && msg.error?.moreRoom && !codexGenerating && msg.id === lastAssistantId && (
+                        <div className="px-1"><MoreRoomButton how="restart" model={msg.modelId} /></div>
                       )}
                       {/* CA U7: the newest failed answer offers a way on. */}
                       {!readOnly && msg.role === 'assistant' && msg.error && !codexGenerating && msg.id === lastAssistantId && (

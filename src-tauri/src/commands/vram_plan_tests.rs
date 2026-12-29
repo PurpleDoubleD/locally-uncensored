@@ -177,11 +177,11 @@ fn pc(ram_gib: u64) -> Host {
 }
 
 fn free(mib: u64) -> Card {
-    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0, held_by_others: 0, devices: 1 })
+    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0, spare: 0, held_by_others: 0, devices: 1 })
 }
 
 fn free_on(mib: u64, devices: u32) -> Card {
-    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0, held_by_others: 0, devices })
+    Card::Measured(Budget { bytes: mib * MIB, free: true, learned_overhead: 0, spare: 0, held_by_others: 0, devices })
 }
 
 /// The image part of the Discord report's gemma-4-31B, 1.2 GB BF16.
@@ -223,14 +223,16 @@ fn a_model_that_does_not_fit_one_card_fits_across_two_and_says_so() {
 }
 
 #[test]
-fn discord_22_10_gemma_4_31b_at_64k_gets_more_layers_than_3_0_7_gave_and_the_advice_names_the_numbers() {
+fn discord_22_10_gemma_4_31b_at_64k_is_planned_by_what_the_engine_takes_and_the_advice_names_the_numbers() {
     // 22.10.2026: RTX 5070 Ti, 14092 MiB free, 32 GB RAM, 64K chosen, f16.
-    // 3.0.7 put 22 of 60 layers on the card.
+    // 3.0.7 put 22 of 60 layers on the card, 3.0.8 about 27. Since llama.cpp
+    // b12977 the work buffers alone take 3 GB of the card at 64K (measured,
+    // A188), so about 20 is what fits, and 27 ran the card over.
     let s = shape_of("gemma-4-31B-it-Q4_K_M");
     let d = decide(&s, &req(65536, "f16", true), free(14092), pc(32), gemma31_part(), Calibration::default());
     assert_eq!(d.ctx, 65536, "a chosen context is never changed");
     let ngl = d.ngl.expect("does not fit whole");
-    assert!(ngl > 22 + 1, "more than 3.0.7's 22 layers: -ngl {ngl}");
+    assert!((18..=23).contains(&ngl), "-ngl {ngl}");
     let plan = d.plan.unwrap();
     assert!(plan.card.total() <= (14092 - 768) * MIB, "{} MiB", plan.card.total() / MIB);
     let a = d.advice.expect("advice");
@@ -321,7 +323,7 @@ fn a_mac_keeps_every_layer_raises_only_the_default_context_and_warns_with_number
     let d = decide(&s, &req(65536, "f16", true), Card::Unified { budget: mac_gpu_budget(16 * GIB, 0) }, mac, ImagePart::default(), Calibration::default());
     assert_eq!((d.ngl, d.ctx), (None, 65536));
     let a = d.advice.expect("advice");
-    assert_eq!(a.text, "With 64K context this model needs about 14 GB, more than the 11 GB this Mac can give it without slowing down. 32K needs 9.0 GB.");
+    assert_eq!(a.text, "With 64K context this model needs about 15 GB, more than the 11 GB this Mac can give it without slowing down. 32K needs 9.6 GB.");
     assert!(a.actions.iter().any(|x| x.ctx == Some(32768)), "{:?}", a.actions);
     assert!(a.actions.iter().any(|x| x.kv == Some("q8_0")), "{:?}", a.actions);
     // 48 GB: the default 8K grows, nothing to say.
@@ -417,7 +419,9 @@ fn the_work_buffers_follow_what_llama_server_reported_and_err_high() {
             let kv = it.next().unwrap();
             let ngl: u32 = it.next().unwrap().parse().unwrap();
             // Metal does not copy a processor layer's cache to the card.
-            let cfg = CacheConfig { offload_copies_cache: false, ..CacheConfig::new(ctx, kv, kv, "auto") };
+            // And b9949 made no copies of the cache per slot; today's engine is
+            // checked further down.
+            let cfg = CacheConfig { offload_copies_cache: false, pass_copies: false, ..CacheConfig::new(ctx, kv, kv, "auto") };
             let (card, host) = s.compute_bytes_placed(Placement { ngl: ngl.min(s.all_layers()), cpu_moe: 0, cpu_ffn: 0 }, &cfg);
             let want_card = v[0].as_f64().unwrap() as i64;
             let want_host = v[1].as_f64().unwrap() as i64;
@@ -449,11 +453,11 @@ fn a_card_only_its_total_is_known_of_gets_no_layer_numbers_in_the_advice() {
     // AMD and Intel on Windows and Linux: llama.cpp's own fit picks the
     // layers there (GH #156), so the advice must not promise a count.
     let s = shape_of("gemma-4-31B-it-Q4_K_M");
-    let total = Card::Measured(Budget { bytes: 16_368 * MIB, free: false, learned_overhead: 0, held_by_others: 0, devices: 1 });
+    let total = Card::Measured(Budget { bytes: 16_368 * MIB, free: false, learned_overhead: 0, spare: 0, held_by_others: 0, devices: 1 });
     let d = decide(&s, &req(65536, "f16", true), total, pc(64), ImagePart::default(), Calibration::default());
     assert!(d.advice.is_none(), "{:?}", d.advice);
     // And the default context is not raised against a total either.
-    let d = decide(&shape_of("qwen3-8B-Q4_K_M"), &req(8192, "f16", false), Card::Measured(Budget { bytes: 24_000 * MIB, free: false, learned_overhead: 0, held_by_others: 0, devices: 1 }), pc(64), ImagePart::default(), Calibration::default());
+    let d = decide(&shape_of("qwen3-8B-Q4_K_M"), &req(8192, "f16", false), Card::Measured(Budget { bytes: 24_000 * MIB, free: false, learned_overhead: 0, spare: 0, held_by_others: 0, devices: 1 }), pc(64), ImagePart::default(), Calibration::default());
     assert_eq!(d.ctx, 8192);
 }
 
@@ -588,7 +592,7 @@ fn on_windows_a_card_keeps_two_gib_free_and_elsewhere_the_reserve_is_unchanged()
     // Free memory as on the owner's card with this model: whole at 8K fits
     // beside the old reserve with 400 MiB to spare.
     let free = whole_8k + RESERVE_MEASURED + 400 * MIB;
-    let card = |windows: bool| Card::Measured(Budget { bytes: free, free: true, learned_overhead: planned_overhead(0, windows), held_by_others: 0, devices: 1 });
+    let card = |windows: bool| Card::Measured(Budget { bytes: free, free: true, learned_overhead: planned_overhead(0, windows), spare: 0, held_by_others: 0, devices: 1 });
     let plan = |windows: bool| decide(&s, &req(8192, "f16", false), card(windows), pc(32), ImagePart::default(), Calibration::default());
 
     // NEGATIVE CONTROL: as before on Linux, every layer and closer than
@@ -601,4 +605,81 @@ fn on_windows_a_card_keeps_two_gib_free_and_elsewhere_the_reserve_is_unchanged()
     let need = win.plan.as_ref().unwrap().card.total();
     assert!(need + 2 * GIB <= free, "need {} MiB of {} MiB free", need / MIB, free / MIB);
     assert_eq!(win.ctx, 8192, "the default context is not raised into the reserve");
+}
+
+// ── A188: 8 GB cards that ran out in the middle of an answer ─────────────
+
+/// Work buffers of the engine LU ships today (b12977).
+fn buffers_b12977() -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(fixtures().join("server-compute-b12977-metal.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn a188_the_work_buffers_of_the_shipped_engine_are_not_planned_too_low() {
+    let data = buffers_b12977();
+    let mut n = 0;
+    for (name, cases) in data["models"].as_object().unwrap() {
+        let s = shape_of(name);
+        for (key, want) in cases.as_object().unwrap() {
+            let p: Vec<&str> = key.split('|').collect();
+            let (ctx, ub, ngl) = (p[0].parse().unwrap(), p[2].parse().unwrap(), p[3].parse::<u32>().unwrap());
+            let cfg = CacheConfig { offload_copies_cache: false, ubatch: ub, ..CacheConfig::new(ctx, p[1], p[1], "auto") };
+            let (card, _) = s.compute_bytes_placed(Placement { ngl: ngl.min(s.all_layers()), cpu_moe: 0, cpu_ffn: 0 }, &cfg);
+            let (got, want) = ((card / MIB) as i64, want.as_f64().unwrap() as i64);
+            println!("{name} {key}: plan {got} MiB, engine {want} MiB");
+            // GLM with most experts in RAM comes out 35 MiB low, noise beside
+            // the 128 MiB from which a start teaches the next one.
+            assert!(want - got <= 40, "{name} {key}: plan {got} MiB, engine {want} MiB (too low)");
+            // Too high costs layers: a bigger batch may err by half.
+            assert!(got - want <= 96.max(want / 2), "{name} {key}: plan {got} MiB, engine {want} MiB (far too high)");
+            n += 1;
+        }
+    }
+    assert!(n >= 70, "{n} cases");
+}
+
+/// An 8 GB card on Windows with an ordinary desktop: 7000 MiB free, nothing
+/// learned yet, as `start_after_stop` hands it over.
+fn eight_gb(spare: u64) -> Card {
+    Card::Measured(Budget { bytes: 7000 * MIB, free: true, learned_overhead: planned_overhead(0, true), spare, held_by_others: 1100 * MIB, devices: 1 })
+}
+
+#[test]
+fn a188_a_9b_model_on_8_gb_keeps_two_gib_free_with_the_buffers_the_engine_really_takes() {
+    let s = shape_of("qwen3.5-9B-Q4_K_M");
+    let data = buffers_b12977();
+    for (ctx, ub) in [(8192, 512), (32768, 512), (32768, 2048), (32768, 4096)] {
+        let r = Request { cache: CacheConfig { ubatch: ub, ..CacheConfig::new(ctx, "f16", "f16", "auto") }, ..req(ctx, "f16", true) };
+        let d = decide(&s, &r, eight_gb(0), pc(32), ImagePart::default(), Calibration::default());
+        let plan = d.plan.unwrap();
+        let real = data["models"]["qwen3.5-9B-Q4_K_M"][format!("{ctx}|f16|{ub}|999")].as_f64().unwrap() as u64 * MIB;
+        let left = (7000 * MIB) as i64 - (plan.card.weights + plan.card.cache + real) as i64;
+        println!("ctx {ctx} batch {ub}: ngl {:?}, {} MiB left", d.ngl, left / MIB as i64);
+        assert!(left >= (2 * GIB - 24 * MIB) as i64, "ctx {ctx} batch {ub}: only {} MiB left free, ngl {:?}", left / MIB as i64, d.ngl);
+        assert_eq!(d.ctx, ctx, "a chosen context stays");
+        assert!(d.ngl.is_some_and(|n| n > 0), "the card is still used: {}", d.why);
+    }
+}
+
+#[test]
+fn a188_after_the_card_ran_out_the_next_start_leaves_a_gib_more() {
+    let s = shape_of("qwen3.5-9B-Q4_K_M");
+    let plan = |spare| decide(&s, &req(8192, "f16", true), eight_gb(spare), pc(32), ImagePart::default(), Calibration::default());
+    let (first, again) = (plan(0), plan(GIB));
+    let (a, b) = (first.plan.unwrap().card.total(), again.plan.unwrap().card.total());
+    assert!(b + GIB <= 7000 * MIB - 2 * GIB, "{} MiB planned", b / MIB);
+    assert!(b < a && again.ngl < first.ngl, "{:?} then {:?}", first.ngl, again.ngl);
+    assert_eq!(again.ctx, 8192, "the chat keeps its context");
+}
+
+#[test]
+fn a188_a_typed_layer_count_that_fills_the_card_is_said_and_kept() {
+    let s = shape_of("qwen3.5-9B-Q4_K_M");
+    let typed = |n| decide(&s, &Request { typed_layers: Some(n), ..req(8192, "f16", true) }, eight_gb(0), pc(32), ImagePart::default(), Calibration::default());
+    let d = typed(99);
+    assert_eq!(d.ngl, Some(99), "the person's number is not changed");
+    let a = d.advice.expect("said");
+    assert!(a.text.starts_with("GPU layers is set to 99 in Settings."), "{}", a.text);
+    assert!(a.actions.iter().any(|x| x.auto_layers));
+    assert!(typed(8).advice.is_none(), "a number with room says nothing");
 }

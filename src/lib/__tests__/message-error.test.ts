@@ -155,15 +155,16 @@ describe('guard: the chat hook writes the field where it writes the sentence', (
     expect(hook).toMatch(/CREDITS_EXHAUSTED_MESSAGE\s+\)\s+useChatStore\.getState\(\)\.updateMessageError\(\s*run\.convId,\s*assistantMessage\.id,\s*messageErrorFor\(err, \{ cloud: isCloudRun \}, run\.content\)/)
   })
   it('a failed speaker of a group round writes it', () => {
-    expect(hook).toMatch(/`Error from \$\{model\}: [\s\S]{0,400}updateMessageError\(\s*convId,\s*assistantMessage\.id,\s*messageErrorFor\(err, \{ cloud: getProviderIdFromModel\(model\) === 'lu-cloud' \}, ''\)/)
+    expect(hook).toMatch(/`Error from \$\{model\}: [\s\S]{0,400}updateMessageError\(\s*convId,\s*assistantMessage\.id,\s*messageErrorFor\(err, \{ cloud: getProviderIdFromModel\(model\) === 'lu-cloud' \}, ''[,)]/)
   })
   it('no place in the hook builds an "Error:" sentence without the field', () => {
     // Every template that starts an error sentence in this file, and every write of the field.
     const sentences = hook.match(/`Error(?: from \$\{model\})?: \$\{/g) ?? []
     const writes = hook.match(/updateMessageError\(/g) ?? []
     expect(sentences).toHaveLength(2)
-    // Two error sentences, the credits sentence and the LU Cloud outage
+    // Two error sentences, the credits sentence, a full graphics card (A188)
+    // and the LU Cloud outage
     // (3.0.8, A28: the server's sentence, which no reader knows by its wording).
-    expect(writes).toHaveLength(4)
+    expect(writes).toHaveLength(5)
   })
 })

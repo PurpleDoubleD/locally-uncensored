@@ -41,6 +41,7 @@ import { AVATAR_SLOT, MODEL_MARK, MODEL_MARK_SLOT } from './avatar-slot'
 import { MOTION_S } from '../ui/motion'
 import { Hinweis } from '../ui/Hinweis'
 import { isTextToolCallOnly } from '../../lib/plain-history'
+import { MoreRoomButton } from './MoreRoomButton'
 import { RefusalNotice } from './RefusalNotice'
 import { RequestUsageLine } from './RequestUsageLine'
 import { fitTextarea } from '../../lib/fit-textarea'
@@ -719,6 +720,12 @@ function MessageBubbleImpl({ message, onRegenerate, onRegenerateRound, onEdit, p
               <ChatArtifactCard key={a.id} artifact={a} />
             ))}
           </div>
+        )}
+
+        {/* A188: only under the newest answer. Further up the card's state then
+            says nothing about now. */}
+        {!isUser && isLast && !readOnly && !isStreaming && message.error?.moreRoom && (
+          <MoreRoomButton how={message.error.moreRoom} model={message.modelId} onRetry={actions.regenerate ?? undefined} />
         )}
 
         {/* The model declined: said under the answer, never at the prompt
