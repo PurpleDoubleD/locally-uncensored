@@ -47,8 +47,8 @@ describe('buildSwapWorkflow', () => {
     expect(grow.inputs.expand).toBe(48)
     expect(cond.inputs.pose_video).toBeTruthy()
     expect(cond.inputs.reference_image).toBeTruthy()
-    // Three channels of the skeleton, added, thresholded.
-    expect(Object.values(wf).filter((n) => n.class_type === 'ImageToMask').map((n) => n.inputs?.channel)).toEqual(['red', 'green', 'blue'])
+    // Three channels of the body skeleton plus the face points, added, thresholded.
+    expect(Object.values(wf).filter((n) => n.class_type === 'ImageToMask').map((n) => n.inputs?.channel)).toEqual(['red', 'green', 'blue', 'red'])
     expect(of(wf, 'ThresholdMask')[1].inputs.value).toBe(0.1)
   })
 
