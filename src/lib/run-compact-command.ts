@@ -50,12 +50,14 @@ import {
   resolveCompactThreshold,
   MIN_MESSAGES_SINCE_COMPACT,
 } from './compact-trigger'
-import { budgetBesideTheCatalog, compactWindow, effectiveSendWindow, sendWindowFor } from './send-window'
-import { MAX_RUN_FAILURES, newRunCompactState, runCompactAt, runCompactionDue, type RunCompactState } from './run-compact-midway'
+import { budgetBesideTheCatalog, effectiveSendWindow, sendWindowFor } from './send-window'
+import { MAX_RUN_FAILURES, newRunCompactState, runCompactionDue, type RunCompactState } from './run-compact-midway'
 import { log } from './logger'
 import { answerRoom, budgetBelowTheFit } from './fit-to-window'
 import { sendsToALanBackend } from './lan-openai-slot'
 import { builtAnchor, useSendSizeStore } from '../stores/sendSizeStore'
+import { compactWindow } from './send-window'
+import { runCompactAt } from './run-compact-midway'
 import { COMPACTING_ACTIVITY, useRunActivityStore } from '../stores/runActivityStore'
 import type { CompactionRecord, Message } from '../types/chat'
 import { formatCount } from './formatters'
