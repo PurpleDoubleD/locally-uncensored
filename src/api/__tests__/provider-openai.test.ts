@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { OpenAIProvider } from '../providers/openai-provider'
-import { ProviderError } from '../providers/types'
+import { PROVIDER_PRESETS, ProviderError } from '../providers/types'
 import type { ProviderConfig, ToolDefinition, ChatMessage, ChatOptions } from '../providers/types'
 import type { OpenAIChatRequest } from '../providers/openai-provider'
 import { sentJson, asProviderError, stubBrowserWindow, type FetchArgs } from './provider-test-support'
@@ -29,6 +29,27 @@ describe('OpenAIProvider', () => {
       const provider = new OpenAIProvider(makeConfig())
       expect(provider.id).toBe('openai')
     })
+  })
+
+  it('lists HopBase models with a bearer key only when requested', async () => {
+    const preset = PROVIDER_PRESETS.find(p => p.id === 'hopbase')!
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ data: [] }), { status: 200 })
+    )
+    try {
+      const provider = new OpenAIProvider(makeConfig({ baseUrl: preset.baseUrl, isLocal: preset.isLocal }))
+      expect(fetchSpy).not.toHaveBeenCalled()
+      await provider.listModels()
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      const [url, init] = fetchSpy.mock.calls[0]
+      expect(url).toBe('https://api.hop-base.com/v1/models')
+      const headers = new Headers(init?.headers)
+      expect(headers.get('Authorization')).toBe('Bearer test-key')
+      expect(headers.has('HTTP-Referer')).toBe(false)
+      expect(headers.has('X-Title')).toBe(false)
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 
   describe('getContextLength', () => {

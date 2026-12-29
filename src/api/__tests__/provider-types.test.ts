@@ -34,7 +34,7 @@ describe('PROVIDER_PRESETS', () => {
   })
 
   it('has all major cloud providers', () => {
-    const cloudNames = ['OpenRouter', 'Groq', 'Together', 'DeepSeek', 'Mistral', 'MiniMax', 'OpenAI', 'Anthropic']
+    const cloudNames = ['OpenRouter', 'Groq', 'Together', 'DeepSeek', 'Mistral', 'MiniMax', 'HopBase', 'OpenAI', 'Anthropic']
     for (const name of cloudNames) {
       const preset = PROVIDER_PRESETS.find(p => p.name === name)
       expect(preset, `Missing cloud preset: ${name}`).toBeDefined()
@@ -49,6 +49,15 @@ describe('PROVIDER_PRESETS', () => {
       name: 'MiniMax',
       providerId: 'openai',
       baseUrl: 'https://api.minimax.io/v1',
+      isLocal: false,
+    })
+  })
+
+  it('uses the HopBase OpenAI-compatible endpoint', () => {
+    expect(PROVIDER_PRESETS.find(p => p.id === 'hopbase')).toMatchObject({
+      name: 'HopBase',
+      providerId: 'openai',
+      baseUrl: 'https://api.hop-base.com/v1',
       isLocal: false,
     })
   })
