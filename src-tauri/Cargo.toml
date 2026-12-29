@@ -196,13 +196,13 @@ tauri = { version = "2", features = ["devtools", "tray-icon"] }
 # Pinned: 2.12.0 is the first with `requireSignedVersion` (tauri.conf.json),
 # which binds a signature to the version latest.json announces; the CLI writes
 # that version into the signature since 2.11.5. 2.13 asks for tauri 2.12.
-tauri-plugin-updater = "=2.12.0"
+tauri-plugin-updater = "=2.14.1"
 # `deep-link`: a second start that carries a locallyuncensored:// link
 # (Windows, Linux) hands the link to the deep-link plugin of the running app.
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # locallyuncensored://open-model, Hugging Face's "Use this model" (hf_link.rs).
 # The same pinned version the phones use below, so no crate enters the lock.
-tauri-plugin-deep-link = "=2.4.10"
+tauri-plugin-deep-link = "=2.6.3"
 # Native open and save dialogs. "common-controls-v6" (no further crate, a
 # feature of the windows-sys rfd already uses) makes a message box on Windows
 # a task dialog that shows our own button texts ("Allow", "Loosen") instead of
@@ -223,13 +223,13 @@ reqwest = { version = "0.12", features = ["stream", "blocking", "json", "multipa
 enigo = { version = "0.6", default-features = false, features = ["x11rb"] }
 # The global stop shortcut of computer use (MIT OR Apache-2.0). Held below 2.4
 # on purpose: 2.4 asks for tauri 2.12 and would move the whole app with it.
-tauri-plugin-global-shortcut = ">=2.3, <2.4"
+tauri-plugin-global-shortcut = ">=2.3, <2.5"
 # Watchers (watchers.rs): a notification of the system when a watcher ran,
 # also with the window in the tray. tauri-apps/plugins-workspace, MIT OR
 # Apache-2.0, crates.io since 05/2023. Pinned: 2.4.0 (31.08.2026) is the
 # newest that asks for tauri 2.10 and not 2.12, like the shortcut above. Only
 # Rust calls it; the page gets no permission for it.
-tauri-plugin-notification = "=2.4.0"
+tauri-plugin-notification = "=2.8.1"
 
 # ── Android and iOS ──────────────────────────────────────────────────────────
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
@@ -253,7 +253,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # targets llama-cpp-sys-2 always builds Metal in, and the switch between card
 # and processor is a runtime one (n_gpu_layers).
 llama-cpp-2 = { version = "=0.1.154", default-features = false, features = ["common"] }
-llama-cpp-sys-2 = { version = "=0.1.154", default-features = false, features = ["common"] }
+llama-cpp-sys-2 = { version = "=0.1.161", default-features = false, features = ["common"] }
 # Streaming UTF-8 decoder for the token-by-token output: one character can
 # span two tokens. The same crate llama-cpp-2 uses for it.
 encoding_rs = "0.8"
@@ -262,7 +262,7 @@ encoding_rs = "0.8"
 # plugin's build script from tauri.android.conf.json and tauri.ios.conf.json.
 # Pinned: 2.6 asks for tauri 2.12, the app is on 2.10.
 # Guard: src/lib/__tests__/android-manifest-security.test.ts
-tauri-plugin-deep-link = "=2.4.10"
+tauri-plugin-deep-link = "=2.6.3"
 
 # ── Android only ─────────────────────────────────────────────────────────────
 [target.'cfg(target_os = "android")'.dependencies]
