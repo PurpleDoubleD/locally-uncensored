@@ -13,7 +13,7 @@ import { seedOnboardingDone } from './support/cloud-mock'
  */
 const CLIP = `${import.meta.dirname}/fixtures/picture-not-decodable.mp4`
 
-async function open3d(page: Page, answer: 'frames' | string) {
+async function open3d(page: Page, answer: string) {
   await page.addInitScript(tauriMockInit, {
     assistantReply: DEFAULT_ASSISTANT_REPLY,
     modelName: DEFAULT_MODEL_NAME,
@@ -28,7 +28,7 @@ async function open3d(page: Page, answer: 'frames' | string) {
     w.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
       if (command !== 'video_frames') return invoke(command, args, options)
       w.__asked.push([atob((args as { b64: string }).b64).length, options?.headers?.['x-lu-frames']])
-      if (reply !== 'frames') throw reply
+      if (reply !== 'frames' && w.__asked.length === 1) throw reply
       const parts: Uint8Array[] = []
       for (let i = 0; i < 8; i++) {
         const c = document.createElement('canvas')
@@ -76,4 +76,11 @@ test('when nothing on the computer can read it, the message names a way out', as
   await open3d(page, said)
   await expect(page.getByText(said)).toBeVisible()
   await expect(page.getByTestId('three-d-frames')).toHaveCount(0)
+  await expect(page.getByTestId('three-d-video-pick')).not.toContainText('picture-not-decodable')
+
+  // The next video that works takes the message away (the stand-in answers the second time).
+  await page.getByTestId('three-d-video').locator('input[type=file]').setInputFiles(CLIP)
+  await expect(page.getByTestId('three-d-frames').locator('img')).toHaveCount(8)
+  await expect(page.getByTestId('three-d-video-pick')).toContainText('picture-not-decodable.mp4')
+  await expect(page.getByText(said)).toHaveCount(0)
 })
