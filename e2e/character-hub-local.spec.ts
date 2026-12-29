@@ -129,14 +129,20 @@ test('local mode, Windows: the old local character is there, Image, Motion and T
   await page.locator('[data-hub-action="motion"]').click()
   await expect(page.locator('[data-motion-controls]')).toBeVisible()
   await expect(page.locator('[data-portrait-line]')).toContainText('Sam', { timeout: 15_000 })
+  // Wan 2.2 Animate wants both at one size (GitHub #453), said between the two.
+  await page.getByTestId('motion-size-note').scrollIntoViewIfNeeded()
+  expect(await clickable(page, '[data-testid="motion-size-note"]')).toBe(true)
+  await shoot(page, 'b-motion-leer')
   await page.locator('input[type=file][accept^="video"]').first().setInputFiles(await clip(page, 'walk.webm'))
   await expect(page.locator('[data-hub-clip]')).toBeVisible()
+  await shoot(page, 'b-motion')
   await createButton(page).click()
   await expect.poll(async () => (await posted(page)).length, { timeout: 20_000 }).toBe(2)
   {
     const g = (await posted(page))[1]
     const [, cond] = nodeOf(g, 'WanAnimateToVideo')
     expect(cond.inputs.pose_video).toBeTruthy()
+    expect(cond.inputs.face_video).toBeTruthy()
     expect(cond.inputs.background_video).toBeUndefined()
   }
   await shoot(page, 'c-motion')

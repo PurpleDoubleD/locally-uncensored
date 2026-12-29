@@ -22,7 +22,7 @@ import {
   type AvailableModels,
   type NodeMetadata,
 } from './comfyui-nodes'
-import type { ComfyApiGraph, ComfyInputValue, ComfyNodeInputs } from '../types/comfy-graph'
+import type { ComfyApiGraph, ComfyApiNode, ComfyInputValue, ComfyNodeInputs } from '../types/comfy-graph'
 import {
   addCharacterRefine, addCharacterRegions, castProblem, CHARACTER_HOOK_NODES, CHARACTER_REFINE_NODES, CHARACTER_REGION_NODES, DEFAULT_CAST_MODE,
   type CharacterRegion, type PlacedRegion,
@@ -3729,7 +3729,7 @@ export async function buildMotionWorkflow(params: LocalOpParams, seed: number, a
   if (!params.refImage) throw new Error('Add the character image that should perform the motion.')
 
   const isVace = classifyModel(params.model) === 'wanvace'
-  requireNodes(allNodes, isVace ? ['WanVaceToVideo', 'TrimVideoLatent'] : ['WanAnimateToVideo', 'TrimVideoLatent'], 'Motion control')
+  requireNodes(allNodes, isVace ? ['WanVaceToVideo', 'TrimVideoLatent'] : ['WanAnimateToVideo', 'TrimVideoLatent', 'ResizeAndPadImage'], 'Motion control')
 
   const snap16 = (v: number, def: number) => Math.max(16, Math.round(((v && v > 0) ? v : def) / 16) * 16)
   const width = snap16(params.width, 832)
@@ -3772,15 +3772,10 @@ export async function buildMotionWorkflow(params: LocalOpParams, seed: number, a
     drivingFrames = [componentsId, 0]
     drivingAudio = [componentsId, 1]
   }
+  // VACE reads the whole skeleton as its control video. Animate takes body and
+  // hands as the pose and the face on its own (animateFaceVideo).
   const poseId = String(n++)
-  workflow[poseId] = {
-    class_type: 'DWPreprocessor',
-    inputs: {
-      image: drivingFrames, detect_hand: 'enable', detect_body: 'enable', detect_face: 'enable',
-      resolution: Math.min(width, height),
-      bbox_detector: 'yolox_l.onnx', pose_estimator: 'dw-ll_ucoco_384.onnx',
-    },
-  }
+  workflow[poseId] = dwposeNode(drivingFrames, width, height, isVace ? 'all' : 'body')
 
   const imageId = String(n++)
   workflow[imageId] = { class_type: 'LoadImage', inputs: { image: params.refImage } }
@@ -3798,12 +3793,16 @@ export async function buildMotionWorkflow(params: LocalOpParams, seed: number, a
       },
     }
   } else {
+    const faceId = String(n++)
+    workflow[faceId] = dwposeNode(drivingFrames, width, height, 'face')
+    const faceVideoId = String(n++)
+    workflow[faceVideoId] = animateFaceVideo([faceId, 0])
     workflow[condId] = {
       class_type: 'WanAnimateToVideo',
       inputs: {
         positive: [posId, 0], negative: [negId, 0], vae: [vaeId, 0],
         width, height, length: runLength, batch_size: 1,
-        reference_image: [scaleId, 0], pose_video: [poseId, 0],
+        reference_image: [scaleId, 0], pose_video: [poseId, 0], face_video: [faceVideoId, 0],
         continue_motion_max_frames: 5, video_frame_offset: 0,
       },
     }
@@ -3999,13 +3998,47 @@ export async function buildSceneWorkflow(params: LocalOpParams, seed: number, al
   return workflow
 }
 
+/** One DWPose pass over the driving frames, drawing the whole skeleton, only
+ *  body and hands, or only the face. */
+function dwposeNode(image: [string, number], width: number, height: number, part: 'all' | 'body' | 'face'): ComfyApiNode {
+  const draw = (on: boolean) => (on ? 'enable' : 'disable')
+  return {
+    class_type: 'DWPreprocessor',
+    inputs: {
+      image, detect_hand: draw(part !== 'face'), detect_body: draw(part !== 'face'), detect_face: draw(part !== 'body'),
+      resolution: Math.min(width, height),
+      bbox_detector: 'yolox_l.onnx', pose_estimator: 'dw-ll_ucoco_384.onnx',
+    },
+  }
+}
+
+/**
+ * The face video of Wan 2.2 Animate (GitHub #450). The model reads the face
+ * through an adapter of its own, fed by WanAnimateToVideo's face_video.
+ * Without that input the adapter is skipped, and in Swap the area painted out
+ * around the person stays black. As in the official ComfyUI template the
+ * input is a DWPose pass with the face only.
+ *
+ * WanAnimateToVideo cuts the middle square out of this video before it scales
+ * it to 512. The template runs square, LU does not: in a 480x832 clip the top
+ * 176 rows would go, and the head with them. So the whole frame is fitted
+ * into the square here, on black.
+ */
+function animateFaceVideo(face: [string, number]): ComfyApiNode {
+  return {
+    class_type: 'ResizeAndPadImage',
+    inputs: { image: face, target_width: 512, target_height: 512, padding_color: 'black', interpolation: 'area' },
+  }
+}
+
 /**
  * Swap Character on this computer (3.1.3, David 19.11.2026): the person in a
  * real video becomes the character, the scene, the camera, the timing and
  * the sound stay. Wan 2.2 Animate in its replace mode, as the official
  * ComfyUI template "Wan2.2 Animate" (mix): WanAnimateToVideo gets the video
  * as background_video, with the person painted out, and a character_mask
- * that says where the new person goes, plus the pose of every frame.
+ * that says where the new person goes, plus the pose and the face of every
+ * frame.
  *
  * The template draws the mask with SAM2 and a points editor (two node packs
  * more). LU draws it from the DWPose skeleton it already makes for Motion:
@@ -4038,7 +4071,7 @@ export async function buildSwapWorkflow(params: LocalOpParams, seed: number, all
   }
   requireNodes(allNodes, [
     'WanAnimateToVideo', 'TrimVideoLatent', 'ImageToMask', 'MaskComposite', 'ThresholdMask', 'GrowMask',
-    'EmptyImage', 'ImageCompositeMasked', 'ImageScale',
+    'EmptyImage', 'ImageCompositeMasked', 'ImageScale', 'ResizeAndPadImage',
   ], 'Swap on this computer')
 
   const snap16 = (v: number, def: number) => Math.max(16, Math.round(((v && v > 0) ? v : def) / 16) * 16)
@@ -4102,33 +4135,35 @@ export async function buildSwapWorkflow(params: LocalOpParams, seed: number, all
   workflow[framesId] = { class_type: 'ImageScale', inputs: { image: frames, upscale_method: 'lanczos', width, height, crop: 'center' } }
 
   const poseRawId = String(n++)
-  workflow[poseRawId] = {
-    class_type: 'DWPreprocessor',
-    inputs: {
-      image: [framesId, 0], detect_hand: 'enable', detect_body: 'enable', detect_face: 'enable',
-      resolution: Math.min(width, height),
-      bbox_detector: 'yolox_l.onnx', pose_estimator: 'dw-ll_ucoco_384.onnx',
-    },
-  }
+  workflow[poseRawId] = dwposeNode([framesId, 0], width, height, 'body')
   const poseId = String(n++)
   workflow[poseId] = { class_type: 'ImageScale', inputs: { image: [poseRawId, 0], upscale_method: 'nearest-exact', width, height, crop: 'center' } }
+  const faceRawId = String(n++)
+  workflow[faceRawId] = dwposeNode([framesId, 0], width, height, 'face')
+  const faceId = String(n++)
+  workflow[faceId] = { class_type: 'ImageScale', inputs: { image: [faceRawId, 0], upscale_method: 'nearest-exact', width, height, crop: 'center' } }
+  const faceVideoId = String(n++)
+  workflow[faceVideoId] = animateFaceVideo([faceRawId, 0])
 
   // The mask: every coloured pixel of the skeleton (the limbs are drawn in
-  // pure colours, so one of the three channels is always high), then grown
+  // pure colours, so one of the three channels is always high) and every
+  // point of the face (drawn white, so any channel has it), then grown
   // to the body. About a tenth of the short side covers shoulders, head and
   // hair at 480p.
-  const channel = (c: 'red' | 'green' | 'blue') => {
+  const channel = (image: string, c: 'red' | 'green' | 'blue') => {
     const id = String(n++)
-    workflow[id] = { class_type: 'ImageToMask', inputs: { image: [poseId, 0], channel: c } }
+    workflow[id] = { class_type: 'ImageToMask', inputs: { image: [image, 0], channel: c } }
     return id
   }
-  const r = channel('red'), g = channel('green'), b = channel('blue')
-  const rgId = String(n++)
-  workflow[rgId] = { class_type: 'MaskComposite', inputs: { destination: [r, 0], source: [g, 0], x: 0, y: 0, operation: 'add' } }
-  const rgbId = String(n++)
-  workflow[rgbId] = { class_type: 'MaskComposite', inputs: { destination: [rgId, 0], source: [b, 0], x: 0, y: 0, operation: 'add' } }
+  const add = (a: string, b: string) => {
+    const id = String(n++)
+    workflow[id] = { class_type: 'MaskComposite', inputs: { destination: [a, 0], source: [b, 0], x: 0, y: 0, operation: 'add' } }
+    return id
+  }
+  const body = add(add(channel(poseId, 'red'), channel(poseId, 'green')), channel(poseId, 'blue'))
+  const drawnId = add(body, channel(faceId, 'red'))
   const threshId = String(n++)
-  workflow[threshId] = { class_type: 'ThresholdMask', inputs: { mask: [rgbId, 0], value: 0.1 } }
+  workflow[threshId] = { class_type: 'ThresholdMask', inputs: { mask: [drawnId, 0], value: 0.1 } }
   const maskId = String(n++)
   workflow[maskId] = { class_type: 'GrowMask', inputs: { mask: [threshId, 0], expand: swapMaskGrow(width, height), tapered_corners: true } }
 
@@ -4153,7 +4188,7 @@ export async function buildSwapWorkflow(params: LocalOpParams, seed: number, all
     inputs: {
       positive: [posId, 0], negative: [negId, 0], vae: [vaeId, 0],
       width, height, length: runLength, batch_size: 1,
-      reference_image: [scaleId, 0], pose_video: [poseId, 0],
+      reference_image: [scaleId, 0], pose_video: [poseId, 0], face_video: [faceVideoId, 0],
       background_video: [bgId, 0], character_mask: [maskId, 0],
       continue_motion_max_frames: 5, video_frame_offset: 0,
     },
