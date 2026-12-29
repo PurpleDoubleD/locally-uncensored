@@ -495,6 +495,12 @@ pub(crate) struct CacheConfig {
     /// card for a long prompt, copying that layer's cache there (Vulkan and
     /// CUDA do, Metal does not; measured on the box, see `compute_bytes_placed`).
     pub offload_copies_cache: bool,
+    /// Physical batch (`-ub`): `UBATCH`, or the batch size set in Settings
+    /// (GH #292), which the work buffers grow with.
+    pub ubatch: u64,
+    /// The engine copies the cache per slot (`pass_cache_copies`). False only
+    /// in the tests against the numbers of b9949.
+    pub pass_copies: bool,
 }
 
 impl CacheConfig {
@@ -503,7 +509,7 @@ impl CacheConfig {
     }
 
     pub(crate) fn new(ctx: u32, k: &str, v: &str, fa: &str) -> Self {
-        Self { ctx, k: KvType::parse(k), v: KvType::parse(v), flash_attn: FlashAttn::parse(fa), offload_copies_cache: !cfg!(target_os = "macos") }
+        Self { ctx, k: KvType::parse(k), v: KvType::parse(v), flash_attn: FlashAttn::parse(fa), offload_copies_cache: !cfg!(target_os = "macos"), ubatch: UBATCH, pass_copies: true }
     }
 }
 
@@ -513,12 +519,17 @@ fn pad(n: u64, to: u64) -> u64 {
 
 impl ModelShape {
     /// Cells of the full attention cache and of the sliding window cache.
+    #[cfg(test)]
     pub(crate) fn cells(&self, ctx: u32) -> (u64, u64) {
+        self.cells_at(ctx, UBATCH)
+    }
+
+    fn cells_at(&self, ctx: u32, ubatch: u64) -> (u64, u64) {
         // llama-context.cpp pads n_ctx to 256; the unified cache keeps it all.
         let base = pad(ctx.max(1) as u64, 256);
         let swa = match self.window {
             Window::None => 0,
-            Window::Sliding(n) => pad(base.min(n * SERVER_SLOTS + UBATCH), 256),
+            Window::Sliding(n) => pad(base.min(n * SERVER_SLOTS + ubatch), 256),
         };
         (base, swa)
     }
@@ -526,7 +537,7 @@ impl ModelShape {
     /// Bytes of cache layer `il` keeps (KV or recurrent state).
     pub(crate) fn layer_cache(&self, il: usize, cfg: &CacheConfig) -> u64 {
         let Some(l) = self.layers.get(il) else { return 0 };
-        let (base, swa) = self.cells(cfg.ctx);
+        let (base, swa) = self.cells_at(cfg.ctx, cfg.ubatch);
         let cells = if l.swa { swa } else { base };
         // With Flash Attention off, V is stored transposed and every layer's
         // V is padded to the widest one (llama-kv-cache.cpp, v_trans).
@@ -626,6 +637,33 @@ impl ModelShape {
         Split { card, host, layers_on_card }
     }
 
+    /// The part of the card's work buffer that grows with the context since
+    /// llama.cpp b12977 (LU 3.1.6): one copy of the largest layer's cache per
+    /// slot and one more, always in f16 (A188).
+    ///
+    /// Measured with the engine LU ships for all fourteen heads (Metal,
+    /// 29.12.2026, server-compute-b12977-metal.json): Qwen3.5-9B reserves 290
+    /// MiB at 8K and 794 at 32K, Llama 3.1 8B 1452 at 64K, Gemma 4 31B 3027.
+    /// With one slot (`-np 1`) the 794 are 233. The same numbers with a q8_0
+    /// cache, and with most layers on the processor. A sliding window model
+    /// pays for both its caches, an MLA model (no V of its own) for one copy
+    /// of its latent K. The
+    /// fit below was made on b9949, which had none of it, so a 9B start at 32K
+    /// was planned 640 MiB too low. The check after a start taught the NEXT
+    /// start of the same model with the same settings; the first one ran with
+    /// a card that much fuller than planned.
+    pub(crate) fn pass_cache_copies(&self, cfg: &CacheConfig) -> u64 {
+        if !cfg.pass_copies {
+            return 0;
+        }
+        let (base, swa) = self.cells_at(cfg.ctx, cfg.ubatch);
+        let widest = |window: bool| self.layers.iter().filter(|l| l.swa == window && l.v > 0).map(|l| (l.k + l.v) * 2).max().unwrap_or(0);
+        // The window cache comes out at two to three copies (Gemma 4 12B, 26B
+        // and 31B); three, so the plan errs high.
+        let latent = self.layers.iter().filter(|l| l.v == 0).map(|l| l.k * 2).max().unwrap_or(0);
+        (SERVER_SLOTS + 1) * base * widest(false) + 3 * swa * widest(true) + base * latent
+    }
+
     /// Work buffers (card, host) llama-server allocates for this start.
     ///
     /// FITTED, not derived. The buffers are what ggml's graph allocator needs
@@ -652,14 +690,20 @@ impl ModelShape {
     /// The tests hold the fit to the reported sizes, and the check after
     /// every start corrects a model it got wrong (`learn`).
     pub(crate) fn compute_bytes_placed(&self, place: Placement, cfg: &CacheConfig) -> (u64, u64) {
-        let (base, swa) = self.cells(cfg.ctx);
-        let unit = UBATCH * 4;
-        let graph = (unit * (10 * self.n_embd + 3 * self.q_width) + 10 * MIB) * 6 / 5;
+        let (base, swa) = self.cells_at(cfg.ctx, cfg.ubatch);
+        let ubatch = cfg.ubatch;
+        // Past the default batch each further token costs less than the fit
+        // below says: 131 KiB for Llama 3.1 8B at 2048 against 200, so there
+        // it is ten hidden states and nothing on top (A188).
+        // An MoE model keeps the full rate (GLM 4.7 Flash: 193 KiB).
+        let further = if self.is_moe() { (10 * self.n_embd + 3 * self.q_width) * 24 / 5 } else { 40 * self.n_embd };
+        let unit = ubatch.min(UBATCH) * 4;
+        let graph = (unit * (10 * self.n_embd + 3 * self.q_width) + 10 * MIB) * 6 / 5 + ubatch.saturating_sub(UBATCH) * further;
         let full_layers = self.layers.iter().any(|l| l.k > 0 && !l.swa);
-        let mask = if full_layers { base * UBATCH * 2 } else { 0 } + swa * UBATCH * 2;
+        let mask = if full_layers { base * ubatch * 2 } else { 0 } + swa * ubatch * 2;
         let attn = if cfg.flash_attn == FlashAttn::Off {
             let cells = if full_layers { base } else { swa };
-            cells * UBATCH * self.n_head.max(1) * 4 * 19 / 20
+            cells * ubatch * self.n_head.max(1) * 4 * 19 / 20
         } else {
             0
         };
@@ -708,7 +752,8 @@ impl ModelShape {
         let some_on_host = ngl < self.all_layers() || place.cpu_moe > 0 || place.cpu_ffn > 0;
         let card = if ngl >= 1 || cpu_largest > 0 {
             let own = if ngl >= 1 { graph + mask + attn } else { 0 };
-            own.max(cpu_largest + mask) + mla_copy
+            let copies = if ngl >= 1 { self.pass_cache_copies(cfg) } else { 0 };
+            own.max(cpu_largest + mask) + mla_copy + copies
         } else {
             0
         };
@@ -835,6 +880,9 @@ pub(crate) struct Budget {
     /// card beyond its buffers (`Calibration::overhead`), 0 when nothing
     /// was learned yet.
     pub learned_overhead: u64,
+    /// More room, asked for after the card ran out of memory in the middle
+    /// of an answer (A188, `engine::remember_card_ran_out`), 0 otherwise.
+    pub spare: u64,
     /// What other programs hold on the card at the moment of the reading
     /// (`vram_room::held_by_others`), 0 when the probe could not say.
     pub held_by_others: u64,
@@ -850,6 +898,7 @@ impl Budget {
         let base = if self.free { RESERVE_MEASURED } else { RESERVE_UNMEASURED };
         base.saturating_mul(self.devices.max(1) as u64)
             .max(self.learned_overhead + 256 * MIB)
+            + self.spare
     }
 
     pub(crate) fn reserve(&self) -> u64 {
@@ -1135,6 +1184,9 @@ pub(crate) struct FitAction {
     /// The KV type it sets for K and V, when it sets one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kv: Option<&'static str>,
+    /// Sets GPU layers back to Auto.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub auto_layers: bool,
 }
 
 /// The sentence a person reads about how the model fits, with the buttons
@@ -1231,7 +1283,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
             with_image_part: true,
             cache_ram_mib: cache_ram_cap(&plan, host),
             why: format!("GPU layers was set to {typed} in Settings, so that is what the engine gets"),
-            advice: ram_advice(&plan, host, typed.min(all) == 0, None).map(|text| FitAdvice { text, actions: vec![] }),
+            advice: typed_layers_advice(typed, &plan, card).or_else(|| ram_advice(&plan, host, typed.min(all) == 0, None).map(|text| FitAdvice { text, actions: vec![] })),
             plan: Some(plan),
         };
     }
@@ -1277,7 +1329,7 @@ pub(crate) fn decide(shape: &ModelShape, req: &Request, card: Card, host: Host, 
                 let mut actions = vec![];
                 if let Some(smaller) = smaller_ctx_that_fits(shape, &cfg, |c| need(c) <= limit) {
                     text.push_str(&format!(" {} needs {}.", k_label(smaller), gb(need(&CacheConfig { ctx: smaller, ..cfg }))));
-                    actions.push(FitAction { label: format!("Context {}", k_label(smaller)), ctx: Some(smaller), kv: None });
+                    actions.push(FitAction { label: format!("Context {}", k_label(smaller)), ctx: Some(smaller), kv: None, auto_layers: false });
                 }
                 if let Some(a) = q8_action(&cfg) {
                     actions.push(a);
@@ -1433,6 +1485,26 @@ pub(crate) fn auto_ctx(asked: u32, trained: u32, fits: impl Fn(u32) -> bool) -> 
     options.iter().rev().copied().find(|c| fits(*c)).unwrap_or(floor)
 }
 
+/// A typed layer count is the person's answer and is not changed, but one
+/// that leaves the card full is said (A188): the start may still go through,
+/// and an answer then stops in the middle when a work buffer or another
+/// program needs the rest. Only against memory that was measured free.
+fn typed_layers_advice(typed: u32, plan: &Split, card: Card) -> Option<FitAdvice> {
+    let Card::Measured(budget) = card else { return None };
+    let need = plan.card.total();
+    if typed == 0 || !budget.free || need <= budget.usable() {
+        return None;
+    }
+    Some(FitAdvice {
+        text: format!(
+            "GPU layers is set to {typed} in Settings. That takes about {} of the {} free on the graphics card, so an answer can stop because the card runs out of memory. On Auto LU picks a number that leaves room.",
+            gb(need),
+            gb(budget.bytes)
+        ),
+        actions: vec![FitAction { label: "GPU layers Auto".into(), ctx: None, kv: None, auto_layers: true }],
+    })
+}
+
 /// The largest context below the current one (from the usual steps) for
 /// which `ok` holds, or `None`.
 fn smaller_ctx_that_fits(shape: &ModelShape, cfg: &CacheConfig, ok: impl Fn(&CacheConfig) -> bool) -> Option<u32> {
@@ -1443,7 +1515,7 @@ fn smaller_ctx_that_fits(shape: &ModelShape, cfg: &CacheConfig, ok: impl Fn(&Cac
 /// "KV q8_0", when the cache is not quantized already.
 fn q8_action(cfg: &CacheConfig) -> Option<FitAction> {
     let wide = |t: KvType| matches!(t, KvType::F16 | KvType::Bf16);
-    (wide(cfg.k) || wide(cfg.v)).then(|| FitAction { label: "KV q8_0".into(), ctx: None, kv: Some("q8_0") })
+    (wide(cfg.k) || wide(cfg.v)).then(|| FitAction { label: "KV q8_0".into(), ctx: None, kv: Some("q8_0"), auto_layers: false })
 }
 
 /// The sentence for a model that does not fit the card whole.
@@ -1488,7 +1560,7 @@ fn card_advice(shape: &ModelShape, req: &Request, cfg: &CacheConfig, part: &Imag
         } else {
             text.push_str(&format!(" With {}, {} fit.", k_label(s), layers_at(&c)));
         }
-        actions.push(FitAction { label: format!("Context {}", k_label(s)), ctx: Some(s), kv: None });
+        actions.push(FitAction { label: format!("Context {}", k_label(s)), ctx: Some(s), kv: None, auto_layers: false });
     }
     if let Some(a) = q8_action(cfg) {
         let c = CacheConfig { k: KvType::Q8_0, v: KvType::Q8_0, ..*cfg };

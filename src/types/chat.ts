@@ -93,6 +93,9 @@ export interface MessageError {
   detail: string
   /** Characters of `content` that are the answer itself. */
   at: number
+  /** A188: the card ran out of memory on the LU Engine, which can start again
+   *  with more room. 'retry' writes the answer again, 'restart' does not. */
+  moreRoom?: 'retry' | 'restart'
 }
 
 export interface Message {

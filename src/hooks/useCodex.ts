@@ -13,6 +13,9 @@ import { useModelStore } from '../stores/modelStore'
 import { runCompactForConversation, compactOutcomeMessage, maybeAutoCompact, runCompactStateForTurn } from '../lib/run-compact-command'
 import { autoCompactOn } from '../lib/compact-trigger'
 import { ContextFullError, budgetBelowTheFit, fitToWindow } from '../lib/fit-to-window'
+import { GRAPHICS_MEMORY_SENTENCE, explainGraphicsMemory } from '../lib/graphics-memory'
+import { moreRoomFor } from '../api/more-room'
+import { messageErrorFor } from '../lib/message-error'
 import { TokenCalibration } from '../lib/token-calibration'
 import { compactRunMidway } from '../lib/run-compact-midway'
 import { applyStoredCompaction } from '../lib/compact-summary'
@@ -3180,6 +3183,18 @@ export function useCodex() {
           codexStore.addEvent(convId, {
             id: uuid(), type: 'error', content: limit, timestamp: Date.now(),
           })
+          return
+        }
+        // A188: the card ran out of memory. A sentence instead of the raw line,
+        // and a /loop does not run into the same wall again.
+        const cardFull = explainGraphicsMemory(err)
+        if (cardFull) {
+          loopHalt = 'the graphics card ran out of memory'
+          useChatStore.getState().updateMessageError(convId, assistantMsg.id,
+            messageErrorFor(err, { cloud: false }, fullContent, moreRoomFor(err, activeModel, 'restart')))
+          fullContent += `\n\n${cardFull}`
+          useChatStore.getState().updateMessageContent(convId, assistantMsg.id, fullContent)
+          codexStore.addEvent(convId, { id: uuid(), type: 'error', content: GRAPHICS_MEMORY_SENTENCE, timestamp: Date.now() })
           return
         }
         const answerLength = fullContent.length

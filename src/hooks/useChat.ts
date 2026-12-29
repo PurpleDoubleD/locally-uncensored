@@ -71,6 +71,8 @@ import { fileMessageFields, filesWithoutWorkspace, type ChatFileInput } from "..
 import { fitFilesForSend, requestTextOf } from "./chat-file-room"
 import { isGroupChat, availableGroupMembers, groupSystemPrompt, groupHistory, groupSpeakers, stripImpersonatedSpeakers, hasGroupHistory, soloSpeakers, soloTurnAuthorFields, soloHistoryTag, SOLO_HISTORY_LINE } from "../lib/group-chat"
 import { explainSendRefusal } from "../lib/template-refusal"
+import { isGraphicsMemoryError } from "../lib/graphics-memory"
+import { moreRoomFor } from "../api/more-room"
 import { ContextFullError, fitToWindow } from "../lib/fit-to-window"
 import { laterAnswersInRound, nextRoundSpeakers, regenerateSpeakers, copiesForNewVersion } from "../lib/group-rounds"
 import { groupTurnStarted, groupRoundEnded } from "../stores/groupRoundStore"
@@ -476,7 +478,7 @@ async function writeGroupTurn(convId: string, model: string, allModels: string[]
       useChatStore.getState().updateMessageError(
         convId,
         assistantMessage.id,
-        messageErrorFor(err, { cloud: getProviderIdFromModel(model) === 'lu-cloud' }, ''),
+        messageErrorFor(err, { cloud: getProviderIdFromModel(model) === 'lu-cloud' }, '', moreRoomFor(err, model, 'restart')),
       )
     }
   }
@@ -2232,6 +2234,11 @@ export function useChat() {
             assistantMessage.id,
             (run.content ? run.content + "\n\n" : "") + sendRefusal,
           )
+          // A188: the card ran out of memory. The field carries the button.
+          if (isGraphicsMemoryError(err)) {
+            useChatStore.getState().updateMessageError(run.convId, assistantMessage.id,
+              messageErrorFor(err, { cloud: isCloudRun }, run.content, moreRoomFor(err, activeModel, 'retry')))
+          }
         } else if (errorMsg.includes('does not support thinking')) {
           useChatStore.getState().updateMessageContent(
             run.convId,
