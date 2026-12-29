@@ -82,6 +82,7 @@ import {
   snapToVideoGrid,
   MODEL_TYPE_DEFAULTS,
   hidreamSampling,
+  flux3Sampling,
   isPromptQueued,
   type VideoBackend,
 } from './comfyui'
@@ -1528,6 +1529,8 @@ async function generateImage(
     // Z-Image Turbo wants ~3.5 / 12 steps, SD1.5 must default to 512² not 1024².
     const idef = type === 'hidream'
       ? { ...MODEL_TYPE_DEFAULTS.hidream, ...hidreamSampling(model) }
+      : type === 'flux3'
+      ? { ...MODEL_TYPE_DEFAULTS.flux3, ...flux3Sampling(model) }
       : MODEL_TYPE_DEFAULTS[type] ?? MODEL_TYPE_DEFAULTS.unknown
     // A44 (Discord, 19.11.2026): an image from Chat or Agent ran on these
     // defaults while Create ran on the Steps, CFG, sampler and scheduler the

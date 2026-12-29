@@ -11,7 +11,7 @@ import type { ModelType } from '../api/comfyui'
  *  so the rule needs no import of the ComfyUI module. SD 1.5 and SDXL (7) are
  *  made for a high CFG and are not in it. */
 export const LOW_CFG_FAMILIES: Partial<Record<ModelType, number>> = {
-  flux: 1, flux2: 1, krea2: 1, qwenimage: 1, hidream: 1, ernie_image: 1, minimaxh3image: 1,
+  flux: 1, flux2: 1, flux3: 1, krea2: 1, qwenimage: 1, hidream: 1, ernie_image: 1, minimaxh3image: 1,
   zimage: 3.5, chroma: 3.5, qwenimage1: 4, sd3: 4, lumina2: 4,
   // GH #192: MOSS Image runs at CFG 3 (OpenMOSS default).
   mossimage: 3,
@@ -21,8 +21,13 @@ export const LOW_CFG_FAMILIES: Partial<Record<ModelType, number>> = {
  *  P8 box runs used 4). */
 const ZIMAGE_RANGE = { low: 1, high: 5, limit: 10 }
 
+/** FLUX.3 Image Klein: distilled runs at 1, the base model at 3.5 (official
+ *  templates, api/comfyui flux3Sampling). */
+const FLUX3_RANGE = { low: 1, high: 4, limit: 10 }
+
 function cfgRange(family: ModelType): { low: number; high: number; limit: number } | null {
   if (family === 'zimage') return ZIMAGE_RANGE
+  if (family === 'flux3') return FLUX3_RANGE
   const cfg = LOW_CFG_FAMILIES[family]
   if (cfg === undefined) return null
   // A family that runs at CFG 1 (distilled, or guidance in the model) already

@@ -79,6 +79,7 @@ import { addAudioStitch, addContextWindows, addContinueSource, addStitch, CONTIN
 export type WorkflowStrategy =
   | 'unet_flux'       // FLUX 1: UNETLoader + CLIPLoader + VAELoader + EmptySD3LatentImage
   | 'unet_flux2'      // FLUX 2: UNETLoader + CLIPLoader + VAELoader + EmptyFlux2LatentImage
+  | 'unet_flux3'      // FLUX.3: UNETLoader + CLIPLoader(type="flux3") + VAELoader + EmptyFlux2LatentImage
   | 'unet_krea2'      // Krea 2: UNETLoader + CLIPLoader(type="krea2") + VAELoader + EmptyLatentImage (GH #136)
   | 'unet_zimage'     // Z-Image: UNETLoader + CLIPLoader(qwen_image) + VAELoader + EmptySD3LatentImage
   | 'unet_ernie_image' // ERNIE-Image: UNETLoader + CLIPLoader(flux2) + VAELoader + EmptyFlux2LatentImage + ConditioningZeroOut
@@ -227,6 +228,15 @@ export function determineStrategy(
       return { strategy: 'unet_flux2', reason: 'FLUX 2 model → UNETLoader + EmptyFlux2LatentImage' }
     }
     return { strategy: 'unavailable', reason: 'FLUX 2 requires UNETLoader + CLIPLoader + VAELoader nodes' }
+  }
+
+  // FLUX.3 → UNET + CLIPLoader(flux3, Qwen3-VL 4B) + FLUX 2 VAE + Flux2LatentImage
+  // (official templates image_flux3_klein_t2i / _distilled_t2i)
+  if (modelType === 'flux3') {
+    if (hasUNET && hasCLIPLoader && hasVAELoader) {
+      return { strategy: 'unet_flux3', reason: 'FLUX.3 model → UNETLoader + CLIPLoader(flux3) + EmptyFlux2LatentImage' }
+    }
+    return { strategy: 'unavailable', reason: 'FLUX.3 requires UNETLoader + CLIPLoader + VAELoader nodes' }
   }
 
   // FLUX 1 → UNET + SD3LatentImage
@@ -913,7 +923,7 @@ export async function buildDynamicWorkflow(
     modelNodeId = modelId
     samplerModelId = modelId
 
-  } else if (strategy === 'unet_flux' || strategy === 'unet_flux2' || strategy === 'unet_krea2' || strategy === 'unet_zimage' || strategy === 'unet_ernie_image' || strategy === 'unet_qwenimage' || strategy === 'unet_video' || strategy === 'unet_ltx'
+  } else if (strategy === 'unet_flux' || strategy === 'unet_flux2' || strategy === 'unet_flux3' || strategy === 'unet_krea2' || strategy === 'unet_zimage' || strategy === 'unet_ernie_image' || strategy === 'unet_qwenimage' || strategy === 'unet_video' || strategy === 'unet_ltx'
     || strategy === 'unet_mochi' || strategy === 'unet_cosmos') {
     // Separate loaders
     const unetId = String(n++)
@@ -925,6 +935,7 @@ export async function buildDynamicWorkflow(
       : type === 'qwenimage' ? 'qwen_image'
       : type === 'ernie_image' ? 'flux2'
       : type === 'flux2' ? 'flux2'
+      : type === 'flux3' ? 'flux3'
       : type === 'krea2' ? 'krea2'
       : type === 'flux' ? 'flux'
       : type === 'ltx' ? 'ltxv'
@@ -1213,6 +1224,17 @@ export async function buildDynamicWorkflow(
   // the source goes through TextEncodeQwenImageEditPlus on both sides and is
   // the latent itself, sampled at denoise 1.0 like the template.
   const isQwen1Edit = !isVideo && strategy === 'unet_qwenimage1' && !!gp.inputImage && isQwenImageEditModel(params.model)
+  // FLUX.3 edits by reference, as the official template
+  // image_flux3_klein_distilled_image_edit does: the source, scaled to about a
+  // megapixel and encoded, goes onto both conditionings (ReferenceMultiLatent
+  // there, the same as ReferenceLatent on each side here) and the sampler
+  // starts from an empty latent of the reference's size at denoise 1.0. A
+  // partial re-noise of the source (img2img) changes the whole picture.
+  const isFlux3Edit = !isVideo && strategy === 'unet_flux3' && !!gp.inputImage && !gp.maskImage
+  if (isFlux3Edit) {
+    requireRelease(allNodes, ['ReferenceLatent', 'VAEEncode', 'ImageScaleToTotalPixels', 'LatentMultiply'],
+      'Editing with FLUX.3 needs a newer ComfyUI. Update ComfyUI, then try again.', strategy)
+  }
   // Extra reference images, only for a family that takes them and only as
   // many as it has slots for (lib/edit-references); anything else ignores them.
   const references = (isQwenEdit || isQwen1Edit)
@@ -1486,7 +1508,7 @@ export async function buildDynamicWorkflow(
   // edit is excluded: its reference image is already wired into the text
   // encoder above, and its sampler runs at denoise 1.0 like the official
   // template (instruction editing, not a partial re-noise of the source).
-  const isI2I = !isVideo && !isInpaint && !isQwenEdit && !isQwen1Edit && params.inputImage && (params.denoise ?? 1.0) < 1.0
+  const isI2I = !isVideo && !isInpaint && !isQwenEdit && !isQwen1Edit && !isFlux3Edit && params.inputImage && (params.denoise ?? 1.0) < 1.0
 
   const latentId = String(n++)
 
@@ -1532,8 +1554,8 @@ export async function buildDynamicWorkflow(
       class_type: 'EmptyLTXVLatentVideo',
       inputs: { width: params.width, height: params.height, length: videoParams.frames, batch_size: 1 },
     }
-  } else if (strategy === 'unet_flux2' || strategy === 'unet_ernie_image') {
-    // FLUX 2 / ERNIE-Image use Flux2 latent node
+  } else if (strategy === 'unet_flux2' || strategy === 'unet_flux3' || strategy === 'unet_ernie_image') {
+    // FLUX 2 / FLUX.3 / ERNIE-Image use Flux2 latent node
     const latentNode = nodes.latentInit.includes('EmptyFlux2LatentImage')
       ? 'EmptyFlux2LatentImage'
       : 'EmptySD3LatentImage'
@@ -1613,6 +1635,26 @@ export async function buildDynamicWorkflow(
     const encId = String(n++)
     workflow[encId] = { class_type: 'VAEEncode', inputs: { pixels: qwen1EditImageRef, vae: [vaeSourceId, vaeOutputSlot] } }
     latentRef = [encId, 0]
+    delete workflow[latentId]
+  }
+
+  if (isFlux3Edit) {
+    const loadId = String(n++)
+    const scaleId = String(n++)
+    const encId = String(n++)
+    const posRefId = String(n++)
+    const negRefId = String(n++)
+    const emptyId = String(n++)
+    workflow[loadId] = { class_type: 'LoadImage', inputs: { image: gp.inputImage } }
+    workflow[scaleId] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: [loadId, 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 1 } }
+    workflow[encId] = { class_type: 'VAEEncode', inputs: { pixels: [scaleId, 0], vae: [vaeSourceId, vaeOutputSlot] } }
+    workflow[posRefId] = { class_type: 'ReferenceLatent', inputs: { conditioning: positiveRef, latent: [encId, 0] } }
+    workflow[negRefId] = { class_type: 'ReferenceLatent', inputs: { conditioning: negativeRef, latent: [encId, 0] } }
+    // The template's empty_latent: the reference latent times 0.0.
+    workflow[emptyId] = { class_type: 'LatentMultiply', inputs: { samples: [encId, 0], multiplier: 0 } }
+    positiveRef = [posRefId, 0]
+    negativeRef = [negRefId, 0]
+    latentRef = [emptyId, 0]
     delete workflow[latentId]
   }
 

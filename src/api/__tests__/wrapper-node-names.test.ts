@@ -127,6 +127,10 @@ const CORE_NODES = new Set([
   // cond2, negative, cfg_conds, cfg_cond2_negative, style regular|nested;
   // nested = negative + cfg2 x (cond2 + cfg1 x (cond1 - cond2) - negative)].
   'DualCFGGuider',
+  // FLUX.3 edit (empty latent of the reference's size, as ReferenceMultiLatent
+  // returns it), read in ComfyUI 0.50.0 on 29.12.2026: LatentMultiply
+  // [comfy_extras/nodes_latent.py 73, in the LatentExtension list at 531].
+  'LatentMultiply',
   'YuE2GenerateMusic', 'EmptyYuE2LatentAudio',
   // lora
   'LoraLoader', 'LoraLoaderModelOnly',
