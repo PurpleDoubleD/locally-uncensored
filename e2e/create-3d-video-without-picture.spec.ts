@@ -27,7 +27,7 @@ async function open3d(page: Page, answer: 'frames' | string) {
     w.__asked = []
     w.__TAURI_INTERNALS__.invoke = async (command, args, options) => {
       if (command !== 'video_frames') return invoke(command, args, options)
-      w.__asked.push([(args as Uint8Array).length, options?.headers?.['x-lu-frames']])
+      w.__asked.push([atob((args as { b64: string }).b64).length, options?.headers?.['x-lu-frames']])
       if (reply !== 'frames') throw reply
       const parts: Uint8Array[] = []
       for (let i = 0; i < 8; i++) {

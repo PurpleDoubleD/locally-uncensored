@@ -45,6 +45,8 @@ const MAX_PNG_BYTES: u64 = 256 * 1024 * 1024;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 pub(crate) const NOT_A_CLIP: &str = "this file is not an MP4, MOV or WebM video.";
+/// Never the video's fault, so it must not read like it.
+pub(crate) const NO_BYTES: &str = "LU could not hand this video from its window to the app.";
 pub(crate) const NO_FFMPEG: &str =
     "LU cannot read the picture of this video on this computer. Convert it to an MP4 with H.264, or install ffmpeg, then pick it again.";
 pub(crate) const UNREADABLE: &str =
@@ -386,10 +388,21 @@ pub(crate) fn or_comfy<T>(
     }
 }
 
+/// The clip out of the body of a call: raw bytes, or `{"b64": "..."}` where the
+/// window cannot send raw bytes (src/api/invoke-bytes.ts, the Mac and Linux).
 fn clip_of(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
-    match request.body() {
+    clip_in(request.body())
+}
+
+fn clip_in(body: &tauri::ipc::InvokeBody) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    match body {
         tauri::ipc::InvokeBody::Raw(b) => Ok(b.clone()),
-        _ => Err(NOT_A_CLIP.to_string()),
+        tauri::ipc::InvokeBody::Json(v) => v
+            .get("b64")
+            .and_then(|b| b.as_str())
+            .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+            .ok_or_else(|| NO_BYTES.to_string()),
     }
 }
 
@@ -670,6 +683,18 @@ esac"#
         assert_eq!(or_comfy(Err::<i32, _>(UNREADABLE.into()), python, |_| None), Err(UNREADABLE.to_string()));
         // Not a video at all: no program is started for it.
         assert_eq!(or_comfy(Err::<i32, _>(NOT_A_CLIP.into()), || panic!("not a video"), |_| None), Err(NOT_A_CLIP.to_string()));
+    }
+
+    // A191: on the Mac and on Linux the clip arrived as JSON and was called
+    // "not an MP4, MOV or WebM video".
+    #[test]
+    fn a_clip_arrives_raw_or_as_base64() {
+        use tauri::ipc::InvokeBody;
+        assert_eq!(clip_in(&InvokeBody::Raw(MP4_HEAD.to_vec())), Ok(MP4_HEAD.to_vec()));
+        assert_eq!(clip_in(&InvokeBody::Json(serde_json::json!({ "b64": "AAAAGGZ0eXBpc29t" }))), Ok(MP4_HEAD.to_vec()));
+        for bad in [serde_json::json!({}), serde_json::json!({ "b64": "%" }), serde_json::json!([0, 0, 0, 24])] {
+            assert_eq!(clip_in(&InvokeBody::Json(bad)), Err(NO_BYTES.to_string()));
+        }
     }
 
     #[test]
