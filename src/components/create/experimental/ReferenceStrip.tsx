@@ -27,6 +27,7 @@ import { TrainedCharacterChips } from './TrainedCharacterChips'
 import { loadPhotosAsReferences } from './characterPhotos'
 import { loadImageRef } from './loadImage'
 import { GALLERY_DRAG_TYPE, fetchGalleryItemBlob } from './galleryUrl'
+import { dragOverSlot, dropOnSlot } from './slotDrop'
 import { cn } from '../ui/cn'
 
 const TILE = 'w-16 h-16 rounded-lg shrink-0'
@@ -138,10 +139,10 @@ export function ReferenceStrip() {
     <div className="mt-3 flex flex-col items-center gap-2" data-testid="reference-strip">
       <div
         className={cn('flex flex-wrap justify-center items-center gap-2 rounded-xl p-1 max-w-md transition-colors', drag && 'bg-blue-500/10')}
-        onDragOver={(e) => { if (canAdd) { e.preventDefault(); setDrag(true) } }}
+        onDragOver={(e) => { dragOverSlot(e, canAdd); if (canAdd) setDrag(true) }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => {
-          e.preventDefault()
+          dropOnSlot(e)
           setDrag(false)
           if (!canAdd || loading) return
           if (e.dataTransfer.files.length) { void addFiles(Array.from(e.dataTransfer.files)); return }
