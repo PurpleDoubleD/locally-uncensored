@@ -10,6 +10,7 @@
 // is written down. The phase words are the Mac's (lib/mac-3d.ts), so both
 // platforms say the same thing at the same point.
 
+import { amdInt8FailureText, isAmdInt8Error } from './amd-int8'
 import {
   COMFY_MODEL_FOLDERS, abandonPrompt, extractComfyOutputFiles, getHistory, promptQueueState, submitWorkflow,
   type ComfyUIOutput,
@@ -139,7 +140,7 @@ function historyError(history: ComfyHistoryEntry): string {
   const err = messages.find(([t]) => t === 'execution_error')?.[1]
   const msg = typeof err?.exception_message === 'string' ? err.exception_message.trim() : ''
   const node = typeof err?.node_type === 'string' ? ` (${err.node_type})` : ''
-  return msg ? msg + node : 'ComfyUI stopped the 3D run with an error.'
+  return isAmdInt8Error(msg) ? amdInt8FailureText('other') : msg ? msg + node : 'ComfyUI stopped the 3D run with an error.'
 }
 
 function cancelled(): Error {
@@ -245,7 +246,7 @@ export async function runComfyThreeD(opts: RunComfyThreeDOptions): Promise<Comfy
             break
           case 'execution_error': {
             const msg = (event.data.exception_message || 'ComfyUI stopped the 3D run with an error.').trim()
-            fail(msg + (event.data.node_type ? ` (${event.data.node_type})` : ''))
+            fail(isAmdInt8Error(msg) ? amdInt8FailureText('other') : msg + (event.data.node_type ? ` (${event.data.node_type})` : ''))
             break
           }
         }

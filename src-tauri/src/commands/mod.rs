@@ -13,6 +13,7 @@ pub mod comfy_attention;
 // How a ComfyUI that LU started ended, its restart budget and its log (GH #368).
 pub mod comfy_exit;
 pub mod comfy_folders;
+pub mod comfy_int8;
 pub mod comfy_user_paths;
 pub mod comfy_ws;
 // Astra computer use reads the screen and moves mouse and keyboard. Its

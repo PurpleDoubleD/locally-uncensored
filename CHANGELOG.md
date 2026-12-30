@@ -67,6 +67,12 @@ catalogue.
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.
   Thanks to mr-codastic (#362).
+- **int8 models run on AMD cards without int8 math (#400).** On an RX 6000
+  and older every such model, MiniMax H3 among them, stopped at its first step
+  with HIPBLAS_STATUS_INVALID_VALUE. A ComfyUI that LU starts now asks the card
+  once and turns the weights into floating point layer by layer when it cannot
+  multiply int8. A ComfyUI started outside LU still stops there, and LU says
+  what to do.
 - **FLUX.3 Image Klein (#359)** runs its own graph instead of the FLUX.1 one,
   is recognised from the file itself, and its two companion files are in the
   Model Manager. Thanks to patmansk (#360).

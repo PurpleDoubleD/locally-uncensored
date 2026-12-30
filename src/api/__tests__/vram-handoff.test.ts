@@ -430,6 +430,18 @@ describe('vramHandoffGenerate, a ComfyUI too old for the model', () => {
     expect(out).toContain('Image generated: out.png')
   })
 
+  it('AMD\'s int8 line reaches the chat as words, and says not to retry (GH #400)', async () => {
+    buildDynamicWorkflow.mockResolvedValue({ '9': { class_type: 'SaveImage' } })
+    getHistory.mockResolvedValue({ status: { status_str: 'error', completed: false, messages: [['execution_error', {
+      node_type: 'KSampler', exception_type: 'RuntimeError', exception_message: 'CUDA error: HIPBLAS_STATUS_INVALID_VALUE when calling `hipblasLtMatmulAlgoGetHeuristic( ltHandle, computeDesc.descriptor() )`',
+    }]] }, outputs: {} })
+    const out = await vramHandoffGenerate('image', { prompt: 'a cat' })
+    expect(out).toMatch(/^Image generation failed: This ComfyUI cannot run the model on your AMD card/)
+    expect(out).toContain('Juggernaut XL or Z-Image Turbo')
+    expect(out).toContain('Do not retry with the same model.')
+    expect(out).not.toMatch(/hipblas/i)
+  })
+
   it('a no is reported to the model as not started, with the reason', async () => {
     buildDynamicWorkflow.mockRejectedValue(tooOld())
     const run = vramHandoffGenerate('image', { prompt: 'a cat' })
