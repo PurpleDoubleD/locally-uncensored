@@ -2056,6 +2056,15 @@ function isMinimaxEncoder(name: string): boolean {
   return name.toLowerCase().includes('minimax')
 }
 
+/** The file to load when one encoder is installed in several sizes: a
+ *  quantized one (fp8 / int8) before the full bf16, otherwise the first in
+ *  ComfyUI's list. "bf16" sorts first by name, and LU puts that file there
+ *  itself for training on Krea 2 (train-bases.ts). It takes 3.9 GB more video
+ *  memory, and a style reference run on 24 GB died of it (GH #471). */
+function smallTierFirst(names: string[]): string | undefined {
+  return names.find((n) => /fp8|int8/i.test(n)) ?? names[0]
+}
+
 /** An empty ComfyUI list still names the file this family needs, so Create
  *  can offer it as a download instead of "a VAE for your model type". */
 function retiredFileMissing(what: string, file: string): Error {
@@ -2430,7 +2439,7 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     // FLUX.3 reads Qwen3-VL 4B (CLIPLoader type flux3). The 8B sibling
     // belongs to Qwen-Image 2.1 and the plain Qwen3 4B to FLUX 2 / Z-Image;
     // both are other widths, so neither may answer here.
-    const match = clips.find(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)) && !isMinimaxEncoder(c))
+    const match = smallTierFirst(clips.filter(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)) && !isMinimaxEncoder(c)))
     if (match) return match
     throw new Error(`No FLUX.3 text encoder found. Download "qwen3vl_4b_int8_convrot.safetensors" from the Model Manager.`)
   }
@@ -2440,7 +2449,7 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     // qwen3vl_4b_fp8_scaled), so match on the qwen3vl family, not one filename.
     // The 8B file is excluded throughout: it belongs to Qwen-Image 2.1, and
     // since that bundle landed in the Model Manager a box can hold both.
-    const match = clips.find(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)))
+    const match = smallTierFirst(clips.filter(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c))))
       || clips.find(c => (lower(c).includes('qwen3vl') || lower(c).includes('qwen3_vl')) && !isQwen3vl8b(c) && !isMinimaxEncoder(c))
       || clips.find(c => lower(c).includes('qwen') && lower(c).includes('vl') && !isQwen3vl8b(c) && !isMinimaxEncoder(c))
     if (match) return match
