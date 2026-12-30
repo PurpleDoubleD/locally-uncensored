@@ -208,9 +208,14 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
   const known = lorasNamedIn(ask.all)
   const sent = sentLoras(a.lora)
   const own = sent.map((l) => l.name).filter((n) => mentioned(n, ask.all))
-  const listed = own.length > 0
-    ? own.map((n) => known.find((l) => loraFileStem(l.name) === loraFileStem(n))?.name ?? n)
-    : asked.loras.filter((l) => (ask.single && !isTheModel(l.name, ask.text)) || everything.includes(loraFileStem(l.name)) && !isTheModel(l.name, ask.text)).map((l) => l.name)
+  // Files named in this very message are the list, whatever the call made of
+  // them. Else the call's, or what of the message left a trace in the call.
+  const named = asked.loras.filter((l) => !isTheModel(l.name, ask.text)).map((l) => l.name)
+  const listed = ask.single && named.length > 0
+    ? named
+    : own.length > 0
+      ? own.map((n) => known.find((l) => loraFileStem(l.name) === loraFileStem(n))?.name ?? n)
+      : named.filter((n) => everything.includes(loraFileStem(n)))
   const strengths = numbers(a.loraStrength)
   delete a.lora
   delete a.loraStrength

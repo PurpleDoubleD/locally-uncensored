@@ -71,6 +71,11 @@ describe('strengths written into the name', () => {
     expect(run({ model: 'soft_light.safetensors:0.3', inputImage: 'grain_35mm.safetensors:0.7' }, ask(text))).toEqual(want)
     expect(run({ lora: ['ink:0.4'] }, ask('a cat with ink'))).toEqual({ lora: ['ink'], loraStrength: [0.4] })
   })
+  it('the files of the message are the list, however the call spells them', () => {
+    for (const lora of [['weight 0.45', 'velvet_paint.safetensors'], ['LoRA velvet_paint', 'safetensors'], 'lora:velvet_paint.safetensors:0.55']) {
+      expect(run({ lora }, ask('an owl, lora: velvet_paint.safetensors (0.55)'))).toEqual({ lora: ['velvet_paint.safetensors'], loraStrength: [0.55] })
+    }
+  })
   it('a number in the list is no LoRA, nor is a misspelt ending', () => {
     const one = ask('an owl, lora: velvet_paint.safetensors (0.55)')
     expect(run({ lora: ['velvet_paint.safetensors', '0.55'], loraStrength: [0.55] }, one)).toEqual({ lora: ['velvet_paint.safetensors'], loraStrength: [0.55] })
