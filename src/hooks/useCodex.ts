@@ -2770,7 +2770,7 @@ export function useCodex() {
                   // renderApprovalPreview + CodexConfirmRequest.command: the
                   // old one-field preview showed `python3 -` while the script
                   // rode in on stdin, unseen and unapproved.
-                  command: renderApprovalPreview(req.toolName, a),
+                  command: [batch.find((e) => e.ac.id === req.id)?.ac.plan, renderApprovalPreview(req.toolName, a)].filter(Boolean).join('\n'),
                   args: a,
                   // "we ask because it is a cloud model" only holds when the
                   // user did not ask for it themselves and Ask mode is not
@@ -2789,7 +2789,7 @@ export function useCodex() {
               const scope = ruleScope(getActiveWorkspace(req.run), convId)
               return useCodexConfirmStore.getState().ask({
                 toolName: req.toolName,
-                command: renderApprovalPreview(req.toolName, a),
+                command: [batch.find((e) => e.ac.id === req.id)?.ac.plan, renderApprovalPreview(req.toolName, a)].filter(Boolean).join('\n'),
                 args: a,
                 cloudReason: false,
                 ...(convId ? { conversationId: convId } : {}),

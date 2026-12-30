@@ -120,12 +120,13 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
     // tab's own dialog, not the chat queue, once `run.mode` is set, or the
     // question ends up somewhere nobody is looking at it
     // (bau/review-wfgate.md Auflage 1).
+    const plan = req.toolName.endsWith('_generate') ? (await import('./media-plan-line')).mediaPlanLine(req.toolName, req.args) : null
     if (run?.mode) {
       const { useCodexConfirmStore } = await import('../stores/codexConfirmStore')
       const { renderApprovalPreview } = await import('../hooks/codexShellGate')
       return useCodexConfirmStore.getState().ask({
         toolName: req.toolName,
-        command: renderApprovalPreview(req.toolName, req.args),
+        command: [plan, renderApprovalPreview(req.toolName, req.args)].filter(Boolean).join('\n'),
         args: req.args,
         cloudReason: run.execApproval?.cloudReason === true,
         ...(reach ? { reach } : {}),
@@ -140,6 +141,7 @@ export function buildWorkflowApprovalGate(run: AgentRunContext | undefined): App
         args: req.args,
         status: 'pending_approval',
         timestamp: Date.now(),
+        ...(plan ? { plan } : {}),
         ...(reach ? { reach } : {}),
       }
       const entry: ApprovalEntry = { toolCall, resolve }

@@ -45,6 +45,8 @@ describe('raw calls of small models', () => {
     ['a list of numbers as the LoRA', { model: 'watercolor_v2.safetensors', settings: { lora: [0.8], loraStrength: [0.8], steps: 5 } }],
     ['steps, CFG, seed and scheduler nobody named', { lora: ['watercolor_v2.safetensors'], steps: 5, model: 'none', character: 'none', settings: { cfg: 0, scheduler: 'stability-9.6', seed: 123 } }],
     ['the LoRA only in the prompt', { prompt: 'a lighthouse, using watercolor_v2.safetensors at 0.8' }],
+    ['Qwen3.5: the LoRA as the character, as the start picture, its strength as the character', { character: '0.8', inputImage: 'watercolor_v2.safetensors', denoise: 0.75 }],
+    ['Qwen3.5: a part of the LoRA as the character', { model: 'watercolor_v2.safetensors', character: 'watercolor' }],
     ['the key of the report', { lora: 'watercolor_v2.safetensors', settings: { loraStrength: 0.8, model: 'v1' } }],
   ])('%s', (_, raw) => {
     const { prompt: _p, ...args } = run({ prompt: 'a lighthouse', ...raw }, ask(ONE))
@@ -74,6 +76,10 @@ describe('NEGATIVE CONTROLS: what the model may decide', () => {
   it('a model named by a part of its name stays, an invented one goes', () => {
     expect(run({ model: 'flux1-dev.safetensors' }, ask('use flux for a cat')).model).toBe('flux1-dev.safetensors')
     expect(run({ model: 'composite_v2' }, ask('a cat')).model).toBeUndefined()
+  })
+
+  it('a character the user names stays', () => {
+    expect(run({ prompt: 'x', character: 'Luna' }, ask('Luna on a beach')).character).toBe('Luna')
   })
 
   it('a file the user calls the model is no LoRA', () => {

@@ -409,12 +409,13 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
     // den Lauf gestartet hat. Im Code-Tab ist das der Codex-Dialog: die
     // Chat-Warteschlange haengt am Chat-Fenster, eine Frage von dort sieht im
     // Code-Tab niemand, und der Unterauftrag stand bis zum Stop still.
+    const plan = req.toolName.endsWith('_generate') ? (await import('../../lib/media-plan-line')).mediaPlanLine(req.toolName, req.args) : null
     if (run?.mode) {
       const { useCodexConfirmStore } = await import('../../stores/codexConfirmStore')
       const { renderApprovalPreview } = await import('../../hooks/codexShellGate')
       return useCodexConfirmStore.getState().ask({
         toolName: req.toolName,
-        command: renderApprovalPreview(req.toolName, req.args),
+        command: [plan, renderApprovalPreview(req.toolName, req.args)].filter(Boolean).join('\n'),
         args: req.args,
         cloudReason: run.execApproval?.cloudReason === true,
         ...(reach ? { reach } : {}),
@@ -435,6 +436,7 @@ export async function buildSubAgentGates(run?: AgentRunContext): Promise<SubAgen
         args: req.args,
         status: 'pending_approval',
         timestamp: Date.now(),
+        ...(plan ? { plan } : {}),
         ...(reach ? { reach } : {}),
       }
       const entry: ApprovalEntry = { toolCall, resolve, owner: abortSignal }
@@ -928,7 +930,7 @@ export function buildDelegateExecutor(
             // only covers a caller that predates the fourth argument (a
             // test stubbing this executor directly).
             const kindLauf: AgentRunContext | undefined = run
-              ? { ...run, abortSignal: abort ?? run.abortSignal, heldLocalLane: held }
+              ? { ...run, abortSignal: abort ?? run.abortSignal, heldLocalLane: held, mediaAsk: undefined }
               : undefined
             output = await runner(goal, context, { budget, run: kindLauf, model })
           },
@@ -1047,7 +1049,7 @@ export function buildDelegateExecutor(
         // `held` faehrt ein solcher verschachtelter Ablauf stattdessen im
         // Platz DIESES Hintergrundagenten mit, genau wie im Vordergrundfall.
         const kindLauf: AgentRunContext | undefined = run
-          ? { ...run, abortSignal: controller.signal, heldLocalLane: held }
+          ? { ...run, abortSignal: controller.signal, heldLocalLane: held, mediaAsk: undefined }
           : undefined
         const output = await runner(goal, context, { budget, run: kindLauf, taskId: id, model })
         const abgebrochen = controller.signal.aborted

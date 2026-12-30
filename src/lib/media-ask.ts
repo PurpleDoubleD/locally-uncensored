@@ -193,6 +193,8 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
 
   const asked = namedIn(ask.text)
   const everything = textOf(raw).toLowerCase()
+  // "detail" in fine_detail_xl.safetensors is no wish for more steps.
+  const wish = ask.text.replace(FILE, ' ')
 
   // LoRAs. The call's own list counts as far as the user named the files.
   const known = lorasNamedIn(ask.all)
@@ -216,17 +218,28 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
   // A model or a character nobody named is made up, and so is a LoRA there.
   const loraStems = [...known, ...asked.loras].filter((l) => !isTheModel(l.name, ask.all)).map((l) => loraFileStem(l.name))
   if (typeof a.model === 'string' && (loraStems.includes(loraFileStem(a.model)) || !mentioned(a.model, ask.all))) delete a.model
-  if (typeof a.character === 'string' && !mentioned(a.character, ask.all)) delete a.character
+  // Qwen3.5 repeats the LoRA there too, whole, in part, or its strength. Only
+  // a trained character's own file (char_…) names one.
+  if (typeof a.character === 'string') {
+    const said = loraFileStem(a.character)
+    const isLora = loraStems.some((l) => !l.startsWith('char_') && l.includes(said))
+    if (isLora || !Number.isNaN(num(said)) || !mentioned(a.character, ask.all)) delete a.character
+  }
+  for (const k of ['inputImage', 'input_image', 'image'] as const) {
+    if (typeof a[k] === 'string' && /\.(?:safetensors|gguf|ckpt)\s*$/i.test(a[k])) delete a[k]
+  }
+  // How much of a picture to change says nothing where there is none.
+  if (a.inputImage === undefined && a.input_image === undefined && a.image === undefined) delete a.denoise
 
   // Numbers: the one the user wrote runs. One the user wrote nothing about is
   // Create's to give.
   for (const k of ['steps', 'cfg', 'seed'] as const) {
     const said = asked[k]
     if (said !== null && ask.single) a[k] = said
-    else if (a[k] !== undefined && !(typeof a[k] === 'number' && (hasNumber(ask.all, a[k]) || TOPIC[k].test(ask.text)))) delete a[k]
+    else if (a[k] !== undefined && !(typeof a[k] === 'number' && (hasNumber(ask.all, a[k]) || TOPIC[k].test(wish)))) delete a[k]
   }
   for (const k of ['sampler', 'scheduler', 'vae'] as const) {
-    if (a[k] !== undefined && !(typeof a[k] === 'string' && (mentioned(a[k], ask.all) || TOPIC[k].test(ask.text)))) delete a[k]
+    if (a[k] !== undefined && !(typeof a[k] === 'string' && (mentioned(a[k], ask.all) || TOPIC[k].test(wish)))) delete a[k]
   }
   if (asked.size && ask.single) { Object.assign(a, asked.size); delete a.aspectRatio }
   else if (asked.aspectRatio && ask.single) { a.aspectRatio = asked.aspectRatio; delete a.width; delete a.height }
