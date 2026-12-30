@@ -228,6 +228,9 @@ pub const ALLOWED: &[&str] = &[
     "set_onboarding_done",
     "get_current_time",
     "backup_stores",
+    // The small backup between two complete ones (GH #475). A phone does not
+    // use it yet; it writes the same folder as the one above.
+    "backup_stores_recent",
     "restore_stores",
     "chat_backup_conversations",
     "backup_rag_chunks",

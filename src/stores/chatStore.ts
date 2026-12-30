@@ -5,7 +5,9 @@ import type { Conversation, Message, MessageError, ChatArtifact, CompactionRecor
 import type { AgentBlock } from '../types/agent-mode'
 import { clampSampling, storedTemperature, type SamplingOverrides } from '../lib/sampling'
 import { cleanCustomParams, type CustomParam } from '../lib/custom-params'
-import { idbStorage } from '../lib/idbStorage'
+import { idbStorage, putChatRows } from '../lib/idbStorage'
+import { chatRowsPossible, createChatJournal } from '../lib/chat-journal'
+import { registerChatSource } from '../lib/chat-source'
 import { externalizeConversations, hasInlineImages } from '../lib/chat-attachments'
 import { FILE_ONLY_TEXT } from '../lib/chat-files'
 import { holdBackup, releaseBackup } from '../lib/backup-hold'
@@ -351,7 +353,19 @@ const durableAttachments = typeof indexedDB !== 'undefined'
 // there is nothing to move. See lib/backup-hold.ts.
 if (durableAttachments) holdBackup(MIGRATION_HOLD)
 
+// GH #475: while an answer streams only the changed messages are written, not
+// the whole history. See lib/chat-journal.ts.
+const chatJournal = createChatJournal({
+  enabled: chatRowsPossible,
+  putRows: (name, epoch, rows) => putChatRows(name, epoch, rows),
+  putFull: (name, text) => idbStorage.setItem(name, text) as void | Promise<void>,
+})
+
 const chatStorage = coalescedJSONStorage<ChatState>(idbStorage, {
+  ...(durableAttachments ? {
+    write: (name: string, value) => chatJournal.write(name, value),
+    loaded: (value) => chatJournal.loaded(value),
+  } : {}),
   // Hydration first, then writes: see `ready` in coalescedStorage.ts. Without
   // it a set() during hydration (picking a model does one) wrote an empty
   // history over the real one, and a crash before the next write kept it.
@@ -382,6 +396,23 @@ const chatStorage = coalescedJSONStorage<ChatState>(idbStorage, {
     },
   } : {}),
 })
+
+/** Write the chats as one complete value, when anything lies beside it or is still to be written. */
+async function checkpointChats(): Promise<void> {
+  await chatStorage.flush()
+  if (!chatJournal.hasRows()) return
+  chatJournal.requestFull()
+  await chatStorage.rewrite()
+}
+
+if (chatRowsPossible()) {
+  registerChatSource({
+    latest: () => chatStorage.latest(),
+    complete: () => chatJournal.fullValue(),
+    checkpoint: checkpointChats,
+    running: () => Object.values(useGenerationStore.getState().generating).some(Boolean),
+  })
+}
 
 /**
  * Write the chat history out NOW instead of waiting for the coalescing window.

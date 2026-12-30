@@ -30,6 +30,7 @@
 import type { StateStorage } from 'zustand/middleware'
 import { log } from './logger'
 import { isMobile } from './device-kind'
+import { applyJournal, chatRowsPossible, journalMarkOf, type JournalPut } from './chat-journal'
 import {
   reportStorageReadFailure,
   reportStorageReadOk,
@@ -128,6 +129,7 @@ async function withDB<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
 // connection has been closed under us by a corrupt profile), which the executor
 // turns into a rejection for free.
 function idbGet(key: string): Promise<string | null> {
+  if (hasRows(key)) return idbGetWithRows(key)
   return withDB((db) => new Promise<string | null>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly')
     const r = tx.objectStore(STORE).get(key)
@@ -160,10 +162,67 @@ function writeTransaction(db: IDBDatabase): IDBTransaction {
   return db.transaction(STORE, 'readwrite')
 }
 
+// ── The rows beside the chats (GH #475, lib/chat-journal.ts) ─────────────
+
+/** The one value that has rows. */
+const ROWS_KEY = 'chat-conversations'
+/** Which complete value the rows on the disk belong to. */
+const MARK_KEY = `${ROWS_KEY}/mark`
+
+function hasRows(key: string): boolean { return key === ROWS_KEY && hasIDB && chatRowsPossible() }
+/** Every key that starts with `chat-conversations/` ('0' follows '/'). */
+function rowRange(): IDBKeyRange { return IDBKeyRange.bound(`${ROWS_KEY}/`, `${ROWS_KEY}0`, false, true) }
+
+function idbGetWithRows(key: string): Promise<string | null> {
+  return withDB((db) => new Promise<string | null>((resolve, reject) => {
+    // One transaction, so value and rows belong together.
+    const tx = db.transaction(STORE, 'readonly')
+    const store = tx.objectStore(STORE)
+    const value = store.get(key)
+    const rows = store.getAll(rowRange())
+    const failed = () => reject(tx.error ?? new Error(`indexedDB read failed for ${key}`))
+    tx.oncomplete = () => {
+      if (typeof value.result !== 'string') { resolve(null); return }
+      const texts = (rows.result as unknown[]).filter((r): r is string => typeof r === 'string' && r.startsWith('{'))
+      try { resolve(applyJournal(value.result, texts)) } catch (err) { reject(err) }
+    }
+    tx.onerror = failed
+    tx.onabort = failed
+  }))
+}
+
+/**
+ * Write what changed in the chats. Rejects when anything speaks against it:
+ * the last read failed, or the complete value on the disk is not the one these
+ * rows build on (its write failed, or a second window replaced it). The caller
+ * then writes a complete value through `setItem`.
+ */
+export function putChatRows(name: string, epoch: string, rows: JournalPut[]): Promise<void> {
+  if (!hasRows(name) || readFailed.has(name)) return Promise.reject(new Error('rows are not possible right now'))
+  return withDB((db) => new Promise<void>((resolve, reject) => {
+    const tx = writeTransaction(db)
+    const store = tx.objectStore(STORE)
+    const mark = store.get(MARK_KEY)
+    mark.onsuccess = () => {
+      if (mark.result !== epoch) { tx.abort(); return }
+      for (const row of rows) store.put(row.text, row.key)
+    }
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error ?? new Error('the rows do not belong to the stored chats'))
+  }))
+}
+
 function idbSet(key: string, value: string): Promise<void> {
   return withDB((db) => new Promise<void>((resolve, reject) => {
     const tx = writeTransaction(db)
-    tx.objectStore(STORE).put(value, key)
+    const store = tx.objectStore(STORE)
+    store.put(value, key)
+    // A complete value has everything: its rows go in the same transaction.
+    if (hasRows(key)) {
+      store.delete(rowRange())
+      store.put(journalMarkOf(value) ?? '', MARK_KEY)
+    }
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error)
@@ -194,6 +253,7 @@ function idbDel(key: string): Promise<void> {
   return getDB().then((db) => new Promise<void>((resolve) => {
     const tx = db.transaction(STORE, 'readwrite')
     tx.objectStore(STORE).delete(key)
+    if (hasRows(key)) tx.objectStore(STORE).delete(rowRange())
     tx.oncomplete = () => resolve()
     tx.onerror = () => resolve()
   }))

@@ -1037,6 +1037,7 @@ pub fn run() {
             commands::system::set_onboarding_done,
             commands::system::get_current_time,
             commands::system::backup_stores,
+            commands::system::backup_stores_recent,
             commands::chat_attachments::write_chat_attachment,
             commands::chat_attachments::read_chat_attachment,
             commands::chat_attachments::save_chat_attachment_dialog,

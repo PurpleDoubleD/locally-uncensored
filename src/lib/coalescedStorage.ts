@@ -73,6 +73,14 @@ export interface CoalescedOptions<S> {
    * whose read failed never becomes ready, so it is never written over.
    */
   ready?: () => boolean
+  /**
+   * Writes the value itself instead of one `base.setItem` of the whole state,
+   * and answers how many characters it wrote. The chat store writes only what
+   * changed here (lib/chat-journal.ts).
+   */
+  write?: (name: string, value: StorageValue<S>) => Promise<number>
+  /** Called with what hydration read, before zustand sees it. */
+  loaded?: (value: StorageValue<S>) => void
   /** Quiet period after the last change before writing. */
   waitMs?: number
   /** Hard cap on how long a continuously-changing store stays unwritten. */
@@ -82,16 +90,34 @@ export interface CoalescedOptions<S> {
 export interface CoalescedStorage<S> extends PersistStorage<S> {
   /** Write any pending state immediately. Resolves once it has landed. */
   flush: () => Promise<void>
+  /** Write the newest state once more, also when nothing is pending. */
+  rewrite: () => Promise<void>
+  /** The newest state that was offered or read. Null before either. */
+  latest: () => StorageValue<S> | null
 }
+
+/**
+ * GH #475: what an answer may write per second on average. A write larger than
+ * this pushes the next one out by its size, up to MAX_PAUSE_MS, so an agent
+ * answer that carries megabytes of tool results is not written every two
+ * seconds. A flush (turn end, window closing) never waits for this.
+ */
+const WRITE_BUDGET_PER_SECOND = 256 * 1024
+const MAX_PAUSE_MS = 10_000
+/** How many writes one flush may add for what arrives while it writes. */
+const FLUSH_ROUNDS = 3
 
 export function coalescedJSONStorage<S>(
   base: StateStorage,
-  { waitMs = 250, maxWaitMs = 2000, prepare, prepared, ready }: CoalescedOptions<S> = {}
+  { waitMs = 250, maxWaitMs = 2000, prepare, prepared, ready, write, loaded }: CoalescedOptions<S> = {}
 ): CoalescedStorage<S> {
   let pending: { name: string; value: StorageValue<S> } | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let firstQueuedAt = 0
   let inFlight: Promise<void> | null = null
+  let flushRounds = 0
+  let notBefore = 0
+  let newest: { name: string; value: StorageValue<S> } | null = null
 
   function clearTimer(): void {
     if (timer !== null) {
@@ -101,11 +127,14 @@ export function coalescedJSONStorage<S>(
   }
 
   /**
-   * Drains `pending` until it is empty, one write at a time. Anything that
-   * arrives mid-write is picked up by the next turn of the loop, so N changes
-   * during a slow put cost ONE extra write rather than N queued multi-MB
-   * strings. Re-entrant calls join the run in progress instead of starting a
-   * second, interleaved chain.
+   * Writes `pending`, one write at a time. What arrives mid-write waits for the
+   * next WINDOW, not for the end of the write. It used to follow at once, and
+   * with a large history that never ended: a write took about as long as the
+   * gap between two tokens, so the whole history was written 1026 times in one
+   * minute of answer (GH #475, measured in WebKit: 18.3 MB of chats, 18.8 GB
+   * written). Only a flush follows up at once, a few times at most, because
+   * another chat may be streaming without end.
+   * Re-entrant calls join the run in progress.
    */
   function drain(): Promise<void> {
     if (inFlight) return inFlight
@@ -126,26 +155,44 @@ export function coalescedJSONStorage<S>(
           }
         }
         try {
-          // The single stringify this whole module exists to make rare.
-          await base.setItem(next.name, JSON.stringify(value))
+          if (write) {
+            const size = await write(next.name, value)
+            notBefore = Date.now() + Math.min(MAX_PAUSE_MS, (size / WRITE_BUDGET_PER_SECOND) * 1000)
+          } else {
+            // The single stringify this whole module exists to make rare.
+            await base.setItem(next.name, JSON.stringify(value))
+          }
           if (value !== next.value) prepared?.(next.value, value)
         } catch (err) {
           log.error('[coalescedStorage] persist write failed', { key: next.name, err: String(err) })
         }
+        if (flushRounds-- <= 0) break
       }
-    })().finally(() => { inFlight = null })
+    })().finally(() => {
+      inFlight = null
+      flushRounds = 0
+      if (pending) schedule()
+    })
     return inFlight
   }
 
   function schedule(): void {
     const now = Date.now()
     if (firstQueuedAt === 0) firstQueuedAt = now
+    // The write in progress schedules what arrived meanwhile when it is done.
+    if (inFlight) return
     // Never let the trailing timer push the write past maxWaitMs: a stream that
     // changes the store every frame would otherwise reset the timer forever and
     // never checkpoint.
-    const delay = Math.max(0, Math.min(waitMs, firstQueuedAt + maxWaitMs - now))
+    const delay = Math.max(0, notBefore - now, Math.min(waitMs, firstQueuedAt + maxWaitMs - now))
     clearTimer()
     timer = setTimeout(() => { void drain() }, delay)
+  }
+
+  function flush(): Promise<void> {
+    if (!pending && !inFlight) return Promise.resolve()
+    flushRounds = FLUSH_ROUNDS
+    return drain()
   }
 
   return {
@@ -154,7 +201,10 @@ export function coalescedJSONStorage<S>(
       const parse = (v: string | null): StorageValue<S> | null => {
         if (v == null) return null
         try {
-          return JSON.parse(v) as StorageValue<S>
+          const value = JSON.parse(v) as StorageValue<S>
+          loaded?.(value)
+          newest = { name, value }
+          return value
         } catch {
           // Unparseable payload must not take the store down with it — start
           // clean rather than throwing out of hydration.
@@ -175,21 +225,25 @@ export function coalescedJSONStorage<S>(
 
     setItem: (name, value) => {
       if (ready && !ready()) return
-      pending = { name, value }
+      pending = newest = { name, value }
       schedule()
     },
 
     removeItem: (name) => {
       // A queued write must not resurrect what was just removed.
-      pending = null
+      pending = newest = null
       firstQueuedAt = 0
       clearTimer()
       return base.removeItem(name)
     },
 
-    flush: () => {
-      if (!pending && !inFlight) return Promise.resolve()
-      return drain()
+    flush,
+
+    rewrite: () => {
+      if (!pending) pending = newest
+      return flush()
     },
+
+    latest: () => newest?.value ?? null,
   }
 }

@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 import { openNewChat } from './support/ui'
+import { storedChatTexts } from './support/stored-chats'
+import { applyJournal } from '../src/lib/chat-journal'
 
 /**
  * Regression cover for the 2.6.3 renderer Out of Memory (Morgan, 2026-08-03).
@@ -130,21 +132,12 @@ test('a streamed answer renders live, lands in full, and survives a reload', asy
 
   // And assert it at the source, not just on screen: the persisted record
   // carries the COMPLETE answer, not a truncated prefix.
-  const persisted = await page.evaluate(async () => {
-    const raw: string | null = await new Promise((res) => {
-      const req = indexedDB.open('locally-uncensored-store', 1)
-      req.onsuccess = () => {
-        const tx = req.result.transaction('kv', 'readonly')
-        const r = tx.objectStore('kv').get('chat-conversations')
-        r.onsuccess = () => res(typeof r.result === 'string' ? r.result : null)
-        r.onerror = () => res(null)
-      }
-      req.onerror = () => res(null)
-    })
-    if (!raw) return null
-    const conv = JSON.parse(raw).state.conversations[0]
-    return conv.messages.map((m: { role: string; content: string }) => m.content)
-  })
+  // GH #475: the complete value and the rows beside it, put together the way
+  // hydration does it (lib/chat-journal.ts).
+  const texts = await storedChatTexts(page)
+  const persisted = texts
+    ? (JSON.parse(applyJournal(texts.complete, texts.rows)).state.conversations[0].messages as { content: string }[]).map((m) => m.content)
+    : null
 
   expect(persisted).not.toBeNull()
   expect(persisted!.some((c: string) => c.includes('FIRST-TURN-MARKER'))).toBe(true)

@@ -663,6 +663,8 @@ export function AppShell() {
         // re-write the whole history every five seconds no matter what, which is
         // the SSD churn and the GC pressure coalescedStorage exists to prevent —
         // and it ran on an idle app, on battery, for as long as it was open.
+        // Since GH #475 it also decides HOW: the complete file in intervals
+        // that grow with its size, in between only what changed.
         try { await backupStoresIfChanged() } catch { /* best-effort */ }
         backupInflight = false
       }
