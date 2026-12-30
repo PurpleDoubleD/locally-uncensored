@@ -66,6 +66,8 @@ pub struct ComfyExit {
     pub code: Option<String>,
     /// The last line of the output that names the problem, when there is one.
     pub line: Option<String>,
+    /// The next start uses more careful memory settings (comfy_careful.rs).
+    pub careful: bool,
     #[serde(skip)]
     pub at: Instant,
     /// Already reported to the Create tab once.
@@ -80,13 +82,17 @@ const WIN_COMMITMENT_LIMIT: u32 = 0xC000_012D;
 const WIN_CONTROL_C: u32 = 0xC000_013A;
 /// A C++ exception nothing caught.
 const WIN_CPP_EXCEPTION: u32 = 0xE06D_7363;
+/// What the C runtime of Windows ends with after `abort()`: a C++ exception
+/// out of a destructor, the way a full card inside ComfyUI's allocation graph
+/// ends (comfy_careful.rs). Python itself never exits with it.
+const WIN_ABORT: u32 = 3;
 
 /// A native crash by its Windows code. Every other fault of the system counts,
 /// not a list of the known ones: 0xC0000005 access violation, 0xC0000409 fail
 /// fast, 0xC0000006 a model file that could not be read. A code that is not on
 /// a list was "closed during the run" with no code to look up.
 fn is_windows_crash(status: u32) -> bool {
-    status == WIN_CPP_EXCEPTION || (status >> 16 == 0xC000 && status != WIN_CONTROL_C)
+    status == WIN_CPP_EXCEPTION || status == WIN_ABORT || (status >> 16 == 0xC000 && status != WIN_CONTROL_C)
 }
 
 /// Lines that mean the graphics card ran out of memory.
@@ -228,6 +234,7 @@ pub fn read_exit(pid: u32, code: Option<i32>, signal: Option<i32>, tail: &[Strin
         kind: classify_exit(code, signal, tail),
         code: exit_code_label(code, signal),
         line: telling_line(tail),
+        careful: false,
         at,
         reported: false,
     }
@@ -389,7 +396,7 @@ mod tests {
     fn every_windows_fault_code_is_a_crash_and_a_closed_console_is_not() {
         // In-page error (the model file could not be read), illegal
         // instruction, an uncaught C++ exception.
-        for code in [0xC000_0006_u32, 0xC000_001D, 0xE06D_7363] {
+        for code in [0xC000_0006_u32, 0xC000_001D, 0xE06D_7363, 3] {
             assert_eq!(classify_exit(Some(code as i32), None, &[]), ComfyExitKind::Crash, "{code:#X}");
         }
         // Closed with its console, ended by a tool with -1, or by exit 1.

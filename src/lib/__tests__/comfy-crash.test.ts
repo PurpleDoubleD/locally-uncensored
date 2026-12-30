@@ -41,6 +41,16 @@ describe('GH #368: the line after ComfyUI died during a run', () => {
     )
   })
 
+  it('safer memory settings are said, and only then the run is worth another try', async () => {
+    const careful = exited('crash', {}, '0xC0000409')
+    careful.exit!.careful = true
+    expect(comfyCrashText(careful)).toMatch(/^ComfyUI crashed \(error 0xC0000409\)\. LU is starting it again with safer memory settings\./)
+    expect((await comfyStoppedError(async () => careful)).again).toBe(true)
+    expect((await comfyStoppedError(async () => ({ ...careful, restarted: false }))).again).toBe(false)
+    expect((await comfyStoppedError(async () => exited('crash'))).again).toBe(false)
+    expect((await comfyStoppedError(async () => null)).again).toBe(false)
+  })
+
   it('a used up restart budget says LU leaves it off and how to start it', () => {
     const t = comfyCrashText(exited('graphicsMemory', { restarted: false, limited: true }))
     expect(t).toContain('three times within ten minutes, so LU leaves it off for now. Create starts it again.')

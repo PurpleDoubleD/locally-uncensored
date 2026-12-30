@@ -63,7 +63,7 @@ import {
 } from '../api/vram-handoff'
 import { cpuCauseSuffix } from '../lib/render-budget'
 import { backendCall, isWindows } from '../api/backend'
-import { comfyStoppedError, type ComfyAfterCrash } from '../lib/comfy-crash'
+import { ComfyStopped, comfyStoppedError, RUN_TRIES, type ComfyAfterCrash } from '../lib/comfy-crash'
 import {
   ensureComfyForRender, comfyGuardMessage, type ComfyGuardStatus,
 } from '../lib/comfy-restart-guard'
@@ -992,6 +992,7 @@ export function useCreate() {
   // "Step 1 of 2" in front of every progress line, `opts.trigger` keeps the
   // character's trigger word in a prompt the chat model rewrote.
 
+  const runAgain = useRef(false)
   const runOnce = useCallback(async (override?: Partial<CreateState>, opts: RunOpts = {}) => {
     const state = withRunOverride(useCreateStore.getState(), override, opts.stepLabel)
     // AI-CSAM gate — applies before any backend is touched. On this path there
@@ -3121,6 +3122,7 @@ export function useCreate() {
           : raw
         useCreateStore.getState().setError(`Generation failed: ${msg}`)
         console.error('[useCreate] Generation error:', err)
+        runAgain.current = err instanceof ComfyStopped && err.again && !abortRef.current?.signal.aborted
       }
     } finally {
       useCreateStore.getState().setIsGenerating(false)
@@ -3149,11 +3151,22 @@ export function useCreate() {
     // veralteten Closure und leitete daraus den falschen `modelType` ab.
   }, [videoBackend, runCharacterTraining, videoModelsList])
 
+  // GH #368: ComfyUI died in the run and is coming back with safer memory
+  // settings, so the run goes out again by itself (lib/comfy-crash).
+  const runToEnd = useCallback(async (override?: Partial<CreateState>, opts: RunOpts = {}) => {
+    for (let tries = 0; tries < RUN_TRIES; tries++) {
+      runAgain.current = false
+      await runOnce(override, opts)
+      if (!runAgain.current) return
+      console.warn('[useCreate] ComfyUI crashed and restarts with safer memory settings, sending the run again')
+    }
+  }, [runOnce])
+
   // The character on the chip (lib/character-run). Image and Edit carry its
   // LoRA and trigger word in the run; every video lane goes through the one
   // chain: step 1 renders the character's start image on the normal image
   // path, step 2 runs the video from it. The Mac wires its own engines into
-  // the same chain: both steps go through runOnce, whose Mac branches run
+  // the same chain: both steps go through runToEnd, whose Mac branches run
   // the image on mflux with the LoRA and the video on MLX from that image.
   const generateInner = useCallback(async () => {
     const s = useCreateStore.getState()
@@ -3168,7 +3181,7 @@ export function useCreate() {
       const pick = lane.find((m) => m.name === s.imageModel) ?? lane[0]
       if (!pick) { s.setError(THREE_D_TEXT.needImageModel); return }
       const before = new Set(s.gallery.map((g) => g.id))
-      await runOnce({
+      await runToEnd({
         mode: 'image', imageSubMode: 'text2img', cloudOp: null, utilityOp: null, removebg: false,
         imageModel: pick.name, imageModelType: pick.type,
         ...imageModelParams({ imageModel: pick.name, imageModelType: pick.type }),
@@ -3211,7 +3224,7 @@ export function useCreate() {
       s.setSceneRun(startSceneRun(prompts.length, macSceneFrames(frames) / rate, Date.now()))
       try {
         await runMacScenes(prompts, {
-          run: (override, opts) => runOnce(override as Partial<CreateState>, opts),
+          run: (override, opts) => runToEnd(override as Partial<CreateState>, opts),
           gallery: () => useCreateStore.getState().gallery,
           error: () => useCreateStore.getState().error,
           lastFrame: async (item) => {
@@ -3272,7 +3285,7 @@ export function useCreate() {
         s.setError(END_IMAGE_ONE_CLIP)
         return
       }
-      if (long?.kind === 'one-pass') { await runOnce({ frames: long.frames }, { contextWindows: true }); return }
+      if (long?.kind === 'one-pass') { await runToEnd({ frames: long.frames }, { contextWindows: true }); return }
       if (long?.kind === 'sections') {
         const own = new AbortController()
         chainAbort.current = own
@@ -3281,7 +3294,7 @@ export function useCreate() {
         if (scenes) s.setSceneRun(startSceneRun(long.plan.sections.length, long.plan.seconds, Date.now()))
         try {
           await runLongVideo(long.plan, long.start, {
-            run: (override, opts) => runOnce(override as Partial<CreateState>, opts),
+            run: (override, opts) => runToEnd(override as Partial<CreateState>, opts),
             gallery: () => useCreateStore.getState().gallery,
             error: () => useCreateStore.getState().error,
             fetchBlob: (item) => fetchGalleryItemBlob(item as GalleryItem),
@@ -3331,7 +3344,7 @@ export function useCreate() {
         intent, imageModelType: s.imageModelList.find((m) => m.name === model)?.type ?? classifyModel(model),
       })
       if (problem) { s.setError(problem); return }
-      await runOnce({ selectedLoras: withoutCharacterLoras(s.selectedLoras) }, { regions })
+      await runToEnd({ selectedLoras: withoutCharacterLoras(s.selectedLoras) }, { regions })
       return
     }
     // W32: Images per run in batches of Batch size, one ComfyUI run after the
@@ -3348,7 +3361,7 @@ export function useCreate() {
           let before = 0
           for (const [i, size] of plan.entries()) {
             if (own.signal.aborted) break
-            await runOnce({ batchSize: size, seed: batchSeed(s.seed, before) }, { stepLabel: batchLabel(i, plan.length) })
+            await runToEnd({ batchSize: size, seed: batchSeed(s.seed, before) }, { stepLabel: batchLabel(i, plan.length) })
             // A batch that failed said why; the next ones would fail the same way.
             if (useCreateStore.getState().error) break
             before += size
@@ -3362,7 +3375,7 @@ export function useCreate() {
       }
     }
     if (s.backend !== 'local' || !isLocalCharacter(s.selectedCharacter)) {
-      await runOnce()
+      await runToEnd()
       return
     }
     const intent = s.intent()
@@ -3397,14 +3410,14 @@ export function useCreate() {
       return
     }
     if (plan.kind === 'image') {
-      await runOnce(
+      await runToEnd(
         { prompt: withTriggerWord(s.prompt, character.triggerWord), selectedLoras: withCharacterLora(s.selectedLoras, file, strength) },
         { trigger: character.triggerWord },
       )
       return
     }
     if (plan.kind !== 'chain') {
-      await runOnce()
+      await runToEnd()
       return
     }
     const takesStart = s.videoModelList.find((m) => m.name === effVideo)?.startImage
@@ -3430,7 +3443,7 @@ export function useCreate() {
         onProgress: (line) => useCreateStore.getState().setProgress(0, line),
         renderImage: async (req) => {
           const before = new Set(useCreateStore.getState().gallery.map((g) => g.id))
-          await runOnce(characterImageRun(req, characterImageSize(s.width, s.height)), { stepLabel: CHAIN_STEP_IMAGE, trigger: character.triggerWord })
+          await runToEnd(characterImageRun(req, characterImageSize(s.width, s.height)), { stepLabel: CHAIN_STEP_IMAGE, trigger: character.triggerWord })
           if (own.signal.aborted) throw new CharacterChainCancelled()
           const after = useCreateStore.getState()
           // The image step said what went wrong already; the video does not start.
@@ -3448,7 +3461,7 @@ export function useCreate() {
       // and its video branch frees the rest itself; there is no ComfyUI.
       if (!mac) await freeMemory()
       if (own.signal.aborted) return
-      await runOnce({ source: start, selectedLoras: withoutCharacterLoras(s.selectedLoras) }, { stepLabel: CHAIN_STEP_VIDEO })
+      await runToEnd({ source: start, selectedLoras: withoutCharacterLoras(s.selectedLoras) }, { stepLabel: CHAIN_STEP_VIDEO })
     } catch (e) {
       if (!(e instanceof CharacterChainCancelled)) useCreateStore.getState().setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -3456,7 +3469,7 @@ export function useCreate() {
       useCreateStore.getState().setIsGenerating(false)
       useCreateStore.getState().setProgress(0)
     }
-  }, [runOnce])
+  }, [runToEnd])
 
   // Double-click idempotence: isGenerating only flips after the first await,
   // so a second click racing the first must be blocked SYNCHRONOUSLY — two
