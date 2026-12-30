@@ -901,7 +901,8 @@ export const MODEL_TYPE_DEFAULTS: Record<string, ModelTypeDefaults> = {
   pyramidflow: { steps: 20, cfg: 7.0, sampler: 'euler', scheduler: 'normal', width: 768, height: 1280, frames: 16, fps: 8 },
   allegro: { steps: 100, cfg: 7.5, sampler: 'euler', scheduler: 'normal', width: 720, height: 1280, frames: 88, fps: 15 },
   animatediff: { steps: 20, cfg: 7.5, sampler: 'euler_ancestral', scheduler: 'normal', width: 512, height: 512, frames: 16, fps: 8 },
-  // AnimateDiff Lightning override (4 steps only)
+  // AnimateDiff Lightning: the official workflow's KSampler (ByteDance/
+  // AnimateDiff-Lightning). Applied by animateDiffSampling() below.
   animatediff_lightning: { steps: 4, cfg: 1.0, sampler: 'euler', scheduler: 'sgm_uniform', width: 512, height: 512, frames: 16, fps: 8 },
   // ERNIE-Image Turbo (Baidu 8B DiT)
   ernie_image: { steps: 8, cfg: 1, sampler: 'euler', scheduler: 'simple', width: 1024, height: 1024, frames: 1, fps: 1 },
@@ -919,6 +920,32 @@ export const MODEL_TYPE_DEFAULTS: Record<string, ModelTypeDefaults> = {
   wananimate: { steps: 20, cfg: 5.0, sampler: 'euler', scheduler: 'simple', width: 832, height: 480, frames: 77, fps: 16 },
   // Wan 2.1 VACE — node defaults 832×480, length 81 @ 16 fps.
   wanvace: { steps: 25, cfg: 5.0, sampler: 'euler', scheduler: 'simple', width: 832, height: 480, frames: 81, fps: 16 },
+}
+
+/** GH #468: what an AnimateDiff run samples with. A Lightning motion model is
+ *  distilled for CFG 1 and for the step count in its file name (1, 2, 4 or 8,
+ *  the stored 4 without one); at the checkpoint's 25 steps and CFG 7 the clip
+ *  comes out burnt. A value that is still one LU starts with becomes
+ *  Lightning's, a value the user changed stays. Every other motion model
+ *  samples exactly what was asked. */
+export function animateDiffSampling<P extends { model: string; steps: number; cfgScale: number; sampler: string; scheduler: string }>(
+  motionModel: string, params: P, type?: ModelType,
+): P {
+  const file = motionModel.toLowerCase().split(/[\\/]/).pop() ?? ''
+  if (!file.includes('lightning')) return params
+  const own = MODEL_TYPE_DEFAULTS.animatediff_lightning
+  const steps = Number(/(?:^|[^0-9])([1248])[._ -]?steps?(?![a-z])/.exec(file)?.[1] ?? own.steps)
+  // Create names the family by file name, the builder may know it from the
+  // header, so the start values of both count, and those of the lane itself.
+  const starts = [type ?? 'unknown', classifyModel(params.model), 'animatediff']
+    .map((t) => MODEL_TYPE_DEFAULTS[t] ?? MODEL_TYPE_DEFAULTS.unknown)
+  return {
+    ...params,
+    steps: starts.some((d) => d.steps === params.steps) ? steps : params.steps,
+    cfgScale: starts.some((d) => d.cfg === params.cfgScale) ? own.cfg : params.cfgScale,
+    sampler: starts.some((d) => d.sampler === params.sampler) ? own.sampler : params.sampler,
+    scheduler: starts.some((d) => d.scheduler === params.scheduler) ? own.scheduler : params.scheduler,
+  }
 }
 
 // ─── Component Requirements per model type ───
@@ -3178,6 +3205,7 @@ export async function buildAnimateDiffWorkflow(params: VideoParams): Promise<Com
   validateVideoParams(params)
   const seed = getSeed(params.seed)
   const motionModel = await findAnimateDiffModel()
+  params = animateDiffSampling(motionModel, params)
 
   // AnimateDiff: batch_size=1, motion model handles temporal dimension
   const hasSaver = await videoSaverPresence()

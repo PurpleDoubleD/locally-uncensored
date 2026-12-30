@@ -1,0 +1,122 @@
+{
+  "prompt": {
+    "1": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {
+        "ckpt_name": "Realistic_Vision_V6.0_NV_B1_fp16.safetensors"
+      }
+    },
+    "2": {
+      "class_type": "ADE_LoadAnimateDiffModel",
+      "inputs": {
+        "model_name": "animatediff_lightning_4step_comfyui.safetensors"
+      }
+    },
+    "3": {
+      "class_type": "ADE_ApplyAnimateDiffModelSimple",
+      "inputs": {
+        "motion_model": [
+          "2",
+          0
+        ]
+      }
+    },
+    "4": {
+      "class_type": "ADE_UseEvolvedSampling",
+      "inputs": {
+        "model": [
+          "1",
+          0
+        ],
+        "m_models": [
+          "3",
+          0
+        ],
+        "beta_schedule": "autoselect"
+      }
+    },
+    "5": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "a red bicycle rolling along a brick wall, autumn leaves falling",
+        "clip": [
+          "1",
+          1
+        ]
+      }
+    },
+    "6": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "1",
+          1
+        ]
+      }
+    },
+    "7": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 512,
+        "height": 512,
+        "batch_size": 16
+      }
+    },
+    "8": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": [
+          "4",
+          0
+        ],
+        "positive": [
+          "5",
+          0
+        ],
+        "negative": [
+          "6",
+          0
+        ],
+        "latent_image": [
+          "7",
+          0
+        ],
+        "seed": 468,
+        "steps": 25,
+        "cfg": 7,
+        "sampler_name": "euler_ancestral",
+        "scheduler": "normal",
+        "denoise": 1
+      }
+    },
+    "9": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "8",
+          0
+        ],
+        "vae": [
+          "1",
+          2
+        ]
+      }
+    },
+    "10": {
+      "class_type": "VHS_VideoCombine",
+      "inputs": {
+        "images": [
+          "9",
+          0
+        ],
+        "frame_rate": 8,
+        "loop_count": 0,
+        "filename_prefix": "a_red_bicycle_rolling_along_a__vid",
+        "format": "video/h264-mp4",
+        "pingpong": false,
+        "save_output": true
+      }
+    }
+  }
+}
