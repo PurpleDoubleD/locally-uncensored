@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import { SETTINGS_GROUPS } from '../src/components/settings/settings-nav'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 
@@ -71,7 +73,7 @@ test('no German reaches the screen in any top-level view', async ({ page }) => {
   }
 })
 
-const TABS = ['General', 'AI Backends', 'Agent', 'Voice & Remote']
+const PAGES = ['account', ...SETTINGS_GROUPS.flatMap((g) => g.pages)]
 
 /**
  * Open every collapsed section on the current tab. Driven by `aria-expanded`,
@@ -107,14 +109,11 @@ async function openEverySection(page: Page) {
 
 test('no German reaches the screen in any settings section', async ({ page }) => {
   await boot(page)
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  await expect(page.getByRole('heading', { name: 'Settings' }).first()).toBeVisible()
-
-  for (const tab of TABS) {
-    await page.getByRole('button', { name: tab, exact: true }).first().click()
+  for (const id of PAGES) {
+    await openSettingsPage(page, id)
     await page.waitForTimeout(400)
     await openEverySection(page)
-    expect(await germanOnScreen(page), `German text on the "${tab}" settings tab`).toEqual([])
+    expect(await germanOnScreen(page), `German text on the settings page "${id}"`).toEqual([])
   }
 })
 
@@ -124,10 +123,7 @@ test('the settings walk really reaches the Local API panel', async ({ page }) =>
   // change could quietly move the panel out of the walk and leave two green
   // tests guarding an empty room.
   await boot(page)
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  await page.getByRole('button', { name: 'Voice & Remote', exact: true }).first().click()
-  await page.waitForTimeout(400)
-  await openEverySection(page)
+  await openSettingsPage(page, 'local-api')
   await expect(page.getByText('Local API', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Local API' })).toBeVisible()
 })

@@ -41,8 +41,8 @@ function requestError(host: 'CivitAI' | 'Hugging Face', err: unknown, keySet: bo
   if (status === '401' || status === '403') {
     if (host === 'CivitAI') {
       return keySet
-        ? 'CivitAI refused the request with your key. Check the key under Settings, AI Backends, CivitAI API key.'
-        : 'CivitAI wants a key for this model. Set one under Settings, AI Backends, CivitAI API key.'
+        ? 'CivitAI refused the request with your key. Check the key under Settings, Models, Keys, CivitAI API key.'
+        : 'CivitAI wants a key for this model. Set one under Settings, Models, Keys, CivitAI API key.'
     }
     return 'Hugging Face refused the request. The repository may be gated or private: accept its terms on Hugging Face first.'
   }

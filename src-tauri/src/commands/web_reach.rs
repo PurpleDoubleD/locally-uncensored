@@ -254,7 +254,7 @@ async fn fetch_hops(url: &str, gate: Gate, limit: usize, user_agent: &str) -> Re
 /// `model_url_addrs`), the connection pinned to the addresses that check
 /// answered, the body capped at `limit`, the whole thing inside one deadline.
 ///
-/// `user_agent` is the one the user set under Settings, Search Provider
+/// `user_agent` is the one the user set under Settings, Web search
 /// (D16), already checked by `search::custom_user_agent`, or `USER_AGENT`.
 /// `search::web_fetch_with` is the caller.
 pub(crate) async fn fetch_page_with(

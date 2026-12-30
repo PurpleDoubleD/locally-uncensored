@@ -25,14 +25,16 @@ function writtenKeys(from: string, to: string): string[] {
   return [...page.slice(start, end).matchAll(/updateSettings\(\{\s*(\w+)\s*:/g)].map((m) => m[1])
 }
 
-// The AI Backends and Voice tabs write through their own components and
-// stores, the section-reset tests cover those.
+// Voice and Remote write through their own components and stores, the
+// section-reset tests cover those.
 const TABS: Partial<Record<SettingsTab, string[]>> = {
-  general: writtenKeys("{tab === 'general' && (<>", "{tab === 'backends' && (<>"),
+  general: writtenKeys('<Page id="appearance">', '<Page id="providers">'),
+  backends: writtenKeys('<Page id="media">', '<Page id="permissions">'),
   agent: [
-    ...writtenKeys("{tab === 'agent' && (<>", "{tab === 'voice-remote' && (<>"),
-    // Rendered inside the Agent tab.
+    ...writtenKeys('<Page id="permissions">', '<Page id="dictation">'),
+    // Rendered on the Coding Agent and the Web search page.
     ...writtenKeys('function CodexAgentSettings()', '\n}\n'),
+    ...writtenKeys('function WebSearchSettings()', '\n}\n'),
   ],
 }
 

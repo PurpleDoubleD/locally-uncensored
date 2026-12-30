@@ -274,7 +274,7 @@ describe('Sandbox an: Rust startet den Server', () => {
     }
     const err = await new MCPExternalClient(config).connect().catch((e: Error) => e)
     expect(String(err)).toContain('missing from its sandbox cache')
-    expect(String(err)).toContain('Settings > Agent > Agent Permissions')
+    expect(String(err)).toContain('Settings > Agent > Permissions')
   })
 
   it('ein Fehler auf dem alten Weg bekommt keinen Sandbox-Satz', async () => {

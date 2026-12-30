@@ -80,8 +80,8 @@ export function comfyIsManaged(status: ComfyGuardStatus | null): boolean {
  */
 export function comfyGuardMessage(outcome: 'unmanaged' | 'failed'): string {
   return outcome === 'unmanaged'
-    ? 'ComfyUI is not running, and this one is not managed by LU. Start it yourself, or set it up under Settings, AI Backends.'
-    : 'ComfyUI is not running and could not be restarted. See Settings, AI Backends for what it said on the way down.'
+    ? 'ComfyUI is not running, and this one is not managed by LU. Start it yourself, or set it up under Settings, Pictures and video.'
+    : 'ComfyUI is not running and could not be restarted. See Settings, Pictures and video for what it said on the way down.'
 }
 
 /** The line shown while the guard is working. Said once, so tests can hold it. */

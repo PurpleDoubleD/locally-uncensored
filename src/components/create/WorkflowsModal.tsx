@@ -701,7 +701,7 @@ function HowItWorks() {
       body: (
         <>When ComfyUI does not know a node of the workflow, LU names it. For a pack LU knows it
         offers the install right there. For any other, paste the pack&apos;s Git link under
-        Settings, ComfyUI node packs. Restart ComfyUI afterwards and import again.</>
+        Settings, Pictures and video, ComfyUI node packs. Restart ComfyUI afterwards and import again.</>
       ),
     },
     {

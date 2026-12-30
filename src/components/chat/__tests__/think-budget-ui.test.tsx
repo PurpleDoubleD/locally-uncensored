@@ -104,10 +104,10 @@ describe('think budget on the Settings page', () => {
   const page = readEnglishSource(
     join(dirname(fileURLToPath(import.meta.url)), '../../settings/SettingsPage.tsx'),
   )
-  it('sits in the Generation section, right after Max Tokens', () => {
-    const generation = page.indexOf('<Section title="Generation">')
-    const maxTokens = page.indexOf('aria-label="Max Tokens"', generation)
-    const budget = page.indexOf('aria-label="Think budget"', generation)
+  it('sits under Chat, Answers, right after Max Tokens', () => {
+    const generation = page.indexOf('<Section title="Answers">')
+    const maxTokens = page.indexOf('label="Max Tokens"', generation)
+    const budget = page.indexOf('label="Think budget"', generation)
     expect(generation).toBeGreaterThan(-1)
     expect(budget).toBeGreaterThan(maxTokens)
     expect(page).toContain('updateSettings({ thinkingBudget: normalizeThinkBudget(')

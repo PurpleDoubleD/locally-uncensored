@@ -32,7 +32,7 @@ export function PocketSpeechSetting() {
   const running = setup && (
     <p className={`t-micro leading-snug ${HINWEIS_TEXT.ruhig}`}>
       {progress.trim()}{' '}
-      <button onClick={cancelReadAloudSetup} className="underline hover:text-gray-300">Cancel</button>
+      <button onClick={cancelReadAloudSetup} className="underline hover:text-gray-800 dark:hover:text-gray-200">Cancel</button>
     </p>
   )
   // Settings opened while a setup runs has not read the requirements yet
@@ -57,7 +57,7 @@ export function PocketSpeechSetting() {
       {!need.installed && !setup && (
         <button
           onClick={() => install({ kind: 'engine', bytes: need.downloadBytes })}
-          className="px-2 py-0.5 rounded border border-white/8 t-micro text-gray-400 hover:text-gray-200 transition-colors"
+          className="set-btn"
         >
           Install now
         </button>
@@ -71,7 +71,7 @@ export function PocketSpeechSetting() {
               {!l.installed && !setup && (
                 <button
                   onClick={() => install({ kind: 'language', language: l.name, bytes: l.downloadBytes })}
-                  className="underline hover:text-gray-300"
+                  className="underline hover:text-gray-800 dark:hover:text-gray-200"
                   title={`${l.license}. ${l.attribution ?? ''}`}
                 >
                   install, {formatBytes(l.downloadBytes)}

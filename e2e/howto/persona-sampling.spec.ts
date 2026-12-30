@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { openSettingsPage } from '../support/ui'
 import { Rec, HOWTO_OUT } from './rec'
 
 // Sampling values per persona and per group member (3.0.7, issue 175).
@@ -50,12 +51,8 @@ test('persona-sampling', async ({ page }) => {
 
   const banner = page.getByRole('banner')
   const openAgentSettings = async () => {
-    await banner.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('button', { name: 'Agent', exact: true }).first().click()
-    // The Personas section folds; it opens through its own heading.
-    const sw = page.getByRole('button', { name: 'Toggle personas master switch' })
-    await page.waitForTimeout(400)
-    if (!(await sw.isVisible())) await page.getByRole('button', { name: 'Personas', exact: true }).click()
+    await openSettingsPage(page, 'memory')
+    const sw = page.getByRole('switch', { name: 'Use personas' })
     await expect(sw).toBeVisible({ timeout: 10_000 })
   }
 
@@ -65,7 +62,7 @@ test('persona-sampling', async ({ page }) => {
     await expect(page.locator('textarea').first()).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: 30_000 })
   await openAgentSettings()
-  const master = page.getByRole('button', { name: 'Toggle personas master switch' })
+  const master = page.getByRole('switch', { name: 'Use personas' })
   if ((await master.getAttribute('aria-pressed')) !== 'true') await master.click()
   await page.getByRole('button', { name: 'Custom' }).click()
   await page.getByPlaceholder('Persona name...').fill(NAME)

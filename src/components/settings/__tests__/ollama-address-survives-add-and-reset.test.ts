@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Jaeger B, B7: two buttons in Settings, AI Backends wrote Ollama's address
+ * Jaeger B, B7: two buttons in Settings, Providers wrote Ollama's address
  * back to a fixed http://localhost:11434 without a word.
  *
  * Add Provider: the list showed "Ollama, Active, http://localhost:11434"
  * while the store held the real address, and a click on that row set the
  * preset's 11434 as baseUrl, so the model list went away or came from a
- * different Ollama. Reset AI Backends to defaults wrote the same fixed port,
+ * different Ollama. Reset Models to defaults wrote the same fixed port,
  * even with OLLAMA_HOST set.
  *
  * Expected: the list shows the configured address and picking the active
@@ -124,7 +124,7 @@ describe('Add Provider, Ollama', () => {
   })
 })
 
-describe('Reset AI Backends to defaults', () => {
+describe('Reset Models to defaults', () => {
   it('points Ollama at OLLAMA_HOST as Rust reports it, not at 11434 or the old custom address', async () => {
     baseline(true)
     await syncOllamaBaseFromRust()

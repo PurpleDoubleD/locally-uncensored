@@ -1,9 +1,9 @@
 /**
- * What the AI Backends list may say about the app's own built-in engine
+ * What the Models list may say about the app's own built-in engine
  * BEFORE anyone has probed it.
  *
  * GH #118 leftover, found by the counter-check on the real 2.6.7 build
- * (2026-08-29): Settings, AI Backends showed the Built-in Engine as "Failed"
+ * (2026-08-29): Settings, Providers showed the Built-in Engine as "Failed"
  * straight after app start, with no model loaded. A click on Test then put
  * `GET http://127.0.0.1:8127/v1/models net::ERR_CONNECTION_REFUSED` in the
  * console and flipped the same row to "Connected". The engine was healthy the

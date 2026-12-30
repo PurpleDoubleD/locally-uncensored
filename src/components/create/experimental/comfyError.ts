@@ -18,7 +18,7 @@ export const COMFY_START_FAILED = 'ComfyUI did not come up.'
 export function comfyStartupError(opening: string, lines?: string[], advice?: string): string {
   const tail = (lines ?? []).map((l) => l.trim()).filter(Boolean).slice(-6)
   const rat = (advice ?? '').trim()
-  const msg = tail.length ? `${opening} Its last output:\n${tail.join('\n')}` : `${opening} Check Settings → AI Backends.`
+  const msg = tail.length ? `${opening} Its last output:\n${tail.join('\n')}` : `${opening} Check Settings → Pictures and video.`
   return rat ? `${msg}\n\n${rat}` : msg
 }
 
@@ -91,7 +91,7 @@ export function nodePackLoadError(packName: string, nodeClass: string, lines?: s
     return `ComfyUI could not load ${packName}, so the ${nodeClass} node is missing. ComfyUI reported: ${failure}`
   }
   return `Installed ${packName} and restarted ComfyUI, but it still isn't listing the ${nodeClass} node, ` +
-    'and ComfyUI printed no import error for it. Restart ComfyUI under Settings, AI Backends, then try again.'
+    'and ComfyUI printed no import error for it. Restart ComfyUI under Settings, Pictures and video, then try again.'
 }
 
 /** Die Zeile "Device: ..." aus der Startausgabe von ComfyUI, leer wenn keine

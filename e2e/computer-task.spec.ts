@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { tauriMockInit, type TauriMockOptions } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
-import { openNewChat, expectWorkspaceAsk, answerWorkspaceAsk } from './support/ui'
+import { openNewChat, expectWorkspaceAsk, answerWorkspaceAsk, openSettingsPage } from './support/ui'
 
 /**
  * A task on the screen, as the user meets it: the chat model asks for
@@ -60,12 +60,8 @@ async function shot(page: Page, name: string) {
 }
 
 async function openComputerSettings(page: Page) {
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Agent', exact: true }).click()
+  await openSettingsPage(page, 'computer')
   const section = page.getByTestId('computer-control-settings')
-  if (!(await section.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: 'Agent Permissions', exact: true }).click()
-  }
   await section.scrollIntoViewIfNeeded()
   return section
 }
@@ -104,7 +100,7 @@ test('the settings name the model that looks at the screen, and the switch has o
   const section = await openComputerSettings(page)
   // One visible "Computer control", not the heading and a second one in the switch.
   await expect(section.getByText('Computer control', { exact: true })).toHaveCount(1)
-  await expect(section.getByRole('button', { name: 'Computer control' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(section.getByRole('switch', { name: 'Computer control' })).toHaveAttribute('aria-checked', 'false')
   const picker = section.getByTestId('computer-screen-model')
   const choice = picker.getByRole('button', { name: 'Model that looks at the screen' })
   await expect(choice).toHaveText('Same as the chat model')
@@ -137,7 +133,7 @@ test('a chat model that cannot see works from the list of elements, and the user
     { text: 'Your note is saved.' },
   ])
   const section = await openComputerSettings(page)
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   const hint = section.getByTestId('computer-screen-model-hint')
   await expect(hint).toContainText('works from the list of buttons and fields of the window in front, without a picture.')
   // What the model works with is told. Nothing asks for another model or an extra download.
@@ -169,7 +165,7 @@ test('where the system lists no elements, one sentence says that this model cann
     { text: 'This model cannot see the screen on this system.' },
   ], { treeAvailable: false })
   const section = await openComputerSettings(page)
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   await expect(section.getByTestId('computer-screen-model-hint')).toContainText('cannot see the screen on this system.')
   await startAgentChat(page)
   await send(page, 'Save my note.')
@@ -187,7 +183,7 @@ test('where the system lists no elements, one sentence says that this model cann
 test('a task runs step by step through the same questions, with Stop in reach', async ({ page }) => {
   await boot(page, SEEING_MODEL, SAVE_TASK)
   const section = await openComputerSettings(page)
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   await startAgentChat(page)
   await send(page, 'Save my note.')
 
@@ -269,7 +265,7 @@ test('Stop during a question ends the task and the brain hears why', async ({ pa
     { text: 'I stopped, as you asked.' },
   ])
   const section = await openComputerSettings(page)
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   await startAgentChat(page)
   await send(page, 'Save my note.')
   await expect(page.getByRole('group', { name: 'Allow LU to control Notepad?' })).toBeVisible({ timeout: 30_000 })
@@ -290,7 +286,7 @@ test('no picture while a password field has the focus: the card says so instead'
     { text: 'A password field has the focus now. Please type your password yourself.' },
   ], { passwordAfterActions: 1 })
   const section = await openComputerSettings(page)
-  await section.getByRole('button', { name: 'Computer control' }).click()
+  await section.getByRole('switch', { name: 'Computer control' }).click()
   await startAgentChat(page)
   await send(page, 'Sign me in.')
   await page.getByRole('group', { name: 'Allow LU to control Notepad?' }).getByRole('button', { name: 'Allow for this session' }).click({ timeout: 30_000 })

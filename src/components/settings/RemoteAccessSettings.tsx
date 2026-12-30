@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { SharedChatsSettings } from './SharedChatsSettings'
 import { useRemoteStore, type AnnounceInfo, type DeviceRights } from '../../stores/remoteStore'
 import { backendCall } from '../../api/backend'
+import { InlineToggle } from './InlineToggle'
+import { SettingRow, SettingsSubhead } from './SettingRow'
 import { isMlxImageHost } from '../../api/mlx-image'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { DEFAULT_REMOTE_PAGE_TITLE, MAX_REMOTE_PAGE_TITLE } from '../../lib/remote-page-title'
-import { Globe, KeyRound, Shield, Smartphone, Tag, Trash2 } from 'lucide-react'
+import { KeyRound, Smartphone, Trash2 } from 'lucide-react'
 
 /** The five rights of a paired phone, in the order the panel shows them. */
 const DEVICE_RIGHTS: { key: keyof DeviceRights; label: string }[] = [
@@ -107,17 +109,17 @@ export function RemoteAccessSettings() {
 
   return (
     <div className="space-y-3">
-      <p className="text-[0.55rem] text-gray-600">
-        Remote access is now controlled from the <span className="text-gray-400 font-medium">Remote</span> tab in the sidebar. Use <span className="text-gray-400 font-medium">Dispatch</span> to start a remote chat session.
+      <p className="t-micro text-gray-500">
+        Remote access is controlled from the <span className="text-gray-700 dark:text-gray-300 font-medium">Remote</span> tab in the sidebar. Use <span className="text-gray-700 dark:text-gray-300 font-medium">Dispatch</span> to start a remote chat session.
       </p>
 
       {/* GitHub #19: the phone's tab name. The Rust server writes it into
           the page it serves (lib/remote-page-title.ts). */}
-      <div className="space-y-1">
-        <div className="flex items-center gap-1.5">
-          <Tag size={12} className="text-gray-500" />
-          <label htmlFor="remote-page-title" className="t-micro font-medium text-gray-400">Tab name on your phone</label>
-        </div>
+      <SettingRow
+        label="Tab name on your phone"
+        htmlFor="remote-page-title"
+        hint={<>The name of the browser tab and of the home screen icon. Leave it empty for {DEFAULT_REMOTE_PAGE_TITLE}. Reload the page on the phone to see a new name.</>}
+      >
         <input
           id="remote-page-title"
           type="text"
@@ -125,22 +127,16 @@ export function RemoteAccessSettings() {
           maxLength={MAX_REMOTE_PAGE_TITLE}
           placeholder={DEFAULT_REMOTE_PAGE_TITLE}
           onChange={(e) => updateSettings({ remotePageTitle: e.target.value })}
-          className="w-full px-2 py-1 rounded bg-transparent border border-gray-300 dark:border-white/8 t-micro text-gray-700 dark:text-gray-300 focus:outline-none focus:border-gray-400 dark:focus:border-white/20"
+          className="set-field w-[200px]"
         />
-        <p className="t-micro text-gray-500 dark:text-gray-600">
-          The name of the browser tab and of the home screen icon. Leave it empty for {DEFAULT_REMOTE_PAGE_TITLE}. Reload the page on the phone to see a new name.
-        </p>
-      </div>
+      </SettingRow>
 
       {/* Shared chats (CHATS-V1.md) */}
       <SharedChatsSettings />
 
       {/* Permissions */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-1.5">
-          <Shield size={12} className="text-gray-500" />
-          <span className="text-[0.65rem] font-medium text-gray-400">Permissions</span>
-        </div>
+      <div>
+        <SettingsSubhead>What a phone may do</SettingsSubhead>
         {([
           { key: 'filesystem' as const, label: 'Filesystem Access', desc: 'Agent file read/write (sandboxed to the chat workspace)' },
           // The two engine-named scopes read differently per platform: macOS
@@ -154,50 +150,20 @@ export function RemoteAccessSettings() {
           // results back.
           { key: 'create' as const, label: 'Create', desc: 'Let paired phones make images and videos on this computer' },
         ]).map(({ key, label, desc }) => (
-          <div key={key} className="flex items-center justify-between">
-            <div>
-              <p className="text-[0.65rem] text-gray-700 dark:text-gray-300">{label}</p>
-              <p className="text-[0.5rem] text-gray-500 dark:text-gray-600">{desc}</p>
-            </div>
-            <button
-              onClick={() => setPermissions({ ...permissions, [key]: !permissions[key] })}
-              role="switch"
-              aria-checked={permissions[key] === true}
-              aria-label={label}
-              className={`w-8 h-4 rounded-full transition-all relative ${
-                permissions[key] ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'
-              }`}
-            >
-              <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${
-                permissions[key] ? 'left-4' : 'left-0.5'
-              }`} />
-            </button>
-          </div>
+          <InlineToggle key={key} label={label} hint={desc} enabled={permissions[key] === true} onChange={() => setPermissions({ ...permissions, [key]: !permissions[key] })} />
         ))}
       </div>
 
       {/* Paired phones of the sealed channel (REMOTE-PROTOKOLL v2). Each has
           its own rights; the switches above stay the upper bound. */}
       {sealedInfo.available && (
-        <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-white/[0.06]">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <Globe size={12} className="text-gray-500" />
-              <span className="t-micro font-medium text-gray-400">Reach this computer from anywhere</span>
-            </div>
-            <button
-              role="switch"
-              aria-checked={sealedInfo.anywhere}
-              aria-label="Reach this computer from anywhere"
-              onClick={() => void setAnywhere(!sealedInfo.anywhere)}
-              className={`w-8 h-4 rounded-full transition-colors relative ${sealedInfo.anywhere ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}`}
-            >
-              <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white ${sealedInfo.anywhere ? 'left-4' : 'left-0.5'}`} />
-            </button>
-          </div>
-          <p className="t-micro text-gray-500 dark:text-gray-600">
-            When LU starts and a phone is paired, Remote and the encrypted internet tunnel come up by themselves, and the tunnel address is announced to lu-labs.ai so paired phones find this computer. Over the internet only paired phones get in. At home the browser page and older phones without pairing get in only while you allow it below.
-          </p>
+        <div className="space-y-2">
+          <InlineToggle
+            label="Reach this computer from anywhere"
+            hint="When LU starts and a phone is paired, Remote and the encrypted internet tunnel come up by themselves, and the tunnel address is announced to lu-labs.ai so paired phones find this computer. Over the internet only paired phones get in. At home the browser page and older phones without pairing get in only while you allow it below."
+            enabled={sealedInfo.anywhere}
+            onChange={() => void setAnywhere(!sealedInfo.anywhere)}
+          />
           {announced && (
             <p
               role={announced.failed ? 'alert' : 'status'}
@@ -219,7 +185,7 @@ export function RemoteAccessSettings() {
               </div>
               <button
                 onClick={() => void setLegacyAccess(!legacy.until)}
-                className="t-micro px-1.5 py-0.5 rounded border border-gray-300 dark:border-white/10 text-gray-500 hover:text-gray-300 shrink-0"
+                className="set-btn shrink-0"
               >
                 {legacy.until ? 'Close now' : 'Allow for 30 min'}
               </button>
@@ -228,7 +194,7 @@ export function RemoteAccessSettings() {
 
           <div className="flex items-center gap-1.5 pt-1">
             <Smartphone size={12} className="text-gray-500" />
-            <span className="t-micro font-medium text-gray-400">Paired phones ({pairedDevices.length})</span>
+            <span className="t-micro font-medium text-gray-700 dark:text-gray-300">Paired phones ({pairedDevices.length})</span>
           </div>
           {pairedDevices.length === 0 && (
             <p className="t-micro text-gray-500 dark:text-gray-600">
@@ -262,7 +228,7 @@ export function RemoteAccessSettings() {
                     key={key}
                     aria-pressed={dev.rights[key]}
                     onClick={() => void setDeviceRights(dev.device_id, { ...dev.rights, [key]: !dev.rights[key] })}
-                    className={`t-micro px-1.5 py-0.5 rounded border transition-colors ${dev.rights[key] ? 'border-blue-500/40 text-blue-500 dark:text-blue-400' : 'border-gray-300 dark:border-white/10 text-gray-500'}`}
+                    className={`t-micro px-1.5 py-0.5 rounded border transition-colors ${dev.rights[key] ? 'border-transparent bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'border-gray-300 dark:border-white/10 text-gray-500'}`}
                   >
                     {label}
                   </button>
@@ -278,7 +244,7 @@ export function RemoteAccessSettings() {
                   key={key}
                   aria-pressed={newDeviceRights[key]}
                   onClick={() => void setNewDeviceRights({ ...newDeviceRights, [key]: !newDeviceRights[key] })}
-                  className={`t-micro px-1.5 py-0.5 rounded border transition-colors ${newDeviceRights[key] ? 'border-blue-500/40 text-blue-500 dark:text-blue-400' : 'border-gray-300 dark:border-white/10 text-gray-500'}`}
+                  className={`t-micro px-1.5 py-0.5 rounded border transition-colors ${newDeviceRights[key] ? 'border-transparent bg-lu-accent-soft ring-1 ring-lu-accent-edge dark:ring-lu-accent text-gray-900 dark:text-white' : 'border-gray-300 dark:border-white/10 text-gray-500'}`}
                 >
                   {label}
                 </button>
@@ -298,18 +264,18 @@ export function RemoteAccessSettings() {
 
       {/* Connected Devices */}
       {connectedDevices.length > 0 && (
-        <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-white/[0.06]">
+        <div className="space-y-2">
           <div className="flex items-center gap-1.5">
             <Smartphone size={12} className="text-gray-500" />
-            <span className="text-[0.65rem] font-medium text-gray-400">
+            <span className="t-micro font-medium text-gray-700 dark:text-gray-300">
               Connected Devices ({connectedDevices.length})
             </span>
           </div>
           {connectedDevices.map((dev) => (
             <div key={dev.id} className="flex items-center justify-between py-1">
               <div>
-                <p className="text-[0.6rem] text-gray-700 dark:text-gray-300">{dev.ip}</p>
-                <p className="text-[0.5rem] text-gray-500 dark:text-gray-600 truncate max-w-[200px]">{dev.user_agent}</p>
+                <p className="t-micro text-gray-700 dark:text-gray-300">{dev.ip}</p>
+                <p className="t-micro text-gray-500 dark:text-gray-600 truncate max-w-[200px]">{dev.user_agent}</p>
               </div>
               <button
                 onClick={() => handleDisconnect(dev.id)}

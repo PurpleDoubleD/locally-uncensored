@@ -50,7 +50,7 @@ export interface ProviderConfig {
   // and route to this entry's own address and key. Undefined = the slot itself.
   entryId?: string
   // Set when the user switched this provider off with the Disable button in
-  // Settings, AI Backends, and cleared when Enable puts it back. The list keeps
+  // Settings, Providers, and cleared when Enable puts it back. The list keeps
   // such a row visible (greyed, with Enable) instead of dropping it, so the
   // control that turns a backend off is not also the control that hides the way
   // back (Nebenbefund 1, R9 re-measure 2026-08-30). Undefined = a slot nobody

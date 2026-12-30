@@ -69,7 +69,7 @@ export const NO_ACTING_ON_WINDOWS =
   'On Windows the agent reads in the LU browser but does not click, type, choose or send there. The user can take over the browser and do it themselves.'
 
 /** Why the model sees no controls to act on, said in the snapshot. */
-const NO_FORM_FILLING_BLOCKED = 'The page has a form. Desktop Control is blocked in the Agent Permissions, so you cannot fill it in.'
+const NO_FORM_FILLING_BLOCKED = 'The page has a form. Desktop Control is blocked in the Permissions, so you cannot fill it in.'
 const NO_FORM_FILLING_WINDOWS = `The page has a form. ${NO_ACTING_ON_WINDOWS}`
 
 export const BROWSER_TOOL_DEFS: MCPToolDefinition[] = [
@@ -301,7 +301,7 @@ async function actOnPage(
 ): Promise<string> {
   if (!browserActsHere()) return `Error: ${NO_ACTING_ON_WINDOWS}`
   const level = await desktopLevel(tool, run)
-  if (level === 'blocked') return 'Error: Desktop Control is blocked in Settings → Agent Permissions, so the agent cannot act in the LU browser.'
+  if (level === 'blocked') return 'Error: Desktop Control is blocked in Settings → Permissions, so the agent cannot act in the LU browser.'
   let plan: Plan
   try {
     plan = await backendCall<Plan>('browser_plan', { action, element: args.element, text: args.text ?? null, option: args.option ?? null })

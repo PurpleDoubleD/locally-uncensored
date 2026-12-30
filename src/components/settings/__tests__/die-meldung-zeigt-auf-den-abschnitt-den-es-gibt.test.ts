@@ -9,7 +9,7 @@
  * in one list, so the key got a section of its own.
  *
  * The message a refused CivitAI download prints did not move with it. It kept
- * saying "Settings > AI Backends > Storage", the folder settings, where
+ * saying "Settings > Models > Storage", the folder settings, where
  * the key field is not. The one sentence a user gets at the moment he needs the
  * field sent him to the wrong section, which is the same complaint as the
  * original report, one turn later.
@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { sectionsFor, type SettingsSectionFlags } from '../settings-nav'
+import { SETTINGS_PAGE_IDS, sectionsFor, type SettingsSectionFlags } from '../settings-nav'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const downloadRs = readFileSync(resolve(here, '../../../../src-tauri/src/commands/download.rs'), 'utf8')
@@ -40,14 +40,14 @@ function everySectionTitle(): Set<string> {
       for (const comfyui of [true, false]) {
         combos.push({
           gpuPicker, builtinExpert, comfyui,
-          agentMode: true, agentWorkflows: true, mediaTimeouts: true,
-        } as SettingsSectionFlags)
+          agentMode: true, agentWorkflows: true, local: true, desktop: true,
+        })
       }
     }
   }
   const out = new Set<string>()
   for (const flags of combos) {
-    for (const tab of ['general', 'backends', 'agent', 'voice-remote'] as const) {
+    for (const tab of SETTINGS_PAGE_IDS) {
       for (const title of sectionsFor(tab, flags)) out.add(title)
     }
   }
@@ -83,12 +83,12 @@ describe('a download failure points at a section the app really has', () => {
       downloadRs.indexOf('if is_civitai_host(url) && refused {'),
       downloadRs.indexOf('http_error_message(status, filename)\n}'),
     )
-    expect(civitai).toContain('Settings > AI Backends > CivitAI API key')
-    expect(civitai).not.toContain('Settings > AI Backends > Storage')
-    expect(sectionsFor('backends', {
+    expect(civitai).toContain('Settings > Models > Keys > CivitAI API key')
+    expect(civitai).not.toContain('Settings > Models > Storage')
+    expect(sectionsFor('keys', {
       gpuPicker: true, builtinExpert: true, comfyui: true,
-      agentMode: true, agentWorkflows: true, mediaTimeouts: true,
-    } as SettingsSectionFlags)).toContain('CivitAI API key')
+      agentMode: true, agentWorkflows: true, local: true, desktop: true,
+    })).toContain('CivitAI API key')
   })
 
   /**

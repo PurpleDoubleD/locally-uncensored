@@ -4,7 +4,7 @@
  *
  * T13 hat am 12.09.2026 auf der Windows-Box gemessen, was so ein Speicherwert
  * anrichtet: `lu-providers` trug fuer Ollama gleichzeitig `"enabled":true` und
- * `"disabledByUser":true`. Die Zeile in Settings, AI Backends zeigte darauf
+ * `"disabledByUser":true`. Die Zeile in Settings, Providers zeigte darauf
  * weder `DISABLED` noch `Enable`, weil `isReturnableRow` an `enabled`
  * scheitert, und der Anbieter zaehlte zugleich als eingeschaltet. Der
  * Abschalter, den der Nutzer gedrueckt hatte, tat also nichts und sagte auch

@@ -35,17 +35,17 @@ export function WorkflowList({ onEdit, onCreate }: WorkflowListProps) {
     return (
       <div
         key={workflow.id}
-        className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-white/[0.03] group border border-transparent hover:border-white/5 transition-colors"
+        className="set-block flex items-center gap-2.5 group"
       >
-        <div className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+        <div className="w-5 flex items-center justify-center shrink-0">
           <Icon size={13} className="text-gray-400" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[0.7rem] font-medium text-gray-200 truncate">{workflow.name}</p>
+          <p className="t-body text-gray-700 dark:text-gray-300 truncate">{workflow.name}</p>
           <p className="t-micro text-gray-500 truncate">{workflow.description}</p>
-          <p className="text-[0.55rem] text-gray-600">{workflow.steps.length} steps</p>
+          <p className="t-micro text-gray-500">{workflow.steps.length} steps</p>
         </div>
-        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
           {!workflow.isBuiltIn && (
             <button
               onClick={() => onEdit(workflow.id)}
@@ -80,28 +80,28 @@ export function WorkflowList({ onEdit, onCreate }: WorkflowListProps) {
     <div className="space-y-3">
       {/* Built-in workflows */}
       {builtIn.length > 0 && (
-        <div className="space-y-1">
-          <p className="t-micro text-gray-500 uppercase tracking-wider px-1">Built-in</p>
+        <div>
+          <p className="t-micro text-gray-500">Built-in</p>
           {builtIn.map(renderWorkflow)}
         </div>
       )}
 
       {/* Custom workflows */}
       {custom.length > 0 && (
-        <div className="space-y-1">
-          <p className="t-micro text-gray-500 uppercase tracking-wider px-1">Custom</p>
+        <div>
+          <p className="t-micro text-gray-500">Custom</p>
           {custom.map(renderWorkflow)}
         </div>
       )}
 
       {workflows.length === 0 && (
-        <p className="text-[0.7rem] text-gray-500 text-center py-4">No workflows yet.</p>
+        <p className="t-body text-gray-500 text-center py-4">No workflows yet.</p>
       )}
 
       {/* Create button */}
       <button
         onClick={onCreate}
-        className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 t-micro text-gray-500 hover:text-gray-300 hover:border-white/20 transition-colors"
+        className="set-btn"
       >
         <Plus size={10} /> Create Workflow
       </button>

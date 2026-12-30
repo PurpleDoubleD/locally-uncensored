@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 import { gradientPng } from './support/png'
@@ -7,7 +8,7 @@ import { gradientPng } from './support/png'
  * C56 (3.1.0), the_cave_dweller on Discord: RTX 4090 + RTX 5080, 64 GB RAM.
  * "One big model across two cards", clicked through on simulated cards and a
  * stand-in ComfyUI (Windows), no real two-card machine:
- *  (a) Settings → Hardware shows the toggle next to "Card per task", the
+ *  (a) Settings → Engine and hardware shows the toggle next to "Card per task", the
  *      default puts the model on the bigger card, and Rust gets the split.
  *  (b) Create with the split on and a ComfyUI that sees both cards: the graph
  *      posted to /prompt has ComfyUI's own Select CLIP/VAE Device nodes on
@@ -91,12 +92,11 @@ const shot = async (page: Page, name: string) => {
 
 const posted = (page: Page) => page.evaluate(() => (window as unknown as { __PROMPTS__: string[] }).__PROMPTS__.map((p) => (JSON.parse(p) as { prompt: Graph }).prompt))
 
-/** Settings → Hardware → the toggle, as a user turns it on. Persisted, so
+/** Settings → Engine and hardware → the toggle, as a user turns it on. Persisted, so
  *  the next page load keeps it. */
 async function turnOnSplit(page: Page) {
   await page.goto('/')
-  await page.getByRole('banner').getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Hardware (GPU picker)' }).click()
+  await openSettingsPage(page, 'engine')
   const toggle = page.getByLabel('One big model across two cards')
   await expect(toggle).toBeVisible({ timeout: 15_000 })
   return toggle
@@ -114,7 +114,7 @@ async function createOnePicture(page: Page, stay = false) {
   return (await posted(page))[0]
 }
 
-test('(a) Settings → Hardware: the toggle, the bigger card for the model, Rust gets the split', async ({ page }) => {
+test('(a) Settings → Engine and hardware: the toggle, the bigger card for the model, Rust gets the split', async ({ page }) => {
   await boot(page, TWO)
   const toggle = await turnOnSplit(page)
   await toggle.scrollIntoViewIfNeeded()

@@ -5,10 +5,10 @@ import { usePermissionStore } from '../stores/permissionStore'
 import { useProviderStore } from '../stores/providerStore'
 
 /**
- * What the two reset buttons at the foot of every Settings tab do (GitHub
+ * What the reset buttons under Settings, Updates and help do (GitHub
  * #59). One place for both, because they drifted: "Reset all settings" reset
- * the settings, the voice and the permissions, but not the AI Backends, while
- * "Reset AI Backends to defaults" did (Jaeger B, B2). The bigger button did
+ * the settings, the voice and the permissions, but not the backends, while
+ * "Reset Models to defaults" did (Jaeger B, B2). The bigger button did
  * less than the smaller one, and a broken backend state stayed broken after
  * "everything" was reset.
  *
@@ -30,8 +30,8 @@ export function runSettingsReset(scope: 'section' | 'all', tab: SettingsTab): vo
 /** The stores outside settingsStore that a tab's reset also restores. */
 function resetSectionStores(tab: SettingsTab): void {
   if (tab === 'agent') usePermissionStore.getState().resetToDefaults()
-  if (tab === 'voice-remote') useVoiceStore.getState().resetVoiceDefaults()
-  // G20: "Reset AI Backends" only reset settings KEYS and never touched
+  if (tab === 'voice') useVoiceStore.getState().resetVoiceDefaults()
+  // G20: "Reset Models" only reset settings KEYS and never touched
   // the provider store, so it could not hand the openai slot back to the
   // Built-in Engine once LM Studio had adopted it. Now it restores the
   // shipped slots too (API keys and the cloud account flag are kept).

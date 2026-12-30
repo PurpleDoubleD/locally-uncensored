@@ -4,7 +4,7 @@
  *
  * Persona-Lauf vom 03.09.2026, Befund 12 des B2-Neulaufs: sie suchte die
  * Grenzen fuer Unteraufträge unter Settings → **Agent** und fand sie nicht.
- * Sie standen unter General → Generation, zwischen Temperatur und
+ * Sie standen unter General → Chat, zwischen Temperatur und
  * Auto-Compact — Werten, die den Zug betreffen, vor dem der Nutzer sitzt.
  * Ein delegierter Agent laeuft ohne Zuschauer; das ist genau der Unterschied,
  * den der Kommentar an den Feldern selbst schon beschrieb.
@@ -23,24 +23,19 @@ import { sectionsFor, type SettingsSectionFlags } from '../settings-nav'
 const JSX = readFileSync(resolve(__dirname, '..', 'SettingsPage.tsx'), 'utf8')
 
 const ALLE_AN: SettingsSectionFlags = {
-  gpuPicker: true, builtinExpert: true, comfyui: true,
-  agentMode: true, agentWorkflows: true, mediaTimeouts: true, chatTimeout: true, watchers: true,
+  gpuPicker: true, builtinExpert: true, comfyui: true, agentMode: true, agentWorkflows: true, local: true, desktop: true,
 }
 
 describe('Unteragenten-Kappen', () => {
-  it('stehen im Agent-Zweig, nicht im allgemeinen', () => {
-    const agentZweig = JSX.indexOf("{tab === 'agent' && (<>")
-    const felder = ['subAgentMaxToolCalls', 'subAgentMaxIterations']
-    expect(agentZweig).toBeGreaterThan(-1)
-    for (const f of felder) {
-      expect(JSX.indexOf(f), f).toBeGreaterThan(agentZweig)
-    }
+  it('stehen auf der Seite Limits, nicht bei den Chats', () => {
+    const limits = JSX.slice(JSX.indexOf('<Page id="limits">'), JSX.indexOf('<Page id="computer">'))
+    for (const f of ['subAgentMaxToolCalls', 'subAgentMaxIterations']) expect(limits).toContain(f)
   })
 
   it('die Rail kennt die Sektion — sonst gibt es einen Abschnitt ohne Sprungziel', () => {
-    expect(sectionsFor('agent', ALLE_AN)).toContain('Sub-agents')
+    expect(sectionsFor('limits', ALLE_AN)).toContain('Sub-agents')
     // Und sie taucht nicht doppelt auf der allgemeinen Seite auf.
-    expect(sectionsFor('general', ALLE_AN)).not.toContain('Sub-agents')
+    expect(sectionsFor('chat', ALLE_AN)).not.toContain('Sub-agents')
   })
 
   it('die Begruendung bleibt bei den Feldern stehen', () => {

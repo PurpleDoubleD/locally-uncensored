@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { openSettingsPage } from './support/ui'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME } from './support/tauri-mock'
 import { seedOnboardingDone } from './support/cloud-mock'
 
@@ -20,16 +21,10 @@ for (const kind of ['file', 'os'] as const) {
     })
     await seedOnboardingDone(page)
     await page.goto('/')
-    await page.getByRole('banner').getByRole('button', { name: 'Settings', exact: true }).click()
-    const field = page.getByLabel('Hugging Face token')
-    for (const tab of ['General', 'AI Backends', 'Agent', 'Voice & Remote']) {
-      if (await field.isVisible()) break
-      await page.getByRole('button', { name: tab }).first().click()
-      const section = page.getByRole('button', { name: 'Hugging Face token' })
-      if ((await section.count()) && (await section.first().getAttribute('aria-expanded')) === 'false') await section.first().click()
-    }
+    await openSettingsPage(page, 'keys')
+    const field = page.getByRole('textbox', { name: 'Hugging Face token' })
     await field.fill('hf_e2e_token')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('region', { name: 'Hugging Face token' }).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
     const note = page.getByRole('status').filter({ hasText: 'No system keyring answered' })

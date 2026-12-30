@@ -47,7 +47,7 @@ function errorText(e: unknown): string {
 }
 
 const BUTTON =
-  'px-2.5 py-1 rounded-md t-micro font-medium bg-white dark:bg-white/10 text-gray-800 dark:text-white hover:bg-gray-100 dark:hover:bg-white/15 border border-gray-200 dark:border-white/15 transition-colors disabled:opacity-50'
+  'set-btn'
 
 /** The other rows of the section read their state on mount; this tells them
  *  to read it again after the folder changed. */
@@ -152,8 +152,8 @@ export function StorageFolderSetting() {
   const working = busy !== null
 
   return (
-    <div className="space-y-2 py-1" data-testid="storage-folder-setting">
-      <p className="t-micro font-semibold text-gray-700 dark:text-gray-300">Storage folder</p>
+    <div className="set-block space-y-2" data-testid="storage-folder-setting">
+      <p className="t-body text-gray-700 dark:text-gray-300">Storage folder</p>
       <div className="t-micro text-gray-500 leading-relaxed">
         One folder for everything LU downloads and makes: the models of the LU Engine{status?.comfyHere ? ' and ComfyUI' : ''}, {status?.comfyHere ? 'the gallery, ' : ''}the voice engine and LU&apos;s own Python. Pick a folder on another drive to keep the system drive free. LU shows what it would move before anything happens.
       </div>
@@ -167,7 +167,7 @@ export function StorageFolderSetting() {
           {status.places.map((p) => (
             <li key={p.id} className="t-micro leading-relaxed">
               <span className="font-semibold text-gray-600 dark:text-gray-400">{PLACE_LABEL[p.id]}</span>
-              <code className="block font-mono text-gray-400 break-all select-text">{p.path}</code>
+              <code className="block font-mono text-gray-700 dark:text-gray-300 break-all select-text">{p.path}</code>
               <span className={onSystemDrive(p.drive) ? 'text-gray-600 dark:text-gray-300' : HINWEIS_TEXT.ruhig}>{driveLine(p.drive)}</span>
             </li>
           ))}
@@ -186,7 +186,7 @@ export function StorageFolderSetting() {
           placeholder={status ? `For example ${status.example}` : 'A folder on another drive'}
           aria-label="Storage folder"
           disabled={working}
-          className="flex-1 px-2 py-1 rounded bg-transparent border border-white/8 t-micro text-gray-700 dark:text-gray-300 font-mono focus:outline-none focus:border-white/20"
+          className="set-field flex-1 font-mono"
         />
         <button onClick={pickFolder} disabled={working} className={BUTTON}>Browse…</button>
         <button onClick={() => void check(draft)} disabled={working || !draft.trim()} className={BUTTON} data-testid="storage-check">
@@ -221,10 +221,10 @@ export function StorageFolderSetting() {
       {busy === 'checking' && <p className="t-micro text-gray-500" role="status">Looking at what is there…</p>}
 
       {plan && (
-        <div className="space-y-2 rounded-md border border-white/8 p-2" data-testid="storage-plan">
+        <div className="space-y-2 border-t border-[var(--set-line)] pt-2" data-testid="storage-plan">
           <div className="t-micro text-gray-500 leading-relaxed">
             <p className="font-semibold text-gray-600 dark:text-gray-400">New downloads and pictures go to</p>
-            {layoutLines(plan).map((l) => <code key={l} className="block font-mono text-gray-400 break-all select-text">{l}</code>)}
+            {layoutLines(plan).map((l) => <code key={l} className="block font-mono text-gray-700 dark:text-gray-300 break-all select-text">{l}</code>)}
             <p>{driveLine(plan.drive)}</p>
           </div>
           {groups.length > 0 ? (
@@ -247,7 +247,7 @@ export function StorageFolderSetting() {
                   />
                   <span>
                     <span className="font-semibold text-gray-600 dark:text-gray-400">{GROUP_LABEL[g.group]}</span>
-                    {g.items.map((i) => <code key={i.id} className="block font-mono text-gray-400 break-all select-text">{i.from}</code>)}
+                    {g.items.map((i) => <code key={i.id} className="block font-mono text-gray-700 dark:text-gray-300 break-all select-text">{i.from}</code>)}
                     <span className="block">{groupLine(g)}</span>
                   </span>
                 </label>

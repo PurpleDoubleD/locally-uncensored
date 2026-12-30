@@ -39,9 +39,9 @@ describe('the agent sandbox setting', () => {
   })
 
   it('the note on a blocked command names the section and the row that exist', () => {
-    expect(rust).toContain(`Settings > Agent > Agent Permissions > ${SANDBOX_LABEL}`)
+    expect(rust).toContain(`Settings > Agent > Permissions > ${SANDBOX_LABEL}`)
     const page = readFileSync(resolve(root, 'src/components/settings/SettingsPage.tsx'), 'utf8')
-    const section = page.indexOf('<Section title="Agent Permissions">')
+    const section = page.indexOf('<Section title="Before a tool runs">')
     expect(section).toBeGreaterThan(-1)
     expect(page.indexOf('<AgentSandboxSetting />', section)).toBeGreaterThan(section)
   })

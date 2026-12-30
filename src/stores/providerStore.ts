@@ -184,7 +184,7 @@ function shippedDefault(id: FixedProviderId): ProviderConfig {
  * every send fails with model-not-found.
  *
  * It hung off `setProviderConfig` alone, which is only the explicit toggle.
- * `resetProvidersToDefaults` ("Reset AI Backends", a button in Settings) writes
+ * `resetProvidersToDefaults` ("Reset Models", a button in Settings) writes
  * DEFAULT_PROVIDERS over the whole map, where Ollama and Anthropic default to
  * `enabled: false`, so a user whose pick was an Ollama model reached exactly
  * the same broken state through a supported, one-click, non-exotic path.
@@ -348,7 +348,7 @@ interface ProviderState {
   getEnabledProviders: () => ProviderConfig[]
   resetProvider: (id: ProviderId) => void
   /** G20: restore EVERY slot to the shipped defaults (Built-in Engine back on
-   * the openai slot). "Reset AI Backends" never touched this store, so a user
+   * the openai slot). "Reset Models" never touched this store, so a user
    * whose slot was adopted by LM Studio had no way back to the bundled engine.
    * Keeps stored API keys and the LU Cloud enabled flag: keys are data, and
    * cloud-enabled is account state owned by useCloudAuth, not backend config. */

@@ -391,7 +391,6 @@ describe('was die Hoehe eines Bedienelements hat, nennt eine Stufe', () => {
       }
     }
     expect(treffer.sort()).toEqual([
-      'components/agents/WorkflowList.tsx: h-7',
       'components/chat/avatar-slot.ts: h-6',
     ])
   })

@@ -33,8 +33,8 @@ import { makeRoom, readCard, roomSentence, vramGb, type RoomHolder } from '../..
 import { getProviderIdFromModel } from '../providers/model-name'
 import { checkSelfControl, noteCard, turnTextOf } from '../../lib/self-control-policy'
 import { taintLabel } from '../../lib/run-taint'
-import { isArea, type SettingsArea } from '../../lib/settings-catalog'
-import type { SettingsTab } from '../../lib/settings-reset'
+import { PAGE_LABEL_KEYS, SETTINGS_GROUPS, groupOf, type SettingsPageId } from '../../components/settings/settings-nav'
+import { en } from '../../i18n/en'
 import type { ModelBundle } from '../model-bundles'
 
 /**
@@ -314,10 +314,10 @@ export async function executeLuService(args: ToolArgs, run?: AgentRunContext, si
     }
     if (s.lan) {
       auditAction(run, `lu_service local_api ${action}`, 'Start the local API', 'refused', 'lan')
-      return 'Refused: the local API is set to answer the network (LAN). With that on, only the user starts it, in Settings → Voice & Remote → Local API. Nothing changed. Tell the user so.'
+      return 'Refused: the local API is set to answer the network (LAN). With that on, only the user starts it, in Settings → Remote → Local API. Nothing changed. Tell the user so.'
     }
     if (!s.token) {
-      return 'Refused: the local API has no access token. The user creates one in Settings → Voice & Remote → Local API (lu_open_settings area local_api). Nothing changed.'
+      return 'Refused: the local API has no access token. The user creates one in Settings → Remote → Local API (lu_open_settings area local_api). Nothing changed.'
     }
     const title = action === 'restart' ? 'Restart the local API' : 'Start the local API'
     const refused = await confirmAction(run, signal, {
@@ -497,24 +497,23 @@ export async function executeLuDownload(args: ToolArgs, run?: AgentRunContext, s
 
 // ── lu_open_settings ─────────────────────────────────────────────
 
-const OPEN_AT: Record<string, SettingsTab> = {
-  keys: 'agent', permissions: 'agent', mcp: 'agent', agent: 'agent', code: 'agent', search: 'agent', memory: 'agent',
-  remote: 'voice-remote', local_api: 'voice-remote', voice: 'voice-remote',
-  comfyui: 'backends', engine: 'backends', gpu: 'backends', downloads: 'backends', models: 'backends', paths: 'backends',
+const OPEN_AT: Record<string, SettingsPageId> = {
+  account: 'account', plan: 'account', credits: 'account',
+  appearance: 'appearance', language: 'appearance', theme: 'appearance', chat: 'chat', general: 'appearance', privacy: 'privacy', backup: 'backup', updates: 'help',
+  keys: 'keys', providers: 'providers', models: 'providers', paths: 'storage', storage: 'storage', downloads: 'storage',
+  comfyui: 'media', media: 'media', create: 'media', engine: 'engine', gpu: 'engine',
+  permissions: 'permissions', agent: 'permissions', limits: 'limits', computer: 'computer', mcp: 'tools', skills: 'tools', tools: 'tools',
+  search: 'search', memory: 'memory', personas: 'memory', code: 'coding', watchers: 'activity',
+  voice: 'dictation', dictation: 'dictation', read_aloud: 'read-aloud', voice_calls: 'voice-calls',
+  remote: 'remote', local_api: 'local-api',
 }
 
 export async function executeLuOpenSettings(args: ToolArgs): Promise<string> {
   const area = lower(args?.area).trim().replace(/[\s-]+/g, '_')
   if (!area) return 'Error: area is missing, e.g. keys, permissions, remote, local_api, mcp, comfyui. Nothing opened.'
-  const tab: SettingsTab = OPEN_AT[area] ?? (isArea(area) ? tabOfArea(area) : 'general')
-  useUIStore.getState().openSettingsAt(area === 'comfyui' ? { tab, section: 'comfyui' } : { tab })
-  return `Opened Settings → ${tab}. Nothing changed; the user changes it there.`
-}
-
-function tabOfArea(a: SettingsArea): SettingsTab {
-  if (a === 'engine' || a === 'gpu' || a === 'comfyui' || a === 'downloads') return 'backends'
-  if (a === 'voice') return 'voice-remote'
-  if (a === 'agent' || a === 'code' || a === 'search' || a === 'memory' || a === 'permissions') return 'agent'
-  return 'general'
+  const page: SettingsPageId = OPEN_AT[area] ?? 'appearance'
+  useUIStore.getState().openSettingsAt(area === 'comfyui' ? { page, section: 'ComfyUI (Image & Video)' } : { page })
+  const name = en[PAGE_LABEL_KEYS[page]]
+  return `Opened Settings → ${page === 'account' ? name : `${en[SETTINGS_GROUPS.find((g) => g.id === groupOf(page))!.label]} → ${name}`}. Nothing changed; the user changes it there.`
 }
 

@@ -28,7 +28,7 @@ function App() {
       })
 
       // Hand the user's own model folder to ComfyUI at boot. It used to happen
-      // only while the AI Backends settings tab was mounted, so a user who set
+      // only while the Models settings tab was mounted, so a user who set
       // the folder in an older build and never opened that tab again would have
       // started ComfyUI without it forever.
       void (async () => {

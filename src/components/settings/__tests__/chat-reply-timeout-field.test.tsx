@@ -13,12 +13,8 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { ChatReplyTimeoutSettings } from '../ChatReplyTimeoutSettings'
 import { useSettingsStore } from '../../../stores/settingsStore'
 import { DEFAULT_SETTINGS } from '../../../lib/constants'
-import { sectionsFor, type SettingsSectionFlags } from '../settings-nav'
-
-const flagsOff: SettingsSectionFlags = {
-  gpuPicker: false, builtinExpert: false, comfyui: false, agentMode: false, agentWorkflows: false,
-  mediaTimeouts: false, chatTimeout: false, watchers: false,
-}
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const seconds = () => screen.getByLabelText('Chat reply timeout (s)') as HTMLInputElement
 const off = () => screen.getByLabelText('Chat reply timeout off') as HTMLInputElement
@@ -52,10 +48,9 @@ describe('Chat Reply Timeout', () => {
     expect(stored()).toBe(600)
   })
 
-  it('sits right before the image and video timeouts in General, and not in cloud mode', () => {
-    const local = sectionsFor('general', { ...flagsOff, mediaTimeouts: true, chatTimeout: true })
-    expect(local.indexOf('Chat Reply Timeout') + 1).toBe(local.indexOf('Image / Video Generation Timeouts'))
-    const cloud = sectionsFor('general', flagsOff)
-    expect(cloud).not.toContain('Chat Reply Timeout')
+  it('stands under Chat, Answers, and not in cloud mode', () => {
+    const page = readFileSync(join(__dirname, '../SettingsPage.tsx'), 'utf8')
+    const answers = page.slice(page.indexOf('<Section title="Answers">'), page.indexOf('<Section title="Long chats">'))
+    expect(answers).toContain('{!cloud && <ChatReplyTimeoutSettings />}')
   })
 })

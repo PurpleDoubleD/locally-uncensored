@@ -47,17 +47,17 @@ export function SkillsSettings() {
         <div className="space-y-2">
           <div className="t-micro font-medium text-purple-700 dark:text-purple-300">Proposed ({proposals.length})</div>
           {proposals.map((p) => (
-            <div key={p.name} className="rounded border border-purple-300/60 dark:border-purple-500/30 p-2">
+            <div key={p.name} className="set-block">
               <div className="t-micro text-gray-800 dark:text-gray-200">
                 <span className="font-medium">{p.name}</span>
                 <span className="text-gray-500"> · {p.source === 'import' ? 'from a file' : 'proposed by the agent'}</span>
               </div>
               <SkillText skill={p} />
               <div className="mt-1 flex gap-2">
-                <button type="button" className="t-micro rounded bg-green-600 px-2 py-0.5 text-white" onClick={() => approveProposal(p.name)}>
+                <button type="button" className="set-btn" onClick={() => approveProposal(p.name)}>
                   Save skill
                 </button>
-                <button type="button" className="t-micro rounded border border-gray-300 dark:border-white/15 px-2 py-0.5" onClick={() => discardProposal(p.name)}>
+                <button type="button" className="set-btn" onClick={() => discardProposal(p.name)}>
                   Discard
                 </button>
               </div>
@@ -69,7 +69,7 @@ export function SkillsSettings() {
       {skills.length === 0
         ? <div className="t-micro text-gray-500">No saved skills yet.</div>
         : skills.map((s) => (
-          <div key={s.name} className="rounded border border-gray-200 dark:border-white/10 p-2">
+          <div key={s.name} className="set-block">
             <InlineToggle label={s.name} enabled={s.enabled} onChange={() => setEnabled(s.name, !s.enabled)} />
             <div className="t-micro text-gray-500 dark:text-gray-500">{s.description}</div>
             <div className="mt-1 flex gap-3">
@@ -85,10 +85,8 @@ export function SkillsSettings() {
         ))}
 
       <div>
-        <label className="t-micro text-gray-700 dark:text-gray-400">
-          Import a SKILL.md from this computer
-          <input ref={fileRef} type="file" accept=".md,text/markdown" className="ml-2 t-micro" onChange={(e) => void onImport(e.target.files?.[0])} />
-        </label>
+        <button type="button" onClick={() => fileRef.current?.click()} className="set-btn mt-2">Import a SKILL.md from this computer</button>
+        <input ref={fileRef} type="file" accept=".md,text/markdown" aria-label="Import a SKILL.md from this computer" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} />
         {importError && <div className="t-micro text-red-600 dark:text-red-400">{importError}</div>}
       </div>
     </div>
