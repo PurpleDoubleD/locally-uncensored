@@ -63,6 +63,18 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **The real seed of every picture made from the phone (GH #272).** 3.1.4
+  brought it to Create on the phone. Now pictures from the phone's agent chat,
+  pictures opened from the computer's gallery, edits made on a Mac and music
+  show it too. The seed of a cloud model goes back to random on the phone as
+  well (GH #273).
+- **The seed of an LU Cloud result is the one it was made with.** Models with
+  settings of their own showed a number that was never sent, also when you had
+  set a seed. The seed you set, or the one LU rolls, now goes to the server and
+  stands under the result, in Presets, Swap and Create in chat too. Where a
+  model takes no seed, none is shown and the field is gone.
+- **A picture made from the phone has its real size in the desktop gallery**
+  from the start, no longer 0×0 until it was opened.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

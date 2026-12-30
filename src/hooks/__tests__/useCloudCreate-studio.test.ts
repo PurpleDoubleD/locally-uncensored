@@ -154,7 +154,7 @@ describe('Studio-Modelle in den Create-Unterkategorien', () => {
     expect(submitted[0].model).toBe('longcat-avatar')
     expect(submitted[0].kind).toBe('video')
     expect(submitted[0].params.op).toBe('studio')
-    expect(submitted[0].params.studio_options).toEqual({ resolution: '720p' })
+    expect(submitted[0].params.studio_options).toEqual({ resolution: '720p', seed: expect.any(Number) })
     expect(submitted[0].params.source_path).toBe('user-1/staged-source.png')
     expect(submitted[0].params.audio_path).toBe('user-1/staged-audio.mp3')
   })
@@ -179,7 +179,7 @@ describe('Studio-Modelle in den Create-Unterkategorien', () => {
     s.setCloudStudioOptions({ resolution: '480p', target_megapixels: 33 })
     useCreateStore.setState({ source: BILD, audioInput: TON })
     await useCloudCreate().generate()
-    expect(submitted[0].params.studio_options).toEqual({ resolution: '480p' })
+    expect(submitted[0].params.studio_options).toEqual({ resolution: '480p', seed: expect.any(Number) })
   })
 
   it('legt einen fertigen Clip in den eigenen Eimer, statt eine Adresse weiterzureichen', async () => {

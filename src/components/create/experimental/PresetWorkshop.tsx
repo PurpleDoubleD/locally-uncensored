@@ -11,6 +11,7 @@ import { selectedVideoSeconds, videoDurations } from '../../../lib/render/video-
 import { studioQuote, modelRuntimes, StudioQuoteChangedError } from '../../../api/cloud/studio'
 import { uploadInput, submitCloudJob, pollJob, getJob, cancelJob, QuoteChangedError, type CloudJob, type CloudJobParams } from '../../../api/cloud/jobs'
 import { galleryItemFromJob } from '../../../lib/render/cloud-jobs'
+import { sentSeed, withRunSeed } from '../../../lib/render/cloud-seed'
 import { useCreateStore } from '../../../stores/createStore'
 import { useCreateExp } from './CreateContext'
 import { SchemaControl, baseFieldClass } from './SchemaControl'
@@ -259,7 +260,8 @@ export function PresetWorkshop({preset,onClose,onGenerate}:{preset:CreatePreset;
       // Ergebnis. Die Schritte davor sagen dazu, welcher sie waren, sonst
       // liegen drei Zwischenstaende gleichen Namens in der Galerie.
       const runLabel=index===preset.steps.length-1?preset.title:`${preset.title} · ${step.title}`
-      const submitted=await submitCloudJob({kind:step.kind,model:step.model,prompt,params:{...params(),label:runLabel,max_credits:quote,client_request_id:requestId.current??undefined}})
+      const run=withRunSeed(step.model,prompt,{...params(),label:runLabel,max_credits:quote,client_request_id:requestId.current??undefined})
+      const submitted=await submitCloudJob({kind:step.kind,model:step.model,prompt,params:run})
       setActive(submitted.id)
       // The id served its purpose once a job stands for it. A second Generate
       // is a new request: with the old id the server handed back the failed or
@@ -269,7 +271,7 @@ export function PresetWorkshop({preset,onClose,onGenerate}:{preset:CreatePreset;
       if(job.status!=='succeeded')throw new Error(job.error??`Generation ${job.status}. Completed earlier steps remain in your gallery.`)
       // Prompt und Titel stehen hier im Browser; der Auftrag vom Server
       // bringt sie erst beim naechsten Laden mit.
-      store.addToGallery({...galleryItemFromJob(job),prompt,label:runLabel});setCompleted(c=>({...c,[index]:job}));setQuote(null);setRateLimited(false)
+      store.addToGallery({...galleryItemFromJob(job),seed:sentSeed(run),prompt,label:runLabel});setCompleted(c=>({...c,[index]:job}));setQuote(null);setRateLimited(false)
     }catch(e){
       if(e instanceof QuoteChangedError){
         // Der Server hat beim Buchen neu gerechnet und eine hoehere Zahl

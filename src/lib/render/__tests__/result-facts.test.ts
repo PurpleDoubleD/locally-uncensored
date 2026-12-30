@@ -19,6 +19,12 @@ describe('the line under a result', () => {
     expect(resultFacts(item({}))).toEqual(['512×512', 'seed 697334996', 'sd turbo'])
   })
 
+  it('a size or a seed nobody knows is left out, never written as 0', () => {
+    expect(resultFacts(item({ width: 0, height: 0 }))).toEqual(['seed 697334996', 'sd turbo'])
+    expect(resultFacts(item({ seed: 0, steps: 0 }))).toEqual(['512×512', 'sd turbo'])
+    expect(resultFacts(item({ seed: 0, steps: 4 })), 'a run with the seed 0').toEqual(['512×512', 'seed 0', 'sd turbo'])
+  })
+
   it('a cutout: its size and the cutout model, no seed, not the image model', () => {
     const facts = resultFacts(item({ intent: 'removebg', toolModel: 'RMBG-2.0', width: 768, height: 1024 }))
     expect(facts).toEqual(['768×1024', 'RMBG-2.0'])

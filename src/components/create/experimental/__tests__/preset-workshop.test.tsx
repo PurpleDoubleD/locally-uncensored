@@ -241,6 +241,7 @@ it('preserves numeric duration enum values for MiniMax and supports all three st
 // auch nicht stehenbleiben, waehrend der neue noch unterwegs ist. Gebucht wird
 // am Ende genau die Zahl, die zuletzt auf dem Schirm stand.
 it('re-quotes the server price when the duration changes, and books the new one', async () => {
+  mocks.poll.mockResolvedValueOnce({ id: 'test-job', status: 'succeeded', kind: 'video', result_url: 'https://example.test/a.mp4', model: 'wan-3.0', attestation: null })
   const m = STUDIO_MODELS['wan-3.0']
   render(<PresetWorkshop preset={{ id: 'wan-3.0', title: m.label, summary: '', category: 'Video', adult: false, accent: '', steps: [{ model: 'wan-3.0', kind: 'video', op: 'studio', title: m.label, role: 'animate' }] }} onClose={() => {}} onGenerate={() => {}} />)
   fireEvent.change(screen.getByLabelText('Preset prompt'), { target: { value: 'A slow pan across the valley' } })
@@ -258,6 +259,10 @@ it('re-quotes the server price when the duration changes, and books the new one'
   fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
   await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1))
   expect(mocks.submit.mock.calls[0][0]).toMatchObject({ model: 'wan-3.0', params: { max_credits: 50000, studio_options: { duration: 10 } } })
+  // The seed of the run is sent, and the result carries that one.
+  const { seed } = (mocks.submit.mock.calls[0][0] as { params: { studio_options: { seed: number } } }).params.studio_options
+  expect(seed).toBeGreaterThanOrEqual(0)
+  await waitFor(() => expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed }))
 })
 
 // Der Schritt ist der Auftrag, nicht das Modell. Wer das Modell wechselt,

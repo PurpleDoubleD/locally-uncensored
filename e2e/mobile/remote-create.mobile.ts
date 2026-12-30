@@ -592,6 +592,10 @@ test.describe('A17: the whole tool row on my computer', () => {
     await page.getByTestId('m-create-gallery-tab-computer').tap()
     await image.locator('button').tap()
     await expect(page.locator('img').first()).toBeVisible()
+    // GH #272: the seed of the computer's own gallery comes along.
+    await page.getByTestId('m-create-item-prompt').tap()
+    await expect(page.getByTestId('m-create-item-setting').filter({ hasText: 'Seed: 123456789' })).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('272-computer-gallery-seed.png') })
     expect(desk.create!.galleryAsks.some((a) => a.endsWith('/file'))).toBe(true)
     nothingPlainOverTheInternet(p)
     expect(errors()).toEqual([])

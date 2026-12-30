@@ -24,6 +24,7 @@ import { dataUrlToBlob } from '../../../../lib/render/data-url'
 import { forgetPendingCloudJob, noteCloudSubmitIntent, notePendingCloudJob, settleCloudSubmitIntent, unwatchCloudJob } from '../../../../lib/pending-cloud-jobs'
 import { platformText } from '../../../../lib/platform-text'
 import { galleryItemFromJob } from '../../../../lib/render/cloud-jobs'
+import { sentSeed, withRunSeed } from '../../../../lib/render/cloud-seed'
 import { studioOptions } from '../../../../lib/render/studio-contract'
 import { useCloudAuthStore } from '../../../../stores/cloudAuthStore'
 import { useCreateStore, type GalleryItem } from '../../../../stores/createStore'
@@ -411,7 +412,8 @@ export async function runGuidedStep(): Promise<StartRefusal | null> {
   const requestId = crypto.randomUUID()
   const timeoutMs = deadlineMs(view.kind)
   const startedAt = Date.now()
-  const item = { prompt: draft.prompt, label }
+  const params = withRunSeed(view.model, draft.prompt, { ...stepParams(view, draft), label, max_credits: quote, client_request_id: requestId })
+  const item = { prompt: draft.prompt, label, seed: sentSeed(params) }
   const ac = new AbortController()
   abort = ac
 
@@ -429,7 +431,7 @@ export async function runGuidedStep(): Promise<StartRefusal | null> {
     noteCloudSubmitIntent({ requestId, count: 1, kind: view.kind, op: view.op, model: view.model, prompt: draft.prompt, sentAt: startedAt, timeoutMs, landing: 'gallery', items: [item] })
     let submitted: Awaited<ReturnType<typeof submitCloudJob>>
     try {
-      submitted = await submitCloudJob({ kind: view.kind, model: view.model, prompt: draft.prompt, params: { ...stepParams(view, draft), label, max_credits: quote, client_request_id: requestId } })
+      submitted = await submitCloudJob({ kind: view.kind, model: view.model, prompt: draft.prompt, params })
     } catch (err) {
       const status = err instanceof CloudJobError ? err.status : 0
       // A clear "no" booked nothing. Anything else leaves the question open for the next resume pass.
@@ -467,7 +469,7 @@ export async function runGuidedStep(): Promise<StartRefusal | null> {
       const st = useCreateStore.getState()
       st.setProgressPhase('complete')
       // mergeGallery, not addToGallery: the result must not move the model picker of the main page.
-      st.mergeGallery([{ ...galleryItemFromJob(job), prompt: draft.prompt, label } as GalleryItem])
+      st.mergeGallery([{ ...galleryItemFromJob(job), ...item } as GalleryItem])
       const now = get()
       if (now.preset?.id === preset.id) set({ done: { ...now.done, [index]: { jobId: job.id, kind: job.kind } }, quote: null, quotedKey: '', rateLimited: false })
     } else if (job.status !== 'canceled') {

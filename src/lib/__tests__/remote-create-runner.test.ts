@@ -222,6 +222,71 @@ describe('A75 (GH #272): the gallery gets what the picture was made with', () =>
   })
 })
 
+describe('GH #272: a kind that runs on its own way says its seed too', () => {
+  it.each(['edit', 'image-to-image', 'music', 'upscale'] as const)('%s on a Mac: a random seed is drawn once, sent, filed and reported', async (kind) => {
+    const r = rig(undefined, undefined, 'mlx')
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind, seed: null, steps: 8 }) })
+    const sent = r.lanes[0].job.seed as number
+    expect(Number.isInteger(sent) && sent >= 0).toBe(true)
+    expect(r.used[0]).toEqual({ seed: sent, steps: 8, cfg: null })
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/cut.png', seed: sent }])
+  })
+
+  it('a seed set on the phone is kept, 0 included', async () => {
+    const r = rig(undefined, undefined, 'mlx')
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind: 'edit', seed: 0 }) })
+    expect(r.lanes[0].job.seed).toBe(0)
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/cut.png', seed: 0 }])
+  })
+
+  it.each([['removebg', 'mlx'], ['removebg', 'comfyui'], ['upscale', 'comfyui']] as const)('%s on %s takes no seed, so none is made up', async (kind, tool) => {
+    const r = rig(undefined, undefined, tool)
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind, seed: null }) })
+    expect(r.lanes[0].job.seed).toBeNull()
+    expect(r.used[0]?.seed).toBeNull()
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/cut.png' }])
+  })
+})
+
+describe('the desktop gallery gets the real size of a picture from the phone', () => {
+  // Rust's answer to `finish` (remote_create.rs, job_view).
+  const sized = (r: Rig, results: unknown) => {
+    const sizes: unknown[] = []
+    r.deps.finish = async (id, ok, error, outputs) => { r.finished.push({ id, ok, error, outputs }); return { results } }
+    r.deps.setGallerySize = (j, index, size) => { sizes.push([j.id, index, size]) }
+    return sizes
+  }
+
+  it('no size set on the phone: each entry gets the size of its file', async () => {
+    const r = rig()
+    const sizes = sized(r, [{ width: 1024, height: 768 }, { width: 832, height: 1216 }])
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ width: null, height: null, count: 2 }) })
+    expect(sizes).toEqual([['job_1', 0, { width: 1024, height: 768 }], ['job_1', 1, { width: 832, height: 1216 }]])
+  })
+
+  it('a picture that failed in between does not shift the sizes', async () => {
+    let n = 0
+    const r = rig(async () => (++n === 1 ? 'Error: out of memory' : 'Image generated: x.png\nfile:///out/x.png'))
+    const sizes = sized(r, [{ width: 640, height: 480 }])
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ count: 2 }) })
+    expect(sizes).toEqual([['job_1', 1, { width: 640, height: 480 }]])
+  })
+
+  it('an enlargement has the size of its result; a clip, a refused file and an older answer change nothing', async () => {
+    const up = rig()
+    const sizes = sized(up, [{ width: 2048, height: 1536 }])
+    await createRemoteCreateRunner(up.deps).handle({ action: 'run', job: job({ kind: 'upscale' }) })
+    expect(sizes).toEqual([['job_1', 0, { width: 2048, height: 1536 }]])
+    for (const results of [[{ width: null, height: null }], [], undefined]) {
+      const r = rig()
+      const none = sized(r, results)
+      await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job() })
+      expect(none).toEqual([])
+      expect(r.finished).toHaveLength(1)
+    }
+  })
+})
+
 describe('A76 (GH #272): a picture runs with the LoRAs picked on the phone', () => {
   const picks = [{ name: 'detail.safetensors', strength: 0.7 }, { name: 'grain.safetensors', strength: 1 }]
 

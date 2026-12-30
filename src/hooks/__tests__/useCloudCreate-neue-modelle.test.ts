@@ -187,7 +187,7 @@ describe('die neuen Studio-Modelle in Bild, Bearbeiten, Video und Animate', () =
     await useCloudCreate().generate()
     expect(submitted[0].model).toBe('qwen-image-2.1')
     expect(submitted[0].params.op).toBe('studio')
-    expect(submitted[0].params.studio_options).toEqual({ resolution: '2k', aspect_ratio: '16:9' })
+    expect(submitted[0].params.studio_options).toEqual({ resolution: '2k', aspect_ratio: '16:9', seed: expect.any(Number) })
     // Kein klassisches Feld rutscht in einen Studio-Lauf.
     expect(submitted[0].params.steps).toBeUndefined()
     expect(submitted[0].params.cfg).toBeUndefined()
@@ -203,7 +203,7 @@ describe('die neuen Studio-Modelle in Bild, Bearbeiten, Video und Animate', () =
     expect(submitted[0].model).toBe('ltx-2.5-t2v')
     expect(submitted[0].kind).toBe('video')
     expect(submitted[0].params.op).toBe('studio')
-    expect(submitted[0].params.studio_options).toEqual({ resolution: '1080p', duration: 10 })
+    expect(submitted[0].params.studio_options).toEqual({ resolution: '1080p', duration: 10, seed: expect.any(Number) })
     expect(submitted[0].params.frames).toBeUndefined()
     expect(submitted[0].params.fps).toBeUndefined()
   })

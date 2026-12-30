@@ -643,6 +643,7 @@ impl GalleryEntry {
         if !self.file.sha256.is_empty() {
             v["sha256"] = json!(self.file.sha256);
         }
+        self.file.used.fill(&mut v);
         v
     }
 }
@@ -2724,7 +2725,8 @@ fn gallery_id(key: &str, path: &Path) -> String {
 }
 
 /// The window's gallery (`[{key, media, path | comfy_filename +
-/// comfy_subfolder, prompt, model, created_at, from_phone}]`) as entries a
+/// comfy_subfolder, prompt, model, created_at, from_phone, and what is known
+/// of seed, steps, cfg, loras}]`) as entries a
 /// phone may fetch: only files inside the output folders, by the same rule
 /// as a result, newest first, one per id. A hash already known for the same
 /// file is carried over.
@@ -2741,7 +2743,10 @@ fn gallery_entries(raw: &Value, roots: &[PathBuf], comfy: Option<&Path>, old: &[
             path: Some(text("path").to_string()).filter(|p| !p.is_empty()),
             comfy_filename: Some(text("comfy_filename").to_string()).filter(|p| !p.is_empty()),
             comfy_subfolder: Some(text("comfy_subfolder").to_string()),
-            ..Default::default()
+            seed: item.get("seed").and_then(Value::as_f64),
+            steps: item.get("steps").and_then(Value::as_f64),
+            cfg: item.get("cfg").and_then(Value::as_f64),
+            loras: item.get("loras").cloned(),
         };
         let Ok(path) = resolve_output(&out_ref, roots, comfy) else { continue };
         let id = gallery_id(&key, &path);
@@ -2751,7 +2756,7 @@ fn gallery_entries(raw: &Value, roots: &[PathBuf], comfy: Option<&Path>, old: &[
         // The same file as last time is not opened again.
         let now_ident = std::fs::symlink_metadata(&path).ok().filter(|m| m.is_file()).map(|m| FileIdent::of(&m));
         let known = old.iter().find(|e| e.file.id == id && Some(&e.file.ident) == now_ident.as_ref()).map(|e| e.file.clone());
-        let file = match known {
+        let mut file = match known {
             Some(f) => f,
             None => match describe(&path, false, "gal") {
                 Ok(mut f) => {
@@ -2761,6 +2766,8 @@ fn gallery_entries(raw: &Value, roots: &[PathBuf], comfy: Option<&Path>, old: &[
                 Err(_) => continue,
             },
         };
+        // GH #272: what the desktop's gallery says it was made with.
+        file.used = UsedSampling::of(&out_ref);
         let media = if file.mime.starts_with("audio/") {
             "audio"
         } else if file.mime.starts_with("video/") || text("media") == "video" {
@@ -4945,8 +4952,9 @@ pub(crate) mod tests {
         let secret = elsewhere.path().join("s.png");
         std::fs::write(&secret, png(4, 4, 1)).unwrap();
         let items = json!([
-            {"key":"k-old","media":"image","path":a.to_string_lossy(),"prompt":"old","model":"m","created_at": 1_000_000_000_000u64,"from_phone":true},
-            {"key":"k-new","media":"audio","path":t.to_string_lossy(),"prompt":"new","model":"ace","created_at": 2_000_000_000_000u64},
+            {"key":"k-old","media":"image","path":a.to_string_lossy(),"prompt":"old","model":"m","created_at": 1_000_000_000_000u64,"from_phone":true,
+             "seed":987654321,"steps":28,"cfg":3.5,"loras":[{"name":"detail.safetensors","strength":0.7}]},
+            {"key":"k-new","media":"audio","path":t.to_string_lossy(),"prompt":"new","model":"ace","created_at": 2_000_000_000_000u64,"seed":-1,"steps":"many"},
             {"key":"k-out","media":"image","path":secret.to_string_lossy(),"prompt":"no","created_at": 3_000_000_000_000u64},
         ]);
         let answering = answer_gallery(&r, items);
@@ -4964,10 +4972,15 @@ pub(crate) mod tests {
         assert!(page2["next"].is_null());
         let img = page2["items"][0].clone();
         assert_eq!((img["width"].as_u64(), img["from_phone"].as_bool()), (Some(640), Some(true)));
+        // GH #272: the phone reads what the picture was made with, nonsense is left out.
+        assert_eq!((img["seed"].as_u64(), img["steps"].as_u64(), img["cfg"].as_f64()), (Some(987_654_321), Some(28), Some(3.5)));
+        assert_eq!(img["loras"][0]["name"], "detail.safetensors");
+        assert!(first.get("seed").is_none() && first.get("steps").is_none());
         let id = img["id"].as_str().unwrap();
         // The same entry keeps its id.
         let again: Value = c.get(format!("{base}/remote-api/create/gallery")).send().await.unwrap().json().await.unwrap();
         assert_eq!(again["items"][1]["id"], img["id"]);
+        assert_eq!(again["items"][1]["seed"], img["seed"], "also when the file was not opened again");
         // The entry with its hash, then a preview and the file in pieces.
         let one: Value = c.get(format!("{base}/remote-api/create/gallery/{id}")).send().await.unwrap().json().await.unwrap();
         let want: String = Sha256::digest(std::fs::read(&a).unwrap()).iter().map(|b| format!("{b:02x}")).collect();

@@ -51,9 +51,10 @@ export function swapChainDeps(refreshQuota: () => Promise<void> | void): SwapCha
     adoptInput: (jobId, role) => adoptInput(jobId, role),
     submitCloudJob, pollJob, cancelJob,
     onQuota: () => { void refreshQuota() },
-    onResult: (job: CloudJob) => {
+    onResult: (job: CloudJob, seed: number) => {
       useCreateStore.getState().addToGallery({
         ...galleryItemFromJob(job),
+        seed,
         prompt: '',
         label: SWAP_GALLERY_LABEL,
       })

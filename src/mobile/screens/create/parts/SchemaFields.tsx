@@ -21,7 +21,7 @@ import { Dices, Plus, Search, Trash2 } from 'lucide-react'
 import { avatarPerson, avatarPreview } from '../../../../lib/render/heygen-avatars'
 import { studioShownValue } from '../../../../lib/render/create-studio'
 import { studioFields, studioSchema, type Schema } from '../../../../lib/render/studio-contract'
-import { CREATE_STRINGS as T } from '../../../strings/create'
+import { COMPUTER_STRINGS as C, CREATE_STRINGS as T } from '../../../strings/create'
 import { Button, EmptyState, Field, IconButton, ListGroup, NumberField, Row, Segmented, Slider } from '../../../ui'
 
 export interface SchemaHost {
@@ -270,6 +270,8 @@ export function SchemaFields({ host, onOpen, only }: { host: SchemaHost; onOpen:
           const step = schema.type === 'integer' ? 1 : 0.1
           const num = typeof value === 'number' ? value : Number(value ?? schema.minimum ?? 0)
           if (key === 'seed') {
+            // GH #273: no value of its own is what means random, as on "My computer".
+            const random = options.seed === undefined
             return (
               <div className="m-k-sec" key={key}>
                 <span className="m-label">{name}</span>
@@ -277,6 +279,11 @@ export function SchemaFields({ host, onOpen, only }: { host: SchemaHost; onOpen:
                   <NumberField label={name} value={Number.isFinite(num) ? num : 0} min={schema.minimum ?? 0} max={schema.maximum ?? 2_147_483_647} step={1} onChange={(v) => set(key, v)} testid={id} />
                   <IconButton icon={Dices} label={T.run.seedRandom} edged onPress={() => set(key, Math.floor(Math.random() * 2_147_483_647))} testid={`${id}-random`} />
                 </div>
+                {random ? <p className="m-hint">{C.seedRandom}</p> : (
+                  <Button variant="link" compact icon={Dices} disabled={disabled} onPress={() => set(key, undefined)} testid={`${id}-back`}>
+                    {C.seedBackToRandom}
+                  </Button>
+                )}
               </div>
             )
           }

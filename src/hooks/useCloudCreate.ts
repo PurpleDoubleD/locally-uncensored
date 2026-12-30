@@ -45,7 +45,8 @@ import { THREE_D_TEXT } from '../lib/three/three-d-text'
 import { isPictureFirstRun, pictureFirstPictureCredits, pictureFirstPictureModel } from '../lib/three/picture-first'
 import { runCloudPictureFirst } from '../lib/three/cloud-picture-first'
 import { loadImageRef } from '../components/create/experimental/loadImage'
-import { bumpSeed, runImageCount } from '../lib/render/image-count'
+import { runImageCount } from '../lib/render/image-count'
+import { cloudTakesSeed, sentSeed, withRunSeed } from '../lib/render/cloud-seed'
 import { STUDIO_MODELS, studioFields } from '../lib/render/studio-contract'
 import { modelLabel } from '../lib/render/preset-models'
 import { isSwapIntent, swapUsesFrame, SWAP_GALLERY_LABEL } from '../lib/render/swap'
@@ -313,12 +314,14 @@ async function runPictureFirst(args: {
   let stepStarted = startedAt
   // What each job adds to the bare job in the gallery (also the entry a
   // phone lands after a restart, lib/pending-cloud-jobs.ts).
+  let pictureSeed = 0
   const pictureFields = (picturePrompt: string) => ({
-    model: pictureModel, prompt: picturePrompt, negativePrompt: '', seed: 0,
+    model: pictureModel, prompt: picturePrompt, negativePrompt: '', seed: pictureSeed,
     steps: 0, cfgScale: 0, sampler: '', scheduler: '', width: 1024, height: 1024, intent: 'image' as const,
   })
   const meshFields = () => ({
-    model: meshModel, prompt: '', label: prompt.trim().slice(0, 120) || THREE_D_TEXT.gallery.text, negativePrompt: '', seed: 0,
+    model: meshModel, prompt: '', label: prompt.trim().slice(0, 120) || THREE_D_TEXT.gallery.text, negativePrompt: '',
+    seed: sentSeed({ op: 'studio', studio_options: meshOptions }),
     steps: 0, cfgScale: 0, sampler: '', scheduler: '', width: 0, height: 0, intent: '3d' as const,
   })
   const outcome = await runCloudPictureFirst({
@@ -333,10 +336,12 @@ async function runPictureFirst(args: {
     },
     submit: async (job) => {
       s.setProgress(job.kind === 'image' ? 6 : 52, 'Submitting to the render queue…')
+      const params = withRunSeed(job.model, job.prompt, job.params)
+      if (job.kind === 'image') pictureSeed = sentSeed(params)
       const step = job.kind === 'image' ? pictureFields(job.prompt) : meshFields()
       // Only the mesh step carries its own gallery title; the picture step has its prompt.
       const stepLabel = 'label' in step ? step.label : ''
-      const out = await submitNoted({ kind: job.kind, model: job.model, prompt: job.prompt, params: job.params }, {
+      const out = await submitNoted({ kind: job.kind, model: job.model, prompt: job.prompt, params }, {
         op: 'studio', prompt: job.prompt || stepLabel || '', timeoutMs, landing: 'gallery', items: [step],
       })
       const now = Date.now()
@@ -471,6 +476,8 @@ async function runLipsyncAfter(job: CloudJob, run: {
       end.addToGallery({
         ...galleryItemFromJob(lip),
         ...run.resultFields,
+        // The seed above is the video's; the lip sync step sends none.
+        seed: 0,
         model: lip.model || run.lipModel,
         label: run.label ? `${run.label}, lip sync` : 'Lip sync',
       })
@@ -717,10 +724,15 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
     // validation against the schema happens server-side (prepareStudio());
     // studio-contract.ts's own `studioOptions()` is used for the on-screen
     // PRICE PREVIEW only (useStudioPrice), never to gate or reshape a submit.
+    // The seed of the run is decided here too, set or rolled (cloud-seed.ts),
+    // so the quote, the run and the gallery all read the same one.
     const studioOptionsFiltered = studioModel
-      ? Object.fromEntries(
-          Object.entries(s.cloudStudioOptions).filter(([key]) => studioFields(studioModel)[key] !== undefined),
-        )
+      ? withRunSeed(studioModel, prompt, {
+          op: 'studio',
+          studio_options: Object.fromEntries(
+            Object.entries(s.cloudStudioOptions).filter(([key]) => studioFields(studioModel)[key] !== undefined),
+          ),
+        }).studio_options
       : undefined
 
     s.setIsGenerating(true)
@@ -794,6 +806,7 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
       }
       if (op === 'music' && !studioModel) {
         params.duration = s.musicDuration
+        if (cloudTakesSeed(model, op)) params.seed = runSeed
         if (s.musicLyrics.trim()) params.lyrics = s.musicLyrics.trim()
       }
       if (op === 'lora-train') {
@@ -1149,9 +1162,9 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
         // prompt, steps, CFG or sampler, so none is written for them; the
         // panel of the result leaves a 0 out (lib/render/run-settings.ts).
         negativePrompt: classicKnobs ? s.negativePrompt : '',
-        // Jeder Auftrag eines Laufs rechnet mit Keim + Index (der Server bumpt
-        // den klassischen Keim; ein Studio-Lauf schickt keinen).
-        seed: studioModel ? runSeed : bumpSeed(runSeed, index),
+        // What was sent, plus the index the server adds per image. A run that
+        // sent none has none.
+        seed: sentSeed(params, index),
         steps: classicKnobs ? s.steps : 0,
         cfgScale: classicKnobs ? s.cfgScale : 0,
         sampler: classicKnobs ? s.sampler : '',
@@ -1644,9 +1657,12 @@ export async function buildSwapVideoSubmit(model: string, onStep?: (text: string
   const sound = s.sound
   const invalid = soundInputError(sound, s.swapFigures.length, 'cloud', !!s.audioInput || !!s.voiceFromJob, s.lipsyncModel)
   if (invalid) throw new Error(invalid)
-  const filtered = Object.fromEntries(
-    Object.entries(s.cloudStudioOptions).filter(([key]) => studioFields(model)[key] !== undefined),
-  )
+  const filtered = withRunSeed(model, '', {
+    op: 'studio',
+    studio_options: Object.fromEntries(
+      Object.entries(s.cloudStudioOptions).filter(([key]) => studioFields(model)[key] !== undefined),
+    ),
+  }).studio_options ?? {}
   const params: CloudJobParams = { op: 'studio', studio_options: filtered, client_request_id: crypto.randomUUID() }
   onStep?.('Uploading your video…')
   params.video_path = await uploadInput(s.videoInput.blob, 'video')

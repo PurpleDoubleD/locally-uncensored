@@ -7,6 +7,7 @@
 // Erase) says its size and, where it is known, the model the tool itself ran
 // on, nothing else.
 import type { GalleryItem } from '../../stores/createStore'
+import { knownSeed } from './cloud-seed'
 import { renderTimeText } from './render-time'
 
 /** Runs that take no seed and no model from the picker. */
@@ -21,9 +22,11 @@ export function resultFacts(item: GalleryItem): string[] {
   const took = renderTimeText(item.renderMs)
   const time = took ? [took] : []
   if (item.type === 'audio') return [...time, prettyModel(item.model)]
-  const size = `${item.width}×${item.height}`
+  // A size or a seed nobody knows is left out, never written as 0.
+  const size = item.width > 0 && item.height > 0 ? [`${item.width}×${item.height}`] : []
   if (item.intent && TOOL_INTENTS.has(item.intent)) {
-    return item.toolModel ? [size, ...time, item.toolModel] : [size, ...time]
+    return [...size, ...time, ...(item.toolModel ? [item.toolModel] : [])]
   }
-  return [size, ...time, `seed ${item.seed}`, prettyModel(item.model)]
+  const seed = knownSeed(item)
+  return [...size, ...time, ...(seed !== undefined ? [`seed ${seed}`] : []), prettyModel(item.model)]
 }
