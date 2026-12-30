@@ -457,7 +457,10 @@ pub(crate) fn collect_garbage(store_dir: &Path, dir: &Path, min_age: Duration) -
         return Ok(0);
     }
     drop(head);
-    let refs = referenced_ids(&crate::commands::system::backup_candidates(store_dir))?;
+    let mut files = crate::commands::system::backup_candidates(store_dir);
+    // The newest messages may be in the small backup only (GH #475).
+    files.push(store_dir.join(crate::commands::system::RECENT_BACKUP));
+    let refs = referenced_ids(&files)?;
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),

@@ -273,7 +273,9 @@ describe('backup_stores merges a lost key instead of replacing the file', () => 
     expect(body).toContain('merged_backup(')
     // The previous file has to be READ before the new one is written, or there
     // is nothing to merge from.
-    expect(body).toMatch(/read_to_string\(&target\)[\s\S]*keys_lost\(/)
+    // Since GH #475 with the small backup beside it (current_backup).
+    expect(body).toMatch(/current_backup\(&dir\)[\s\S]*keys_lost\(/)
+    expect(rust).toMatch(/fn current_backup[\s\S]{0,200}read_to_string\(dir\.join\("store_backup\.json"\)\)/)
   })
 })
 

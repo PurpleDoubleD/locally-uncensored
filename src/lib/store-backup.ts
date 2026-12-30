@@ -14,11 +14,13 @@
  * chats after a restart??", then "My code chats are vaporised", a coding chat
  * around 230k tokens. A user on the same build lost nothing.
  */
+import type { StorageValue } from 'zustand/middleware'
 import { backendCall } from '../api/backend'
 import { idbStorage, hasFailedRead, onIdbWrite } from './idbStorage'
 import { log } from './logger'
 import { isBackupHeld } from './backup-hold'
 import { isMobile } from './device-kind'
+import { chatSource, type ChatSource } from './chat-source'
 
 /** Every store that is worth carrying across an update or a wiped WebView2
  *  profile. Order is irrelevant, presence is not: a key missing from this list
@@ -446,6 +448,12 @@ export function onStoreBackupWritten(listener: () => void): () => void {
 
 interface SnapshotWrite {
   body: Record<string, string>
+  /** The state of the chats in `body` (GH #475). */
+  chats: StorageValue<unknown> | null
+  /** Set on a small backup: the finished payload of `backup_stores_recent`. */
+  recent?: { data: string; sent: SentState }
+  /** The `__ts` of the complete file, which its small backups name. */
+  ts?: string
   done: Promise<boolean>
   resolve: (ok: boolean) => void
 }
@@ -458,7 +466,17 @@ let pendingWrite: SnapshotWrite | null = null
 function dispatchWrite(job: SnapshotWrite): void {
   activeWrite = job
   const complete = (ok: boolean) => {
-    if (ok) lastWritten = job.body
+    if (job.recent) {
+      // Refused or failed: nothing is known about the pair any more, so the
+      // next backup is a complete one.
+      if (ok) { sent = job.recent.sent; lastRecentAt = Date.now(); recentSize = job.recent.data.length; recentOut = true }
+      else completeFile = null
+    } else if (ok) {
+      lastWritten = job.body
+      completeFile = { body: job.body, chats: job.chats, ts: job.ts ?? '', at: Date.now(), size: sizeOf(job.body) }
+      sent = { body: job.body, chats: job.chats }
+      recentOut = false
+    }
     if (ok) noteWritten()
     activeWrite = null
     job.resolve(ok)
@@ -468,25 +486,154 @@ function dispatchWrite(job: SnapshotWrite): void {
   }
   try {
     try { localStorage.setItem('lu-restore-complete', '1') } catch { /* quota must not block the file backup */ }
-    const data = JSON.stringify({ __ts: new Date().toISOString(), ...job.body })
+    if (job.recent) {
+      void backendCall('backup_stores_recent', { data: job.recent.data }).then(() => complete(true), () => complete(false))
+      return
+    }
+    job.ts = new Date().toISOString()
+    const data = JSON.stringify({ __ts: job.ts, ...job.body })
     void backendCall('backup_stores', { data }).then(() => complete(true), () => complete(false))
   } catch {
     complete(false)
   }
 }
 
-function writeSnapshot(body: Record<string, string>): Promise<boolean> {
+function writeSnapshot(
+  body: Record<string, string>,
+  chats: StorageValue<unknown> | null = null,
+  recent?: SnapshotWrite['recent'],
+): Promise<boolean> {
   if (pendingWrite) {
+    // A small backup never takes the place of a complete one that waits.
+    if (recent && !pendingWrite.recent) return pendingWrite.done
     // All callers waiting for a queued snapshot wait for its newest version.
     pendingWrite.body = body
+    pendingWrite.chats = chats
+    pendingWrite.recent = recent
     return pendingWrite.done
   }
   let resolve!: (ok: boolean) => void
   const done = new Promise<boolean>(r => { resolve = r })
-  const job = { body, done, resolve }
+  const job: SnapshotWrite = { body, chats, recent, done, resolve }
   if (activeWrite) pendingWrite = job
   else dispatchWrite(job)
   return done
+}
+
+// ── Small backups between the complete ones (GH #475) ───────────────────
+//
+// The complete file holds every chat, so writing it after each answer and
+// every five seconds during one cost the whole history each time: 240 MB for
+// one minute of answer with 18 MB of chats. Now the complete file is written
+// in intervals that grow with its size, and what changed since then goes into
+// a small file beside it (`store_backup.recent.json`, commands/system.rs). A
+// restore puts the two together. The small file names the complete file it
+// belongs to (`__base`), so a small file left over by another version or
+// another run is never mixed into the wrong one.
+//
+// Only where the chat store says what changed (lib/chat-source.ts), that is on
+// the desktop. Everything else keeps the complete backup of before.
+
+const CHAT_KEY = 'chat-conversations'
+/** Below this the complete file is small enough to be written every time. */
+const SMALL_BACKUP = 256 * 1024
+/** What the complete file may cost per second on average. */
+const COMPLETE_BYTES_PER_SECOND = 50_000
+const COMPLETE_MAX_GAP_MS = 15 * 60_000
+/** A run that never seems to end still gets a complete file now and then. */
+const COMPLETE_DURING_RUN_MS = 30 * 60_000
+/** While an answer is being written. Its end writes at once. */
+const RECENT_DURING_RUN_MS = 30_000
+const RECENT_BYTES_PER_SECOND = 256 * 1024
+const RECENT_MAX_GAP_MS = 60_000
+/** How long the backup before an update waits for IndexedDB. */
+const CHECKPOINT_TIMEOUT_MS = 3_000
+
+interface SentState { body: Record<string, string>; chats: StorageValue<unknown> | null }
+let completeFile: (SentState & { ts: string; at: number; size: number }) | null = null
+/** What the two files on the disk hold together. */
+let sent: SentState | null = null
+let lastRecentAt = 0
+let recentSize = 0
+/** A small file lies beside the complete one. */
+let recentOut = false
+
+const sizeOf = (body: Record<string, string>) => Object.values(body).reduce((n, v) => n + v.length, 0)
+
+type ChatState = { conversations: { id: string }[] } & Record<string, unknown>
+function chatStateOf(value: StorageValue<unknown> | null): ChatState | null {
+  const state = value?.state as ChatState | undefined
+  return state && Array.isArray(state.conversations) ? state : null
+}
+/** The plain fields of the chat state, without the list and the actions. */
+function chatRest(state: ChatState): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(state).filter(([k, v]) => k !== 'conversations' && typeof v !== 'function' && v !== undefined))
+}
+function sameChats(a: StorageValue<unknown> | null, b: StorageValue<unknown> | null): boolean {
+  if (a === b) return true
+  const x = chatStateOf(a)
+  const y = chatStateOf(b)
+  if (!x || !y) return false
+  return x.conversations.length === y.conversations.length
+    && x.conversations.every((c, i) => c === y.conversations[i])
+    && JSON.stringify(chatRest(x)) === JSON.stringify(chatRest(y))
+}
+function sameOthers(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  keys.delete(CHAT_KEY)
+  return [...keys].every((key) => a[key] === b[key])
+}
+
+/** The payload of a small backup: every store that differs from the complete
+ *  file, and of the chats only the changed ones plus the order of all. */
+function recentPayload(base: SentState & { ts: string }, next: SentState): string | null {
+  const now = chatStateOf(next.chats)
+  const was = chatStateOf(base.chats)
+  if (!now || !was) return null
+  const out: Record<string, unknown> = { __base: base.ts, __ts: new Date().toISOString() }
+  for (const [key, value] of Object.entries(next.body)) {
+    if (key !== CHAT_KEY && base.body[key] !== value) out[key] = value
+  }
+  if (!sameChats(base.chats, next.chats)) {
+    const before = new Set<unknown>(was.conversations)
+    out.__chatIds = now.conversations.map((c) => c.id)
+    out[CHAT_KEY] = JSON.stringify({
+      state: { ...chatRest(now), conversations: now.conversations.filter((c) => !before.has(c)) },
+      version: next.chats?.version,
+    })
+  }
+  return JSON.stringify(out)
+}
+
+/** The tick where the chat store says what changed. */
+async function backupWithSource(source: ChatSource): Promise<'written' | 'unchanged' | 'held-back'> {
+  // The disk is slower than the beat. The next beat has the newest state.
+  if (activeWrite) return 'held-back'
+  const body = await collectComparableSnapshot()
+  const chats = source.latest()
+  const now = Date.now()
+  const same = sent !== null && sameOthers(sent.body, body) && sameChats(sent.chats, chats)
+  if (completeFile && same && !recentOut) return 'unchanged'
+  const running = source.running()
+  const sinceComplete = completeFile ? now - completeFile.at : Infinity
+  const due = !completeFile || (running
+    ? sinceComplete >= COMPLETE_DURING_RUN_MS || (completeFile.size < SMALL_BACKUP && !same)
+    : completeFile.size < SMALL_BACKUP || sinceComplete >= Math.min(COMPLETE_MAX_GAP_MS, (completeFile.size / COMPLETE_BYTES_PER_SECOND) * 1000))
+  if (due || !completeFile) {
+    await source.checkpoint()
+    // The text the listener got last and the state it was made from. A change
+    // that came in since then is in neither and goes out with the next beat.
+    const text = await collectComparableSnapshot()
+    void writeSnapshot(text, source.complete())
+    return 'written'
+  }
+  if (same) return 'unchanged'
+  const gap = Math.min(RECENT_MAX_GAP_MS, Math.max(running ? RECENT_DURING_RUN_MS : 0, (recentSize / RECENT_BYTES_PER_SECOND) * 1000))
+  if (now - Math.max(lastRecentAt, running ? completeFile.at : 0) < gap) return 'held-back'
+  const data = recentPayload(completeFile, { body, chats })
+  if (data === null) { completeFile = null; return 'held-back' }
+  void writeSnapshot(body, chats, { data, sent: { body, chats } })
+  return 'written'
 }
 
 /**
@@ -504,6 +651,10 @@ export async function backupStoresIfChanged(): Promise<'written' | 'unchanged' |
   // A store is about to shrink (lib/backup-hold.ts). The file on disk keeps
   // the previous snapshot meanwhile, so waiting costs nothing.
   if (isBackupHeld()) return 'held-back'
+  const source = chatSource()
+  // Unreadable stores and a chat store that has read nothing yet keep the way
+  // below, which leaves out what cannot be vouched for.
+  if (source?.latest() && unreadableIdbKeys().length === 0) return backupWithSource(source)
   const body = await collectComparableSnapshot()
   const blind = unreadableIdbKeys()
   if (blind.length > 0) {
@@ -547,8 +698,18 @@ export function flushSyncStoreBackup(): 'written' | 'unchanged' | 'held-back' {
       const val = valueForSnapshot(key, IDB_STORE_KEYS.has(key) ? (idbMirror[key] ?? null) : localStorage.getItem(key))
       if (val) body[key] = val
     }
+    const source = chatSource()
+    const chats = source?.latest() ?? null
+    if (completeFile && chats && !activeWrite && unreadableIdbKeys().length === 0) {
+      if (sent && sameOthers(sent.body, body) && sameChats(sent.chats, chats)) return 'unchanged'
+      const data = recentPayload(completeFile, { body, chats })
+      if (data !== null) {
+        void writeSnapshot(body, chats, { data, sent: { body, chats } })
+        return 'written'
+      }
+    }
     if (!differsFromDisk(body)) return 'unchanged'
-    void writeSnapshot(body)
+    void writeSnapshot(body, source?.complete() ?? null)
     return 'written'
   } catch {
     return 'held-back' // best-effort: the window is going away either way
@@ -586,7 +747,20 @@ export async function backupStoresHolding(key: string, value: string): Promise<b
  */
 export async function backupStoresNow(): Promise<boolean> {
   try {
+    // The chats as one complete value first: the file takes its text, and an
+    // older version that opens this profile next finds every chat in it.
+    const source = chatSource()
+    const settled = source ? await Promise.race([
+      source.checkpoint().then(() => true, () => false),
+      new Promise<boolean>(r => setTimeout(() => r(false), CHECKPOINT_TIMEOUT_MS)),
+    ]) : true
     const snapshot = await collectStoreSnapshot()
+    let chats = source?.complete() ?? null
+    if (!settled && source?.latest() && !hasFailedRead(CHAT_KEY)) {
+      // IndexedDB does not answer. The file does not need it.
+      chats = source.latest()
+      snapshot[CHAT_KEY] = JSON.stringify(chats)
+    }
     const blind = unreadableIdbKeys()
     if (blind.length > 0) {
       // Incomplete, not destructive — the Rust merge keeps the previous value
@@ -600,7 +774,7 @@ export async function backupStoresNow(): Promise<boolean> {
     }
     const body: Record<string, string> = { ...snapshot }
     delete body.__ts
-    return await writeSnapshot(body)
+    return await writeSnapshot(body, chats)
   } catch {
     return false
   }

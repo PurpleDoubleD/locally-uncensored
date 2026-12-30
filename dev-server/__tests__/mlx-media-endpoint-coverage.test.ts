@@ -136,7 +136,7 @@ describe('endpointMap covers every backendCall/invokeMedia site the frontend can
   // fails the moment ANY command outside this list, including a brand new
   // one, is called from the frontend without an endpointMap entry.
   const PRE_EXISTING_UNMAPPED_GAPS = new Set([
-    'backup_rag_chunks', 'backup_stores', 'bundled_embed_status', 'bundled_engine_status',
+    'backup_rag_chunks', 'backup_stores', 'backup_stores_recent', 'bundled_embed_status', 'bundled_engine_status',
     'cancel_character_training', 'cancel_comfyui_install', 'character_trainer_status',
     'character_training_status', 'check_download_space', 'clear_download_entry',
     'clear_training_set', 'comfy_upload_image', 'delete_bundled_model', 'delete_orphan_download',

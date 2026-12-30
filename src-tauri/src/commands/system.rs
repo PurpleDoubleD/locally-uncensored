@@ -767,7 +767,10 @@ pub(crate) fn chats_in_backups(raws: impl IntoIterator<Item = String>) -> Vec<se
 pub async fn chat_backup_conversations() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let dir = persistent_dir()?;
-        let raws = backup_candidates(&dir).into_iter().filter_map(|p| std::fs::read_to_string(p).ok());
+        let raws = backup_candidates(&dir)
+            .into_iter()
+            .chain(std::iter::once(dir.join(RECENT_BACKUP)))
+            .filter_map(|p| std::fs::read_to_string(p).ok());
         let mut list = serde_json::Value::Array(chats_in_backups(raws));
         if let Ok(attachments) = crate::commands::chat_attachments::attachment_dir() {
             crate::commands::chat_attachments::externalize_conversations(&mut list, &attachments);
@@ -814,7 +817,7 @@ pub(crate) fn backup_with_only(raw: &str, keep: &std::collections::HashSet<Strin
 pub(crate) fn clear_chats_outside(dir: &std::path::Path, keep: &std::collections::HashSet<String>) -> Result<usize, String> {
     let mut removed: std::collections::HashSet<String> = std::collections::HashSet::new();
     let archives = chat_archives(dir);
-    for path in backup_candidates(dir) {
+    for path in backup_candidates(dir).into_iter().chain(std::iter::once(dir.join(RECENT_BACKUP))) {
         let Ok(raw) = std::fs::read_to_string(&path) else { continue };
         if archives.contains(&path) {
             removed.extend(backup_chat_ids(&raw).unwrap_or_default().into_iter().filter(|id| !keep.contains(id)));
@@ -957,7 +960,9 @@ pub fn backup_stores(data: String) -> Result<(), String> {
     let target = dir.join("store_backup.json");
     let tmp = dir.join("store_backup.tmp");
 
-    let previous = std::fs::read_to_string(&target).unwrap_or_default();
+    // With the small file beside it: chats that only that one has must not
+    // leave the backup unseen either.
+    let previous = current_backup(&dir).unwrap_or_default();
     let lost = keys_lost(&previous, &data);
     let payload = if lost.is_empty() {
         data
@@ -1000,6 +1005,9 @@ pub fn backup_stores(data: String) -> Result<(), String> {
         file.sync_all().map_err(|e| os_error::english(&e))?;
     }
     std::fs::rename(&tmp, &target).map_err(|e| os_error::english(&e))?;
+    // Everything in the small file is in this one. A crash right here leaves a
+    // small file that names another complete file, and that one is ignored.
+    let _ = std::fs::remove_file(dir.join(RECENT_BACKUP));
     // A complete snapshot just landed, so the set of images anything can still
     // point at is known: the live stores (this file) and the older backups.
     // Not after a merged one: its chat value may be older than the live store.
@@ -1009,16 +1017,115 @@ pub fn backup_stores(data: String) -> Result<(), String> {
     Ok(())
 }
 
+/// GH #475: what changed since the last complete backup, as a small file of its
+/// own. Writing the complete file after every answer cost the whole history
+/// each time.
+///
+/// `{ "__base": <__ts of the complete file>, "<store>": <value>, ...,
+///    "__chatIds": [every chat id in order], "chat-conversations": <only the
+///    changed chats, in the shape of the complete value> }`
+pub(crate) const RECENT_BACKUP: &str = "store_backup.recent.json";
+
+/// The `__ts` of a backup, without building the rest of it.
+fn backup_stamp(raw: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Stamp {
+        #[serde(rename = "__ts")]
+        ts: Option<String>,
+    }
+    serde_json::from_str::<Stamp>(raw).ok()?.ts
+}
+
+/// The complete backup with the small one put into it. None when the small one
+/// cannot be read or belongs to another complete file.
+pub(crate) fn with_recent(complete: &str, recent: &str) -> Option<String> {
+    use serde_json::Value;
+    let key = crate::commands::chat_attachments::CHAT_KEY;
+    let Ok(Value::Object(mut recent)) = serde_json::from_str::<Value>(recent) else { return None };
+    let base = recent.remove("__base")?.as_str()?.to_string();
+    if backup_stamp(complete).as_deref() != Some(base.as_str()) {
+        return None;
+    }
+    let mut outer: Value = serde_json::from_str(complete).ok()?;
+    let ids = recent.remove("__chatIds");
+    let changed = recent.remove(key);
+    if let (Some(Value::Array(ids)), Some(Value::String(changed))) = (ids, changed) {
+        let mut inner: Value = serde_json::from_str(outer.get(key)?.as_str()?).ok()?;
+        let mut newer: Value = serde_json::from_str(&changed).ok()?;
+        let mut by_id = std::collections::HashMap::new();
+        for list in [inner.pointer_mut("/state/conversations")?.take(), newer.pointer_mut("/state/conversations")?.take()] {
+            let Value::Array(list) = list else { return None };
+            for chat in list {
+                if let Some(id) = chat.get("id").and_then(|v| v.as_str()).map(str::to_string) {
+                    by_id.insert(id, chat);
+                }
+            }
+        }
+        let ordered = ids.iter().filter_map(|id| by_id.remove(id.as_str()?)).collect();
+        let state = newer.get_mut("state")?;
+        *state.get_mut("conversations")? = Value::Array(ordered);
+        *inner.get_mut("state")? = state.take();
+        // The mark ties the value to rows in the WebView's own storage. This
+        // is another value now.
+        inner.as_object_mut()?.remove("journal");
+        *outer.get_mut(key)? = Value::String(inner.to_string());
+    }
+    for (name, value) in recent {
+        if !name.starts_with("__") && value.is_string() {
+            outer.as_object_mut()?.insert(name, value);
+        }
+    }
+    Some(outer.to_string())
+}
+
+/// The live backup as a restore sees it: the complete file with the small one.
+fn current_backup(dir: &std::path::Path) -> Option<String> {
+    let complete = std::fs::read_to_string(dir.join("store_backup.json")).ok()?;
+    match std::fs::read_to_string(dir.join(RECENT_BACKUP)) {
+        Ok(recent) => Some(with_recent(&complete, &recent).unwrap_or(complete)),
+        Err(_) => Some(complete),
+    }
+}
+
+/// Write the small backup. Refused when the complete file is not the one the
+/// caller builds on: then the caller writes a complete one.
+pub(crate) fn write_recent_backup(dir: &std::path::Path, data: &str) -> Result<(), String> {
+    #[derive(serde::Deserialize)]
+    struct Base {
+        #[serde(rename = "__base")]
+        base: String,
+    }
+    let base = serde_json::from_str::<Base>(data).map_err(|e| e.to_string())?.base;
+    let complete = std::fs::read_to_string(dir.join("store_backup.json")).map_err(|e| os_error::english(&e))?;
+    if backup_stamp(&complete).as_deref() != Some(base.as_str()) {
+        return Err("the complete backup is another one".into());
+    }
+    let tmp = dir.join("store_backup.recent.tmp");
+    {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&tmp).map_err(|e| os_error::english(&e))?;
+        file.write_all(data.as_bytes()).map_err(|e| os_error::english(&e))?;
+        file.sync_all().map_err(|e| os_error::english(&e))?;
+    }
+    std::fs::rename(&tmp, dir.join(RECENT_BACKUP)).map_err(|e| os_error::english(&e))
+}
+
+/// The small backup between two complete ones (GH #475).
+#[tauri::command]
+pub fn backup_stores_recent(data: String) -> Result<(), String> {
+    let _one = BACKUP_FILES.lock().unwrap_or_else(|e| e.into_inner());
+    write_recent_backup(&persistent_dir()?, &data)
+}
+
 /// Read the store backup, falling back through the rotated generations when
 /// the newest file cannot be read as a backup at all. Plain read, for the
 /// native callers that only look inside (the onboarding decision).
 pub fn read_store_backup() -> Result<Option<String>, String> {
     let dir = persistent_dir()?;
-    Ok(pick_backup(
-        backup_candidates(&dir)
-            .into_iter()
-            .filter_map(|p| std::fs::read_to_string(p).ok()),
-    ))
+    let live = dir.join("store_backup.json");
+    Ok(pick_backup(backup_candidates(&dir).into_iter().filter_map(|p| {
+        if p == live { current_backup(&dir) } else { std::fs::read_to_string(p).ok() }
+    })))
 }
 
 /// Restore stores from the %APPDATA% backup, for the WebView.
@@ -1263,6 +1370,76 @@ mod tests {
         let incoming = r#"{"chat-conversations":"{\"state\":{\"conversations\":[]}}"}"#;
         assert!(keys_lost(previous, incoming).is_empty());
         assert_eq!(merged_backup(previous, incoming, &[]), incoming);
+    }
+
+    /// GH #475: a complete backup and the small one that belongs to it.
+    fn backup_pair() -> (String, String) {
+        let chats = |list: serde_json::Value, active: &str| {
+            serde_json::json!({"state": {"conversations": list, "activeConversationId": active}, "version": 0, "journal": "m1"}).to_string()
+        };
+        let complete = serde_json::json!({
+            "__ts": "T1", "chat-settings": "old", "lu-skills": "kept",
+            "chat-conversations": chats(serde_json::json!([
+                {"id": "a", "messages": [1]}, {"id": "b", "messages": [1]}, {"id": "gone", "messages": [1]}
+            ]), "a"),
+        });
+        let recent = serde_json::json!({
+            "__base": "T1", "__ts": "T2", "chat-settings": "new", "__chatIds": ["new", "b", "a"],
+            "chat-conversations": chats(serde_json::json!([
+                {"id": "new", "messages": [7]}, {"id": "b", "messages": [1, 2]}
+            ]), "new"),
+        });
+        (complete.to_string(), recent.to_string())
+    }
+
+    #[test]
+    fn a_restore_puts_the_small_backup_into_the_complete_one() {
+        let (complete, recent) = backup_pair();
+        let whole: serde_json::Value = serde_json::from_str(&with_recent(&complete, &recent).unwrap()).unwrap();
+        assert_eq!(whole["chat-settings"], "new");
+        assert_eq!(whole["lu-skills"], "kept");
+        assert!(whole.get("__base").is_none() && whole.get("__chatIds").is_none());
+        let chats: serde_json::Value = serde_json::from_str(whole["chat-conversations"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            chats["state"]["conversations"],
+            serde_json::json!([{"id": "new", "messages": [7]}, {"id": "b", "messages": [1, 2]}, {"id": "a", "messages": [1]}])
+        );
+        assert_eq!(chats["state"]["activeConversationId"], "new");
+        assert!(chats.get("journal").is_none());
+    }
+
+    #[test]
+    fn a_small_backup_of_another_complete_one_is_ignored() {
+        let (complete, recent) = backup_pair();
+        assert!(with_recent(&complete.replace("T1", "T9"), &recent).is_none());
+        assert!(with_recent(&complete, "half a fi").is_none());
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert!(write_recent_backup(dir, &recent).is_err(), "no complete backup yet");
+        std::fs::write(dir.join("store_backup.json"), complete.replace("T1", "T9")).unwrap();
+        assert!(write_recent_backup(dir, &recent).is_err());
+        assert!(!dir.join(RECENT_BACKUP).exists());
+        // A crash between the new complete file and the removal of the old small one.
+        std::fs::write(dir.join(RECENT_BACKUP), &recent).unwrap();
+        assert_eq!(current_backup(dir).unwrap(), complete.replace("T1", "T9"));
+
+        std::fs::write(dir.join("store_backup.json"), &complete).unwrap();
+        write_recent_backup(dir, &recent).unwrap();
+        assert!(current_backup(dir).unwrap().contains("[1,2]"));
+    }
+
+    #[test]
+    fn clearing_the_backup_reaches_the_small_one_too() {
+        let (complete, recent) = backup_pair();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        std::fs::write(dir.join("store_backup.json"), &complete).unwrap();
+        write_recent_backup(dir, &recent).unwrap();
+        let keep = ["a".to_string()].into_iter().collect();
+        clear_chats_outside(dir, &keep).unwrap();
+        let left = backup_chat_ids(&current_backup(dir).unwrap()).unwrap();
+        assert_eq!(left, keep);
     }
 
     #[test]
