@@ -39,6 +39,9 @@ describe('models whose levels Ollama names', () => {
   it('Nemotron 3.5: its shorter level, and plain on is the full one', () => {
     expect(wire(named(false, true, 'medium'))).toEqual({ medium: 'medium', max: true })
   })
+  it('gpt-oss on an Ollama that names no levels yet', () => {
+    expect(levels({ capabilities: ['completion', 'thinking'], details: { family: 'gptoss' }, template: '{{ .Prompt }}' })).toEqual(['low', 'medium', 'high'])
+  })
   it('on and off only (Qwen 3.5, Gemma 4, LFM3, GLM 4.7): no levels', () => {
     expect(levels(named(false, true))).toBeNull()
     expect(levels(named(true))).toBeNull()

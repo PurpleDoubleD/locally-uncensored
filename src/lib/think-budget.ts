@@ -73,24 +73,6 @@ export function thinkBudgetForRequest(thinking: boolean | undefined, budget: unk
   return n > 0 ? n : undefined
 }
 
-/**
- * The last words of a thought that ran into its budget, written by the engine
- * right before the end tag. Cut off without them a model carries on thinking,
- * now in the answer (measured on Qwen 3.5 4B, nachweise/400/denkstufen.md).
- * The sentence is the one Qwen's own documentation closes a thought with.
- */
-export const THOUGHT_CUT_MESSAGE =
-  '\n\nConsidering the limited time by the user, I have to give the solution based on the thinking directly now.\n'
-
-/** Limit the thought of this request, in the fields llama.cpp reads. */
-export function capThought(
-  body: { thinking_budget_tokens?: number; reasoning_budget_message?: string },
-  tokens: number,
-): void {
-  body.thinking_budget_tokens = tokens
-  body.reasoning_budget_message = THOUGHT_CUT_MESSAGE
-}
-
 /** The short line under the field: what the number does on THIS backend. */
 export function thinkBudgetHint(support: ThinkBudgetSupport, budget: number): string {
   if (support === 'none') return 'Not supported by this backend.'

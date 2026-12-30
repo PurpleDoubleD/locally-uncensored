@@ -286,7 +286,7 @@ function FirstPage({ chatKey: key }: { chatKey: string }) {
               <Segmented
                 label={S.effort}
                 value={thinking.effort}
-                onChange={(next) => useSettingsStore.getState().updateSettings({ reasoningEffort: next })}
+                onChange={(next) => useSettingsStore.getState().updateSettings({ reasoningEffort: next, ...(thinking.effortLocal ? { localEffortChosen: true } : {}) })}
                 options={thinking.effortSteps.map((value) => ({ value, label: S.effortLevels[value] ?? value, testid: `m-options-effort-${value}` }))}
                 testid="m-options-effort"
                 el="C5.3"

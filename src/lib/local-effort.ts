@@ -1,5 +1,5 @@
 import { asRecordArray, asString, asStringArray, prop } from '../types/json-guards'
-import { capThought, normalizeThinkBudget } from './think-budget'
+import { normalizeThinkBudget } from './think-budget'
 
 /**
  * Reasoning effort for local backends (issue 176).
@@ -129,7 +129,6 @@ export interface EffortBody {
   reasoning_effort?: string
   chat_template_kwargs?: Record<string, unknown>
   thinking_budget_tokens?: number
-  reasoning_budget_message?: string
 }
 
 /**
@@ -149,7 +148,7 @@ export function applyLocalEffort(body: EffortBody, server: LocalEffortServer, ow
       body.chat_template_kwargs = { ...(body.chat_template_kwargs ?? {}), reasoning_effort: rung }
       const budget = ENGINE_EFFORT_BUDGET[rung]
       if (normalizeThinkBudget(ownBudget) === 0 && body.thinking_budget_tokens === undefined && budget) {
-        capThought(body, budget)
+        body.thinking_budget_tokens = budget
       }
       return
     }

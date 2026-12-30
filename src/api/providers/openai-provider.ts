@@ -40,7 +40,7 @@ import { bundledCtxTrain } from '../engine'
 import { isLocalTransportFailure, localBackendUnreachableMessage, remoteBackendUnreachableMessage } from '../../lib/local-backend-transport'
 import { applyTemplateContract } from './normalize-system'
 import { clampEffort, hasEffortLadder, DEFAULT_EFFORT } from '../../lib/effort'
-import { capThought, thinkBudgetForRequest } from '../../lib/think-budget'
+import { thinkBudgetForRequest } from '../../lib/think-budget'
 import { chatFirstReplyMs, FIRST_REPLY_TIMEOUT } from '../../lib/chat-reply-timeout'
 import {
   applyLocalEffort, isKoboldVersion, isLmStudioV1Models, lmStudioEffortLevels, localEffortNote,
@@ -146,8 +146,6 @@ export interface OpenAIChatRequest {
   /** Think budget for the bundled engine only (llama-server b9949 reads it
    *  per request, tools/server/server-common.cpp). Never sent anywhere else. */
   thinking_budget_tokens?: number
-  /** Text the engine writes before it closes a thought at the budget. */
-  reasoning_budget_message?: string
   stream_options?: { include_usage: boolean }
   /** Constrained output (ChatOptions.jsonSchema). Never sent to LU Cloud. */
   response_format?: { type: 'json_schema'; json_schema: { name: string; schema: Record<string, unknown> } }
@@ -817,7 +815,7 @@ export class OpenAIProvider implements ProviderClient {
   private applyThinkBudget(body: OpenAIChatRequest, options?: ChatOptions): void {
     if (this.config.managed !== true) return
     const budget = thinkBudgetForRequest(options?.thinking, options?.thinkingBudget)
-    if (budget !== undefined) capThought(body, budget)
+    if (budget !== undefined) body.thinking_budget_tokens = budget
   }
 
   /**

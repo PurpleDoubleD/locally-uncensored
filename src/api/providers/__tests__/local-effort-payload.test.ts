@@ -15,7 +15,6 @@
  * Run: npx vitest run src/api/providers/__tests__/local-effort-payload.test.ts
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { THOUGHT_CUT_MESSAGE } from '../../../lib/think-budget'
 import type { ProviderConfig, ChatStreamChunk } from '../types'
 import type { OpenAIChatRequest } from '../openai-provider'
 
@@ -133,18 +132,6 @@ describe('LU Engine (llama-server b9949, b11960): template variable plus budget'
     expect(high.thinking_budget_tokens).toBe(16384)
     expect(high.chat_template_kwargs?.reasoning_effort).toBe('high')
     expect('thinking_budget_tokens' in max).toBe(false)
-  })
-
-  it('a budget comes with the words that close the thought, or the model thinks on in the answer', async () => {
-    const p = await makeOpenAI(ENGINE)
-    const send = (o: object) => drain(p.chatStream('qwen3-8b', [{ role: 'user', content: 'hi' }], { thinking: true, effortLevels: levels, ...o }))
-    await send({ reasoningEffort: 'low', localEffortChosen: true })
-    await send({ thinkingBudget: 2000 })
-    await send({ reasoningEffort: 'max', localEffortChosen: true })
-    const bodies = sent.filter((s) => s.url.endsWith('/chat/completions')).map((s) => s.body)
-    expect(bodies[0].reasoning_budget_message).toBe(THOUGHT_CUT_MESSAGE)
-    expect(bodies[1].reasoning_budget_message).toBe(THOUGHT_CUT_MESSAGE)
-    expect('reasoning_budget_message' in bodies[2]).toBe(false)
   })
 
   it('Think off sends no rung at all', async () => {

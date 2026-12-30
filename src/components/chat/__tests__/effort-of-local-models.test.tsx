@@ -74,7 +74,7 @@ describe('an Ollama model', () => {
     world.show = { capabilities: ['thinking'], thinking: { values: [false, true], default: true } }
     show(ollama('gemma4:e2b'))
     await waitFor(() => expect(greyed()).not.toBeNull())
-    expect(greyed()!.getAttribute('title')).toContain('This model only has thinking on or off in Ollama.')
+    expect(greyed()!.getAttribute('title')).toContain('Ollama lists no thinking levels for this model.')
     expect(button()).toBeNull()
   })
 

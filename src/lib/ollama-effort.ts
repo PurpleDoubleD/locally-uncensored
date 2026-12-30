@@ -26,7 +26,7 @@ export interface OllamaEffort {
   wire: Partial<Record<'low' | 'medium' | 'high' | 'max', OllamaThink>>
 }
 
-export const OLLAMA_NO_LEVELS_NOTE = 'This model only has thinking on or off in Ollama.'
+export const OLLAMA_NO_LEVELS_NOTE = 'Ollama lists no thinking levels for this model.'
 
 const LADDER = ['low', 'medium', 'high', 'max'] as const
 
@@ -78,6 +78,9 @@ export function ollamaEffortFromShow(show: unknown): OllamaEffort | null {
   const values = prop(prop(show, 'thinking'), 'values')
   if (Array.isArray(values)) return fromNamedValues(values)
   if (!asStringArray(prop(show, 'capabilities')).includes('thinking')) return null
+  // An Ollama from before the `thinking` block takes these three for gpt-oss.
+  const family = asString(prop(prop(show, 'details'), 'family'))
+  if (family === 'gptoss' || family === 'gpt-oss') return fromNamedValues(['low', 'medium', 'high'])
   return fromTemplate(asString(prop(show, 'template')) ?? '')
 }
 
