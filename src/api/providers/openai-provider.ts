@@ -45,7 +45,7 @@ import { chatFirstReplyMs, FIRST_REPLY_TIMEOUT } from '../../lib/chat-reply-time
 import {
   applyLocalEffort, isKoboldVersion, isLmStudioV1Models, lmStudioEffortLevels, localEffortNote,
   templateReadsEffort, templateThinks, reportsEffortLevels, templateRungs, templateRungFor, effortThatSwitchesOn,
-  ENGINE_EFFORT_LEVELS, KOBOLD_EFFORT_LEVELS, LLAMACPP_EFFORT_LEVELS, NO_THINKING_NOTE,
+  budgetServerLevels, KOBOLD_EFFORT_LEVELS, LLAMACPP_EFFORT_LEVELS, NO_THINKING_NOTE,
   type LocalEffortServer, type TemplateRungs,
 } from '../../lib/local-effort'
 
@@ -844,7 +844,9 @@ export class OpenAIProvider implements ProviderClient {
   private async localEffortFor(model: string): Promise<{ levels?: string[]; note?: string }> {
     const server = await this.localEffortServer()
     if (server === 'kobold') return { levels: [...KOBOLD_EFFORT_LEVELS] }
-    if (server === 'llamacpp-budget') return { levels: [...ENGINE_EFFORT_LEVELS] }
+    if (server === 'llamacpp-budget') {
+      return { levels: budgetServerLevels(await this.serverFact('props', `${serverRoot(this.baseUrl)}/props`)) }
+    }
     if (server === 'llamacpp') return { levels: [...LLAMACPP_EFFORT_LEVELS] }
     if (server === 'lmstudio') {
       const levels = lmStudioEffortLevels(await this.serverFact('lmsV1Models', `${serverRoot(this.baseUrl)}/api/v1/models`), model)

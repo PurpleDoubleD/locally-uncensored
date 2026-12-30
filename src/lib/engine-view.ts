@@ -58,7 +58,7 @@ import { singleModelSlot } from './capabilities'
 import { runEngineResume } from './engine-resume-policy'
 import { engineStartIsWorthRetrying } from './engine-start-failure'
 import { LU_ENGINE_NAME } from './engine-name'
-import { NO_THINKING_NOTE, templateThinks } from './local-effort'
+import { budgetServerLevels, NO_THINKING_NOTE } from './local-effort'
 import { log } from './logger'
 
 /* ---------- what is known ---------- */
@@ -94,8 +94,8 @@ interface EngineFacts {
   memoryNote: string | null
   /** Bare model name to "the thinking switch of the engine works for it". */
   thinking: Record<string, boolean>
-  /** Bare model name to why it has no thinking levels, '' for no sentence. */
-  noLevels: Record<string, string>
+  /** Bare model name to the thinking levels its template has, [] for none. */
+  levels: Record<string, string[]>
 }
 
 const useEngineFacts = create<EngineFacts>(() => ({
@@ -105,7 +105,7 @@ const useEngineFacts = create<EngineFacts>(() => ({
   skipped: null,
   memoryNote: null,
   thinking: {},
-  noLevels: {},
+  levels: {},
 }))
 
 export const NO_ROOM_NOTE = 'This model does not fit into the memory of this device right now, so it was not loaded ahead.'
@@ -199,25 +199,27 @@ export function withEngineThinking<T extends AIModel>(models: T[], facts: Record
 /** For hooks/useModels.ts: a fresh list keeps what the engine already said about its rows. */
 export function applyEngineThinking<T extends AIModel>(models: T[]): T[] {
   const facts = useEngineFacts.getState()
-  return withoutEngineLevels(withEngineThinking(models, facts.thinking, thinkingHint), facts.noLevels, singleModelSlot())
+  return withEngineLevels(withEngineThinking(models, facts.thinking, thinkingHint), facts.levels, singleModelSlot())
 }
 
 /**
- * Pure: the levels taken off the engine rows that have none.
+ * Pure: the levels the running engine named for its rows.
  *
  * `api/engine.ts` gives every engine row the four levels, because before a
- * model has run nobody knows better. Gone again for a model whose template
- * does not think, and for every row on a phone: the engine there closes a
- * thought by its own rule (engine_inproc.rs, think_budget) and reads no level.
+ * model has run nobody knows better. Corrected here once it has run, down to
+ * none for a model that does not think. None at all on a phone: the engine
+ * there closes a thought by its own rule (engine_inproc.rs, think_budget) and
+ * reads no level.
  */
-export function withoutEngineLevels<T extends AIModel>(models: T[], noLevels: Record<string, string>, phone: boolean): T[] {
+export function withEngineLevels<T extends AIModel>(models: T[], known: Record<string, string[]>, phone: boolean): T[] {
   let changed = false
   const next = models.map((row) => {
     if (row.provider !== 'openai' || row.providerName !== LU_ENGINE_NAME || !('effortLevels' in row) || !row.effortLevels) return row
-    const why = phone ? '' : noLevels[builtinModelNameFromPath(bareBuiltinModelName(row.name))]
-    if (why === undefined) return row
+    const levels = phone ? [] : known[builtinModelNameFromPath(bareBuiltinModelName(row.name))]
+    if (levels === undefined || levels.join() === row.effortLevels.join()) return row
     changed = true
-    return { ...row, effortLevels: undefined, effortLocal: undefined, effortNote: why || undefined }
+    if (levels.length > 0) return { ...row, effortLevels: levels }
+    return { ...row, effortLevels: undefined, effortLocal: undefined, effortNote: phone ? undefined : NO_THINKING_NOTE }
   })
   return changed ? next : models
 }
@@ -282,7 +284,8 @@ async function learnThinking(modelPath: string): Promise<void> {
   const facts = useEngineFacts.getState()
   const patch: Partial<EngineFacts> = {}
   if (thinks !== null && facts.thinking[name] !== thinks) patch.thinking = { ...facts.thinking, [name]: thinks }
-  if (templateThinks(props) === false && facts.noLevels[name] === undefined) patch.noLevels = { ...facts.noLevels, [name]: NO_THINKING_NOTE }
+  const levels = budgetServerLevels(props)
+  if (levels) patch.levels = { ...facts.levels, [name]: levels }
   if (Object.keys(patch).length === 0) return
   useEngineFacts.setState(patch)
   const store = useModelStore.getState()

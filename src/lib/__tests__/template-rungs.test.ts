@@ -7,7 +7,7 @@
  * Run: npx vitest run src/lib/__tests__/template-rungs.test.ts
  */
 import { describe, expect, it } from 'vitest'
-import { effortThatSwitchesOn, reportsEffortLevels, templateRungFor, templateRungs, templateThinks } from '../local-effort'
+import { budgetServerLevels, effortThatSwitchesOn, reportsEffortLevels, templateRungFor, templateRungs, templateThinks } from '../local-effort'
 
 const T = {
   qwen38: { levels: ['low', 'medium', 'xhigh'], rejected: ['minimal', 'high', 'max'] },
@@ -51,6 +51,16 @@ it('Think on names the word only where the effort is the switch', () => {
   expect(effortThatSwitchesOn(T.mistral4)).toBe('high')
   for (const [name, r] of Object.entries(T)) if (name !== 'mistral4') expect(effortThatSwitchesOn(r), name).toBeUndefined()
   expect(effortThatSwitchesOn(undefined)).toBeUndefined()
+})
+
+it('the levels offered: four by way of the budget, three on gpt-oss, none without thinking', () => {
+  const props = (chat_template: string, levels: string[]) => ({ chat_template, chat_template_caps: { reasoning_effort_levels: levels } })
+  expect(budgetServerLevels(props('<think>', []))).toEqual(['low', 'medium', 'high', 'max'])
+  expect(budgetServerLevels(props('reasoning_effort', T.qwen38.levels))).toEqual(['low', 'medium', 'high', 'max'])
+  expect(budgetServerLevels(props('reasoning_effort', T.inkling2.levels))).toEqual(['low', 'medium', 'high', 'max'])
+  expect(budgetServerLevels(props('reasoning_effort', T.gptOss.levels))).toEqual(['low', 'medium', 'high'])
+  expect(budgetServerLevels(props('<|user|>', []))).toEqual([])
+  expect(budgetServerLevels({})).toBeUndefined()
 })
 
 it('reads /props', () => {

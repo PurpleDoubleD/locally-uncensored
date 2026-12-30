@@ -115,6 +115,26 @@ export function reportsEffortLevels(props: unknown): boolean {
   return Array.isArray(prop(prop(props, 'chat_template_caps'), 'reasoning_effort_levels'))
 }
 
+/**
+ * The levels of the model a llama.cpp with a token budget has loaded, [] for
+ * one that does not think, undefined when the server says too little.
+ *
+ * Four for every model, by way of the budget, with one exception: gpt-oss has
+ * the three OpenAI trained and nothing above them, and its thoughts ran past
+ * the budget (nachweise/400/denkstufen.md), so a Max there would be High.
+ */
+export function budgetServerLevels(props: unknown): string[] | undefined {
+  const thinks = templateThinks(props)
+  if (thinks === undefined) return undefined
+  if (!thinks) return []
+  return printsAnyWord(templateEffortLevels(props) ?? []) ? ['low', 'medium', 'high'] : [...ENGINE_EFFORT_LEVELS]
+}
+
+/** gpt-oss prints whatever word it is given, so llama.cpp lists every one. */
+function printsAnyWord(levels: readonly string[]): boolean {
+  return ['minimal', 'xhigh', 'max'].every((l) => levels.includes(l))
+}
+
 /** Why a local model shows the effort control greyed out. */
 export function localEffortNote(server: LocalEffortServer): string {
   switch (server) {
@@ -242,7 +262,7 @@ export function templateRungFor(rung: string, rungs: TemplateRungs | undefined):
   if (rung !== 'max') return fitRungToTemplate(rung, rungs?.levels)
   if (!rungs) return 'high'
   const { levels, rejected } = rungs
-  if (['minimal', 'xhigh', 'max'].every((l) => levels.includes(l))) return 'high'
+  if (printsAnyWord(levels)) return 'high'
   if (levels.includes('max')) return 'max'
   if (!rejected) return fitRungToTemplate('high', levels)
   if (!rejected.includes('max')) return undefined
