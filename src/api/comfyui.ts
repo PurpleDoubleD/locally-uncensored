@@ -21,6 +21,7 @@ import type { CastMode, CharacterRegion } from './character-regions'
 // jetzt in model-bundles.ts, das beide Seiten statisch lesen.
 import { getImageBundles, getVideoBundles, getRetiredBundles } from './model-bundles'
 import { isQwenEnhancerFile } from '../lib/render/qwen-enhancer'
+import { pickEncoderFile } from '../lib/render/encoder-tier'
 import { pickQwenEncoder, qwenEncoderFile, type QwenEncoderChoice } from '../lib/render/qwen-text-encoder'
 import { COMPONENT_REGISTRY, type ComponentSpec } from './component-registry'
 import { RETIRED_MODEL_LINE, isRetiredModelName } from '../lib/retired-models'
@@ -2056,15 +2057,6 @@ function isMinimaxEncoder(name: string): boolean {
   return name.toLowerCase().includes('minimax')
 }
 
-/** The file to load when one encoder is installed in several sizes: a
- *  quantized one (fp8 / int8) before the full bf16, otherwise the first in
- *  ComfyUI's list. "bf16" sorts first by name, and LU puts that file there
- *  itself for training on Krea 2 (train-bases.ts). It takes 3.9 GB more video
- *  memory, and a style reference run on 24 GB died of it (GH #471). */
-function smallTierFirst(names: string[]): string | undefined {
-  return names.find((n) => /fp8|int8/i.test(n)) ?? names[0]
-}
-
 /** An empty ComfyUI list still names the file this family needs, so Create
  *  can offer it as a download instead of "a VAE for your model type". */
 function retiredFileMissing(what: string, file: string): Error {
@@ -2439,7 +2431,7 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     // FLUX.3 reads Qwen3-VL 4B (CLIPLoader type flux3). The 8B sibling
     // belongs to Qwen-Image 2.1 and the plain Qwen3 4B to FLUX 2 / Z-Image;
     // both are other widths, so neither may answer here.
-    const match = smallTierFirst(clips.filter(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)) && !isMinimaxEncoder(c)))
+    const match = pickEncoderFile(clips.filter(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c)) && !isMinimaxEncoder(c)))
     if (match) return match
     throw new Error(`No FLUX.3 text encoder found. Download "qwen3vl_4b_int8_convrot.safetensors" from the Model Manager.`)
   }
@@ -2449,7 +2441,7 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     // qwen3vl_4b_fp8_scaled), so match on the qwen3vl family, not one filename.
     // The 8B file is excluded throughout: it belongs to Qwen-Image 2.1, and
     // since that bundle landed in the Model Manager a box can hold both.
-    const match = smallTierFirst(clips.filter(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c))))
+    const match = pickEncoderFile(clips.filter(c => /qwen3[._-]?vl[._-]?4b/.test(lower(c))))
       || clips.find(c => (lower(c).includes('qwen3vl') || lower(c).includes('qwen3_vl')) && !isQwen3vl8b(c) && !isMinimaxEncoder(c))
       || clips.find(c => lower(c).includes('qwen') && lower(c).includes('vl') && !isQwen3vl8b(c) && !isMinimaxEncoder(c))
     if (match) return match
@@ -2462,15 +2454,16 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     throw new Error(`No FLUX text encoder (T5) found. Download "t5xxl_fp8_e4m3fn.safetensors" from the Model Manager.`)
   }
   if (modelType === 'hunyuan') {
-    // HunyuanVideo 1.5 uses Qwen 2.5 VL, older versions use llava_llama3
-    const match = clips.find(c => lower(c).includes('qwen') && !isMinimaxEncoder(c))
+    // HunyuanVideo 1.5 uses Qwen 2.5 VL, older versions use llava_llama3.
+    // Nothing else may answer: a loose "qwen" handed it Krea 2's qwen3vl_4b,
+    // which sorts first, and umt5 is Wan's encoder.
+    const match = pickEncoderFile(clips.filter(c => /qwen[._-]?2[._-]?5[._-]?vl/.test(lower(c))))
       || clips.find(c => lower(c).includes('llava'))
-      || clips.find(c => lower(c).includes('umt5'))
     if (match) return match
     throw new Error(`No HunyuanVideo text encoder found. Download "qwen_2.5_vl_7b_fp8_scaled.safetensors" from the Model Manager.`)
   }
   if (modelType === 'wan') {
-    const match = clips.find(c => lower(c).includes('umt5') || lower(c).includes('wan'))
+    const match = pickEncoderFile(clips.filter(c => lower(c).includes('umt5') || lower(c).includes('wan')))
       || clips.find(c => lower(c).includes('t5'))
     if (match) return match
     throw new Error(`No Wan text encoder found. Download "umt5_xxl_fp8_e4m3fn_scaled.safetensors" from the Model Manager.`)
@@ -2478,7 +2471,7 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
   if (modelType === 'ltx') {
     // LTX 2.3 reads Gemma 3. The Gemma 4 encoders belong to LTX 2.5 and would
     // be refused by a 2.3 graph.
-    const match = clips.find(c => lower(c).includes('gemma') && !lower(c).includes('gemma4'))
+    const match = pickEncoderFile(clips.filter(c => lower(c).includes('gemma') && !lower(c).includes('gemma4')))
     if (match) return match
     throw new Error(`No LTX Video text encoder found. Download "gemma_3_12B_it_fp8_scaled.safetensors" from the Model Manager.`)
   }
@@ -2502,6 +2495,8 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     throw retiredFileMissing('text encoder', 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors')
   }
   if (modelType === 'mochi') {
+    // The first T5, so fp16 before fp8: ComfyUI's page for Mochi says the fp8
+    // files give lower quality. findFluxCLIPPair keeps fp16 for FLUX.1 too.
     const match = clips.find(c => lower(c).includes('t5') && !lower(c).includes('umt5') && !lower(c).includes('oldt5'))
     if (match) return match
     throw new Error(`No Mochi text encoder found. Download "t5xxl_fp16.safetensors" from the Model Manager.`)
@@ -2518,8 +2513,8 @@ export async function findMatchingCLIP(modelType: ModelType, activeModelName?: s
     throw new Error(`No CogVideoX text encoder found. Download "t5xxl_fp16.safetensors" from the Model Manager.`)
   }
   if (modelType === 'framepack') {
-    const match = clips.find(c => lower(c).includes('llava') || (lower(c).includes('qwen') && !isMinimaxEncoder(c)))
-      || clips.find(c => lower(c).includes('umt5'))
+    // A HunyuanVideo 1.0 model: llava_llama3, no Qwen file and no umt5.
+    const match = clips.find(c => lower(c).includes('llava'))
     if (match) return match
     throw new Error(`No FramePack text encoder found. Download "llava_llama3_fp8_scaled.safetensors" from the Model Manager.`)
   }
