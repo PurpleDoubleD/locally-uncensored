@@ -49,7 +49,7 @@ describe('think budget in the sampling popup', () => {
     openPopup()
     expect(field().disabled).toBe(false)
     expect(field().value).toBe('0')
-    expect(hint()).toBe('Auto: follows the effort setting. Low 1024, Medium 4096, High no limit.')
+    expect(hint()).toBe('Auto: follows the effort setting. Low 1024, Medium 4096, High 16384, Max no limit.')
     fireEvent.change(field(), { target: { value: '2048' } })
     expect(useSettingsStore.getState().settings.thinkingBudget).toBe(2048)
     expect(hint()).toBe('Thinking stops after this many tokens.')

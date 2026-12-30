@@ -60,7 +60,8 @@ export class OllamaTimeoutError extends CallTimeoutError {
  */
 type OllamaTagsEntry = Omit<
   OllamaModel,
-  'type' | 'provider' | 'providerName' | 'contextLength' | 'supportsTools' | 'supportsVision'
+  | 'type' | 'provider' | 'providerName' | 'contextLength' | 'supportsTools' | 'supportsVision'
+  | 'thinkMode' | 'effortLevels' | 'effortNote' | 'effortLocal'
 > & { capabilities?: unknown }
 
 export async function listModels(): Promise<OllamaModel[]> {
@@ -101,6 +102,9 @@ export async function listModels(): Promise<OllamaModel[]> {
     // model whose name matched a vision family got the image even when it was
     // imported without its projector. Absent field stays undefined.
     supportsVision: Array.isArray(m.capabilities) ? m.capabilities.includes("vision") : undefined,
+    // Only the yes is taken over. A model without the entry keeps the answer
+    // its name gives, and a wrong one is corrected by Ollama's own refusal.
+    ...(Array.isArray(m.capabilities) && m.capabilities.includes("thinking") ? { thinkMode: "toggle" as const } : {}),
   }))
 }
 

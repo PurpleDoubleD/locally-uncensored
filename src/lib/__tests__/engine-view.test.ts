@@ -91,6 +91,7 @@ import {
   setEnginePreloadFitCheck,
   thinkingFromProps,
   withEngineThinking,
+  withEngineLevels,
   type EngineViewInput,
 } from '../engine-view'
 
@@ -381,6 +382,17 @@ describe('the thinking switch of the engine lands on its own row', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
     const on = withEngineThinking(rows() as any, { 'Gemma-4-E2B-Q4_K_M': true }) as Array<{ name: string; thinkMode?: string }>
     expect(on[1].thinkMode).toBe('toggle')
+  })
+  it('the levels follow the running engine: three, none, and none on a phone, whose engine reads none', () => {
+    const withLevels = () => rows().map((r) => ({ ...r, effortLevels: ['low', 'max'], effortLocal: true }))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const out = withEngineLevels(withLevels() as any, { 'Qwen3-0.6B-Q4_K_M': [], 'Gemma-4-E2B-Q4_K_M': ['low'] }, false) as Array<{ effortLevels?: string[]; effortNote?: string }>
+    expect(out.map((r) => r.effortLevels)).toEqual([undefined, ['low'], ['low', 'max']])
+    expect(out[0].effortNote).toBe('This model has no thinking to set a level for.')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    const phone = withEngineLevels(withLevels() as any, {}, true) as Array<{ effortLevels?: string[]; effortNote?: string }>
+    expect(phone.map((r) => r.effortLevels)).toEqual([undefined, undefined, ['low', 'max']])
+    expect(phone[0].effortNote).toBeUndefined()
   })
   it('hands back the same list when nothing changes, so no store is written for nothing', () => {
     const list = rows()

@@ -100,7 +100,7 @@ afterEach(() => {
 })
 
 describe('LU Engine (llama-server b9949, b11960): template variable plus budget', () => {
-  const levels = ['low', 'medium', 'high']
+  const levels = ['low', 'medium', 'high', 'max']
 
   it('Low goes into the template and sets a 1024 token budget when the Think budget is Auto', async () => {
     const p = await makeOpenAI(ENGINE)
@@ -121,13 +121,17 @@ describe('LU Engine (llama-server b9949, b11960): template variable plus budget'
     expect(chatBody().chat_template_kwargs?.reasoning_effort).toBe('medium')
   })
 
-  it('High sets no budget, as every request did before', async () => {
+  it('High caps at 16384, Max sets no budget, as every request did before', async () => {
     const p = await makeOpenAI(ENGINE)
-    await drain(p.chatStream('qwen3-8b', [{ role: 'user', content: 'hi' }], {
-      thinking: true, reasoningEffort: 'high', localEffortChosen: true, effortLevels: levels,
-    }))
-    expect('thinking_budget_tokens' in chatBody()).toBe(false)
-    expect(chatBody().chat_template_kwargs?.reasoning_effort).toBe('high')
+    for (const reasoningEffort of ['high', 'max']) {
+      await drain(p.chatStream('qwen3-8b', [{ role: 'user', content: 'hi' }], {
+        thinking: true, reasoningEffort, localEffortChosen: true, effortLevels: levels,
+      }))
+    }
+    const [high, max] = sent.filter((s) => s.url.endsWith('/chat/completions')).map((s) => s.body)
+    expect(high.thinking_budget_tokens).toBe(16384)
+    expect(high.chat_template_kwargs?.reasoning_effort).toBe('high')
+    expect('thinking_budget_tokens' in max).toBe(false)
   })
 
   it('Think off sends no rung at all', async () => {
@@ -169,10 +173,10 @@ describe('LU Engine (llama-server b9949, b11960): template variable plus budget'
     expect(chatBody().thinking_budget_tokens).toBe(1024)
   })
 
-  it('every engine model offers the three rungs', async () => {
+  it('every engine model offers the four rungs', async () => {
     const { bundledToAIModels } = await import('../../engine')
     const [row] = bundledToAIModels([{ name: 'qwen3-8b.gguf', path: '/m/qwen3-8b.gguf', size: 1 } as never])
-    expect(row.effortLevels).toEqual(['low', 'medium', 'high'])
+    expect(row.effortLevels).toEqual(['low', 'medium', 'high', 'max'])
   })
 })
 
@@ -239,6 +243,31 @@ describe('self-hosted llama.cpp: only when the template reads reasoning_effort',
     }))
     expect(chatBody().chat_template_kwargs).toEqual({ enable_thinking: true, reasoning_effort: 'low' })
     expect('thinking_budget_tokens' in chatBody()).toBe(false)
+  })
+
+  it('a llama.cpp that lists the rungs reads the budget too: four rungs for a model that thinks', async () => {
+    const caps = { reasoning_effort_levels: [], reasoning_effort_rejected: [] }
+    const p = await makeOpenAI(LLAMACPP, {
+      '/props': { chat_template: '{% if enable_thinking %}<think>{% endif %}', chat_template_caps: caps },
+      '/v1/models': { data: [{ id: 'qwen3.5-9b' }] },
+    })
+    const [m] = await p.listModels()
+    expect(m.effortLevels).toEqual(['low', 'medium', 'high', 'max'])
+    // The Think budget field is off for this server, so its number is no pick.
+    await drain(p.chatStream('qwen3.5-9b', [{ role: 'user', content: 'hi' }], {
+      thinking: true, reasoningEffort: 'low', localEffortChosen: true, effortLevels: m.effortLevels, thinkingBudget: 9000,
+    }))
+    expect(chatBody().thinking_budget_tokens).toBe(1024)
+  })
+
+  it('and a note, no rungs, for one that does not think', async () => {
+    const p = await makeOpenAI(LLAMACPP, {
+      '/props': { chat_template: '<|im_start|>{{ message.role }}', chat_template_caps: { reasoning_effort_levels: [] } },
+      '/v1/models': { data: [{ id: 'qwen2.5-7b' }] },
+    })
+    const [m] = await p.listModels()
+    expect(m.effortLevels).toBeUndefined()
+    expect(m.effortNote).toBe('This model has no thinking to set a level for.')
   })
 
   it('a template without it is greyed with the reason', async () => {

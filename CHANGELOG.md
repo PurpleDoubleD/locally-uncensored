@@ -35,6 +35,16 @@ catalogue.
   the settings, the chat box and the error screens are in Italian, the rest
   follows. English stays the default and the app never switches by itself.
   Built on the proposal and the texts of CRIPTOGAME66 (#289).
+- **Thinking levels for every local model that thinks.** The level button next
+  to Think goes from Low to Max. On the LU Engine every thinking model has all
+  four: Low stops a thought after 1024 tokens, Medium after 4096, High after
+  16384, and Max sets no limit. High had no limit before; pick Max for that.
+  gpt-oss keeps the three it was trained with, Low, Medium and High. A
+  model with levels of its own gets its own words on top, so Max reaches xhigh
+  on Qwen 3.8 and Qwen 4. Ollama models get the button for the first time, with
+  the levels Ollama names for the model: Low, Medium and Max on Qwen 3.8. Where
+  a model only knows on and off in Ollama, or does not think at all, the button
+  is grey and says so. As before, nothing changes until you pick a level.
 - **Recall settings (#205).** Under "Recall older messages" you pick how many
   older pieces come back, how long one piece is and, with Ollama, the
   embedding model. Long messages are split instead of cut, and recall works
@@ -63,6 +73,10 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **Think works on Mistral Small 4 and Mistral Medium 3.5** in the LU Engine.
+  These models wait for their own word for it, so Think on changed nothing.
+- **Think is no longer greyed out in Ollama** for a model that thinks but whose
+  name LU does not know. Ollama's own answer counts now.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

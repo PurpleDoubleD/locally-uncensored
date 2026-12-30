@@ -531,8 +531,9 @@ export function bundledToAIModels(models: BundledModel[]): CloudModel[] {
     provider: 'openai' as const,
     providerName: LU_ENGINE_NAME,
     // Issue 176: the engine takes effort through the template variable and
-    // the Think budget, so every model offers Low, Medium and High. The
-    // button itself only shows while Think is on (lib/local-effort.ts).
+    // the Think budget, so every model offers Low, Medium, High and Max.
+    // Taken away again where the engine says that the model does not think
+    // (lib/engine-view.ts). The button itself only shows while Think is on.
     effortLevels: [...ENGINE_EFFORT_LEVELS],
     // Read from the engine, not from a catalogue: sent only once the user
     // picked a rung (settings.localEffortChosen), otherwise as before 3.0.7.

@@ -21,6 +21,14 @@ export interface OllamaModel {
   contextLength?: number      // Known context window size
   supportsTools?: boolean     // Native tool calling support
   supportsVision?: boolean    // Ollama's "vision" capability (projector loaded)
+  /** 'toggle' when Ollama lists "thinking" for the model, else absent and the
+   *  name decides as before. */
+  thinkMode?: 'toggle' | 'always' | 'never'
+  /** The levels Ollama names for the model (lib/ollama-effort.ts), and why the
+   *  control is greyed out where it names none. Same meaning as on CloudModel. */
+  effortLevels?: string[]
+  effortNote?: string
+  effortLocal?: boolean
 }
 
 // Cloud text model (OpenAI-compat or Anthropic) — lighter than OllamaModel

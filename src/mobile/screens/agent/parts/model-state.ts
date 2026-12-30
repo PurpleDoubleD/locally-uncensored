@@ -20,6 +20,9 @@ export interface ThinkingState {
   effortSteps: EffortLevel[]
   /** The rung that goes on the wire. */
   effort: EffortLevel
+  /** The rungs are a local server's own: they go out only once one was picked
+   *  (settings.localEffortChosen), so a pick has to say so. */
+  effortLocal: boolean
 }
 
 export function useThinkingState(): ThinkingState {
@@ -39,6 +42,7 @@ export function useThinkingState(): ThinkingState {
     on: lockedOn || (thinkingEnabled && canThink),
     effortSteps,
     effort: clampEffort(levels, reasoningEffort ?? DEFAULT_EFFORT, fallback) as EffortLevel,
+    effortLocal: !!meta && 'effortLocal' in meta && meta.effortLocal === true,
   }
 }
 

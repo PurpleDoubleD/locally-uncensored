@@ -15,7 +15,9 @@ import type {
 } from './types'
 import { ProviderError } from './types'
 import { localFetch, localFetchStream, ollamaUrl } from '../backend'
-import { ollamaWindowOption } from '../ollama'
+import { ollamaWindowOption, showModel } from '../ollama'
+import { clampEffort, DEFAULT_EFFORT, hasEffortLadder, isEffortLevel } from '../../lib/effort'
+import { ollamaEffortFromShow, ollamaEffortLevels, rememberedOllamaEffort, rememberOllamaEffort, type OllamaThink } from '../../lib/ollama-effort'
 import { makeRoomForOllamaChat } from '../chat-room'
 import { parseOllamaShowContext } from './context-probe'
 import { oneEntryPerName } from '../../lib/one-entry-per-name'
@@ -67,8 +69,8 @@ export interface OllamaChatRequest {
   keep_alive: string
   tools?: ToolDefinition[]
   options?: OllamaRequestOptions
-  /** Tri-state; deleted again on the 400-retry, hence optional. */
-  think?: boolean
+  /** Tri-state, or a level of the model; deleted again on the 400-retry, hence optional. */
+  think?: boolean | string
   /** Constrained output: a JSON schema the answer must match. */
   format?: Record<string, unknown>
 }
@@ -98,6 +100,40 @@ interface OllamaModelEntry {
     parameter_size: string
     quantization_level: string
   }
+}
+
+// ── Thinking levels ────────────────────────────────────────────
+
+/**
+ * What goes into `think` while thinking is on: the picked level in the word
+ * this model has for it, plain on where none was picked or it has none.
+ */
+async function thinkValue(model: string, options: ChatOptions): Promise<OllamaThink> {
+  if (options.localEffortChosen !== true || !hasEffortLadder(options.effortLevels)) return true
+  let effort = rememberedOllamaEffort(model)
+  if (effort === undefined) {
+    try {
+      effort = ollamaEffortFromShow(await showModel(model))
+      rememberOllamaEffort(model, effort)
+    } catch {
+      return true
+    }
+  }
+  if (!effort) return true
+  const rung = clampEffort(ollamaEffortLevels(effort), options.reasoningEffort ?? DEFAULT_EFFORT)
+  return (isEffortLevel(rung) ? effort.wire[rung] : undefined) ?? true
+}
+
+/**
+ * Did Ollama turn down the word itself? 400: it does not know it. 500: the
+ * model's own template raised on it ("Jinja Exception: Unexpected reasoning
+ * effort max"). Any other 500, a model that does not load above all, is not
+ * asked for a second time.
+ */
+async function levelRefused(res: Response, body: OllamaChatRequest): Promise<boolean> {
+  if (res.ok || typeof body.think !== 'string') return false
+  if (res.status === 400) return true
+  return res.status === 500 && /reasoning effort|jinja/i.test(await res.clone().text().catch(() => ''))
 }
 
 // ── Provider Implementation ────────────────────────────────────
@@ -186,7 +222,7 @@ export class OllamaProvider implements ProviderClient {
     // Tri-state: true → explicit think on, false → explicit think off
     // (saves tokens on QwQ / DeepSeek-R1 / Gemma 4 etc.), undefined →
     // omit the field and let Ollama pick the default.
-    if (options?.thinking === true) body.think = true
+    if (options?.thinking === true) body.think = await thinkValue(model, options)
     else if (options?.thinking === false) body.think = false
 
     // Zeitbombe 4, the idle watchdog needs something to abort, and a provider
@@ -201,6 +237,17 @@ export class OllamaProvider implements ProviderClient {
         body: JSON.stringify(body),
         signal: guard.signal,
       })
+
+      // A level this Ollama or this template refuses must not cost the answer:
+      // plain on is what was sent before there were levels.
+      if (await levelRefused(res, body)) {
+        body.think = true
+        res = await localFetchStream(this.apiUrl('/chat'), {
+          method: 'POST',
+          body: JSON.stringify(body),
+          signal: guard.signal,
+        })
+      }
 
       // Older Ollama builds / non-thinking models reject ANY `think` field
       // with HTTP 400. Retry once without it so the user's request still
@@ -351,7 +398,7 @@ export class OllamaProvider implements ProviderClient {
     Object.assign(ollamaOptions, await ollamaWindowOption(model, options?.window))
     body.options = ollamaOptions
     // Tri-state think flag, see chatStream() for details.
-    if (options?.thinking === true) body.think = true
+    if (options?.thinking === true) body.think = await thinkValue(model, options)
     else if (options?.thinking === false) body.think = false
     if (options?.jsonSchema) body.format = options.jsonSchema
 
@@ -367,6 +414,10 @@ export class OllamaProvider implements ProviderClient {
     }
 
     let res = await localFetch(this.apiUrl('/chat'), fetchOptions(body))
+    if (await levelRefused(res, body)) {
+      body.think = true
+      res = await localFetch(this.apiUrl('/chat'), fetchOptions(body))
+    }
     if (!res.ok && res.status === 400 && 'think' in body) {
       delete body.think
       res = await localFetch(this.apiUrl('/chat'), fetchOptions(body))
@@ -446,6 +497,8 @@ export class OllamaProvider implements ProviderClient {
       // and a vision-family name imported without its projector no longer reads
       // as seeing. Absent on an older Ollama, so the name heuristic still decides.
       supportsVision: Array.isArray(m.capabilities) ? m.capabilities.includes('vision') : undefined,
+      // The yes only, see listModels in api/ollama.ts.
+      thinkMode: Array.isArray(m.capabilities) && m.capabilities.includes('thinking') ? 'toggle' as const : undefined,
       // K12 (3.0.1): no `unfiltered` here, on purpose but with a real gap
       // behind it. The "No Filter" mark (ModelRowMarks.tsx) only fires for
       // 'full', and only the cloud catalog path (openai-provider.ts

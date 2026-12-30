@@ -78,10 +78,10 @@ export function thinkBudgetHint(support: ThinkBudgetSupport, budget: number): st
   if (support === 'none') return 'Not supported by this backend.'
   if (budget <= 0) {
     // On the engine Auto follows the effort control beside Think (issue 176,
-    // lib/local-effort.ts): Low and Medium set a budget, High sets none.
+    // lib/local-effort.ts): Low, Medium and High set a budget, Max sets none.
     return support === 'anthropic'
       ? 'Auto: the app picks a budget from Max tokens.'
-      : 'Auto: follows the effort setting. Low 1024, Medium 4096, High no limit.'
+      : 'Auto: follows the effort setting. Low 1024, Medium 4096, High 16384, Max no limit.'
   }
   if (support === 'anthropic' && budget < ANTHROPIC_MIN_THINK_BUDGET) {
     return `Anthropic needs at least ${ANTHROPIC_MIN_THINK_BUDGET}, so ${ANTHROPIC_MIN_THINK_BUDGET} is sent.`

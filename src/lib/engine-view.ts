@@ -57,6 +57,8 @@ import { bareBuiltinModelName, builtinModelNameFromPath } from './builtin-model-
 import { singleModelSlot } from './capabilities'
 import { runEngineResume } from './engine-resume-policy'
 import { engineStartIsWorthRetrying } from './engine-start-failure'
+import { LU_ENGINE_NAME } from './engine-name'
+import { budgetServerLevels, NO_THINKING_NOTE } from './local-effort'
 import { log } from './logger'
 
 /* ---------- what is known ---------- */
@@ -92,6 +94,8 @@ interface EngineFacts {
   memoryNote: string | null
   /** Bare model name to "the thinking switch of the engine works for it". */
   thinking: Record<string, boolean>
+  /** Bare model name to the thinking levels its template has, [] for none. */
+  levels: Record<string, string[]>
 }
 
 const useEngineFacts = create<EngineFacts>(() => ({
@@ -101,6 +105,7 @@ const useEngineFacts = create<EngineFacts>(() => ({
   skipped: null,
   memoryNote: null,
   thinking: {},
+  levels: {},
 }))
 
 export const NO_ROOM_NOTE = 'This model does not fit into the memory of this device right now, so it was not loaded ahead.'
@@ -193,7 +198,30 @@ export function withEngineThinking<T extends AIModel>(models: T[], facts: Record
 
 /** For hooks/useModels.ts: a fresh list keeps what the engine already said about its rows. */
 export function applyEngineThinking<T extends AIModel>(models: T[]): T[] {
-  return withEngineThinking(models, useEngineFacts.getState().thinking, thinkingHint)
+  const facts = useEngineFacts.getState()
+  return withEngineLevels(withEngineThinking(models, facts.thinking, thinkingHint), facts.levels, singleModelSlot())
+}
+
+/**
+ * Pure: the levels the running engine named for its rows.
+ *
+ * `api/engine.ts` gives every engine row the four levels, because before a
+ * model has run nobody knows better. Corrected here once it has run, down to
+ * none for a model that does not think. None at all on a phone: the engine
+ * there closes a thought by its own rule (engine_inproc.rs, think_budget) and
+ * reads no level.
+ */
+export function withEngineLevels<T extends AIModel>(models: T[], known: Record<string, string[]>, phone: boolean): T[] {
+  let changed = false
+  const next = models.map((row) => {
+    if (row.provider !== 'openai' || row.providerName !== LU_ENGINE_NAME || !('effortLevels' in row) || !row.effortLevels) return row
+    const levels = phone ? [] : known[builtinModelNameFromPath(bareBuiltinModelName(row.name))]
+    if (levels === undefined || levels.join() === row.effortLevels.join()) return row
+    changed = true
+    if (levels.length > 0) return { ...row, effortLevels: levels }
+    return { ...row, effortLevels: undefined, effortLocal: undefined, effortNote: phone ? undefined : NO_THINKING_NOTE }
+  })
+  return changed ? next : models
 }
 
 /** Does this model file think, as far as a catalogue knows. `undefined`: not in the catalogue. */
@@ -251,12 +279,15 @@ async function learnThinking(modelPath: string): Promise<void> {
     return
   }
   const thinks = thinkingFromProps(props)
-  if (thinks === null) return
   const name = builtinModelNameFromPath(modelPath)
   if (!name) return
   const facts = useEngineFacts.getState()
-  if (facts.thinking[name] === thinks) return
-  useEngineFacts.setState({ thinking: { ...facts.thinking, [name]: thinks } })
+  const patch: Partial<EngineFacts> = {}
+  if (thinks !== null && facts.thinking[name] !== thinks) patch.thinking = { ...facts.thinking, [name]: thinks }
+  const levels = budgetServerLevels(props)
+  if (levels) patch.levels = { ...facts.levels, [name]: levels }
+  if (Object.keys(patch).length === 0) return
+  useEngineFacts.setState(patch)
   const store = useModelStore.getState()
   const next = applyEngineThinking(store.models)
   if (next !== store.models) store.setModels(next)
