@@ -25,8 +25,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::{AppState, BundledEngine};
-#[cfg(desktop)]
 use super::engine_cpu::{self, CpuBuilds};
+#[cfg(desktop)]
 use super::engine_sanity;
 
 #[cfg(target_os = "windows")]
@@ -5021,7 +5021,6 @@ fn list_engine_devices_on_cuda(
 /// `--list-devices` loads the CPU build too, so it dies of the wrong one like
 /// a start does. Unnoticed, the chat card stayed unpinned and the CUDA pack
 /// unused for the whole session (GH #282).
-#[cfg(desktop)]
 fn list_devices_output(backend_dir: Option<&Path>, max: Duration, command: impl Fn() -> Command) -> Option<String> {
     let run = || {
         let (status, out) = crate::commands::shell::output_and_status_bounded(command(), max)
