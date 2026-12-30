@@ -1,6 +1,7 @@
 // What a chat model sent for image_generate and video_generate, checked and
 // brought into the form the render paths read (A201, Discord 30.12.2026).
 
+import { askedLoraNames } from './mac-tool-loras'
 import { formatValidationErrors, validateToolArgs, type JsonSchema } from '../api/agents/args-validator'
 
 /**
@@ -62,4 +63,16 @@ export function loraToolArgs(args: Record<string, unknown>): { lora?: unknown; l
   const one = Array.isArray(strength) && strength.length === 1 ? strength[0] : strength
   if (one !== args.loraStrength) out.loraStrength = one
   return out
+}
+
+const stem = (name: string) => name.trim().replace(/^.*[\\/]/, '').replace(/\.safetensors$/i, '').toLowerCase()
+
+/**
+ * True when `model` only repeats a LoRA of the same call. Qwen3 writes the
+ * file into both. A LoRA is no image model, so the render would be refused
+ * over a model nobody asked for; without it LU picks as on any other call.
+ */
+export function modelIsTheLora(args: Record<string, unknown>): boolean {
+  const { model } = args
+  return typeof model === 'string' && model.trim() !== '' && askedLoraNames(args.lora).some((name) => stem(name) === stem(model))
 }

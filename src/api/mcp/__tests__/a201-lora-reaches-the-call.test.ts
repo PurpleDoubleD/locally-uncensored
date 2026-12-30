@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest'
 import { toolRegistry } from '../index'
 import type { JSONSchemaProp } from '../types'
-import { checkedMediaSettings, loraToolArgs } from '../../../lib/media-tool-args'
+import { checkedMediaSettings, loraToolArgs, modelIsTheLora } from '../../../lib/media-tool-args'
 import { validateToolArgs } from '../../agents/args-validator'
 
 /** Paths of objects below the top level that name optional keys and also take unknown ones. */
@@ -34,6 +34,11 @@ describe('A201: the schema leaves the model room for the right keys', () => {
 
   it('LoRA, strength and steps are arguments of their own', () => {
     expect(Object.keys(props('image_generate'))).toEqual(expect.arrayContaining(['lora', 'loraStrength', 'steps', 'settings']))
+  })
+
+  it('the LoRA is asked for before the model', () => {
+    const order = Object.keys(props('image_generate'))
+    expect(order.indexOf('lora')).toBeLessThan(order.indexOf('model'))
   })
 
   it('the model text names the choice in Create, not the first installed model', () => {
@@ -67,6 +72,12 @@ describe('A201: what the call carries is read as it was meant', () => {
 
   it('a list of one strength counts for every LoRA', () => {
     expect(loraToolArgs({ lora: ['a', 'b'], loraStrength: [0.5] })).toEqual({ loraStrength: 0.5 })
+  })
+
+  it('a model that only repeats the LoRA is no model', () => {
+    expect(modelIsTheLora({ model: 'ink_v2.safetensors', lora: ['ink_v2'] })).toBe(true)
+    expect(modelIsTheLora({ model: 'z-image-turbo.safetensors', lora: ['ink_v2'] })).toBe(false)
+    expect(modelIsTheLora({ model: 'ink_v2.safetensors' })).toBe(false)
   })
 
   it('leaves everything else as it came', () => {

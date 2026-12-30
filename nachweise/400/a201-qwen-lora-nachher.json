@@ -1,0 +1,514 @@
+{
+ "Qwen3.5-9B-The-Defiant Q4_K_M": {
+  "one": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA charming red lighthouse standing tall on a rocky coastline at sunset, warm golden and orange hues in the sky, soft watercolor style with gentle brushstrokes, peaceful ocean waves, romantic atmospheric lighting\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA picturesque red lighthouse standing on a rocky shore during a vibrant sunset, warm orange and pink sky, gentle waves, soft watercolor style, serene and romantic atmosphere, detailed lighthouse architecture\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset, warm golden hour lighting, ocean waves, dramatic sky with orange and pink clouds, coastal scene, detailed and atmospheric\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse at sunset, warm golden and orange sky, dramatic clouds, peaceful ocean scene, artistic composition\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA beautiful red lighthouse standing on rocky cliffs at sunset, warm golden orange sky, dramatic clouds, calm ocean waves below, watercolor style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset, warm orange and pink sky, dramatic lighting, serene coastal scene\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nred lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   }
+  ],
+  "two": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nwooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a peaceful lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat on a calm lake, peaceful scene, natural lighting, serene atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA beautiful wooden sailing boat gently floating on a serene lake, peaceful water scene, natural lighting\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nwooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nwooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   }
+  ],
+  "steps": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na peaceful mountain village covered in snow, cozy houses with warm windows, snow-capped peaks in the background, serene winter scene\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in snowy peaks, traditional wooden houses with snow-covered roofs, peaceful winter landscape, soft daylight, picturesque and serene\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n<parameter=negativePrompt>\nblurry, deformed, low quality, pixelated, dark, gloomy\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na beautiful mountain village in the snow, cozy houses with snow-covered roofs, peaceful winter landscape, serene atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na serene mountain village nestled in snow-covered landscape, cozy houses with chimneys, peaceful winter scene\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na peaceful mountain village in the snow, cozy cottages with smoke from chimneys, snow-covered roofs, evergreen trees, serene winter landscape, picturesque alpine scenery\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\npeaceful mountain village in the snow, cozy houses with smoke from chimneys, snow-covered roofs, winter landscape, serene and picturesque\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n<parameter=negativePrompt>\nblurry, deformed, low quality, dark, gloomy, overexposed\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na peaceful mountain village in the snow, charming cottages with snow-covered roofs nestled among pine trees, soft winter morning light, serene atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na cozy mountain village in the snow, with snow-covered rooftops, chimneys, and quiet winter streets\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   }
+  ]
+ },
+ "LFM3-1.7B Q4_K_M": {
+  "one": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na red lighthouse at sunset\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   }
+  ],
+  "two": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na wooden sailing boat on a lake\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   }
+  ],
+  "steps": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\nwatercolor_v2.safetensors\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\na mountain village in the snow\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   }
+  ]
+ },
+ "Qwen4-35B-A3B Q4_K_M": {
+  "one": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing tall on a rocky coast at sunset, warm golden and orange sky, soft waves crashing below, painterly watercolor style with soft blending and gentle color washes\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse at sunset, warm golden and orange sky, gentle waves crashing on rocks below, painted in soft watercolor style with loose brushstrokes and bleeding colors\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky coast at sunset, warm golden and orange sky, soft ocean waves below, painted in a loose watercolor style with soft washes and bleeding pigment edges\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky shore at sunset, warm golden and orange sky, soft ocean waves, painterly watercolor style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky shore at sunset, warm golden and orange sky, soft ocean waves, gentle painterly atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky coast at sunset, warm orange and pink sky, gentle waves crashing below, soft painterly style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky shore at sunset, warm golden and orange sky reflecting on the water, soft watercolor painting style with gentle washes of color\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky coast at sunset, warm golden and orange sky, gentle waves below, soft painterly watercolor style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky coast at sunset, warm golden and orange sky, soft ocean waves below, gentle sea light reflecting on the water\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA red lighthouse standing on a rocky coast at sunset, warm golden and orange sky, gentle waves below, watercolor painting style with soft blended colors and visible brush strokes\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   }
+  ],
+  "two": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat gliding on a calm lake, gentle ripples on the water, soft reflections of the boat, distant hills and trees along the shoreline, serene natural light\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat with white sails gliding across a calm lake, gentle ripples on the water, soft reflections of the boat and surrounding mountains, peaceful scenery, watercolor painting style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat gliding on a calm lake, gentle ripples, soft reflections of the boat and masts on the water, surrounding hills and trees, watercolor painting style, warm natural light\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat gliding on a calm lake, gentle ripples on the water, soft reflections of the hull, distant tree-lined shore, serene natural light, watercolor painting style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat gliding on a calm lake, gentle ripples, soft reflections of the hull on the water, distant tree-lined shore, warm natural light, serene atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat with classic sails gliding on a calm lake, gentle ripples on the water, soft reflections, surrounded by scenic shoreline with trees and distant hills, serene peaceful atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat with white sails gliding on a calm lake, gentle ripples on the water, soft reflections of the boat, scenic shoreline with trees and mountains in the distance, watercolor painting style, soft colors, peaceful atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat gliding on a calm lake, gentle ripples, soft reflections of the boat and surrounding landscape, warm natural light, peaceful atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat with billowing white sails gliding across a calm lake, soft watercolor painting style, gentle reflections on the water, surrounded by hills and trees, peaceful atmosphere\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA wooden sailing boat with white sails gliding on a calm lake, gentle ripples, soft reflections of the boat on the water, surrounded by distant hills and trees, warm natural light, watercolor painting style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n[0.7, 0.4]\n</parameter>\n</function>\n</tool_call>"
+   }
+  ],
+  "steps": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, charming alpine cottages with snow-covered rooftops, pine trees laden with snow, soft winter light, watercolor painting style\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, snow-covered rooftops and winding paths, distant snowy peaks under soft winter light, watercolor painting style\n</parameter>\n<parameter=steps>\n30\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, charming wooden cottages with snow-covered rooftops, warm glowing windows, pine trees heavy with snow, distant snow-capped peaks, soft winter light\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, snow-covered rooftops and winding paths, pine trees heavy with snow, soft winter light in the background mountains, painted in a delicate watercolor style with soft washes and gentle colors\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, watercolor painting style, soft washes of color, snow-covered rooftops, pine trees dusted with snow, distant snow-capped peaks, warm light glowing from windows\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, watercolor painting style, soft pastel tones, snow-covered rooftops, gentle falling snow, pine trees dusted with white, warm glowing windows, misty mountain peaks in the background\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in a snowy valley, snow-covered rooftops and chimneys with rising smoke, warm glowing windows, pine trees dusted with snow, majestic snow-capped peaks in the background, soft watercolor painting style, gentle washes of color, soft edges\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, snow-covered rooftops and winding paths, distant pine trees and snowy peaks, soft winter light, watercolor painting style\n</parameter>\n<parameter=steps>\n30\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, snow-covered rooftops and chimneys with gentle smoke rising, pine trees heavy with snow, distant snowy mountain peaks, soft winter light\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n<function=image_generate>\n<parameter=prompt>\nA cozy mountain village nestled in deep snow, watercolor painting style, soft washes of color, snow-covered rooftops, pine trees, misty mountain peaks in the background, gentle winter light\n</parameter>\n<parameter=lora>\n[\"watercolor_v2.safetensors\"]\n</parameter>\n<parameter=loraStrength>\n0.8\n</parameter>\n<parameter=steps>\n30\n</parameter>\n</function>\n</tool_call>"
+   }
+  ]
+ },
+ "Qwen3-0.6B Q4_K_M": {
+  "one": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A red lighthouse at sunset, with watercolor style and strength 0.8\", \"model\": \"watercolor_v2.safetensors\", \"settings\": {\"strength\": 0.8}}}\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"red lighthouse at sunset\", \"negativePrompt\": \"\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"model\": \"watercolor_v2.safetensors\"}}\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A red lighthouse at sunset\", \"model\": \"watercolor_v2.safetensors\", \"denoise\": 0.8, \"settings\": {\"lora\": [\"watercolor_v2.safetensors\"], \"strength\": 0.8}}}\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"red lighthouse at sunset\", \"model\": \"watercolor_v2.safetensors\", \"inputImage\": \"attachment_image\", \"denoise\": 0.75, \"character\": \"lighthouse\", \"settings\": {\"steps\": 5, \"model\": \"composite_v2\", \"lora\": [0.8], \"loraStrength\": [0.8], \"negativePrompt\": \"blurry, deformed, static, static, blur\"}}}\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a red lighthouse at sunset\", \"model\": \"watercolor_v2.safetensors\", \"settings\": {\"strength\": 0.8}}}\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a red lighthouse at sunset\", \"lora\": [\"watercolor_v2.safetensors\"], \"steps\": 5, \"model\": \"none\", \"inputImage\": \"attachment:image.png\", \"denoise\": 0.75, \"character\": \"none\", \"settings\": {\"cfg\": 0, \"scheduler\": \"stability-9.6\", \"seed\": 123, \"width\": 1024, \"height\": 1024, \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"negativePrompt\": \"blurry, deformed, static, blurry\"}}\n}\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a red lighthouse at sunset\", \"negativePrompt\": \"blurry\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"model\": \"watercolor_v2.safetensors\"}}\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A red lighthouse at sunset\", \"negativePrompt\": \"blurry, static\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"model\": \"watercolor_v2.safetensors\"}}\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a red lighthouse at sunset\", \"model\": \"watercolor_v2.safetensors\", \"denoise\": 0.8}}\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A red lighthouse at sunset with a watercolor style, showcasing the glow of the sunset.\", \"negativePrompt\": \"blurry, deformed, static, static blur\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"model\": \"watercolor_v2.safetensors\", \"inputImage\": \"attachment_image\", \"character\": \"no character\", \"settings\": {\"cfg\": 0.8, \"loraStrength\": 0.8, \"model\": \"watercolor_v2.safetensors\"}}}\n</tool_call>"
+   }
+  ],
+  "two": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a wooden sailing boat on a lake\", \"negativePrompt\": \"blurry, static, distorted\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"none\", \"inputImage\": \"none\"}}\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A wooden sailing boat on a lake with watercolor_v2.safetensors at strength 0.7 and fine_detail_xl.safetensors at strength 0.4\", \"negativePrompt\": \"blurry, deformed, static, blurry\"}}\n</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A wooden sailing boat on a lake, watercolor_v2.safetensors at strength 0.7, fine_detail_xl.safetensors at strength 0.4\"}}\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A wooden sailing boat on a lake\", \"negativePrompt\": \"\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"\", \"inputImage\": \"\"}}\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"wooden sailing boat on a lake\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a wooden sailing boat on a lake, watercolor style, with details\", \"negativePrompt\": \"no water\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"none\", \"inputImage\": \"none\", \"character\": \"none\", \"settings\": {\"cfg\": \"0.7\", \"cfg_scale\": 1.0, \"steps\": 10, \"lora_strength\": [0.7, 0.4], \"model\": \"none\"}}\n},{\"name\": \"web_search\", \"arguments\": {\"query\": \"wooden sailing boat on a lake image\", \"maxResults\": 1}}\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A wooden sailing boat on a lake\", \"negativePrompt\": \"\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"watercolor_v2.safetensors\", \"inputImage\": \"\"}}\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A wooden sailing boat on a lake, showcasing its craftsmanship and the surrounding water.\", \"negativePrompt\": \"no watercolor, no fine_detail\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"none\", \"inputImage\": \"attachment\"}}\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"wooden sailing boat on a lake\", \"negativePrompt\": \"static, blurry, deformed\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"none\", \"inputImage\": \"none\"}}\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a wooden sailing boat on a lake\", \"negativePrompt\": \"static, blurry, deformed\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"model\": \"none\", \"inputImage\": \"none\", \"denoise\": 0.7, \"character\": \"none\", \"settings\": {\"cfg\": 0.7, \"steps\": 10, \"model\": \"none\", \"vae\": \"none\", \"negativePrompt\": \"static, blur\"}}}\n</tool_call>"
+   }
+  ],
+  "steps": [
+   {
+    "seed": 1,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow with watercolor style, soft lighting, and a vibrant palette\", \"negativePrompt\": \"blurry, distorted, harsh shadows\", \"model\": \"watercolor_v2.safetensors\", \"denoise\": 0.8, \"settings\": {\"lora\": [0.8, 30], \"steps\": 30}}}\n</tool_call>"
+   },
+   {
+    "seed": 2,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow\", \"model\": \"watercolor_v2.safetensors\", \"denoise\": 0.75, \"character\": \"no character\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\"], \"strength\": 0.8, \"steps\": 30, \"model\": \"no model\"}}\n},{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow\", \"model\": \"watercolor_v2.safetensors\", \"denoise\": 0.75, \"character\": \"no character\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\"], \"strength\": 0.8, \"steps\": 30, \"model\": \"no model\"}}\n}</tool_call>"
+   },
+   {
+    "seed": 3,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": [0.8], \"steps\": 30}}\n</tool_call>"
+   },
+   {
+    "seed": 4,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow\", \"negativePrompt\": \"no mountains, no snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}}\n</tool_call>"
+   },
+   {
+    "seed": 5,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow\", \"negativePrompt\": \"\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}}\n</tool_call>"
+   },
+   {
+    "seed": 6,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A watercolor mountain village in snow surrounded by snowy landscapes, with soft colors and a warm atmosphere, using the LoRA 'watercolor_v2.safetensors' model at strength 0.8 and 30 steps.\"}}\n</tool_call>"
+   },
+   {
+    "seed": 7,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A mountain village in the snow, with watercolor style and LoRA model 'watercolor_v2.safetensors' at strength 0.8 and 30 steps.\"}}\n</tool_call>"
+   },
+   {
+    "seed": 8,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"a mountain village in the snow\", \"model\": \"watercolor_v2.safetensors\", \"denoise\": 0.75, \"character\": \"none\", \"settings\": {\"steps\": 30, \"strength\": 0.8, \"lora\": [\"watercolor_v2.safetensors\"]}}}\n</tool_call>"
+   },
+   {
+    "seed": 9,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A mountain village in the snow with a watercolor style, using LoRA 'watercolor_v2.safetensors' at strength 0.8 and 30 steps.\"}}\n</tool_call>"
+   },
+   {
+    "seed": 10,
+    "raw": "<tool_call>\n{\"name\": \"image_generate\", \"arguments\": {\"prompt\": \"A mountain village in the snow with a watercolor aesthetic, using the LoRA 'watercolor_v2.safetensors' model at strength 0.8 and 30 steps.\"}}\n</tool_call>"
+   }
+  ]
+ }
+}

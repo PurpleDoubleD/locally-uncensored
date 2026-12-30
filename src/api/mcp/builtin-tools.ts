@@ -49,7 +49,7 @@ import { isMlxImageHost, generateMlxImageDataUrl, listMlxImageModels, mlxModelTy
 const mlxLoraFamily = (m: Pick<MlxImageModel, 'id' | 'defaultSize'>) => (m.id.startsWith('flux2') ? 'flux2' : mlxModelType(m))
 import { isMlxEnhancer } from '../../lib/image-engines'
 import { listMlxLoras } from '../mlx-loras'
-import { checkedMediaSettings, loraToolArgs } from '../../lib/media-tool-args'
+import { checkedMediaSettings, loraToolArgs, modelIsTheLora } from '../../lib/media-tool-args'
 import { askedLoraNames, loraFamily, macToolLoras, type ToolLora } from '../../lib/mac-tool-loras'
 import { getVideoStatus, listVideoModels, generateVideo as generateMlxVideo, getVideoProgress, cancelVideo, mlxVideoStartImage, type VideoModel } from '../mlx-video'
 import { fileUrlToPath, pathToFileUrl } from '../../lib/local-media-url'
@@ -543,12 +543,14 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       properties: {
         prompt: { type: 'string', description: 'What the picture shows, in English (image models read English), whatever language the user writes in. For an edit: the whole picture as it should look after the change.' },
         negativePrompt: { type: 'string', description: 'Things to avoid (blurry, deformed, etc.)' },
-        model: { type: 'string', description: 'Optional image model filename to use. Omit it unless the user names one: LU takes the model chosen in Create, or another installed one that fits.' },
         // Flat, not in `settings` (A201): a model that has to look for the LoRA
-        // one level down put its file name into `character` or `model`.
-        steps: { type: 'number', description: 'Sampling steps, only when the user names a number.' },
+        // one level down put its file name into `character` or `model`. Before
+        // `model`, because in a call written as JSON the order here is the order
+        // the engine takes: asked for `model` first, Qwen3 put the LoRA there.
         lora: { type: ['string', 'array'], items: { type: 'string' }, description: 'LoRA filename the user names, or an ARRAY of filenames to stack several. Matched against the installed LoRAs, extension optional; an unknown name is rejected with the installed list.' },
         loraStrength: { type: ['number', 'array'], items: { type: 'number' }, description: 'LoRA strength, usually 0 to 2, accepted from -20 to 20. One number applies to every LoRA; an array gives one strength per LoRA in the same order.' },
+        steps: { type: 'number', description: 'Sampling steps, only when the user names a number.' },
+        model: { type: 'string', description: 'Optional image model filename to use. Omit it unless the user names one: LU takes the model chosen in Create, or another installed one that fits.' },
         inputImage: { type: 'string', description: 'Optional picture to change: "attachment N", or the file name of a picture made earlier in this chat. Omit for a new picture from text.' },
         denoise: { type: 'number', description: 'With inputImage only, and only when the user asks for a light or strong change: how much changes, 0.05 to 0.95. Omit it otherwise (default 0.75).' },
         character: CHARACTER_ARG_SCHEMA,
@@ -2677,6 +2679,7 @@ function mergeMediaArgs(args: ToolArgs): VramHandoffArgs | string {
     if (k !== 'settings' && v !== undefined) merged[k] = v
   }
   Object.assign(merged, loraToolArgs(merged))
+  if (modelIsTheLora(merged)) delete merged.model
   return merged
 }
 
