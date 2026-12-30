@@ -58,6 +58,8 @@ pub const CLEARANCE: f64 = 16.0;
 /// The slide from one corner to another: this many places, one per tick.
 const GLIDE_STEPS: u32 = 14;
 const GLIDE_TICK: Duration = Duration::from_millis(16);
+/// How long the system gets to draw the screen without the glow.
+const REDRAW: Duration = Duration::from_millis(150);
 
 /// A corner of the work area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -301,6 +303,10 @@ struct State {
     focus: bool,
     /// The user asked the system for less motion: the panel does not slide.
     still: bool,
+    /// Panel and glow are not kept out of screen captures, because captures
+    /// came back black while they were. The glow stays away then, and the
+    /// panel is painted black like any other window that is off limits.
+    plain: bool,
 }
 
 impl State {
@@ -461,6 +467,34 @@ impl Surface {
         }
     }
 
+    /// The screen came back black. Keeping a window out of the captures is
+    /// the one thing LU itself does to them, so it stops doing that: the glow
+    /// goes, and the panel becomes an ordinary window. False when there was
+    /// nothing to change. Never called on the main thread.
+    pub fn stop_hiding(&self, app: &AppHandle) -> bool {
+        let mut state = lock(&self.state);
+        if !cfg!(target_os = "windows") || state.plain {
+            return false;
+        }
+        state.plain = true;
+        protect_main(app, &state);
+        set_glow(app, &mut state, false);
+        drop(state);
+        // The next picture is taken from what the system has drawn by then.
+        std::thread::sleep(REDRAW);
+        true
+    }
+
+    /// It made no difference, so panel and glow are hidden again.
+    pub fn hide_again(&self, app: &AppHandle) {
+        let mut state = lock(&self.state);
+        state.plain = false;
+        protect_main(app, &state);
+        if state.lease.held(Instant::now()) {
+            set_glow(app, &mut state, true);
+        }
+    }
+
     /// Put everything back, now.
     pub fn release(&self, app: &AppHandle) {
         let mut state = lock(&self.state);
@@ -496,6 +530,16 @@ impl Surface {
                 return;
             }
         });
+    }
+}
+
+/// While it is the panel, the main window is kept out of screen captures.
+fn protect_main(app: &AppHandle, state: &State) {
+    if state.mode == Mode::Window {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.set_content_protected(!state.plain);
     }
 }
 
@@ -567,7 +611,7 @@ fn set_main(window: &WebviewWindow, state: &mut State, wanted: Mode) {
         let _ = window.set_resizable(false);
         let _ = window.set_always_on_top(true);
         let _ = window.set_skip_taskbar(true);
-        let _ = window.set_content_protected(true);
+        let _ = window.set_content_protected(!state.plain);
     }
 
     let Some(display) = pick_display(window, state.input_origin, state.saved.as_ref()) else {
@@ -621,7 +665,7 @@ fn set_main(window: &WebviewWindow, state: &mut State, wanted: Mode) {
 fn set_glow(app: &AppHandle, state: &mut State, on: bool) {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     let existing = app.get_webview_window(GLOW);
-    if !on {
+    if !on || state.plain {
         if let Some(window) = existing {
             let _ = window.destroy();
         }

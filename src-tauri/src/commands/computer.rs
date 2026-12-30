@@ -455,7 +455,12 @@ pub async fn computer_screen(app: AppHandle, state: State<'_, AppState>, session
     handle.surface.touch(&app);
     blocking(move || {
         panel_first(&handle, &app);
-        engine.screen(&session_id, options.unwrap_or_default())
+        let options = options.unwrap_or_default();
+        second_look(
+            || engine.screen(&session_id, options.clone()),
+            || handle.surface.stop_hiding(&app),
+            || handle.surface.hide_again(&app),
+        )
     })
     .await
     .map(|result| match result {
@@ -468,6 +473,24 @@ pub async fn computer_screen(app: AppHandle, state: State<'_, AppState>, session
         }
         Err(refusal) => refused(&refusal),
     })
+}
+
+/// A look, and one more without LU's own windows in the way when the first
+/// came back black. When the second is no better they were not the reason,
+/// and they are put back.
+fn second_look<T>(mut look: impl FnMut() -> Outcome<T>, step_aside: impl FnOnce() -> bool, put_back: impl FnOnce()) -> Outcome<T> {
+    let black = |outcome: &Outcome<T>| matches!(outcome, Err(refusal) if refusal.code == code::BLACK_SCREEN);
+    let first = look();
+    if !black(&first) || !step_aside() {
+        return first;
+    }
+    let second = look();
+    if black(&second) {
+        put_back();
+    } else {
+        tracing::warn!("[computer] the screen was black while LU's glow and panel were hidden from captures, so they no longer are");
+    }
+    second
 }
 
 /// The first look of a task is taken while LU is still the large window the
@@ -558,6 +581,33 @@ mod tests {
     /// its lock while it asks the window system something, and that answer
     /// comes from the main thread. A synchronous command that reaches for the
     /// surface therefore stops the window for good.
+    #[test]
+    fn a_black_screen_gets_a_second_look_without_lus_own_windows() {
+        use std::cell::RefCell;
+        let run = |looks: Vec<Outcome<u8>>, can_step_aside: bool| {
+            let steps = RefCell::new(Vec::new());
+            let mut looks = looks.into_iter();
+            let outcome = second_look(
+                || {
+                    steps.borrow_mut().push("look");
+                    looks.next().expect("no third look")
+                },
+                || {
+                    steps.borrow_mut().push("aside");
+                    can_step_aside
+                },
+                || steps.borrow_mut().push("back"),
+            );
+            (outcome.map_err(|refusal| refusal.code), steps.into_inner())
+        };
+        let black = || Err(Refusal::new(code::BLACK_SCREEN, "Black."));
+        assert_eq!(run(vec![Ok(1)], true), (Ok(1), vec!["look"]));
+        assert_eq!(run(vec![Err(Refusal::new(code::PASSWORD_FIELD, "No."))], true), (Err(code::PASSWORD_FIELD), vec!["look"]));
+        assert_eq!(run(vec![black(), Ok(2)], true), (Ok(2), vec!["look", "aside", "look"]));
+        assert_eq!(run(vec![black(), black()], true), (Err(code::BLACK_SCREEN), vec!["look", "aside", "look", "back"]));
+        assert_eq!(run(vec![black()], false), (Err(code::BLACK_SCREEN), vec!["look", "aside"]));
+    }
+
     #[test]
     fn no_command_on_the_main_thread_reaches_for_the_surface() {
         let marker = concat!("#[tauri", "::command]");

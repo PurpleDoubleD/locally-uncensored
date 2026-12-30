@@ -32,6 +32,94 @@ pub fn clamp_max_edge(requested: Option<u32>) -> u32 {
     requested.unwrap_or(DEFAULT_MAX_EDGE).clamp(MIN_MAX_EDGE, MAX_MAX_EDGE)
 }
 
+/// The brightest a channel gets in a picture that counts as black.
+const BLACK: u8 = 2;
+
+/// Is there nothing at all in this picture? A desktop has a taskbar, a
+/// window edge or a wallpaper; a capture that failed without an error has
+/// only black. Stops at the first pixel that is not.
+pub fn is_blank(image: &RgbaImage) -> bool {
+    image.as_raw().chunks_exact(4).all(|pixel| pixel[..3].iter().all(|channel| *channel <= BLACK))
+}
+
+/// One way to the pixels of a display: its name for the log, and the way.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub type Way<'a> = (&'static str, Box<dyn FnMut() -> PlatformResult<RgbaImage> + 'a>);
+
+/// The picture of the first way that shows something.
+///
+/// A way that fails or comes back black is left for the next one. When every
+/// picture is black the black one is the answer, so whoever asked can tell
+/// "nothing but black" from "no picture": the engine turns the first into a
+/// refusal of its own and never hands it to a model.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn first_with_a_picture(ways: Vec<Way<'_>>) -> PlatformResult<RgbaImage> {
+    let mut black = None;
+    let mut error = None;
+    let mut left_behind: Vec<&str> = Vec::new();
+    for (name, mut way) in ways {
+        match way() {
+            Ok(image) if !is_blank(&image) => {
+                if !left_behind.is_empty() {
+                    tracing::warn!("[computer] the screen came from {name}, after {} gave no picture", left_behind.join(" and "));
+                }
+                return Ok(image);
+            }
+            Ok(image) => {
+                black.get_or_insert(image);
+            }
+            Err(failed) => {
+                error.get_or_insert(failed);
+            }
+        }
+        left_behind.push(name);
+    }
+    if let Some(image) = black {
+        tracing::warn!("[computer] the screen is completely black, asked {}", left_behind.join(" and "));
+        return Ok(image);
+    }
+    Err(error.unwrap_or_else(|| PlatformError::failed("The screen could not be read.")))
+}
+
+/// How far a display is turned, clockwise.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    None,
+    Quarter,
+    Half,
+    ThreeQuarters,
+}
+
+/// The graphics card hands out the image of a turned display the way the
+/// panel is built, so it is turned the way the user sees it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn upright(image: RgbaImage, turn: Turn) -> RgbaImage {
+    match turn {
+        Turn::None => image,
+        Turn::Quarter => image::imageops::rotate90(&image),
+        Turn::Half => image::imageops::rotate180(&image),
+        Turn::ThreeQuarters => image::imageops::rotate270(&image),
+    }
+}
+
+/// Rows of blue, green, red, unused, each `pitch` bytes apart. `None` when
+/// the bytes do not hold that many rows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn from_bgra_rows(bytes: &[u8], pitch: usize, width: u32, height: u32) -> Option<RgbaImage> {
+    let row = width as usize * 4;
+    if row == 0 || pitch < row || bytes.len() < pitch * (height as usize).saturating_sub(1) + row {
+        return None;
+    }
+    let mut out = Vec::with_capacity(row * height as usize);
+    for line in bytes.chunks(pitch).take(height as usize) {
+        for pixel in line[..row].chunks_exact(4) {
+            out.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+    }
+    RgbaImage::from_raw(width, height, out)
+}
+
 /// Black out `hidden` (rectangles of the input space on `monitor`) and scale
 /// the capture down. The rectangles are painted before scaling, so no
 /// neighbouring pixel of a hidden window bleeds into the result.
@@ -169,6 +257,86 @@ mod tests {
             }
         }
         assert_ne!(fingerprint(&opened).split(':').next(), same.split(':').next());
+    }
+
+    fn black(width: u32, height: u32) -> RgbaImage {
+        // The way GDI leaves it: no colour and no alpha either.
+        RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 0]))
+    }
+
+    #[test]
+    fn a_black_picture_is_told_from_a_dark_screen() {
+        assert!(is_blank(&black(1920, 1080)));
+        assert!(is_blank(&RgbaImage::from_pixel(64, 64, Rgba([2, 1, 0, 255]))));
+        assert!(!is_blank(&grey(64, 64)));
+        // LU's own dark background, and one small mark on a black screen.
+        assert!(!is_blank(&RgbaImage::from_pixel(64, 64, Rgba([20, 20, 20, 255]))));
+        let mut caret = black(1920, 1080);
+        caret.put_pixel(1900, 1070, Rgba([255, 255, 255, 255]));
+        assert!(!is_blank(&caret));
+    }
+
+    fn way<'a>(name: &'static str, asked: &'a std::cell::RefCell<Vec<&'static str>>, result: PlatformResult<RgbaImage>) -> Way<'a> {
+        (name, Box::new(move || {
+            asked.borrow_mut().push(name);
+            result.clone()
+        }))
+    }
+
+    #[test]
+    fn the_second_way_is_only_asked_when_the_first_shows_nothing() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let image = first_with_a_picture(vec![way("one", &asked, Ok(grey(8, 8))), way("two", &asked, Ok(grey(4, 4)))]).unwrap();
+        assert_eq!(image.dimensions(), (8, 8));
+        assert_eq!(*asked.borrow(), ["one"]);
+
+        for first in [Ok(black(8, 8)), Err(PlatformError::failed("no"))] {
+            asked.borrow_mut().clear();
+            let image = first_with_a_picture(vec![way("one", &asked, first), way("two", &asked, Ok(grey(4, 4)))]).unwrap();
+            assert_eq!(image.dimensions(), (4, 4));
+            assert_eq!(*asked.borrow(), ["one", "two"]);
+        }
+    }
+
+    #[test]
+    fn black_from_every_way_stays_black_and_no_picture_at_all_is_an_error() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let failed = || Err(PlatformError::failed("The first sentence."));
+        for ways in [
+            vec![way("one", &asked, Ok(black(8, 8))), way("two", &asked, Ok(black(8, 8)))],
+            vec![way("one", &asked, Ok(black(8, 8))), way("two", &asked, failed())],
+            vec![way("one", &asked, failed()), way("two", &asked, Ok(black(8, 8)))],
+        ] {
+            assert!(is_blank(&first_with_a_picture(ways).unwrap()));
+        }
+        let error = first_with_a_picture(vec![way("one", &asked, failed()), way("two", &asked, Err(PlatformError::failed("The second.")))]).unwrap_err();
+        assert_eq!(error.message, "The first sentence.");
+    }
+
+    #[test]
+    fn rows_of_the_graphics_card_become_a_picture() {
+        // Two pixels a row, twelve bytes a row: four of them are padding.
+        let bytes = [1, 2, 3, 0, 4, 5, 6, 0, 9, 9, 9, 9, 7, 8, 9, 0, 10, 11, 12, 0];
+        let image = from_bgra_rows(&bytes, 12, 2, 2).unwrap();
+        assert_eq!(image.as_raw().as_slice(), &[3, 2, 1, 255, 6, 5, 4, 255, 9, 8, 7, 255, 12, 11, 10, 255]);
+        assert!(from_bgra_rows(&bytes[..15], 12, 2, 2).is_none());
+        assert!(from_bgra_rows(&bytes, 4, 2, 2).is_none());
+        assert!(from_bgra_rows(&[], 0, 0, 0).is_none());
+    }
+
+    #[test]
+    fn a_turned_display_is_shown_upright() {
+        let mut lying = grey(3, 2);
+        lying.put_pixel(0, 0, Rgba([255, 0, 0, 255]));
+        let at = |turn| {
+            let image = upright(lying.clone(), turn);
+            let spot = image.enumerate_pixels().find(|(_, _, p)| p.0 == [255, 0, 0, 255]).map(|(x, y, _)| (x, y)).unwrap();
+            (image.dimensions(), spot)
+        };
+        assert_eq!(at(Turn::None), ((3, 2), (0, 0)));
+        assert_eq!(at(Turn::Quarter), ((2, 3), (1, 0)));
+        assert_eq!(at(Turn::Half), ((3, 2), (2, 1)));
+        assert_eq!(at(Turn::ThreeQuarters), ((2, 3), (0, 2)));
     }
 
     #[test]

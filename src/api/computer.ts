@@ -24,6 +24,8 @@ export type RefusalCode =
   | 'needs_confirmation'
   | 'stale_frame'
   | 'password_field'
+  /** The system handed out a completely black screen, and every other way to it did too. */
+  | 'black_screen'
   | 'invalid'
   | 'unavailable'
   | 'failed'
@@ -146,6 +148,8 @@ export interface ScreenResult {
   hiddenAreas: number
   /** The black areas that are LU's own windows, each [left, top, right, bottom] on the 0..1000 grid. */
   covered?: [number, number, number, number][]
+  /** Why there is no image although one was asked for: all that is visible is off limits. */
+  withheld?: string
   /** What the picture looks like, to tell whether a step changed anything. Null when no image was asked for. */
   look?: string | null
   mime: string | null

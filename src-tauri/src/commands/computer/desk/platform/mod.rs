@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 
 pub mod input;
 
+#[cfg(target_os = "windows")]
+mod duplication;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

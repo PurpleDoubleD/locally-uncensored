@@ -232,6 +232,8 @@ pub mod code {
     pub const NEEDS_CONFIRMATION: &str = "needs_confirmation";
     pub const STALE_FRAME: &str = "stale_frame";
     pub const PASSWORD_FIELD: &str = "password_field";
+    /// The system handed out a picture with nothing but black in it.
+    pub const BLACK_SCREEN: &str = "black_screen";
     pub const INVALID: &str = "invalid";
     pub const UNAVAILABLE: &str = "unavailable";
     pub const FAILED: &str = "failed";

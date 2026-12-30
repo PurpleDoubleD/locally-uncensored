@@ -327,7 +327,9 @@ libc = "=0.2.186"
 webview2-com = "0.38"
 # Win32_Graphics_Dxgi, Win32_System_Performance and Win32_Foundation: the
 # live memory meters of the Model Manager (commands/memory_live.rs, A137).
-windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Globalization", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_System_Performance"] }
+# Win32_Graphics_Direct3D, Direct3D11 and Dxgi_Common: the second way to a
+# screenshot for computer use (computer/desk/platform/duplication.rs, #401).
+windows = { version = "0.61", features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_Globalization", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_System_Performance"] }
 # Win32_Security_Authorization: the integrity labels of the agent sandbox on
 # Windows (agent_sandbox_win.rs, 3.1.7). Win32_Security_Credentials: the
 # parked keys the vault seal finds by name (commands/secret.rs, 3.1.8).

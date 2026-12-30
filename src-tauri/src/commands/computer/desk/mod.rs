@@ -11,6 +11,8 @@ pub mod geometry;
 pub mod injection;
 pub mod keys;
 pub mod platform;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub mod rights;
 pub mod sensitive;
 pub mod takeover;
 pub mod tree;
