@@ -62,6 +62,9 @@ export interface EngineOffloadStatus {
    *  was asked for, or a CUDA start failed and Vulkan took over. Written in
    *  Rust (engine_cuda.rs), shown as it is. Null on every ordinary start. */
   backendNote?: string | null
+  /** GH #282: the LU Engine's best processor build crashed on this computer and
+   *  a simpler one took over. Written in Rust (engine_cpu.rs), shown as it is. */
+  cpuBuildNote?: string | null
   /** How the model fits (3.0.8, A25, Rust vram_plan.rs): how many layers the
    *  card holds and what a shorter context or KV q8_0 would buy, and whether
    *  the model leaves the computer little RAM ("Tight fit: ..."). Written in
@@ -115,11 +118,11 @@ export function engineOffloadLine(status: EngineOffloadStatus | null | undefined
  */
 export function engineCpuFallbackKey(status: EngineOffloadStatus | null | undefined): string | null {
   if (!status?.running) return null
-  if (!status.cpuOnly && !status.sanityNote && !status.imageNote && !status.memoryNote && !status.backendNote) return null
+  if (!status.cpuOnly && !status.sanityNote && !status.imageNote && !status.memoryNote && !status.backendNote && !status.cpuBuildNote) return null
   // The sentence is part of the key: an engine that was first healed without
   // Flash Attention and then, on the next pass, moved to the processor has
   // something new to say about the same port and model.
-  return `${status.port ?? '?'}|${status.model_path ?? '?'}|${status.sanityNote ?? ''}|${status.imageNote ?? ''}|${status.memoryNote ?? ''}|${status.backendNote ?? ''}`
+  return `${status.port ?? '?'}|${status.model_path ?? '?'}|${status.sanityNote ?? ''}|${status.imageNote ?? ''}|${status.memoryNote ?? ''}|${status.backendNote ?? ''}|${status.cpuBuildNote ?? ''}`
 }
 
 /** The sentence the standing line carries for this status. */
@@ -136,7 +139,7 @@ export function engineStandingNote(status: EngineOffloadStatus): string {
   // The memory note is about the rest of the computer, so it comes last.
   // The CUDA note says which backend the card runs on, so it comes right
   // after where the model computes.
-  return [where, status.backendNote, status.imageNote, status.memoryNote].filter(Boolean).join(' ')
+  return [where, status.backendNote, status.cpuBuildNote, status.imageNote, status.memoryNote].filter(Boolean).join(' ')
 }
 
 /**
