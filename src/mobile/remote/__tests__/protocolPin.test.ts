@@ -96,7 +96,7 @@ describe('remote.rs steht noch so da, wie Client und Nachbau es annehmen', () =>
   it('der Desktop schickt Antworten am Stueck, nicht als Stream', () => {
     // proxy_to_target liest den ganzen Koerper des Backends, bevor es antwortet.
     const fn = rs.slice(rs.indexOf('async fn proxy_to_target('), rs.indexOf('// ─── #87: OpenAI-compatible bridge'))
-    expect(fn.includes('match resp.bytes().await'), 'match resp.bytes().await').toBe(true)
+    expect(fn.includes('resp.bytes().await'), 'resp.bytes().await').toBe(true)
     expect(fn.includes('bytes_stream')).toBe(false)
   })
 

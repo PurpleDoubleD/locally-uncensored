@@ -104,6 +104,13 @@ export interface FakeDesktop {
   rejectThink: boolean
   /** Das Modell-Backend des Desktops ist nicht erreichbar: 502. */
   backendDown: boolean
+  /**
+   * GH #270: die Chat-Engine laeuft nicht (remote_wake.rs). Eine Nachricht und
+   * `/api/tags?wake=1` starten sie neu, auch nach einem gescheiterten Start.
+   */
+  engine: { phase: string } | { failed: string } | null
+  /** So oft wurde ein Start neu verlangt. */
+  wakes: number
   /** Naechste Antwort auf einen Aufruf mit Werkzeugen. */
   nextToolCalls: Array<{ function: { name: string; arguments: unknown } }>
   /** Bricht den naechsten gestreamten Chat nach so vielen Zeilen hart ab. */
@@ -165,6 +172,8 @@ export async function startFakeDesktop(options: FakeDesktopOptions = {}): Promis
     delayMs: options.delayMs ?? 0,
     rejectThink: false,
     backendDown: false,
+    engine: null,
+    wakes: 0,
     nextToolCalls: [],
     killStreamAfterLines: null,
     sealed: options.sealed ? createDesktopSealedState() : null,
@@ -473,12 +482,23 @@ export async function startFakeDesktop(options: FakeDesktopOptions = {}): Promis
     }
 
     // ── Proxy auf das Modell-Backend ──
+    const asleep = (fresh: boolean) => {
+      if (!state.engine) return false
+      if (fresh) {
+        state.wakes += 1
+        if ('failed' in state.engine) state.engine = { phase: 'starting' }
+      }
+      sendJson(res, 503, 'failed' in state.engine ? { error: 'engine_failed', message: state.engine.failed } : { error: 'engine_loading', phase: state.engine.phase, message: 'loading' }, extra)
+      return true
+    }
     if (path === '/api/tags' && method === 'GET') {
+      if (asleep(url.searchParams.get('wake') === '1')) return
       if (state.backendDown) return send(res, 502, 'Proxy error: error sending request', extra)
       return sendJson(res, 200, { models: models.map((name) => ({ name, model: name, modified_at: '', size: 0 })) }, extra)
     }
     if (path === '/api/chat' && method === 'POST') {
       const body = safeJson(await readBody(req)) ?? {}
+      if (asleep(true)) return
       const record: FakeChatRequest = { body, clientGone: false }
       state.chatRequests.push(record)
       let finished = false

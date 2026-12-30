@@ -134,6 +134,19 @@ fn a_turn_that_waits_for_the_desktop_is_taken_up_and_the_phone_hears_it() {
     assert_eq!(chat.events.back().unwrap(), &json!({ "seq": 1, "type": "waiting", "turn_id": turn }));
 }
 
+/// GH #270: the phone hears that the chat engine starts for its turn.
+#[test]
+fn a_turn_that_loads_its_model_says_so() {
+    let r = rig();
+    r.hub.sync(&[chat("a", "A")]);
+    let (first, _) = r.hub.send("dev", "a", body("hello", "c-1"), vec![], all(), 100).unwrap();
+    let turn = first["turn_id"].as_str().unwrap().to_string();
+    assert!(r.hub.event("a", &json!({ "type": "loading", "turn_id": turn, "extra": "dropped" })));
+    r.hub.tick(100 + ACK_SECS + 50);
+    let book = lock(&r.hub.book);
+    assert_eq!(book.chats["a"].events.back().unwrap(), &json!({ "seq": 1, "type": "loading", "turn_id": turn }));
+}
+
 #[test]
 fn the_buffer_keeps_2000_events_and_an_older_cursor_is_410() {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

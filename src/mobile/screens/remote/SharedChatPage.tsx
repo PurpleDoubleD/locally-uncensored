@@ -35,6 +35,7 @@ import {
 import { REMOTE_STRINGS as S } from '../../strings/remote'
 import { Button, Composer, EmptyState, Icon, IconButton, Notice, Page, SkeletonRows, Spinner, toast } from '../../ui'
 import { Markdown } from '../../ui/Markdown'
+import { ENGINE_TEXT } from '../../remote/remoteErrors'
 import { ConnectionLine } from './parts/ConnectionLine'
 import { offerRemoteNotices } from './parts/notices'
 import { remote, useRemote } from './parts/session'
@@ -270,8 +271,8 @@ function Thread({ chatId, view, outbox }: { chatId: string; view: ChatView; outb
         </div>
       ) : view.busy && !view.approvals.some((a) => a.state === 'open') ? (
         <div className="m-remote-working" role="status" data-testid="m-remote-shared-working">
-          <Spinner label={S.shared.working} />
-          <span>{S.shared.working}</span>
+          <Spinner label={view.loadingModel ? ENGINE_TEXT.loading : S.shared.working} />
+          <span>{view.loadingModel ? ENGINE_TEXT.loading : S.shared.working}</span>
         </div>
       ) : null}
       {view.turnError ? (

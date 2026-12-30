@@ -76,6 +76,7 @@ pub const BLOCKED: &[&str] = &[
     "engine_key_for",
     "set_remote_page_title",
     "set_remote_share_clock",
+    "remote_engine_wake_report",
     "remote_pairing_qr",
     "remote_pairing_window",
     "remote_paired_devices",

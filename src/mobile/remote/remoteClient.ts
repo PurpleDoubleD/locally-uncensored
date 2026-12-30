@@ -19,6 +19,7 @@ import { PASSCODE_LENGTH, classifyHost, normalizePasscode } from './pairingLink'
 import {
   RemoteAbortedError,
   RemoteBackendError,
+  RemoteEngineFailedError,
   RemoteEngineLoadingError,
   RemoteConnectionLostError,
   RemoteError,
@@ -431,7 +432,8 @@ export interface RemoteClient {
   /** Gilt das Token noch? Verlaengert die Sitzung, wenn sie ueber der Haelfte ist. */
   checkSession(signal?: AbortSignal): Promise<RemoteSessionInfo>
   getConfig(signal?: AbortSignal): Promise<RemoteHostConfig>
-  listModels(signal?: AbortSignal): Promise<string[]>
+  /** `wake`: start the chat engine anew after a failed start (GH #270). */
+  listModels(signal?: AbortSignal, wake?: boolean): Promise<string[]>
   getPermissions(signal?: AbortSignal): Promise<RemotePermissions>
   /** Die eigene Zeile in der Geraeteliste des Desktops. */
   getOwnDevice(signal?: AbortSignal): Promise<RemoteDevice | null>
@@ -578,8 +580,12 @@ export function createRemoteClient(options: RemoteClientOptions): RemoteClient {
     // schickt Kopfzeilen erst, wenn die ganze Antwort fertig ist, eine lange
     // Antwort kann ueber den Tunnel also genau so enden.
     if (status === 524) return new RemoteTimeoutError(`HTTP 524 ${text.slice(0, 120)}`)
-    // W72 (GH #270): the LU Engine on the computer was unloaded and loads now.
-    if (status === 503 && asRecord(parseJson(text))?.error === 'engine_loading') return new RemoteEngineLoadingError(text.slice(0, 120))
+    // W72 (GH #270): the chat engine on the computer was not running and starts now, or could not.
+    if (status === 503) {
+      const inner = asRecord(parseJson(text))
+      if (inner?.error === 'engine_loading') return new RemoteEngineLoadingError(inner.phase, text.slice(0, 120))
+      if (inner?.error === 'engine_failed') return new RemoteEngineFailedError(inner.message)
+    }
     if (viaTunnel && status >= 500 && /cloudflare|<html/i.test(text)) return new RemoteUnreachableError(true, `HTTP ${status}`)
     return new RemoteBackendError(status, text)
   }
@@ -670,8 +676,8 @@ export function createRemoteClient(options: RemoteClientOptions): RemoteClient {
       }
     },
 
-    async listModels(signal) {
-      const data = asRecord(await json('/api/tags', { auth: true, timeoutMs: timeouts.requestMs, signal }))
+    async listModels(signal, wake) {
+      const data = asRecord(await json(wake ? '/api/tags?wake=1' : '/api/tags', { auth: true, timeoutMs: timeouts.requestMs, signal }))
       const list = Array.isArray(data?.models) ? data.models : []
       const names: string[] = []
       for (const m of list) {

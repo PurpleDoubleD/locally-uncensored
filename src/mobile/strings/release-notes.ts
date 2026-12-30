@@ -113,6 +113,10 @@ const ITEMS_317: readonly NoteItem[] = [
 // 3.1.10: what of CHANGELOG [3.1.10] exists on the phone.
 const ITEMS_3110: readonly NoteItem[] = [
   {
+    text: 'When the chat model of your computer is not loaded, your message waits, the computer loads it, and the message goes out by itself. If that fails, this phone says why.',
+    needs: 'remoteDesktop',
+  },
+  {
     text: 'Clips made on your computer from this phone have a Length slider, with the limits of each video model.',
     needs: 'remoteCreate',
   },

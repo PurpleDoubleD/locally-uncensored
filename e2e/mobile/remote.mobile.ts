@@ -455,6 +455,52 @@ test.describe('remote desktop', () => {
     expect(desk.chatEvents.filter((event) => event.role === 'user').map((event) => event.content)).toEqual(['first question', 'second question'])
   })
 
+  test('GH #270: the chat engine on the computer sleeps: the message waits, says why, and goes out by itself', async ({ page }) => {
+    const errors = watchErrors(page)
+    await withoutScanner(page)
+    await bridge(page, desk)
+    await openHome(page)
+    await pair(page)
+
+    desk.engine = { phase: 'rendering' }
+    await send(page, 'are you awake?')
+    const working = page.getByTestId('m-remote-chat-working')
+    await expect(working).toContainText('Your computer finishes a picture or video first')
+    await expect(working).toContainText('Your message goes out by itself as soon as it is ready.')
+    await expect(page.getByTestId('m-remote-chat-offline')).toHaveCount(0)
+    expect(await measureLayout(page)).toEqual({ overflow: [], small: [], pageScrolls: false })
+    await shot(page, 'r4-engine-rendering')
+    desk.engine = { phase: 'loading' }
+    await expect(working).toContainText('Your computer is loading its chat model')
+    await shot(page, 'r4-engine-loading')
+    desk.engine = null
+    await expect(page.getByTestId('m-remote-chat-answer')).toContainText('Hello from the desktop model.')
+    await expect(page.getByTestId('m-remote-chat-question')).toHaveCount(1)
+    expect(desk.chatRequests).toHaveLength(1)
+    await shot(page, 'r4-engine-answered')
+
+    // The start fails: the reason of the computer is on the phone, in the chat and on the start page.
+    desk.engine = { phase: 'loading' }
+    await send(page, 'and now?')
+    await expect(working).toBeVisible()
+    desk.engine = { failed: 'failed to load qwen3-8b.gguf: out of memory' }
+    await expect(page.getByTestId('m-remote-chat-answer-error')).toContainText('failed to load qwen3-8b.gguf: out of memory')
+    await expect(page.getByTestId('m-remote-chat-answer-action')).toHaveText('Try again')
+    expect(await measureLayout(page)).toEqual({ overflow: [], small: [], pageScrolls: false })
+    await shot(page, 'r4-engine-failed')
+    await backHome(page)
+    await expect(page.getByTestId('m-remote-line-text')).toHaveText('The chat engine on your computer did not start')
+    await expect(page.getByTestId('m-remote-line-engine-reason')).toContainText('out of memory')
+    expect(await measureLayout(page)).toEqual({ overflow: [], small: [], pageScrolls: false })
+    await shot(page, 'r1-engine-failed')
+    await page.getByTestId('m-remote-line-wake').tap()
+    await expect(page.getByTestId('m-remote-line-text')).toHaveText('Your computer is starting its chat engine…')
+    desk.engine = null
+    await expect(page.getByTestId('m-remote-line')).toHaveCount(0)
+    // The browser itself logs each answer that says the engine still loads.
+    expect(errors().filter((line) => !line.includes('503'))).toEqual([])
+  })
+
   test('the desktop vanishes while it answers: the box says so, Reconnect and Try again bring the answer', async ({ page }) => {
     await withoutScanner(page)
     const net = await bridge(page, desk)

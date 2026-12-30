@@ -159,6 +159,38 @@ import {
 
   //@@LU_AGENT_CORE@@
 
+  var ENGINE_POLL_MS = 3000;
+  // GH #270: POST to /api/chat. While the chat engine on the computer starts
+  // (503 engine_loading, commands/remote_wake.rs) the answer says so and the
+  // message is sent again by itself. Stop ends the wait. A start that failed
+  // rejects with the reason the computer gave.
+  function postChat(b, signal){
+    var target = msgs[msgs.length-1], before = target ? target.content : '';
+    function note(text){ if(target && target.content !== text){ target.content = text; renderChat(); } }
+    function attempt(){
+      return fetch('/api/chat',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},
+        body: JSON.stringify(b),
+        signal: signal
+      }).then(absorbRefresh).then(function(r){
+        if(r.status!==503){ note(before); return r; }
+        return r.clone().json().catch(function(){ return {}; }).then(function(said){
+          if(said.error==='engine_failed'){
+            note(before);
+            var failed = new Error(said.message || 'The chat engine on your computer did not start.');
+            failed.name = 'EngineFailed';
+            throw failed;
+          }
+          if(said.error!=='engine_loading'){ note(before); return r; }
+          note(said.phase==='rendering' ? 'Your computer finishes a picture or video first, then it loads its chat model\u2026' : 'Your computer is loading its chat model\u2026');
+          return new Promise(function(go){ setTimeout(go, ENGINE_POLL_MS); }).then(attempt);
+        });
+      });
+    }
+    return attempt().catch(function(e){ note(before); throw e; });
+  }
+
   // Non-streaming POST to /api/chat with native `tools` array.
   // Returns a Promise that resolves to {content, thinking, toolCalls}.
   // `apiMessages` = [{role, content, ...}], `tools` = Ollama tool defs.
@@ -181,14 +213,7 @@ import {
       }
     }
 
-    function doPost(b){
-      return fetch('/api/chat',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},
-        body: JSON.stringify(b),
-        signal: abortCtrl ? abortCtrl.signal : undefined
-      }).then(absorbRefresh);
-    }
+    function doPost(b){ return postChat(b, abortCtrl ? abortCtrl.signal : undefined); }
 
     return doPost(body).then(function(r){
       if(r.status===401){ clearAuthAndReload(); throw new Error('401'); }
@@ -1715,13 +1740,7 @@ import {
     }
 
     abortCtrl = new AbortController();
-    fetch('/api/chat',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},
-      body:JSON.stringify(body),
-      signal:abortCtrl.signal
-    })
-    .then(absorbRefresh)
+    postChat(body, abortCtrl.signal)
     .then(function(r){
       if(r.status===401){
         // #73: without this the reload swallowed the just-sent message —
@@ -1753,7 +1772,7 @@ import {
       streamResponse(r);
     })
     .catch(function(ex){
-      if(ex.name!=='AbortError') msgs[msgs.length-1].content='Connection error';
+      if(ex.name!=='AbortError') msgs[msgs.length-1].content = ex.name==='EngineFailed' ? ex.message : 'Connection error';
       finishStream();
     });
   };

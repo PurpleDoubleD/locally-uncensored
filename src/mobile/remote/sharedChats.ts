@@ -83,6 +83,8 @@ export type SharedEvent =
   | { seq: number; type: 'stopped'; turnId: string }
   /** The computer holds the turn: someone types there right now (CHATS-V1, Abgleich). */
   | { seq: number; type: 'waiting'; turnId: string }
+  /** GH #270: the chat engine on the computer starts for this turn. */
+  | { seq: number; type: 'loading'; turnId: string }
 
 export type ApprovalDecision = 'once' | 'chat' | 'deny'
 
@@ -224,6 +226,8 @@ export function readEvent(raw: unknown): SharedEvent | null {
       return { seq, type: 'stopped', turnId }
     case 'waiting':
       return { seq, type: 'waiting', turnId }
+    case 'loading':
+      return { seq, type: 'loading', turnId }
     case 'error':
       return { seq, type: 'error', turnId, message: desktopSentence(o.message) || 'The answer stopped with an error on your computer.' }
     default:

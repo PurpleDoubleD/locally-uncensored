@@ -63,6 +63,11 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **Your phone wakes the chat engine of your computer (#270).** After a picture
+  or video, or when Ollama is not running, a message from the phone starts the
+  engine. The phone shows what the computer does and sends the message by
+  itself once the model is ready. If the start fails, the phone says why.
+  Only a paired phone can do this.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

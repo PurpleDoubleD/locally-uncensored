@@ -402,6 +402,9 @@ describe('Chat', () => {
     expect(loading).toBeInstanceOf(RemoteEngineLoadingError)
     expect((loading as RemoteEngineLoadingError).code).toBe('engine-loading')
     expect((loading as RemoteEngineLoadingError).userMessage).toMatch(/loading its chat model/)
+    expect((loading as RemoteEngineLoadingError).phase).toBe('loading')
+    const failed = await caught(lan(answer(503, '{"error":"engine_failed","message":"out of memory"}')).listModels())
+    expect(failed).toMatchObject({ code: 'engine-failed', userMessage: 'out of memory' })
     expect(await caught(lan(answer(503, 'busy')).streamChat({ model: 'm', messages: ask }))).toBeInstanceOf(RemoteBackendError)
   })
 

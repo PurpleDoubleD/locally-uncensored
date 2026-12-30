@@ -119,6 +119,7 @@ pub mod engine_cuda;
 pub mod remote_chats;
 pub mod remote_create;
 pub mod remote_voice;
+pub mod remote_wake;
 pub mod video_thumb;
 // The last frame of a clip the window cannot play, by ffmpeg (issue #286).
 // Desktop only: it starts a process.

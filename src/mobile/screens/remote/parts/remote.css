@@ -502,7 +502,8 @@
   font-size: var(--m-text-caption);
   color: var(--m-t2);
 }
-.m-app .m-remote-dot[data-state='unreachable'] {
+.m-app .m-remote-dot[data-state='unreachable'],
+.m-app .m-remote-dot[data-state='engine-failed'] {
   background: var(--m-err);
 }
 .m-app .m-remote-dot[data-state='internet'] {

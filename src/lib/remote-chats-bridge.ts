@@ -143,6 +143,8 @@ export interface ChatsBridgeDeps {
   chatModels?: () => ChatModelChoice[]
   /** The model last used at the desktop. */
   lastUsedModel?: () => string | null
+  /** GH #270: start the engine of this model when it is not running. Calls `loading` when the turn waits for it; returns why it cannot run, or null. */
+  awake?: (model: string, loading: () => void) => Promise<string | null>
   /** Pick this model for the open chat, as a choice at the desktop does. */
   useModel?: (model: string) => void
   markFromPhone: (convId: string, messageId: string) => void
@@ -645,10 +647,21 @@ export function createChatsBridge(deps: ChatsBridgeDeps): ChatsBridge {
     }
     let model: string | null = null
     if (deps.chatModels) {
-      model = pickChatModel(deps.chatModels(), a.model, a.model_engine_id, conv.model, deps.lastUsedModel?.())
-      if (!model) {
+      const choices = deps.chatModels
+      const pick = () => pickChatModel(choices(), a.model, a.model_engine_id, conv.model, deps.lastUsedModel?.())
+      model = pick()
+      // The model of the chat is not in the list while its Ollama is down.
+      const asleep = !a.model && conv.model && model !== conv.model ? conv.model : model ?? deps.lastUsedModel?.()
+      const problem = asleep ? await deps.awake?.(asleep, () => report(conv.id, { type: 'loading', turn_id: a.turn_id })) : null
+      model = pick()
+      if (!model || (problem && model === asleep)) {
         if (w.phoneTurn === a.turn_id) w.phoneTurn = null
-        report(conv.id, { type: 'error', turn_id: a.turn_id, message: NO_CHAT_MODEL })
+        report(conv.id, { type: 'error', turn_id: a.turn_id, message: problem || NO_CHAT_MODEL })
+        return
+      }
+      if (w.stopRequested) {
+        if (w.phoneTurn === a.turn_id) w.phoneTurn = null
+        report(conv.id, { type: 'stopped', turn_id: a.turn_id })
         return
       }
     }
