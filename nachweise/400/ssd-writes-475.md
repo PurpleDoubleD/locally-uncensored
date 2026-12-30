@@ -53,3 +53,9 @@ Echtes WebKit (Playwright) mit Wegwerf-Profil, gebaute App, nachgestelltes Model
 2. Dort `store_backup.recent.json` während der Antwort ansehen, LU mit `kill -9` beenden, neu starten: Chat und Antwort bis auf rund 2 Sekunden da.
 3. Die Datenbank wegsichern und entfernen, LU starten: Alle Chats kommen aus den beiden Sicherungsdateien zurück.
 4. Windows: dieselben Schritte 2 und 3.
+
+## Prüfläufe
+
+- Vitest ganz: 29.646 grün, ein roter Fall war die Prüfliste der Rust-Befehle (neuer Befehl `backup_stores_recent`), danach ergänzt und grün.
+- Rust ganz: 4144 grün. Ein LM-Studio-Abbruchtest war nur im Hintergrundlauf rot und im Vordergrund grün. clippy sauber.
+- 61 Browsertest-Dateien rund um Chat, Agent, Code, Erinnerungen, Remote: 246 grün, 5 rot. Dieselben 5 sind auf 3b671c504 ebenfalls rot (character-hub, memory-import-dedupe, memory-import-history, remote-memory zweimal). Die übrigen 152 Dateien liefen nicht.
