@@ -2209,6 +2209,12 @@ for (const size of SIZES) {
       await tid(page, 'm-create-opt-output-format').getByRole('radio', { name: 'jpeg' }).tap()
       await tid(page, 'm-create-opt-seed-random').tap()
       await expect(tid(page, 'm-create-opt-seed')).not.toHaveValue('0')
+      // GH #273: back to random, the field carries no number of its own again.
+      await tid(page, 'm-create-opt-seed-back').tap()
+      await expect(tid(page, 'm-create-opt-seed-back')).toHaveCount(0)
+      await expect(tid(page, 'm-create-opt-seed')).toHaveValue('0')
+      await tid(page, 'm-create-opt-seed-random').tap()
+      await expect(tid(page, 'm-create-opt-seed')).not.toHaveValue('0')
       const seed = Number(await tid(page, 'm-create-opt-seed').inputValue())
       await tid(page, 'm-create-opt-guidance-scale').fill('5')
       await tid(page, 'm-sheet-close').tap()

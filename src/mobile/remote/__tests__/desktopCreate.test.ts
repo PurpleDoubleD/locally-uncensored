@@ -382,6 +382,16 @@ describe('stage 2 (A17, CREATE-V2.md)', () => {
     expect(readGalleryItem({ id: 'gal_1', media: 'audio', mime: 'audio/wav', bytes: 3, created_at: 5, from_phone: true })).toMatchObject({ id: 'gal_1', media: 'audio', fromPhone: true, sha256: null })
   })
 
+  it('GH #272: a gallery entry says what it was made with; an older computer says nothing, nonsense is left out', () => {
+    const raw = { id: 'gal_1', media: 'image', mime: 'image/png', bytes: 3 }
+    expect(readGalleryItem({ ...raw, seed: 987654321, steps: 28, cfg: 3.5, loras: [{ name: 'detail.safetensors', strength: 0.7 }] }))
+      .toMatchObject({ seed: 987654321, steps: 28, cfg: 3.5, loras: [{ name: 'detail.safetensors', strength: 0.7 }] })
+    for (const o of [raw, { ...raw, seed: -1, steps: 0, cfg: 'x', loras: 'x' }]) {
+      const item = readGalleryItem(o)!
+      for (const k of ['seed', 'steps', 'cfg', 'loras']) expect(item).not.toHaveProperty(k)
+    }
+  })
+
   it('edit with references and mask, upscale, removebg, music, character: through the channel', async () => {
     const r = await rig()
     r.desk.create!.v2 = true

@@ -63,6 +63,11 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **The real seed of every picture made from the phone (GH #272).** 3.1.4
+  brought it to Create on the phone. Now pictures from the phone's agent chat,
+  pictures opened from the computer's gallery, edits made on a Mac and music
+  show it too. The seed of a cloud model goes back to random on the phone as
+  well (GH #273).
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

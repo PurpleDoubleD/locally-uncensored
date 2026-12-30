@@ -191,6 +191,23 @@ describe('what ComfyUI says it can do', () => {
 })
 
 describe('the gallery a phone sees', () => {
+  it('GH #272: seed, steps, CFG and LoRAs go along as far as the entry knows them, a tool has none', () => {
+    const base = { type: 'image' as const, filename: 'a.png', subfolder: '', localPath: '/img/a.png', prompt: 'p', model: 'm', createdAt: 5 }
+    const loras = [{ name: 'detail.safetensors', strength: 0.7 }]
+    const made = galleryForRemote([
+      { ...base, id: 'full', seed: 987654321, steps: 28, cfgScale: 3.5, loras },
+      { ...base, id: 'zero', seed: 0, steps: 4, cfgScale: 0 },
+      { ...base, id: 'unknown', seed: 0, steps: 0, cfgScale: 0 },
+      { ...base, id: 'cut', seed: 5, steps: 1, cfgScale: 1, intent: 'removebg' },
+    ]).map(({ seed, steps, cfg, loras: l }) => ({ seed, steps, cfg, loras: l }))
+    expect(made).toEqual([
+      { seed: 987654321, steps: 28, cfg: 3.5, loras },
+      { seed: 0, steps: 4 },
+      {},
+      {},
+    ])
+  })
+
   it('only files of this machine, phone results marked', () => {
     const base = { subfolder: '', prompt: 'p', model: 'm', createdAt: 5 }
     const out = galleryForRemote([

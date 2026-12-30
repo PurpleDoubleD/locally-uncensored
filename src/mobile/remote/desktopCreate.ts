@@ -337,6 +337,29 @@ export function readUsedLoras(raw: unknown): { name: string; strength: number }[
   return out
 }
 
+/** What the computer made a file with, when it says so (results from 3.1.4 on, its gallery from 4.0.0 on). */
+export interface ComputerUsed {
+  seed?: number
+  steps?: number
+  cfg?: number
+  /** A76: the LoRAs it ran with. */
+  loras?: { name: string; strength: number }[]
+}
+
+/** Pure: seed, steps, CFG and LoRAs of a result or a gallery entry; nonsense is left out. */
+function readUsed(o: Record<string, unknown>): ComputerUsed {
+  const seed = num(o.seed)
+  const steps = num(o.steps)
+  const cfg = num(o.cfg)
+  const loras = readUsedLoras(o.loras)
+  return {
+    ...(seed !== undefined && seed >= 0 ? { seed: Math.floor(seed) } : {}),
+    ...(steps !== undefined && steps >= 1 ? { steps: Math.floor(steps) } : {}),
+    ...(cfg !== undefined && cfg >= 0 ? { cfg } : {}),
+    ...(loras.length ? { loras } : {}),
+  }
+}
+
 /** Pure: the answer of `capabilities`, bounded and checked. */
 export function readCapabilities(raw: unknown): ComputerCapabilities {
   const o = rec(raw) ?? {}
@@ -403,7 +426,7 @@ export function kindInfo(caps: ComputerCapabilities | null, kind: ComputerKind):
 
 export type ComputerJobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 
-export interface ComputerResult {
+export interface ComputerResult extends ComputerUsed {
   id: string
   mime: string
   bytes: number
@@ -412,12 +435,6 @@ export interface ComputerResult {
   sha256: string
   /** Audio and video: the length, when the computer names it. */
   durationMs: number | null
-  /** A75: what the computer made it with, when it says so (3.1.4 on). */
-  seed?: number
-  steps?: number
-  cfg?: number
-  /** A76: the LoRAs it ran with. */
-  loras?: { name: string; strength: number }[]
 }
 
 export interface ComputerJob {
@@ -456,14 +473,10 @@ export function readJob(raw: unknown): ComputerJob {
     const mime = typeof rr.mime === 'string' ? rr.mime.toLowerCase() : ''
     if (!/^[0-9a-f]{64}$/.test(sha) || bytes === undefined || bytes <= 0 || !/^(image|video|audio)\/[a-z0-9.+-]{1,40}$/.test(mime)) continue
     const duration = num(rr.duration_ms)
-    const used = { seed: num(rr.seed), steps: num(rr.steps), cfg: num(rr.cfg), loras: readUsedLoras(rr.loras) }
     results.push({
       id: rr.id, mime, bytes, width: num(rr.width) ?? null, height: num(rr.height) ?? null, sha256: sha,
       durationMs: duration !== undefined && duration > 0 ? Math.round(duration) : null,
-      ...(used.seed !== undefined && used.seed >= 0 ? { seed: Math.floor(used.seed) } : {}),
-      ...(used.steps !== undefined && used.steps >= 1 ? { steps: Math.floor(used.steps) } : {}),
-      ...(used.cfg !== undefined && used.cfg >= 0 ? { cfg: used.cfg } : {}),
-      ...(used.loras.length ? { loras: used.loras } : {}),
+      ...readUsed(rr),
     })
   }
   const progress = num(o.progress) ?? 0
@@ -872,7 +885,7 @@ export async function fetchResult(ch: DesktopChannel, result: ComputerResult, si
 
 // ── the gallery of the computer (stage 2, `create-gallery`) ──────
 
-export interface ComputerGalleryItem {
+export interface ComputerGalleryItem extends ComputerUsed {
   id: string
   media: ComputerMedia
   mime: string
@@ -916,6 +929,7 @@ export function readGalleryItem(raw: unknown): ComputerGalleryItem | null {
     model: cleanDesktopText(o.model, 200),
     fromPhone: o.from_phone === true,
     sha256: sha,
+    ...readUsed(o),
   }
 }
 
