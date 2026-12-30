@@ -45,6 +45,10 @@ const CORE_NODES = new Set([
   // Swap on this computer (3.1.3): the mask from the pose skeleton, all core
   // (nodes.py EmptyImage/ImageCompositeMasked, nodes_mask.py the rest).
   'EmptyImage', 'ImageCompositeMasked', 'ImageToMask', 'MaskComposite', 'ThresholdMask', 'GrowMask',
+  // The face video of Wan 2.2 Animate (#450), read in ComfyUI master on
+  // 2026-12-29: comfy_extras/nodes_images.py, there since 2025-06-22, so
+  // older than WanAnimateToVideo itself.
+  'ResizeAndPadImage',
   // W36 (3.1.9), the masked Qwen-Image 2.1 edit, read in ComfyUI master
   // a9d0f809a7 on 2026-12-17: SetLatentNoiseMask and ImageScale (nodes.py),
   // MaskToImage (comfy_extras/nodes_mask.py), RepeatImageBatch

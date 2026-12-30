@@ -129,16 +129,36 @@ test('local mode, Windows: the old local character is there, Image, Motion and T
   await page.locator('[data-hub-action="motion"]').click()
   await expect(page.locator('[data-motion-controls]')).toBeVisible()
   await expect(page.locator('[data-portrait-line]')).toContainText('Sam', { timeout: 15_000 })
+  // Wan 2.2 Animate wants both at one size (GitHub #453): LU fits the picture,
+  // and the switch for it stands between the two. Off, the line says why.
+  const size = page.getByRole('switch', { name: /size of the character/ })
+  await size.scrollIntoViewIfNeeded()
+  expect(await clickable(page, '[data-testid="motion-fit"] [role="switch"]')).toBe(true)
+  await size.click()
+  await expect(page.getByTestId('motion-size-note')).toBeVisible()
+  await shoot(page, 'b-motion-aus')
+  await size.click()
+  await expect(page.getByTestId('motion-size-note')).toHaveCount(0)
+  await shoot(page, 'b-motion-leer')
   await page.locator('input[type=file][accept^="video"]').first().setInputFiles(await clip(page, 'walk.webm'))
   await expect(page.locator('[data-hub-clip]')).toBeVisible()
+  await shoot(page, 'b-motion')
   await createButton(page).click()
-  await expect.poll(async () => (await posted(page)).length, { timeout: 20_000 }).toBe(2)
+  // First the measuring run, then the clip with the fitted picture.
+  await expect.poll(async () => (await posted(page)).length, { timeout: 20_000 }).toBe(3)
   {
-    const g = (await posted(page))[1]
+    const [, measuring, g] = await posted(page)
+    expect(types(measuring)).toEqual(expect.arrayContaining(['DWPreprocessor', 'PreviewAny']))
+    expect(types(measuring)).not.toContain('KSampler')
+    const uploads = await page.evaluate(() => (window as unknown as { __UPLOADS__: string[] }).__UPLOADS__)
+    expect(uploads).toContain('lu-motion-character.png')
+    expect(nodeOf(g, 'LoadImage')[1].inputs.image).toBe('lu-motion-character.png')
     const [, cond] = nodeOf(g, 'WanAnimateToVideo')
     expect(cond.inputs.pose_video).toBeTruthy()
+    expect(cond.inputs.face_video).toBeTruthy()
     expect(cond.inputs.background_video).toBeUndefined()
   }
+  await expect(page.getByTestId('run-note')).toContainText('Your character was made smaller to match the person in the video.')
   await shoot(page, 'c-motion')
 
   // ── Talk: Sam says a line ──
@@ -146,7 +166,7 @@ test('local mode, Windows: the old local character is there, Image, Motion and T
   await expect(page.locator('[data-talk-controls]')).toBeVisible()
   await page.locator('[data-talk-controls] input[type=file][accept^="audio"]').first().setInputFiles({ name: 'line.wav', mimeType: 'audio/wav', buffer: wav() })
   await createButton(page).click()
-  await expect.poll(async () => (await posted(page)).length, { timeout: 20_000 }).toBe(3)
-  expect(types((await posted(page))[2])).toContain('WanSoundImageToVideo')
+  await expect.poll(async () => (await posted(page)).length, { timeout: 20_000 }).toBe(4)
+  expect(types((await posted(page))[3])).toContain('WanSoundImageToVideo')
   await shoot(page, 'd-talk')
 })

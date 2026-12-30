@@ -17,7 +17,7 @@ const CORE = [
   'WanAnimateToVideo', 'TrimVideoLatent', 'LoadVideo', 'GetVideoComponents', 'CreateVideo', 'SaveVideo',
   'DWPreprocessor', 'UnetLoaderGGUF', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPTextEncode', 'KSampler',
   'VAEDecode', 'ModelSamplingSD3', 'LoadImage', 'ImageScale', 'ImageToMask', 'MaskComposite', 'ThresholdMask',
-  'GrowMask', 'EmptyImage', 'ImageCompositeMasked',
+  'GrowMask', 'EmptyImage', 'ImageCompositeMasked', 'ResizeAndPadImage',
 ]
 const nodes = (...extra: string[]) => Object.fromEntries([...CORE, ...extra].map((n) => [n, {}]))
 const without = (name: string) => { const n = nodes('VHS_LoadVideo'); delete n[name]; return n }
@@ -47,8 +47,8 @@ describe('buildSwapWorkflow', () => {
     expect(grow.inputs.expand).toBe(48)
     expect(cond.inputs.pose_video).toBeTruthy()
     expect(cond.inputs.reference_image).toBeTruthy()
-    // Three channels of the skeleton, added, thresholded.
-    expect(Object.values(wf).filter((n) => n.class_type === 'ImageToMask').map((n) => n.inputs?.channel)).toEqual(['red', 'green', 'blue'])
+    // Three channels of body and hands plus the white face points, added, thresholded.
+    expect(Object.values(wf).filter((n) => n.class_type === 'ImageToMask').map((n) => n.inputs?.channel)).toEqual(['red', 'green', 'blue', 'red'])
     expect(of(wf, 'ThresholdMask')[1].inputs.value).toBe(0.1)
   })
 

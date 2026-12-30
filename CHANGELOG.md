@@ -94,6 +94,13 @@ catalogue.
   for a character, Swap, Motion and Scene.
 - **The LTX 2.5 Frames slider** ends at 241, where a run stops, on the
   computer and the phone.
+- **Wan 2.2 Animate gets the face of the video (#450).** Motion on this
+  computer now hands the model the face of the driving video as well as the
+  pose. Reported by patmansk.
+- **Motion with Wan 2.2 Animate (#453)** fits your character picture to the
+  person in the video before the run, so a full-frame character no longer
+  breaks over a small dancer. The Size switch in Motion turns it off. Reported
+  by patmansk.
 - **Own workflows with a custom sampler** take the run's seed. Thanks to
   HEOJUNFO (#352).
 - **Ollama vision** comes from what Ollama reports, not from the name. Thanks

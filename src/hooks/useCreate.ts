@@ -98,6 +98,7 @@ import { improvePrompt } from '../lib/render/improve-prompt-run'
 import { currentChatModelList, currentHelperModel } from '../lib/cloud-helper-model'
 import { enhancerLine, enhancerNames, pickQwenEnhancer, rewrittenByName, type ImproveWriter } from '../lib/render/qwen-enhancer'
 import { buildQwenEnhancerWorkflow, runQwenEnhancer } from '../api/qwen-enhancer'
+import { fitMotionPicture } from '../api/motion-fit'
 import { enhancePromptOnMac } from '../api/mlx-enhancer'
 import { extraReferenceSlots, referenceSide } from '../lib/edit-references'
 import { END_IMAGE_ONE_CLIP, createReferenceSupport, localAnimateReferenceSlots, localEndFrame } from '../lib/frame-refs'
@@ -2408,6 +2409,20 @@ export function useCreate() {
             renderFixupDeps((line) => setProgress(5, line), abortRef.current?.signal),
           )
           builderUsed = 'dynamic'
+          // GH #453: Wan 2.2 Animate needs the character as large as the
+          // person in the video. VACE has no such graph and passes through.
+          if (localOp === 'motion' && source && state.motionFit && imageModelType === 'wananimate') {
+            const signal = abortRef.current?.signal
+            const measuring = elapsedLine((text) => setProgress(6, text), 'Matching your character to the video...')
+            const fitted = await fitMotionPicture(workflow, () => blobFromUrl(source.url), { clientId: CLIENT_ID, signal })
+              .finally(measuring.stop)
+            if (signal?.aborted) throw new Error('Cancelled')
+            workflow = fitted.graph
+            if (fitted.line) {
+              setProgress(7, fitted.line)
+              skippedNote = skippedNote ? `${skippedNote} ${fitted.line}` : fitted.line
+            }
+          }
         }
       }
 

@@ -75,7 +75,7 @@ const FULL_NODES: Record<string, object> = Object.fromEntries(
     'LoadVideo', 'GetVideoComponents', 'CreateVideo', 'SaveVideo',
     'DWPreprocessor', 'UnetLoaderGGUF', 'UNETLoader', 'CLIPLoader',
     'VAELoader', 'CLIPTextEncode', 'KSampler', 'VAEDecode',
-    'ModelSamplingSD3', 'LoadImage', 'ImageScale',
+    'ModelSamplingSD3', 'LoadImage', 'ImageScale', 'ResizeAndPadImage',
   ].map((n) => [n, {}]),
 )
 
