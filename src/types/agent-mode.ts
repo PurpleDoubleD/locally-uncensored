@@ -118,6 +118,9 @@ export interface AgentToolCall {
    *  outside the chat's folders. The card names the place and the risk, and
    *  only the computer answers it, never the paired phone. */
   reach?: { outside: string[]; risks: Array<'outside-change' | 'system' | 'registry' | 'elevation'> }
+  /** What a picture or clip will be made with, in one line for the approval
+   *  and the card (lib/media-plan-line): model, size, LoRAs. */
+  plan?: string
   /** Unified diff for file_write/file_edit, rendered by ToolCallBlock
    *  (audit D5) instead of raw result text. */
   diff?: string

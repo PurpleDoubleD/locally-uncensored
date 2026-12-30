@@ -30,7 +30,9 @@ function strengthAt(strength: unknown, index: number): number {
   return clampLoraStrength(value)
 }
 
-const stem = (name: string) => name.replace(/^.*[\\/]/, '').replace(/\.safetensors$/i, '').toLowerCase()
+/** A LoRA's name without folder and ending, to tell two spellings of one file. */
+export const loraFileStem = (name: string) => name.trim().replace(/^.*[\\/]/, '').replace(/\.safetensors$/i, '').toLowerCase()
+const stem = loraFileStem
 
 /**
  * The LoRAs a run takes, by the names the Mac's folder lists, or the sentence

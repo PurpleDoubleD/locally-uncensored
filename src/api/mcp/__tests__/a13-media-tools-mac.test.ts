@@ -214,7 +214,7 @@ describe('video_generate on a Mac', () => {
 
   it('a size or shape the Mac engine does not take: refused, not ignored', async () => {
     const out = await registry.execute('video_generate', { prompt: 'x', settings: { aspectRatio: '9:16' } }, 1, run)
-    expect(out).toMatch(/renders each model at its own size/)
+    expect(out).toMatch(/makes every clip at/)
     expect(io.videoCalls).toHaveLength(0)
   })
 })

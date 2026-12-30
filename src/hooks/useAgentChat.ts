@@ -110,6 +110,8 @@ import {
 } from '../lib/create/chat-control'
 import { useCreateOrderStore } from '../stores/createOrderStore'
 import { attachmentNote, registerMessageMedia, sendImagesToModel, type PendingMedia } from '../lib/create/chat-attachments'
+import { mediaPlanLine } from '../lib/media-plan-line'
+import { mediaAskOf } from '../lib/media-ask'
 import { attachmentLabel, chatImageAttachments, imageAttachmentNote } from '../lib/chat-attachment-input'
 import { isMlxImageHost } from '../api/mlx-image'
 import { useAgentWorkflowStore } from '../stores/agentWorkflowStore'
@@ -1727,6 +1729,9 @@ export function useAgentChat() {
     // declined call) leaves one clip open (D6, lib/media-turn-caps.ts).
     const videoAllowed = permissions.video !== 'blocked'
     const { maxImage: maxImageGen, maxVideo: maxVideoGen } = mediaTurnCaps({ wantsImage, wantsVideo, videoAllowed })
+    // The user's own words, for a media call that lost something on the way
+    // (lib/media-ask). A picture and a clip in one message share no settings.
+    run.mediaAsk = opts?.hiddenUser ? undefined : mediaAskOf(useChatStore.getState().conversations.find((c) => c.id === convId), userContent, !(wantsImage && wantsVideo))
     let imageGenDone = 0
     let videoGenDone = 0
     // Track whether the generated media was actually fed back to the model
@@ -3463,6 +3468,8 @@ export function useAgentChat() {
             status: needsApproval ? 'pending_approval' : 'running',
             timestamp: Date.now(),
           }
+          const plan = mediaPlanLine(tc.function.name, toolArgs, run.mediaAsk)
+          if (plan) ac.plan = plan
           // The card names the place; a card about a place outside is answered
           // at the computer only (lib/remote-chats-bridge.ts).
           if (needsApproval && reach) ac.reach = reach

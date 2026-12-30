@@ -54,6 +54,8 @@ import { reachPromptLine } from '../lib/agent-reach'
 import { buildHermesToolPrompt, buildHermesToolResult, buildHermesToolCall, parseHermesToolCalls, stripToolCallTags, hasToolCallTags } from '../api/hermes-tool-calling'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
+import { mediaPlanLine } from '../lib/media-plan-line'
+import { mediaAskOf } from '../lib/media-ask'
 import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, type AgentRunContext } from '../api/agent-context'
 import { resolveChatWorkspaceSlug } from '../api/workspace-slug'
 import { codexModeKnobs, isCodexMode, stricterCodexMode, type CodexMode } from '../lib/codex-mode'
@@ -1168,6 +1170,7 @@ export function useCodex() {
     // a delegate_task sub-agent runs (audit AGT-1). Assigned here rather than
     // in beginAgentRun because the controller does not exist that early.
     run.abortSignal = abort.signal
+    run.mediaAsk = opts?.hiddenUser ? undefined : mediaAskOf(useChatStore.getState().conversations.find((c) => c.id === convId), instruction, false)
     // The proof `run-slot.ts`s `runsInHeldLane` checks (Opus-Review Runde 4,
     // bau/review-w2lane.md): a nested run_workflow or a foreground
     // delegate_task threads this straight back into runInLane instead of
@@ -2607,6 +2610,8 @@ export function useCodex() {
             id: toolCallId, toolName, args: toolArgs,
             status: 'running', timestamp: Date.now(),
           }
+          const plan = mediaPlanLine(toolName, toolArgs, run.mediaAsk)
+          if (plan) ac.plan = plan
           addBlock({
             id: blockId, phase: 'tool_call', content: `Running: ${toolName}`,
             toolCall: ac, toolCalls: [ac], timestamp: Date.now(),

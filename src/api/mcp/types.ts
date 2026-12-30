@@ -75,6 +75,10 @@ export interface MCPToolDefinition {
   serverId?: string // for external MCP server tools
   /** The name the user gave the server, for `<server>: <tool>` in the UI. */
   serverName?: string
+  /** The tool reads a wrong value in an optional field itself (lib/media-ask)
+   *  instead of the call being sent back for it. A missing required field
+   *  still is. Never sent to a model. */
+  readsOwnArgs?: boolean
   /** One line, at most 150 characters, for a tool search that lists tools
    *  without their schema (C59/C60, 3.1.0). Never sent as the description. */
   brief?: string

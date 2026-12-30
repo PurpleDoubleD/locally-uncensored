@@ -1474,6 +1474,22 @@ function videoModelParams(model: string, list: readonly ClassifiedModel[] | null
   }
 }
 
+/** The same for a clip. Only the two plain video tabs hold a clip's values;
+ *  from any other tab they are the picked model's own, which is where Create
+ *  puts the sliders when the video tab opens. */
+export function videoLaneValues(s: Pick<CreateState,
+  'mode' | 'cloudOp' | 'backend' | 'videoModel' | 'videoModelList' | 'videoSpeed' | 'videoSubMode'
+  | 'steps' | 'cfgScale' | 'sampler' | 'scheduler' | 'width' | 'height' | 'frames' | 'fps'>, fromImage: boolean) {
+  const own = { frames: undefined, fps: undefined, ...videoModelParams(s.videoModel, s.videoModelList, fromImage ? 'animate' : 'video', s.videoSpeed) }
+  const live = s.mode === 'video' && !s.cloudOp && s.backend === 'local' ? s : own
+  return {
+    videoModel: s.videoModel,
+    steps: live.steps, cfgScale: live.cfgScale, sampler: live.sampler, scheduler: live.scheduler,
+    width: live.width, height: live.height, frames: live.frames, fps: live.fps,
+    own: { width: own.width, height: own.height },
+  }
+}
+
 /** The tab a video run is on, as the lanes name it. */
 function videoIntentOf(s: Pick<CreateState, 'videoSubMode' | 'cloudOp'>): string {
   return s.cloudOp === 'extend' ? 'extend' : s.videoSubMode === 'i2v' ? 'animate' : 'video'

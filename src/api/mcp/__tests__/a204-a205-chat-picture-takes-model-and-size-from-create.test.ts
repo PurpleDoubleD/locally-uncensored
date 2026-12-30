@@ -63,6 +63,7 @@ vi.mock('../../comfyui', async (orig) => {
     ...real,
     getImageModels: async () => io.imageModels,
     getVideoModels: async () => io.videoModels,
+    listedLoras: async () => ['ink.safetensors', 'sub/pixel_art.safetensors', 'sketch_a.safetensors', 'sketch_b.safetensors'],
     detectVideoBackend: async () => 'wan',
     getSystemVRAM: async () => 24,
     submitWorkflow: async (graph: unknown) => { io.graphs.push(graph); io.submitted += 1; return `prompt-${io.submitted}` },
@@ -80,6 +81,7 @@ import { registerBuiltinTools } from '../builtin-tools'
 import { ToolRegistry } from '../tool-registry'
 import type { AgentRunContext } from '../../agent-context'
 import { __resetGenerationStateForTests } from '../../vram-handoff'
+import { resultMediaUrl } from '../../../lib/chat-media-refs'
 import { useCreateStore } from '../../../stores/createStore'
 import { useWorkflowStore } from '../../../stores/workflowStore'
 import { useModelPickStore } from '../../../stores/modelPickStore'
@@ -139,10 +141,14 @@ beforeEach(() => {
   ]
   // Create: a local image tab with a picked model, then the user's own size.
   const create = useCreateStore.getState()
-  useCreateStore.setState({ backend: 'local', seed: -1, negativePrompt: '', batchSize: 1 })
+  useCreateStore.setState({
+    backend: 'local', seed: -1, negativePrompt: '', batchSize: 1, gallery: [], loraLanes: {}, loraStrengths: {},
+    selectedVae: 'auto', clipSkip: 0, hiresFixEnabled: false,
+  })
   create.setIntent('image')
   create.setImageModel('picked_sdxl.safetensors', 'sdxl')
   create.setSize(1440, 2560)
+  useCreateStore.setState({ selectedLoras: [] })
   vi.stubGlobal('fetch', fakeComfy())
   vi.stubGlobal('createImageBitmap', async () => ({ width: 1024, height: 768, close() {} }))
 })
@@ -256,16 +262,124 @@ describe('the other values of Create', () => {
 
   it('a fixed seed in Create does not reach the chat: every picture gets its own', async () => {
     useCreateStore.getState().setSeed(42)
-    expect((await make({})).sent.seed).toBe(-1) // drawn at random by the builder (lib/run-seed)
+    const seeds = [(await make({})).sent.seed, (await make({})).sent.seed]
+    expect(seeds).not.toContain(42)
+    expect(seeds[0]).not.toBe(seeds[1])
     expect((await make({ settings: { seed: 7 } })).sent.seed).toBe(7)
   })
 
-  it('negative prompt, LoRA and image count of Create stay in Create', async () => {
-    useCreateStore.setState({ negativePrompt: 'blurry', selectedLoras: [{ name: 'x.safetensors', strength: 1 }], batchSize: 4 })
+  it('LoRAs with their strengths and the advanced options, for the picked model only', async () => {
+    useCreateStore.setState({
+      selectedLoras: [{ name: 'ink.safetensors', strength: 0.6 }, { name: 'gone.safetensors', strength: 1 }],
+      selectedVae: 'my.vae.safetensors', clipSkip: 2,
+    })
+    const { sent, out } = await make({})
+    expect(sent).toMatchObject({ lora: ['ink.safetensors'], loraStrength: [0.6], vae: 'my.vae.safetensors', clipSkip: 2 })
+    expect(out).toContain('no longer in models/loras: gone')
+    expect(resultMediaUrl(out)).toContain('/view?filename=')
+    const other = (await make({ model: 'aOldest_sdxl' })).sent
+    expect([other.lora, other.vae, other.clipSkip]).toEqual([undefined, undefined, undefined])
+  })
+
+  it('a LoRA in the call replaces the ones in Create, at the strength set for it there', async () => {
+    useCreateStore.setState({ selectedLoras: [{ name: 'ink.safetensors', strength: 0.6 }], loraStrengths: { 'sub/pixel_art.safetensors': 0.35 } })
+    expect((await make({ lora: 'pixel art' })).sent).toMatchObject({ lora: ['sub/pixel_art.safetensors'], loraStrength: [0.35] })
+    expect((await make({ lora: 'pixel art', loraStrength: 1.2 })).sent.loraStrength).toEqual([1.2])
+  })
+
+  it('LoRAs ticked on the image tab count while Create stands on Video', async () => {
+    useCreateStore.setState({ selectedLoras: [{ name: 'ink.safetensors', strength: 0.6 }] })
+    useCreateStore.getState().setIntent('video')
+    expect((await make({})).sent.lora).toEqual(['ink.safetensors'])
+    useCreateStore.getState().setIntent('image')
+  })
+
+  it('the prompt check sees no words from Create: negative prompt and a character stay there', async () => {
+    useCreateStore.setState({ negativePrompt: 'blurry', selectedLoras: [{ name: 'char_luna_sdxl.safetensors', strength: 1 }], batchSize: 4 })
     const { sent } = await make({})
-    expect(sent.negativePrompt).toBe('')
-    expect(sent.lora).toBeUndefined()
-    expect(sent.batchSize).toBe(1)
-    useCreateStore.setState({ selectedLoras: [] })
+    expect([sent.negativePrompt, sent.lora, sent.batchSize]).toEqual(['', undefined, 1])
+  })
+
+  it('HiRes that does not fit the graph is left out and said, the picture still comes', async () => {
+    useCreateStore.setState({ hiresFixEnabled: true })
+    expect((await make({})).out).toMatch(/^Image generated: [\s\S]*Note: HiRes from Create was left out/)
+  })
+})
+
+describe('a clip from the chat', () => {
+  const clip = async (args: Record<string, unknown>) => {
+    const out = await registry.execute('video_generate', { prompt: 'waves', ...args }, 1, run)
+    return { out, sent: io.built.at(-1) as Record<string, unknown> }
+  }
+  beforeEach(() => {
+    useCreateStore.getState().setIntent('video')
+    useCreateStore.getState().setVideoModel('wan2.2_ti2v_5B_fp16.safetensors')
+    useCreateStore.setState({ steps: 17, cfgScale: 4, width: 640, height: 384, frames: 73, fps: 12, selectedLoras: [{ name: 'ink.safetensors', strength: 0.5 }] })
+  })
+
+  it('takes model, size, length, steps and LoRAs from Create', async () => {
+    expect((await clip({})).sent).toMatchObject({
+      model: 'wan2.2_ti2v_5B_fp16.safetensors', steps: 17, cfgScale: 4, width: 640, height: 384, frames: 73, fps: 12, lora: ['ink.safetensors'], loraStrength: [0.5],
+    })
+  })
+
+  it('what the call names wins, and another model runs at its own values', async () => {
+    expect((await clip({ steps: 9, settings: { width: 832, height: 480 } })).sent).toMatchObject({ steps: 9, width: 832, height: 480 })
+    const other = (await clip({ model: 'wan2.1_t2v_1.3B' })).sent
+    expect(other.steps).not.toBe(17)
+    expect(other.lora).toBeUndefined()
+  })
+})
+
+describe('on the shelf of Create', () => {
+  it('a picture is filed once, with the values it ran at, and stays after a restart', async () => {
+    await make({ steps: 12 })
+    const [item, ...rest] = useCreateStore.getState().gallery
+    expect(rest).toEqual([])
+    expect(item).toMatchObject({
+      type: 'image', filename: 'LU_00002_.png', comfyType: 'output', prompt: 'a lighthouse', model: 'picked_sdxl.safetensors',
+      steps: 12, width: 1440, height: 2560, seed: (io.built.at(-1) as Record<string, unknown>).seed,
+    })
+    const saved = useCreateStore.persist.getOptions().partialize!(useCreateStore.getState()) as { gallery: unknown[] }
+    expect(saved.gallery).toHaveLength(1)
+  })
+
+  it('nothing is filed for a failure, a phone job or a chat background', async () => {
+    io.history = () => ({ status: { completed: true }, outputs: {} })
+    await make({})
+    io.history = () => finished('LU_00003_.png')
+    await generateMediaForRemote('image', { prompt: 'x' }, 'c1')
+    expect(useCreateStore.getState().gallery).toEqual([])
+  })
+})
+
+describe('every wrong way ends with what to do', () => {
+  it.each([
+    ['a model that is not there', { model: 'midjourney' }, /No installed image model matches "midjourney"\. Installed: aOldest_sdxl/],
+    ['a LoRA that is not there', { lora: 'vangogh' }, /LoRA "vangogh" is not installed.*Installed LoRAs: ink/],
+    ['a LoRA name that fits several', { lora: 'sketch' }, /fits several files: sketch_a\.safetensors, sketch_b\.safetensors\. Call again with the full file name/],
+    ['a size no model makes', { width: 9000, height: 9000 }, /must be a number from 64 to 4096/],
+  ])('%s', async (_, args, line) => {
+    const { out } = await make(args)
+    expect(out).toMatch(line)
+    expect(io.submitted).toBe(0)
+    // The chat goes on: the next call renders.
+    expect((await make({})).out).toMatch(/^Image generated/)
+  })
+
+  it('settings this tool does not have are named, not dropped in silence', async () => {
+    expect((await make({ settings: { quality: 'high' } })).out).toMatch(/Note: Not used, this tool has no such setting: quality\./)
+  })
+
+  it('Stop during a render, then another picture; two calls at once run one after the other', async () => {
+    io.history = () => null
+    const stop = new AbortController()
+    const first = registry.execute('image_generate', { prompt: 'x' }, 1, run, stop.signal)
+    await vi.waitFor(() => expect(io.submitted).toBe(1))
+    stop.abort()
+    expect(await first).toBe('Image generation cancelled.')
+    io.history = () => finished('LU_00004_.png')
+    const both = await Promise.all([make({ prompt: 'one' }), make({ prompt: 'two' })])
+    expect(both.map((b) => b.out.split('\n')[0])).toEqual([expect.stringContaining('"one"'), expect.stringContaining('"two"')])
   })
 })
