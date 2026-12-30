@@ -96,6 +96,7 @@ import { comfyHoldsNoVram } from '../lib/comfy-device'
 import { log } from '../lib/logger'
 import { renderStallLimitMs } from '../lib/tool-timeout'
 import { aspectFrame, parseAspectRatio } from '../lib/aspect-frame'
+import { createFrameFor } from '../lib/chat-image-size'
 import { buildWithFixups, wasDeclined } from '../lib/render-fixups'
 import { renderFixupDeps } from './render-fixup-deps'
 import { cancelFreeAfterRender, freeAfterRenderMode, scheduleFreeAfterRender } from '../lib/free-after-render'
@@ -128,34 +129,35 @@ async function comfyRendersOnCpu(): Promise<boolean> {
  * exact match, requested-is-substring-of-model, model-is-substring, then token
  * overlap. Returns null when nothing matches confidently, so the caller reports
  * it instead of silently generating with the wrong model.
+ *
+ * `preferred` is the model picked in Create. A casual name often fits several
+ * files ("sdxl"), and the first of the list is only the first in the folder:
+ * when the picked one is among them, it is the one meant (A204).
  */
 export function resolveModelName(
   requested: string,
   installed: { name: string }[],
+  preferred?: string | null,
 ): string | null {
+  const first = (fits: { name: string }[]) => (fits.find((m) => m.name === preferred) ?? fits[0])?.name
   const norm = (s: string) =>
     s.toLowerCase().replace(/\.(safetensors|ckpt|pt|pth|gguf|sft|bin)$/i, '').replace(/[^a-z0-9]+/g, '')
   const r = norm(requested)
   if (!r || installed.length === 0) return null
   // 1) exact normalized filename match
-  let hit = installed.find((m) => norm(m.name) === r)
-  if (hit) return hit.name
+  let hit = installed.find((m) => m.name === requested)?.name ?? first(installed.filter((m) => norm(m.name) === r))
+  if (hit) return hit
   // 2) casual name contained in a model filename ("framepack" → "framepacki2v…")
-  hit = installed.find((m) => norm(m.name).includes(r))
-  if (hit) return hit.name
+  hit = first(installed.filter((m) => norm(m.name).includes(r)))
+  if (hit) return hit
   // 3) a model filename contained in the (longer) requested string
-  hit = installed.find((m) => norm(m.name).length >= 3 && r.includes(norm(m.name)))
-  if (hit) return hit.name
+  hit = first(installed.filter((m) => norm(m.name).length >= 3 && r.includes(norm(m.name))))
+  if (hit) return hit
   // 4) token overlap — most request words appear in the model filename
   const tokens = requested.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2)
-  let best: { name: string } | null = null
-  let bestScore = 0
-  for (const m of installed) {
-    const mn = norm(m.name)
-    const score = tokens.filter((t) => mn.includes(t)).length
-    if (score > bestScore) { bestScore = score; best = m }
-  }
-  return best && bestScore > 0 ? best.name : null
+  const score = (m: { name: string }) => tokens.filter((t) => norm(m.name).includes(t)).length
+  const best = Math.max(...installed.map(score))
+  return best > 0 ? first(installed.filter((m) => score(m) === best)) ?? null : null
 }
 
 export type HandoffPhase =
@@ -899,6 +901,10 @@ export interface HandoffOptions {
    *  after ComfyUI is up, so the installed list and the saved choice are
    *  read from a running server instead of falling back to the first file. */
   pickModel?: boolean
+  /** Take the size set in Create when the call names none (A205). Only a call
+   *  from a chat on this computer: a job from the phone and a chat background
+   *  bring their own. */
+  createSize?: boolean
 }
 
 export async function vramHandoffGenerate(
@@ -907,7 +913,7 @@ export async function vramHandoffGenerate(
 ): Promise<string> {
   const { signal } = opts
   if (signal?.aborted) return `${label(kind)} generation cancelled.`
-  return enqueueHandoff(kind, conversationId, (seq) => runHandoff(kind, args, seq, conversationId, undefined, opts.pickModel === true), signal)
+  return enqueueHandoff(kind, conversationId, (seq) => runHandoff(kind, args, seq, conversationId, undefined, opts.pickModel === true, opts.createSize === true), signal)
 }
 
 /**
@@ -979,7 +985,7 @@ function enqueueHandoff(
 
 async function runHandoff(
   kind: 'image' | 'video', args: VramHandoffArgs, seq: number, conversationId: string | null, lane?: HandoffLane,
-  pickModel = false,
+  pickModel = false, createSize = false,
 ): Promise<string> {
   // Fresh run — re-arm the cancel channel (clears any flag/notify left over from
   // a previous cancelled gen).
@@ -1062,6 +1068,11 @@ async function runHandoff(
   // ── (a) DECIDE — resolve target model (no side effects yet) ──────
   let targetModel: string
   let videoBackend: VideoBackend = 'none'
+  // The model picked in Create answers a name that fits several files, and a
+  // call without one whenever the picker gate above had no answer (A204).
+  const { useCreateStore } = await import('../stores/createStore')
+  const inCreate = kind === 'image' ? useCreateStore.getState().imageModel : useCreateStore.getState().videoModel
+  const pickedOrFirst = (list: { name: string }[]) => (list.find((m) => m.name === inCreate) ?? list[0]).name
   try {
     if (lane) {
       // A lane brings its model and its graph; nothing to pick here.
@@ -1073,14 +1084,14 @@ async function runHandoff(
         return 'Error: No image model installed. Download one from Models → Get new (e.g. "FLUX.1 [schnell] FP8", "Z-Image Turbo", or "Juggernaut XL V9") and try again.'
       }
       if (typeof args.model === 'string' && args.model) {
-        const resolved = resolveModelName(args.model, models)
+        const resolved = resolveModelName(args.model, models, inCreate)
         if (!resolved) {
           emitHandoff('error', { kind, detail: 'model not found' })
           return `Error: No installed image model matches "${args.model}". Installed: ${models.map((m) => m.name).join(', ')}. Try one of those names (a partial name like "FLUX" or "SDXL" works).`
         }
         targetModel = resolved
       } else {
-        targetModel = models[0].name
+        targetModel = pickedOrFirst(models)
       }
     } else {
       const [models, backend] = await Promise.all([getVideoModels(), detectVideoBackend()])
@@ -1094,14 +1105,14 @@ async function runHandoff(
           return 'Error: Image-to-video needs an I2V model such as SVD. Install one from Models → Get new (e.g. "SVD-XT 1.1 (Image to Video)"), then try again.'
         }
         if (typeof args.model === 'string' && args.model) {
-          const resolved = resolveModelName(args.model, i2vModels)
+          const resolved = resolveModelName(args.model, i2vModels, inCreate)
           if (!resolved) {
             emitHandoff('error', { kind, detail: 'i2v model not found' })
             return `Error: No installed image-to-video model matches "${args.model}". Installed I2V: ${i2vModels.map((m) => m.name).join(', ')}. A partial name like "SVD" or "FramePack" works.`
           }
           targetModel = resolved
         } else {
-          targetModel = i2vModels[0].name
+          targetModel = pickedOrFirst(i2vModels)
         }
         videoBackend = backend
       } else {
@@ -1116,14 +1127,14 @@ async function runHandoff(
           return 'Error: No text-to-video model installed. Download one from Models → Get new (e.g. "Wan 2.1 · 1.3B (Lightweight)" for 8 to 10 GB VRAM or "HunyuanVideo 1.5 T2V FP8" for 12+ GB). Or generate an image first and animate it with an I2V model like "SVD-XT 1.1".'
         }
         if (typeof args.model === 'string' && args.model) {
-          const resolved = resolveModelName(args.model, t2vModels)
+          const resolved = resolveModelName(args.model, t2vModels, inCreate)
           if (!resolved) {
             emitHandoff('error', { kind, detail: 't2v model not found' })
             return `Error: No installed text-to-video model matches "${args.model}". Installed T2V: ${t2vModels.map((m) => m.name).join(', ')}. A partial name like "Wan" or "Hunyuan" works.`
           }
           targetModel = resolved
         } else {
-          targetModel = t2vModels[0].name
+          targetModel = pickedOrFirst(t2vModels)
         }
         videoBackend = backend
       }
@@ -1381,7 +1392,7 @@ async function runHandoff(
     const genPromise = lane
       ? generateLane(lane, seq)
       : kind === 'image'
-        ? generateImage(prompt, targetModel, args, seq)
+        ? generateImage(prompt, targetModel, args, seq, createSize)
         : generateVideo(prompt, targetModel, videoBackend, args, seq)
     const result = await raceCancel(genPromise)
     if (result === CANCELLED) return `${label(kind)} generation cancelled.`
@@ -1512,6 +1523,7 @@ async function generateImage(
   model: string,
   args: VramHandoffArgs,
   seq: number,
+  createSize: boolean,
 ): Promise<string> {
   const { buildDynamicWorkflow } = await import('./dynamic-workflow')
   try {
@@ -1539,8 +1551,9 @@ async function generateImage(
     // steps and cfg LU fills in) gave two different results. When Create has
     // this very model picked, its values are the user's values for it and the
     // chat run takes them. A value the call names itself still wins.
-    const { useCreateStore } = await import('../stores/createStore')
-    const fromCreate = createSamplingFor(model, useCreateStore.getState())
+    const { useCreateStore, imageLaneValues } = await import('../stores/createStore')
+    const create = imageLaneValues(useCreateStore.getState())
+    const fromCreate = createSamplingFor(model, create)
     const tun = resolveTunables(args, caps, fromCreate ?? { steps: idef.steps, cfg: idef.cfg, sampler: idef.sampler, scheduler: idef.scheduler })
     if (tun.reject) return `Cannot generate: ${tun.reject}`
     // A75 (GH #272): the steps and CFG this run really uses, for the gallery
@@ -1551,14 +1564,19 @@ async function generateImage(
     // GH #142: a whole figure in the model's square default comes out as a
     // close-up. Nobody named a size and the prompt wants the full figure, so
     // it gets the portrait frame the model was trained on (lib/subject-framing).
-    // A13: an asked aspect ratio wins over the full-figure guess, at the
-    // pixel count of the model's own size.
+    // A205: a size the user set in Create comes before that guess, and an
+    // asked aspect ratio (A13) before both, at the pixel count that applies.
     const ratio = parseAspectRatio(a.aspectRatio)
-    const frame = a.width == null && a.height == null && ratio != null
-      ? aspectFrame(ratio, idef.width, idef.height)
-      : a.width == null && a.height == null && !args.inputImage && wantsFullFigure(prompt)
+    const modelSize = { width: idef.width, height: idef.height }
+    const noSize = a.width == null && a.height == null
+    const set = createSize && noSize
+      ? createFrameFor(create, { own: modelSize, sameModel: create.imageModel === model, sameFamily: type !== 'unknown' && create.imageModelType === type })
+      : null
+    const frame = noSize && ratio != null
+      ? aspectFrame(ratio, (set ?? modelSize).width, (set ?? modelSize).height)
+      : noSize && !set?.setByUser && !args.inputImage && wantsFullFigure(prompt)
         ? portraitFrame(idef.width)
-        : { width: idef.width, height: idef.height }
+        : set ?? modelSize
     const width = clampInt(a.width, frame.width, 64, 4096)
     const height = clampInt(a.height, frame.height, 64, 4096)
     const seed = (typeof a.seed === 'number' && Number.isFinite(a.seed)) ? Math.floor(a.seed) : -1
