@@ -1,0 +1,262 @@
+{
+ "plain": [
+  {
+   "seed": 1,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful red lighthouse standing tall on a rocky shore at sunset, warm golden and orange sky, dramatic lighting, peaceful ocean waves, atmospheric and picturesque scene\"}"
+  },
+  {
+   "seed": 2,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful red lighthouse standing on rocky cliffs at sunset, golden and orange sky with dramatic clouds, waves crashing below, serene coastal scene\"}"
+  },
+  {
+   "seed": 3,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse standing tall on a rocky cliff at sunset, warm golden and orange light from the setting sun casting long shadows, dramatic sky with soft clouds, serene coastal scene, detailed and atmospheric\"}"
+  },
+  {
+   "seed": 4,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse standing tall on a rocky coast at sunset, warm orange and pink sky, dramatic lighting, ocean waves crashing below, peaceful and romantic atmosphere, photorealistic\"}"
+  },
+  {
+   "seed": 5,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, golden hour lighting, dramatic sky with orange and purple clouds, reflection in the water, peaceful coastal scene, photorealistic, detailed\"}"
+  },
+  {
+   "seed": 6,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset with dramatic orange and pink sky, waves crashing at the base, warm golden light, peaceful coastal scene\",\"negativePrompt\":\"blurry, deformed, dark, gloomy\"}"
+  },
+  {
+   "seed": 7,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse standing tall on a rocky cliff at sunset, with warm orange and pink sky, ocean waves below, dramatic lighting, peaceful coastal scene\"}"
+  },
+  {
+   "seed": 8,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful red lighthouse standing on a rocky coastline at sunset, warm orange and pink sky with clouds, gentle waves crashing against the shore, dramatic lighting, serene and peaceful atmosphere, highly detailed, photorealistic\",\"negativePrompt\":\"blurry, deformed, low quality, distorted, overexposed, underexposed\"}"
+  },
+  {
+   "seed": 9,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, dramatic golden and orange sky, warm light, ocean waves, peaceful coastal scene\"}"
+  },
+  {
+   "seed": 10,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful red lighthouse standing tall on a rocky coastline at sunset, warm golden and orange sky with soft clouds, gentle waves lapping at the shore, dramatic lighting, peaceful and serene atmosphere, photorealistic style\"}"
+  }
+ ],
+ "wide": [
+  {
+   "seed": 1,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful red lighthouse standing on rocky cliffs at sunset, warm golden and orange sky with soft clouds, dramatic lighting, serene coastal scene, highly detailed\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 2,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset with warm golden light, dramatic clouds, and ocean waves below\",\"negativePrompt\":\"blurry, distorted, low quality\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 3,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful red lighthouse standing tall by the ocean at sunset, warm orange and pink sky, calm waves, dramatic lighting, photorealistic, detailed\",\"negativePrompt\":\"blurry, deformed, distorted, low quality, cartoon, painting\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 4,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, dramatic lighting, golden hour, beautiful seascape, detailed and atmospheric\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 5,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, dramatic sky with orange and purple clouds, ocean waves, warm golden hour lighting, realistic detail\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 6,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a red lighthouse at sunset\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 7,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, dramatic golden and orange sky, ocean waves, peaceful coastal scene, cinematic lighting\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 8,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a red lighthouse at sunset, dramatic golden hour lighting, ocean waves, scenic coastal view\",\"negativePrompt\":\"blurry, deformed, low quality, oversaturated, poorly lit\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 9,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse standing tall on a rocky cliff, golden sunset lighting up the sky with warm orange and pink hues, dramatic clouds, ocean waves below, atmospheric and picturesque\",\"negativePrompt\":\"blurry, deformed, low quality, distorted\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  },
+  {
+   "seed": 10,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, glowing warm light, dramatic sky with orange and purple hues, ocean waves, atmospheric, cinematic\",\"settings\":{\"aspectRatio\": \"16:9\"}}"
+  }
+ ],
+ "one": [
+  {
+   "seed": 1,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, warm golden and orange sky, soft watercolor style, peaceful coastal scene, gentle waves\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 2,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, warm orange and pink sky, glowing light from the lighthouse beam\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 3,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a red lighthouse at sunset\",\"lora\":\"watercolor_v2.safetensors\",\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 4,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a red lighthouse at sunset\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 5,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a red lighthouse at sunset\",\"lora\":\"watercolor_v2.safetensors\",\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 6,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, warm golden and orange sky, peaceful coastal scene\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 7,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse standing tall at sunset, warm orange and pink sky, dramatic lighting, peaceful coastal scene\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 8,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a red lighthouse at sunset\",\"lora\":\"watercolor_v2.safetensors\",\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 9,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset, warm golden orange sky, calm water reflecting the colors, serene coastal scene\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  },
+  {
+   "seed": 10,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A red lighthouse at sunset with warm golden light, dramatic sky with orange and purple hues\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8}"
+  }
+ ],
+ "two": [
+  {
+   "seed": 1,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A wooden sailing boat gently floating on a peaceful lake, watercolor style with soft brushstrokes and natural colors\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 2,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A wooden sailing boat gently floating on a calm lake, with beautiful water reflections and natural scenery\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 3,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A charming wooden sailing boat floating on a calm lake, with white canvas sails catching the gentle breeze, surrounded by serene water and distant trees, peaceful atmosphere\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 4,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A wooden sailing boat gently floating on a calm lake, peaceful scene with reflections on the water\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 5,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A wooden sailing boat on a peaceful lake\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 6,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A charming wooden sailing boat gently floating on a peaceful lake, watercolor style with soft natural lighting and gentle waves\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 7,
+   "ok": true,
+   "arguments": "{\"prompt\":\"wooden sailing boat on a lake\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 8,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A wooden sailing boat gently floating on a calm lake, with soft watercolor-style lighting and gentle ripples in the water\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 9,
+   "ok": true,
+   "arguments": "{\"prompt\":\"wooden sailing boat on a lake\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  },
+  {
+   "seed": 10,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A wooden sailing boat gently floating on a peaceful lake, traditional design with wooden planks visible, soft natural light reflecting on the water, serene atmosphere, detailed craftsmanship\",\"lora\":[\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"],\"loraStrength\":[0.7, 0.4]}"
+  }
+ ],
+ "steps": [
+  {
+   "seed": 1,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A peaceful mountain village nestled in snow-covered peaks, traditional wooden houses with sloped roofs, gentle snowfall, soft winter morning light, serene and cozy atmosphere\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 2,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A beautiful mountain village in the snow, cozy houses with snow-covered roofs nestled among snowy mountains, peaceful winter scene, soft natural lighting\",\"lora\":\"watercolor_v2.safetensors\",\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 3,
+   "ok": true,
+   "arguments": "{\"prompt\":\"mountain village in the snow\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 4,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a charming mountain village in the snow, cozy houses with warm lights, snow-covered roofs, peaceful winter scene\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 5,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a charming mountain village in the snow, cozy houses with smoke rising from chimneys, snow-covered peaks in the background, peaceful winter scene, soft lighting\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 6,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A serene mountain village covered in snow, cozy cottages nestled among snow-covered peaks, soft winter atmosphere, peaceful and picturesque\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 7,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a mountain village in the snow\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 8,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A charming mountain village in the snow, cozy cottages with snow-covered roofs, wooden chalets nestled among snowy peaks, peaceful winter scene, picturesque alpine landscape\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 9,
+   "ok": true,
+   "arguments": "{\"prompt\":\"A peaceful mountain village nestled in a snowy landscape, cottages with snow-covered roofs, winter atmosphere, serene and cozy\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  },
+  {
+   "seed": 10,
+   "ok": true,
+   "arguments": "{\"prompt\":\"a cozy mountain village in the snow, charming houses with snow-covered roofs, pine trees, peaceful winter scene\",\"lora\":[\"watercolor_v2.safetensors\"],\"loraStrength\":0.8,\"steps\":30}"
+  }
+ ]
+}
