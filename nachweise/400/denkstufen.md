@@ -90,7 +90,7 @@ Ohne Budget zählt hier nur das Wort, das LU schickt. Derselbe Prompt, ohne Budg
 |---|---|---|
 | 837 | 1.096 | 1.442 |
 
-In einem eigenen Ollama 0.40.26 (nicht Davids) wurden alle Wörter geprüft: `low` und `medium` gehen durch, `xhigh` lehnt es
+In einem getrennten Ollama 0.40.26 wurden alle Wörter geprüft: `low` und `medium` gehen durch, `xhigh` lehnt es
 bei einer GGUF von Hugging Face ab (400), an `max` scheitert die Vorlage (500). „An“ ist dort xhigh, deshalb sendet Max
 „an“. Lehnt Ollama ein Wort ab, fragt LU einmal mit „an“ nach, und die Antwort kommt trotzdem.
 Eine kleine Stichprobe direkt in Ollama mit einer sehr stark verkleinerten Datei (IQ2_S, 6 Läufe) zeigte keine klare
@@ -101,6 +101,7 @@ Im echten Fenster (Browser, dieses Ollama): Default, Low, Medium, Max, Default. 
 
 ## Geprüft
 
+- 35 Tests sind ohne die Änderung rot und mit ihr grün.
 - Volle Testreihe 29.680 grün, 127 übersprungen. Typprüfung und ESLint grün.
 - 19 zugehörige Browser-Testdateien: 75 grün, 4 übersprungen (nicht alle 212 Dateien).
 - Nicht in der gebauten App geprüft, nur im Browser mit echtem Ollama und die Engine direkt.

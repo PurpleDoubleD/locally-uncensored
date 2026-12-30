@@ -38,7 +38,8 @@ catalogue.
 - **Thinking levels for every local model that thinks.** The level button next
   to Think goes from Low to Max. On the LU Engine every thinking model has all
   four: Low stops a thought after 1024 tokens, Medium after 4096, High after
-  16384, and Max sets no limit. High had no limit before; pick Max for that. A
+  16384, and Max sets no limit. High had no limit before; pick Max for that.
+  gpt-oss keeps the three it was trained with, Low, Medium and High. A
   model with levels of its own gets its own words on top, so Max reaches xhigh
   on Qwen 3.8 and Qwen 4. Ollama models get the button for the first time, with
   the levels Ollama names for the model: Low, Medium and Max on Qwen 3.8. Where
