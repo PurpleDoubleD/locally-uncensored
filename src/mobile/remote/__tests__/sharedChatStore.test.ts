@@ -283,6 +283,11 @@ describe('a shared chat on the phone', () => {
     expect(failed.messages.map((m) => m.id)).toEqual(['kept_x'])
     expect(failed).toMatchObject({ turnError: 'The window of LU did not take the message in time.', turnErrorContent: 'hello?', busy: false })
     expect(applyEvents(base, [{ seq: 3, type: 'waiting', turnId: 't' }]).waiting).toBe(true)
+    // GH #270: the engine starts for this turn, until the answer begins or the turn ends.
+    const loads = applyEvents(base, [{ seq: 3, type: 'waiting', turnId: 't' }, { seq: 4, type: 'loading', turnId: 't' }])
+    expect(loads).toMatchObject({ busy: true, waiting: false, loadingModel: true })
+    expect(applyEvents(loads, [{ seq: 5, type: 'delta', turnId: 't', text: 'a' }]).loadingModel).toBe(false)
+    expect(applyEvents(loads, [{ seq: 5, type: 'error', turnId: 't', message: 'out of memory' }])).toMatchObject({ busy: false, loadingModel: false, turnError: 'out of memory' })
     const notes: Array<'answer' | 'approval'> = []
     applyEvents(base, events.slice(0, 3), notes)
     expect(notes).toEqual(['approval'])

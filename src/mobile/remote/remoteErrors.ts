@@ -45,8 +45,10 @@ export type RemoteErrorCode =
   | 'stale-address'
   /** W73: eine Nachricht kam kaputt, doppelt oder ausser der Reihe an; ein neuer Versuch geht meist durch. */
   | 'disturbed'
-  /** W72: die LU Engine am Computer war entladen und laedt jetzt das Chatmodell. */
+  /** W72: die Chat-Engine am Computer war aus und startet jetzt. */
   | 'engine-loading'
+  /** GH #270: sie sollte starten und konnte nicht; die Meldung nennt den Grund. */
+  | 'engine-failed'
 
 /** Was ein Store oder eine Oberflaeche von einem Fehler behalten darf. */
 export interface RemoteErrorInfo {
@@ -345,13 +347,33 @@ export class RemoteDisturbedError extends RemoteError {
   }
 }
 
+/** What the computer does before its chat engine answers. */
+export type EnginePhase = 'starting' | 'loading' | 'rendering'
+
+export const ENGINE_TEXT: Record<EnginePhase, string> = {
+  starting: 'Your computer is starting its chat engine…',
+  loading: 'Your computer is loading its chat model…',
+  rendering: 'Your computer finishes a picture or video first, then it loads its chat model…',
+}
+
 /**
- * W72 (GH #270): the computer is there, its LU Engine was unloaded (for a
- * render, or after a while) and loads the chat model now. Not "not reachable".
+ * W72 (GH #270): the computer is there, its chat engine was not running (LU
+ * unloads it for a render, or after a while) and starts now. Not "not
+ * reachable". A computer before 4.0.0 names no phase.
  */
 export class RemoteEngineLoadingError extends RemoteError {
-  constructor(detail?: string) {
+  readonly phase: EnginePhase
+  constructor(phase?: unknown, detail?: string) {
     super('engine-loading', 'Your computer is loading its chat model. This takes a moment.', { status: 503, detail })
+    this.phase = phase === 'starting' || phase === 'rendering' ? phase : 'loading'
+  }
+}
+
+/** GH #270: the chat engine did not start. The computer says why, in words for this phone. */
+export class RemoteEngineFailedError extends RemoteError {
+  constructor(reason: unknown) {
+    const why = typeof reason === 'string' ? reason.trim().slice(0, 400) : ''
+    super('engine-failed', why || 'The chat engine on your computer did not start.', { status: 503 })
   }
 }
 

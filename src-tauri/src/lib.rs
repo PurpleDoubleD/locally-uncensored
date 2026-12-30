@@ -1440,6 +1440,7 @@ pub fn run() {
             commands::remote::set_remote_permissions,
             commands::remote::set_remote_page_title,
             commands::remote::set_remote_share_clock,
+            commands::remote_wake::remote_engine_wake_report,
             commands::remote::start_tunnel,
             commands::remote::stop_tunnel,
             commands::remote::tunnel_status,

@@ -93,6 +93,8 @@ export interface ChatView {
   turnErrorContent: string
   /** The computer holds the turn: someone types there (event `waiting`). */
   waiting: boolean
+  /** The chat engine on the computer starts for this turn (event `loading`). */
+  loadingModel?: boolean
 }
 
 export interface OutboxFile {
@@ -292,11 +294,14 @@ export function applyEvents(view: ChatView, events: readonly SharedEvent[], noti
     switch (e.type) {
       case 'delta': {
         const same = v.live && v.live.turnId === e.turnId
-        v = { ...v, busy: true, waiting: false, live: { turnId: e.turnId, text: (same ? v.live!.text : '') + e.text }, turnError: '', turnErrorContent: '' }
+        v = { ...v, busy: true, waiting: false, loadingModel: false, live: { turnId: e.turnId, text: (same ? v.live!.text : '') + e.text }, turnError: '', turnErrorContent: '' }
         break
       }
       case 'waiting':
         v = { ...v, busy: true, waiting: true }
+        break
+      case 'loading':
+        v = { ...v, busy: true, waiting: false, loadingModel: true }
         break
       case 'message': {
         const m = e.message
@@ -331,12 +336,12 @@ export function applyEvents(view: ChatView, events: readonly SharedEvent[], noti
         }
         const at = v.tools.findIndex((t) => t.turnId === e.turnId && t.name === e.name && t.summary === e.summary)
         const card: ToolCard = { turnId: e.turnId, name: e.name, summary: e.summary, state: e.state }
-        v = { ...v, busy: true, waiting: false, tools: at >= 0 ? v.tools.map((t, i) => (i === at ? card : t)) : [...v.tools, card].slice(-30) }
+        v = { ...v, busy: true, waiting: false, loadingModel: false, tools: at >= 0 ? v.tools.map((t, i) => (i === at ? card : t)) : [...v.tools, card].slice(-30) }
         break
       }
       case 'approval': {
         if (v.approvals.some((a) => a.approvalId === e.approvalId)) break
-        v = { ...v, busy: true, waiting: false, approvals: [...v.approvals, { approvalId: e.approvalId, turnId: e.turnId, tool: e.tool, summary: e.summary, detail: e.detail, state: 'open' as const }].slice(-20) }
+        v = { ...v, busy: true, waiting: false, loadingModel: false, approvals: [...v.approvals, { approvalId: e.approvalId, turnId: e.turnId, tool: e.tool, summary: e.summary, detail: e.detail, state: 'open' as const }].slice(-20) }
         notices?.push('approval')
         break
       }
@@ -381,6 +386,7 @@ export function applyEvents(view: ChatView, events: readonly SharedEvent[], noti
           turnError: e.type === 'error' ? e.message : '',
           turnErrorContent: e.type === 'error' ? failedContent : '',
           waiting: false,
+          loadingModel: false,
         }
         if (e.type === 'done') notices?.push('answer')
         break

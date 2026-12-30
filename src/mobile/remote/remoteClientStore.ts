@@ -64,7 +64,7 @@ import {
   type RemoteAgentStep,
   type RemoteStepMedia,
 } from './remoteAgent'
-import { RemoteToolsUnsupportedError } from './remoteErrors'
+import { RemoteAbortedError, RemoteEngineFailedError, RemoteEngineLoadingError, RemoteToolsUnsupportedError, type EnginePhase } from './remoteErrors'
 import { createDefaultTokenVault, type TokenVault } from './tokenVault'
 import { lookupDesktopAddress, type LookupFetch } from './addressLookup'
 import {
@@ -235,6 +235,9 @@ export interface DesktopChannel {
   features: string[]
 }
 
+/** GH #270: the computer is connected, its chat engine is not there yet, or did not start. Null: it answers. */
+export type RemoteEngine = { phase: EnginePhase } | { failed: string }
+
 export type SendOutcome =
   | 'sent'
   | 'empty'
@@ -270,6 +273,8 @@ export interface RemoteClientState {
   token: string
   hostConfig: RemoteHostConfig | null
   models: string[]
+  /** The chat engine on the computer while it does not answer. */
+  engine: RemoteEngine | null
   permissions: RemotePermissions | null
   /** Chat, in dem gerade eine Antwort laeuft. */
   streamingChatId: string | null
@@ -313,6 +318,8 @@ export interface RemoteClientState {
   /** Lebenszeichen, das die Sitzung verlaengert. Still bei Netzfehlern. */
   keepalive: () => Promise<void>
   refreshModels: () => Promise<void>
+  /** Start the chat engine on the computer again after it failed. */
+  wakeEngine: () => Promise<void>
   /** Sitzung beenden, Adresse behalten. */
   disconnect: () => Promise<void>
   /** Sitzung beenden und Adresse vergessen. Chats bleiben. */
@@ -371,6 +378,8 @@ export interface RemoteClientStoreDeps {
   lookupFetch?: LookupFetch
   /** Abstand der Nachfragen, waehrend der Desktop seinen Nutzer fragt. Vorgabe 2 s. */
   pairPollMs?: number
+  /** GH #270: Abstand der Nachfragen, waehrend die Chat-Engine startet. Vorgabe 3 s. */
+  enginePollMs?: number
   /** So lange wartet die App auf die Antwort am Desktop. Vorgabe 2 min (PROTOKOLL 5.1). */
   pairWaitMs?: number
   /** Speicher fuer den Zustand. Vorgabe: IndexedDB ueber `idbStorage`. */
@@ -577,7 +586,8 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
    * Identitaet: ein gestoppter Lauf wickelt sich noch ab, waehrend der naechste
    * schon laeuft, und darf dessen Nachricht nicht anfassen.
    */
-  let activeRun: { ctrl: AbortController; chatId: string } | null = null
+  /** `waking`: die Nachricht wartet auf die Chat-Engine, gesendet ist noch nichts. */
+  let activeRun: { ctrl: AbortController; chatId: string; waking: boolean } | null = null
   /** Zaehler gegen ueberholte Verbindungspruefungen. */
   let verifySeq = 0
   let clientCache: { baseUrl: string; client: RemoteClient; sealed: boolean } | null = null
@@ -878,12 +888,90 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
             set({ status: 'offline', error: info })
           } else if (err instanceof RemoteError && err.code === 'not-lu') {
             set({ status: 'offline', error: info })
-          } else if (err instanceof RemoteError && err.code === 'engine-loading') {
-            // W72: the computer answers and loads its model. The reconnect asks
-            // again by itself; the line says "loading", never "not reachable".
-            set({ status: 'offline', error: info })
+          } else {
+            // The computer answers, so the connection stands; only its engine is not there.
+            noteEngine(err)
           }
           return info
+        }
+
+        // ── Die Chat-Engine am Computer (GH #270) ──────────────────
+
+        /** Only the newest watch may write. */
+        let watchSeq = 0
+        let watching: Promise<void> | null = null
+        /** A message that waited for the engine when the app went to the background. */
+        let resumeChat: string | null = null
+        let hidden = false
+
+        /** An answer about the engine becomes the state of the engine. False for any other error. */
+        function noteEngine(err: unknown): boolean {
+          if (err instanceof RemoteEngineLoadingError) {
+            set({ engine: { phase: err.phase } })
+            void watchEngine().catch(() => {})
+            return true
+          }
+          if (err instanceof RemoteEngineFailedError) {
+            set({ engine: { failed: err.userMessage } })
+            return true
+          }
+          return false
+        }
+
+        /** Ask until the engine answers. Resolves when it does, rejects with the reason when it cannot. */
+        function watchEngine(): Promise<void> {
+          if (watching) return watching
+          const seq = ++watchSeq
+          const run = (async () => {
+            const client = current()
+            let misses = 0
+            for (;;) {
+              await new Promise((r) => setTimeout(r, deps.enginePollMs ?? 3_000))
+              if (seq !== watchSeq || !client || get().connection?.baseUrl !== client.baseUrl) throw new RemoteAbortedError()
+              try {
+                const models = await client.listModels()
+                if (seq !== watchSeq) throw new RemoteAbortedError()
+                set({ models, engine: null })
+                fitChatModels(client.baseUrl)
+                return
+              } catch (err) {
+                if (seq !== watchSeq) throw new RemoteAbortedError()
+                if (err instanceof RemoteEngineLoadingError) {
+                  misses = 0
+                  set({ engine: { phase: err.phase } })
+                  continue
+                }
+                if (noteEngine(err)) throw err
+                // One lost answer on the way is no verdict.
+                if (++misses < 3 && (err instanceof RemoteUnreachableError || err instanceof RemoteTimeoutError)) continue
+                set({ engine: null })
+                applyConnectionError(err)
+                throw err
+              }
+            }
+          })().finally(() => {
+            if (watching === run) watching = null
+          })
+          watching = run
+          return run
+        }
+
+        function stopWatch(): void {
+          watchSeq += 1
+          watching = null
+        }
+
+        /** Ein Chat DIESES Desktops, dessen Modell es dort nicht mehr gibt, bekommt das
+         *  Standardmodell. Chats anderer Desktops behalten, was sie hatten. */
+        function fitChatModels(baseUrl: string): void {
+          const { models } = get()
+          const fallback = defaultModel()
+          if (!fallback) return
+          set((s) => ({
+            chats: s.chats.map((c) =>
+              (c.baseUrl === null || c.baseUrl === baseUrl) && (!c.model || (models.length > 0 && !models.includes(c.model))) ? { ...c, model: fallback } : c,
+            ),
+          }))
         }
 
         function defaultModel(): string {
@@ -903,10 +991,19 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
 
         async function bootstrap(client: RemoteClient, seq: number): Promise<void> {
           const at = get().connection?.via ?? client.baseUrl
-          const [session, hostConfig, models, permissions] = await Promise.all([
+          const [session, hostConfig, listed, permissions] = await Promise.all([
             stepCall(client.checkSession(), 'bootstrap', 'GET /remote-api/status/full', at),
             stepCall(client.getConfig(), 'bootstrap', 'GET /remote-api/config', at),
-            stepCall(client.listModels(), 'bootstrap', 'GET /api/tags', at),
+            // Ohne laufende Engine gibt es keine Liste, verbunden ist das Handy trotzdem.
+            stepCall(
+              client.listModels().catch((err: unknown) => {
+                if (err instanceof RemoteEngineLoadingError || err instanceof RemoteEngineFailedError) return err
+                throw err
+              }),
+              'bootstrap',
+              'GET /api/tags',
+              at,
+            ),
             stepCall(client.getPermissions(), 'bootstrap', 'GET /remote-api/permissions', at),
           ])
           if (seq !== verifySeq || get().connection?.baseUrl !== client.baseUrl) return
@@ -914,18 +1011,20 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
           const features = get().connection?.pin ? session.features : []
           // Der Desktop sagt selbst, dass sein WLAN gesperrt ist, oder es schwieg in diesem Lauf.
           const lanBlocked = session.lanBlocked || lanSilent
-          set({ hostConfig, models, permissions, features, lanBlocked, status: 'connected', error: null, retryAt: null })
+          const models = Array.isArray(listed) ? listed : get().models
+          set({ hostConfig, models, permissions, features, lanBlocked, engine: null, status: 'connected', error: null, retryAt: null })
+          if (!Array.isArray(listed)) noteEngine(listed)
           patchConnection({ lastOkAt: now(), serverVersion: session.version, hostName: session.hostName })
-          // Ein Chat DIESES Desktops, dessen Modell es dort nicht mehr gibt, bekommt das
-          // Standardmodell. Chats anderer Desktops behalten, was sie hatten.
-          const fallback = defaultModel()
-          if (fallback) {
-            set((s) => ({
-              chats: s.chats.map((c) =>
-                (c.baseUrl === null || c.baseUrl === client.baseUrl) && (!c.model || (models.length > 0 && !models.includes(c.model))) ? { ...c, model: fallback } : c,
-              ),
-            }))
-          }
+          fitChatModels(client.baseUrl)
+          resumeWaiting()
+        }
+
+        /** The message that waited for the engine goes out when the app is back. */
+        function resumeWaiting(): void {
+          if (hidden || !resumeChat) return
+          const id = resumeChat
+          resumeChat = null
+          void get().retryLast(id)
         }
 
         function apiMessages(chat: RemoteChat): RemoteApiMessage[] {
@@ -1028,7 +1127,7 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
           const body = role === 'user' ? (text ?? '').trim() : asked.content
           const hasImages = !!asked.images && asked.images.length > 0
           if (role === 'user' && !body && !hasImages) return 'empty'
-          if (!chat.model) return 'no-model'
+          if (!chat.model && !s.engine) return 'no-model'
           // Ohne die Bilddaten waere es eine andere Frage (siehe retryLast).
           if (hasImages && !imageData.has(asked.id)) return 'images-lost'
           if (!claimChat(chatId)) return 'no-chat'
@@ -1070,12 +1169,35 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
           }
           patchChat(chatId, (c) => ({ messages: [...c.messages, reply] }))
 
-          const run = { ctrl: new AbortController(), chatId }
+          const run = { ctrl: new AbortController(), chatId, waking: false }
           activeRun = run
           set({ streamingChatId: chatId })
           const mine = () => activeRun === run
           const patch = (p: Partial<RemoteMessage>) => {
             if (mine()) patchMessage(chatId, reply.id, p)
+          }
+
+          let model = chat.model
+          /** GH #270: while the engine starts, the message waits here and then goes out by itself. */
+          const whenAwake = async <T>(send: () => Promise<T>): Promise<T> => {
+            for (let tries = 0; ; tries++) {
+              try {
+                return await send()
+              } catch (err) {
+                if (!(err instanceof RemoteEngineLoadingError) || tries >= 3 || !mine()) throw err
+                set({ engine: { phase: err.phase } })
+                run.waking = true
+                try {
+                  await Promise.race([
+                    watchEngine(),
+                    new Promise<never>((_, reject) => run.ctrl.signal.addEventListener('abort', () => reject(new RemoteAbortedError()), { once: true })),
+                  ])
+                } finally {
+                  run.waking = false
+                }
+                model = get().chats.find((c) => c.id === chatId)?.model || model
+              }
+            }
           }
 
           const mirrorAnswer = (content: string) => {
@@ -1096,8 +1218,8 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
               if (!mine()) return 'sent'
               set({ permissions })
               const result = await runRemoteAgentLoop({
-                client,
-                model: chat.model,
+                client: { runAgentTool: client.runAgentTool, chatWithTools: (req) => whenAwake(() => client.chatWithTools({ ...req, model })) },
+                model,
                 messages,
                 tools: remoteToolsFor(permissions, get().connection?.pin ? get().features : []),
                 createRunner: remoteCreateRunner(),
@@ -1128,14 +1250,14 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
               }
               return 'sent'
             }
-            const result = await client.streamChat({
-              model: chat.model,
+            const result = await whenAwake(() => client.streamChat({
+              model,
               messages,
-              think: resolveThinkFlag(chat.model, chat.thinkEnabled),
+              think: resolveThinkFlag(model, chat.thinkEnabled),
               keepThinking: chat.thinkEnabled,
               signal: run.ctrl.signal,
               onUpdate: (p) => patch({ content: p.content, thinking: p.thinking }),
-            })
+            }))
             if (!mine()) return 'sent'
             if (result.completed) {
               patch({ content: result.content, thinking: result.thinking, state: 'done' })
@@ -1264,6 +1386,7 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
           token: '',
           hostConfig: null,
           models: [],
+          engine: null,
           permissions: null,
           streamingChatId: null,
           pendingLink: null,
@@ -1467,8 +1590,28 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
             if (!client || !authed()) return
             try {
               const models = await client.listModels()
-              if (get().connection?.baseUrl === client.baseUrl) set({ models })
+              if (get().connection?.baseUrl === client.baseUrl) set({ models, engine: null })
             } catch (err) {
+              applyConnectionError(err)
+            }
+          },
+
+          wakeEngine: async () => {
+            const client = current()
+            if (!client || !authed() || get().status !== 'connected') return
+            stopWatch()
+            set({ engine: { phase: 'starting' } })
+            try {
+              const models = await client.listModels(undefined, true)
+              if (get().connection?.baseUrl !== client.baseUrl) return
+              set({ models, engine: null })
+              fitChatModels(client.baseUrl)
+            } catch (err) {
+              if (err instanceof RemoteEngineLoadingError) {
+                noteEngine(err)
+                return
+              }
+              set({ engine: null })
               applyConnectionError(err)
             }
           },
@@ -1576,7 +1719,7 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
             if (!chat) return 'no-chat'
             if (!chat.model) {
               const fallback = defaultModel()
-              if (!fallback) return 'no-model'
+              if (!fallback && !get().engine) return 'no-model'
               patchChat(chatId, () => ({ model: fallback }))
               chat = get().chats.find((c) => c.id === chatId)!
             }
@@ -1613,7 +1756,7 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
             if (last.role === 'assistant' && last.state === 'done') return 'empty'
             const asked = last.role === 'assistant' ? chat.messages.at(-2) : last
             if (!asked || asked.role !== 'user') return 'empty'
-            if (!chat.model) return 'no-model'
+            if (!chat.model && !s.engine) return 'no-model'
             // Die Frage trug Bilder, und die Daten dafuer gibt es seit einem Neustart nicht mehr:
             // ohne sie waere es eine andere Frage. Die Antwort bleibt stehen, der Aufrufer sagt es.
             if (asked.images && asked.images.length > 0 && !imageData.has(asked.id)) return 'images-lost'
@@ -1631,11 +1774,15 @@ export function createRemoteClientStore(deps: RemoteClientStoreDeps = {}): Remot
           },
 
           handleBackground: async () => {
+            hidden = true
+            if (activeRun?.waking) resumeChat = activeRun.chatId
             endRun('interrupted')
+            stopWatch()
             await persistStorage.flush()
           },
 
           handleForeground: async () => {
+            hidden = false
             if (get().hydrated && get().connection) await get().verifyConnection()
           },
         }

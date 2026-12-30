@@ -181,6 +181,35 @@ describe('a message from the phone', () => {
     expect(w.events.at(-1)!.e).toEqual({ type: 'stopped', turn_id: 't2' })
   })
 
+  it('GH #270: the engine of the chat starts first, the phone hears it, and why it could not', async () => {
+    const { w, deps } = world(async () => { ran.push('send') })
+    const ran: string[] = []
+    let list = [{ name: 'openai::gemma', label: 'gemma' }]
+    deps.chatModels = () => list
+    const used: string[] = []
+    deps.useModel = (m) => { used.push(m) }
+    let reason: string | null = null
+    deps.awake = async (model, loading) => {
+      ran.push(`awake ${model}`)
+      loading()
+      if (!reason) list = [...list, { name: 'qwen', label: 'qwen' }]
+      return reason
+    }
+    w.convs = [conv('c1')]
+    const bridge = createChatsBridge(deps)
+    bridge.refresh()
+    // The model of the chat lives in an Ollama that is down, so the list does not name it yet.
+    await bridge.handle({ action: 'send', chat_id: 'c1', turn_id: 't1', content: 'hi', attachments: [], rights })
+    expect(ran).toEqual(['awake qwen', 'send'])
+    expect(used).toEqual(['qwen'])
+    expect(w.events[0].e).toEqual({ type: 'loading', turn_id: 't1' })
+    // It cannot start: the reason ends the turn and nothing is sent.
+    reason = 'Ollama could not be started: program not found'
+    await bridge.handle({ action: 'send', chat_id: 'c1', turn_id: 't2', content: 'hi', attachments: [], rights })
+    expect(ran).toEqual(['awake qwen', 'send', 'awake qwen'])
+    expect(w.events.at(-1)!.e).toEqual({ type: 'error', turn_id: 't2', message: reason })
+  })
+
   it('a chat that is not shared refuses, and attachments arrive as images and files', async () => {
     let got: { content: string } | null = null
     const { w, deps } = world(async (_w, _c, content) => { got = { content } })

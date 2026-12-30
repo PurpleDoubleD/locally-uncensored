@@ -19,6 +19,7 @@ use tokio::sync::Mutex as TokioMutex;
 use tauri::{AppHandle, Emitter};
 use tracing::{error, info, warn};
 use crate::commands::remote_sealed::{self as sealed, SealedCaller, SealedHub};
+use crate::commands::remote_wake;
 
 // ─── Constants ───
 
@@ -246,6 +247,8 @@ struct RemoteState {
     create: Arc<crate::commands::remote_create::CreateHub>,
     /// Shared chats (`remote_chats.rs`), in `RemoteServer` like `create`.
     chats: Arc<crate::commands::remote_chats::ChatsHub>,
+    /// Starting the chat engine for a phone (`remote_wake.rs`).
+    wake: Arc<remote_wake::WakeHub>,
 }
 
 impl axum::extract::FromRef<RemoteState> for crate::commands::remote_chats::ChatsCtx {
@@ -1562,7 +1565,19 @@ async fn proxy_ollama(
         base.to_string()
     };
     let target = format!("{}{}{}", base_final, path, query);
-    proxy_to_target(&target, req).await
+    let chat = path.ends_with("/chat");
+    let fresh = chat || asks_anew(&req);
+    match send_to_target(&target, req).await {
+        Ok(response) => response,
+        Err(e) => {
+            if e.is_connect() && (chat || path.ends_with("/tags")) {
+                if let Some(waking) = wake_engine(&state, &base_final, fresh, None).await {
+                    return waking;
+                }
+            }
+            upstream_failed(StatusCode::BAD_GATEWAY, &e)
+        }
+    }
 }
 
 /// Proxy requests to ComfyUI (localhost:comfy_port). Remote access to the
@@ -1609,15 +1624,15 @@ async fn proxy_comfyui(
 }
 
 async fn proxy_to_target(target: &str, req: Request) -> Response {
+    send_to_target(target, req).await.unwrap_or_else(|e| upstream_failed(StatusCode::BAD_GATEWAY, &e))
+}
+
+/// The request at `target`; an error when nothing answered there.
+async fn send_to_target(target: &str, req: Request) -> Result<Response, reqwest::Error> {
     let method = req.method().clone();
     let headers = req.headers().clone();
 
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(600))
-        .build() {
-        Ok(c) => c,
-        Err(e) => return upstream_failed(StatusCode::INTERNAL_SERVER_ERROR, &e),
-    };
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?;
 
     let mut builder = match method {
         Method::POST => client.post(target),
@@ -1639,25 +1654,17 @@ async fn proxy_to_target(target: &str, req: Request) -> Response {
         builder = builder.body(body_bytes.to_vec());
     }
 
-    match builder.send().await {
-        Ok(resp) => {
-            let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-            let resp_ct = resp.headers().get(header::CONTENT_TYPE).cloned();
-            match resp.bytes().await {
-                Ok(bytes) => {
-                    let mut response = Response::builder().status(status);
-                    if let Some(ct) = resp_ct {
-                        response = response.header(header::CONTENT_TYPE, ct);
-                    }
-                    response.body(Body::from(bytes.to_vec())).unwrap_or_else(|_| {
-                        (StatusCode::INTERNAL_SERVER_ERROR, "Response build error").into_response()
-                    })
-                }
-                Err(e) => upstream_failed(StatusCode::BAD_GATEWAY, &e),
-            }
-        }
-        Err(e) => upstream_failed(StatusCode::BAD_GATEWAY, &e),
+    let resp = builder.send().await?;
+    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let resp_ct = resp.headers().get(header::CONTENT_TYPE).cloned();
+    let bytes = resp.bytes().await?;
+    let mut response = Response::builder().status(status);
+    if let Some(ct) = resp_ct {
+        response = response.header(header::CONTENT_TYPE, ct);
     }
+    Ok(response
+        .body(Body::from(bytes.to_vec()))
+        .unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Response build error").into_response()))
 }
 
 /// A fixed sentence for the phone when an engine on this computer could not
@@ -1667,93 +1674,25 @@ fn upstream_failed(status: StatusCode, e: &dyn std::fmt::Display) -> Response {
     (status, "The engine on the computer could not be reached.").into_response()
 }
 
-// ─── W72 (GH #270): the phone wakes the LU Engine ───
-
-/// When the window was last asked to load the engine for a phone, in seconds.
-static ENGINE_WAKE_SENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// A phone asks again every few seconds while the model loads; one ask is enough.
-const ENGINE_WAKE_EVERY_SECS: u64 = 10;
-
-/// Pure: a refused connection to the LU Engine's own port on this computer,
-/// which LU unloads for a render or after a while (offload_local_models). Not
-/// another server, not a timeout of a running engine.
-fn is_lu_engine_asleep(base: &str, connect_failed: bool) -> bool {
-    if !connect_failed {
-        return false;
-    }
-    let ports = crate::commands::engine::engine_port_candidates(crate::commands::engine::DEFAULT_ENGINE_PORT);
-    crate::commands::engine_key::goes_to_engine(&format!("{}/chat/completions", base.trim_end_matches('/')), &ports)
+/// The engine's own words may name paths or addresses, so they stay in the log.
+fn engine_refused(status: StatusCode) -> Response {
+    warn!(status = status.as_u16(), "remote chat refused by the engine");
+    (status, "The engine on the computer refused the request.").into_response()
 }
 
-/// Pure: whether a new ask may go out now.
-fn engine_wake_due(last: u64, now: u64) -> bool {
-    last == 0 || now < last || now - last >= ENGINE_WAKE_EVERY_SECS
+/// GH #270: the engine behind `base` is not there. One that LU starts itself
+/// is woken (remote_wake.rs) and the phone gets "loading"; anything else is None.
+/// `fresh`: a message, or "Try again" on the phone.
+async fn wake_engine(state: &RemoteState, base: &str, fresh: bool, asked_for: Option<&str>) -> Option<Response> {
+    let sleeper = remote_wake::sleeper_at(base)?;
+    let dispatched = state.dispatched_model.lock().await.clone();
+    let models = asked_for.map(str::to_string).into_iter().chain([dispatched]).filter(|m| !m.trim().is_empty()).collect();
+    Some(state.wake.wake(state.app_handle.handle(), sleeper, fresh, models))
 }
 
-/// The phone's answer while the engine loads: 503 with a code it reads as
-/// "loading" (not "not reachable"), and when to ask again.
-fn engine_loading() -> Response {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        [(header::RETRY_AFTER, "5")],
-        Json(serde_json::json!({ "error": "engine_loading", "message": "Your computer is loading its chat model." })),
-    )
-        .into_response()
-}
-
-/// The LU Engine did not answer because it is unloaded: ask the window to
-/// load the dispatched model the way a message on the desktop does
-/// (`ensureBuiltinEngineAlive`, lib/remote-engine-wake.ts), which also
-/// decides not to while a render runs or the engine is switched off. The
-/// phone gets "loading" at once: a load takes longer than its request may.
-async fn engine_asleep(state: &RemoteState, base: &str, e: &reqwest::Error) -> Option<Response> {
-    if !is_lu_engine_asleep(base, e.is_connect()) {
-        return None;
-    }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let last = ENGINE_WAKE_SENT.load(std::sync::atomic::Ordering::Relaxed);
-    if engine_wake_due(last, now) {
-        ENGINE_WAKE_SENT.store(now, std::sync::atomic::Ordering::Relaxed);
-        let model = state.dispatched_model.lock().await.clone();
-        if let Some(app) = state.app_handle.handle() {
-            info!("remote: the LU Engine is unloaded, the window is asked to load it");
-            let _ = app.emit("remote-engine-wake", serde_json::json!({ "model": model }));
-        }
-    }
-    Some(engine_loading())
-}
-
-#[cfg(test)]
-mod engine_wake_tests {
-    use super::*;
-
-    #[test]
-    fn only_a_refused_lu_engine_port_on_this_computer_counts_as_asleep() {
-        assert!(is_lu_engine_asleep("http://127.0.0.1:8127/v1", true));
-        assert!(is_lu_engine_asleep("http://localhost:8130/v1/", true), "the engine may take a later port (GH #118)");
-        assert!(!is_lu_engine_asleep("http://127.0.0.1:8127/v1", false), "a running engine that is slow is not asleep");
-        assert!(!is_lu_engine_asleep("http://127.0.0.1:1234/v1", true), "LM Studio and others are not ours to start");
-        assert!(!is_lu_engine_asleep("http://192.168.1.50:8127/v1", true), "an engine on another machine is not ours");
-        assert!(!is_lu_engine_asleep("http://127.0.0.1:8128/v1", true), "the embeddings server is not the chat engine");
-    }
-
-    #[test]
-    fn the_window_is_asked_once_per_ten_seconds() {
-        assert!(engine_wake_due(0, 100));
-        assert!(!engine_wake_due(100, 105));
-        assert!(engine_wake_due(100, 110));
-        assert!(engine_wake_due(100, 50), "a clock that went back asks again");
-    }
-
-    #[tokio::test]
-    async fn the_phone_reads_loading_and_when_to_ask_again() {
-        let r = engine_loading();
-        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(r.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok()), Some("5"));
-        let body = axum::body::to_bytes(r.into_body(), 1024).await.unwrap();
-        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(v["error"], "engine_loading");
-    }
+/// "Try again" on the phone: `/api/tags?wake=1`.
+fn asks_anew(req: &Request) -> bool {
+    req.uri().query().is_some_and(|q| q.split('&').any(|p| p == "wake=1"))
 }
 
 // ─── #87: OpenAI-compatible bridge for the mobile client ───
@@ -2053,7 +1992,8 @@ fn openai_resp_to_ollama_ndjson(resp: &serde_json::Value) -> String {
 
 async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
     let path = req.uri().path().to_string();
-    let base = state.openai_base.trim_end_matches('/');
+    let configured = state.wake.engine_base(&state.openai_base);
+    let base = configured.trim_end_matches('/');
     let base_final = if base.contains("://localhost") {
         base.replace("://localhost", "://127.0.0.1")
     } else {
@@ -2075,7 +2015,12 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
         if !state.openai_key.is_empty() {
             rb = rb.bearer_auth(&state.openai_key);
         }
+        let fresh = asks_anew(&req);
         return match rb.send().await {
+            // The engine is up and still reads its model.
+            Ok(resp) if resp.status() == StatusCode::SERVICE_UNAVAILABLE && remote_wake::sleeper_at(&base_final).is_some() => {
+                wake_engine(state, &base_final, fresh, None).await.unwrap_or_else(|| engine_refused(StatusCode::SERVICE_UNAVAILABLE))
+            }
             Ok(resp) => {
                 let ok = resp.status().is_success();
                 match resp.json::<serde_json::Value>().await {
@@ -2083,10 +2028,10 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
                     _ => Json(serde_json::json!({ "models": [] })).into_response(),
                 }
             }
-            Err(e) => match engine_asleep(state, &base_final, &e).await {
-                Some(waking) => waking,
-                None => upstream_failed(StatusCode::BAD_GATEWAY, &e),
-            },
+            Err(e) => {
+                let waking = if e.is_connect() { wake_engine(state, &base_final, fresh, None).await } else { None };
+                waking.unwrap_or_else(|| upstream_failed(StatusCode::BAD_GATEWAY, &e))
+            }
         };
     }
 
@@ -2101,6 +2046,7 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
             .get("stream")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
+        let asked_for = ollama_req.get("model").and_then(|m| m.as_str()).unwrap_or("").to_string();
         let mut oai_req = ollama_chat_req_to_openai(&ollama_req, is_lan_base(&base_final));
         // A readable name from /api/tags goes back to the engine's own id.
         // Not known yet (a chat without a list first): the list is read once.
@@ -2131,10 +2077,14 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
             Ok(resp) => {
                 let status = StatusCode::from_u16(resp.status().as_u16())
                     .unwrap_or(StatusCode::BAD_GATEWAY);
+                if status == StatusCode::SERVICE_UNAVAILABLE {
+                    // The engine is up and still reads its model.
+                    if let Some(waking) = wake_engine(state, &base_final, true, Some(&asked_for)).await {
+                        return waking;
+                    }
+                }
                 if !status.is_success() {
-                    // The engine's own words may name paths or addresses.
-                    warn!(status = status.as_u16(), "remote chat refused by the engine");
-                    return (status, "The engine on the computer refused the request.").into_response();
+                    return engine_refused(status);
                 }
                 match resp.json::<serde_json::Value>().await {
                     Ok(v) => {
@@ -2154,10 +2104,10 @@ async fn proxy_openai_compat(state: &RemoteState, req: Request) -> Response {
                     Err(e) => upstream_failed(StatusCode::BAD_GATEWAY, &e),
                 }
             }
-            Err(e) => match engine_asleep(state, &base_final, &e).await {
-                Some(waking) => waking,
-                None => upstream_failed(StatusCode::BAD_GATEWAY, &e),
-            },
+            Err(e) => {
+                let waking = if e.is_connect() { wake_engine(state, &base_final, true, Some(&asked_for)).await } else { None };
+                waking.unwrap_or_else(|| upstream_failed(StatusCode::BAD_GATEWAY, &e))
+            }
         };
     }
 
@@ -2816,7 +2766,7 @@ mod browser_qr_tests {
             app_handle: RemoteDesktop::unavailable(),
             sealed: None,
             create: server.create.clone(),
-            chats: server.chats.clone(),
+            chats: server.chats.clone(), wake: server.wake.clone(),
         }
     }
 
@@ -3142,6 +3092,8 @@ pub struct RemoteServer {
     /// Create over the desktop: one job table for the routes and the window.
     pub create: Arc<crate::commands::remote_create::CreateHub>,
     pub chats: Arc<crate::commands::remote_chats::ChatsHub>,
+    /// Starting the chat engine for a phone, new with every start of Remote.
+    pub wake: Arc<remote_wake::WakeHub>,
 }
 
 impl RemoteServer {
@@ -3184,6 +3136,7 @@ impl RemoteServer {
             tunnel_listener: false,
             create: Arc::new(crate::commands::remote_create::CreateHub::default()),
             chats: Arc::new(crate::commands::remote_chats::ChatsHub::default()),
+            wake: Arc::default(),
         }
     }
 
@@ -3539,13 +3492,14 @@ async fn start_remote_server_inner(
         &crate::commands::engine_key::engine_ports(&state),
     );
     // Clone Arcs from std::sync::Mutex, then drop it before any .await
-    let (jwt_secret_arc, passcode_arc, permissions_arc, devices_arc, tunnel_url_arc, dispatched_model_arc, dispatched_system_prompt_arc, page_title_arc, memory_revoked, port, comfy_port, comfy_host, ollama_base, create_hub, chats_hub) = {
+    let (jwt_secret_arc, passcode_arc, permissions_arc, devices_arc, tunnel_url_arc, dispatched_model_arc, dispatched_system_prompt_arc, page_title_arc, memory_revoked, port, comfy_port, comfy_host, ollama_base, create_hub, chats_hub, wake_hub) = {
         let mut remote = state.remote.lock().map_err(|e| e.to_string())?;
         if remote.handle.is_some() {
             return Err("Remote server already running".into());
         }
         // Never reopen the guard held by an older server or in-flight request.
         remote.reset_memory_revocation();
+        remote.wake = Arc::default();
         // No `.unwrap()` here — release builds use `panic = abort`, so any
         // unwrap on a poisoned mutex would terminate the entire app. Treat
         // a missing comfy_port as a non-fatal "no comfy yet" (port 0).
@@ -3573,6 +3527,7 @@ async fn start_remote_server_inner(
             ollama_base,
             remote.create.clone(),
             remote.chats.clone(),
+            remote.wake.clone(),
         )
     }; // std::sync::MutexGuard dropped here
     // Shared chats talk to this window from now on.
@@ -3660,6 +3615,7 @@ async fn start_remote_server_inner(
         sealed: sealed_hub,
         create: create_hub,
         chats: chats_hub,
+        wake: wake_hub,
     };
 
     // Bind synchronously so port-in-use returns a clean error to the
@@ -5022,7 +4978,7 @@ pub(crate) fn sealed_test_rig(hub: Arc<SealedHub>, ollama_base: String) -> Seale
         page_title: server.page_title.clone(),
         app_handle: RemoteDesktop::unavailable(),
         sealed: Some(hub.clone()),
-        create: server.create.clone(), chats: server.chats.clone(),
+        create: server.create.clone(), chats: server.chats.clone(), wake: server.wake.clone(),
     };
     connect_create_to_sealed(&hub, &server.create);
     connect_chats_to_sealed(&hub, &server.chats);
@@ -5189,7 +5145,7 @@ mod memory_revocation_tests {
                 dispatched_system_prompt: server.dispatched_system_prompt.clone(), page_title: server.page_title.clone(),
                 app_handle: RemoteDesktop::unavailable(),
                 sealed: None,
-                create: server.create.clone(), chats: server.chats.clone(),
+                create: server.create.clone(), chats: server.chats.clone(), wake: server.wake.clone(),
             };
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let base = format!("http://{}", listener.local_addr().unwrap());
@@ -5646,7 +5602,7 @@ mod remote_path_tests {
             dispatched_system_prompt: server.dispatched_system_prompt.clone(), page_title: server.page_title.clone(),
             app_handle: RemoteDesktop::unavailable(),
             sealed: None,
-            create: server.create.clone(), chats: server.chats.clone(),
+            create: server.create.clone(), chats: server.chats.clone(), wake: server.wake.clone(),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -5749,7 +5705,7 @@ mod remote_path_tests {
             dispatched_system_prompt: server.dispatched_system_prompt.clone(), page_title: server.page_title.clone(),
             app_handle: RemoteDesktop::unavailable(),
             sealed: None,
-            create: server.create.clone(), chats: server.chats.clone(),
+            create: server.create.clone(), chats: server.chats.clone(), wake: server.wake.clone(),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -5776,6 +5732,65 @@ mod remote_path_tests {
         upstream_task.abort();
     }
 
+    /// GH #270: only a paired phone wakes the engine, and it learns why a start failed.
+    #[tokio::test]
+    async fn a_paired_phone_wakes_a_sleeping_engine_and_nobody_else_does() {
+        use super::*;
+        use axum::http::StatusCode;
+        use std::net::SocketAddr;
+        // An engine port nothing answers on, also while a real LU runs here.
+        let port = crate::commands::engine::engine_port_candidates(crate::commands::engine::DEFAULT_ENGINE_PORT)
+            .into_iter()
+            .find(|p| std::net::TcpStream::connect(("127.0.0.1", *p)).is_err())
+            .expect("a free engine port");
+        let server = RemoteServer::new();
+        *server.jwt_secret.lock().await = uuid::Uuid::new_v4().to_string();
+        let token = generate_jwt(&server.jwt_secret.lock().await, "127.0.0.1", "dev-a", chrono_now_secs()).unwrap();
+        server.connected_devices.lock().await.push(ConnectedDevice {
+            id: "dev-a".into(), ip: "127.0.0.1".into(), peer: "127.0.0.1".into(), user_agent: "test".into(), last_seen: chrono_now_secs(),
+        });
+        let state = RemoteState {
+            memory_revoked: server.memory_revoked.clone(),
+            jwt_secret: server.jwt_secret.clone(), passcode: server.passcode.clone(),
+            ollama_base: "http://127.0.0.1:9".into(), backend_kind: "openai".into(),
+            openai_base: format!("http://127.0.0.1:{port}/v1"), openai_key: String::new(),
+            comfy_port: 0, comfy_host: "127.0.0.1".into(),
+            permissions: server.permissions.clone(), connected_devices: server.connected_devices.clone(),
+            tunnel_url: server.tunnel_url.clone(), dispatched_model: server.dispatched_model.clone(),
+            dispatched_system_prompt: server.dispatched_system_prompt.clone(), page_title: server.page_title.clone(),
+            app_handle: RemoteDesktop::unavailable(),
+            sealed: None,
+            create: server.create.clone(), chats: server.chats.clone(), wake: server.wake.clone(),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let router = build_router(state);
+        let task = tokio::spawn(async move {
+            axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+        });
+        let c = reqwest::Client::builder().no_proxy().build().unwrap();
+        let body = serde_json::json!({"model":"m","stream":true,"messages":[{"role":"user","content":"x"}]});
+        // Without a session: refused, and the window is not asked.
+        for url in ["/api/tags?wake=1", "/api/tags"] {
+            assert_eq!(c.get(format!("{base}{url}")).send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        }
+        assert_eq!(c.post(format!("{base}/api/chat")).bearer_auth("nope").json(&body).send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        assert!(!server.wake.was_asked());
+        // Paired: loading, and the window is asked.
+        let answer = c.post(format!("{base}/api/chat")).bearer_auth(&token).json(&body).send().await.unwrap();
+        assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let v: serde_json::Value = answer.json().await.unwrap();
+        assert_eq!((v["error"].as_str(), v["phase"].as_str()), (Some("engine_loading"), Some("starting")));
+        assert!(server.wake.was_asked());
+        // The start fails: the list says why, "Try again" and a message start over.
+        server.wake.report_now("failed", Some("failed to load /Users/max/m.gguf: out of memory"));
+        let v: serde_json::Value = c.get(format!("{base}/api/tags")).bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+        assert_eq!((v["error"].as_str(), v["message"].as_str()), (Some("engine_failed"), Some("failed to load m.gguf: out of memory")));
+        let v: serde_json::Value = c.get(format!("{base}/api/tags?wake=1")).bearer_auth(&token).send().await.unwrap().json().await.unwrap();
+        assert_eq!(v["error"], "engine_loading");
+        task.abort();
+    }
+
     #[tokio::test]
     async fn pairing_the_page_from_the_same_phone_does_not_end_the_apps_session() {
         use super::*;
@@ -5794,7 +5809,7 @@ mod remote_path_tests {
             dispatched_system_prompt: server.dispatched_system_prompt.clone(), page_title: server.page_title.clone(),
             app_handle: RemoteDesktop::unavailable(),
             sealed: None,
-            create: server.create.clone(), chats: server.chats.clone(),
+            create: server.create.clone(), chats: server.chats.clone(), wake: server.wake.clone(),
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

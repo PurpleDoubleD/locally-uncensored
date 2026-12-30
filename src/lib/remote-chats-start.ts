@@ -78,6 +78,7 @@ async function realDeps(): Promise<ChatsBridgeDeps> {
       const s = useModelStore.getState()
       return s.activeModel || (useSettingsStore.getState().settings.appMode === 'cloud' ? s.lastCloudModel : s.lastLocalModel) || null
     },
+    awake: async (model, loading) => (await import('./remote-engine-wake')).awakeForTurn(model, loading),
     useModel: (model) => {
       if (useModelStore.getState().activeModel !== model) useModelStore.getState().setActiveModel(model)
     },

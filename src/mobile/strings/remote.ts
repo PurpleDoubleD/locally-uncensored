@@ -148,6 +148,7 @@ export const REMOTE_STRINGS = {
     runsOnDesktop: 'This chat runs on your desktop. The messages are also shown in LU there.',
     working: 'Your desktop is working on it',
     workingText: 'The answer arrives in one piece when it is done.',
+    wakingText: 'Your message goes out by itself as soon as it is ready.',
     stopped: 'Stopped',
     unanswered: 'This message has no answer yet.',
     interrupted: 'This answer was interrupted when the app went to the background.',

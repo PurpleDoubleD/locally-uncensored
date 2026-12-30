@@ -245,6 +245,7 @@ function Connected() {
   const connection = useRemote((s) => s.connection)
   const chats = useRemote((s) => s.chats)
   const features = useRemote((s) => s.features)
+  const engine = useRemote((s) => s.engine)
   // The first time the computer is there: once "Get notified when your computer is done?".
   // A moment later: the connect page leaves first, and "Connected" is seen before the question.
   useEffect(() => {
@@ -292,6 +293,7 @@ function Connected() {
 
   return (
     <>
+      {engine ? <ConnectionLine /> : null}
       <div className="m-remote-connected" data-testid="m-remote-connected" data-el="R1.4">
         <div className="m-remote-connected-text">
           <span className="m-remote-connected-name">

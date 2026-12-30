@@ -29,10 +29,12 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { MoreHorizontal, X } from 'lucide-react'
 import { isThinkingModel } from '../../remote/remoteClient'
+import { ENGINE_TEXT } from '../../remote/remoteErrors'
 import { nav, useParams } from '../../nav'
 import type { RemoteChat, RemoteImage, RemoteImageInput, RemoteMessage, RemoteStatus } from '../../remote/remoteClientStore'
 import { REMOTE_STRINGS as S } from '../../strings/remote'
 import { Button, Composer, EmptyState, IconButton, Notice, Page, SkeletonRows, Spinner, tuneSummary } from '../../ui'
+import { ConnectionLine } from './parts/ConnectionLine'
 import { ConnectionNotice } from './parts/ConnectionNotice'
 import { Markdown } from '../../ui/Markdown'
 import { openNewRemoteChat, sayOutcome } from './parts/actions'
@@ -87,6 +89,22 @@ function runAction(action: Exclude<MessageAction, null>, chatId: string): void {
     .then((outcome) => void sayOutcome(outcome, chatId))
 }
 
+/** While the chat engine on the computer starts, the bubble says that and not "working on it". */
+function Working({ agent }: { agent: boolean }) {
+  const engine = useRemote((s) => s.engine)
+  const waking = engine && 'phase' in engine ? ENGINE_TEXT[engine.phase] : null
+  const title = waking ?? (agent ? S.chat.workingAgent : S.chat.working)
+  return (
+    <div className="m-remote-working" role="status" data-testid="m-remote-chat-working">
+      <Spinner label={title} />
+      <span>
+        <strong>{title}</strong>
+        {waking ? S.chat.wakingText : S.chat.workingText}
+      </span>
+    </div>
+  )
+}
+
 function Answer({ chat, message, isLast, status, waiting, foreign }: { chat: RemoteChat; message: RemoteMessage; isLast: boolean; status: RemoteStatus; waiting: boolean; foreign: boolean }) {
   // In a chat of another desktop nothing can be asked again, so no answer gets a button.
   const footer = messageFooter(message, isLast && !foreign, status)
@@ -107,15 +125,7 @@ function Answer({ chat, message, isLast, status, waiting, foreign }: { chat: Rem
       ) : null}
       {message.steps ? <Steps steps={message.steps} /> : null}
       {message.content ? <Markdown content={message.content} idPrefix="m-remote" /> : null}
-      {waiting ? (
-        <div className="m-remote-working" role="status" data-testid="m-remote-chat-working">
-          <Spinner label={chat.agentMode ? S.chat.workingAgent : S.chat.working} />
-          <span>
-            <strong>{chat.agentMode ? S.chat.workingAgent : S.chat.working}</strong>
-            {S.chat.workingText}
-          </span>
-        </div>
-      ) : null}
+      {waiting ? <Working agent={chat.agentMode} /> : null}
       {message.agentEnd ? (
         <div className="m-remote-msg-foot m-remote-msg-foot--warn" data-testid="m-remote-chat-agent-end">
           <span className="m-grow">{message.agentEnd === 'max-iterations' ? S.chat.endMaxSteps : message.agentEnd === 'looping' ? S.chat.endLooping : message.agentEnd === 'cost-limit' ? S.chat.endCostLimit : S.chat.endToolErrors}</span>
@@ -226,6 +236,7 @@ export default function RemoteChatPage() {
   const streamingChatId = useRemote((s) => s.streamingChatId)
   const connection = useRemote((s) => s.connection)
   const draft = useRemote((s) => s.drafts[id] ?? '')
+  const engine = useRemote((s) => s.engine)
   const known = useKnownDesktops()
   const photos = usePendingPhotos(id)
   const features = useRemote((s) => s.features)
@@ -311,7 +322,11 @@ export default function RemoteChatPage() {
       {S.chat.otherDesktopText(desktopName(connection))}
     </Notice>
   ) : (
-    <ConnectionNotice where="chat" />
+    <>
+      <ConnectionNotice where="chat" />
+      {/* A waiting or failed message says it itself. */}
+      {engine && !streamingChatId && lastAnswer?.state !== 'failed' ? <ConnectionLine /> : null}
+    </>
   )
 
   return (

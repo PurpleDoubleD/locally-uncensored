@@ -767,6 +767,8 @@ fn sanitize_event(raw: &Value) -> Option<Value> {
         // The turn waits until the desktop is free (someone types there in
         // another chat); it runs once they open it or after a quiet minute.
         "waiting" => json!({ "type": "waiting", "turn_id": turn }),
+        // GH #270: the chat engine starts for this turn; the answer follows.
+        "loading" => json!({ "type": "loading", "turn_id": turn }),
         "stopped" => json!({ "type": "stopped", "turn_id": turn }),
         "error" => json!({ "type": "error", "turn_id": turn, "message": s("message", 1000).unwrap_or_else(|| "The answer failed on the computer.".to_string()) }),
         _ => return None,
