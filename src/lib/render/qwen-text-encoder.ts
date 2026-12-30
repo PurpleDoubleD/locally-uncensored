@@ -13,6 +13,8 @@
 // Both load with the stock CLIPLoader (type qwen_image) and go into the same
 // TextEncodeQwenImage21 node, so everything the family does works with either.
 
+import { pickEncoderFile } from './encoder-tier'
+
 /** The official file, or a community edition with the refusals removed. */
 export type QwenEncoderVariant = 'official' | 'unfiltered'
 
@@ -51,10 +53,15 @@ const ENCODER_LABEL: Record<QwenEncoderVariant, string> = {
   unfiltered: 'Qwen3-VL 8B, No Filter',
 }
 
-/** One file per installed edition, official first. */
+/** One file per installed edition, official first. An edition that is there in
+ *  two sizes answers with the small one (encoder-tier.ts): LU downloads the
+ *  17.5 GB bf16 file for training, and it sorts first. */
 function installed(textEncoders: readonly string[]): QwenEncoderFile[] {
   const files = textEncoders.map(qwenEncoderFile).filter((f): f is QwenEncoderFile => f !== null)
-  const first = (variant: QwenEncoderVariant) => files.find((f) => f.variant === variant)
+  const first = (variant: QwenEncoderVariant) => {
+    const file = pickEncoderFile(files.filter((f) => f.variant === variant).map((f) => f.file))
+    return files.find((f) => f.file === file)
+  }
   return [first('official'), first('unfiltered')].filter((f): f is QwenEncoderFile => !!f)
 }
 
