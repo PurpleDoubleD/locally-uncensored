@@ -49,6 +49,7 @@ import { isMlxImageHost, generateMlxImageDataUrl, listMlxImageModels, mlxModelTy
 const mlxLoraFamily = (m: Pick<MlxImageModel, 'id' | 'defaultSize'>) => (m.id.startsWith('flux2') ? 'flux2' : mlxModelType(m))
 import { isMlxEnhancer } from '../../lib/image-engines'
 import { listMlxLoras } from '../mlx-loras'
+import { checkedMediaSettings, loraToolArgs, modelIsTheLora } from '../../lib/media-tool-args'
 import { askedLoraNames, loraFamily, macToolLoras, type ToolLora } from '../../lib/mac-tool-loras'
 import { getVideoStatus, listVideoModels, generateVideo as generateMlxVideo, getVideoProgress, cancelVideo, mlxVideoStartImage, type VideoModel } from '../mlx-video'
 import { fileUrlToPath, pathToFileUrl } from '../../lib/local-media-url'
@@ -216,38 +217,31 @@ function missingArgs(tool: string, args: ToolArgs, ...keys: string[]): string | 
 // ── Tool Definitions ────────────────────────────────────────────
 
 /**
- * The `settings` sub-schema image_generate and video_generate share (A6).
+ * The `settings` object image_generate and video_generate share (A6).
  *
- * The two carried byte-identical copies of eight properties plus the same
- * paragraph of prose about limits, and every creative turn paid for both. Two
- * copies also drift: video's sampler and width already explained themselves
- * differently from image's for no reason a model can use. One definition, one
- * wording, each tool adding only what is genuinely its own.
+ * On the wire it is an OPEN object: its keys stand in the description, not in
+ * `properties` (A201). The built-in engine turns a tool schema into a grammar,
+ * and that grammar takes the keys of an object only in the order the schema
+ * lists them. A model that wrote `lora` first could no longer write `steps`:
+ * the key was forbidden, `additionalProperties` allowed every other one, and
+ * the call arrived as {"lora": "…", "steps}: 30}[": 30}. An object without
+ * `properties` takes any key in any order. What the keys must hold is checked
+ * after the call, against `MEDIA_SETTINGS_TYPES` (lib/media-tool-args.ts).
  */
 const MEDIA_SETTINGS_HINT =
   'Optional fine-tuning. Set ONLY what the user asked for, omit the rest. '
   + 'A value beyond the installed model\'s real limit is rejected with the actual limit. '
-  + 'A flat top-level argument wins over the same key here.'
+  + 'A flat top-level argument wins over the same key here. Keys: '
 
-const SHARED_MEDIA_SETTINGS: Record<string, JSONSchemaProp> = {
-  steps: { type: 'number', description: 'Sampling steps.' },
-  cfg: { type: 'number', description: 'CFG / guidance scale.' },
-  sampler: { type: 'string', description: 'Sampler name, must be one this model supports.' },
-  scheduler: { type: 'string', description: 'Scheduler name, must be one this model supports.' },
-  seed: { type: 'number', description: 'Seed; omit or -1 for random.' },
-  width: { type: 'number', description: 'Output width in px, 64 to 4096.' },
-  height: { type: 'number', description: 'Output height in px, 64 to 4096.' },
-  aspectRatio: { type: 'string', description: 'Shape instead of width/height, e.g. "16:9", "9:16", "1:1".' },
-  negativePrompt: { type: 'string', description: 'Things to avoid.' },
-}
+const SHARED_MEDIA_KEYS =
+  'cfg (number, guidance scale), sampler, scheduler (names this model supports), seed (number, omit for random), '
+  + 'width and height (numbers, 64 to 4096 px), aspectRatio ("16:9", "9:16", "1:1", instead of width and height), negativePrompt'
 
-/** The shared eight plus the keys only one of the two pipelines understands. */
-function mediaSettingsSchema(own: Record<string, JSONSchemaProp>): JSONSchemaProp {
+function mediaSettingsSchema(ownKeys: string): JSONSchemaProp {
   return {
     type: 'object',
-    description: MEDIA_SETTINGS_HINT,
+    description: `${MEDIA_SETTINGS_HINT}${SHARED_MEDIA_KEYS}, ${ownKeys}.`,
     additionalProperties: true,
-    properties: { ...SHARED_MEDIA_SETTINGS, ...own },
   }
 }
 
@@ -543,22 +537,24 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + '`inputImage` takes "attachment N" for a picture the user attached, or the file name of a picture an earlier call made in this chat. Never invent a file name; an unknown one is refused with the list of pictures this chat has. '
       + 'It cannot remove a background, upscale, extend a clip or make sound: those are in the Create tab, and so is a mask in Edit to repaint an area. '
       + 'Takes up to the image timeout in Settings (20 minutes unless changed); the chat model may pause while the image model loads. One call per turn. '
-      + 'Optional `settings` (size, aspectRatio, steps, LoRA): a value beyond the model\'s limit is refused with the limit.',
+      + 'Steps, size, shape or a LoRA only when the user asks; a value beyond the model\'s limit is refused with the limit.',
     inputSchema: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'What the picture shows, in English (image models read English), whatever language the user writes in. For an edit: the whole picture as it should look after the change.' },
         negativePrompt: { type: 'string', description: 'Things to avoid (blurry, deformed, etc.)' },
-        model: { type: 'string', description: 'Optional image model filename to use. Omit to auto-select the first installed image model.' },
+        // Flat, not in `settings` (A201): a model that has to look for the LoRA
+        // one level down put its file name into `character` or `model`. Before
+        // `model`, because in a call written as JSON the order here is the order
+        // the engine takes: asked for `model` first, Qwen3 put the LoRA there.
+        lora: { type: ['string', 'array'], items: { type: 'string' }, description: 'LoRA filename the user names, or an ARRAY of filenames to stack several. Matched against the installed LoRAs, extension optional; an unknown name is rejected with the installed list.' },
+        loraStrength: { type: ['number', 'array'], items: { type: 'number' }, description: 'LoRA strength, usually 0 to 2, accepted from -20 to 20. One number applies to every LoRA; an array gives one strength per LoRA in the same order.' },
+        steps: { type: 'number', description: 'Sampling steps, only when the user names a number.' },
+        model: { type: 'string', description: 'Optional image model filename to use. Omit it unless the user names one: LU takes the model chosen in Create, or another installed one that fits.' },
         inputImage: { type: 'string', description: 'Optional picture to change: "attachment N", or the file name of a picture made earlier in this chat. Omit for a new picture from text.' },
         denoise: { type: 'number', description: 'With inputImage only, and only when the user asks for a light or strong change: how much changes, 0.05 to 0.95. Omit it otherwise (default 0.75).' },
         character: CHARACTER_ARG_SCHEMA,
-        settings: mediaSettingsSchema({
-          denoise: { type: 'number', description: 'Image-to-image strength 0.05 to 1.0 (only with inputImage).' },
-          lora: { type: ['string', 'array'], items: { type: 'string' }, description: 'LoRA filename, or an ARRAY of filenames to stack several (chained in order). Matched against the installed LoRAs, extension optional; an unknown name is rejected with the installed list.' },
-          loraStrength: { type: ['number', 'array'], items: { type: 'number' }, description: 'LoRA strength, usually 0 to 2, accepted from -20 to 20. One number applies to every LoRA; an array gives one strength per LoRA in the same order.' },
-          vae: { type: 'string', description: 'Override VAE filename.' },
-        }),
+        settings: mediaSettingsSchema('denoise (number, with inputImage only), vae (filename)'),
       },
       required: ['prompt'],
     },
@@ -578,17 +574,13 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       properties: {
         prompt: { type: 'string', description: 'What happens in the clip, in English (video models read English), whatever language the user writes in.' },
         negativePrompt: { type: 'string', description: 'Things to avoid (static, blurry, deformed, etc.)' },
-        model: { type: 'string', description: 'Optional video model filename to use. Omit to auto-select the first installed video model.' },
+        model: { type: 'string', description: 'Optional video model filename to use. Omit it unless the user names one: LU takes the model chosen in Create, or another installed one that fits.' },
         seconds: { type: 'number', description: 'Desired clip length in seconds (e.g. 4). PREFER this over frames for "an N second video". Image-to-video (SVD) effectively maxes near 3-4s; text-to-video can be longer.' },
         frames: { type: 'number', description: 'Advanced: exact frame count (rejected if beyond the model max; e.g. ~81 for Wan, ~25 for SVD). Prefer `seconds`. Omit for the model default.' },
         fps: { type: 'number', description: 'Frames per second of the output clip (e.g. 16). Omit for the model default.' },
         inputImage: { type: 'string', description: 'Optional still picture to animate: "attachment N", or the file name of a picture made earlier in this chat. Omit for a clip from text.' },
         character: CHARACTER_ARG_SCHEMA,
-        settings: mediaSettingsSchema({
-          seconds: { type: 'number', description: 'Clip length in seconds (preferred length control).' },
-          frames: { type: 'number', description: 'Exact frame count, rejected if beyond the model max.' },
-          fps: { type: 'number', description: 'Frames per second of the output clip.' },
-        }),
+        settings: mediaSettingsSchema('steps (number)'),
       },
       // prompt intentionally NOT required: image-to-video can animate a still
       // without an explicit text prompt, and small models sometimes omit it —
@@ -1821,6 +1813,7 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
   if (!rawPrompt) return 'Error: No prompt provided for image generation.'
   const prompt = String(rawPrompt)
   const merged = mergeMediaArgs(args)
+  if (typeof merged === 'string') return merged
   // A13: the call's own Stop and timeout. Before, neither reached the Mac
   // engines at all, and on ComfyUI a Stop at the model picker still started
   // the render once the picker gave up waiting.
@@ -1902,6 +1895,7 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // input_image alias, and falls back to the last generated image — so the
   // "animate the image you just made" chain works even with a sloppy call.
   const merged = mergeMediaArgs(args)
+  if (typeof merged === 'string') return merged
   const stop = signal ?? run?.abortSignal
   if (stop?.aborted) return 'Video generation cancelled.'
   const sizeRej = mediaSizeReject(merged)
@@ -2666,21 +2660,26 @@ async function executeRunWorkflow(args: ToolArgs, run?: AgentRunContext, abort?:
  * pipeline takes: the nested `settings` first, then the flat top-level args on
  * top (an explicit flat argument wins; `undefined` never clobbers a setting).
  *
+ * A setting of the wrong type is refused here, as a text for the model: the
+ * schema on the wire leaves `settings` open (see mediaSettingsSchema).
+ *
  * The result is a `VramHandoffArgs`, whose named fields the pipeline reads
  * with its own `typeof` guards and whose index signature carries everything
  * else. The keys are copied one by one rather than spread because a spread
  * would have to claim the arbitrary foreign values match the named fields;
  * writing through the index signature claims nothing that isn't true.
  */
-function mergeMediaArgs(args: ToolArgs): VramHandoffArgs {
-  const rawSettings = args.settings
-  const settings: Record<string, unknown> =
-    rawSettings && typeof rawSettings === 'object' ? { ...rawSettings } : {}
+function mergeMediaArgs(args: ToolArgs): VramHandoffArgs | string {
+  const checked = checkedMediaSettings(args.settings)
+  if (typeof checked === 'string') return checked
+  const settings = checked
   const merged: VramHandoffArgs = {}
   for (const [k, v] of Object.entries(settings)) merged[k] = v
   for (const [k, v] of Object.entries(args)) {
     if (k !== 'settings' && v !== undefined) merged[k] = v
   }
+  Object.assign(merged, loraToolArgs(merged))
+  if (modelIsTheLora(merged)) delete merged.model
   return merged
 }
 
