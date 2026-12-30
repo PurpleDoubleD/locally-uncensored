@@ -179,3 +179,8 @@ Nach jedem Fehler rendert der nächste Aufruf (getestet).
 **Auf dem Mac nicht gelaufen:** ein echtes gerendertes Bild. Dafür fehlt hier ein Bildmodell, das nicht Davids ist.
 
 **Nicht gemessen:** Qwen3.6 27B, Qwen3.8 27B, Qwen3-VL-8B, Ollama und LM Studio als Server.
+
+## Richtigstellungen zu früheren Nachweisen
+
+- `a204-a205-create-werte-im-chat.md` nennt das Videomodell in 3.1.9 als „kommt an“. Auf dem Mac stimmte das nicht, dort lief das erste passende Modell. Hier behoben.
+- `a201-qwen-lora.md` sagt, die gemeldeten Modelle lägen nicht auf dem Mac. In Davids Ollama liegen zwei Fassungen von Qwen3.8 27B anderer Hochlader. Sie wurden nicht benutzt.
