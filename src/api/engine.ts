@@ -120,6 +120,8 @@ export interface EngineStatus {
   /** How the model fits the card and the RAM, with numbers (3.0.8, A25,
    *  Rust vram_plan.rs). Null when everything fits with room. */
   memoryNote?: string | null
+  /** GH #282: a simpler processor build took over after a crash. */
+  cpuBuildNote?: string | null
   /** The buttons under `memoryNote` ("Context 16K", "KV q8_0"). */
   fitActions?: import('../lib/engine-fit').FitAction[] | null
   /** MoE layers whose experts stay on the processor (`--n-cpu-moe`). */

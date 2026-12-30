@@ -879,7 +879,13 @@ pub async fn shell_execute_cancel(callId: String) -> Result<bool, String> {
 /// Those are exactly the machines whose owner opens the Troubleshoot panel or
 /// the hardware picker — and an unbounded probe left both spinning with no
 /// answer at all. Returns None on timeout, spawn failure or a non-zero exit.
-pub(crate) fn output_bounded(mut cmd: Command, max: std::time::Duration) -> Option<String> {
+pub(crate) fn output_bounded(cmd: Command, max: std::time::Duration) -> Option<String> {
+    output_and_status_bounded(cmd, max).filter(|(status, _)| status.success()).map(|(_, out)| out)
+}
+
+/// [`output_bounded`] with how the process ended, for a caller that has to
+/// tell one failure from another. `None` when it did not start or was cut off.
+pub(crate) fn output_and_status_bounded(mut cmd: Command, max: std::time::Duration) -> Option<(std::process::ExitStatus, String)> {
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
     let (out_buf, out_done) = drain(child.stdout.take()?);
@@ -889,7 +895,7 @@ pub(crate) fn output_bounded(mut cmd: Command, max: std::time::Duration) -> Opti
         match child.try_wait() {
             Ok(Some(status)) => {
                 settle(&out_done, &err_done, std::time::Duration::from_millis(200));
-                return if status.success() { Some(captured_text(&out_buf)) } else { None };
+                return Some((status, captured_text(&out_buf)));
             }
             Ok(None) => {
                 if std::time::Instant::now() >= deadline {

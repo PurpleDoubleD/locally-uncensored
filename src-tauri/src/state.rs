@@ -122,6 +122,10 @@ pub struct BundledEngine {
     /// part IS the answer to a request for this model, and must not be torn
     /// down because the part is still on disk.
     pub image_part_note: Option<&'static str>,
+    /// The CPU build level this process was started under (GH #282), so a death
+    /// on an illegal instruction lowers it once. `None` where the engine is one
+    /// single build.
+    pub cpu_cap: Option<crate::commands::engine::CpuCap>,
     /// The process's stderr as it is being drained, so a death long after the
     /// start can still name its last lines (C81). `None` where nothing was
     /// piped (the phone's in-process engine, tests).

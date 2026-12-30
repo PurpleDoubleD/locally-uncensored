@@ -87,7 +87,9 @@ catalogue.
 - **A pasted Hugging Face link** in the model search finds its repo and says
   when it has no GGUF file, on the computer and the phone.
 - **LU Engine on AMD Zen 5 (#282).** Engine parts the system cannot run are
-  skipped, and after an illegal instruction the next simpler part is tried.
+  skipped, and after an illegal instruction the next simpler part is tried,
+  also for embeddings and after a crash in the middle of an answer. LU says so
+  once and remembers the part for this computer.
   Thanks to PohpeDJH (#348).
 - **Video on Linux (#286).** When the window cannot play a clip, LU reads the
   frames, length and size it needs with ffmpeg: Extend, 3D from video, frames

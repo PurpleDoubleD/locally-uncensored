@@ -26,6 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::{AppState, BundledEngine};
 #[cfg(desktop)]
+use super::engine_cpu::{self, CpuBuilds};
 use super::engine_sanity;
 
 #[cfg(target_os = "windows")]
@@ -2590,10 +2591,14 @@ fn wait_for_health(port: u16, timeout: Duration) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(300));
     }
-    Err(format!(
+    Err(health_timeout_message(port, timeout))
+}
+
+fn health_timeout_message(port: u16, timeout: Duration) -> String {
+    format!(
         "LU Engine did not become healthy on port {port} within {}s (the budget scales with model size, huge GGUFs can take minutes on a cold first load)",
         timeout.as_secs()
-    ))
+    )
 }
 
 /// How a health wait ended.
@@ -2711,9 +2716,10 @@ pub(crate) fn is_sigill(signal: Option<i32>) -> bool {
 // The cap is set two ways. Before the first start, when the CPU reports a
 // level the OS does not save (the #282 case, read here the same way the patch
 // reads it, so it holds also if a module still faults). And after a start
-// that died on an illegal instruction: the next start takes the level below.
-// It lives as long as the app, for the chat engine, the embeddings server and
-// every tool run of the same binary (apply_engine_backend_dir).
+// that died on an illegal instruction: the next start takes the level below,
+// and LU keeps it for this computer (engine_cpu.rs). It counts for the chat
+// engine, the embeddings server and every tool run of the same binary
+// (apply_engine_backend_dir).
 
 /// The variable patch 0005 reads in `ggml_backend_cpu_x86_score`.
 const CPU_CAP_ENV: &str = "LU_GGML_CPU_CAP";
@@ -2727,7 +2733,7 @@ pub(crate) enum CpuCap {
 }
 
 impl CpuCap {
-    fn from_u8(v: u8) -> Self {
+    pub(crate) fn from_u8(v: u8) -> Self {
         match v {
             0 => CpuCap::Sse42,
             1 => CpuCap::Avx2,
@@ -2736,7 +2742,7 @@ impl CpuCap {
     }
 
     /// The value of [`CPU_CAP_ENV`], none for no cap.
-    fn env_value(self) -> Option<&'static str> {
+    pub(crate) fn env_value(self) -> Option<&'static str> {
         match self {
             CpuCap::Full => None,
             CpuCap::Avx2 => Some("avx2"),
@@ -2744,8 +2750,12 @@ impl CpuCap {
         }
     }
 
+    pub(crate) fn from_env_value(value: &str) -> Option<Self> {
+        [CpuCap::Avx2, CpuCap::Sse42].into_iter().find(|c| c.env_value() == Some(value))
+    }
+
     /// The next level down, none below the last one.
-    fn lower(self) -> Option<Self> {
+    pub(crate) fn lower(self) -> Option<Self> {
         match self {
             CpuCap::Full => Some(CpuCap::Avx2),
             CpuCap::Avx2 => Some(CpuCap::Sse42),
@@ -2753,8 +2763,6 @@ impl CpuCap {
         }
     }
 }
-
-static CPU_CAP: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(CpuCap::Full as u8);
 
 /// The cap a machine needs before anything ran: a level the CPU reports but
 /// the OS does not save is a fault on its first instruction. Pure, so the
@@ -2786,40 +2794,50 @@ fn measured_cpu_cap() -> CpuCap {
     cpu_cap_for(cpu_avx, is_x86_feature_detected!("avx"), cpu_avx512, is_x86_feature_detected!("avx512f"))
 }
 
-/// The cap in force. The first call measures the machine.
-pub(crate) fn current_cpu_cap() -> CpuCap {
-    static MEASURED: std::sync::Once = std::sync::Once::new();
-    MEASURED.call_once(|| {
+/// The level in force on this computer and what LU remembers of it. The first
+/// call measures the machine and reads the file.
+pub(crate) fn cpu_builds() -> &'static CpuBuilds {
+    #[cfg(test)]
+    if let Some(builds) = TEST_CPU_BUILDS.get() {
+        return builds;
+    }
+    static BUILDS: std::sync::OnceLock<CpuBuilds> = std::sync::OnceLock::new();
+    BUILDS.get_or_init(|| {
         #[cfg(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux")))]
-        {
-            let cap = measured_cpu_cap();
-            if cap != CpuCap::Full {
-                tracing::warn!(
-                    target: "engine",
-                    cap = ?cap,
-                    "the processor reports instructions the system does not switch on, so the LU Engine leaves the CPU builds that use them out"
-                );
-                CPU_CAP.fetch_min(cap as u8, std::sync::atomic::Ordering::SeqCst);
-            }
+        let measured = measured_cpu_cap();
+        #[cfg(not(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux"))))]
+        let measured = CpuCap::Full;
+        if measured != CpuCap::Full {
+            tracing::warn!(
+                target: "engine",
+                cap = ?measured,
+                "the processor reports instructions the system does not switch on, so the LU Engine leaves the CPU builds that use them out"
+            );
         }
-    });
-    CpuCap::from_u8(CPU_CAP.load(std::sync::atomic::Ordering::SeqCst))
+        // The tests leave the real file of whoever runs them alone.
+        let file = if cfg!(test) { None } else { calibration_path().map(|p| p.with_file_name("engine-cpu.json")) };
+        CpuBuilds::open(measured, file, &super::engine_cpu::processor_name(), ENGINE_LLAMA_COMMIT)
+    })
 }
 
-/// After a start that died on an illegal instruction: the cap one level
-/// lower, or none when there is nothing smaller to try. Only where the engine
-/// ships several CPU modules (Windows and Linux on x86_64, with the folder in
-/// place); on a Mac there is one build and nothing to choose.
-fn lower_cpu_cap_after_fault(backend_dir: Option<&Path>) -> Option<CpuCap> {
-    if !cfg!(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux"))) {
-        return None;
-    }
-    if backend_dir.is_none_or(|dir| count_cpu_backend_modules(dir) < 2) {
-        return None;
-    }
-    let lower = current_cpu_cap().lower()?;
-    CPU_CAP.fetch_min(lower as u8, std::sync::atomic::Ordering::SeqCst);
-    Some(lower)
+// A test plays a computer of its own, on its own thread.
+#[cfg(test)]
+thread_local! {
+    static TEST_CPU_BUILDS: std::cell::Cell<Option<&'static CpuBuilds>> = const { std::cell::Cell::new(None) };
+}
+
+/// The cap in force.
+pub(crate) fn current_cpu_cap() -> CpuCap {
+    cpu_builds().current()
+}
+
+/// Whether this engine has CPU builds to choose from: Windows and Linux on
+/// x86_64, with the folder in place. On a Mac there is one build.
+fn has_cpu_builds(backend_dir: Option<&Path>) -> bool {
+    let shipped = cfg!(all(target_arch = "x86_64", any(target_os = "windows", target_os = "linux")));
+    #[cfg(test)]
+    let shipped = shipped || TEST_CPU_BUILDS.get().is_some();
+    shipped && backend_dir.is_some_and(|dir| count_cpu_backend_modules(dir) >= 2)
 }
 
 /// Put the cap on an engine command. Every child of the engine binary goes
@@ -4298,7 +4316,7 @@ fn start_after_stop(
 
     let deadline = health_timeout_for(model_path);
     let ctx = Some(ctx_size);
-    let mut first = spawn_engine_attempt(
+    let first = spawn_engine_attempt(
         state,
         &binary,
         &desired_args,
@@ -4308,35 +4326,6 @@ fn start_after_stop(
         AttemptFlags { auto_layers, cpu_fallback: false },
         backend_dir.as_deref(),
     );
-    // GH #282: an illegal instruction on the first opcodes is the CPU module
-    // ggml picked, not the model or the card. The binary is the same, the
-    // module need not be: the next start takes the level below (patch 0005
-    // reads the cap), down to the baseline, before anything is given up.
-    while let Err(f) = &first {
-        if !(f.died && (is_illegal_instruction_exit(f.exit_code) || is_sigill(f.signal))) || stop_was_requested(state) {
-            break;
-        }
-        let Some(cap) = lower_cpu_cap_after_fault(backend_dir.as_deref()) else { break };
-        tracing::warn!(
-            target: "engine",
-            port,
-            cap = ?cap,
-            exit_code = f.exit_code.unwrap_or_default(),
-            signal = f.signal.unwrap_or_default(),
-            "the LU Engine died on an illegal instruction, starting it again with the CPU build one level smaller"
-        );
-        std::thread::sleep(Duration::from_millis(500));
-        first = spawn_engine_attempt(
-            state,
-            &binary,
-            &desired_args,
-            model_path,
-            port,
-            ctx,
-            AttemptFlags { auto_layers, cpu_fallback: false },
-            backend_dir.as_deref(),
-        );
-    }
     let failure = match first {
         Ok(startup) => {
             tracing::info!(target: "engine", port, attempt = 1, "the LU Engine is serving");
@@ -4382,7 +4371,7 @@ fn start_after_stop(
         return Err(start_failure_message(&failure, port, deadline, SecondAttempt::SameOffload, backend_dir.as_deref()));
     }
 
-    if is_illegal_instruction_exit(failure.exit_code) || is_sigill(failure.signal) {
+    if engine_cpu::is_illegal_instruction(failure.exit_code, failure.signal) {
         // K1 Runde 2, Punkt D: the GPU-offload attempt and the CPU-only
         // retry run the exact same binary, so a CPU that crashes on an
         // opcode the first time crashes on it the second time too, whether
@@ -4390,9 +4379,9 @@ fn start_after_stop(
         // SIGILL. The old code ran the retry anyway ("attempt=1/2" in the
         // log, both dying identically) and cost the user the full
         // settle-and-relaunch wait for a foregone conclusion; this
-        // short-circuits straight to the message instead. The smaller CPU
-        // builds were tried above (GH #282), those are the retries that can
-        // change the outcome.
+        // short-circuits straight to the message instead. The simpler CPU
+        // builds were tried inside the attempt (GH #282), those are the
+        // retries that can change the outcome.
         tracing::error!(
             target: "engine",
             port,
@@ -4837,6 +4826,7 @@ fn remember_sanity_note(state: &AppState, note: &'static str) {
 }
 
 /// What one spawn-and-wait produced when it did not come up.
+#[derive(Debug)]
 pub(crate) struct StartFailure {
     /// The child was gone before the health budget ran out. Distinguishes a
     /// crash (retry is worth it) from a slow load (retry is not).
@@ -4880,9 +4870,35 @@ struct AttemptFlags {
 /// naming fp16, the warp size and whether the card has matrix cores, and the
 /// flash-attention rung of the sanity probe is decided on it. It used to be
 /// read on the failure paths only and thrown away whenever the engine came up.
+///
+/// GH #282: an engine that dies on an illegal instruction met the CPU build
+/// ggml picked, not the model or the card, so every attempt starts again with
+/// the next simpler build before it counts as failed (engine_cpu.rs).
 #[allow(clippy::too_many_arguments)]
 #[cfg(desktop)]
 fn spawn_engine_attempt(
+    state: &AppState,
+    binary: &Path,
+    args: &[String],
+    model_path: &str,
+    port: u16,
+    ctx: Option<u32>,
+    flags: AttemptFlags,
+    backend_dir: Option<&Path>,
+) -> Result<String, StartFailure> {
+    engine_cpu::with_simpler_builds(
+        cpu_builds(),
+        has_cpu_builds(backend_dir),
+        || stop_was_requested(state),
+        || spawn_engine_on_backend(state, binary, args, model_path, port, ctx, flags, backend_dir),
+    )
+}
+
+/// One attempt on CUDA where the pack allows it, otherwise or after a CUDA
+/// failure on Vulkan.
+#[allow(clippy::too_many_arguments)]
+#[cfg(desktop)]
+fn spawn_engine_on_backend(
     state: &AppState,
     binary: &Path,
     args: &[String],
@@ -4986,19 +5002,36 @@ fn list_engine_devices_on_cuda(
     backend_dir: Option<&Path>,
     pack: &super::engine_cuda::InstalledPack,
 ) -> Vec<crate::commands::gpu_roles::LlamaDevice> {
-    let mut cmd = crate::process_util::hidden_command(binary);
-    cmd.arg("--list-devices");
-    if let Some(sel) = crate::commands::gpu_roles::effective_selection(state, crate::commands::gpu_roles::GpuRole::Chat) {
-        crate::commands::gpu::apply_gpu_env(&mut cmd, &sel);
-    }
-    apply_engine_backend_dir(&mut cmd, backend_dir);
-    super::engine_cuda::apply_launch(&mut cmd, &super::engine_cuda::CudaLaunch { dir: pack.dir.clone(), module: pack.module.clone(), devices: Vec::new() });
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(CREATE_NO_WINDOW);
     // Longer than the Vulkan listing: CUDA initialises every card first.
-    crate::commands::shell::output_bounded(cmd, Duration::from_secs(30))
-        .map(|out| crate::commands::gpu_roles::parse_list_devices(&out))
-        .unwrap_or_default()
+    let listed = list_devices_output(backend_dir, Duration::from_secs(30), || {
+        let mut cmd = crate::process_util::hidden_command(binary);
+        cmd.arg("--list-devices");
+        if let Some(sel) = crate::commands::gpu_roles::effective_selection(state, crate::commands::gpu_roles::GpuRole::Chat) {
+            crate::commands::gpu::apply_gpu_env(&mut cmd, &sel);
+        }
+        apply_engine_backend_dir(&mut cmd, backend_dir);
+        super::engine_cuda::apply_launch(&mut cmd, &super::engine_cuda::CudaLaunch { dir: pack.dir.clone(), module: pack.module.clone(), devices: Vec::new() });
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
+    });
+    listed.map(|out| crate::commands::gpu_roles::parse_list_devices(&out)).unwrap_or_default()
+}
+
+/// `--list-devices` loads the CPU build too, so it dies of the wrong one like
+/// a start does. Unnoticed, the chat card stayed unpinned and the CUDA pack
+/// unused for the whole session (GH #282).
+#[cfg(desktop)]
+fn list_devices_output(backend_dir: Option<&Path>, max: Duration, command: impl Fn() -> Command) -> Option<String> {
+    let run = || {
+        let (status, out) = crate::commands::shell::output_and_status_bounded(command(), max)
+            .ok_or_else(|| StartFailure { died: false, port_taken: false, stderr: String::new(), exit_code: None, signal: None })?;
+        if status.success() {
+            return Ok(out);
+        }
+        Err(StartFailure { died: true, port_taken: false, stderr: String::new(), exit_code: status.code(), signal: unix_exit_signal(&status) })
+    };
+    engine_cpu::with_simpler_builds(cpu_builds(), has_cpu_builds(backend_dir), || false, run).ok()
 }
 
 /// One spawn of llama-server and the wait for it: `spawn_engine_attempt`
@@ -5098,6 +5131,7 @@ fn spawn_engine_process(
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
+    let cpu_cap = has_cpu_builds(backend_dir).then(current_cpu_cap);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -5138,6 +5172,7 @@ fn spawn_engine_process(
     // it was already in the job and the engine was not.
     tie_child_to_app_lifetime(child.id());
     let diagnostics = child.stderr.take().map(super::shell::drain);
+    let pid = child.id();
 
     {
         let mut slot = state.bundled_engine.lock().unwrap();
@@ -5161,13 +5196,21 @@ fn spawn_engine_process(
             cpu_fallback: flags.cpu_fallback,
             sanity_note: None,
             image_part_note: None,
+            cpu_cap,
             stderr: diagnostics.as_ref().map(|(buf, _)| std::sync::Arc::clone(buf)),
         });
         // A new engine: what the last one died of is history (C81).
         clear_last_engine_exit();
     }
 
-    let outcome = wait_for_health_or_exit(state, port, health_timeout_for(model_path));
+    let outcome = match wait_for_health_or_exit(state, port, health_timeout_for(model_path)) {
+        // A status read took the dead child first and has its exit code.
+        HealthWait::ChildExited { code: None, signal: None } => {
+            let (code, signal) = reaped_exit_of(pid).unwrap_or_default();
+            HealthWait::ChildExited { code, signal }
+        }
+        other => other,
+    };
     match &outcome {
         HealthWait::Ready => {
             tracing::info!(target: "engine", port, "the health probe answered")
@@ -5308,6 +5351,9 @@ pub async fn bundled_engine_status(app: AppHandle) -> Result<serde_json::Value, 
                 // slow while it is loaded (Discord, 21.10.2026). Null when it
                 // leaves room, and where it could not be weighed.
                 "memoryNote": memory_note_for(&live.model_path),
+                // GH #282: the best CPU build crashed here and a simpler one
+                // took over, in this session.
+                "cpuBuildNote": cpu_builds().note(),
                 // 3.0.8 (A25): the buttons under that sentence ("Context
                 // 16K", "KV q8_0"), and the MoE layers whose experts stay on
                 // the processor.
@@ -5335,6 +5381,7 @@ pub async fn bundled_engine_status(app: AppHandle) -> Result<serde_json::Value, 
                 "gpuLayers": null,
                 "sanityNote": null,
                 "imageNote": null,
+                "cpuBuildNote": null,
                 "fitActions": [],
                 "cpuMoe": 0,
                 "cpuFfn": 0,
@@ -5986,6 +6033,20 @@ pub(crate) struct SidecarExit {
     pub stderr_tail: String,
     /// True for the `--embeddings` server, false for the chat engine.
     pub embed: bool,
+    /// It died on an illegal instruction and there is a simpler CPU build for
+    /// the next start (GH #282).
+    pub simpler_build_next: bool,
+}
+
+/// How the last few sidecars ended that a status read or the watch cleared
+/// away, by process id. A start that waits on that child finds an empty slot
+/// and would not learn that it was an illegal instruction (GH #282).
+type ReapedExit = (u32, Option<i32>, Option<i32>);
+static LAST_REAPED: std::sync::Mutex<Vec<ReapedExit>> = std::sync::Mutex::new(Vec::new());
+const REAPED_KEPT: usize = 64;
+
+fn reaped_exit_of(pid: u32) -> Option<(Option<i32>, Option<i32>)> {
+    LAST_REAPED.lock().ok()?.iter().rev().find(|(p, ..)| *p == pid).map(|(_, code, signal)| (*code, *signal))
 }
 
 /// How many stderr lines a death carries into the log and the event.
@@ -6012,7 +6073,18 @@ pub(crate) fn reap_dead_engine_exit(slot: &mut Option<BundledEngine>) -> Option<
             .map(|buf| super::shell::captured_tail(buf, EXIT_TAIL_LINES))
             .unwrap_or_default(),
         embed: e.args.iter().any(|a| a == "--embeddings"),
+        // GH #282: it ran, and then met an instruction this computer cannot
+        // run. The next start takes the simpler build.
+        simpler_build_next: super::engine_cpu::is_illegal_instruction(status.code(), unix_exit_signal(&status))
+            && e.cpu_cap.is_some_and(|used| cpu_builds().step_down(used).is_some()),
     };
+    #[cfg(desktop)]
+    if let Ok(mut last) = LAST_REAPED.lock() {
+        if last.len() >= REAPED_KEPT {
+            last.remove(0);
+        }
+        last.push((e.child.id(), exit.code, exit.signal));
+    }
     // Said for both sidecars, so the wording names neither; the fields do.
     tracing::warn!(
         target: "engine",
@@ -6151,6 +6223,9 @@ pub(crate) fn engine_exit_note(exit: &SidecarExit) -> String {
     let tail = "It starts again with your next message; details are in the log.";
     if let Some(hint) = stderr_exit_hint(&exit.stderr_tail) {
         return format!("The LU Engine stopped unexpectedly ({label}). {hint} {tail}");
+    }
+    if exit.simpler_build_next {
+        return format!("The LU Engine stopped ({label}): its fastest processor build does not run on this computer. LU uses a simpler one from now on, please send your message again.");
     }
     let memory = if exit.signal == Some(9) { " A smaller model or a shorter context usually fixes this." } else { "" };
     match exit_meaning(exit.code, exit.signal) {
@@ -6422,18 +6497,65 @@ fn start_bundled_embed_blocking(
         })
     })?;
 
-    let embed_args = build_embed_args(&model_path, port);
+    let backend_dir = resolve_engine_backend_dir(app);
+    let backend_dir = backend_dir.as_deref();
+    // GH #282: the same binary as the chat engine, with the same CPU builds.
+    engine_cpu::with_simpler_builds(
+        cpu_builds(),
+        has_cpu_builds(backend_dir),
+        || false,
+        || spawn_embed_attempt(state, &binary, &model_path, port, backend_dir),
+    )
+    .map_err(|f| f.stderr)?;
+
+    tracing::info!(target: "engine", port, "the LU Engine embeddings server is serving");
+    Ok(serde_json::json!({
+        "status": "started",
+        "port": port,
+        "model_path": model_path,
+    }))
+}
+
+/// `wait_for_health` for the embeddings server, which also ends when the child
+/// is gone instead of waiting out the budget on a dead process.
+#[cfg(desktop)]
+fn wait_for_embed(state: &AppState, port: u16, pid: u32, timeout: Duration) -> Result<(), StartFailure> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if engine_healthy(port) {
+            return Ok(());
+        }
+        let exit = match state.bundled_embed.lock().unwrap().as_mut() {
+            Some(e) => e.child.try_wait().ok().flatten().map(|s| (s.code(), unix_exit_signal(&s))),
+            // Stopped, or cleared away by a status read or the watch.
+            None => Some(reaped_exit_of(pid).unwrap_or_default()),
+        };
+        if let Some((exit_code, signal)) = exit {
+            let stderr = format!("The embeddings server exited before it could serve on port {port} ({})", exit_cause_words(exit_code, signal));
+            return Err(StartFailure { died: true, port_taken: false, stderr, exit_code, signal });
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    Err(StartFailure { died: false, port_taken: false, stderr: health_timeout_message(port, timeout), exit_code: None, signal: None })
+}
+
+/// One spawn of the embeddings server and the wait for it. The failure's
+/// `stderr` is the whole message for the person.
+#[cfg(desktop)]
+fn spawn_embed_attempt(state: &AppState, binary: &Path, model_path: &str, port: u16, backend_dir: Option<&Path>) -> Result<(), StartFailure> {
+    let failed = |stderr: String| StartFailure { died: false, port_taken: false, stderr, exit_code: None, signal: None };
+    let embed_args = build_embed_args(model_path, port);
     tracing::info!(
         target: "engine",
         port,
-        command = %command_line(&binary, &embed_args),
+        command = %command_line(binary, &embed_args),
         "starting the LU Engine embeddings server"
     );
-    let mut cmd = crate::process_util::hidden_command(&binary);
+    let mut cmd = crate::process_util::hidden_command(binary);
     super::engine_key::apply(&mut cmd);
     cmd.args(&embed_args);
     // 3.0.8 (A2): the embeddings sit next to the chat model, on its card.
-    if let Some(device) = chat_engine_device(state, &binary, resolve_engine_backend_dir(app).as_deref()) {
+    if let Some(device) = chat_engine_device(state, binary, backend_dir) {
         cmd.args(["--device", device.as_str()]);
     }
     cmd.stdin(Stdio::null())
@@ -6453,20 +6575,22 @@ fn start_bundled_embed_blocking(
     // K1 (3.0.1): this is the same dynamic-ISA binary the chat engine spawns
     // (`spawn_engine_attempt`), so it needs the same companion-library
     // directory; see apply_engine_backend_dir.
-    apply_engine_backend_dir(&mut cmd, resolve_engine_backend_dir(app).as_deref());
+    apply_engine_backend_dir(&mut cmd, backend_dir);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
+    let cpu_cap = has_cpu_builds(backend_dir).then(current_cpu_cap);
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Failed to spawn embeddings server: {}", os_error::english(&e)))?;
+        .map_err(|e| failed(format!("Failed to spawn embeddings server: {}", os_error::english(&e))))?;
     // Same orphan rule as the chat engine above.
     tie_child_to_app_lifetime(child.id());
+    let pid = child.id();
     let diagnostics = child.stderr.take().map(super::shell::drain);
 
     *state.bundled_embed.lock().unwrap() = Some(BundledEngine {
         child,
-        model_path: model_path.clone(),
+        model_path: model_path.to_string(),
         port,
         // No --ctx-size on the embed server; args recorded for symmetry (its
         // idempotence check stays model_path-based, embeds have no tuning).
@@ -6479,15 +6603,16 @@ fn start_bundled_embed_blocking(
         cpu_fallback: false,
         sanity_note: None,
         image_part_note: None,
+        cpu_cap,
         stderr: diagnostics.as_ref().map(|(buf, _)| std::sync::Arc::clone(buf)),
     });
 
-    if let Err(e) = wait_for_health(port, health_timeout_for(&model_path)) {
+    if let Err(f) = wait_for_embed(state, port, pid, health_timeout_for(model_path)) {
         let why = diagnostics
             .map(|(buf, _)| tail_lines(&super::shell::captured_text(&buf), 12))
             .unwrap_or_default();
         stop_embed_locked(state);
-        return Err(embed_start_failure_message(&e, &why));
+        return Err(StartFailure { stderr: embed_start_failure_message(&f.stderr, &why), ..f });
     }
 
     // Same stranger-on-the-port guard as the chat engine: a healthy probe is
@@ -6506,18 +6631,13 @@ fn start_bundled_embed_blocking(
             .map(|(buf, _)| tail_lines(&super::shell::captured_text(&buf), 12))
             .unwrap_or_default();
         stop_embed_locked(state);
-        return Err(format!(
+        return Err(failed(format!(
             "Port {port} answers health checks, but the embeddings server this app just started exited immediately. Another llama-server (likely left over from a previous session or crash) is occupying the port. Quit that process or reboot, then try again.{}",
             if why.is_empty() { String::new() } else { format!("\n\n{why}") }
-        ));
+        )));
     }
 
-    tracing::info!(target: "engine", port, "the LU Engine embeddings server is serving");
-    Ok(serde_json::json!({
-        "status": "started",
-        "port": port,
-        "model_path": model_path,
-    }))
+    Ok(())
 }
 
 /// Stop the managed embeddings server, killing the child. Idempotent.
@@ -6588,14 +6708,16 @@ pub(crate) fn stop_embed_locked(state: &AppState) -> bool {
 /// failure, which reads as "no device of that name" and leaves the start
 /// unpinned.
 fn list_engine_devices(binary: &Path, backend_dir: Option<&Path>) -> Vec<crate::commands::gpu_roles::LlamaDevice> {
-    let mut cmd = crate::process_util::hidden_command(binary);
-    cmd.arg("--list-devices");
-    apply_engine_backend_dir(&mut cmd, backend_dir);
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    crate::commands::shell::output_bounded(cmd, Duration::from_secs(15))
-        .map(|out| crate::commands::gpu_roles::parse_list_devices(&out))
-        .unwrap_or_default()
+    list_devices_output(backend_dir, Duration::from_secs(15), || {
+        let mut cmd = crate::process_util::hidden_command(binary);
+        cmd.arg("--list-devices");
+        apply_engine_backend_dir(&mut cmd, backend_dir);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
+    })
+    .map(|out| crate::commands::gpu_roles::parse_list_devices(&out))
+    .unwrap_or_default()
 }
 
 /// The chat card's engine device, read fresh (its free memory is wanted) and
@@ -6907,6 +7029,7 @@ fn load_into(
         // The engine inside the app loads no image part (the phone catalogue
         // names none), so there is nothing that could have stayed out.
         image_part_note: None,
+        cpu_cap: None,
         stderr: None,
     });
     tracing::info!(target: "engine", port, ctx = up.n_ctx, gpu_layers = up.gpu_layers, cpu_fallback = up.cpu_fallback, "the LU Engine is serving in-process");
@@ -6979,6 +7102,7 @@ fn start_bundled_embed_blocking(
         cpu_fallback: false,
         sanity_note: None,
         image_part_note: None,
+        cpu_cap: None,
         stderr: None,
     });
     // `low` and `critical` both take the embeddings model, so a kept warning
@@ -7106,7 +7230,9 @@ mod phone_tests {
             "fn start_after_stop(\n",
             "fn serve_or_heal_garbled(\n",
             "fn spawn_engine_attempt(\n",
+            "fn spawn_engine_on_backend(\n",
             "fn spawn_engine_process(\n",
+            "fn spawn_embed_attempt(",
             "fn cuda_launch_for(",
             "fn list_engine_devices_on_cuda(\n",
             "fn start_bundled_embed_blocking(\n    app: &AppHandle,",
@@ -10046,6 +10172,7 @@ program_source:1571:27: note: subexpression not valid in a constant expression
             cpu_fallback: false,
             sanity_note: None,
             image_part_note: None,
+            cpu_cap: None,
             stderr: None,
         });
     }
@@ -10314,6 +10441,7 @@ program_source:1571:27: note: subexpression not valid in a constant expression
             cpu_fallback: false,
             sanity_note: None,
             image_part_note: None,
+            cpu_cap: None,
             stderr: None,
         })
     }
@@ -10646,10 +10774,10 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         );
         assert!(!exit_cause_words(Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None).contains("AVX2"));
         // A driver error in the tail beats the generic signal guess.
-        let exit = SidecarExit { code: None, signal: Some(9), stderr_tail: "CUDA error: an illegal memory access".into(), embed: false };
+        let exit = SidecarExit { code: None, signal: Some(9), stderr_tail: "CUDA error: an illegal memory access".into(), embed: false, simpler_build_next: false };
         assert!(engine_exit_note(&exit).contains("NVIDIA driver"));
         // Nothing to say beyond the cause: no invented advice.
-        let exit = SidecarExit { code: Some(1), signal: None, stderr_tail: "something".into(), embed: false };
+        let exit = SidecarExit { code: Some(1), signal: None, stderr_tail: "something".into(), embed: false, simpler_build_next: false };
         assert_eq!(
             engine_exit_note(&exit),
             "The LU Engine stopped unexpectedly (exit code 1). It starts again with your next message; details are in the log.",
@@ -11532,7 +11660,7 @@ program_source:1571:27: note: subexpression not valid in a constant expression
     fn the_retry_is_skipped_before_it_would_run_for_an_illegal_instruction_exit() {
         // Structural guard, mirroring `every_failed_switch_runs_through_the_
         // fallback` above: `start_after_stop` must ask
-        // `is_illegal_instruction_exit` and return BEFORE the line that logs
+        // `engine_cpu::is_illegal_instruction` and return BEFORE the line that logs
         // and starts the second attempt, so a CPU that cannot run the
         // sidecar is never asked to try the exact same binary twice.
         let src = include_str!("engine.rs");
@@ -11544,7 +11672,7 @@ program_source:1571:27: note: subexpression not valid in a constant expression
             .next()
             .unwrap();
         let guard = body
-            .find("is_illegal_instruction_exit(failure.exit_code)")
+            .find("engine_cpu::is_illegal_instruction(failure.exit_code, failure.signal)")
             .expect("the illegal-instruction short-circuit is gone from start_after_stop");
         let retry = body
             .find("retrying once")
@@ -11599,12 +11727,183 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         assert!(helper.contains("apply_cpu_cap(cmd);"), "apply_engine_backend_dir no longer sets the cap");
     }
 
+    // ── GH #282, the whole way: examples/fake_cpu_engine meets a real
+    // illegal instruction in every CPU build the played computer cannot run ──
+
+    const ZEN5: &str = "AMD Ryzen AI 9 365";
+
+    /// A computer whose engine starts from the best CPU build, for this test's
+    /// thread only, with an engine folder of three builds.
+    struct PlayedComputer {
+        dir: tempfile::TempDir,
+        builds: &'static CpuBuilds,
+        engine: PathBuf,
+        state: AppState,
+    }
+
+    impl PlayedComputer {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            for build in ["x64", "haswell", "icelake"] {
+                let name = if cfg!(windows) { format!("ggml-cpu-{build}.dll") } else { format!("libggml-cpu-{build}.so") };
+                std::fs::write(dir.path().join(name), "").unwrap();
+            }
+            let engine = crate::test_support::example_binary("fake_cpu_engine");
+            let mut pc = PlayedComputer { dir, builds: cpu_builds(), engine, state: AppState::new() };
+            pc.restart_lu(ZEN5, ENGINE_LLAMA_COMMIT);
+            pc
+        }
+
+        fn file(&self) -> PathBuf {
+            self.dir.path().join("engine-cpu.json")
+        }
+
+        /// LU closed and opened again: only the file is left.
+        fn restart_lu(&mut self, cpu: &str, engine: &str) {
+            self.builds = Box::leak(Box::new(CpuBuilds::open(CpuCap::Full, Some(self.file()), cpu, engine)));
+            TEST_CPU_BUILDS.set(Some(self.builds));
+        }
+
+        fn start(&self, model: &str) -> Result<u16, StartFailure> {
+            stop_engine_locked(&self.state);
+            let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+            let args: Vec<String> = ["-m", model, "--port", &port.to_string()].map(String::from).to_vec();
+            let flags = AttemptFlags { auto_layers: false, cpu_fallback: false };
+            spawn_engine_attempt(&self.state, &self.engine, &args, model, port, None, flags, Some(self.dir.path())).map(|_| port)
+        }
+    }
+
+    impl Drop for PlayedComputer {
+        fn drop(&mut self) {
+            stop_engine_locked(&self.state);
+            stop_embed_locked(&self.state);
+            TEST_CPU_BUILDS.set(None);
+        }
+    }
+
     #[test]
-    fn no_smaller_build_is_tried_without_a_folder_of_them() {
-        assert_eq!(lower_cpu_cap_after_fault(None), None);
-        let empty = tempfile::tempdir().unwrap();
-        assert_eq!(lower_cpu_cap_after_fault(Some(empty.path())), None);
-        assert_eq!(current_cpu_cap(), current_cpu_cap(), "asking does not lower it");
+    fn i282_a_cpu_build_that_crashes_is_replaced_said_and_remembered() {
+        let mut pc = PlayedComputer::new();
+        assert!(pc.start("/avx2.gguf").is_ok(), "the simpler build has to serve");
+        assert_eq!(pc.builds.current(), CpuCap::Avx2, "one level down, not straight to the slowest");
+        assert_eq!(pc.builds.note(), Some(engine_cpu::SIMPLER_BUILD_NOTE));
+        assert_eq!(pc.state.bundled_engine.lock().unwrap().as_ref().unwrap().cpu_cap, Some(CpuCap::Avx2));
+
+        // After a restart of LU the crash is not repeated, and not told again.
+        pc.restart_lu(ZEN5, ENGINE_LLAMA_COMMIT);
+        assert_eq!(pc.builds.current(), CpuCap::Avx2);
+        assert_eq!(pc.builds.note(), None);
+        // Another processor and a new engine get the best build again.
+        pc.restart_lu("Intel Core i5-4590", ENGINE_LLAMA_COMMIT);
+        assert_eq!(pc.builds.current(), CpuCap::Full);
+        pc.restart_lu(ZEN5, "another engine");
+        assert_eq!(pc.builds.current(), CpuCap::Full);
+    }
+
+    #[test]
+    fn i282_two_builds_that_crash_lead_to_the_baseline() {
+        let pc = PlayedComputer::new();
+        assert!(pc.start("/sse42.gguf").is_ok());
+        assert_eq!(pc.builds.current(), CpuCap::Sse42);
+        assert!(std::fs::read_to_string(pc.file()).unwrap().contains("sse42"));
+    }
+
+    #[test]
+    fn i282_when_no_build_runs_it_ends_after_three_starts_and_keeps_nothing() {
+        let pc = PlayedComputer::new();
+        let began = Instant::now();
+        let f = pc.start("/none.gguf").expect_err("nothing runs here");
+        assert!(f.died && engine_cpu::is_illegal_instruction(f.exit_code, f.signal), "{:?} {:?}", f.exit_code, f.signal);
+        assert!(began.elapsed() < Duration::from_secs(20), "it has to end");
+        assert_eq!(pc.builds.note(), None);
+        assert!(!pc.file().exists(), "a level nothing ran with is not kept");
+        let again = pc.start("/none.gguf").expect_err("still nothing");
+        assert!(again.died);
+    }
+
+    #[test]
+    fn i282_a_crash_in_the_first_answer_lowers_the_build_for_the_next_message() {
+        let pc = PlayedComputer::new();
+        let port = pc.start("/later.gguf").expect("it serves at first");
+        assert_eq!(pc.builds.current(), CpuCap::Full);
+        let _ = reqwest::blocking::Client::new().post(format!("http://127.0.0.1:{port}/completion")).send();
+        let exit = {
+            let mut slot = pc.state.bundled_engine.lock().unwrap();
+            let _ = slot.as_mut().unwrap().child.wait();
+            reap_dead_engine_exit(&mut slot).expect("it died")
+        };
+        assert!(exit.simpler_build_next);
+        let said = engine_exit_note(&exit);
+        assert!(said.contains("uses a simpler one from now on") && said.contains("send your message again"), "{said}");
+        assert_eq!(pc.builds.current(), CpuCap::Avx2);
+        let port = pc.start("/later.gguf").expect("the next message starts it");
+        let answer = reqwest::blocking::Client::new().post(format!("http://127.0.0.1:{port}/completion")).send();
+        assert!(answer.is_ok_and(|r| r.status().is_success()), "and is answered");
+        assert!(pc.file().exists());
+    }
+
+    #[test]
+    fn i282_the_embeddings_server_takes_the_simpler_build_too() {
+        let pc = PlayedComputer::new();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let began = Instant::now();
+        let up = engine_cpu::with_simpler_builds(cpu_builds(), has_cpu_builds(Some(pc.dir.path())), || false, || {
+            spawn_embed_attempt(&pc.state, &pc.engine, "/avx2.gguf", port, Some(pc.dir.path()))
+        });
+        assert!(up.is_ok());
+        assert!(began.elapsed() < Duration::from_secs(20), "a dead server is not waited for until the budget ends");
+        assert_eq!(pc.builds.current(), CpuCap::Avx2);
+        let start = include_str!("engine.rs").split("fn start_bundled_embed_blocking(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(start.contains("engine_cpu::with_simpler_builds(") && start.contains("spawn_embed_attempt("));
+    }
+
+    #[test]
+    fn i282_the_card_is_found_although_the_first_build_crashes() {
+        let pc = PlayedComputer::new();
+        let cards = list_engine_devices(&pc.engine, Some(pc.dir.path()));
+        assert_eq!(cards.len(), 1, "{cards:?}");
+        assert_eq!(pc.builds.current(), CpuCap::Avx2);
+    }
+
+    #[test]
+    fn i282_a_child_cleared_away_by_a_status_read_still_names_its_death() {
+        let child = Command::new(crate::test_support::example_binary("fake_cpu_engine")).args(["-m", "/none.gguf"]).spawn().unwrap();
+        let pid = child.id();
+        let mut slot = engine_around(child, DEFAULT_ENGINE_PORT);
+        let _ = slot.as_mut().unwrap().child.wait();
+        assert!(reap_dead_engine(&mut slot));
+        let (code, signal) = reaped_exit_of(pid).expect("noted for the start that waits on it");
+        assert!(engine_cpu::is_illegal_instruction(code, signal));
+        assert_eq!(reaped_exit_of(0), None);
+    }
+
+    #[test]
+    fn i282_other_failures_and_single_builds_are_not_started_again() {
+        let builds = CpuBuilds::open(CpuCap::Full, None, ZEN5, "e");
+        let fail = |code, signal| StartFailure { died: true, port_taken: false, stderr: String::new(), exit_code: code, signal };
+        let starts = |has_builds: bool, stopped: bool, code: Option<i32>, signal: Option<i32>| {
+            let mut n = 0;
+            let r: Result<(), StartFailure> = engine_cpu::with_simpler_builds(&builds, has_builds, || stopped, || {
+                n += 1;
+                Err(fail(code, signal))
+            });
+            assert!(r.is_err());
+            n
+        };
+        assert_eq!(starts(true, false, Some(1), None), 1, "an ordinary death");
+        assert_eq!(starts(true, false, Some(0xC000_0005u32 as i32), None), 1, "an access violation is the card's");
+        assert_eq!(starts(true, true, Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None), 1, "stopped by the person");
+        assert_eq!(starts(false, false, None, Some(SIGILL)), 1, "one single build");
+        assert_eq!(builds.current(), CpuCap::Full);
+        assert_eq!(starts(true, false, Some(ILLEGAL_INSTRUCTION_EXIT_CODE), None), 3);
+        // Told twice about one death, it goes down once.
+        let builds = CpuBuilds::open(CpuCap::Full, None, ZEN5, "e");
+        assert_eq!(builds.step_down(CpuCap::Full), Some(CpuCap::Avx2));
+        assert_eq!(builds.step_down(CpuCap::Full), Some(CpuCap::Avx2));
+        // What the system switches off is no crash: nothing to say or to keep.
+        let builds = CpuBuilds::open(CpuCap::Avx2, None, ZEN5, "e");
+        builds.came_up(CpuCap::Avx2);
+        assert_eq!(builds.note(), None);
     }
 
     #[test]
@@ -11613,22 +11912,6 @@ program_source:1571:27: note: subexpression not valid in a constant expression
         let tried = illegal_retry_sentence(true);
         assert!(tried.contains("older processors"), "{tried}");
         assert!(!tried.contains("did not retry"), "{tried}");
-    }
-
-    /// GH #282: the illegal-instruction fault starts the smaller CPU builds
-    /// before the old short-circuit, and only that fault does.
-    #[test]
-    fn an_illegal_instruction_tries_the_smaller_cpu_builds_first() {
-        let src = include_str!("engine.rs");
-        let body = src.split("fn start_after_stop(").nth(1).unwrap().split("\nfn ").next().unwrap();
-        let ladder = body.find("while let Err(f) = &first {").expect("the ladder is gone from start_after_stop");
-        let lower = body.find("lower_cpu_cap_after_fault(backend_dir.as_deref())").expect("the ladder no longer lowers the cap");
-        let decided = body.find("let failure = match first {").expect("the first start is no longer matched");
-        let short_circuit = body.find("is_illegal_instruction_exit(failure.exit_code)").unwrap();
-        assert!(ladder < lower && lower < decided && decided < short_circuit);
-        let ladder_body = &body[ladder..decided];
-        assert!(ladder_body.contains("is_illegal_instruction_exit(f.exit_code) || is_sigill(f.signal)"), "only the illegal-instruction fault is retried here");
-        assert!(ladder_body.contains("stop_was_requested(state)"), "a stop by the user ends the ladder");
     }
 
     #[test]

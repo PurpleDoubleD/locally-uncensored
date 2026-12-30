@@ -391,22 +391,28 @@ pub(crate) fn refusing_port() -> (u16, socket2::Socket) {
 /// to the first directory that has `examples/park`.
 #[cfg(unix)]
 pub(crate) fn park_binary() -> PathBuf {
+    example_binary("park")
+}
+
+/// Path to a compiled program from `src-tauri/examples`.
+pub(crate) fn example_binary(name: &str) -> PathBuf {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let exe = std::env::current_exe().expect("current_exe");
     let below = exe.parent().expect("the test binary has a directory");
-    let park = below
+    let found = below
         .ancestors()
-        .map(|dir| dir.join("examples").join("park"))
-        .find(|park| park.is_file())
+        .map(|dir| dir.join("examples").join(&file))
+        .find(|p| p.is_file())
         // The old place, so the message below names a path worth looking at.
-        .unwrap_or_else(|| below.parent().unwrap_or(below).join("examples").join("park"));
+        .unwrap_or_else(|| below.parent().unwrap_or(below).join("examples").join(&file));
     assert!(
-        park.is_file(),
-        "{} is missing. It is `src-tauri/examples/park.rs`, which `cargo test` builds \
+        found.is_file(),
+        "{} is missing. It is `src-tauri/examples/{name}.rs`, which `cargo test` builds \
          alongside the tests; if it is gone, the tests that spawn it are not measuring \
          anything.",
-        park.display(),
+        found.display(),
     );
-    park
+    found
 }
 
 /// A process table that has PROVEN itself, or the reason it could not.
