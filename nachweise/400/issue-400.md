@@ -1,5 +1,7 @@
 # Issue #400: „HIPBLAS_STATUS_INVALID_VALUE“ auf einer AMD-Karte
 
+> **Überholt am 30.12.2026:** Die Modelle laufen jetzt wirklich, siehe [amd-int8-400.md](amd-int8-400.md). Hier steht der erste Schritt, die verständliche Meldung. Ihr Text wurde seitdem geändert.
+
 Stand 28.12.2026, Zweig `fix-400-issue-400`, abgezweigt von `kandidat/319` (`60adbc840`).
 
 | Teil | Ergebnis |

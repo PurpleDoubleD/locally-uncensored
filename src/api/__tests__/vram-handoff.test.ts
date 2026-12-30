@@ -436,7 +436,7 @@ describe('vramHandoffGenerate, a ComfyUI too old for the model', () => {
       node_type: 'KSampler', exception_type: 'RuntimeError', exception_message: 'CUDA error: HIPBLAS_STATUS_INVALID_VALUE when calling `hipblasLtMatmulAlgoGetHeuristic( ltHandle, computeDesc.descriptor() )`',
     }]] }, outputs: {} })
     const out = await vramHandoffGenerate('image', { prompt: 'a cat' })
-    expect(out).toMatch(/^Image generation failed: Your AMD card most likely cannot run this model/)
+    expect(out).toMatch(/^Image generation failed: This ComfyUI cannot run the model on your AMD card/)
     expect(out).toContain('Juggernaut XL or Z-Image Turbo')
     expect(out).toContain('Do not retry with the same model.')
     expect(out).not.toMatch(/hipblas/i)

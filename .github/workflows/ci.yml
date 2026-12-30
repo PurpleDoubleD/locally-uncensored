@@ -694,6 +694,11 @@ jobs:
       - name: Image sidecar tests (mocked, no torch)
         run: python3 -m unittest discover -v -s src-tauri/resources/mlx/tests
 
+      # int8 models on AMD cards without int8 math (GH #400), against a stand-in
+      # of torch and ComfyUI.
+      - name: ComfyUI pack tests (mocked, no torch)
+        run: python3 -m unittest discover -v -s src-tauri/resources/comfy_nodes/tests
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 

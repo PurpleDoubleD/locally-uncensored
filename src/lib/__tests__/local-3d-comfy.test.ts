@@ -164,7 +164,7 @@ describe('runComfyThreeD', () => {
     const run = runComfyThreeD({ imageName: 'chair.png', detail: 'draft', cutout: false })
     await vi.waitFor(() => expect(wsListeners.length).toBe(1))
     wsListeners[0]({ type: 'execution_error', data: { prompt_id: 'p1', exception_message: raw, node_type: 'KSampler' } })
-    await expect(run).rejects.toThrow(/^Your AMD card most likely cannot run this model/)
+    await expect(run).rejects.toThrow(/^This ComfyUI cannot run the model on your AMD card/)
   })
 
   it('queues nothing on a ComfyUI too old for the graph, and says to update', async () => {

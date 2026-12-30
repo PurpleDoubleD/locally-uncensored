@@ -2698,6 +2698,9 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
         println!("[ComfyUI] From the start script: {}", user_args.join(" "));
     }
     comfy_args.extend(user_args.iter().map(String::as_str));
+    // GH #400: int8 models on an AMD card without int8 math.
+    let int8_args = crate::commands::comfy_int8::start_args();
+    comfy_args.extend(int8_args.iter().map(String::as_str));
     // A129 (GH #307): on an AMD box with a processor graphics next to the
     // card, the card ComfyUI computes on, when nobody picked one.
     let amd_card = crate::commands::amd_compute_card::comfy_device(state, &python, &user_args);
@@ -4260,6 +4263,9 @@ pub fn auto_start_comfyui(state: &AppState) {
                 println!("[ComfyUI] Auto-start: from the start script: {}", user_args.join(" "));
             }
             comfy_args.extend(user_args.iter().map(String::as_str));
+            // GH #400: int8 on AMD, as the manual start.
+            let int8_args = crate::commands::comfy_int8::start_args();
+            comfy_args.extend(int8_args.iter().map(String::as_str));
             // A129 (GH #307): the same AMD card choice as the manual start.
             let amd_card = crate::commands::amd_compute_card::comfy_device(state, &python, &user_args);
             if let Some(card) = &amd_card {

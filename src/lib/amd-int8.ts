@@ -10,6 +10,12 @@
  * (comfy/model_management.py, supports_int8_compute), so the run fails at its
  * first step. The fault is upstream: pytorch/pytorch#204634.
  *
+ * A ComfyUI that LU starts runs these models all the same: LU hands it a pack
+ * that turns the weights into floating point layer by layer
+ * (src-tauri/src/commands/comfy_int8.rs). So this text is for a ComfyUI that
+ * did not get the pack: started by the user, on another machine, or before
+ * the update.
+ *
  * ComfyUI says nothing about int8, so the raw line never goes out. "Most
  * likely" stays in the text: the same status has other causes on a card that
  * does have the kernels.
@@ -31,8 +37,8 @@ export const NO_INT8_MODELS: Record<Exclude<AmdInt8Kind, 'other'>, readonly stri
 
 export function amdInt8FailureText(kind: AmdInt8Kind): string {
   const examples = kind === 'other' ? '' : `, for example ${NO_INT8_MODELS[kind].join(' or ')}`
-  return 'Your AMD card most likely cannot run this model. The model, or a part it loads, is an int8 file, and AMD\'s software has no int8 support for some cards, the RX 6000 series among them. '
-    + 'Your prompt and settings are not the cause, and repairing ComfyUI does not change it. '
-    + `Pick a model without int8 in its file names${examples}. `
+  return 'This ComfyUI cannot run the model on your AMD card. The model, or a part it loads, is an int8 file, and AMD\'s software has no int8 support for some cards, the RX 6000 series among them. '
+    + 'A ComfyUI that LU starts itself gets around that, so this one was most likely started outside LU. Close it and start ComfyUI from Create in LU. '
+    + `If that is not possible, pick a model without int8 in its file names${examples}. `
     + 'Or set Settings, Hardware, ComfyUI GPU to Force CPU: much slower, and only for models that fit into the system memory.'
 }

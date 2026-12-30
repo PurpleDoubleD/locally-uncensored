@@ -25,7 +25,7 @@ describe('GH #400: int8 on an AMD card without int8 support', () => {
     for (const kind of ['image', 'video', 'other'] as const) {
       const text = amdInt8FailureText(kind)
       expect(text).toContain('is an int8 file')
-      expect(text).toContain('repairing ComfyUI does not change it')
+      expect(text).toContain('Close it and start ComfyUI from Create in LU')
       expect(text).toContain('ComfyUI GPU to Force CPU')
       expect(text).not.toMatch(/hipblas|cuda|descriptor/i)
     }

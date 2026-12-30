@@ -63,6 +63,12 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **int8 models run on AMD cards without int8 math (#400).** On an RX 6000
+  and older every such model, MiniMax H3 among them, stopped at its first step
+  with HIPBLAS_STATUS_INVALID_VALUE. A ComfyUI that LU starts now asks the card
+  once and turns the weights into floating point layer by layer when it cannot
+  multiply int8. A ComfyUI started outside LU still stops there, and LU says
+  what to do.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

@@ -67,7 +67,8 @@ test('an int8 model on an AMD card that cannot run it: words and a way on, not t
     await page.waitForTimeout(700)
     await page.screenshot({ path: `${process.env.LU_SHOTS}/amd-int8.png` })
   }
-  await expect(error).toContainText('Your AMD card most likely cannot run this model')
+  await expect(error).toContainText('This ComfyUI cannot run the model on your AMD card')
+  await expect(error).toContainText('start ComfyUI from Create in LU')
   await expect(error).toContainText('FramePack F1')
   await expect(error).toContainText('Force CPU')
   await expect(page.getByText(/hipblas|descriptor/i)).toHaveCount(0)
