@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // GitHub #453: Wan 2.2 Animate breaks when the character fills the picture and
-// the person in the driving video is small. The Motion tab says so where the
-// picture and the video are picked, for that model only.
+// the person in the driving video is small. LU fits the picture to the video,
+// and the Motion tab has the switch for it, for that model only.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup, screen } from '@testing-library/react'
+import { render, cleanup, screen, fireEvent } from '@testing-library/react'
 
 const host = vi.hoisted(() => ({ mac: false }))
 vi.mock('../CreateContext', () => ({ useCreateExp: () => ({}) }))
@@ -20,35 +20,44 @@ const VACE = { name: 'wan2.1_vace_1.3B_fp16.safetensors', type: 'wanvace', sourc
 const clip = { blob: new Blob(['x'], { type: 'video/mp4' }), name: 'dance.mp4', url: 'blob:dance' }
 
 function open(over: Record<string, unknown>) {
-  useCreateStore.setState({ backend: 'local', source: null, videoInput: null, motionModelList: [ANIMATE, VACE], localOpModel: ANIMATE.name, ...over } as never)
+  useCreateStore.setState({ backend: 'local', source: null, videoInput: null, motionModelList: [ANIMATE, VACE], localOpModel: ANIMATE.name, motionFit: true, ...over } as never)
   useCreateStore.getState().setIntent('motion')
   useCreateStore.setState(over as never)
   render(<SpecialControls intent="motion" />)
 }
+const toggle = () => screen.queryByRole('switch', { name: /size of the character/ })
 const note = () => screen.queryByTestId('motion-size-note')
 const moves = () => screen.queryByText('Your character copies the moves of this video.')
 
 beforeEach(() => { host.mac = false })
 afterEach(() => cleanup())
 
-describe('the size note in Motion', () => {
-  it('stands for Wan 2.2 Animate, before and after the video is in, as the only line', () => {
-    open({})
-    expect(note()?.textContent).toMatch(/as large as the person in the video/)
-    cleanup()
+describe('the size switch in Motion', () => {
+  it('is on from the start for Wan 2.2 Animate, and says what is needed once it is off', () => {
+    expect(useCreateStore.getInitialState().motionFit).toBe(true)
     open({ videoInput: clip })
-    expect(note()).toBeTruthy()
-    expect(moves()).toBeNull()
+    expect(toggle()?.getAttribute('aria-checked')).toBe('true')
+    expect(note()).toBeNull()
+    fireEvent.click(toggle()!)
+    expect(useCreateStore.getState().motionFit).toBe(false)
+    expect(note()?.textContent).toMatch(/as large as the person in the video/)
+    expect(moves()).toBeTruthy()
+  })
+
+  it('the choice is kept', () => {
+    open({})
+    fireEvent.click(toggle()!)
+    expect(JSON.parse(localStorage.getItem('create-store')!).state.motionFit).toBe(false)
   })
 
   it('not for VACE', () => {
     open({ localOpModel: VACE.name, videoInput: clip })
-    expect(note()).toBeNull()
+    expect(toggle()).toBeNull()
     expect(moves()).toBeTruthy()
   })
 
   it('not in the cloud', () => {
     open({ backend: 'cloud', videoInput: clip })
-    expect(note()).toBeNull()
+    expect(toggle()).toBeNull()
   })
 })

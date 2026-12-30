@@ -58,7 +58,7 @@ export async function bootLocal(page: Page, { trainer = 'ready', videoModels = t
       DWPreprocessor: any, WanAnimateToVideo: any, WanSoundImageToVideo: any, TrimVideoLatent: any,
       LoadVideo: any, GetVideoComponents: any, CreateVideo: any, SaveVideo: any, VHS_LoadVideo: any, VHS_VideoCombine: any,
       LoadAudio: any, AudioEncoderEncode: any, ModelSamplingSD3: any, ModelSamplingAuraFlow: any,
-      ImageToMask: any, MaskComposite: any, ThresholdMask: any, GrowMask: any, EmptyImage: any, ImageCompositeMasked: any, ResizeAndPadImage: any,
+      ImageToMask: any, MaskComposite: any, ThresholdMask: any, GrowMask: any, EmptyImage: any, ImageCompositeMasked: any, ResizeAndPadImage: any, PreviewAny: any,
       CLIPTextEncode: any, EmptySD3LatentImage: any, EmptyLatentImage: any, VAEDecode: any, VAEDecodeTiled: any, SaveImage: any,
       ConditioningZeroOut: any,
     }
@@ -90,6 +90,18 @@ export async function bootLocal(page: Page, { trainer = 'ready', videoModels = t
       }
       const hist = /\/history\/(p\d+)/.exec(url)
       if (hist) {
+        // The measuring run in front of Motion (api/motion-fit): a figure that
+        // fills its picture, a person a quarter as tall in the video.
+        const graph = (JSON.parse(w.__PROMPTS__[Number(hist[1].slice(1)) - 1] ?? '{}') as { prompt?: Record<string, { class_type: string }> }).prompt ?? {}
+        if (graph.figure) {
+          const pose = (width: number, height: number, cx: number, top: number, tall: number) => {
+            const at: Record<number, [number, number]> = { 0: [0, 0], 1: [0, 0.14], 2: [-0.11, 0.14], 5: [0.11, 0.14], 8: [-0.07, 0.47], 9: [-0.07, 0.73], 10: [-0.07, 1], 11: [0.07, 0.47], 12: [0.07, 0.73], 13: [0.07, 1] }
+            const flat = Array.from({ length: 18 }, (_, i) => (at[i] ? [cx + at[i][0] * tall, top + at[i][1] * tall, 1] : [0, 0, 0])).flat()
+            return { openpose_json: [JSON.stringify([{ people: [{ pose_keypoints_2d: flat }], canvas_width: width, canvas_height: height }])] }
+          }
+          const video = Object.keys(graph).find((id) => id !== 'figure' && graph[id].class_type === 'DWPreprocessor')!
+          return Promise.resolve(JSON.stringify({ [hist[1]]: { status: { status_str: 'success', completed: true, messages: [] }, outputs: { figure: pose(512, 768, 256, 70, 660), [video]: pose(320, 180, 160, 70, 60) } } }))
+        }
         const images = [{ filename: `local_${hist[1]}.png`, subfolder: '', type: 'output' }]
         return Promise.resolve(JSON.stringify({ [hist[1]]: { status: { status_str: 'success', completed: true, messages: [] }, outputs: { '99': { images } } } }))
       }

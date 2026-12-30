@@ -760,6 +760,10 @@ export interface CreateState {
   setTransparentBackground: (on: boolean) => void
   /** Advanced settings switch: a chat model rewrites the prompt before a run. Off by default, remembered. */
   improvePrompt: boolean
+  /** Motion with Wan 2.2 Animate: fit the character picture to the person in
+   *  the driving video before the run (GitHub #453). */
+  motionFit: boolean
+  setMotionFit: (on: boolean) => void
   setImprovePrompt: (on: boolean) => void
   /** Who rewrites the prompt when a local Qwen-Image 2.1 run has a prompt
    *  enhancer installed (lib/render/qwen-enhancer.ts). Remembered. */
@@ -1621,6 +1625,7 @@ export const useCreateStore = create<CreateState>()(
       cloudStudioCredits: null as number | null,
       cloudImageCount: 1,
       improvePrompt: false,
+      motionFit: true,
       improveWith: 'auto' as ImproveWith,
       qwenTextEncoder: 'auto' as QwenEncoderChoice,
       textEncoderList: [] as string[],
@@ -2101,6 +2106,7 @@ export const useCreateStore = create<CreateState>()(
       setCloudStudioCredits: (cloudStudioCredits) => set({ cloudStudioCredits }),
       setCloudImageCount: (count) => set({ cloudImageCount: clampImageCount(count) }),
       setImprovePrompt: (on) => set({ improvePrompt: on === true }),
+      setMotionFit: (on) => set({ motionFit: on }),
       setImproveWith: (who) => set({ improveWith: IMPROVE_WITH.includes(who) ? who : 'auto' }),
       setQwenTextEncoder: (which) => set({ qwenTextEncoder: QWEN_ENCODER_CHOICES.includes(which) ? which : 'auto' }),
       setTextEncoderList: (list) => set({ textEncoderList: list }),
@@ -2644,6 +2650,7 @@ export const useCreateStore = create<CreateState>()(
         musicDuration: state.musicDuration,
         musicHowtoSeen: state.musicHowtoSeen,
         improvePrompt: state.improvePrompt,
+        motionFit: state.motionFit,
         improveWith: state.improveWith,
         qwenTextEncoder: state.qwenTextEncoder,
         transparentBackground: state.transparentBackground,

@@ -76,6 +76,7 @@ import { swapLocalProblem } from '../../../lib/create/swap-local'
 import { CharacterUseLocally } from './CharacterUseLocally'
 import { CLOUD_TRAINING_FAMILY_NOTE, localTrainingFamilyNote } from '../../../api/character-import'
 import { useLocalPick } from './localPick'
+import { useMotionOwnWorkflow } from './motionWorkflow'
 import { characterBaseModel, characterRunBlock } from '../../../lib/character-base'
 import { HINWEIS_TEXT } from '../../../lib/hinweis'
 import { clipLastFrame } from '../../../lib/clip-last-frame'
@@ -1746,8 +1747,34 @@ function DrivingVideoLine({ empty, label }: { empty: string; label: string }) {
 
 /** Wan 2.2 Animate draws the character over the skeleton of the video as it
  *  is. A full-frame character over a small dancer comes out broken (GitHub
- *  #453); Wan 2.1 VACE takes any size. */
+ *  #453), so LU fits the picture to the video first (api/motion-fit). Wan 2.1
+ *  VACE takes any size. */
 const ANIMATE_SIZE_NOTE = 'Wan 2.2 Animate needs a picture where your character is as large as the person in the video.'
+
+function MotionFitLine() {
+  const on = useCreateStore((s) => s.motionFit)
+  const setOn = useCreateStore((s) => s.setMotionFit)
+  return (
+    <>
+      <HubLine data-testid="motion-fit">
+        <span className="hub-text w-[110px] shrink-0">Size</span>
+        <span className="hub-dim">Match to the person in the video</span>
+        <span className="flex-1" />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="Match the size of the character to the person in the video"
+          onClick={() => setOn(!on)}
+          className={cn('t-mono px-2 py-1 text-xs', on ? 'text-emerald-600 dark:text-emerald-400' : 'hub-dim')}
+        >
+          {on ? 'on' : 'off'}
+        </button>
+      </HubLine>
+      {!on && <p className="hub-dim pt-2 text-center hub-fs-12" data-testid="motion-size-note">{ANIMATE_SIZE_NOTE}</p>}
+    </>
+  )
+}
 
 function MotionControls() {
   const backend = useCreateStore((s) => s.backend)
@@ -1757,7 +1784,9 @@ function MotionControls() {
   // for an account the server released it for (features.characterHub).
   const cloud = soundApplies('motion', backend, useCharacterHubReleased())
   const { list, value } = useLocalPick()
-  const animate = backend === 'local' && list.some((m) => m.name === value && m.type === 'wananimate' && !m.mlxVideo)
+  // A workflow of the user's own runs as it is.
+  const ownWorkflow = useMotionOwnWorkflow()
+  const animate = backend === 'local' && !ownWorkflow && list.some((m) => m.name === value && m.type === 'wananimate' && !m.mlxVideo)
   const [measured, setMeasured] = useState<{ url: string; seconds: number | undefined } | null>(null)
   useEffect(() => {
     let alive = true
@@ -1771,9 +1800,9 @@ function MotionControls() {
   return (
     <div className="flex flex-col" data-motion-controls>
       <PortraitLine empty="Add character image" />
-      {animate && <p className="hub-dim pt-2 text-center hub-fs-12" data-testid="motion-size-note">{ANIMATE_SIZE_NOTE}</p>}
+      {animate && <MotionFitLine />}
       <DrivingVideoLine empty="Add driving video (dance/pose)" label="Motion video" />
-      {!animate && videoInput && <p className="hub-dim pb-1 text-center hub-fs-12">Your character copies the moves of this video.</p>}
+      {videoInput && <p className="hub-dim pb-1 text-center hub-fs-12">Your character copies the moves of this video.</p>}
       {cloud && <SoundControls intent="motion" people={1} clipSeconds={videoSeconds} withPrice />}
     </div>
   )
