@@ -39,7 +39,7 @@ export function mediaAskOf(
 }
 
 const num = (s: string) => Number(s.replace(',', '.'))
-const FILE = /(?:["`“”„«»]|(?<!\p{L})')?((?:[\w.()+\-]+[\\/])*[\w.()+\-][\w .()+\-]*?\.safetensors)\b/giu
+const FILE = /(?:["`“”„«»]|(?<!\p{L})')?((?:[\w.()+-]+[\\/])*[\w.()+-][\w .()+-]*?\.safetensors)\b/giu
 /** "x.safetensors" at strength 0.8, (0.8), @ 0.8, :0.8, in the languages the
  *  reports come in. Read from right behind the name. */
 const STRENGTH_AFTER = /^["'`”“»]?\s*(?:[(:=@x×]\s*(-?\d+(?:[.,]\d+)?)|[^.!?\n\d]{0,24}?(?:strength|weight|st[äa]rke|gewicht|si[lł][^\s\d]*|fuerza|force|peso|at|mit|with|=)\s*(?:of\s*|von\s*|[:=]\s*)?(-?\d+(?:[.,]\d+)?))/i

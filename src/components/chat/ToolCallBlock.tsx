@@ -554,6 +554,11 @@ function ToolCallBlockImpl({ toolCall, onApprove, onReject }: Props) {
         )}
       </div>
 
+      {/* What the picture or clip is made with, while there is still something
+          to stop: model, size, LoRAs (lib/media-plan-line). */}
+      {toolCall.plan && (isPending || isRunning) && (
+        <div className="pl-5 pt-0.5 t-micro text-gray-500 dark:text-gray-400 break-words" data-testid="tool-plan">{toolCall.plan}</div>
+      )}
       {inBackground && (
         <div className="pl-5 pt-0.5" data-testid="tool-background-note">
           <span className="t-micro text-gray-500 dark:text-gray-400">

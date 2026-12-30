@@ -31,7 +31,7 @@ describe('mediaPlanLine', () => {
   })
   it('no model yet, an edit, a clip, and nothing for other tools', () => {
     useCreateStore.setState({ imageModel: '' })
-    expect(mediaPlanLine('image_generate', { prompt: 'x' })).toBe('model not chosen yet')
+    expect(mediaPlanLine('image_generate', { prompt: 'x' })).toBe('no model picked in Create')
     expect(mediaPlanLine('image_generate', { prompt: 'x', model: 'v1-5', inputImage: 'attachment 1' })).toBe('v1-5 · changes a picture')
     useCreateStore.setState({ videoModel: 'wan2.2_ti2v_5B.safetensors' })
     expect(mediaPlanLine('video_generate', { prompt: 'x', seconds: 4 })).toBe('wan2.2_ti2v_5B · 4 s')

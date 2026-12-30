@@ -42,7 +42,7 @@ export function mediaPlanLine(toolName: string, args: Record<string, unknown>, a
   const parts: string[] = []
   if (typeof a.character === 'string') parts.push(`character ${a.character}`)
   if (model) parts.push(short(model.name))
-  else if (typeof a.character !== 'string') parts.push('model not chosen yet')
+  else if (typeof a.character !== 'string') parts.push('no model picked in Create')
 
   const lane = image ? imageFromCreate(fromPicture) : videoFromCreate(fromPicture)
   if (image && !fromPicture && model) {
