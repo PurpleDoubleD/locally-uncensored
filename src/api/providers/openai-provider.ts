@@ -40,11 +40,13 @@ import { bundledCtxTrain } from '../engine'
 import { isLocalTransportFailure, localBackendUnreachableMessage, remoteBackendUnreachableMessage } from '../../lib/local-backend-transport'
 import { applyTemplateContract } from './normalize-system'
 import { clampEffort, hasEffortLadder, DEFAULT_EFFORT } from '../../lib/effort'
-import { thinkBudgetForRequest } from '../../lib/think-budget'
+import { capThought, thinkBudgetForRequest } from '../../lib/think-budget'
 import { chatFirstReplyMs, FIRST_REPLY_TIMEOUT } from '../../lib/chat-reply-timeout'
 import {
   applyLocalEffort, isKoboldVersion, isLmStudioV1Models, lmStudioEffortLevels, localEffortNote,
-  templateReadsEffort, templateEffortLevels, fitRungToTemplate, KOBOLD_EFFORT_LEVELS, LLAMACPP_EFFORT_LEVELS, type LocalEffortServer,
+  templateReadsEffort, templateThinks, reportsEffortLevels, templateRungs, templateRungFor, effortThatSwitchesOn,
+  ENGINE_EFFORT_LEVELS, KOBOLD_EFFORT_LEVELS, LLAMACPP_EFFORT_LEVELS, NO_THINKING_NOTE,
+  type LocalEffortServer, type TemplateRungs,
 } from '../../lib/local-effort'
 
 /** The server-wide facts cached per endpoint, see `serverFact`. */
@@ -144,6 +146,8 @@ export interface OpenAIChatRequest {
   /** Think budget for the bundled engine only (llama-server b9949 reads it
    *  per request, tools/server/server-common.cpp). Never sent anywhere else. */
   thinking_budget_tokens?: number
+  /** Text the engine writes before it closes a thought at the budget. */
+  reasoning_budget_message?: string
   stream_options?: { include_usage: boolean }
   /** Constrained output (ChatOptions.jsonSchema). Never sent to LU Cloud. */
   response_format?: { type: 'json_schema'; json_schema: { name: string; schema: Record<string, unknown> } }
@@ -813,7 +817,7 @@ export class OpenAIProvider implements ProviderClient {
   private applyThinkBudget(body: OpenAIChatRequest, options?: ChatOptions): void {
     if (this.config.managed !== true) return
     const budget = thinkBudgetForRequest(options?.thinking, options?.thinkingBudget)
-    if (budget !== undefined) body.thinking_budget_tokens = budget
+    if (budget !== undefined) capThought(body, budget)
   }
 
   /**
@@ -828,7 +832,9 @@ export class OpenAIProvider implements ProviderClient {
     const root = serverRoot(this.baseUrl)
     if (isKoboldVersion(await this.serverFact('koboldVersion', `${root}/api/extra/version`, signal))) return 'kobold'
     if (isLmStudioV1Models(await this.serverFact('lmsV1Models', `${root}/api/v1/models`, signal))) return 'lmstudio'
-    if (templateReadsEffort(await this.serverFact('props', `${root}/props`, signal))) return 'llamacpp'
+    const props = await this.serverFact('props', `${root}/props`, signal)
+    if (reportsEffortLevels(props) && templateThinks(props)) return 'llamacpp-budget'
+    if (templateReadsEffort(props)) return 'llamacpp'
     return 'unknown'
   }
 
@@ -840,14 +846,17 @@ export class OpenAIProvider implements ProviderClient {
   private async localEffortFor(model: string): Promise<{ levels?: string[]; note?: string }> {
     const server = await this.localEffortServer()
     if (server === 'kobold') return { levels: [...KOBOLD_EFFORT_LEVELS] }
+    if (server === 'llamacpp-budget') return { levels: [...ENGINE_EFFORT_LEVELS] }
     if (server === 'llamacpp') return { levels: [...LLAMACPP_EFFORT_LEVELS] }
     if (server === 'lmstudio') {
       const levels = lmStudioEffortLevels(await this.serverFact('lmsV1Models', `${serverRoot(this.baseUrl)}/api/v1/models`), model)
       return levels ? { levels } : { note: localEffortNote('lmstudio') }
     }
+    // A server that would take the rungs, with a model that does not think.
     // A server whose /props shows a template without the variable is llama.cpp
     // all the same; the note then names the template, not the backend.
     const props = await this.serverFact('props', `${serverRoot(this.baseUrl)}/props`)
+    if (reportsEffortLevels(props) && templateThinks(props) === false) return { note: NO_THINKING_NOTE }
     return { note: localEffortNote(typeof props === 'object' && props !== null && 'chat_template' in props ? 'llamacpp' : 'unknown') }
   }
 
@@ -875,7 +884,10 @@ export class OpenAIProvider implements ProviderClient {
     if (body.reasoning_effort === undefined) return
     if (!this.isLocalEffortSlot) return
     if (this.localEffortWaits(model, options)) return
-    applyLocalEffort(body, await this.localEffortServer(), options?.thinkingBudget)
+    const server = await this.localEffortServer()
+    // The Think budget field is off for a self-hosted server, so a number left
+    // there from another backend must not hold the rung's own budget back.
+    applyLocalEffort(body, server, server === 'engine' ? options?.thinkingBudget : 0)
   }
 
   /**
@@ -921,16 +933,20 @@ export class OpenAIProvider implements ProviderClient {
     const isRung = (v: unknown): v is string => typeof v === 'string' && v !== '' && v !== 'none' && v !== 'minimal'
     const kwRung = body.chat_template_kwargs?.reasoning_effort
     const held = OpenAIProvider.engineEffortHeld.get(body)
+    const thinkOn = body.chat_template_kwargs?.enable_thinking === true
     if (!isRung(body.reasoning_effort) && !isRung(kwRung) && !isRung(held)) return
-    const levels = await this.templateLevels(model)
-    if (!levels) return
-    if (isRung(body.reasoning_effort)) {
-      const fit = fitRungToTemplate(body.reasoning_effort, levels)
+    const rungs = await this.templateRungsOf(model)
+    // A template whose effort is its only switch: Think on has to name the
+    // word, or the model does not think at all (effortThatSwitchesOn).
+    const switchOn = thinkOn && !isRung(kwRung) ? effortThatSwitchesOn(rungs) : undefined
+    if (switchOn) body.chat_template_kwargs = { ...body.chat_template_kwargs, reasoning_effort: switchOn }
+    if (isRung(body.reasoning_effort) && rungs) {
+      const fit = templateRungFor(body.reasoning_effort, rungs)
       if (fit === undefined) delete body.reasoning_effort
       else body.reasoning_effort = fit
     }
     if (isRung(kwRung) && body.chat_template_kwargs) {
-      const fit = fitRungToTemplate(kwRung, levels)
+      const fit = templateRungFor(kwRung, rungs)
       if (fit === undefined) {
         const rest = { ...body.chat_template_kwargs }
         delete rest.reasoning_effort
@@ -940,7 +956,7 @@ export class OpenAIProvider implements ProviderClient {
       }
     }
     if (isRung(held)) {
-      const fit = fitRungToTemplate(held, levels)
+      const fit = templateRungFor(held, rungs)
       if (fit === undefined) OpenAIProvider.engineEffortHeld.delete(body)
       else OpenAIProvider.engineEffortHeld.set(body, fit)
     }
@@ -949,22 +965,22 @@ export class OpenAIProvider implements ProviderClient {
   /** The template rungs per endpoint and model, five minutes like the other
    *  server facts. Keyed by model as well: /props describes the model that
    *  is loaded, and the LU Engine swaps models behind one port. */
-  private templateLevels(model: string): Promise<string[] | undefined> {
+  private templateRungsOf(model: string): Promise<TemplateRungs | undefined> {
     const key = `${this.baseUrl}|${model}`
     const now = Date.now()
-    const hit = OpenAIProvider.templateLevelsCache.get(key)
-    if (hit && now - hit.at < 300_000) return hit.levels
+    const hit = OpenAIProvider.templateRungsCache.get(key)
+    if (hit && now - hit.at < 300_000) return hit.rungs
     // No caller signal: a Stop must not leave an empty answer cached. The
     // probe has its own short timeout (probeInit).
-    const entry = { at: now, levels: this.probeJson(`${serverRoot(this.baseUrl)}/props`).then(templateEffortLevels) }
+    const entry = { at: now, rungs: this.probeJson(`${serverRoot(this.baseUrl)}/props`).then(templateRungs) }
     // No list is asked again after 30 s instead of 5 min: an engine that
     // was still loading must not keep a template's rungs away for long.
-    void entry.levels.then((l) => { if (!l) entry.at = now - 270_000 })
-    OpenAIProvider.templateLevelsCache.set(key, entry)
-    return entry.levels
+    void entry.rungs.then((l) => { if (!l) entry.at = now - 270_000 })
+    OpenAIProvider.templateRungsCache.set(key, entry)
+    return entry.rungs
   }
 
-  private static templateLevelsCache = new Map<string, { at: number; levels: Promise<string[] | undefined> }>()
+  private static templateRungsCache = new Map<string, { at: number; rungs: Promise<TemplateRungs | undefined> }>()
 
   /** The LU Engine or a server on this machine or the LAN, LU Cloud aside. */
   private get isLocalEffortSlot(): boolean {

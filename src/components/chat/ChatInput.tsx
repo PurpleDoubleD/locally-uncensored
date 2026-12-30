@@ -19,6 +19,7 @@ import { useModelStore } from '../../stores/modelStore'
 import { useChatStore } from '../../stores/chatStore'
 import { isThinkingCompatible, isVisionCompatible, declaredVision } from '../../lib/model-compatibility'
 import { clampEffort, effortChoices, effortLabel, nextEffort, DEFAULT_EFFORT } from '../../lib/effort'
+import { useEffortFacts } from '../../lib/effort-facts'
 import type { AgentToolCall } from '../../types/agent-mode'
 import type { ImageAttachment } from '../../types/chat'
 import { DROP_WITHOUT_FILES, dropMissedItsFiles } from '../../lib/chat-drop'
@@ -372,6 +373,7 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   const reasoningEffort = useSettingsStore((s) => s.settings.reasoningEffort)
   const effortLevels = activeModelMeta && 'effortLevels' in activeModelMeta ? activeModelMeta.effortLevels : undefined
   const effortDefault = activeModelMeta && 'effortDefault' in activeModelMeta ? activeModelMeta.effortDefault : undefined
+  useEffortFacts(activeModel)
   const effortSteps = effortChoices(effortLevels)
   const effortNow = clampEffort(effortLevels, reasoningEffort ?? DEFAULT_EFFORT, effortDefault)
   // 3.0.7, after issue 176: rungs a local server gave us wait for the user's

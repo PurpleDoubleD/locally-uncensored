@@ -16,6 +16,7 @@ import { log } from '../lib/logger'
 import { cloudModelRow } from '../lib/cloud-model-row'
 import { engineResumeIsOwed, spendEngineResume } from '../lib/engine-resume-policy'
 import { applyEngineThinking, preloadChatModel } from '../lib/engine-view'
+import { applyOllamaEffort } from '../lib/effort-facts'
 import { loadsChatModelAtStart } from '../lib/engine-load-at-start'
 import { commandIsUnavailable } from '../lib/engine-command-availability'
 import { dropDuplicateLuEngineRows, dropStandbyRowsServedByLuEngine, LU_ENGINE_GROUP, zeileZumEinklappen } from '../lib/lu-engine-rows'
@@ -247,6 +248,9 @@ export function useModels() {
                 // The vision answer rides the same road and died at the same
                 // literal: carry it, or the composer guesses from the name.
                 supportsVision: pm.supportsVision,
+                // And the thinking answer: without it a model whose name is
+                // on no list had a dead Think button although it thinks.
+                thinkMode: pm.thinkMode,
               }
             }
             // ONE place decides what a cloud row carries (lib/cloud-model-row).
@@ -527,7 +531,8 @@ export function useModels() {
       // `setModels` nichts. Die Zeile erscheint also nur, wenn sich die Liste
       // unter dem Nutzer bewegt hat.
       const gewaehltVorher = useModelStore.getState().activeModel
-      setModels([...allModels, ...comfyModels])
+      // A fresh list keeps what Ollama already said about the levels.
+      setModels([...applyOllamaEffort(allModels), ...comfyModels])
       const gewaehltDanach = useModelStore.getState().activeModel
       if (gewaehltVorher && gewaehltDanach && gewaehltDanach !== gewaehltVorher) {
         announceChatModelReplaced(gewaehltVorher, gewaehltDanach)

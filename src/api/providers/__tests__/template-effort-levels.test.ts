@@ -242,3 +242,29 @@ describe('self-hosted llama.cpp with the reported template', () => {
     expect(sent[0].reasoning_effort).toBe('none')
   })
 })
+
+describe('LU Engine with templates whose top or switch is its own', () => {
+  const caps = (levels: string[], rejected: string[]) => ({
+    chat_template: 'x', chat_template_caps: { reasoning_effort_levels: levels, reasoning_effort_rejected: rejected },
+  })
+  const kwargs = async (serverProps: unknown, options: object) => {
+    const p = await makeOpenAI(ENGINE, serverProps)
+    try { await drain(p.chatStream(MODEL, hi, { thinking: true, effortLevels: [...ENGINE_LEVELS, 'max'], ...options })) } catch { /* the fake server speaks Qwen 3.8 only */ }
+    return sent[0].chat_template_kwargs
+  }
+
+  it('Qwen 4: Max is xhigh, not the high it uses by itself', async () => {
+    const qwen4 = caps(['low', 'high', 'xhigh'], ['minimal', 'medium', 'max'])
+    expect(await kwargs(qwen4, { reasoningEffort: 'max', localEffortChosen: true })).toEqual({ enable_thinking: true, reasoning_effort: 'xhigh' })
+  })
+
+  it('GLM 5.3: Max is the template default, so nothing is said', async () => {
+    expect(await kwargs(caps(['low', 'high'], []), { reasoningEffort: 'max', localEffortChosen: true })).toEqual({ enable_thinking: true })
+  })
+
+  it('Mistral 4: Think on says high, or the model would not think; Think off says nothing', async () => {
+    const mistral = caps(['none', 'high'], ['minimal', 'low', 'medium', 'xhigh', 'max'])
+    expect(await kwargs(mistral, {})).toEqual({ enable_thinking: true, reasoning_effort: 'high' })
+    expect(await kwargs(mistral, { thinking: false })).toEqual({ enable_thinking: false })
+  })
+})
