@@ -1837,7 +1837,8 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
   if (raw) return raw
   const read = readMediaCall(args, run)
   if (typeof read === 'string') return read
-  const { merged, note } = read
+  const { merged } = read
+  let { note } = read
   // A13: the call's own Stop and timeout. Before, neither reached the Mac
   // engines at all, and on ComfyUI a Stop at the model picker still started
   // the render once the picker gave up waiting.
@@ -1850,6 +1851,7 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
   const asked = localRenderBlocked({ ...merged, prompt })
   if (asked) return asked
   const onMade = fromChat ? await shelfForChat() : undefined
+  note = [note, await withoutCharacterNobodyTrained(merged, run)].filter(Boolean).join(' ')
 
   // Hard rule: on macOS, local image generation is Apple MLX only — ComfyUI
   // never runs there (see isMlxImageHost() / useCreate.ts's MLX image
@@ -1923,7 +1925,8 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   if (raw) return raw
   const read = readMediaCall(args, run)
   if (typeof read === 'string') return read
-  const { merged, note } = read
+  const { merged } = read
+  let { note } = read
   const stop = signal ?? run?.abortSignal
   if (stop?.aborted) return 'Video generation cancelled.'
   const sizeRej = mediaSizeReject(merged)
@@ -1933,6 +1936,7 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   const asked = localRenderBlocked(merged)
   if (asked) return asked
   const onMade = fromChat ? await shelfForChat() : undefined
+  note = [note, await withoutCharacterNobodyTrained(merged, run)].filter(Boolean).join(' ')
 
   // Hard rule: on macOS, local video generation is Apple MLX only — ComfyUI
   // never runs there. Route around vram-handoff entirely (no VRAM juggling —
@@ -2818,6 +2822,21 @@ interface MacRunOptions {
 /** A note on a delivered result, in front of its address on the last line. */
 function noted(result: string, note: string): string {
   return note && resultMediaUrl(result) ? result.replace(/\n(?=[^\n]*$)/, () => `\n\nNote: ${note}\n`) : result
+}
+
+/**
+ * Small models put the subject ("sailor") into `character`. Where no character
+ * is trained at all it cannot name one: the picture is made from the words,
+ * and the note says so. With characters there, the list comes back as before.
+ */
+async function withoutCharacterNobodyTrained(merged: VramHandoffArgs, run?: AgentRunContext): Promise<string> {
+  const name = characterArg(merged)
+  if (!name || !run?.mediaAsk) return ''
+  const { listLocalCharacters } = await import('../../lib/characters')
+  const trained = await listLocalCharacters().catch(() => null)
+  if (!trained || trained.length > 0) return ''
+  delete merged.character
+  return `No character is trained on this computer, so "${name}" was made from the prompt alone.`
 }
 
 /** Where a finished picture or clip of the chat is filed. */

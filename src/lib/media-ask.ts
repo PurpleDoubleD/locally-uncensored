@@ -104,7 +104,7 @@ export function namedIn(text: string): Named {
 }
 
 /** "none", "" and their like: a field the model filled because it was there. */
-const NOTHING = /^\s*(?:none|null|undefined|n\/?a|nil|no[ _-]\w+|not (?:set|specified|provided)|unspecified|default|auto(?:matic)?|string|)\s*$/i
+const NOTHING = /^\s*(?:attachment n|none|null|undefined|n\/?a|nil|no[ _-]\w+|not (?:set|specified|provided)|unspecified|default|auto(?:matic)?|string|)\s*$/i
 
 /** Which words in the user's text make a value the user's own. */
 const TOPIC: Record<string, RegExp> = {
@@ -132,16 +132,24 @@ function textOf(value: unknown): string {
   return value && typeof value === 'object' ? Object.entries(value).map(([k, v]) => `${k}\n${textOf(v)}`).join('\n') : ''
 }
 
-const names = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;]/) : [])
-  .filter((x): x is string => typeof x === 'string' && !NOTHING.test(x)).map((x) => x.trim())
+/** LoRA names as sent, each with a strength glued to it: "ink.safetensors:0.3". */
+const sentLoras = (v: unknown): NamedLora[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;]/) : [])
+  .filter((x): x is string => typeof x === 'string' && !NOTHING.test(x) && Number.isNaN(num(x.trim())))
+  .map((x) => {
+    const glued = /^(.*?\S)\s*[:@=(]\s*(-?\d+(?:\.\d+)?)\)?\s*$/.exec(x)
+    return glued ? { name: glued[1].trim(), strength: num(glued[2]) } : { name: x.trim() }
+  })
 const numbers = (v: unknown): number[] => (Array.isArray(v) ? v : v == null ? [] : [v]).map((x) => (typeof x === 'string' ? num(x) : x))
   .filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+
+/** Words every request for a picture holds, so they name no file. */
+const ANY_MODEL = /^(?:images?|pictures?|photos?|videos?|clips?|models?|loras?|checkpoints?|safe|tensors?|safetensors)$/i
 
 /** A word of the name stands in the text: "flux" for flux1-dev.safetensors. */
 function mentioned(name: string, text: string): boolean {
   const low = text.toLowerCase()
   if (low.includes(loraFileStem(name))) return true
-  return name.toLowerCase().replace(/\.\w{2,11}$/, '').split(/[^\p{L}\p{N}]+/u).map((t) => t.replace(/\d+$/, '')).filter((t) => t.length > 2).some((t) => low.includes(t))
+  return name.toLowerCase().replace(/\.\w{2,11}$/, '').split(/[^\p{L}\p{N}]+/u).map((t) => t.replace(/\d+$/, '')).filter((t) => t.length > 2 && !ANY_MODEL.test(t)).some((t) => low.includes(t))
 }
 
 /**
@@ -198,8 +206,8 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
 
   // LoRAs. The call's own list counts as far as the user named the files.
   const known = lorasNamedIn(ask.all)
-  const sent = names(a.lora)
-  const own = sent.filter((n) => mentioned(n, ask.all))
+  const sent = sentLoras(a.lora)
+  const own = sent.map((l) => l.name).filter((n) => mentioned(n, ask.all))
   const listed = own.length > 0
     ? own.map((n) => known.find((l) => loraFileStem(l.name) === loraFileStem(n))?.name ?? n)
     : asked.loras.filter((l) => (ask.single && !isTheModel(l.name, ask.text)) || everything.includes(loraFileStem(l.name)) && !isTheModel(l.name, ask.text)).map((l) => l.name)
@@ -209,6 +217,7 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
   if (listed.length > 0) {
     const unique = [...new Set(listed)]
     const each = unique.map((n, i) => asked.loras.find((l) => loraFileStem(l.name) === loraFileStem(n))?.strength
+      ?? sent.find((l) => loraFileStem(l.name) === loraFileStem(n))?.strength
       ?? (strengths.length === 1 ? strengths[0] : strengths[i])
       ?? known.find((l) => loraFileStem(l.name) === loraFileStem(n))?.strength)
     a.lora = unique
@@ -217,16 +226,15 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
 
   // A model or a character nobody named is made up, and so is a LoRA there.
   const loraStems = [...known, ...asked.loras].filter((l) => !isTheModel(l.name, ask.all)).map((l) => loraFileStem(l.name))
-  if (typeof a.model === 'string' && (loraStems.includes(loraFileStem(a.model)) || !mentioned(a.model, ask.all))) delete a.model
+  const partOfLora = (v: string) => loraStems.some((l) => !l.startsWith('char_') && (l.includes(loraFileStem(v)) || loraFileStem(v).includes(l)))
+  if (typeof a.model === 'string' && (partOfLora(a.model) || !Number.isNaN(num(a.model)) || !mentioned(a.model, ask.all))) delete a.model
   // Qwen3.5 repeats the LoRA there too, whole, in part, or its strength. Only
   // a trained character's own file (char_…) names one.
   if (typeof a.character === 'string') {
-    const said = loraFileStem(a.character)
-    const isLora = loraStems.some((l) => !l.startsWith('char_') && l.includes(said))
-    if (isLora || !Number.isNaN(num(said)) || !mentioned(a.character, ask.all)) delete a.character
+    if (partOfLora(a.character) || !Number.isNaN(num(a.character)) || !mentioned(a.character, ask.all)) delete a.character
   }
   for (const k of ['inputImage', 'input_image', 'image'] as const) {
-    if (typeof a[k] === 'string' && /\.(?:safetensors|gguf|ckpt)\s*$/i.test(a[k])) delete a[k]
+    if (typeof a[k] === 'string' && /\.(?:safetensors|gguf|ckpt)\b/i.test(a[k])) delete a[k]
   }
   // How much of a picture to change says nothing where there is none.
   if (a.inputImage === undefined && a.input_image === undefined && a.image === undefined) delete a.denoise
@@ -236,16 +244,27 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
   for (const k of ['steps', 'cfg', 'seed'] as const) {
     const said = asked[k]
     if (said !== null && ask.single) a[k] = said
-    else if (a[k] !== undefined && !(typeof a[k] === 'number' && (hasNumber(ask.all, a[k]) || TOPIC[k].test(wish)))) delete a[k]
+    else if (a[k] !== undefined && !(typeof a[k] === 'number' && (hasNumber(numbersOf(ask.all), a[k]) || TOPIC[k].test(wish)))) delete a[k]
   }
   for (const k of ['sampler', 'scheduler', 'vae'] as const) {
     if (a[k] !== undefined && !(typeof a[k] === 'string' && (mentioned(a[k], ask.all) || TOPIC[k].test(wish)))) delete a[k]
   }
   if (asked.size && ask.single) { Object.assign(a, asked.size); delete a.aspectRatio }
   else if (asked.aspectRatio && ask.single) { a.aspectRatio = asked.aspectRatio; delete a.width; delete a.height }
+  // A size and a ratio that contradict each other were filled in, not meant.
+  const ratio = typeof a.aspectRatio === 'string' ? /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(a.aspectRatio) : null
+  if (ratio && typeof a.width === 'number' && typeof a.height === 'number' && Math.abs(a.width / a.height / (Number(ratio[1]) / Number(ratio[2])) - 1) > 0.08) {
+    delete a.width
+    delete a.height
+    delete a.aspectRatio
+  }
   for (const k of ['width', 'height', 'denoise'] as const) if (a[k] !== undefined && typeof a[k] !== 'number') delete a[k]
   return { args: a, unknown }
 }
+
+/** The text without file names and LoRA strengths: the 2 of watercolor_v2 and
+ *  a strength of 0.8 are no step count and no CFG. */
+const numbersOf = (text: string) => text.split(FILE).filter((_, i) => i % 2 === 0).map((t, i) => (i ? t.replace(STRENGTH_AFTER, ' ') : t)).join(' ')
 
 const hasNumber = (text: string, n: number) => new RegExp(`(?<![\\d.,])${String(n).replace('.', '[.,]')}(?![\\d]|[.,]\\d)`).test(text)
 

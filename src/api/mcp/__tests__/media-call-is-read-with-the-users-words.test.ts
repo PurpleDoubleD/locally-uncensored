@@ -4,11 +4,12 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const io = vi.hoisted(() => ({ checked: [] as string[], rendered: [] as Array<Record<string, unknown>>, block: '' }))
+const io = vi.hoisted(() => ({ checked: [] as string[], rendered: [] as Array<Record<string, unknown>>, block: '', characters: [] as unknown[] }))
 vi.mock('../../../lib/render/safety', async (orig) => ({
   ...(await orig<typeof import('../../../lib/render/safety')>()),
   checkPromptSafety: (text: string) => { io.checked.push(text); return { blocked: !!io.block && text.includes(io.block), reason: 'policy' } },
 }))
+vi.mock('../../../lib/characters', async (orig) => ({ ...(await orig<typeof import('../../../lib/characters')>()), listLocalCharacters: async () => io.characters }))
 vi.mock('../../mlx-image', async (orig) => ({ ...(await orig<typeof import('../../mlx-image')>()), isMlxImageHost: () => false }))
 vi.mock('../../vram-handoff', async (orig) => ({
   ...(await orig<typeof import('../../vram-handoff')>()),
@@ -25,7 +26,7 @@ const call = async (args: Record<string, unknown>) => (await executeParallel([{ 
   getTool: (n) => toolRegistry.getToolByName(n), execute: (n, a, r) => toolRegistry.execute(n, a, 1, r), awaitApproval: APPROVE_ALL,
 }))[0]
 
-beforeEach(() => { io.checked.length = 0; io.rendered.length = 0; io.block = '' })
+beforeEach(() => { io.checked.length = 0; io.rendered.length = 0; io.block = ''; io.characters = [] })
 
 describe('image_generate reads the call with the words of the user', () => {
   it('a list of numbers as the LoRA is not sent back, the render gets what was asked', async () => {
@@ -40,6 +41,14 @@ describe('image_generate reads the call with the words of the user', () => {
     expect(res.status).toBe('failed')
     expect(res.error).toMatch(/prompt/)
     expect(io.rendered).toEqual([])
+  })
+
+  it('the subject as a character: made from the words where none is trained, else the list comes back', async () => {
+    const sailor = { ...run, mediaAsk: { text: 'an old sailor', all: 'an old sailor', single: true } } as unknown as AgentRunContext
+    const out = await toolRegistry.execute('image_generate', { prompt: 'a sailor', character: 'sailor' }, 1, sailor)
+    expect(out).toMatch(/^Image generated: [\s\S]*No character is trained on this computer, so "sailor" was made from the prompt alone\.\nhttp/)
+    io.characters = [{ id: 'l', name: 'luna', source: 'local', triggerWord: 'luna', file: 'char_luna_zimage.safetensors' }]
+    expect(await toolRegistry.execute('image_generate', { prompt: 'a sailor', character: 'sailor' }, 1, sailor)).toMatch(/^Error: .*luna/)
   })
 
   it('the prompt check reads the words that are left out below, and can still stop the call', async () => {

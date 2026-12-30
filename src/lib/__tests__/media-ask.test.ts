@@ -47,6 +47,7 @@ describe('raw calls of small models', () => {
     ['the LoRA only in the prompt', { prompt: 'a lighthouse, using watercolor_v2.safetensors at 0.8' }],
     ['Qwen3.5: the LoRA as the character, as the start picture, its strength as the character', { character: '0.8', inputImage: 'watercolor_v2.safetensors', denoise: 0.75 }],
     ['Qwen3.5: a part of the LoRA as the character', { model: 'watercolor_v2.safetensors', character: 'watercolor' }],
+    ['Qwen3-0.6B: numbers borrowed from the file name and the strength, a size against its ratio', { steps: 2, model: 'lu_image_model', settings: { cfg: 0.8, width: 512, height: 512, aspectRatio: '16:9' } }],
     ['the key of the report', { lora: 'watercolor_v2.safetensors', settings: { loraStrength: 0.8, model: 'v1' } }],
   ])('%s', (_, raw) => {
     const { prompt: _p, ...args } = run({ prompt: 'a lighthouse', ...raw }, ask(ONE))
@@ -59,6 +60,21 @@ describe('raw calls of small models', () => {
 
   it('the prompt is never touched', () => {
     expect(run({ prompt: 'none', model: 'none' }, ask(ONE)).prompt).toBe('none')
+  })
+})
+
+describe('strengths written into the name', () => {
+  const text = 'A sailor using soft_light.safetensors:0.3 and grain_35mm.safetensors:0.7'
+  it('come apart, from the user\'s words and from the call', () => {
+    const want = { lora: ['soft_light.safetensors', 'grain_35mm.safetensors'], loraStrength: [0.3, 0.7] }
+    expect(run({ lora: ['soft_light.safetensors:0.3', 'grain_35mm.safetensors:0.7'] }, ask(text))).toEqual(want)
+    expect(run({ model: 'soft_light.safetensors:0.3', inputImage: 'grain_35mm.safetensors:0.7' }, ask(text))).toEqual(want)
+    expect(run({ lora: ['ink:0.4'] }, ask('a cat with ink'))).toEqual({ lora: ['ink'], loraStrength: [0.4] })
+  })
+  it('a number in the list is no LoRA, nor is a misspelt ending', () => {
+    const one = ask('an owl, lora: velvet_paint.safetensors (0.55)')
+    expect(run({ lora: ['velvet_paint.safetensors', '0.55'], loraStrength: [0.55] }, one)).toEqual({ lora: ['velvet_paint.safetensors'], loraStrength: [0.55] })
+    expect(run({ lora: ['safe_tensors'], inputImage: 'attachment N' }, one)).toEqual({ lora: ['velvet_paint.safetensors'], loraStrength: [0.55] })
   })
 })
 
