@@ -101,7 +101,9 @@ Im echten Fenster (Browser, dieses Ollama): Default, Low, Medium, Max, Default. 
 
 ## Geprüft
 
-@@TESTS@@
+- Volle Testreihe 29.680 grün, 127 übersprungen. Typprüfung und ESLint grün.
+- 19 zugehörige Browser-Testdateien: 75 grün, 4 übersprungen (nicht alle 212 Dateien).
+- Nicht in der gebauten App geprüft, nur im Browser mit echtem Ollama und die Engine direkt.
 
 ## Offen
 
