@@ -1,7 +1,7 @@
 import { onComfyVideoGrid } from '../lib/comfy-video-grid'
 import { transparentPrompt } from '../lib/transparent-image'
 import {
-  classifyModel, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, ggufTextEncoders, pickGgufQwen25VL, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner, isWan22HighNoise, wan22LowNoiseName,
+  classifyModel, animateDiffSampling, ref2vFamily, ref2vRefusal, findMatchingVAE, findMatchingCLIP, findFluxCLIPPair, ggufTextEncoders, pickGgufQwen25VL, findMiniMaxAudioVAE, findLtx25AudioVAE, isFastH3, wan22LowNoisePartner, isWan22HighNoise, wan22LowNoiseName,
   findMatchingAudioEncoder, findMatchingClipVision, findFramePackCLIPPair, getSystemVRAM,
 } from './comfyui'
 import { isMacOS } from './backend'
@@ -1066,6 +1066,7 @@ export async function buildDynamicWorkflow(
     const motionLoadId = String(n++)
     const motionApplyId = String(n++)
     const evolvedId = String(n++)
+    params = animateDiffSampling(models.motionModels[0], params, type)
 
     workflow[ckptId] = {
       class_type: 'CheckpointLoaderSimple',
