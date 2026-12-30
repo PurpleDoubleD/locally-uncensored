@@ -348,9 +348,15 @@ fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<
         };
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader};
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                let shown = os_error::english_child_text(&line).into_owned();
-                capture(&line, shown, &sink, &log);
+            // By bytes, not by `lines()`: native code (a driver, a DLL) writes
+            // the system's words in the system's code page, and `lines()` ends
+            // on the first such byte. That lost the reason that came after it
+            // and left ComfyUI writing into a closed pipe (GH #368).
+            for raw in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
+                let text = String::from_utf8_lossy(&raw);
+                let line = text.trim_end_matches('\r');
+                let shown = os_error::english_child_text(line).into_owned();
+                capture(line, shown, &sink, &log);
             }
             done.fetch_add(1, std::sync::atomic::Ordering::Release);
         });
@@ -7104,6 +7110,67 @@ mod comfy_crash_tests {
         assert!(log.contains("got prompt"), "{log}");
         assert!(log.contains("CUDA out of memory"), "{log}");
         assert!(log.contains(&format!("ComfyUI (pid {pid}) ended on its own: graphics card out of memory, exit 1")), "{log}");
+    }
+
+    /// The whole way with a real process: ComfyUI dies in every run. Each end
+    /// is named, LU starts it again twice, then leaves it off, and the log
+    /// holds the output of all three.
+    #[cfg(unix)]
+    #[test]
+    fn a_comfyui_that_dies_in_every_run_is_named_started_twice_and_left_off() {
+        let runs = [
+            ("graphics", "echo 'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB' >&2; exit 1", "graphicsMemory", "1", "graphics card out of memory, exit 1"),
+            ("system", "echo 'OSError: [WinError 1455] The paging file is too small for this operation to complete' >&2; exit 1", "systemMemory", "1", "computer out of memory, exit 1"),
+            ("killed", "kill -KILL $$", "killed", "signal 9", "killed from outside, often the system running out of memory, exit signal 9"),
+            ("crashed", "kill -SEGV $$", "crash", "signal 11", "native crash, exit signal 11"),
+        ];
+        for (name, end, kind, code, logged) in runs {
+            let dir = crate::os_paths::test_dir(&format!("comfy-crash-whole-{name}"));
+            let state = state_with_log(&dir);
+            let script = format!("echo 'got prompt {name}'; {end}");
+            let mut starts = 1;
+            start_stand_in(&state, &script);
+            for round in 1..=3 {
+                let answer = comfyui_after_crash_blocking(&state, true, |s| {
+                    starts += 1;
+                    start_stand_in(s, &script);
+                    Ok(())
+                });
+                assert_eq!(answer["state"], "exited", "{name} {round}: {answer}");
+                assert_eq!(answer["exit"]["kind"], kind, "{name} {round}: {answer}");
+                assert_eq!(answer["exit"]["code"], code, "{name} {round}: {answer}");
+                assert_eq!(answer["restarted"], round < 3, "{name} {round}: {answer}");
+                assert_eq!(answer["limited"], round == 3, "{name} {round}: {answer}");
+            }
+            assert_eq!(starts, 3, "{name}: one start and two restarts");
+            assert!(state.comfy_process.lock().unwrap().is_none(), "{name}: left off");
+            let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+            assert_eq!(log.matches(&format!("got prompt {name}")).count(), 3, "{log}");
+            assert_eq!(log.matches(logged).count(), 3, "{log}");
+            assert_eq!(log.matches("[LU] Starting ComfyUI again").count(), 2, "{log}");
+            assert_eq!(log.matches("[LU] Not starting ComfyUI again on its own").count(), 1, "{log}");
+        }
+    }
+
+    /// Native code writes Windows' own words in the system's code page, not in
+    /// UTF-8. One such byte used to end the reader: the reason that followed
+    /// was lost, and ComfyUI's next line went into a closed pipe.
+    #[cfg(unix)]
+    #[test]
+    fn a_line_that_is_not_utf8_does_not_end_the_log() {
+        let dir = crate::os_paths::test_dir("comfy-crash-codepage");
+        let state = state_with_log(&dir);
+        start_stand_in(
+            &state,
+            r"printf 'Zugriff verweigert f\374r Ger\344t\n' >&2; sleep 0.3; echo 'CUDA out of memory' >&2; exit 1",
+        );
+        let exit = wait_for_exit(&state).expect("the watcher records the end");
+        let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+        assert!(log.contains("Zugriff verweigert"), "{log}");
+        assert!(log.contains("CUDA out of memory"), "{log}");
+        assert_eq!(exit.kind, ComfyExitKind::GraphicsMemory, "{exit:?}");
+        // The shell's own exit code, not the signal of a broken pipe.
+        assert_eq!(exit.code.as_deref(), Some("1"), "{exit:?}");
     }
 
     #[cfg(unix)]
