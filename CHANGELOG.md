@@ -68,6 +68,13 @@ catalogue.
   pictures opened from the computer's gallery, edits made on a Mac and music
   show it too. The seed of a cloud model goes back to random on the phone as
   well (GH #273).
+- **The seed of an LU Cloud result is the one it was made with.** Models with
+  settings of their own showed a number that was never sent, also when you had
+  set a seed. The seed you set, or the one LU rolls, now goes to the server and
+  stands under the result, in Presets, Swap and Create in chat too. Where a
+  model takes no seed, none is shown and the field is gone.
+- **A picture made from the phone has its real size in the desktop gallery**
+  from the start, no longer 0×0 until it was opened.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

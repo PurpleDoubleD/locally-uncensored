@@ -14,6 +14,9 @@ import { MAC_EDIT_DEAD_SIDE, editCanvas, laneImageModel, macEditSide, runsAtOwnS
 import { qwenEditResolution } from '../../../api/dynamic-workflow'
 import { openMlxLoraFolder, mlxLoraAlphaNote, mlxLoraRefusal } from '../../../api/mlx-loras'
 import { MLX_VIDEO_MIN_FRAMES, mlxFramesOnGrid, mlxVideoLaneEntry, mlxVideoMaxFrames, mlxVideoRunSize } from '../../../api/mlx-video'
+import { createRunModel } from '../../../lib/render/create-studio'
+import { intentToJob } from '../../../lib/render/cloud-jobs'
+import { cloudTakesSeed } from '../../../lib/render/cloud-seed'
 import { INTENT_MAP } from './intents'
 import { SAMPLERS as SAMPLERS_FALLBACK, SCHEDULERS as SCHEDULERS_FALLBACK } from './badges'
 import { samplerOptions, schedulerOptions } from '../../../lib/sampler-names'
@@ -61,6 +64,12 @@ export function ParamGroups() {
   const isVideo = meta.isVideo
   const isEdit = meta.id === 'edit'
   const isCloud = s.backend === 'cloud'
+  // A cloud lane whose run takes no seed (lip sync, motion, some music) does
+  // not offer one.
+  const takesSeed = !isCloud || cloudTakesSeed(
+    createRunModel(meta.id, { image: s.cloudImageModel, video: s.cloudVideoModel, op: s.cloudOpModel }),
+    meta.id === 'character' && s.characterTab === 'use' ? 'generate' : intentToJob(meta.id).op,
+  )
   // Music has no canvas. The size fields, the resolution chips and the
   // orientation flip all sat on the Music tab doing nothing, which is the first
   // oddity in #108 ("width and height options which make no sense for audio").
@@ -494,7 +503,7 @@ export function ParamGroups() {
 
       {/* OUTPUT */}
       <Section title="Output" icon={Boxes} defaultOpen>
-        <NumberField label="Seed (−1 = random)" value={s.seed} step={1} mono onRandomize={() => s.setSeed(-1)} onChange={s.setSeed} />
+        {takesSeed && <NumberField label="Seed (−1 = random)" value={s.seed} step={1} mono onRandomize={() => s.setSeed(-1)} onChange={s.setSeed} />}
         {showTransparent && (
           <button
             type="button"

@@ -13,6 +13,7 @@
 import { useCreateOrderStore } from '../../stores/createOrderStore'
 import { useCreateStore, type GalleryItem } from '../../stores/createStore'
 import { galleryItemFromJob } from '../render/cloud-jobs'
+import { orderSeed } from './bridge/cloud-jobs'
 import type { Order, OrderRun } from './order'
 
 /** A trained character is not a medium, it goes onto the character shelf. */
@@ -27,6 +28,7 @@ export function galleryItemsOf(orders: readonly Order[]): GalleryItem[] {
         if (run.status !== 'done' || !run.jobId || !run.resultUrl || !isMedium(run)) continue
         out.push({
           ...galleryItemFromJob({ id: run.jobId, kind: run.kind, model: run.model, result_url: run.resultUrl, attestation: null }),
+          seed: orderSeed(run.jobId),
           prompt: run.prompt,
           label: item.runs.length > 1 ? `${item.title} · ${run.title}` : item.title,
           createdAt: order.approvedAt ?? order.createdAt,

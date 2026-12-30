@@ -36,6 +36,20 @@ afterEach(() => {
   useCreateStore.setState({ cloudStudioOptions: {}, isGenerating: false })
 })
 
+describe('the seed field of a classic cloud lane', () => {
+  it.each([
+    ['image', '', true], ['music', 'ace-step-1.5', true], ['music', 'sonilo-music', false], ['lipsync', 'infinitetalk-fast', false],
+  ] as const)('%s on %s: %s', (intent, model, shown) => {
+    useCreateStore.setState({ backend: 'cloud' })
+    useCreateStore.getState().setIntent(intent)
+    useCreateStore.getState().setCloudOpModel(model)
+    render(createElement(AdvancedDrawer, { open: true, onClose: () => {} }))
+    expect(screen.queryAllByText(/^Seed/).length > 0).toBe(shown)
+    useCreateStore.getState().setIntent('image')
+    useCreateStore.getState().setCloudOpModel('')
+  })
+})
+
 describe('AdvancedDrawer, Studio-Zweig', () => {
   it('rendert StudioParams statt WorkflowFinder+ParamGroups, wenn studioModel gesetzt ist', () => {
     useCreateStore.setState({ backend: 'cloud', mode: 'video' })

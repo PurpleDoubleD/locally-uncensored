@@ -18,6 +18,7 @@
 // Without React and without the Create store, like swap-frame.ts: upload,
 // adopt, submit, poll and cancel are handed in.
 
+import { sentSeed } from '../render/cloud-seed'
 import { createStore } from 'zustand/vanilla'
 import { CloudJobError } from '../../api/cloud/client'
 import type { AdoptRole, CloudJob, CloudJobSubmit, UploadRole } from '../../api/cloud/jobs'
@@ -133,7 +134,8 @@ export interface SwapChainDeps extends RunDeps {
   cropFace?: (photo: Blob) => Promise<Blob>
   adoptInput: (jobId: string, role: AdoptRole) => Promise<string>
   /** A finished result (video, or video with the new voice) into the gallery. */
-  onResult?: (job: CloudJob) => void
+  /** `seed`: the one the step was sent with, 0 when it takes none. */
+  onResult?: (job: CloudJob, seed: number) => void
   /** Read the credits again (after submit, cancel, failure). */
   onQuota?: () => void
 }
@@ -311,7 +313,7 @@ async function drive(deps: SwapChainDeps, signal: AbortSignal): Promise<void> {
         const job = await follow(id, deps, signal, 45 * 60_000)
         if (!job) return
         if (job.status === 'succeeded' && job.result_url) {
-          deps.onResult?.(job)
+          deps.onResult?.(job, sentSeed(s.videoSubmit.params))
           patch(s.lipsync
             ? { stage: 'sound', resultJobId: job.id, resultUrl: job.result_url }
             : { stage: 'done', resultJobId: job.id, resultUrl: job.result_url })
@@ -333,7 +335,7 @@ async function drive(deps: SwapChainDeps, signal: AbortSignal): Promise<void> {
         const job = await follow(id, deps, signal, 30 * 60_000)
         if (!job) return
         if (job.status === 'succeeded' && job.result_url) {
-          deps.onResult?.(job)
+          deps.onResult?.(job, 0)
           patch({ stage: 'done', resultJobId: job.id, resultUrl: job.result_url })
         } else {
           // The video is there already; only the voice is missing.

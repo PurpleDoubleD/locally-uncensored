@@ -128,6 +128,8 @@ export interface RemoteCreateDeps {
   galleryItems: () => GalleryOut[]
   replyGallery: (requestId: string, items: GalleryOut[]) => Promise<unknown>
   addToGallery: (job: RemoteCreateJob, output: RemoteCreateOutput, index: number, used?: RemoteCreateUsed) => void
+  /** The size of a filed picture, once Rust has read its file. */
+  setGallerySize?: (job: RemoteCreateJob, index: number, size: { width: number; height: number }) => void
   /** A76 (GH #272): the picks of a job that still run with `model`, checked against the folder. */
   checkLoras?: (model: string, picks: { name: string; strength: number }[]) => Promise<{ name: string; strength: number }[]>
   /** Steps and CFG the engine used for the last image of a conversation (ComfyUI). */
@@ -193,6 +195,18 @@ function reason(text: string): string {
   return first.slice(0, 400) || 'The generation made no file.'
 }
 
+/** The picture sizes in Rust's answer to `finish`, one per output in order.
+ *  Rust leaves out an output it refused, and then the rest cannot be told
+ *  apart; a clip or a track has none. */
+function sizesOf(answer: unknown, outputs: number): ({ width: number; height: number } | null)[] {
+  const results = (answer as { results?: unknown } | null)?.results
+  if (!Array.isArray(results) || results.length !== outputs) return []
+  return results.map((r: { width?: unknown; height?: unknown } | null) => {
+    const { width, height } = r ?? {}
+    return typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0 ? { width, height } : null
+  })
+}
+
 interface Current {
   id: string
   conversationId: string
@@ -254,6 +268,8 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
     }
     let stopWatch: (() => void) | undefined
     const outputs: RemoteCreateOutput[] = []
+    // Which gallery entry each output is: a picture that failed leaves a gap.
+    const filed: number[] = []
     let error: string | null = null
     try {
       // The same gate as Create and the chat (lib/render/safety.ts), before
@@ -277,6 +293,7 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
             const out = parseMediaResult(text)
             if (out) {
               outputs.push({ ...out, ...(seed !== null ? { seed } : {}) })
+              filed.push(0)
               try { deps.addToGallery(job, out, 0, { seed, steps: job.steps, cfg: null }) } catch (e) { log.warn('remote_create.gallery_failed', { err: e }) }
             } else {
               error = reason(text)
@@ -325,6 +342,7 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
           if (own.cancelled) break
           const out = parseMediaResult(text)
           if (out) {
+            filed.push(index)
             const used: RemoteCreateUsed = { seed: baseSeed + index, steps: sampled?.steps ?? job.steps, cfg: sampled?.cfg ?? null, ...(loras.length ? { loras } : {}) }
             outputs.push({
               ...out, seed: baseSeed + index,
@@ -345,7 +363,10 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
     // Rust has the job as cancelled already, nothing to report.
     if (own.cancelled) return
     try {
-      await deps.finish(job.id, outputs.length > 0, error, outputs)
+      const answer = await deps.finish(job.id, outputs.length > 0, error, outputs)
+      // The phone names a size only when one was set, and an edit or an
+      // enlargement comes out at another: the size is the one of the file.
+      sizesOf(answer, outputs.length).forEach((size, i) => { if (size) deps.setGallerySize?.(job, filed[i], size) })
     } catch (e) {
       log.warn('remote_create.finish_failed', { err: e })
     }
@@ -488,6 +509,7 @@ async function realDeps(): Promise<RemoteCreateDeps> {
         label: FROM_YOUR_PHONE,
       })
     },
+    setGallerySize: (job, index, size) => createStoreRef?.getState().updateGalleryItem(`${job.id}-${index}`, size),
     watchEngine: (onSignal) => {
       const offs: (() => void)[] = []
       void import('../api/vram-handoff').then(({ onHandoff }) => {
@@ -509,7 +531,7 @@ async function realDeps(): Promise<RemoteCreateDeps> {
 }
 
 // Read once at start so the store and the URL helper are not imported per call.
-let createStoreRef: { getState: () => { isGenerating: boolean; denoise: number; addToGallery: (item: import('../stores/createStore').GalleryItem) => void } } | null = null
+let createStoreRef: { getState: () => { isGenerating: boolean; denoise: number; addToGallery: (item: import('../stores/createStore').GalleryItem) => void; updateGalleryItem: (id: string, patch: Partial<import('../stores/createStore').GalleryItem>) => void } } | null = null
 let galleryStoreRef: { getState: () => { gallery: import('../stores/createStore').GalleryItem[] } } | null = null
 let galleryForRemoteRef: typeof import('./remote-create-lanes').galleryForRemote | null = null
 let getImageUrlRef: ((filename: string, subfolder?: string, type?: string) => string) | null = null

@@ -11,6 +11,7 @@
 // its own options sends none either: those entries carry 0 there, and 0 is
 // left out instead of shown as a setting nobody made.
 import type { GalleryItem } from '../../stores/createStore'
+import { knownSeed } from './cloud-seed'
 import { ranPrompt } from './ran-prompt'
 import { renderTimeText } from './render-time'
 
@@ -83,9 +84,8 @@ export function runSettings(item: RunSettingsSource): RunSetting[] {
   if (sliders && positive(item.steps)) out.push({ label: 'Steps', value: String(item.steps) })
   if (sliders && positive(item.cfgScale)) out.push({ label: 'CFG', value: cfgText(item.cfgScale) })
   if (sliders && positive(item.steps) && item.sampler?.trim()) out.push({ label: 'Sampler', value: item.sampler.trim() })
-  if (!tool && typeof item.seed === 'number' && Number.isFinite(item.seed) && (item.seed > 0 || positive(item.steps))) {
-    out.push({ label: 'Seed', value: String(item.seed) })
-  }
+  const seed = tool ? undefined : knownSeed(item)
+  if (seed !== undefined) out.push({ label: 'Seed', value: String(seed) })
   if (positive(item.width) && positive(item.height)) out.push({ label: 'Size', value: `${item.width}×${item.height}` })
   return withRenderTime(out, item)
 }

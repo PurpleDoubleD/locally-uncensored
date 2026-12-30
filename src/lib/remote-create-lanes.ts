@@ -19,6 +19,7 @@
  * media tools use: a file:// line for a file of the Mac, a ComfyUI /view URL
  * otherwise. Rust decides whether that file may leave the machine.
  */
+import { knownSeed } from './render/cloud-seed'
 import { pathToFileUrl } from './local-media-url'
 import { remoteFrameRange, type RemoteFrames } from './video-length'
 
@@ -515,8 +516,9 @@ export const FROM_YOUR_PHONE = 'From your phone'
 function madeWith(it: { intent?: string; seed?: number; steps?: number; cfgScale?: number; loras?: { name: string; strength: number }[] }): Pick<GalleryOut, 'seed' | 'steps' | 'cfg' | 'loras'> {
   if (it.intent === 'upscale' || it.intent === 'removebg' || it.intent === 'eraser') return {}
   const steps = (it.steps ?? 0) > 0
+  const seed = knownSeed(it)
   return {
-    ...(it.seed !== undefined && (it.seed > 0 || (it.seed === 0 && steps)) ? { seed: it.seed } : {}),
+    ...(seed !== undefined ? { seed } : {}),
     ...(steps ? { steps: it.steps } : {}),
     ...((it.cfgScale ?? 0) > 0 ? { cfg: it.cfgScale } : {}),
     ...(it.loras?.length ? { loras: it.loras.map((l) => ({ name: l.name, strength: l.strength })) } : {}),

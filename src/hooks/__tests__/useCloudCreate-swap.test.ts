@@ -149,7 +149,7 @@ describe('Swap Character from the Create tab', () => {
     expect(p.video_path).toBe('user-1/staged-video.mp4')
     expect(p.image_paths).toEqual(['user-1/staged-source.png', 'user-1/staged-source.png'])
     expect(p.source_path).toBeUndefined()
-    expect(p.studio_options).toEqual({ resolution: '480p', roles: ['the woman on the left', 'the second person from the left'] })
+    expect(p.studio_options).toEqual({ resolution: '480p', roles: ['the woman on the left', 'the second person from the left'], seed: expect.any(Number) })
     expect(p.clip_seconds).toBe(10)
     expect(p.swap_consent).toBe(true)
     expect(p.label).toBe('Swap Character')
@@ -170,7 +170,7 @@ describe('Swap Character from the Create tab', () => {
     expect(submitted[0].model).toBe('wan-2.2-animate-replace')
     expect(p.source_path).toBe('user-1/staged-source.png')
     expect(p.image_paths).toBeUndefined()
-    expect(p.studio_options).toEqual({ mode: 'replace' })
+    expect(p.studio_options).toEqual({ mode: 'replace', seed: expect.any(Number) })
     expect(p.clip_seconds).toBe(60)
     expect(p.swap_consent).toBe(true)
   })
@@ -240,7 +240,7 @@ describe('Swap Character from the Create tab', () => {
     expect(p.swap_step).toBe('video')
     expect(p.swap_consent).toBe(true)
     expect(p.clip_seconds).toBe(6)
-    expect(p.studio_options).toEqual({ resolution: '720p', mode: 'replace' })
+    expect(p.studio_options).toEqual({ resolution: '720p', mode: 'replace', seed: expect.any(Number) })
     // The photos do not go up again: only the video, and the frame by adopt.
     expect(hochgeladen).toEqual(['video', 'adopt frame-7 image'])
     // The quote sees the same fields, the video step too.

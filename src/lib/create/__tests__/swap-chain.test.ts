@@ -34,6 +34,7 @@ function fakeDeps(outcomes: (submit: CloudJobSubmit, n: number) => Outcome) {
   const uploads: string[] = []
   const canceled: string[] = []
   const results: string[] = []
+  const seeds: number[] = []
   let quota = 0
   const byId = new Map<string, Outcome>()
   const deps: SwapChainDeps = {
@@ -50,10 +51,10 @@ function fakeDeps(outcomes: (submit: CloudJobSubmit, n: number) => Outcome) {
       created_at: '', completed_at: '', error: null, ...byId.get(id)!,
     } as CloudJob),
     cancelJob: async (id) => { canceled.push(id) },
-    onResult: (job) => { results.push(job.id) },
+    onResult: (job, seed) => { results.push(job.id); seeds.push(seed) },
     onQuota: () => { quota++ },
   }
-  return { deps, submits, adopted, uploads, canceled, results, quota: () => quota }
+  return { deps, submits, adopted, uploads, canceled, results, seeds, quota: () => quota }
 }
 
 const ok = (url: string): Outcome => ({ status: 'succeeded', result_url: url })
@@ -112,8 +113,10 @@ describe('one click: frame, then video, then done', () => {
 
   it('the new voice runs after the video as swap_step lipsync, on the own video', async () => {
     const f = fakeDeps((s) => ok(`https://r/${s.kind}`))
+    const video = start().videoSubmit
     await startSwapChain(start({
       figures: [start().figures[0]],
+      videoSubmit: { ...video, params: { ...video.params, studio_options: { seed: 42 } } },
       lipsync: { model: 'latentsync', audio: { type: 'blob', blob: new Blob(['a']) }, credits: 900 },
     }), f.deps)
     expect(f.submits.map((s) => params(s).swap_step)).toEqual(['frame', 'video', 'lipsync'])
@@ -124,6 +127,8 @@ describe('one click: frame, then video, then done', () => {
     expect(f.adopted.at(-1)).toEqual(['job-2', 'video'])
     expect(swapChainStore.getState().chain!.stage).toBe('done')
     expect(f.results).toEqual(['job-2', 'job-3'])
+    // The video names the seed it was sent with, the lip sync step has none.
+    expect(f.seeds).toEqual([42, 0])
   })
 
   it('a voice from an earlier job is adopted, not uploaded', async () => {

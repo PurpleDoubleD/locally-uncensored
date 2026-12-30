@@ -4,10 +4,29 @@
 import { CLOUD_BASE } from '../../../api/cloud/config'
 import { intentToJob as desktopIntentToJob, type RenderKind, type RenderOp } from '../../render/cloud-jobs'
 import type { StudioIntent } from '../../render/create-studio'
+import { sentSeed, withRunSeed } from '../../render/cloud-seed'
+import { submitCloudJob as submit } from '../../../api/cloud/jobs'
+
+/** Which seed each job of this session was sent with (chat-gallery.ts). */
+const seeds = new Map<string, number>()
+
+/** The desktop's submit, with the seed of the run decided and kept. */
+export const submitCloudJob: typeof submit = async (job, origin) => {
+  const params = withRunSeed(job.model, job.prompt, job.params)
+  const answer = await submit({ ...job, params }, origin)
+  seeds.set(answer.id, sentSeed(params))
+  return answer
+}
+
+/** The seed of a job sent from the chat; 0 when it takes none, or was sent
+ *  before the last start of LU: then nothing is shown. */
+export function orderSeed(jobId: string): number {
+  return seeds.get(jobId) ?? 0
+}
 
 export { CloudJobError } from '../../../api/cloud/client'
 export {
-  adoptInput, cancelJob, getJob, getQuota, isActiveJob, pollJob, submitCloudJob, uploadInput,
+  adoptInput, cancelJob, getJob, getQuota, isActiveJob, pollJob, uploadInput,
   type AdoptRole, type CloudJob, type CloudJobParams, type CloudJobSubmit, type UploadRole,
 } from '../../../api/cloud/jobs'
 export { listLoras } from '../../../api/cloud/loras'
