@@ -76,6 +76,8 @@ const RAW_TREE_BUDGET: usize = 4000;
 pub const PASSTHROUGH_TITLE: &str = "LU status";
 /// How long a window gets to arrive in front after LU asked for it.
 const FOCUS_SETTLE: Duration = Duration::from_millis(250);
+const BLACK_SCREEN_SENTENCE: &str =
+    "The system handed LU a completely black picture of the screen, so there is no screenshot. Tell the user that LU cannot see the screen right now.";
 const PAUSED_SENTENCE: &str =
     "The user moved the mouse or pressed a key, so computer control is paused. Nothing runs until the user decides whether to take over or to let LU continue.";
 
@@ -269,6 +271,10 @@ pub struct ScreenReport {
     /// `[left, top, right, bottom]` on the 0..1000 grid. A pointer action
     /// that aims into one is refused with the place it aimed at.
     pub covered: Vec<[i32; 4]>,
+    /// Why there is no image although one was asked for: everything on the
+    /// display is off limits, and the picture would be black all over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<String>,
     /// What the picture looks like, to tell whether a step changed anything
     /// (see `capture::fingerprint`). None when no image was asked for.
     pub look: Option<String>,
@@ -804,16 +810,30 @@ impl Engine {
         let cursor = cursor.and_then(|(x, y)| geometry::input_to_grid(&monitor.rect, x, y)).map(|(x, y)| [x, y]);
 
         let max_edge = capture::clamp_max_edge(options.max_edge);
+        let mut withheld = None;
         let (width, height, scale, image, mime, look) = if options.no_image {
             let (w, h, scale) = geometry::fit_longest_edge(monitor.pixel_width, monitor.pixel_height, max_edge);
             (w, h, scale, None, None, None)
         } else {
             let raw = self.desktop.capture(monitor.id)?;
+            // A model that gets a black picture describes a black screen, and
+            // the user never learns that nothing was captured (GH #401).
+            if capture::is_blank(&raw) {
+                return Err(Refusal::new(code::BLACK_SCREEN, BLACK_SCREEN_SENTENCE));
+            }
             let captured_width = raw.width().max(1);
             let prepared = capture::prepare(raw, &monitor.rect, &hidden, max_edge);
             let scale = f64::from(prepared.width()) / f64::from(captured_width);
-            let bytes = capture::encode(&prepared, options.format, options.quality.unwrap_or(capture::DEFAULT_JPEG_QUALITY))?;
-            (prepared.width(), prepared.height(), scale, Some(bytes), Some(options.format.mime()), Some(capture::fingerprint(&prepared)))
+            if !hidden.is_empty() && capture::is_blank(&prepared) {
+                // The capture worked, and what LU has to hide is all there is.
+                let sentence = self.why_nothing_is_left(&windows, &monitor.rect);
+                tracing::warn!("[computer] no screenshot: {} areas are off limits and nothing else is visible. {sentence}", hidden.len());
+                withheld = Some(sentence);
+                (prepared.width(), prepared.height(), scale, None, None, None)
+            } else {
+                let bytes = capture::encode(&prepared, options.format, options.quality.unwrap_or(capture::DEFAULT_JPEG_QUALITY))?;
+                (prepared.width(), prepared.height(), scale, Some(bytes), Some(options.format.mime()), Some(capture::fingerprint(&prepared)))
+            }
         };
 
         // Stopped while capturing: the picture stays here.
@@ -828,7 +848,20 @@ impl Engine {
             session.work_window = Some(front.id);
         }
         let foreground = foreground.map(|w| self.window_view(Some(session), w, true));
-        Ok(ScreenReport { frame_id, monitor, width, height, scale, cursor, foreground, hidden_areas: hidden.len(), covered, look, mime, image })
+        Ok(ScreenReport { frame_id, monitor, width, height, scale, cursor, foreground, hidden_areas: hidden.len(), covered, withheld, look, mime, image })
+    }
+
+    /// The sentence for a display with nothing on it that may be shown. The
+    /// reason is that of the first window in front that has one.
+    fn why_nothing_is_left(&self, windows: &[WindowInfo], monitor: &Rect) -> String {
+        let reason = windows
+            .iter()
+            .filter(|w| !w.minimized && !Self::unseen(w) && monitor.intersect(&w.rect).is_some())
+            .find_map(|w| blocklist::blocked(self.platform(), w));
+        match reason {
+            Some(reason) => format!("There is no picture, because everything visible on this display is off limits. {}", reason.sentence()),
+            None => "There is no picture, because everything visible on this display is off limits.".into(),
+        }
     }
 
     /// A window of LU itself that no screen capture shows.

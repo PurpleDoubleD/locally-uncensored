@@ -20,6 +20,8 @@ const rust = {
   session: null as null | { id: string; allowed: string[] },
   chat: '',
   passwordFocused: false,
+  black: false,
+  withheld: '',
   frames: 0,
   image: BIG,
 }
@@ -49,12 +51,14 @@ async function fakeBackend(cmd: string, args: Record<string, unknown> = {}): Pro
       return { ok: true, foreground: front(), windows: [front()] }
     case 'computer_screen': {
       if (rust.passwordFocused) return refusal('password_field', 'A password field has the focus, so the screenshot is withheld. Ask the user to type the password themselves and to say when they are done.')
+      if (rust.black) return refusal('black_screen', 'The system handed LU a completely black picture of the screen, so there is no screenshot.')
       rust.frames += 1
       const noImage = (args.options as { noImage?: boolean })?.noImage === true
       return {
         ok: true, frameId: rust.frames, monitor: { id: 1, name: 'D', rect: { x: 0, y: 0, width: 1920, height: 1080 }, pixelWidth: 1920, pixelHeight: 1080, scaleFactor: 1, primary: true },
         width: 1568, height: 882, scale: 0.8, cursor: null, foreground: front(), hiddenAreas: 1,
-        mime: noImage ? null : 'image/jpeg', image: noImage ? null : rust.image,
+        ...(rust.withheld && !noImage ? { withheld: rust.withheld, mime: null, image: null } : {
+        mime: noImage ? null : 'image/jpeg', image: noImage ? null : rust.image }),
       }
     }
     case 'computer_tree':
@@ -79,8 +83,10 @@ import type { ResolvedExecutor } from '../computer-executor'
 import { runForCall, type AgentRunContext } from '../agent-context'
 import { APPROVE_ALL, executeParallel } from '../agents/tool-executor'
 import {
+  BLACK_SHOT_TEXT,
   MAX_SCREEN_SHOTS,
   MAX_SCREEN_SHOT_BYTES,
+  OFF_LIMITS_SHOT_TEXT,
   WITHHELD_SHOT_TEXT,
   base64Bytes,
   clearScreenShots,
@@ -104,7 +110,7 @@ const released: string[] = []
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
-  Object.assign(rust, { session: null, passwordFocused: false, frames: 0, image: BIG })
+  Object.assign(rust, { session: null, passwordFocused: false, black: false, withheld: '', frames: 0, image: BIG })
   made.length = 0
   released.length = 0
   setScreenShotUrlsForTests({
@@ -208,6 +214,40 @@ describe('what is kept', () => {
     rust.passwordFocused = true
     await executeComputerUse({ action: 'screenshot' }, call('call-1'))
     expect(screenShotsOf('call-1').map((s) => s.url)).toEqual([null, 'blob:test/1', null])
+  })
+
+  it('a black screen is an error with a reason, never a black picture (GH #401)', async () => {
+    rust.black = true
+    const text = await executeComputerUse({ action: 'screenshot' }, call('call-1'))
+    expect(text).toMatch(/^Error: The system handed LU a completely black picture/)
+    expect(text).not.toContain('The picture follows')
+    expect(screenShotsOf('call-1')).toMatchObject([{ url: null, frameId: null, caption: BLACK_SHOT_TEXT }])
+    expect(useComputerStore.getState().notice).toMatch(/completely black/)
+    expect(made).toEqual([])
+
+    // The next look that works takes the notice down again.
+    rust.black = false
+    await executeComputerUse({ action: 'screenshot' }, call('call-1'))
+    expect(useComputerStore.getState().notice).toBeNull()
+    expect(screenShotsOf('call-1').map((s) => s.url)).toEqual([null, 'blob:test/1'])
+  })
+
+  it('a display with nothing but off limits windows says so and still lists the windows', async () => {
+    rust.withheld = 'There is no picture, because everything visible on this display is off limits.'
+    const text = await executeComputerUse({ action: 'screenshot' }, call('call-1'))
+    expect(text).toContain(rust.withheld)
+    expect(text).toContain('Open windows:')
+    for (const claim of ['The picture follows', 'Black areas', 'Screenshot [']) expect(text).not.toContain(claim)
+    expect(screenShotsOf('call-1')).toMatchObject([{ url: null, caption: OFF_LIMITS_SHOT_TEXT }])
+    expect(made).toEqual([])
+  })
+
+  it('two different reasons for no picture are two lines', async () => {
+    rust.black = true
+    await executeComputerUse({ action: 'screenshot' }, call('call-1'))
+    Object.assign(rust, { black: false, passwordFocused: true })
+    await executeComputerUse({ action: 'screenshot' }, call('call-1'))
+    expect(screenShotsOf('call-1').map((s) => s.caption)).toEqual([BLACK_SHOT_TEXT, WITHHELD_SHOT_TEXT])
   })
 })
 

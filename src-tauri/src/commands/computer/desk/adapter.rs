@@ -37,7 +37,8 @@ pub trait Desktop: Send + Sync {
 
     fn monitors(&self) -> PlatformResult<Vec<MonitorInfo>>;
 
-    /// The monitor's pixels, unscaled.
+    /// The monitor's pixels, unscaled. A picture that is black all over is
+    /// handed on as it is, after every way of this platform was tried.
     fn capture(&self, monitor_id: u32) -> PlatformResult<RgbaImage>;
 
     /// Pointer position in the input space.
@@ -151,6 +152,8 @@ pub mod fake {
         /// does not answer.
         pub focus_error: Option<PlatformError>,
         pub captures: u32,
+        /// The capture comes back black without an error.
+        pub black_screen: bool,
         /// Asking for a window changes nothing, as when Windows does not
         /// let a process take the foreground.
         pub focus_ignored: bool,
@@ -236,7 +239,8 @@ pub mod fake {
             self.with(|s| {
                 s.captures += 1;
                 let m = s.monitors.iter().find(|m| m.id == monitor_id).ok_or_else(|| PlatformError::failed("That display is gone."))?;
-                Ok(RgbaImage::from_pixel(m.pixel_width, m.pixel_height, image::Rgba([200, 200, 200, 255])))
+                let pixel = if s.black_screen { [0, 0, 0, 0] } else { [200, 200, 200, 255] };
+                Ok(RgbaImage::from_pixel(m.pixel_width, m.pixel_height, image::Rgba(pixel)))
             })
         }
         fn cursor(&self) -> PlatformResult<(i32, i32)> {

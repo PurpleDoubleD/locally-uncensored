@@ -4,7 +4,8 @@
  * A card in the conversation shows what LU saw at each step. The pictures
  * are the very ones the model was handed: taken by the guarded capture, with
  * every off limits window already blacked out, and withheld altogether while
- * a password field has the focus. Nothing else ever gets in here.
+ * a password field has the focus or nothing but black is left. Nothing else
+ * ever gets in here.
  *
  * They live in the memory of this window and nowhere else. No store that is
  * written to disk, no chat message, no memory entry holds a picture or a
@@ -21,6 +22,8 @@ export const MAX_SCREEN_SHOTS = 24
 /** Bytes of picture data kept at most. A screenshot is a JPEG of a few hundred kB. */
 export const MAX_SCREEN_SHOT_BYTES = 12 * 1024 * 1024
 export const WITHHELD_SHOT_TEXT = 'Not shown: a password field had the focus.'
+export const BLACK_SHOT_TEXT = 'No picture: the system handed LU a black screen.'
+export const OFF_LIMITS_SHOT_TEXT = 'Not shown: everything on the display is off limits.'
 
 export interface ScreenShot {
   id: number
@@ -95,13 +98,13 @@ export function keepScreenShot(callId: string | undefined, frameId: number, fram
   add({ callId, frameId, url: urls.make(frame), bytes, caption: 'Screen' })
 }
 
-/** A look that gave no picture because a password field had the focus. */
-export function noteWithheldScreenShot(callId: string | undefined): void {
+/** A look that gave no picture, and why. */
+export function noteWithheldScreenShot(callId: string | undefined, why: string = WITHHELD_SHOT_TEXT): void {
   if (!callId) return
   const last = useScreenShotStore.getState().shots.findLast((shot) => shot.callId === callId)
-  // One placeholder for a row of looks at the same field.
-  if (last && last.url === null) return
-  add({ callId, frameId: null, url: null, bytes: 0, caption: WITHHELD_SHOT_TEXT })
+  // One placeholder for a row of looks with the same outcome.
+  if (last && last.url === null && last.caption === why) return
+  add({ callId, frameId: null, url: null, bytes: 0, caption: why })
 }
 
 /** Say what led to a picture. The caption never carries typed text. */

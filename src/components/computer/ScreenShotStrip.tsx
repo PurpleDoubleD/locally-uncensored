@@ -13,8 +13,8 @@ interface Props {
 
 /**
  * What LU saw during one call of computer control: a small picture per look,
- * in order. A click opens it large. A look that was withheld because a
- * password field had the focus shows a line instead of a picture.
+ * in order. A click opens it large. A look that gave no picture shows a line
+ * that says why.
  *
  * The pictures exist for this session only (lib/computer/screen-shots.ts).
  * After a restart the card stands without them.

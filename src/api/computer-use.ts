@@ -40,7 +40,7 @@ import { CHAT_PERMISSION_DENIED, computerChatKey, computerChatKnownAllowed, ensu
 import { askActionConfirmation, askAppApproval, askPermission, refusePendingComputerPrompt } from '../lib/computer/prompts'
 import { endComputerPause, noteComputerPaused, takePauseNote, waitForPauseAnswer } from '../lib/computer/pause'
 import { clearFrames, frameMarker, parkFrame } from '../lib/computer/frames'
-import { keepScreenShot, noteWithheldScreenShot } from '../lib/computer/screen-shots'
+import { BLACK_SHOT_TEXT, OFF_LIMITS_SHOT_TEXT, keepScreenShot, noteWithheldScreenShot } from '../lib/computer/screen-shots'
 import { injectionWarning, sanitizeScreenText, wrapScreenData } from '../lib/computer/screen-data'
 import { COMPUTER_USE_TOOL_NAME } from '../lib/computer/prompt'
 import { coveredSentence } from '../lib/computer/surface'
@@ -539,7 +539,7 @@ function settle(refusal: Refusal, run: AgentRunContext | undefined): string {
     const reason: StopCause = /shortcut/.test(refusal.message) ? 'hotkey' : /took over/.test(refusal.message) ? 'takeover' : 'user'
     noteComputerStopped(reason, run?.token ?? null)
     stepEnd = 'stopped'
-  } else if (refusal.code === 'blocked' || refusal.code === 'password_field') {
+  } else if (refusal.code === 'blocked' || refusal.code === 'password_field' || refusal.code === 'black_screen') {
     // No question for these. A calm line in the status bar is all.
     store().setNotice(refusal.message)
     refusalNotice = refusal.message
@@ -559,6 +559,7 @@ async function screenshotText(session: ComputerSession, opts: { monitorId?: numb
   if (!shot.ok) {
     // The card of this call says that there is no picture, and why.
     if (shot.refusal.code === 'password_field') noteWithheldScreenShot(run?.toolCallId)
+    if (shot.refusal.code === 'black_screen') noteWithheldScreenShot(run?.toolCallId, BLACK_SHOT_TEXT)
     return settle(shot.refusal, run)
   }
   remember(shot)
@@ -568,9 +569,13 @@ async function screenshotText(session: ComputerSession, opts: { monitorId?: numb
     parkFrame(shot.frameId, frame)
     // The user sees the picture the model gets: this one, blacked out areas included.
     keepScreenShot(run?.toolCallId, shot.frameId, frame)
+  } else if (shot.withheld) {
+    noteWithheldScreenShot(run?.toolCallId, OFF_LIMITS_SHOT_TEXT)
   }
   const lines = [
-    `Screenshot ${frameMarker(shot.frameId)}: ${shot.width}x${shot.height} pixels of display ${shot.monitor.id}. Coordinates are 0 to 1000 on both axes.`,
+    shot.withheld
+      ? `Display ${shot.monitor.id}: ${shot.withheld}`
+      : `Screenshot ${frameMarker(shot.frameId)}: ${shot.width}x${shot.height} pixels of display ${shot.monitor.id}. Coordinates are 0 to 1000 on both axes.`,
     frontLine(shot.foreground),
   ]
   // Not for a model that works from the list: the place of the pointer was
@@ -579,9 +584,9 @@ async function screenshotText(session: ComputerSession, opts: { monitorId?: numb
   // The panel takes clicks, so what is under it is out of reach and black.
   // The model is told where, and how to get at it (see `actionText`).
   const panel = store().surface === 'panel' ? coveredSentence(shot.covered) : null
-  if (shot.hiddenAreas > (panel ? shot.covered?.length ?? 0 : 0)) lines.push('Black areas are windows that are off limits (terminals, password managers, system dialogs).')
+  if (!shot.withheld && shot.hiddenAreas > (panel ? shot.covered?.length ?? 0 : 0)) lines.push('Black areas are windows that are off limits (terminals, password managers, system dialogs).')
   if (panel) lines.push(panel)
-  lines.push('The picture follows as an image if this model can see images. If you cannot see it, use action "read_tree".')
+  if (!shot.withheld) lines.push('The picture follows as an image if this model can see images. If you cannot see it, use action "read_tree".')
   if (opts.listWindows) {
     const listed = await getComputerWindows()
     if (listed.ok) {

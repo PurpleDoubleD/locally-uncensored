@@ -1341,6 +1341,48 @@ fn a_screenshot_hides_blocked_windows_where_they_are_visible() {
 }
 
 #[test]
+fn a_black_capture_is_a_refusal_and_never_a_picture() {
+    let (desktop, engine) = ready();
+    let before = engine.session().unwrap().frame_id;
+    desktop.with(|s| s.black_screen = true);
+    let refusal = engine.screen(SID, ScreenOptions::default()).unwrap_err();
+    assert_eq!(refusal.code, code::BLACK_SCREEN);
+    assert!(refusal.message.contains("completely black"), "{}", refusal.message);
+    assert_eq!(engine.session().unwrap().frame_id, before, "no frame came of it");
+    // The list of elements needs no picture, so it goes on working.
+    engine.screen(SID, ScreenOptions { no_image: true, ..Default::default() }).unwrap();
+    desktop.with(|s| s.black_screen = false);
+    assert!(engine.screen(SID, ScreenOptions::default()).unwrap().image.is_some());
+}
+
+/// The built-in Administrator of GH #401, as LU judged it up to 3.1.9: every
+/// window counts as elevated, the desktop itself included.
+#[test]
+fn when_all_that_is_visible_is_off_limits_the_model_gets_the_reason_and_no_black_picture() {
+    let (desktop, engine) = ready();
+    let whole = Rect::new(0, 0, 1920, 1080);
+    desktop.with(|s| {
+        s.windows.push(window(9, "explorer.exe", whole));
+        for w in &mut s.windows {
+            w.elevated = Some(true);
+        }
+    });
+    let shot = engine.screen(SID, ScreenOptions::default()).unwrap();
+    assert!(shot.image.is_none() && shot.mime.is_none() && shot.look.is_none());
+    let why = shot.withheld.expect("it says why");
+    assert!(why.contains("off limits") && why.contains("administrator rights"), "{why}");
+    // The frame counts, so the model can bring an allowed window to the front.
+    assert_eq!(engine.session().unwrap().frame_id, Some(shot.frame_id));
+
+    // Judged by what it may do above LU, the same desktop is an ordinary one.
+    desktop.with(|s| s.windows.iter_mut().for_each(|w| w.elevated = Some(false)));
+    let shot = engine.screen(SID, ScreenOptions { format: ImageFormat::Png, ..Default::default() }).unwrap();
+    assert!(shot.withheld.is_none());
+    let image = image::load_from_memory(shot.image.as_deref().unwrap()).unwrap().to_rgba8();
+    assert!(!capture::is_blank(&image));
+}
+
+#[test]
 fn a_screenshot_works_while_lu_is_in_front_and_hides_it() {
     let (desktop, engine) = ready();
     desktop.with(|s| {

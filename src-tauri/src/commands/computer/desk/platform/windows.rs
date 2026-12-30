@@ -1,5 +1,6 @@
 //! Windows: Win32 for windows and the pointer, `xcap` for monitors and
-//! capture, `enigo` for buttons, keys and text, UI Automation for the tree.
+//! capture (with a second way in `duplication.rs`), `enigo` for buttons, keys
+//! and text, UI Automation for the tree.
 //!
 //! Everything runs on one worker thread. That thread is per-monitor DPI aware
 //! (V2), so every coordinate Win32 hands out or takes is a physical pixel of
@@ -8,10 +9,12 @@
 
 use super::super::adapter::{Desktop, InputOp};
 use super::super::blocklist::Platform;
+use super::super::capture::first_with_a_picture;
 use super::super::geometry::{to_absolute_65535, virtual_desktop};
+use super::super::rights::{above_lu, Rights};
 use super::super::sensitive::named_target;
 use super::super::types::{AppIdentity, ElementInfo, MonitorInfo, PlatformError, PlatformResult, RawNode, Rect, WindowInfo};
-use super::{input, user_keys, Worker};
+use super::{duplication, input, user_keys, Worker};
 use image::RgbaImage;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,16 +23,18 @@ use uiautomation::types::{Handle, Point, TreeScope, UIProperty};
 use uiautomation::{UIAutomation, UIElement, UITreeWalker};
 use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HANDLE, HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
-use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+use windows_sys::Win32::Security::{
+    GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenElevation, TokenIntegrityLevel, TOKEN_ELEVATION, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+};
 use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
-use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows_sys::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE,
     MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumChildWindows, EnumWindows, GetAncestor, GetClassNameW, GetCursorPos, GetDlgItem, GetForegroundWindow, GetSystemMetrics, GetWindowLongW,
+    BringWindowToTop, EnumChildWindows, EnumWindows, GetAncestor, GetClassNameW, GetCursorPos, GetDlgItem, GetForegroundWindow, GetShellWindow, GetSystemMetrics, GetWindowLongW,
     GetWindowDisplayAffinity, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, InternalGetWindowText, IsIconic, IsWindowVisible, IsZoomed, SetCursorPos, SetForegroundWindow, SetWindowPos, ShowWindow,
     WindowFromPoint, GA_ROOT, GWL_EXSTYLE, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOZORDER, SW_RESTORE,
     WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
@@ -78,8 +83,59 @@ struct ProcessFacts {
     elevated: Option<bool>,
 }
 
+/// What the token of a process says about its rights. `None` when it cannot
+/// be opened, which is how a protected or higher process looks.
+unsafe fn rights_of(process: HANDLE) -> Option<Rights> {
+    let mut token: HANDLE = std::ptr::null_mut();
+    if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
+        return None;
+    }
+    let rights = read_token(token);
+    CloseHandle(token);
+    rights
+}
+
+unsafe fn read_token(token: HANDLE) -> Option<Rights> {
+    let mut returned = 0u32;
+    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let size = std::mem::size_of::<TOKEN_ELEVATION>() as u32;
+    if GetTokenInformation(token, TokenElevation, (&mut elevation as *mut TOKEN_ELEVATION).cast(), size, &mut returned) == 0 {
+        return None;
+    }
+    // A label with a SID behind it: u64 for the alignment of the pointer in it.
+    let mut buffer = [0u64; 32];
+    let size = std::mem::size_of_val(&buffer) as u32;
+    if GetTokenInformation(token, TokenIntegrityLevel, buffer.as_mut_ptr().cast(), size, &mut returned) == 0 {
+        return None;
+    }
+    let sid = (*(buffer.as_ptr() as *const TOKEN_MANDATORY_LABEL)).Label.Sid;
+    let count = *GetSidSubAuthorityCount(sid);
+    if count == 0 {
+        return None;
+    }
+    let integrity = *GetSidSubAuthority(sid, u32::from(count) - 1);
+    Some(Rights { elevated: elevation.TokenIsElevated != 0, integrity })
+}
+
+/// The rights of the desktop: of the process that draws the wallpaper and
+/// the taskbar.
+unsafe fn desktop_rights() -> Option<Rights> {
+    let shell = GetShellWindow();
+    if shell.is_null() {
+        return None;
+    }
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, window_pid(shell));
+    if process.is_null() {
+        return None;
+    }
+    let rights = rights_of(process);
+    CloseHandle(process);
+    rights
+}
+
 /// What can be read about a process without any special right. A process
 /// that does not even allow that runs above LU and is treated as elevated.
+/// `elevated` is "more rights than LU", see `rights::above_lu`.
 unsafe fn process_facts(pid: u32) -> ProcessFacts {
     let handle: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
     if handle.is_null() {
@@ -89,27 +145,12 @@ unsafe fn process_facts(pid: u32) -> ProcessFacts {
     let mut len = buffer.len() as u32;
     let exe = (QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut len) != 0).then(|| from_wide(&buffer, len as usize));
 
-    let mut token: HANDLE = std::ptr::null_mut();
-    let elevated = if OpenProcessToken(handle, TOKEN_QUERY, &mut token) != 0 {
-        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
-        let mut returned = 0u32;
-        let ok = GetTokenInformation(
-            token,
-            TokenElevation,
-            (&mut elevation as *mut TOKEN_ELEVATION).cast(),
-            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-            &mut returned,
-        );
-        CloseHandle(token);
-        if ok != 0 {
-            Some(elevation.TokenIsElevated != 0)
-        } else {
-            Some(true)
-        }
-    } else {
-        // The token of a protected or higher process cannot be opened.
-        Some(true)
-    };
+    let rights = rights_of(handle);
+    // Asked only where it matters: most windows are not elevated.
+    let elevated = Some(match rights {
+        Some(rights) if !rights.elevated => false,
+        rights => above_lu(rights, rights_of(GetCurrentProcess()), desktop_rights()),
+    });
     CloseHandle(handle);
     let description = exe.as_deref().and_then(|path| file_description(path));
     ProcessFacts { exe, description, elevated }
@@ -640,7 +681,14 @@ impl Desktop for WindowsDesktop {
                 .into_iter()
                 .find(|m| m.id().ok() == Some(monitor_id))
                 .ok_or_else(|| PlatformError::failed("That display is not connected any more."))?;
-            monitor.capture_image().map_err(|_| xcap_failed())
+            let place = match (monitor.x(), monitor.y(), monitor.width(), monitor.height()) {
+                (Ok(x), Ok(y), Ok(width), Ok(height)) => Some(Rect::new(x, y, width as i32, height as i32)),
+                _ => None,
+            };
+            first_with_a_picture(vec![
+                ("GDI", Box::new(|| monitor.capture_image().map_err(|_| xcap_failed()))),
+                ("Desktop Duplication", Box::new(|| place.and_then(duplication::capture).ok_or_else(xcap_failed))),
+            ])
         })
     }
 
@@ -755,6 +803,32 @@ mod tests {
 
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// For a real desktop, by hand (GH #401):
+    /// `cargo test --lib both_ways_show_every_display -- --ignored --nocapture`.
+    /// Each way has to give a picture of every display, and both have to
+    /// agree on its size. On the built-in Administrator account no window may
+    /// be off limits for its rights except one of the system.
+    #[test]
+    #[ignore = "needs a signed in Windows desktop"]
+    fn both_ways_show_every_display() {
+        unsafe {
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            println!("LU {:x?}, desktop {:x?}", rights_of(GetCurrentProcess()), desktop_rights());
+            for window in list_windows(GetCurrentProcessId()) {
+                println!("elevated {:?}: {} \"{}\"", window.elevated, window.app.key, window.title);
+            }
+        }
+        for monitor in xcap::Monitor::all().unwrap() {
+            let place = Rect::new(monitor.x().unwrap(), monitor.y().unwrap(), monitor.width().unwrap() as i32, monitor.height().unwrap() as i32);
+            let gdi = monitor.capture_image().expect("GDI");
+            let card = duplication::capture(place).expect("Desktop Duplication");
+            println!("{place:?}: GDI {:?}, Desktop Duplication {:?}", gdi.dimensions(), card.dimensions());
+            assert_eq!(gdi.dimensions(), card.dimensions());
+            assert!(!super::super::super::capture::is_blank(&gdi), "GDI is black");
+            assert!(!super::super::super::capture::is_blank(&card), "Desktop Duplication is black");
+        }
     }
 
     /// The title of a window of LU itself is read while the thread that owns
