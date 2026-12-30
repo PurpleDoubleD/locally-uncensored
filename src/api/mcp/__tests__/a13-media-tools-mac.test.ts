@@ -68,6 +68,7 @@ vi.mock('../../mlx-video', async (orig) => ({
   cancelVideo: async () => { io.cancelVideo += 1; return { ok: true } },
 }))
 
+import { useCreateStore } from '../../../stores/createStore'
 import { registerBuiltinTools } from '../builtin-tools'
 import { ToolRegistry } from '../tool-registry'
 import type { AgentRunContext } from '../../agent-context'
@@ -105,9 +106,23 @@ beforeEach(() => {
     { id: 'qwen-image-2.1', name: 'Qwen-Image 2.1', installed: true, editImages: 3, loras: true },
   ]
   io.conversations = [{ id: 'c1', messages: [{ role: 'user', content: 'hi' }] }]
+  useCreateStore.setState({ backend: 'local', imageModel: '', imageModelType: 'unknown', imageLaneKept: null })
 })
 
 describe('image_generate on a Mac', () => {
+  it('A204, A205: model, size, steps and guidance from Create; a value in the call wins', async () => {
+    useCreateStore.getState().setIntent('image')
+    useCreateStore.getState().setImageModel('Qwen-Image 2.1', 'qwenimage')
+    useCreateStore.setState({ width: 1440, height: 2560, steps: 31, cfgScale: 2 })
+    await registry.execute('image_generate', { prompt: 'a lighthouse' }, 1, run)
+    expect(io.imageCalls[0].args).toMatchObject({ model: 'qwen-image-2.1', width: 1440, height: 2560, steps: 31, guidance: 2 })
+    await registry.execute('image_generate', { prompt: 'a lighthouse', steps: 9, settings: { width: 512, height: 768 } }, 1, run)
+    expect(io.imageCalls[1].args).toMatchObject({ width: 512, height: 768, steps: 9 })
+    // Another model than the one in Create runs at its own steps.
+    await registry.execute('image_generate', { prompt: 'a lighthouse', model: 'sd-turbo' }, 1, run)
+    expect(io.imageCalls[2].args.steps).toBeUndefined()
+  })
+
   it('a picture from text: a file on disk, shown in the chat after a restart too, memory handed over and back', async () => {
     const out = await registry.execute('image_generate', { prompt: 'a lighthouse', settings: { aspectRatio: '9:16' } }, 1, run)
     expect(out).toBe('Image generated: mlx-2.png (prompt: "a lighthouse")\nfile:///Users/t/Library/LU/images/mlx-2.png')

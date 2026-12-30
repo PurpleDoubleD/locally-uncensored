@@ -65,6 +65,16 @@ export function loraToolArgs(args: Record<string, unknown>): { lora?: unknown; l
   return out
 }
 
+/**
+ * True when `model` names no model but the wish for the usual one ("default",
+ * "auto", "none"). Matched as a file name it was refused, or hit a file by
+ * chance; the call means what leaving it out means (A204).
+ */
+export function modelIsTheDefault(model: unknown): boolean {
+  return typeof model === 'string'
+    && /^\s*(?:default|auto(?:matic|-?select)?|none|null|undefined|any|current|(?:the )?(?:last|recently)[ _-]used)(?:[ _-](?:image|video))?(?:[ _-]model)?\s*$/i.test(model)
+}
+
 const stem = (name: string) => name.trim().replace(/^.*[\\/]/, '').replace(/\.safetensors$/i, '').toLowerCase()
 
 /**
