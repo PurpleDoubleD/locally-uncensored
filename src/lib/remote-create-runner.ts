@@ -158,6 +158,11 @@ export function runsAsLane(kind: RemoteCreateKind, tool: RemoteCreateTool): bool
   return tool === 'mlx' && (kind === 'edit' || kind === 'image-to-image')
 }
 
+/** Does a run of this kind take a seed? A cut-out does not, nor does the upscale model of ComfyUI. */
+export function takesSeed(kind: RemoteCreateKind, tool: RemoteCreateTool): boolean {
+  return kind !== 'removebg' && (kind !== 'upscale' || tool === 'mlx')
+}
+
 /**
  * The file a media tool result names, or null for a failure or a result with
  * no file on disk. The URL is the last line that is one (a prompt may hold a
@@ -265,12 +270,14 @@ export function createRemoteCreateRunner(deps: RemoteCreateDeps): RemoteCreateRu
         if (!(await deps.progress(job.id, { progress: 0, stepText: 'Generating', index: 0 }))) {
           own.cancelled = true
         } else {
-          const text = await deps.runLane(job, { report, signal: own.abort.signal })
+          // GH #272: a lane draws its seed here too, as the pictures below do.
+          const seed = takesSeed(job.kind, deps.tool) ? resolveRunSeed(job.seed ?? -1) : null
+          const text = await deps.runLane({ ...job, seed }, { report, signal: own.abort.signal })
           if (!own.cancelled) {
             const out = parseMediaResult(text)
             if (out) {
-              outputs.push(out)
-              try { deps.addToGallery(job, out, 0) } catch (e) { log.warn('remote_create.gallery_failed', { err: e }) }
+              outputs.push({ ...out, ...(seed !== null ? { seed } : {}) })
+              try { deps.addToGallery(job, out, 0, { seed, steps: job.steps, cfg: null }) } catch (e) { log.warn('remote_create.gallery_failed', { err: e }) }
             } else {
               error = reason(text)
             }
@@ -475,6 +482,9 @@ async function realDeps(): Promise<RemoteCreateDeps> {
         height: job.height ?? 0,
         batchSize: 1,
         createdAt: Date.now(),
+        // The two tools that take no seed and no model of the picker: their
+        // line in the gallery leaves both out (lib/render/result-facts).
+        ...(job.kind === 'upscale' || job.kind === 'removebg' ? { intent: job.kind } : {}),
         label: FROM_YOUR_PHONE,
       })
     },

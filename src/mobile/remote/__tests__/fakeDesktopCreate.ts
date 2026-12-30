@@ -45,6 +45,8 @@ export interface FakeGalleryEntry {
   model: string
   from_phone: boolean
   sha256: string
+  /** GH #272: what the entry was made with (4.0.0 on); unset like an older desktop. */
+  used?: { seed?: number; steps?: number; cfg?: number; loras?: { name: string; strength: number }[] }
 }
 
 const MAX_PROMPT = 4000
@@ -159,7 +161,7 @@ export function seedFakeGallery(c: FakeCreate): void {
   const wav = fakeWav(20_000)
   const base = 1_790_000_000
   c.gallery.push(
-    { id: `gal_${hex(8)}`, media: 'image', mime: 'image/png', bytes: img, width: 1024, height: 1024, duration_ms: null, created_at: base, prompt: 'a red bicycle', model: 'FLUX.1 schnell', from_phone: false, sha256: sha(img) },
+    { id: `gal_${hex(8)}`, media: 'image', mime: 'image/png', bytes: img, width: 1024, height: 1024, duration_ms: null, created_at: base, prompt: 'a red bicycle', model: 'FLUX.1 schnell', from_phone: false, sha256: sha(img), used: { seed: 123456789, steps: 28, cfg: 3.5 } },
     { id: `gal_${hex(8)}`, media: 'audio', mime: 'audio/wav', bytes: wav, width: null, height: null, duration_ms: 30_000, created_at: base + 60, prompt: 'calm piano', model: 'ACE-Step', from_phone: false, sha256: sha(wav) },
   )
 }
@@ -562,6 +564,7 @@ function galleryView(e: FakeGalleryEntry, withSha: boolean): Record<string, unkn
     prompt: e.prompt,
     model: e.model,
     from_phone: e.from_phone,
+    ...(e.used ?? {}),
     ...(withSha ? { sha256: e.sha256 } : {}),
   }
 }

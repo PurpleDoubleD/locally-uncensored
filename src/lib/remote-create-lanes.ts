@@ -500,16 +500,35 @@ export interface GalleryOut {
   model: string
   created_at: number
   from_phone: boolean
+  /** GH #272: what the entry was made with, as far as it says so. */
+  seed?: number
+  steps?: number
+  cfg?: number
+  loras?: { name: string; strength: number }[]
 }
 
 export const FROM_YOUR_PHONE = 'From your phone'
+
+/** What an entry says it was made with. A 0 is "not said" (a seed of 0
+ *  counts when the steps are known), and a tool ran on none of it, as in the desktop's own panel
+ *  (lib/render/run-settings). */
+function madeWith(it: { intent?: string; seed?: number; steps?: number; cfgScale?: number; loras?: { name: string; strength: number }[] }): Pick<GalleryOut, 'seed' | 'steps' | 'cfg' | 'loras'> {
+  if (it.intent === 'upscale' || it.intent === 'removebg' || it.intent === 'eraser') return {}
+  const steps = (it.steps ?? 0) > 0
+  return {
+    ...(it.seed !== undefined && (it.seed > 0 || (it.seed === 0 && steps)) ? { seed: it.seed } : {}),
+    ...(steps ? { steps: it.steps } : {}),
+    ...((it.cfgScale ?? 0) > 0 ? { cfg: it.cfgScale } : {}),
+    ...(it.loras?.length ? { loras: it.loras.map((l) => ({ name: l.name, strength: l.strength })) } : {}),
+  }
+}
 
 /** The entries of the desktop gallery that are files on this machine. A
  *  cloud entry or one that only lives in memory has none and is left out. */
 export function galleryForRemote(items: readonly {
   id: string; type: 'image' | 'video' | 'audio' | '3d'; filename: string; subfolder: string; comfyType?: string
   localPath?: string; remoteUrl?: string; prompt: string; model: string; createdAt: number; label?: string
-  hidden?: boolean
+  hidden?: boolean; intent?: string; seed?: number; steps?: number; cfgScale?: number; loras?: { name: string; strength: number }[]
 }[]): GalleryOut[] {
   const out: GalleryOut[] = []
   for (const it of items) {
@@ -517,7 +536,7 @@ export function galleryForRemote(items: readonly {
     if (it.hidden) continue
     // 3D (3.1.0) is not on the phone's view of this computer in v1.
     if (it.type === '3d') continue
-    const base = { key: it.id, media: it.type, prompt: it.prompt ?? '', model: it.model ?? '', created_at: it.createdAt ?? 0, from_phone: it.label === FROM_YOUR_PHONE }
+    const base = { key: it.id, media: it.type, prompt: it.prompt ?? '', model: it.model ?? '', created_at: it.createdAt ?? 0, from_phone: it.label === FROM_YOUR_PHONE, ...madeWith(it) }
     if (it.localPath) out.push({ ...base, path: it.localPath })
     else if (!it.remoteUrl && it.filename && (it.comfyType ?? 'output') === 'output') out.push({ ...base, comfy_filename: it.filename, comfy_subfolder: it.subfolder ?? '' })
   }

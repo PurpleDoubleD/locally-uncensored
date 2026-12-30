@@ -222,6 +222,32 @@ describe('A75 (GH #272): the gallery gets what the picture was made with', () =>
   })
 })
 
+describe('GH #272: a kind that runs on its own way says its seed too', () => {
+  it.each(['edit', 'image-to-image', 'music', 'upscale'] as const)('%s on a Mac: a random seed is drawn once, sent, filed and reported', async (kind) => {
+    const r = rig(undefined, undefined, 'mlx')
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind, seed: null, steps: 8 }) })
+    const sent = r.lanes[0].job.seed as number
+    expect(Number.isInteger(sent) && sent >= 0).toBe(true)
+    expect(r.used[0]).toEqual({ seed: sent, steps: 8, cfg: null })
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/cut.png', seed: sent }])
+  })
+
+  it('a seed set on the phone is kept, 0 included', async () => {
+    const r = rig(undefined, undefined, 'mlx')
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind: 'edit', seed: 0 }) })
+    expect(r.lanes[0].job.seed).toBe(0)
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/cut.png', seed: 0 }])
+  })
+
+  it.each([['removebg', 'mlx'], ['removebg', 'comfyui'], ['upscale', 'comfyui']] as const)('%s on %s takes no seed, so none is made up', async (kind, tool) => {
+    const r = rig(undefined, undefined, tool)
+    await createRemoteCreateRunner(r.deps).handle({ action: 'run', job: job({ kind, seed: null }) })
+    expect(r.lanes[0].job.seed).toBeNull()
+    expect(r.used[0]?.seed).toBeNull()
+    expect(r.finished[0].outputs).toEqual([{ path: '/out/cut.png' }])
+  })
+})
+
 describe('A76 (GH #272): a picture runs with the LoRAs picked on the phone', () => {
   const picks = [{ name: 'detail.safetensors', strength: 0.7 }, { name: 'grain.safetensors', strength: 1 }]
 

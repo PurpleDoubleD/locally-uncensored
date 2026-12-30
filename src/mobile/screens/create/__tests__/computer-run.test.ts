@@ -352,12 +352,15 @@ describe('A17: image_generate and video_generate of the remote agent', () => {
     const r = await rig()
     r.desk.create!.imageBytes = 400
     __setAgentCreateForTests({ pollMs: 5, channel: () => r.store.useStore.getState().desktopChannel() })
+    r.desk.create!.used = { seed: 987654321, steps: 28, cfg: 3.5 }
     const out = await runAgentCreate('image_generate', { prompt: 'a red fox', negativePrompt: 'blur' })
     expect(out.ok).toBe(true)
     expect(out.observation).toContain("created on the user's computer")
     expect(out.media).toHaveLength(1)
     expect(out.media![0]).toMatchObject({ kind: 'image', mime: 'image/png' })
     expect(useCreateStore.getState().gallery[0]).toMatchObject({ id: out.media![0].id, type: 'image', prompt: 'a red fox' })
+    // GH #272: the seed the computer drew, not 0.
+    expect(useCreateStore.getState().gallery[0]).toMatchObject({ seed: 987654321, steps: 28, cfgScale: 3.5 })
     expect(await getComputerMedia(out.media![0].id)).not.toBeNull()
     expect(r.desk.create!.bodies[0]).toMatchObject({ kind: 'image', prompt: 'a red fox', negative: 'blur', model: 'flux1-schnell.safetensors' })
     for (const call of r.plain) expect(call).toBe(`GET ${NET}/remote-api/status`)
