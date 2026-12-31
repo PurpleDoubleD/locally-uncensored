@@ -21,9 +21,9 @@ test('the app reads its own memory export back without doubling the collection',
   await expect(page.getByText('Imported 4 memories.', { exact: true })).toBeVisible()
   await expect(page.getByText('4 memories', { exact: true })).toBeVisible()
 
-  // Die echte Exportdatei, so wie sie der Knopf `.json` auf die Platte legt.
+  // Die echte Exportdatei, so wie sie der Knopf `Export .json` auf die Platte legt.
   const pendingDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: '.json', exact: true }).click()
+  await page.getByRole('button', { name: 'Export .json', exact: true }).click()
   const stream = await (await pendingDownload).createReadStream()
   if (!stream) throw new Error('No exported JSON stream')
   const chunks: Buffer[] = []

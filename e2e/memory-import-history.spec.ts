@@ -10,7 +10,7 @@ test('JSON export and reimport keep superseded facts out of AI context after rel
   await expect(page.getByText('Imported 2 memories.', { exact: true })).toBeVisible()
   await expect(page.getByText('Show outdated (1)', { exact: true })).toBeVisible()
   const pendingDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: '.json', exact: true }).click()
+  await page.getByRole('button', { name: 'Export .json', exact: true }).click()
   const stream = await (await pendingDownload).createReadStream()
   if (!stream) throw new Error('No exported JSON stream')
   const chunks: Buffer[] = []
@@ -27,7 +27,7 @@ test('JSON export and reimport keep superseded facts out of AI context after rel
   await expect(page.locator('#result')).toContainText('private current fact')
   await expect(page.locator('#result')).not.toContainText('private outdated fact')
   await expect(page.getByText('Old memory', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Toggle outdated memories' }).click()
+  await page.getByRole('switch', { name: 'Show outdated (1)', exact: true }).click()
   await expect(page.getByText('Old memory', { exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('memory-import-history.png') })
 })

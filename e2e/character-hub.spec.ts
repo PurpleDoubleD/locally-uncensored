@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib'
 import { test, expect, type Page } from '@playwright/test'
 import { tauriMockInit, DEFAULT_ASSISTANT_REPLY, DEFAULT_MODEL_NAME, type TauriMockOptions } from './support/tauri-mock'
 import { routeCloud, seedOnboardingDone, signInViaGate, cloudSwitch } from './support/cloud-mock'
@@ -21,10 +22,23 @@ import { characterPill, openCharacterHub, openCharacterTraining } from './suppor
  * podcast.webm, mr-bean.png, sam-altman.png, oma.png, frame-new.jpg).
  */
 
-const PNG_1PX = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-  'base64',
-)
+/** A picture of one pixel in a colour of its own per file name. One and the
+ *  same picture for every character hid a real fault: Motion ran on the photo
+ *  of another character, and the test could not tell the two apart. */
+function pixel(name: string): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length, 0)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])
+  const rgb = crc32(name)
+  const dot = deflateSync(Buffer.from([0, rgb & 255, (rgb >> 8) & 255, (rgb >> 16) & 255]))
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', dot), chunk('IEND', Buffer.alloc(0))])
+}
 
 const SWAP_CATALOG = [
   ['scail-2', 'SCAIL 2'],
@@ -52,7 +66,7 @@ async function media(name: string, mimeType: string) {
     const { readFileSync, existsSync } = await import('node:fs')
     if (existsSync(`${dir}/${name}`)) return { name, mimeType, buffer: readFileSync(`${dir}/${name}`) }
   }
-  return { name, mimeType, buffer: PNG_1PX }
+  return { name, mimeType, buffer: pixel(name) }
 }
 
 /** A short clip the WebView can decode: a real one from the media folder,
