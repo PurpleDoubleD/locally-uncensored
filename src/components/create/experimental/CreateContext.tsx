@@ -96,6 +96,8 @@ interface CreateExpValue {
   connected: boolean | null
   modelsLoaded: boolean
   modelLoadError: string | null
+  /** Ask ComfyUI again and let the tab follow the answer. */
+  checkConnection: () => Promise<boolean>
   /** ComfyUI answers and its node list is still on the way: a missing node
    *  pack cannot be told from one not read yet. */
   capsPending: boolean
@@ -684,7 +686,7 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     makeVoice: cloud.makeVoice,
     speakText,
     samplerList, schedulerList, loraList, loraKeys, loraAlpha, vaeList, refreshModelLists,
-    connected, modelsLoaded, modelLoadError, capsPending: connected === true && !capsAsked, mlxMissing, comfyOnCpu, comfyCpuBanner, comfyCpuFitLine, comfyCpuFit, installCapability, installModelBundle,
+    connected, modelsLoaded, modelLoadError, checkConnection, capsPending: connected === true && !capsAsked, mlxMissing, comfyOnCpu, comfyCpuBanner, comfyCpuFitLine, comfyCpuFit, installCapability, installModelBundle,
     cloudAvailable, quota, refreshQuota,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

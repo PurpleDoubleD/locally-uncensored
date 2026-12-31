@@ -446,7 +446,7 @@ export function useModels() {
       // Hard rule: Mac local media is MLX-only — ComfyUI never auto-starts
       // there (process.rs::auto_start_comfyui), so skip the probe outright
       // instead of a doomed connection check on every model-list refresh.
-      const comfyOk = hasComfy() && (await checkComfyConnection())
+      const comfyOk = hasComfy() && (await checkComfyConnection(undefined, 'queue'))
       if (hasComfy() && !comfyOk) comfyAnswered = false
       if (comfyOk) {
         // Settled, not all: a folder ComfyUI cannot read costs that one lane,

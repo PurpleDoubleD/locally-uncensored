@@ -32,6 +32,7 @@ import { ModelFileInfo, type ModelFileInfoState } from './ModelFileInfo'
 import { useModelSourceStore } from '../../stores/modelSourceStore'
 import { comfyKindLabel } from '../../lib/model-source'
 import { checkComfyConnection, refreshComfyModels } from '../../api/comfyui'
+import { onComfyEnded } from '../../lib/comfy-ended'
 import { isMlxImageHost } from '../../api/mlx-image'
 import { MacMediaLane } from './MacMediaLane'
 import { MacLoraLane } from './MacLoraLane'
@@ -414,6 +415,9 @@ export function ModelManager() {
   // with a ONE-SHOT reachability check (never a poll — keep the app light, #70)
   // so we can show the real reason instead of a misleading "no models installed".
   const [comfyReachable, setComfyReachable] = useState<boolean | null>(null)
+  // Asked again when ComfyUI ended while the page is open (A209).
+  const [comfyEnds, setComfyEnds] = useState(0)
+  useEffect(() => onComfyEnded(() => setComfyEnds((n) => n + 1)), [])
   const imageOrVideo = mode === 'image' || mode === 'video'
   // The LoRA lane is served by the same engine and empties for the same
   // reason, so it asks the same question and shows the same answer.
@@ -427,11 +431,11 @@ export function ModelManager() {
     // resolved value lingers and briefly shows the wrong empty state before the
     // fresh probe resolves; null makes it show "Checking ComfyUI..." each time.
     setComfyReachable(null)
-    checkComfyConnection()
+    checkComfyConnection(undefined, 'queue')
       .then((ok) => { if (alive) setComfyReachable(ok) })
       .catch(() => { if (alive) setComfyReachable(false) })
     return () => { alive = false }
-  }, [tab, comfyBackedLane, installedCount])
+  }, [tab, comfyBackedLane, installedCount, comfyEnds])
 
   // ── Render ──────────────────────────────────────────────────────
 

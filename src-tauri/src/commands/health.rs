@@ -369,7 +369,9 @@ fn comfy_probe_url(state: &AppState) -> String {
         .map(|g| g.clone())
         .unwrap_or_else(|_| "localhost".to_string());
     let port = state.comfy_port.lock().map(|g| *g).unwrap_or(8188);
-    format!("http://{}:{}/system_stats", host, port)
+    // The queue count, not /system_stats: that one waits for the graphics
+    // card and calls a rendering ComfyUI unreachable (comfy_alive.rs).
+    super::comfy_alive::queue_url(&host, port)
 }
 
 // LM Studio has no equivalent configured-base field in `AppState`: unlike
@@ -494,13 +496,13 @@ mod tests {
         let state = AppState::new();
         *state.comfy_host.lock().unwrap() = "comfy.lan".to_string();
         *state.comfy_port.lock().unwrap() = 8199;
-        assert_eq!(comfy_probe_url(&state), "http://comfy.lan:8199/system_stats");
+        assert_eq!(comfy_probe_url(&state), "http://comfy.lan:8199/prompt");
     }
 
     #[test]
     fn comfy_probe_url_falls_back_to_the_default_when_unconfigured() {
         let state = AppState::new();
-        assert_eq!(comfy_probe_url(&state), "http://localhost:8188/system_stats");
+        assert_eq!(comfy_probe_url(&state), "http://localhost:8188/prompt");
     }
 
     // ── LM Studio: a non-default address passed as a command argument ──────

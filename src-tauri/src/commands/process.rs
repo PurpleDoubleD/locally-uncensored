@@ -1,5 +1,7 @@
 use crate::os_error;
+use crate::commands::comfy_alive::Port;
 use crate::commands::comfy_attention;
+use crate::commands::comfy_careful;
 use crate::commands::comfy_exit;
 use crate::python::python_command;
 use std::collections::HashMap;
@@ -348,9 +350,15 @@ fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<
         };
         std::thread::spawn(move || {
             use std::io::{BufRead, BufReader};
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                let shown = os_error::english_child_text(&line).into_owned();
-                capture(&line, shown, &sink, &log);
+            // By bytes, not by `lines()`: native code (a driver, a DLL) writes
+            // the system's words in the system's code page, and `lines()` ends
+            // on the first such byte. That lost the reason that came after it
+            // and left ComfyUI writing into a closed pipe (GH #368).
+            for raw in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
+                let text = String::from_utf8_lossy(&raw);
+                let line = text.trim_end_matches('\r');
+                let shown = os_error::english_child_text(line).into_owned();
+                capture(line, shown, &sink, &log);
             }
             done.fetch_add(1, std::sync::atomic::Ordering::Release);
         });
@@ -365,13 +373,14 @@ fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<
 /// log. Every place that reaps the tracked child calls this, so whichever
 /// sees the end first records it. The same pid twice is one end.
 pub(crate) fn note_comfy_exit(state: &AppState, pid: u32, status: &std::process::ExitStatus) {
-    note_comfy_exit_in(&state.comfy_last_exit, &state.comfy_output, &state.comfy_log, pid, status);
+    note_comfy_exit_in(&state.comfy_last_exit, &state.comfy_output, &state.comfy_log, &state.comfy_careful, pid, status);
 }
 
 fn note_comfy_exit_in(
     last_exit: &Mutex<Option<comfy_exit::ComfyExit>>,
     output: &Mutex<std::collections::VecDeque<String>>,
     log: &comfy_exit::ComfyLog,
+    careful: &Mutex<Option<comfy_careful::CarefulStart>>,
     pid: u32,
     status: &std::process::ExitStatus,
 ) {
@@ -381,10 +390,18 @@ fn note_comfy_exit_in(
     }
     let tail: Vec<String> = output.lock().map(|b| b.iter().cloned().collect()).unwrap_or_default();
     let (code, signal) = comfy_exit::status_parts(status);
-    let exit = comfy_exit::read_exit(pid, code, signal, &tail, std::time::Instant::now());
+    let mut exit = comfy_exit::read_exit(pid, code, signal, &tail, std::time::Instant::now());
+    // A run that took ComfyUI down would take it down again with the same
+    // settings, so the next start is a more careful one.
+    if comfy_careful::ended_in_a_run(&tail) {
+        exit.careful = careful.lock().is_ok_and(|mut c| c.as_mut().is_some_and(|c| c.step_down(exit.kind)));
+    }
     let line = comfy_exit::exit_log_line(&exit);
     println!("[ComfyUI] {line}");
     log.line(&line);
+    if exit.careful {
+        log.line("[LU] The next start of ComfyUI uses more careful memory settings");
+    }
     error!(pid = pid, kind = ?exit.kind, code = ?exit.code, "comfyui ended on its own");
     *slot = Some(exit);
 }
@@ -399,6 +416,7 @@ fn watch_comfy_exit(state: &AppState, pid: u32, readers_done: Arc<std::sync::ato
     let last_exit = state.comfy_last_exit.clone();
     let output = state.comfy_output.clone();
     let log = state.comfy_log.clone();
+    let careful = state.comfy_careful.clone();
     std::thread::spawn(move || {
         use std::sync::atomic::Ordering;
         while readers_done.load(Ordering::Acquire) < 2 {
@@ -410,7 +428,7 @@ fn watch_comfy_exit(state: &AppState, pid: u32, readers_done: Arc<std::sync::ato
                 let Some(child) = proc.as_mut().filter(|c| c.id() == pid) else { return };
                 match child.try_wait() {
                     Ok(Some(status)) => {
-                        note_comfy_exit_in(&last_exit, &output, &log, pid, &status);
+                        note_comfy_exit_in(&last_exit, &output, &log, &careful, pid, &status);
                         *proc = None;
                         return;
                     }
@@ -1902,9 +1920,17 @@ fn walk_for_comfyui<F: FnMut(PathBuf)>(dir: &Path, depth: i32, cb: &mut F) {
 }
 
 pub(crate) fn is_comfyui_running_on_port(port: u16) -> bool {
-    reqwest::blocking::get(format!("http://localhost:{}/system_stats", port))
-        .map(|r| r.status().is_success())
-        .unwrap_or(false)
+    super::comfy_alive::look_blocking("localhost", port) == Port::Answers
+}
+
+/// The same question for a caller that would start, stop or rebuild it: one
+/// that LU started and that is too busy to answer is there as well.
+pub(crate) fn comfyui_serves_port(state: &AppState, port: u16) -> bool {
+    let own_child_alive = || {
+        state.comfy_process.lock().is_ok_and(|mut p| p.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))))
+    };
+    let found = super::comfy_alive::look_blocking("localhost", port);
+    super::comfy_alive::serves(found, found == Port::Silent && own_child_alive(), || find_orphaned_comfyui(port).is_some())
 }
 
 /// Kill whatever process listens on `port` (2026-07-17, "Let me do it
@@ -2487,7 +2513,7 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
 
     let port = *state.comfy_port.lock().unwrap();
 
-    if is_comfyui_running_on_port(port) {
+    if comfyui_serves_port(state, port) {
         // T-68: say WHOSE ComfyUI that is. "already_running" alone is what let
         // an orphan of a hard-killed session look identical to a ComfyUI the
         // user started — and Stop behaved as if both were untouchable.
@@ -2657,6 +2683,11 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
     // The real-import probes guarantee we never pass a flag on a broken
     // install (ComfyUI would error at startup); results are cached per python
     // path. CPU mode skips both, flash-attn is CUDA-only.
+    let careful = careful_start(state, comfy_dir, needs_cpu_fallback);
+    if !careful.is_empty() {
+        println!("[ComfyUI] Careful memory settings: {}", careful.join(" "));
+    }
+    comfy_args.extend(&careful);
     let attention = comfy_attention_choice(
         state,
         &python,
@@ -2894,6 +2925,23 @@ impl AttentionChoice {
     }
 }
 
+/// The memory flags both start paths pass (comfy_careful.rs), kept in the
+/// state for the end of this ComfyUI. None on the processor: they are about a
+/// graphics card.
+fn careful_start(state: &AppState, comfy_dir: &Path, needs_cpu: bool) -> Vec<&'static str> {
+    let start = (!needs_cpu).then(|| {
+        let pick = crate::commands::gpu_roles::effective_selection(state, crate::commands::gpu_roles::GpuRole::Comfy);
+        let cards: Vec<_> = crate::commands::gpu::detect_nvidia_cards().iter().map(|c| (c.index, c.memory_mib)).collect();
+        let card = comfy_careful::card_mib(&cards, pick.as_ref());
+        comfy_careful::CarefulStart::plan(crate::os_paths::app_config_json(), comfy_dir, card)
+    });
+    let flags = start.as_ref().map(|s| s.flags()).unwrap_or_default();
+    if let Ok(mut slot) = state.comfy_careful.lock() {
+        *slot = start;
+    }
+    flags
+}
+
 /// The attention decision both start paths share (comfy_attention.rs has the
 /// rule). Gathers the facts, asks the cheap ones first and probes an import
 /// only when the answer still matters.
@@ -2932,8 +2980,10 @@ fn comfy_attention_choice(
             comfy_attention::CK_FLAG
         );
     }
+    // The last careful step leaves out what LU adds for speed as well.
+    let plain = state.comfy_careful.lock().is_ok_and(|c| c.as_ref().is_some_and(|c| c.plain()));
     let flag = comfy_attention::pick_attention_flag(
-        needs_cpu,
+        needs_cpu || plain,
         comfy_attention::ck_attention_eligible(&facts),
         || comfy_attention::comfy_kitchen_cached(python, version),
         || flash_attention_cached(state, python),
@@ -3255,7 +3305,7 @@ pub(crate) fn stop_comfyui_blocking(state: &AppState) -> Result<serde_json::Valu
         }));
     }
     let port = *state.comfy_port.lock().unwrap();
-    if !is_comfyui_running_on_port(port) {
+    if !comfyui_serves_port(state, port) {
         return Ok(serde_json::json!({"status": "not_running"}));
     }
 
@@ -3332,6 +3382,10 @@ const AFTER_CRASH_FRESH: std::time::Duration = std::time::Duration::from_secs(12
 pub async fn comfyui_after_crash(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     tokio::task::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        // The watch sees every end first and starts ComfyUI again.
+        if let Some(answer) = super::comfy_alive::wait_for_handled_end(&state) {
+            return answer;
+        }
         comfyui_after_crash_blocking(&state, comfy_supported_here(), |s| start_comfyui_blocking(s).map(|_| ()))
     })
     .await
@@ -3429,24 +3483,18 @@ pub(crate) fn comfyui_after_crash_blocking(
 
 #[tauri::command]
 pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    comfyui_status_of(&state).await
+}
+
+pub(crate) async fn comfyui_status_of(state: &AppState) -> Result<serde_json::Value, String> {
     // B9: a Comfy Desktop that came up after LU is found on the panel's next
     // poll, not only at the next launch.
-    let port = follow_comfy_port_async(&state).await;
+    let port = follow_comfy_port_async(state).await;
     let host = state.comfy_host.lock().unwrap().clone();
     let is_local = is_local_host(&host);
 
-    // Probe the configured host (not just localhost). Remote ComfyUI
-    // still reports running: true if the /system_stats endpoint responds.
-    let running = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-        .ok().map(|c| c.get(format!("http://{}:{}/system_stats", host, port)))
-        .map(|req| async move { req.send().await.map(|r| r.status().is_success()).unwrap_or(false) })
-    ;
-    let running = match running {
-        Some(fut) => fut.await,
-        None => false,
-    };
+    // Probe the configured host (not just localhost), a remote one too.
+    let found_on_port = super::comfy_alive::look(&host, port).await;
 
     // Reap the spawned child so a crash-on-startup doesn't read as "alive".
     // We store the Child from start_comfyui in state.comfy_process. If that
@@ -3464,7 +3512,7 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
             Some(child) => match child.try_wait() {
                 Ok(Some(status)) => {
                     error!(exit = ?status, "comfyui process exited early (crash on startup?) — clearing handle");
-                    note_comfy_exit(&state, child.id(), &status);
+                    note_comfy_exit(state, child.id(), &status);
                     *proc = None;
                     false
                 }
@@ -3505,14 +3553,11 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
         true
     };
 
-    let since_start = state.comfy_start_at.lock().unwrap().map(|t| t.elapsed());
-    let (starting, stalled) = comfy_starting_state(process_alive, running, since_start);
-
     // B2 (final review 19.09.2026): only scan the process table when the
     // cheap answer (this run's own handle) does not already settle it. A
     // live `process_alive` is always `Own`, and nothing running at all is
     // always `NotRunning`, so the sysinfo walk only ever runs for the one
-    // case that needs it, a port answering with no handle from this run.
+    // case that needs it, a port held with no handle from this run.
     //
     // R2-k2 (final review Runde 2, 19.09.2026): that walk is
     // `process_table_with_cmdlines`, a full sysinfo snapshot with command
@@ -3522,13 +3567,21 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
     // ComfyUI keeps running, and again after every app restart until the
     // customer's next click. `spawn_blocking` moves the scan off the async
     // worker so it cannot stall other commands sharing that thread.
-    let orphan_pid = if is_local && running && !process_alive {
+    let orphan_pid = if is_local && found_on_port != Port::Nobody && !process_alive {
         tokio::task::spawn_blocking(move || find_orphaned_comfyui(port))
             .await
             .unwrap_or(None)
     } else {
         None
     };
+    // GH #368 (A209): one that is too busy to answer runs. It read as stopped
+    // or "Not responding" here, with Start and Repair environment next to it.
+    let running = super::comfy_alive::serves(found_on_port, process_alive, || !is_local || orphan_pid.is_some());
+    let busy = running && found_on_port == Port::Silent;
+
+    let since_start = state.comfy_start_at.lock().unwrap().map(|t| t.elapsed());
+    let (starting, stalled) = comfy_starting_state(process_alive, running, since_start);
+
     let owned_by_app = is_local && running && matches!(
         classify_comfyui_ownership(running, process_alive, orphan_pid),
         ComfyOwnership::Own,
@@ -3536,6 +3589,7 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
 
     Ok(serde_json::json!({
         "running": running,
+        "busy": busy,
         "starting": starting,
         "stalled": stalled,
         "found": found,
@@ -4038,34 +4092,25 @@ pub(crate) fn follow_comfy_port(state: &AppState) -> u16 {
 /// `follow_comfy_port` for the async status poll: the same decision, the
 /// probes over the async client, and only one probe while the current port
 /// answers.
-async fn follow_comfy_port_async(state: &AppState) -> u16 {
+pub(crate) async fn follow_comfy_port_async(state: &AppState) -> u16 {
     let current = *state.comfy_port.lock().unwrap();
     let host = state.comfy_host.lock().unwrap().clone();
     if !is_local_host(&host) || comfy_port_user_set() {
         return current;
     }
-    let Ok(client) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(2)).build() else {
-        return current;
-    };
-    let probe = |port: u16| {
-        let client = client.clone();
-        async move {
-            match client.get(format!("http://localhost:{port}/system_stats")).send().await {
-                Ok(r) if r.status().is_success() => {
-                    r.json::<serde_json::Value>().await.is_ok_and(|v| is_comfy_system_stats(&v))
-                }
-                _ => false,
-            }
-        }
-    };
+    // Asked by its queue, not /system_stats (A209): that answer waits for the
+    // graphics card, and a ComfyUI in the middle of a run lost its port to the
+    // default one, so the run's own questions went where nobody is.
     let mut answering: Vec<u16> = Vec::new();
-    if probe(current).await {
-        answering.push(current);
-    } else {
-        for candidate in [COMFY_DEFAULT_PORT, COMFY_DESKTOP_PORT] {
-            if candidate != current && probe(candidate).await {
-                answering.push(candidate);
-                break;
+    match super::comfy_alive::is_comfyui(current).await {
+        None => return current,
+        Some(true) => answering.push(current),
+        Some(false) => {
+            for candidate in [COMFY_DEFAULT_PORT, COMFY_DESKTOP_PORT] {
+                if candidate != current && super::comfy_alive::is_comfyui(candidate).await == Some(true) {
+                    answering.push(candidate);
+                    break;
+                }
             }
         }
     }
@@ -4236,6 +4281,11 @@ pub fn auto_start_comfyui(state: &AppState) {
             // start even with flash-attn installed. The probes are cached per
             // python; an absent package fails fast, so the rare cost is one
             // slow first-probe on a cold boot with the package present.
+            let careful = careful_start(state, comfy_dir, auto_needs_cpu);
+            if !careful.is_empty() {
+                println!("[ComfyUI] Auto-start: careful memory settings: {}", careful.join(" "));
+            }
+            comfy_args.extend(&careful);
             let auto_attention = comfy_attention_choice(
                 state,
                 &python,
@@ -7036,7 +7086,7 @@ mod a139_tests {
 /// driven from here, so stand-in processes die the ways ComfyUI does: with an
 /// out of memory line and exit 1, by a signal, or by LU's own Stop.
 #[cfg(test)]
-mod comfy_crash_tests {
+pub(crate) mod comfy_crash_tests {
     use super::*;
     use crate::commands::comfy_exit::{ComfyLog, COMFY_LOG_FILE};
     // Only the Unix stand-ins die on their own; Windows runs the other tests.
@@ -7046,7 +7096,7 @@ mod comfy_crash_tests {
     use std::time::Duration;
     use std::time::Instant;
 
-    fn state_with_log(dir: &Path) -> AppState {
+    pub(crate) fn state_with_log(dir: &Path) -> AppState {
         let mut state = AppState::new();
         state.comfy_log = Arc::new(ComfyLog::new(dir.join(COMFY_LOG_FILE), 1024 * 1024));
         *state.comfy_host.lock().unwrap() = "localhost".to_string();
@@ -7055,7 +7105,7 @@ mod comfy_crash_tests {
 
     /// Start a stand-in the way both start paths start ComfyUI.
     #[cfg(unix)]
-    fn start_stand_in(state: &AppState, script: &str) -> u32 {
+    pub(crate) fn start_stand_in(state: &AppState, script: &str) -> u32 {
         let mut child = std::process::Command::new("sh")
             .args(["-c", script])
             .stdin(Stdio::null())
@@ -7106,6 +7156,67 @@ mod comfy_crash_tests {
         assert!(log.contains(&format!("ComfyUI (pid {pid}) ended on its own: graphics card out of memory, exit 1")), "{log}");
     }
 
+    /// The whole way with a real process: ComfyUI dies in every run. Each end
+    /// is named, LU starts it again twice, then leaves it off, and the log
+    /// holds the output of all three.
+    #[cfg(unix)]
+    #[test]
+    fn a_comfyui_that_dies_in_every_run_is_named_started_twice_and_left_off() {
+        let runs = [
+            ("graphics", "echo 'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB' >&2; exit 1", "graphicsMemory", "1", "graphics card out of memory, exit 1"),
+            ("system", "echo 'OSError: [WinError 1455] The paging file is too small for this operation to complete' >&2; exit 1", "systemMemory", "1", "computer out of memory, exit 1"),
+            ("killed", "kill -KILL $$", "killed", "signal 9", "killed from outside, often the system running out of memory, exit signal 9"),
+            ("crashed", "kill -SEGV $$", "crash", "signal 11", "native crash, exit signal 11"),
+        ];
+        for (name, end, kind, code, logged) in runs {
+            let dir = crate::os_paths::test_dir(&format!("comfy-crash-whole-{name}"));
+            let state = state_with_log(&dir);
+            let script = format!("echo 'got prompt {name}'; {end}");
+            let mut starts = 1;
+            start_stand_in(&state, &script);
+            for round in 1..=3 {
+                let answer = comfyui_after_crash_blocking(&state, true, |s| {
+                    starts += 1;
+                    start_stand_in(s, &script);
+                    Ok(())
+                });
+                assert_eq!(answer["state"], "exited", "{name} {round}: {answer}");
+                assert_eq!(answer["exit"]["kind"], kind, "{name} {round}: {answer}");
+                assert_eq!(answer["exit"]["code"], code, "{name} {round}: {answer}");
+                assert_eq!(answer["restarted"], round < 3, "{name} {round}: {answer}");
+                assert_eq!(answer["limited"], round == 3, "{name} {round}: {answer}");
+            }
+            assert_eq!(starts, 3, "{name}: one start and two restarts");
+            assert!(state.comfy_process.lock().unwrap().is_none(), "{name}: left off");
+            let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+            assert_eq!(log.matches(&format!("got prompt {name}")).count(), 3, "{log}");
+            assert_eq!(log.matches(logged).count(), 3, "{log}");
+            assert_eq!(log.matches("[LU] Starting ComfyUI again").count(), 2, "{log}");
+            assert_eq!(log.matches("[LU] Not starting ComfyUI again on its own").count(), 1, "{log}");
+        }
+    }
+
+    /// Native code writes Windows' own words in the system's code page, not in
+    /// UTF-8. One such byte used to end the reader: the reason that followed
+    /// was lost, and ComfyUI's next line went into a closed pipe.
+    #[cfg(unix)]
+    #[test]
+    fn a_line_that_is_not_utf8_does_not_end_the_log() {
+        let dir = crate::os_paths::test_dir("comfy-crash-codepage");
+        let state = state_with_log(&dir);
+        start_stand_in(
+            &state,
+            r"printf 'Zugriff verweigert f\374r Ger\344t\n' >&2; sleep 0.3; echo 'CUDA out of memory' >&2; exit 1",
+        );
+        let exit = wait_for_exit(&state).expect("the watcher records the end");
+        let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+        assert!(log.contains("Zugriff verweigert"), "{log}");
+        assert!(log.contains("CUDA out of memory"), "{log}");
+        assert_eq!(exit.kind, ComfyExitKind::GraphicsMemory, "{exit:?}");
+        // The shell's own exit code, not the signal of a broken pipe.
+        assert_eq!(exit.code.as_deref(), Some("1"), "{exit:?}");
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_native_crash_reads_as_a_crash_with_its_signal() {
@@ -7115,6 +7226,41 @@ mod comfy_crash_tests {
         let exit = wait_for_exit(&state).expect("the watcher records the end");
         assert_eq!(exit.kind, ComfyExitKind::Crash);
         assert_eq!(exit.code.as_deref(), Some("signal 11"));
+    }
+
+    /// GH #368, the cause: after a crash in a run the same start would crash
+    /// again. The next one goes without the model compiler, the one after
+    /// that without dynamic VRAM. A start that dies before any run, or a
+    /// plain end, changes nothing.
+    #[cfg(unix)]
+    #[test]
+    fn a_crash_in_a_run_makes_the_next_start_a_more_careful_one() {
+        let dir = crate::os_paths::test_dir("comfy-crash-careful");
+        let comfy = dir.join("ComfyUI");
+        std::fs::create_dir_all(comfy.join("comfy")).unwrap();
+        std::fs::write(comfy.join("comfy/cli_args.py"), r#""--disable-comfy-compiler" "--disable-dynamic-vram" "--disable-pinned-memory""#).unwrap();
+        std::fs::write(comfy.join("comfyui_version.py"), "__version__ = \"0.46.0\"\n").unwrap();
+        let state = state_with_log(&dir);
+        // What `careful_start` does, with a config of the test's own.
+        let plan = |s: &AppState| {
+            let start = comfy_careful::CarefulStart::plan(dir.join("config.json"), &comfy, None);
+            let flags = start.flags();
+            *s.comfy_careful.lock().unwrap() = Some(start);
+            flags
+        };
+        let mut starts = vec![plan(&state)];
+        for script in ["kill -SEGV $$", "echo 'got prompt'; exit 1", "echo 'got prompt'; kill -ABRT $$", "echo 'got prompt'; kill -SEGV $$"] {
+            *state.comfy_last_exit.lock().unwrap() = None;
+            start_stand_in(&state, script);
+            let exit = wait_for_exit(&state).expect("the watcher records the end");
+            starts.push(plan(&state));
+            assert_eq!(exit.careful, starts[starts.len() - 1] != starts[starts.len() - 2], "{script}");
+        }
+        assert_eq!(starts[..3], [vec![], vec![], vec![]] as [Vec<&str>; 3]);
+        assert_eq!(starts[3], ["--disable-comfy-compiler"]);
+        assert_eq!(starts[4], ["--disable-comfy-compiler", "--disable-dynamic-vram", "--disable-pinned-memory"]);
+        let log = std::fs::read_to_string(dir.join(COMFY_LOG_FILE)).unwrap();
+        assert_eq!(log.matches("more careful memory settings").count(), 2, "{log}");
     }
 
     #[cfg(unix)]
@@ -7213,5 +7359,7 @@ mod comfy_crash_tests {
         let body = &src[..src.find("mod comfy_crash_tests").unwrap()];
         assert_eq!(body.matches("drain_comfy_output(state, &mut child)").count(), 2);
         assert_eq!(body.matches("watch_comfy_exit(state, pid, readers_done").count(), 2);
+        // And both pass the careful memory flags.
+        assert_eq!(body.matches("comfy_args.extend(&careful)").count(), 2);
     }
 }

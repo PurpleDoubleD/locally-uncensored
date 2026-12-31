@@ -23,6 +23,7 @@ import { getImageBundles, getVideoBundles, getRetiredBundles } from './model-bun
 import { isQwenEnhancerFile } from '../lib/render/qwen-enhancer'
 import { pickQwenEncoder, qwenEncoderFile, type QwenEncoderChoice } from '../lib/render/qwen-text-encoder'
 import { COMPONENT_REGISTRY, type ComponentSpec } from './component-registry'
+import { comfyGuardMessage, ensureComfyForRender, type ComfyGuardStatus } from '../lib/comfy-restart-guard'
 import { RETIRED_MODEL_LINE, isRetiredModelName } from '../lib/retired-models'
 
 // ─── Control-plane fetch timeouts ───
@@ -938,13 +939,14 @@ export { COMPONENT_REGISTRY } from './component-registry'
  *  heartbeat's check (the proxy's own default is five minutes). */
 export const COMFY_PROBE_LIMIT_MS = 15_000
 
-/** Does ComfyUI answer. `limitMs` bounds the wait (none: the proxy's default). */
 /**
- * Does ComfyUI answer? `'queue'` is the check for a run in progress (A29):
- * /system_stats reads the CUDA allocator on ComfyUI's one event loop
- * (comfy/model_management.py get_free_memory), and while a large run holds
- * the allocator its answer waits past any limit, so a working ComfyUI read
- * as busy. GET /prompt is the queue count, plain Python, no graphics card.
+ * Does ComfyUI answer? `limitMs` bounds the wait (none: the proxy's default).
+ *
+ * `'queue'` (A29): /system_stats reads the CUDA allocator on ComfyUI's one
+ * event loop (comfy/model_management.py get_free_memory), and while a large
+ * run holds the allocator its answer waits past any limit, so a working
+ * ComfyUI read as gone. GET /prompt is the queue count, plain Python, no
+ * graphics card. Whoever shows whether ComfyUI runs asks that way too (A209).
  */
 export async function checkComfyConnection(limitMs?: number, what: 'stats' | 'queue' = 'stats'): Promise<boolean> {
   try {
@@ -2836,6 +2838,30 @@ export async function promptQueueState(promptId: string): Promise<'queued' | 'go
 
 // ─── Upload image to ComfyUI (for I2V models like SVD, FramePack) ───
 
+/**
+ * An upload is often the first thing that finds ComfyUI gone (GH #368): an
+ * image dropped after a crash, or the next image of a list. Nothing on that
+ * way started it again, so every image failed with "error sending request".
+ * When the port refuses, ComfyUI is brought up the way a run does it, a start
+ * that is already under way is waited for, and the upload goes out once more.
+ * An answer of ComfyUI (HTTP 400 and the like) is no reason to do any of it.
+ */
+async function withComfyUp(send: () => Promise<string>): Promise<string> {
+  try {
+    return await send()
+  } catch (err) {
+    if (await checkComfyConnection(UPLOAD_PROBE_MS, 'queue')) throw err
+    const guard = await ensureComfyForRender({
+      probe: () => checkComfyConnection(UPLOAD_PROBE_MS, 'queue'),
+      status: () => backendCall<ComfyGuardStatus>('comfyui_status').catch(() => null),
+      start: async () => { await backendCall('start_comfyui') },
+    })
+    if (guard === 'unmanaged' || guard === 'failed') throw new Error(comfyGuardMessage(guard), { cause: err })
+    return send()
+  }
+}
+const UPLOAD_PROBE_MS = 5000
+
 export async function uploadImage(file: File): Promise<string> {
   // Guard: ComfyUI's /upload/image answers an opaque HTTP 400 for an empty or
   // unreadable file. Catch the empty-blob case up front with a clear message
@@ -2843,7 +2869,10 @@ export async function uploadImage(file: File): Promise<string> {
   if (!file || file.size === 0) {
     throw new Error('Failed to upload image: the source image is empty (0 bytes), it could not be read from ComfyUI.')
   }
+  return withComfyUp(() => sendImage(file))
+}
 
+async function sendImage(file: File): Promise<string> {
   // ComfyUI saves the file under the multipart filename and opens it with PIL by
   // extension, so it 400s on a missing/extension-less/odd name. Send an explicit,
   // sanitised filename with a real image extension rather than trusting file.name
@@ -2928,6 +2957,10 @@ export async function uploadMediaFile(blob: Blob, name: string): Promise<string>
   if (!blob || blob.size === 0) {
     throw new Error('Failed to upload media: the file is empty (0 bytes).')
   }
+  return withComfyUp(() => sendMediaFile(blob, name))
+}
+
+async function sendMediaFile(blob: Blob, name: string): Promise<string> {
   const base = (name || '').replace(/^.*[\\/]/, '').trim() || 'lu_media'
   const dot = base.lastIndexOf('.')
   const stem = (dot > 0 ? base.slice(0, dot) : base).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64) || 'lu_media'

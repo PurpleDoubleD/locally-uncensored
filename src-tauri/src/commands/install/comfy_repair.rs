@@ -83,7 +83,7 @@ pub(crate) fn retired_is_worth_restoring(retired: Option<&Path>) -> bool {
 /// outputs and custom nodes are left alone. Progress goes through the same
 /// install_status slot, so install_comfyui_status polling just works.
 #[tauri::command]
-pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+pub fn repair_comfyui_env(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     if !crate::commands::process::comfy_supported_here() {
         return Err(crate::commands::process::MACOS_COMFY_REFUSAL.to_string());
     }
@@ -136,15 +136,6 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
         install.logs.push("Repairing the ComfyUI environment...".to_string());
     }
     info!("comfyui env repair start");
-    // A tracked child would hold venv files open on Windows; it is dead or
-    // dying anyway (the repair only runs after a startup crash).
-    {
-        let mut proc = state.comfy_process.lock().unwrap();
-        if let Some(mut child) = proc.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
     state.comfyui_install_cancel.store(false, Ordering::SeqCst);
     let cancel_flag = state.comfyui_install_cancel.clone();
     let install_status = state.install_status.clone();
@@ -164,6 +155,15 @@ pub fn repair_comfyui_env(state: State<'_, AppState>) -> Result<serde_json::Valu
                 s.logs.push(msg.to_string());
             }
         };
+
+        // A209: this used to kill the tracked ComfyUI unasked, "dead or dying
+        // anyway". It is not when it renders, and Settings offered the button
+        // during a render.
+        let state = app.state::<AppState>();
+        if let Err(why) = clear_own_comfyui_for_repair(&state) {
+            update("error", &why);
+            return;
+        }
 
         // Set when `pip install -r requirements.txt` failed and the run carried
         // on with the packages LU knows about. Folder plus reason, so the live
@@ -848,6 +848,31 @@ fn ensure_comfyui_stopped_for_update(state: &State<'_, AppState>) -> Result<(), 
     }
 }
 
+/// The same line for Repair environment: LU's own ComfyUI goes when it is idle
+/// or never came up, and stays when it renders. One that LU did not start is
+/// left alone, as before.
+pub(crate) fn clear_own_comfyui_for_repair(state: &AppState) -> Result<(), String> {
+    match stop_own_idle_comfyui(state) {
+        OwnComfyStop::Stopped | OwnComfyStop::Foreign => Ok(()),
+        OwnComfyStop::NotRunning => {
+            // Alive without a port: a start that hangs. It would hold the
+            // files of the environment open on Windows.
+            if state.comfy_process.lock().is_ok_and(|p| p.is_some()) {
+                crate::commands::process::stop_comfyui_blocking(state)?;
+            }
+            Ok(())
+        }
+        OwnComfyStop::Busy | OwnComfyStop::QueueUnknown(_) => Err(REPAIR_BUSY_REFUSAL.to_string()),
+        OwnComfyStop::StopFailed(e) => Err(e),
+        OwnComfyStop::StillRunning => {
+            Err("ComfyUI did not stop, so the repair was not started. Nothing was changed.".to_string())
+        }
+    }
+}
+
+const REPAIR_BUSY_REFUSAL: &str = "ComfyUI is working on something right now, so the repair was not started. \
+     Wait for it to finish, or stop it first. Nothing was changed.";
+
 /// What became of the ComfyUI on the configured port when a job asked for it
 /// to be out of the way.
 pub(crate) enum OwnComfyStop {
@@ -877,7 +902,7 @@ pub(crate) fn stop_own_idle_comfyui(state: &AppState) -> OwnComfyStop {
         return OwnComfyStop::NotRunning;
     }
     let port = *state.comfy_port.lock().unwrap();
-    let port_occupied = crate::commands::process::is_comfyui_running_on_port(port);
+    let port_occupied = crate::commands::process::comfyui_serves_port(state, port);
 
     // Peeked, never taken: the actual stop happens inside
     // `stop_comfyui_blocking` below, in its own single lock. Reading the

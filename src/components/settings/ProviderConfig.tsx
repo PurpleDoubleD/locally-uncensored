@@ -34,6 +34,9 @@ import { providerBadgeClass } from '../../lib/provider-badge'
 import { engineNoticeDismissed as engineNoticeDismissedThisSession, dismissEngineNoticeForSession, resetEngineNoticeDismissal } from '../../lib/engine-notice-session'
 import { TextArea } from '../ui/TextArea'
 
+/** How often the page asks a local server whether it is still there. */
+export const PROVIDER_RECHECK_MS = 5_000
+
 const isTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__
 
 /** What a slot in the provider list may show and let the user change. */
@@ -245,6 +248,29 @@ export function ProviderSettings() {
     }
     checkAll()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A209: Ollama, LM Studio and the like were asked once, and the dot stayed
+  // green after they had gone. Only servers on this side: a cloud provider's
+  // check can cost a request. The LU Engine has its own live answer above.
+  const recheck = useRef<() => Promise<void>>(async () => {})
+  useEffect(() => {
+    recheck.current = async () => {
+      if (document.hidden || testing) return
+      for (const id of Object.keys(providers) as ProviderId[]) {
+        const shown = statuses[id]
+        if (!providers[id].enabled || !providers[id].isLocal || liveSlotStatus(id, providers[id], engineAnswer)) continue
+        if (shown !== 'connected' && shown !== 'no-models' && shown !== 'failed') continue
+        const reachable = await getProvider(id).checkConnection().catch(() => false)
+        if (reachable !== (shown === 'failed')) continue
+        const now = await probeSlot(id)
+        setStatuses(prev => (prev[id] === shown ? { ...prev, [id]: now } : prev))
+      }
+    }
+  })
+  useEffect(() => {
+    const timer = setInterval(() => { void recheck.current() }, PROVIDER_RECHECK_MS)
+    return () => clearInterval(timer)
+  }, [])
 
   // Get all enabled providers
   const enabledProviderIds = (Object.keys(providers) as ProviderId[]).filter(id => providers[id].enabled)

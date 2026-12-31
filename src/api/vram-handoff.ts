@@ -94,6 +94,7 @@ import { PaceTracker, overBudget, renderBudgetNotice, renderTimeoutNotice, warmu
 import { asComfyGpuMode } from '../lib/comfy-cpu-banner'
 import { comfyHoldsNoVram } from '../lib/comfy-device'
 import { log } from '../lib/logger'
+import { onComfyEndedInRun } from '../lib/comfy-ended'
 import { renderStallLimitMs } from '../lib/tool-timeout'
 import { aspectFrame, parseAspectRatio } from '../lib/aspect-frame'
 import { buildWithFixups, wasDeclined } from '../lib/render-fixups'
@@ -1971,8 +1972,18 @@ async function pollAndExtract(promptId: string, prompt: string, kindLabel: strin
     }
   })
   void comfyWS.connect().catch(() => { /* degrade to the flat deadline */ })
+  // A209: LU starts it again within seconds, and a ComfyUI that answers again
+  // before the next look knows nothing of this render.
+  const ended: { restarted?: boolean }[] = []
+  const offEnded = onComfyEndedInRun((end) => { ended.push(end) })
   try {
     for (;;) {
+      if (ended.length > 0) {
+        const elapsedMs = Date.now() - startedAt
+        log.warn('vram_handoff.comfy_died_mid_render', { promptId, elapsedMs })
+        const back = ended[0].restarted === true ? ' LU is starting ComfyUI again by itself.' : ''
+        return comfyDiedNotice(kindLabel, elapsedMs, await comfyCrash()) + back
+      }
       const deadline = startedAt + timeoutMs
         + loadPhaseGraceMs(comfyWS.connected, startedAt, firstOwnProgressAt, Date.now(), warmupBudgetMs(promptAlive))
         + finishGraceUsed
@@ -2045,7 +2056,7 @@ async function pollAndExtract(promptId: string, prompt: string, kindLabel: strin
       const probeGap = comfyMisses > 0 ? COMFY_RECHECK_MS : COMFY_PROBE_EVERY_MS
       if (Date.now() - comfyProbedAt >= probeGap) {
         comfyProbedAt = Date.now()
-        const alive = await raceCancel(checkComfyConnection())
+        const alive = await raceCancel(checkComfyConnection(undefined, 'queue'))
         if (alive === CANCELLED) return `${kindLabel} generation cancelled.`
         comfyMisses = alive ? 0 : comfyMisses + 1
         if (comfyMisses >= 2) {
@@ -2073,6 +2084,7 @@ async function pollAndExtract(promptId: string, prompt: string, kindLabel: strin
     }
   } finally {
     offProgress()
+    offEnded()
     // The job is settled (delivered, failed, abandoned or cancelled): a later
     // Stop must not go looking for it in ComfyUI's queue, where the id may by
     // then belong to nothing — or, after a wrap, to somebody else's work.

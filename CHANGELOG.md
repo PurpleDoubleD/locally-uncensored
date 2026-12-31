@@ -79,7 +79,8 @@ catalogue.
 - **ComfyUI that closes during a run (#368).** LU reads how it ended and
   says it in words: out of graphics memory, out of memory, closed by the
   system, or the crash code, with a way out. It starts ComfyUI again by
-  itself, at most twice in ten minutes; the run is not repeated on its own.
+  itself, at most twice in ten minutes, and sends the run again when it starts
+  with safer memory settings.
   What ComfyUI prints now goes to comfyui.log next to the LU log, reachable
   under Settings, General, Troubleshoot.
 - **Web search (#294).** Questions whose answer changes over time search the
@@ -94,6 +95,21 @@ catalogue.
   for a character, Swap, Motion and Scene.
 - **The LTX 2.5 Frames slider** ends at 241, where a run stops, on the
   computer and the phone.
+- **ComfyUI on small graphics cards (#368).** On cards under 14 GB LU starts
+  ComfyUI without its model compiler, which could close ComfyUI when the card
+  was full. A larger card gets the same after its first crash in a run.
+- **ComfyUI's status follows ComfyUI (#368).** When it closes, by a crash or
+  from outside, Create and Settings say so within a second and LU starts it
+  again by itself, at most twice in ten minutes. Before, LU went on as if it
+  ran until you started it by hand. A run no longer waits for a ComfyUI that
+  came back without it.
+- **A look at Settings during a render** shows ComfyUI as running, busy, no
+  longer as stopped. "Repair environment" leaves a ComfyUI alone that is
+  rendering; it used to close it without asking (#368).
+- **The dot of Ollama, LM Studio and other local servers** under Settings,
+  Providers follows the server while the page is open.
+- **An image added while ComfyUI is down** starts it and waits, instead of
+  failing with "Could not load the image" (#368).
 - **Own workflows with a custom sampler** take the run's seed. Thanks to
   HEOJUNFO (#352).
 - **Ollama vision** comes from what Ollama reports, not from the name. Thanks

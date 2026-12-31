@@ -53,7 +53,7 @@ export function recoverGalleryUrl(item: GalleryItem): void {
     // back by itself when it does, see setComfyRunning), or an engine that
     // answers and no longer has the file.
     if (!item.unavailable) {
-      void checkComfyConnection().catch(() => false).then((up) => {
+      void checkComfyConnection(undefined, 'queue').catch(() => false).then((up) => {
         useCreateStore.getState().updateGalleryItem(item.id, { unavailable: true, unavailableReason: up ? 'gone' : 'offline' })
         if (!up) {
           useCreateStore.getState().setComfyRunning(false)
@@ -99,7 +99,7 @@ function watchForEngine(): void {
       engineWatch = null
       return
     }
-    void checkComfyConnection().catch(() => false).then((up) => {
+    void checkComfyConnection(undefined, 'queue').catch(() => false).then((up) => {
       if (up) useCreateStore.getState().setComfyRunning(true)
     })
   }, 10_000)

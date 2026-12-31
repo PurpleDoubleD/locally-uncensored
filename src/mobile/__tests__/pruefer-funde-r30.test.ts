@@ -113,6 +113,7 @@ const ALLOWED: readonly Allowed[] = [
     reason: 'Desktop only: the phone loads the file but never takes the path that shows this (ComfyUI, the image and video engine of a Mac, Piper, benchmarks, the slash command /compact, the desktop catalogue and release notes; the phone has its own in strings/release-notes.ts) or it is a log line.',
     at: {
       'lib/render-budget.ts': ['Your card is AMD and LU installs a ROCm PyTorch'],
+      'lib/comfy-crash.ts': ['so LU leaves it off for now'],
       'lib/comfy-cpu-banner.ts': ['LU installs AMD\'s own ROCm build of PyTorch'],
       'lib/plugins/rea.ts': ['The REA package is not on this computer yet'],
       'api/comfyui.ts': ['Wan 2.2 VACE Fun needs its own VAE', 'Phantom needs its own subject reference workflow', 'MAGREF needs its own masked reference workflow', 'Reference model, not supported yet'],

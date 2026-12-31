@@ -52,7 +52,7 @@ test('local engine: a result shows its prompt in the big view and in the lightbo
     const invoke = w.__TAURI_INTERNALS__.invoke
     w.__TAURI_INTERNALS__.invoke = (command, args) => {
       const url = String(args?.url ?? '')
-      if (command === 'proxy_localhost' && url.includes('/system_stats')) return Promise.resolve(JSON.stringify({ devices: [] }))
+      if (command === 'proxy_localhost' && /:8188\/(system_stats|prompt)$/.test(url)) return Promise.resolve(JSON.stringify({ devices: [] }))
       return invoke(command, args)
     }
   }, [[

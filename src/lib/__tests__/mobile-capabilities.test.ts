@@ -154,7 +154,7 @@ describe('the call sites ask the capability, not the platform', () => {
   it('useModels gates the ComfyUI probe and its retry on hasComfy', () => {
     const s = src('hooks/useModels.ts')
     expect(s).toContain('if (!hasComfy()) return')
-    expect(s).toContain('const comfyOk = hasComfy() && (await checkComfyConnection())')
+    expect(s).toContain('const comfyOk = hasComfy() && (await checkComfyConnection(undefined, \'queue\'))')
     expect(s).not.toMatch(/isMacOS\(\)/)
   })
 

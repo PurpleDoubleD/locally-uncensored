@@ -6,6 +6,7 @@ import { useCloudNoticeStore, CLOUD_RETENTION_DAYS, shouldShowRetentionNotice } 
 import { useComfyNoticeStore } from '../../../stores/comfyNoticeStore'
 import { loadComfyCorsSignature, shouldShowCorsNotice } from '../../../lib/comfy-cors-notice'
 import { comfyIdleNotice, shouldWatchComfyIdle, IDLE_WATCH_INTERVAL_MS, IDLE_STARTING } from '../../../lib/comfy-idle-watch'
+import { onComfyEnded } from '../../../lib/comfy-ended'
 import type { ComfyGuardStatus } from '../../../lib/comfy-restart-guard'
 import { anyInstallRunning, subscribeInstallRuns } from '../../../lib/model-install-runs'
 import { useComfyInstallStore } from '../../../stores/comfyInstallStore'
@@ -85,7 +86,7 @@ function CreateExperimentalInner() {
   const lipsyncModelList = useCreateStore((s) => s.lipsyncModelList)
   const motionModelList = useCreateStore((s) => s.motionModelList)
   const upscaleModelList = useCreateStore((s) => s.upscaleModelList)
-  const { modelLoadError, connected, modelsLoaded, mlxMissing, comfyOnCpu, comfyCpuBanner, comfyCpuFitLine, comfyCpuFit } = useCreateExp()
+  const { modelLoadError, connected, checkConnection, modelsLoaded, mlxMissing, comfyOnCpu, comfyCpuBanner, comfyCpuFitLine, comfyCpuFit } = useCreateExp()
 
   // P9: AdvancedDrawer needs the same studioModel Composer.tsx derives
   // (Portplan Abschnitt 3b), so the Expert drawer shows StudioParams instead
@@ -210,6 +211,8 @@ function CreateExperimentalInner() {
   // Until the first look came back, nobody knows whether ComfyUI is starting.
   const [comfyLooked, setComfyLooked] = useState(false)
   const idleTimerRef = useRef<(() => void) | null>(null)
+  const askAgain = useRef(checkConnection)
+  useEffect(() => { askAgain.current = checkConnection })
   useEffect(() => {
     let cancelled = false
     const clear = () => { if (!cancelled) { setIdleNotice(''); setComfyLooked(true) } }
@@ -220,11 +223,19 @@ function CreateExperimentalInner() {
       const { backendCall } = await import('../../../api/backend')
       const look = async () => {
         const st = await backendCall<ComfyGuardStatus>('comfyui_status').catch(() => null)
-        if (!cancelled) { setIdleNotice(comfyIdleNotice(st)); setComfyLooked(true) }
+        if (cancelled) return
+        setIdleNotice(comfyIdleNotice(st)); setComfyLooked(true)
+        // The notice and the rest of the tab follow the same answer (A209).
+        // This also covers a ComfyUI that LU did not start and does not watch.
+        if (typeof st?.running === 'boolean' && st.running !== useCreateStore.getState().comfyRunning) void askAgain.current()
       }
       await look()
+      if (cancelled) return
       const timer = setInterval(() => { void look() }, IDLE_WATCH_INTERVAL_MS)
-      idleTimerRef.current = () => clearInterval(timer)
+      // Not on the clock when something happened: it ended, or it is back.
+      const offEnded = onComfyEnded(() => { void look() })
+      const offStore = useCreateStore.subscribe((s, p) => { if (s.comfyRunning !== p.comfyRunning) void look() })
+      idleTimerRef.current = () => { clearInterval(timer); offEnded(); offStore() }
     })()
     return () => { cancelled = true; idleTimerRef.current?.(); idleTimerRef.current = null }
   }, [backend, isGenerating, luIsRestartingComfy])

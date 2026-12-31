@@ -46,6 +46,8 @@ const backendCall = vi.fn()
 const getActiveAgentModel = vi.fn()
 let isOllamaLocalReturn = true
 
+const ended = vi.hoisted(() => ({ tell: null as null | ((end: unknown) => void) }))
+vi.mock('../../lib/comfy-ended', () => ({ onComfyEndedInRun: (cb: (end: unknown) => void) => { ended.tell = cb; return () => { ended.tell = null } } }))
 vi.mock('../backend', () => ({
   backendCall: (...a: unknown[]) => backendCall(...a),
   localFetch: (...a: unknown[]) => localFetch(...a),
@@ -818,6 +820,20 @@ describe('pollAndExtract — a dead ComfyUI ends the wait, with the reason', () 
 
     expect(out).toMatch(/ComfyUI stopped responding/i)
     expect(out).toMatch(/Create tab/)
+  }, 20_000)
+
+  it('A209: stops when ComfyUI ended, even though LU has it answering again already', async () => {
+    getActiveAgentModel.mockReturnValue({ name: 'gpt-4o', providerId: 'openai', remote: false })
+    getImageModels.mockResolvedValue([{ name: 'sdxl.safetensors', type: 'sdxl', source: 'checkpoint' }])
+    buildDynamicWorkflow.mockResolvedValue({})
+    submitWorkflow.mockResolvedValue('pid-back')
+    getHistory.mockResolvedValue(null)
+    checkComfyConnection.mockResolvedValue(true)
+
+    const run = vramHandoffGenerate('image', { prompt: 'a cat' })
+    await vi.waitFor(() => expect(ended.tell).toBeTruthy(), { timeout: 10_000 })
+    ended.tell!({ state: 'exited', exit: { kind: 'crash' }, restarted: true })
+    expect(await run).toMatch(/LU is starting ComfyUI again/)
   }, 20_000)
 
   it('NEGATIVE CONTROL: one flaky probe during a heavy sampler step kills nothing', async () => {

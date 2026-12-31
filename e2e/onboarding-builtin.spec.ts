@@ -26,7 +26,7 @@ test('small GPU keeps the 7B starter visible with a memory advisory', async ({ p
   await page.addInitScript(() => {
     const bridge = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args: { url?: string }) => Promise<unknown> } }).__TAURI_INTERNALS__
     const invoke = bridge.invoke
-    bridge.invoke = (command, args) => command === 'proxy_localhost' && args?.url?.includes('/system_stats')
+    bridge.invoke = (command, args) => command === 'proxy_localhost' && /:8188\/(system_stats|prompt)$/.test(args?.url ?? '')
       ? Promise.resolve(JSON.stringify({ devices: [{ name: 'Test GPU', type: 'cuda', vram_total: 2 * 1024 ** 3 }] }))
       : invoke(command, args)
   })
