@@ -54,7 +54,7 @@ import {
 import { getJob } from '../../../api/cloud/jobs'
 import { SwapFrameBuild, SwapFramePicker, useSwapFirstFrame } from './SwapFrameSteps'
 import { CharacterPick, HubLine, UploadLine } from './hub/HubParts'
-import { hubPortrait, hubPortraitName } from './hub/hubCharacters'
+import { hubPortrait } from './hub/hubCharacters'
 import { HUB_SWAP_SOON } from '../../../lib/create/character-hub'
 import { useCharacterHubReleased } from '../../../lib/create/character-hub-release'
 import { mediaSeconds } from './useStudioPrice'
@@ -1696,7 +1696,7 @@ function CloudExtendControls() {
 function PortraitLine({ empty }: { empty: string }) {
   const source = useCreateStore((s) => s.source)
   const setSource = useCreateStore((s) => s.setSource)
-  const name = hubPortraitName(source?.url)
+  const name = source?.character?.name ?? null
   return (
     <HubLine data-portrait-line>
       <span className="hub-text w-[110px] shrink-0">Character</span>

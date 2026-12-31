@@ -1,4 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Remote memory revocation proof</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Remote memory revocation proof</title>
+<!-- The app fixes the root to the window and the settings page scrolls inside it. Here the settings stand alone, so the page
+     itself grows. Without this the proof buttons lay over "Add Memory" and took its click. -->
+<style>html,body{height:auto!important;overflow:auto!important}#root,#root>*{height:auto!important;min-height:0!important}</style></head>
 <body><div id="root"></div><button id="start">Start proof remote session</button><button id="stop">Stop proof remote session</button><pre id="stop-result"></pre><pre id="remote-state"></pre>
 <script type="module" src="/e2e/remote-memory-proof.ts"></script></body></html>

@@ -132,14 +132,16 @@ export function createOnlineMonitor(deps: OnlineMonitorDeps): OnlineMonitor {
     timer = null
   }
 
+  function noLink(): OnlineSnapshot {
+    misses = 0
+    publish({ online: false, state: 'offline' })
+    // The browser tells when a link is back; the timer is only the net under it.
+    if (listeners.size > 0) schedule(OFFLINE_BACKOFF_MS[OFFLINE_BACKOFF_MS.length - 1])
+    return snapshot
+  }
+
   async function runProbe(): Promise<OnlineSnapshot> {
-    if (!deps.linkExists()) {
-      misses = 0
-      publish({ online: false, state: 'offline' })
-      // The browser tells when a link is back; the timer is only the net under it.
-      if (listeners.size > 0) schedule(OFFLINE_BACKOFF_MS[OFFLINE_BACKOFF_MS.length - 1])
-      return snapshot
-    }
+    if (!deps.linkExists()) return noLink()
     if (deps.probeWanted && !deps.probeWanted()) {
       // Cloud is off: the link is the whole answer, nobody is asked and no timer runs.
       misses = 0
@@ -154,6 +156,10 @@ export function createOnlineMonitor(deps: OnlineMonitorDeps): OnlineMonitor {
       ok = false
     }
     if (disposed) return snapshot
+    // The link went while the probe was out. Its answer is from before that,
+    // and taking it put the app back online, without a network, until the next
+    // probe 45 s later: Create stayed open and a run went nowhere.
+    if (!deps.linkExists()) return noLink()
     if (ok) {
       misses = 0
       backoff = 0

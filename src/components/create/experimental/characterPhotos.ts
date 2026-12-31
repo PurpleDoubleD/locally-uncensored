@@ -5,6 +5,7 @@ import { useCreateStore } from '../../../stores/createStore'
 import { MAX_STORED_REFERENCES } from '../../../lib/edit-references'
 import { frameFileName } from '../../../lib/video-frames'
 import { loadImageRef } from './loadImage'
+import type { ImageRef } from '../../../lib/image-ref'
 import { mediaRefFrom } from './mediaRef'
 
 function asFiles(name: string, photos: readonly Blob[]): File[] {
@@ -19,8 +20,16 @@ function asFiles(name: string, photos: readonly Blob[]): File[] {
  * every other tab switches to Edit and starts over with these photos. A model
  * shows and sends only as many photos as it reads.
  * Returns how many photos were loaded.
+ *
+ * The Character area says whose photos these are (`character`) and whether
+ * they are still wanted once they are read (`wanted`): the user may have gone
+ * on to another character or another tab by then.
  */
-export async function loadPhotosAsReferences(name: string, photos: readonly Blob[]): Promise<number> {
+export async function loadPhotosAsReferences(
+  name: string,
+  photos: readonly Blob[],
+  area: { character?: ImageRef['character']; wanted?: () => boolean } = {},
+): Promise<number> {
   const st = useCreateStore.getState()
   const intent = st.intent()
   const stays = intent === 'edit' || intent === 'animate'
@@ -29,8 +38,12 @@ export async function loadPhotosAsReferences(name: string, photos: readonly Blob
   const room = keepSource ? MAX_STORED_REFERENCES - st.references.length : MAX_STORED_REFERENCES + 1
   const files = asFiles(name, photos).slice(0, Math.max(0, room))
   if (files.length === 0) return 0
-  const refs = []
-  for (const file of files) refs.push(await loadImageRef(file))
+  const refs: ImageRef[] = []
+  for (const file of files) {
+    const ref = await loadImageRef(file)
+    if (area.wanted && !area.wanted()) return 0
+    refs.push(area.character ? { ...ref, character: area.character } : ref)
+  }
   const now = useCreateStore.getState()
   if (keepSource && now.source) {
     now.setReferences([...now.references, ...refs].slice(0, MAX_STORED_REFERENCES))

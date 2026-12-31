@@ -18,7 +18,7 @@ import type { MemoryType, MemoryFile } from '../../types/agent-mode'
 import { useCloudAuthStore } from '../../stores/cloudAuthStore'
 import { synchronizeMemoryCollection, type MemorySyncResolution } from '../../lib/memory-sync'
 import { reviewPreviousMemories, finalizePreviousMemories, type LegacyMemoryReview } from '../../lib/memory-legacy'
-import { MemoryRowDelete, MemoryUndoBar, useMemoryUndo } from '../chat/MemoryDelete'
+import { MemoryRowDelete, MemoryUndoBar, memoriesWord, useMemoryUndo } from '../chat/MemoryDelete'
 import { MemoryEmbedModel } from './MemoryEmbedModel'
 import { MemoryMoveBar } from './MemoryMoveBar'
 import { InlineToggle } from './InlineToggle'
@@ -532,6 +532,10 @@ function MemorySettingsPanel() {
       <p className="t-micro text-gray-500 pt-3">Mark sensitive memories to exclude them from AI requests and embeddings. This does not detect secrets automatically or erase earlier requests. Markdown export omits sensitive and project-scoped entries; JSON export preserves their flags and scope.</p>
       <p className="t-micro text-gray-500 py-2" role="note">Remote sessions can retain previously shared memory in their prompts. This control cannot revoke those copies. End the remote session before handling sensitive data.</p>
       {remoteMemoryNotice && <p role="status" className="text-sm text-red-600 dark:text-red-300">{remoteMemoryNotice}</p>}
+      {/* The size of the collection, outdated ones included. It went with the
+          old head line (56e636780), and with it the only place that shows
+          whether an import added something. */}
+      {entries.length > 0 && <p className="t-micro text-gray-500 pb-1" data-testid="memory-count">{memoriesWord(entries.length)}</p>}
       <div className="relative">
         <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
         <input
