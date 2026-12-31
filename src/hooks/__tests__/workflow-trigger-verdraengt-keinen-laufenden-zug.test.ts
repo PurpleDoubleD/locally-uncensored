@@ -136,7 +136,7 @@ describe('R2-1: ein "run workflow" mitten in einem laufenden Agentenzug derselbe
 
     const { result } = renderHook(() => useAgentChat())
 
-    let runA!: Promise<void>
+    let runA!: Promise<unknown>
     await act(async () => {
       runA = result.current.sendAgentMessage('task-A')
       await tick()

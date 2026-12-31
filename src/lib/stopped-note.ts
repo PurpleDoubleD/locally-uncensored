@@ -1,3 +1,4 @@
+import { v4 as uuid } from 'uuid'
 import { useChatStore } from '../stores/chatStore'
 
 /**
@@ -17,4 +18,17 @@ export function noteStoppedIfEmpty(conversationId: string | null | undefined, me
   const shows = (msg.agentBlocks ?? []).some((b) => b.phase === 'tool_call' || (b.phase === 'answer' && b.content.trim()))
   if (shows) return
   useChatStore.getState().updateMessageContent(conversationId, messageId, STOPPED_NOTE)
+}
+
+/**
+ * The same for a run stopped before its answer was even begun: the message
+ * stands last in the chat and gets the line under it. Not once something newer
+ * is there.
+ */
+export function noteStoppedUnanswered(conversationId: string): void {
+  const last = useChatStore.getState().conversations.find((c) => c.id === conversationId)?.messages.at(-1)
+  if (last?.role !== 'user') return
+  useChatStore.getState().addMessage(conversationId, {
+    id: uuid(), role: 'assistant', content: STOPPED_NOTE, timestamp: Date.now(),
+  })
 }

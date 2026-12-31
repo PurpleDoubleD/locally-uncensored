@@ -37,7 +37,9 @@ import { setExplicitFanout } from '../api/agents/sub-agent'
 import { appendTaskReport } from '../lib/agent-task-report'
 import { finishWithoutTools, finishSection } from '../lib/agent-core/finish'
 import { useProviderStore } from '../stores/providerStore'
-import { networkHint, runErrorKind } from '../lib/agent-core/run-error'
+import { CLOUD_SIGN_IN_AGAIN, networkHint, runErrorKind } from '../lib/agent-core/run-error'
+import { SEND_RETURNED, sendDuringRun, sendLands, sendWithoutModel } from '../lib/send-lands'
+import { untilAbandoned } from '../lib/run-abandon'
 import { publishStepBreakdown } from '../stores/contextBreakdownStore'
 import { appendSteers } from '../lib/agent-core/steer'
 import { useSteerStore } from '../stores/steerStore'
@@ -46,7 +48,7 @@ import { useAgentGoalStore, renderGoalSection } from '../stores/agentGoalStore'
 import { endLoopUnlessRearmed, useAgentLoopStore } from '../stores/agentLoopStore'
 import { beginRun, isRunStopped, stopRun } from '../lib/run-stop'
 import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
-import { noteStoppedIfEmpty } from '../lib/stopped-note'
+import { noteStoppedIfEmpty, noteStoppedUnanswered } from '../lib/stopped-note'
 import { renderApprovalPreview } from './codexShellGate'
 import { codexAsksBefore } from '../lib/agent-approval-policy'
 import { reachCardFor, reachModeFor, reachPossible, secretRefusalFor } from '../lib/agent-reach-live'
@@ -443,7 +445,8 @@ export function useCodex() {
     },
   ) => {
     const { activeModel } = useModelStore.getState()
-    if (!activeModel) return
+    const own = !opts?.loop && !opts?.hiddenUser
+    if (!activeModel) return sendWithoutModel(own)
 
 
     // Coding-Agent slash commands (2026-06-12): "/review", "/commit",
@@ -506,8 +509,11 @@ export function useCodex() {
     // shared nothing and left the first one stoppable only through a
     // signal `registerAborter` had already overwritten.
     if (activeCodexRuns.has(convId)) {
+      // Never dropped: it waits in the queue the run reads (lib/send-lands).
+      // A pass of /loop and a wake-up are the app's own and come again.
       log.info('codex.duplicate_send_blocked', { activeModel, convId })
-      return
+      if (!own) return
+      return sendDuringRun(convId, rawInstruction, !!opts?.files?.length)
     }
     const runToken = Symbol('codex-run')
     activeCodexRuns.set(convId, runToken)
@@ -531,18 +537,33 @@ export function useCodex() {
     // here on (workspace resolution, RAG, memory, the tool loop, the /loop
     // driver) runs inside runInLane's body, so a local run that has to wait
     // for the built-in engine's one llama-server slot has not touched the
-    // chat store yet when it is queued. `queueAbort` starts null because the
-    // real AbortController is not created until deep inside the body (after
-    // messages are assembled); it is filled in the moment that happens, so
-    // the rare window between "granted the lane" and "the body registered
-    // its own aborter" still has something to reach if Stop lands there.
+    // chat store yet when it is queued.
     // 'cancelled-while-queued' (Stop while still waiting) skips the body and
     // its own finally entirely, so the guard claimed above is freed here.
     const lane = laneOf(activeModel, currentLaneFacts())
-    let queueAbort: AbortController | null = null
+    const abort = new AbortController()
+    // Is the instruction in the transcript yet? If the run ends before that,
+    // the text goes back into the field.
+    let userShown = false
     const laneOutcome = await runInLane(
-      { conversationId: convId, lane, abort: () => queueAbort?.abort() },
-      async (heldLocalLane) => {
+      { conversationId: convId, lane, abort: () => abort.abort() },
+      (heldLocalLane) => untilAbandoned((async () => {
+
+    // The chat is busy from here, not from the first request on. Everything
+    // below that asks the disk, the engine or the system used to run behind a
+    // composer that still showed Send: a step that hung there had no Stop, and
+    // each further message was dropped (Discord, 30.12.2026).
+    setIsRunning(true)
+    useGenerationStore.getState().setGenerating(convId, true)
+    useGenerationStore.getState().registerAborter(convId, () => {
+      abort.abort()
+      // Blocker 4 (review-lanes.md): scoped to THIS conversation's own media
+      // generation. Passed bare (no arg) this used to cancel whichever
+      // generation happened to be running app-wide, so Stop in one Code
+      // conversation could kill an image/video another conversation's agent
+      // was still producing.
+      requestGenerationCancel(convId)
+    })
 
     const memoryScope = store.conversations.find(c => c.id === convId)?.memoryScope
     const memoryChatOff = store.conversations.find(c => c.id === convId)?.memoryOff === true
@@ -577,6 +598,25 @@ export function useCodex() {
     // message can no longer move the folder out from under a running agent
     // (counter-check round 2, 2026-08-29). See api/workspace-slug.ts.
     const convForSlug = store.conversations.find((c) => c.id === convId)
+    // In the transcript before the first step that can take its time. A
+    // command has its own lines below, files need the folder first.
+    const showUserMessage = (files?: FileAttachment[]) => {
+      if (userShown) return
+      userShown = true
+      // For a slash command the UI shows the raw "/cmd args" (displayContent)
+      // while the model receives the expansion.
+      useChatStore.getState().addMessage(convId!, {
+        id: uuid(), role: 'user', timestamp: Date.now(),
+        // With files: the instruction plus one summary block per file, and the
+        // typed text as what the transcript shows.
+        ...fileMessageFields(instruction, files, 'workspace'),
+        ...(displayInstruction ? { displayContent: displayInstruction } : {}),
+        ...(opts?.hiddenUser ? { hidden: true } : {}),
+      })
+    }
+    if (!slash && !opts?.files?.length) showUserMessage()
+    // The commands LU answers itself write their own lines.
+    if (slash?.command.handledLocally) userShown = true
     const workspaceSlug = await resolveChatWorkspaceSlug(convId, convForSlug?.title)
 
     // Multi-Repo Agent (B15) + Codex/Agent workspace unification (B17):
@@ -650,7 +690,6 @@ export function useCodex() {
           content: compactOutcomeMessage(outcome), timestamp: Date.now(),
         })
       }
-      activeCodexRuns.delete(convId)
       return
     }
 
@@ -663,7 +702,6 @@ export function useCodex() {
       useChatStore.getState().addMessage(convId, {
         id: uuid(), role: 'system', notice: 'info', content: lastRequestUsageNotice(messages), timestamp: Date.now(),
       })
-      activeCodexRuns.delete(convId)
       return
     }
 
@@ -675,7 +713,6 @@ export function useCodex() {
       useChatStore.getState().addMessage(convId, {
         id: uuid(), role: 'assistant', content: res.message, timestamp: Date.now(),
       })
-      activeCodexRuns.delete(convId)
       return
     }
 
@@ -687,6 +724,7 @@ export function useCodex() {
       slash,
     })
     if (modeRefusal) {
+      userShown = true
       useChatStore.getState().addMessage(convId, {
         id: uuid(), role: 'user', content: rawInstruction, timestamp: Date.now(),
       })
@@ -694,7 +732,6 @@ export function useCodex() {
         id: uuid(), role: 'assistant', timestamp: Date.now(),
         content: modeRefusal,
       })
-      activeCodexRuns.delete(convId)
       return
     }
 
@@ -749,16 +786,9 @@ export function useCodex() {
       })
     }
 
-    // Add user message to chat store. For a slash command the UI shows the raw
-    // "/cmd args" (displayContent) while the model receives the expansion.
-    useChatStore.getState().addMessage(convId, {
-      id: uuid(), role: 'user', timestamp: Date.now(),
-      // With files: the instruction plus one summary block per file, and the
-      // typed text as what the transcript shows.
-      ...fileMessageFields(instruction, attachedFiles, 'workspace'),
-      ...(displayInstruction ? { displayContent: displayInstruction } : {}),
-      ...(opts?.hiddenUser ? { hidden: true } : {}),
-    })
+    showUserMessage(attachedFiles)
+    // Stopped while it was getting ready: no answer is begun for it.
+    if (abort.signal.aborted) { endAgentRun(run); return }
 
     // Add empty assistant message. For a slash command, tag it so CodexView
     // wraps the whole step transcript in a collapsible tool-call-style window
@@ -1019,7 +1049,7 @@ export function useCodex() {
     // The only bail-out between opening the run and the try/finally that closes
     // it. Close it here too, or the run context outlives a turn that never
     // started and the next standalone tool call inherits its jail root.
-    if (!conv) { endAgentRun(run); activeCodexRuns.delete(convId); return }
+    if (!conv) { endAgentRun(run); return }
 
     diagLog('pre-loop', {
       activeModel, providerId, strategy, workDir,
@@ -1162,8 +1192,6 @@ export function useCodex() {
     }
 
     // Setup
-    const abort = new AbortController()
-    queueAbort = abort
     // Hand Stop to everything this run starts, including the nested ReAct loop
     // a delegate_task sub-agent runs (audit AGT-1). Assigned here rather than
     // in beginAgentRun because the controller does not exist that early.
@@ -1181,31 +1209,10 @@ export function useCodex() {
     const stoppedBeforeStart = isRunStopped(convId) || activeCodexRuns.get(convId) !== runToken
     if (stoppedBeforeStart) abort.abort()
     if (!stoppedBeforeStart) {
-      setIsRunning(true)
       codexStore.setThreadStatus(convId, 'running')
-      // Bind the generating flag to THIS conversation so the typing indicator +
-      // realtime counter show only in the coding chat that's actually running,
-      // not in every chat the user switches to (2026-06-12). Cleared below.
-      useGenerationStore.getState().setGenerating(convId, true)
     }
     // A run that threw mid-call left its label behind; this run starts clean.
     useRunActivityStore.getState().setActivity(convId, null)
-    // Register the abort in the STORE, not just in hook refs (audit A2). The
-    // Code view unmounts on a tab switch and the remounted hook starts with
-    // empty refs — before this, a run that survived the switch had no working
-    // Stop button and a second instruction could start a parallel loop on the
-    // same conversation. With the store aborter, stopCodex (any instance) and
-    // chat deletion both reach the real controller. Cleared in finally.
-    if (!stoppedBeforeStart) useGenerationStore.getState().registerAborter(convId, () => {
-      abort.abort()
-      // Blocker 4 (review-lanes.md): scoped to THIS conversation's own media
-      // generation. Passed bare (no arg) this used to cancel whichever
-      // generation happened to be running app-wide, so Stop in one Code
-      // conversation could kill an image/video another conversation's agent
-      // was still producing.
-      requestGenerationCancel(convId)
-    })
-
     // Architect / RepoMap pre-pass (B8 + B9). Both inject into the
     // system prompt BEFORE the first iteration and surface a visible
     // reflection block so the user can see what context the editor
@@ -1348,7 +1355,7 @@ export function useCodex() {
     // resolver below reads the started ctx as this run's budget. The coding
     // loop carries the same tool catalogue that outgrows the 8192 default.
     try {
-      await ensureBuiltinAgentCtx(modelToUse)
+      if (providerId === 'openai') await ensureBuiltinAgentCtx(modelToUse)
     } catch { /* run with whatever the engine has */ }
 
     // Keyed on the raw id, like the Agent tab: an Ollama agent variant
@@ -3183,6 +3190,15 @@ export function useCodex() {
           return
         }
         const answerLength = fullContent.length
+        // No code and no status for it, the reader can do something about it.
+        if (providerId === 'lu-cloud' && (code === 'signed_out' || status === 401)) {
+          loopHalt = 'signed out of LU Cloud'
+          fullContent += `${fullContent.trim() ? '\n\n' : ''}${CLOUD_SIGN_IN_AGAIN}`
+          useChatStore.getState().updateMessageContent(convId, assistantMsg.id, fullContent)
+          useChatStore.getState().updateMessageError(convId, assistantMsg.id, { kind: 'session', detail: CLOUD_SIGN_IN_AGAIN, at: answerLength })
+          codexStore.addEvent(convId, { id: uuid(), type: 'error', content: CLOUD_SIGN_IN_AGAIN, timestamp: Date.now() })
+          return
+        }
         fullContent += `\n\nError: ${msg}${hint}`
         useChatStore.getState().updateMessageContent(convId, assistantMsg.id, fullContent)
         // The error as a field too (CA U7), like the Agent tab: the transcript
@@ -3288,7 +3304,7 @@ export function useCodex() {
       await endTurnDurably(
         () => {
           if (stillOwnsSlot) {
-            setIsRunning(false)
+            setIsRunning(activeCodexRuns.size > 0)
             useGenerationStore.getState().setGenerating(convId, false)
             codexStore.setThreadStatus(convId, 'idle')
           }
@@ -3416,23 +3432,27 @@ export function useCodex() {
         }
       }
     }
-      },
+      })(), abort.signal),
     )
-    if (laneOutcome === 'cancelled-while-queued' && activeCodexRuns.get(convId) === runToken) {
-      // Stop pulled this run out of the local lane's waiting room before the
-      // body (and its own finally, and even its own AbortController) ever
-      // existed, so the guard claimed above has to be freed here instead.
-      activeCodexRuns.delete(convId)
-    }
-    } catch (e) {
-      // Safety net for the guard claimed above: whatever threw, and from
-      // wherever in the body, this conversation must not stay locked out of
-      // sending forever. Identity-checked the same way the body's own
-      // finally is (Blocker 2 shape): a replaced slot (Stop, then an
-      // immediate resend) means a NEWER run owns `convId` now, and this
-      // must not delete that one out from under it.
-      if (activeCodexRuns.get(convId) === runToken) activeCodexRuns.delete(convId)
-      throw e
+    if (laneOutcome === 'cancelled-while-queued') log.info('codex.cancelled_while_queued', { convId })
+    // Given back: a step that answers after all must not write it into the chat too.
+    if (own && !userShown) { userShown = true; return SEND_RETURNED }
+    if (abort.signal.aborted && !activeCodexRuns.has(convId)) noteStoppedUnanswered(convId)
+    } finally {
+      // Whatever way the body ended before its own finally (a command that
+      // needs no model, a throw, a Stop in the waiting room of the local
+      // lane), this conversation must not stay locked out of sending.
+      // Identity-checked the same way the body's own finally is (Blocker 2
+      // shape): a replaced slot (Stop, then an immediate resend) means a
+      // NEWER run owns `convId` now.
+      if (activeCodexRuns.get(convId) === runToken) {
+        activeCodexRuns.delete(convId)
+        useGenerationStore.getState().clearAborter(convId)
+        await endTurnDurably(() => {
+          setIsRunning(activeCodexRuns.size > 0)
+          if (!activeCodexRuns.has(convId!)) useGenerationStore.getState().setGenerating(convId, false)
+        })
+      }
     }
   }, [])
 
@@ -3460,7 +3480,7 @@ export function useCodex() {
     if (!opts?.loop && !opts?.hiddenUser) yieldSilentRunsTo(useModelStore.getState().activeModel)
     useCodexStore.getState().beginSend()
     try {
-      await runInstruction(rawInstruction, opts)
+      return await sendLands(rawInstruction, !opts?.loop && !opts?.hiddenUser, () => runInstruction(rawInstruction, opts))
     } finally {
       useCodexStore.getState().endSend()
     }

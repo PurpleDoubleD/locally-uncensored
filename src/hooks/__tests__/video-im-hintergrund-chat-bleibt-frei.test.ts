@@ -226,7 +226,7 @@ describe('ein langes Video haelt den Chat nicht mehr fest (A2)', () => {
     mockModel([toolZug, () => textZug('Stopped.')])
     const { result } = renderHook(() => useAgentChat())
     const convId = seed()
-    let run!: Promise<void>
+    let run!: Promise<unknown>
     await act(async () => {
       run = result.current.sendAgentMessage('make me a video of a cat')
       await new Promise((r) => setTimeout(r, 50))

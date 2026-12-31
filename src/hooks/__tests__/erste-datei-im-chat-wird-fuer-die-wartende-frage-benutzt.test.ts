@@ -168,7 +168,7 @@ describe('the first file of a chat, and a question asked while it is read', () =
     expect(useRAGStore.getState().documents[convId] ?? []).toEqual([])
 
     const { result } = renderHook(() => useChat())
-    let sent: Promise<void> = Promise.resolve()
+    let sent: Promise<unknown> = Promise.resolve()
     await act(async () => {
       sent = result.current.sendMessage(QUESTION)
       await new Promise((r) => setTimeout(r, 20))
@@ -189,7 +189,7 @@ describe('the first file of a chat, and a question asked while it is read', () =
     await act(async () => { read = pageReads(); await untilReadingRuns() })
 
     const { result } = renderHook(() => useAgentChat())
-    let sent: Promise<void> = Promise.resolve()
+    let sent: Promise<unknown> = Promise.resolve()
     await act(async () => {
       sent = result.current.sendAgentMessage(QUESTION)
       await new Promise((r) => setTimeout(r, 20))

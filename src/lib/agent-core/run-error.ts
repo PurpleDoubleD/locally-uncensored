@@ -17,6 +17,9 @@ export function networkHint(opts: { providerId: string; name?: string; baseUrl?:
   return `No connection to ${name}. Check your internet connection, then try again.`
 }
 
+/** The cloud session is gone. Said in words, with a way to sign in under it (RunErrorActions). */
+export const CLOUD_SIGN_IN_AGAIN = 'Your LU Cloud sign-in has ended. Sign in again, then send your message once more.'
+
 export function runErrorKind(opts: { message: string; status?: number; code?: string }): MessageErrorKind {
   if (opts.code === 'credits_exhausted') return 'credits'
   if (opts.code === 'signed_out' || opts.status === 401) return 'session'

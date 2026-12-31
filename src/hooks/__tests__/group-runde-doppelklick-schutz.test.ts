@@ -105,7 +105,7 @@ describe('Doppelklick-Schutz gilt jetzt auch fuer Gruppenrunden', () => {
 
     const { result } = renderHook(() => useChat())
 
-    let runFirst!: Promise<void>
+    let runFirst!: Promise<unknown>
     await act(async () => {
       // Zwei Enter direkt hintereinander, KEIN await dazwischen - genau das
       // Muster, das den Riegel synchron testen muss.

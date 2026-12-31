@@ -216,7 +216,7 @@ describe('Stop bricht nur die eigene Erzeugung ab', () => {
     // kein Aufrufer sperrt mehr wegen einer ANDEREN Unterhaltung. Die Aussage
     // dieses Tests bleibt dieselbe: kein app-weites `isGenerating`, alles
     // hier ist je-Unterhaltung.
-    expect(composer).toContain('isGenerating={busy.thisChat || queuedForLocalLane}')
+    expect(composer).toContain('isGenerating={busy.thisChat || preparing || queuedForLocalLane}')
     expect(composer).not.toContain('busyElsewhere')
     expect(composer).toContain('waitingForLocalLane={queuedForLocalLane}')
     expect(composer).not.toContain('isGenerating={isGenerating}')

@@ -63,6 +63,14 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **A message sent in the Code tab no longer disappears.** While a run was
+  getting ready, the prompt box still showed Send. If one of those steps hung,
+  every further message left the box and stood nowhere, there was no Stop, and
+  the chat stayed shut. Now the chat counts as working from the first step,
+  Stop always gives it back, and a second message waits in view. A folder
+  listing or an embedding model that never answers no longer holds a run. What
+  could not be sent goes back into the box, in Code, Agent and Chat. If the LU
+  Cloud sign-in has ended, the Code tab says so and offers to sign in.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

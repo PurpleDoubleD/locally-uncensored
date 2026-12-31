@@ -64,6 +64,8 @@ import { modelOutOfMode } from "../lib/modeGate"
 import { syncOllamaHealthFromError } from "../lib/sync-ollama-health"
 import { isThinkingCompatible, isPlainTextPlanner, declaredVision, modelNameSuggestsVision } from "../lib/model-compatibility"
 import { stripNonCanonicalTags, finalStripThinkingTags, settleThinking } from "../lib/thinking-stripper"
+import { SEND_RETURNED, sendDuringRun, sendLands, sendWithoutModel, type SendResult } from '../lib/send-lands'
+import { orStopped } from '../lib/run-abandon'
 import { isLocalModelByName } from "../api/agents/model-locality"
 import { isMultimodalUnsupportedError, MULTIMODAL_UNSUPPORTED_MESSAGE } from "../lib/ollama-errors"
 import type { ImageAttachment, Message } from "../types/chat"
@@ -555,7 +557,28 @@ interface GroupRoundAgain {
  * claim in `activeChatRuns`, cleared in the outermost `finally` of the send.
  * Reactive, so a screen can wait with its verdict on an empty answer.
  */
-export const useChatSendPending = create<{ pending: Record<string, symbol> }>(() => ({ pending: {} }))
+export const useChatSendPending = create<{
+  pending: Record<string, symbol>
+  /** The first stretch of `pending`, up to the lane. The desktop composer
+   *  shows Stop for it: a step that hangs there used to leave Send standing
+   *  over a chat that took nothing more. */
+  preparing: Record<string, symbol>
+}>(() => ({ pending: {}, preparing: {} }))
+
+function setPreparing(convId: string, token: symbol, on: boolean): void {
+  useChatSendPending.setState((s) => {
+    if (on) return { preparing: { ...s.preparing, [convId]: token } }
+    if (s.preparing?.[convId] !== token) return s
+    const { [convId]: _gone, ...rest } = s.preparing
+    void _gone
+    return { preparing: rest }
+  })
+}
+
+/** Is a plain chat send of this conversation getting its request ready. */
+export function useIsSendPreparing(convId: string | null | undefined): boolean {
+  return useChatSendPending((s) => !!convId && !!s.preparing && convId in s.preparing)
+}
 
 function markSendPending(convId: string, token: symbol): void {
   useChatSendPending.setState((s) => ({ pending: { ...s.pending, [convId]: token } }))
@@ -681,6 +704,7 @@ export function useChat() {
     }
     const myRunToken = Symbol(convId)
     activeChatRuns.set(convId, myRunToken)
+    setPreparing(convId, myRunToken, true)
 
     // Auflage 8 (Review composer, 19.09.2026): der Claim oben und dieser
     // `try` muessen luecklos aneinanderliegen. Ein Wurf zwischen ihnen (zum
@@ -772,6 +796,7 @@ export function useChat() {
         // through a hook-instance ref that a second overlapping run would
         // overwrite.
         const myAborter = () => abort.abort()
+        setPreparing(convId, myRunToken, false)
         useGenerationStore.getState().registerAborter(convId, myAborter)
         setIsGenerating(true)
         useGenerationStore.getState().setGenerating(convId, true)
@@ -856,6 +881,7 @@ export function useChat() {
       }
       return true
     } finally {
+      setPreparing(convId, myRunToken, false)
       if (activeChatRuns.get(convId) === myRunToken) {
         activeChatRuns.delete(convId)
         setIsGenerating(activeChatRuns.size > 0)
@@ -882,7 +908,7 @@ export function useChat() {
     // the picker's empty state ask for a real selection.
     if (modelOutOfMode(activeModel, settings.appMode)) {
       useModelStore.getState().setActiveModel(null)
-      return
+      return sendWithoutModel(true)
     }
 
     // What the person just sent outranks what the app runs on its own: a
@@ -1137,6 +1163,7 @@ export function useChat() {
     {
       const groupConv = store.conversations.find((c) => c.id === store.activeConversationId)
       if (groupConv && isGroupChat(groupConv.groupModels)) {
+        if (activeChatRuns.has(groupConv.id)) return sendDuringRun(groupConv.id, content, !!(images?.length || files?.length))
         await runGroupRound(groupConv.id, content, images, groupConv.groupModels, files)
         return
       }
@@ -1232,7 +1259,7 @@ export function useChat() {
       })
     }
 
-    if (!activeModel) return
+    if (!activeModel) return sendWithoutModel(true)
 
     let convId = store.activeConversationId
     if (!convId) {
@@ -1247,12 +1274,26 @@ export function useChat() {
     // SAME conversation while the first is still in flight is refused here,
     // before it can add its own message pair or fire its own request.
     if (activeChatRuns.has(convId)) {
+      // Never dropped: it goes out when the answer is done (lib/send-lands).
       log.info('chat.duplicate_send_blocked', { activeModel, convId })
-      return
+      return sendDuringRun(convId, content, !!(images?.length || files?.length || media?.length))
     }
     const myRunToken = Symbol(convId)
     activeChatRuns.set(convId, myRunToken)
     markSendPending(convId, myRunToken)
+    // Stop works from here, not only once the request is out. A step before it
+    // that hangs (the document search, the memories) gives the chat back at
+    // once; the run below sees `early` if it ever comes round again.
+    const early = new AbortController()
+    let answerId: string | undefined
+    setPreparing(convId, myRunToken, true)
+    useGenerationStore.getState().registerAborter(convId, () => {
+      early.abort()
+      if (activeChatRuns.get(convId) === myRunToken) activeChatRuns.delete(convId)
+      clearSendPending(convId, myRunToken)
+      setPreparing(convId, myRunToken, false)
+      if (answerId) useChatStore.getState().deleteMessage(convId, answerId)
+    })
 
     // Auflage 1 (Review Teil 13, 19.09.2026): the claim above and this `try`
     // must lie back to back, same discipline as the outer `try`/`finally` in
@@ -1274,12 +1315,14 @@ export function useChat() {
     const memoryChatOff = store.conversations.find(c => c.id === convId)?.memoryOff === true
     // GH #171: an attached text goes out whole when it fits the model's
     // context, and as far as it fits otherwise, with a line saying so.
-    const sendFiles = await fitFilesForSend({
+    const shown = await orStopped(fitFilesForSend({
       files: filesWithoutWorkspace(files),
       models: [activeModel],
       use: 'chat',
       otherText: requestTextOf(useChatStore.getState().conversations.find((c) => c.id === convId), content),
-    })
+    }), early.signal)
+    if (shown === 'stopped') return SEND_RETURNED
+    const sendFiles = shown.value
     const userMessage = {
       id: uuid(),
       role: "user" as const,
@@ -1316,6 +1359,7 @@ export function useChat() {
       timestamp: Date.now(),
     }
     useChatStore.getState().addMessage(convId, assistantMessage)
+    answerId = assistantMessage.id
     endReplyWrite = beginReplyWrite(assistantMessage.id)
 
     const conv = useChatStore.getState().conversations.find((c) => c.id === convId)
@@ -1753,8 +1797,13 @@ export function useChat() {
     // store yet (no message added below this point), so a send that Stop
     // pulls out of the queue before its turn leaves nothing to unwind.
     const lane = laneOf(activeModel, currentLaneFacts())
+    // Stopped on the way here: the chat was given back then, maybe to a newer
+    // send already, whose handle must stay.
+    if (early.signal.aborted) return
+    useGenerationStore.getState().clearAborter(convId)
     const abort = new AbortController()
     const laneOutcome = await runInLane({ conversationId: convId, lane, abort: () => abort.abort() }, async () => {
+    setPreparing(convId, myRunToken, false)
     // Register so deleting/closing this chat aborts the in-flight stream (Bug C).
     // Also requestGenerationCancel so a running ComfyUI job is interrupted when
     // the chat goes away mid-generation (the _activeHandoffs gate makes it a
@@ -2360,6 +2409,7 @@ export function useChat() {
         setIsGenerating(activeChatRuns.size > 0)
       }
       clearSendPending(convId, myRunToken)
+      setPreparing(convId, myRunToken, false)
       endReplyWrite()
     }
     // Alle drei Referenzen sind konstant: `extractAndSave` kommt aus dem
@@ -2367,6 +2417,10 @@ export function useChat() {
     // leerer Dep-Liste, `sendAgentMessage` ebenfalls. `sendMessage` behaelt
     // damit ueber die gesamte Hook-Lebensdauer dieselbe Identitaet wie vorher.
   }, [extractAndSave, runGroupRound, sendAgentMessage])
+
+  /** The public send: whatever throws on the way is said, and the text is not lost. */
+  const sendAndSay = useCallback((...args: Parameters<typeof sendMessage>): Promise<SendResult> =>
+    sendLands(args[0], true, () => sendMessage(...args)), [sendMessage])
 
   /**
    * EIN Stop, der alles beendet, was dieses Gespraech Geld kosten kann.
@@ -2464,10 +2518,10 @@ export function useChat() {
     // sendMessage has refusals of its own past the checks above. When one of
     // them wrote nothing, the version that was shown comes back instead of a
     // chat that ends where the question was.
-    void sendMessage(plan.content, plan.images, plan.files?.map((attachment) => ({ attachment })), media.length ? media : undefined)
+    void sendAndSay(plan.content, plan.images, plan.files?.map((attachment) => ({ attachment })), media.length ? media : undefined)
       .finally(() => { if (key) useChatStore.getState().restoreEmptyFork(conversationId, key) })
     return true
-  }, [sendMessage, sendCreateReport])
+  }, [sendAndSay, sendCreateReport])
 
   const regenerateMessage = useCallback((conversationId: string, assistantMessageId: string) => {
     resend(conversationId, assistantMessageId)
@@ -2523,7 +2577,7 @@ export function useChat() {
   }, [resend])
 
   return {
-    sendMessage,
+    sendMessage: sendAndSay,
     stopGeneration,
     isGenerating: isGenerating || agentChat.isAgentRunning || orphanRun,
     isLoadingModel,

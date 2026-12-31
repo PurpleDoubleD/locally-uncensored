@@ -70,6 +70,7 @@ import { HINWEIS_TEXT } from '../../lib/hinweis'
 import { stripModelNoise } from '../../lib/strip-model-noise'
 import { useIsQueuedForLocalLane, useLocalLaneQueuePosition } from '../../lib/run-idle'
 import { useMentionRoot } from '../../hooks/useMentionRoot'
+import { SEND_RETURNED, NOT_TAKEN } from '../../lib/send-lands'
 
 // Code always drives a tool loop, so the aggressive tier applies here.
 const stripChannelTags = (text: string) => stripModelNoise(text, { aggressive: true })
@@ -90,13 +91,14 @@ const QUIET_HINT_TEXT = `text-[0.55rem] ${HINWEIS_TEXT.ruhig}`
 // one-line-preview component was removed.)
 
 export function CodexView() {
-  const { sendInstruction, stopCodex, isRunning } = useCodex()
+  const { sendInstruction, stopCodex } = useCodex()
   // A message from the paired phone in a shared Code chat goes through this
   // send path (lib/remote-chats-bridge). Code takes no pictures; files go in
   // as the same file blocks the chat composer writes.
   useEffect(() => registerChatSender('code', {
     send: async (content, _images, files) => {
-      await sendInstruction(files.length ? composeFileMessage(content, files.map((f) => f.attachment)) : content)
+      const result = await sendInstruction(files.length ? composeFileMessage(content, files.map((f) => f.attachment)) : content)
+      if (result === SEND_RETURNED) throw new Error(NOT_TAKEN)
     },
     stop: (convId) => stopCodex(convId),
   }), [sendInstruction, stopCodex])
@@ -138,12 +140,13 @@ export function CodexView() {
   // Per-conversation generating flag (2026-06-12): the typing indicator
   // + realtime counter + a message's live-stream state must follow the coding
   // chat that's ACTUALLY running, not every chat the user switches to. The
-  // hook's `isRunning` is global (kept for the input, which guards shared stream
-  // refs); the visual bits below read this conversation-scoped flag instead.
+  // composer reads it too, not the hook's own `isRunning`, which is true while
+  // ANY Code chat runs: the flag stands from the first step of a run on.
   const generatingMap = useGenerationStore((s) => s.generating)
   const codexGenerating = !!activeConversationId && !!generatingMap[activeConversationId]
+  const queuedForLocalLane = useIsQueuedForLocalLane(activeConversationId)
   // CA U2: typing during a run queues the message for the run's next step.
-  const steering = useSteerQueue(activeConversationId, isRunning || codexGenerating, true, (text) => sendInstruction(text, { shownMode }))
+  const steering = useSteerQueue(activeConversationId, codexGenerating || !!queuedForLocalLane, true, (text) => sendInstruction(text, { shownMode }))
   const pendingConfirm = useCodexConfirmStore((s) => s.pending)
   // The question of the first use of computer control is open in this conversation.
   const chatAsked = useComputerStore((s) => !!s.chatAsk && !s.chatAsk.voice && (s.chatAsk.conversationId === null || s.chatAsk.conversationId === activeConversationId))
@@ -155,7 +158,6 @@ export function CodexView() {
   // reachable: Chat<->Code); that lock is gone as of this round, the same as
   // in ChatView.tsx, now that a local second send queues visibly instead of
   // racing the first one and a cloud second send just runs alongside it.
-  const queuedForLocalLane = useIsQueuedForLocalLane(activeConversationId)
   const localLaneQueuePosition = useLocalLaneQueuePosition(activeConversationId)
 
   // G8-3: "sobald er fertig gedacht hat, hakt das so komisch ab und
@@ -251,7 +253,7 @@ export function CodexView() {
   // folder; a brand-new conversation means a brand-new thread on next send.
   const startNewSession = () => {
     stopCodex()
-    if (!activeModel) return
+    if (!activeModel) { useUIStore.getState().askForModel(); return }
     openNewCodeSession(activeModel)
   }
 
@@ -851,7 +853,7 @@ export function CodexView() {
           // the old instance's loop is still running, which offered a second
           // parallel send and no Stop button. The generating flag follows the
           // conversation, not the hook instance.
-          isGenerating={isRunning || codexGenerating || queuedForLocalLane}
+          isGenerating={codexGenerating || queuedForLocalLane}
           waitingForLocalLane={queuedForLocalLane}
           slashCommands="agent"
           filesReachTools

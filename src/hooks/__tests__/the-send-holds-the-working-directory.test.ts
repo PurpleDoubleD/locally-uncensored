@@ -19,6 +19,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import { useChatNoticeStore } from '../../stores/chatNoticeStore'
 
 // The one await at the top of the send, and the reason the gap exists. Made to
 // throw in the last test so the release path is proven for a rejection too,
@@ -68,7 +69,9 @@ describe('a send holds the working directory for its whole length', () => {
     slugThrows.value = true
     const { result } = renderHook(() => useCodex())
 
-    await expect(result.current.sendInstruction('do the thing')).rejects.toThrow('bridge is gone')
+    // It used to be thrown at a caller that did not listen; now it is said.
+    await result.current.sendInstruction('do the thing')
+    expect(useChatNoticeStore.getState().notices.map((n) => n.id)).toContain('send-returned')
     // A leak here would hold both folder buttons for the rest of the session,
     // which is the same dead end A8 is about.
     expect(sendsInFlight()).toBe(0)

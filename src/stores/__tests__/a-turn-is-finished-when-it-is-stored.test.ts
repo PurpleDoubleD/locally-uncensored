@@ -349,7 +349,7 @@ describe('the turn end starts the write before it starts anything else', () => {
   // and useAgentChat after it, and neither costs the write anything — pinning
   // that difference would be pinning noise.
 
-  it('all six turn ends were found and parsed', () => {
+  it('all seven turn ends were found and parsed', () => {
     // `useCodex/runInstruction` und nicht mehr `sendInstruction`: 2.6.8 hat den
     // grossen useCallback in `runInstruction` umbenannt und `sendInstruction`
     // zur duennen Huelle mit beginSend/endSend gemacht. Das Rundenende sitzt
@@ -367,6 +367,8 @@ describe('the turn end starts the write before it starts anything else', () => {
       'useChat/runGroupRound',
       'useChat/sendMessage',
       'useChat/sendMessage',
+      'useCodex/runInstruction',
+      // 31.12.2026: the same safety net as the Agent's below.
       'useCodex/runInstruction',
       'useAgentChat/sendAgentMessage',
       // CA (13.11.2026): the safety net around the Agent run setup. A setup

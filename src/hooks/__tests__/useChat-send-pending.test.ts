@@ -84,7 +84,7 @@ describe('a send is pending from the tap to its end (H1)', () => {
     let open: () => void = () => undefined
     gate.wait = new Promise<void>((resolve) => { open = resolve })
     const { result } = renderHook(() => useChat())
-    let done: Promise<void> = Promise.resolve()
+    let done: Promise<unknown> = Promise.resolve()
     await act(async () => {
       done = result.current.sendMessage('Capital of France?')
       await new Promise((r) => setTimeout(r, 20))
@@ -120,7 +120,7 @@ describe('a send is pending from the tap to its end (H1)', () => {
     let open: () => void = () => undefined
     gate.wait = new Promise<void>((resolve) => { open = resolve })
     const { result } = renderHook(() => useChat())
-    let done: Promise<void> = Promise.resolve()
+    let done: Promise<unknown> = Promise.resolve()
     await act(async () => {
       done = result.current.sendMessage('Hi')
       await new Promise((r) => setTimeout(r, 20))

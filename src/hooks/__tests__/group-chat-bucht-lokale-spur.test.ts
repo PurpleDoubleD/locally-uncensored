@@ -130,7 +130,7 @@ describe('ein laufender Gruppenchat haelt die lokale Spur', () => {
 
     const { result } = renderHook(() => useChat())
 
-    let runSolo: Promise<void> = Promise.resolve()
+    let runSolo: Promise<unknown> = Promise.resolve()
     await act(async () => {
       useChatStore.getState().setActiveConversation(convGroup)
       const runGroup = result.current.sendMessage('group-round-message')
@@ -208,7 +208,7 @@ describe('ein laufender Gruppenchat haelt die lokale Spur', () => {
 
     const { result } = renderHook(() => useChat())
 
-    let runGroup: Promise<void> = Promise.resolve()
+    let runGroup: Promise<unknown> = Promise.resolve()
     await act(async () => {
       useChatStore.getState().setActiveConversation(convSolo)
       const runSolo = result.current.sendMessage('solo-message')

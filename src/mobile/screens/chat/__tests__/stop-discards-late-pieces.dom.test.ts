@@ -93,7 +93,7 @@ describe('Stop closes the run', () => {
     serve(stream)
     const convId = openChat()
     const { result } = renderHook(() => useChat())
-    let run: Promise<void> = Promise.resolve()
+    let run: Promise<unknown> = Promise.resolve()
     await act(async () => {
       run = result.current.sendMessage('What is 17 times 3?')
       await wait()
@@ -126,7 +126,7 @@ describe('Stop closes the run', () => {
     serve(stream)
     const convId = openChat()
     const { result } = renderHook(() => useChat())
-    let run: Promise<void> = Promise.resolve()
+    let run: Promise<unknown> = Promise.resolve()
     await act(async () => {
       run = result.current.sendMessage('What is 17 times 3?')
       await wait()
@@ -155,7 +155,7 @@ describe('Stop closes the run', () => {
     serve(first)
     const convId = openChat()
     const { result } = renderHook(() => useChat())
-    let run: Promise<void> = Promise.resolve()
+    let run: Promise<unknown> = Promise.resolve()
     await act(async () => {
       run = result.current.sendMessage('What is 17 times 3?')
       await wait()
@@ -170,7 +170,7 @@ describe('Stop closes the run', () => {
     vi.restoreAllMocks()
     const second = heldStream()
     serve(second)
-    let next: Promise<void> = Promise.resolve()
+    let next: Promise<unknown> = Promise.resolve()
     await act(async () => {
       next = result.current.sendMessage('What is the capital of Spain? One word.')
       await wait()

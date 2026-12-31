@@ -103,7 +103,7 @@ describe('sendMessage reiht eine zweite lokale Sendung ein', () => {
 
     const { result } = renderHook(() => useChat())
 
-    let runB: Promise<void> = Promise.resolve()
+    let runB: Promise<unknown> = Promise.resolve()
     await act(async () => {
       useChatStore.getState().setActiveConversation(convA)
       const runA = result.current.sendMessage('first-A-message')

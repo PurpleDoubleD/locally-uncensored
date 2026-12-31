@@ -79,8 +79,8 @@ describe('sendMessage: der Wiedereintritts-Riegel blockt einen Doppelklick auf D
     const { result } = renderHook(() => useChat())
     seed()
 
-    let run1!: Promise<void>
-    let run2!: Promise<void>
+    let run1!: Promise<unknown>
+    let run2!: Promise<unknown>
     await act(async () => {
       // No await between the two calls: the double-submit shape (two Enters
       // before React repaints Send into Stop).

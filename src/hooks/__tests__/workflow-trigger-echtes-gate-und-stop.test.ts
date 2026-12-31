@@ -146,7 +146,7 @@ describe('Auflage 8: Stop erreicht den Chat-ausgeloesten Ablauf', () => {
     const { result } = renderHook(() => useAgentChat())
     const convId = seed()
 
-    let sendDone!: Promise<void>
+    let sendDone!: Promise<unknown>
     await act(async () => {
       sendDone = result.current.sendAgentMessage('run workflow Guard Chat Workflow')
       await tick()

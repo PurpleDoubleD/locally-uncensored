@@ -17,6 +17,7 @@ import { getActiveChatId, getActiveConversationId, getActiveWorkspace, type Agen
 import { isMobile } from './device-kind'
 import { secretAccessOf, secretRefusal } from './secret-paths'
 import { turnCaps } from './remote-turn-caps'
+import { orAfter } from './run-abandon'
 import { readShellSandbox, type ShellSandboxStatus } from './agent-core/shell-sandbox'
 import type { PermissionLevel } from '../api/mcp/types'
 import { assessReach, closedRefusal, reachAsks, reachStage, touchesPaths, type PathFacts, type PathJudge, type ReachAsk, type ReachMode } from './agent-reach'
@@ -44,7 +45,10 @@ export function watchSandbox(fn: (on: boolean) => void): () => void {
 export async function sandboxOn(): Promise<boolean> {
   if (sandbox && Date.now() - sandbox.at < SANDBOX_TTL_MS) return sandbox.on
   try {
-    noteSandboxStatus(await readShellSandbox())
+    // Not answered in time counts like not answered (Rust checks it again).
+    const status = await orAfter<ShellSandboxStatus | null>(readShellSandbox(), null)
+    if (!status) throw new Error('no answer')
+    noteSandboxStatus(status)
   } catch {
     // Unbekannt: so wie zuletzt, sonst aus (die Vorgabe in Rust).
     sandbox = { on: sandbox?.on ?? false, at: Date.now() }

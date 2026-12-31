@@ -344,6 +344,7 @@ import type { EmbeddingFn } from '../api/agents/embedding-router'
 import { REA_SERVER_ID, reaToolsFor } from './plugins/rea-tools'
 import { SELF_CONTROL_TOOL_NAMES, settingsGateWords } from './settings-tool-names'
 import { WATCHER_TOOL_NAMES, WATCHER_GATE_WORDS } from './watcher-tool-names'
+import { optionalEmbedding } from './run-abandon'
 import { selectToolsByEmbedding } from '../api/agents/embedding-router'
 import { isMobile } from './device-kind'
 
@@ -665,12 +666,13 @@ export async function selectRelevantToolsAsync(
     return applyMaxTools(selectRelevantTools(userMessage, allTools, permissions, undefined, opts?.reaText), opts?.maxTools, opts?.prefer ? [...opts.prefer] : undefined, pinned)
   }
   try {
-    const semanticNames = await selectToolsByEmbedding(
+    const embed = opts.embed
+    const semanticNames = await optionalEmbedding(() => selectToolsByEmbedding(
       userMessage,
       available.map((t) => ({ name: t.name, description: t.description })),
-      opts.embed,
+      embed,
       { topN: opts.topN ?? 10, alwaysInclude: ALWAYS_INCLUDE },
-    )
+    ))
     const keyword = selectRelevantTools(userMessage, allTools, permissions, undefined, opts?.reaText)
     const union = new Set<string>([...semanticNames, ...keyword.map((t) => t.name)])
     const selected = available.filter((t) => union.has(t.name))

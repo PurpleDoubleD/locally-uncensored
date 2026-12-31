@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { usePopoverPlatz } from '../../hooks/usePopoverPlatz'
 import { motion, AnimatePresence } from 'framer-motion'
-import { useChat } from '../../hooks/useChat'
+import { useChat, useIsSendPreparing } from '../../hooks/useChat'
 import { useChatStore } from '../../stores/chatStore'
 import { useModelStore } from '../../stores/modelStore'
 import { useRAGStore } from '../../stores/ragStore'
@@ -64,6 +64,7 @@ import { useRemoteStore } from '../../stores/remoteStore'
 import { modelDisplayLabel } from '../../lib/model-label'
 import { MONOGRAM, MONOGRAM_INVERT } from '../layout/brand'
 import { useMentionRoot } from '../../hooks/useMentionRoot'
+import { SEND_RETURNED, NOT_TAKEN } from '../../lib/send-lands'
 
 /** Was die Eingangsseite sagt und anbietet, je nach Lage. */
 interface Landing {
@@ -78,7 +79,10 @@ export function ChatView() {
   // A message from the paired phone in a shared chat goes through this very
   // send path (lib/remote-chats-bridge, lib/remote-chat-senders).
   useEffect(() => registerChatSender('chat', {
-    send: (content, images, files) => sendMessage(content, images.length ? images : undefined, files.length ? files : undefined),
+    send: async (content, images, files) => {
+      const result = await sendMessage(content, images.length ? images : undefined, files.length ? files : undefined)
+      if (result === SEND_RETURNED) throw new Error(NOT_TAKEN)
+    },
     // Stop of the open chat is this view's own Stop.
     stop: (convId) => { if (useChatStore.getState().activeConversationId === convId) stopGeneration() },
   }), [sendMessage, stopGeneration])
@@ -172,6 +176,7 @@ export function ChatView() {
   const generatingMap = useGenerationStore((s) => s.generating)
   const activeGenerating = !!activeConversationId && !!generatingMap[activeConversationId]
   const busy = composerBusy(isGenerating, generatingMap, activeConversationId)
+  const preparing = useIsSendPreparing(activeConversationId)
   // THIS conversation's own send queued behind another local run. Not part of
   // `generatingMap` (no stream is flowing yet), so `composerBusy` cannot see
   // it. Folded into `isGenerating` below so the composer shows Stop instead
@@ -209,7 +214,7 @@ export function ChatView() {
   const mentionRoot = useMentionRoot(isAgentActive ? 'agent' : 'chat')
   // CA U2: in Agent mode, typing during a run queues the message for the
   // run's next step; plain chat keeps its one-answer-at-a-time rule.
-  const steering = useSteerQueue(activeConversationId, busy.thisChat, isAgentActive, (text) => sendMessage(text))
+  const steering = useSteerQueue(activeConversationId, busy.thisChat || preparing || !!queuedForLocalLane, isAgentActive, (text) => sendMessage(text))
 
   // Remote-chat state: show a reactivate banner when the user is viewing a
   // Remote conversation whose server has been stopped.
@@ -878,7 +883,7 @@ export function ChatView() {
             onSend={sendMessage}
             modelReady={chatModelReady}
             onStop={stopGeneration}
-            isGenerating={busy.thisChat || queuedForLocalLane}
+            isGenerating={busy.thisChat || preparing || queuedForLocalLane}
             waitingForLocalLane={queuedForLocalLane}
             pendingApproval={pendingApproval}
             onApprove={approveToolCall}

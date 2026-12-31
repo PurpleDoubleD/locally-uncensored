@@ -85,7 +85,7 @@ function start() {
   const convId = useChatStore.getState().createConversation(MODEL, '')
   useChatStore.getState().setActiveConversation(convId)
   useAgentModeStore.getState().setAgentModeActive(convId, true)
-  let run!: Promise<void>
+  let run!: Promise<unknown>
   act(() => { run = result.current.sendAgentMessage('write a poem') })
   return { result, convId, run: () => run }
 }
