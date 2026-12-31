@@ -135,7 +135,7 @@ Dieser Fall hat zwei Lücken gezeigt, beide sind behoben:
 - Nach zwei Ablehnungen änderte das 27B-Modell von huihui-ai in 2 von 10 Läufen von sich aus etwas: einmal Seed 42, einmal 16:9. Es will den Aufruf nicht wiederholen. LU nahm beides an, dann galt die Größe aus Create nicht mehr. Jetzt zählt ein Seed, ein Format oder eine Größe nur, wenn der Nutzer etwas dazu geschrieben hat. In Sprachen, die LU nicht liest, bleibt die Wahl des Modells stehen.
 - Steckte ein Modell die LoRA beim neuen Versuch ins falsche Feld, ging sie still verloren, weil LU nur in „Try again.“ nach dem Namen suchte. Jetzt zählt der ganze Chat. Das fiel beim Lesen auf, die gemessenen Modelle taten es nicht.
 
-Qwen3-0.6B ruft nach einem Ablehnen meist gar nicht mehr auf und behauptet teils, das Bild sei fertig. Das ist offen.
+Qwen3-0.6B rief nach einem Ablehnen meist gar nicht mehr auf und behauptete teils, das Bild sei fertig. Behoben in `kleines-modell-nach-ablehnen.md`.
 
 ### KV-Cache: f16 gegen Q8_0
 

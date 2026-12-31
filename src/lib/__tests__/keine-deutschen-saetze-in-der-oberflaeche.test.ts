@@ -70,6 +70,7 @@ const DEUTSCH_MIT_GRUND: Record<string, string> = {
   'lib/session-search.ts': 'Deutsche Fuellwoerter, die aus einer getippten Suchanfrage fallen.',
   'lib/voice/unkept-promise.ts': 'Deutsche Ankuendigungen eines Modells (\u201eIch suche\u2026\u201c), gegen die seine gesprochene Antwort gelesen wird (3.1.4). Nichts davon wird angezeigt.',
   'lib/unfinished-announcement.ts': 'Deutsche Ankuendigungen eines Modells (\u201eJetzt erstelle ich\u2026\u201c), gegen die das Ende einer Agentenrunde gelesen wird (A135). Nichts davon wird angezeigt.',
+  'lib/media-owed.ts': 'Behauptungen eines Modells (\u201eDas Bild wurde erstellt\u201c), gegen die seine Antwort gelesen wird. Nichts davon wird angezeigt.',
   'lib/watcher-tool-names.ts': 'Deutsche Zeit- und Wiederholungswendungen (Waechter), gegen die getippte Saetze gelesen werden. Nichts davon wird angezeigt.',
 }
 

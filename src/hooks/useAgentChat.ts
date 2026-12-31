@@ -63,6 +63,8 @@ import { buildHermesToolPrompt, buildHermesToolResult, buildHermesToolCall, pars
 import { recoverTurnCalls } from '../lib/agent-core/recover'
 import { isMediaTool, mediaCallSucceeded } from '../lib/media-result'
 import { mediaTurnCaps, droppedMediaNote } from '../lib/media-turn-caps'
+import { askedAgainKind, honestMediaAnswer, lastMediaWish, mediaCallSteer, nothingMadeText, openMediaCall, pretendsMedia, samePicture, toolOf, wantsTheSameAgain, type MediaKind, type NothingMade } from '../lib/media-owed'
+import { detectChatToolCapability } from '../lib/chat-tool-intent'
 import { isLocalModelByName } from '../api/agents/model-locality'
 import {
   mayRunInBackground,
@@ -1734,6 +1736,31 @@ export function useAgentChat() {
     run.mediaAsk = opts?.hiddenUser ? undefined : mediaAskOf(useChatStore.getState().conversations.find((c) => c.id === convId), userContent, !(wantsImage && wantsVideo))
     let imageGenDone = 0
     let videoGenDone = 0
+    // "Try again." after a picture that was declined or failed, and a picture
+    // nobody made (lib/media-owed.ts). With the Create tools in the turn the
+    // order has its own checks further down.
+    const chatBefore = (useChatStore.getState().conversations.find((c) => c.id === convId)?.messages ?? [])
+      .filter((m) => m.id !== assistantMessage.id && m.id !== userMessage.id)
+    const retryOf = opts?.createTools || opts?.readOnly || opts?.hiddenUser ? null : openMediaCall(chatBefore, userContent)
+    const askedFor = detectChatToolCapability(userContent, !!userMessage.images?.length)
+    const mediaOwed: MediaKind | null = opts?.createTools ? null
+      : retryOf?.kind ?? (askedFor === 'image' || askedFor === 'video' ? askedFor : askedAgainKind(chatBefore, userContent))
+    let mediaCallAsked = false
+    /** Media calls the user said No to in this turn. The No holds until they write again. */
+    const mediaDeclined: { toolName: string; args?: Record<string, unknown> }[] = []
+    /** What the plain request below put into the working history: it goes once a call came. */
+    let mediaAskMessages: ChatMessage[] = []
+    const dropMediaAsk = () => {
+      for (const m of mediaAskMessages) {
+        const at = agentMessages.indexOf(m)
+        if (at >= 0) agentMessages.splice(at, 1)
+      }
+      mediaAskMessages = []
+    }
+    /** The last media call of this turn that made nothing, and why. */
+    let mediaMiss: { kind: MediaKind; why: NothingMade; reason?: string } | null = null
+    /** Something is on screen, or on its way in the background. */
+    let mediaMade = false
     // Track whether the generated media was actually fed back to the model
     // (vision feedback). When it wasn't — video is never fed back, and a
     // text-only model can't see an image — we suppress the generic "your media
@@ -1762,7 +1789,8 @@ export function useAgentChat() {
     let steeredAnswer: { text: string; blockId: string; calls: number; links: string[] } | null = null
     // And while the round after the link steer writes (below): whether that text is an answer or a reply to
     // the steer is known only when it is whole, and an apology that flashes up and goes is still read.
-    const holdLiveText = () => (searchOrdered && !searchSynthesized && totalCallsExecuted === 0) || (steeredAnswer !== null && totalCallsExecuted === steeredAnswer.calls)
+    // A picture is owed and none is there: "your image is ready" must not flash up either.
+    const holdLiveText = () => (!mediaMade && (mediaMiss !== null || (mediaOwed !== null && !anyToolSucceeded))) || (searchOrdered && !searchSynthesized && totalCallsExecuted === 0) || (steeredAnswer !== null && totalCallsExecuted === steeredAnswer.calls)
     // The first search of an ordered run was given the words of the user (lib/explicit-search.ts, withOrderedQuery).
     let searchQueryPinned = false
     let forceNoThink = false
@@ -2788,6 +2816,16 @@ export function useAgentChat() {
           }
         }
 
+        // "Call it now" was for this one call. Left in the history it made the
+        // model ask for the same picture again right after a second No.
+        if (toolCalls.length > 0) dropMediaAsk()
+        // The user said No to this very picture a moment ago: no second card.
+        if (toolCalls.length > 0 && mediaDeclined.length > 0) {
+          const left = toolCalls.filter((tc) => !mediaDeclined.some((d) => samePicture(d, { toolName: tc.function.name, args: tc.function.arguments as Record<string, unknown> })))
+          if (left.length !== toolCalls.length) log.info('agent.declined_media_not_asked_again', { dropped: toolCalls.length - left.length })
+          toolCalls = left
+        }
+
         // Over-loop guard: keep only the media the user asked for (once each) and
         // drop any tool call that exactly repeats one already run this turn.
         if (toolCalls.length > 0) {
@@ -2876,7 +2914,7 @@ export function useAgentChat() {
           ((wantsImage && maxImageGen > 0 && imageGenDone === 0) ||
             (wantsVideo && maxVideoGen > 0 && videoGenDone === 0))
         const emptyTurn = !turnContent.trim()
-        const fakeGenProse = mediaPending && !emptyTurn && FAKE_MEDIA_GEN_RE.test(turnContent)
+        const fakeGenProse = mediaPending && !emptyTurn && (FAKE_MEDIA_GEN_RE.test(turnContent) || (mediaOwed !== null && pretendsMedia(turnContent)))
         if (isFinalTurn && totalCallsExecuted === 0 && (emptyTurn || fakeGenProse)) {
           // 1st EMPTY dud → retry once with thinking OFF (gemma4 dumps its whole
           // response into the thinking channel). Fake-gen prose is non-empty, so it
@@ -2892,7 +2930,9 @@ export function useAgentChat() {
           // as mediaHint by the chat-tools router — same prompt, inputImage,
           // duration) so "nochmal"/"again" reproduces it faithfully; else extract a
           // prompt from the user's text.
-          if (!mediaSynthesized && mediaPending) {
+          // A retry of a declined or failed call has its own way below: it may
+          // carry a change, which these arguments would drop.
+          if (!mediaSynthesized && mediaPending && !retryOf) {
             mediaSynthesized = true
             const useVideo = wantsVideo && maxVideoGen > 0 && videoGenDone === 0
             const hintArgs =
@@ -2904,7 +2944,8 @@ export function useAgentChat() {
             const synthArgs =
               hintArgs && Object.keys(hintArgs).length > 0
                 ? hintArgs
-                : { prompt: extractMediaPrompt(userPromptText), ...(imageToolNote ? { inputImage: attachmentLabel(priorImages + 1) } : {}) }
+                // "Try again." describes no picture: the wish does.
+                : { prompt: extractMediaPrompt(lastMediaWish(chatBefore, userPromptText)), ...(imageToolNote ? { inputImage: attachmentLabel(priorImages + 1) } : {}) }
             toolCalls = [{
               function: {
                 name: useVideo ? 'video_generate' : 'image_generate',
@@ -2920,6 +2961,33 @@ export function useAgentChat() {
               fromHint: !!(hintArgs && Object.keys(hintArgs).length),
               fakeGenProse,
             })
+          }
+        }
+        // A retry of a call that made nothing, answered in words. One plain
+        // request with the call spelled out; if words come again and the user
+        // changed nothing, LU makes the declined call itself. It goes the
+        // usual way: permission, checks, approval.
+        if (
+          isFinalTurn && retryOf && totalCallsExecuted === 0 && settings.appMode !== 'cloud'
+          && offeredTools.some((t) => t.name === toolOf(retryOf.kind))
+        ) {
+          if (!mediaCallAsked) {
+            mediaCallAsked = true
+            log.info('agent.media_retry_asked', { kind: retryOf.kind })
+            mediaAskMessages = [
+              ...(turnContent.trim() ? [{ role: 'assistant', content: turnContent } as ChatMessage] : []),
+              { role: 'user', content: mediaCallSteer(retryOf) } as ChatMessage,
+            ]
+            agentMessages.push(...mediaAskMessages)
+            continue
+          }
+          if (!mediaSynthesized && wantsTheSameAgain(userContent)) {
+            mediaSynthesized = true
+            log.info('agent.media_retry_made', { kind: retryOf.kind })
+            dropMediaAsk()
+            toolCalls = [{ function: { name: toolOf(retryOf.kind), arguments: { ...retryOf.args } } }] as ToolCall[]
+            isFinalTurn = false
+            turnContent = ''
           }
         }
         // Create in chat: a closing text that claims something is being made or
@@ -3125,6 +3193,14 @@ export function useAgentChat() {
               log.info('agent.unbacked_links_flagged', { count: invented.length, links: invented })
               useChatStore.getState().updateMessageUnbackedLinks(convId!, assistantMessage.id, invented)
             }
+          }
+          // "Your image is ready" with nothing made: the app says what is true.
+          // Something another tool wrote (a file, a page) is not judged here.
+          if (!mediaMade && (mediaMiss || (mediaOwed && !anyToolSucceeded))) {
+            const miss = mediaMiss ?? { kind: mediaOwed!, why: 'no-call' as const }
+            const honest = honestMediaAnswer(turnContent, miss.kind, miss.why, miss.reason)
+            if (honest !== turnContent) log.info('agent.media_claim_replaced', { kind: miss.kind, why: miss.why })
+            turnContent = honest
           }
           runState.content = turnContent
           // G21-2: after tool activity the closing thought belongs in the
@@ -3659,6 +3735,12 @@ export function useAgentChat() {
             if (entry.ac.toolName === 'image_generate') imageGenDone++
             else if (entry.ac.toolName === 'video_generate') videoGenDone++
           }
+          if (isMediaTool(entry.ac.toolName)) {
+            const kind: MediaKind = entry.ac.toolName === 'video_generate' ? 'video' : 'image'
+            if (bgJobId || (mediaOk && (result.status === 'completed' || result.status === 'cached'))) mediaMade = true
+            else if (result.status === 'rejected') mediaDeclined.push({ toolName: entry.ac.toolName, args: entry.ac.args }, { toolName: entry.ac.toolName, args: entry.tc.function.arguments as Record<string, unknown> })
+            if (!mediaMade) mediaMiss = result.status === 'rejected' ? { kind, why: 'declined' } : { kind, why: 'failed', reason: entry.ac.result ?? result.error }
+          }
           if (entry.ac.toolName === CREATE_ORDER_TOOL) noteCreateResult(createCalls, result.result)
           const contentLabel =
             bgJobId
@@ -3971,7 +4053,8 @@ export function useAgentChat() {
         // spent the run ends with the plan still open, and this line is the
         // last thing the user reads. It may not say "completed" while the
         // PlanBar next to it says otherwise. closingSummary carries that rule.
-        runState.content = closingSummary()
+        // A declined picture says so, instead of asking to rephrase.
+        runState.content = mediaMiss?.why === 'declined' && !mediaMade && !anyToolSucceeded ? nothingMadeText(mediaMiss.kind, 'declined') : closingSummary()
       }
 
       // Final store update

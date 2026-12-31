@@ -63,6 +63,11 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **"Your image is ready" with no image there.** After you declined a picture,
+  a small model often answered "Try again." in words, or claimed the picture
+  was done. LU now asks it once for the call and otherwise puts the same
+  picture up for your approval itself. When nothing was made, the chat says so
+  and points to Create.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.
