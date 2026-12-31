@@ -85,7 +85,7 @@ export function EngineNotices({ variant = 'line', only }: EngineNoticesProps) {
 
   if (failure && !busy) {
     const gone = /no such file|not found|does not exist/i.test(failure.reason)
-    const text = failure.memory ? S.notices.noMemory(failure.name) : gone ? S.notices.fileGone : [S.notices.failedName(failure.name), phoneEngineNote(failure.reason)].filter(Boolean).join(' ')
+    const text = failure.memory ? failure.reason || S.notices.noMemory(failure.name) : gone ? S.notices.fileGone : [S.notices.failedName(failure.name), phoneEngineNote(failure.reason)].filter(Boolean).join(' ')
     out.push(
       <Notice
         key="failed"

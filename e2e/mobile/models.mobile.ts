@@ -1127,7 +1127,8 @@ for (const size of SIZES) {
       await expect(at(page, 'm-settings-engine-screen')).toBeVisible()
       await expect(at(page, 'm-settings-engine-status')).toHaveAttribute('data-state', 'none')
       const notice = at(page, 'm-settings-engine-notice-failed')
-      await expect(notice).toContainText(`Not enough free memory to load ${SMALL.name} right now.`)
+      // The engine's own words, with the numbers (A182).
+      await expect(notice).toContainText('Not enough memory for this model: it needs about 5000 MB and 3000 MB are free.')
       expect(await layoutOf(page)).toEqual(CLEAN)
       await at(page, 'm-settings-engine-notice-retry').tap()
       await expect(notice).toBeVisible()

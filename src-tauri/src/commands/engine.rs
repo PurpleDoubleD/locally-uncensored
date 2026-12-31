@@ -6330,6 +6330,9 @@ pub(crate) fn stop_engine_on_request(state: &AppState) -> bool {
 /// the desktop engine, and a phone start never reads or clears it.
 #[cfg(mobile)]
 pub(crate) fn stop_engine_for_memory(state: &AppState) -> bool {
+    if let Some(engine) = state.bundled_engine.lock().unwrap().as_ref() {
+        engine.child.stopping_for_memory();
+    }
     stop_engine_locked(state)
 }
 
@@ -6813,6 +6816,8 @@ fn start_bundled_engine_blocking(
             if inproc::answer_warning_from_load(app) {
                 return Err(inproc::MEMORY_DURING_LOAD_MESSAGE.to_string());
             }
+            #[cfg(target_os = "android")]
+            inproc::watch_memory(app);
             Ok(answer)
         }
         Err(msg) => {
@@ -6829,6 +6834,10 @@ fn start_bundled_engine_blocking(
                 Path::new(&path).exists()
                     && load_into(state, &path, old_ctx, &args, auto, old_plan, old_tuning, old_port).is_ok()
             });
+            #[cfg(target_os = "android")]
+            if restored {
+                inproc::watch_memory(app);
+            }
             Err(if restored { with_note_on_top(&msg, RESTORED_NOTE) } else { msg })
         }
     }
@@ -7078,6 +7087,34 @@ mod phone_tests {
         assert!(embed.contains("embed_port_candidates(preferred)"), "its own walk, apart from the chat engine");
         assert!(embed.find("stop_embed_locked(state);").expect("the old server goes first") < walk, "stop, then look for a port");
         assert!(embed.contains("\"port\": port,"), "the answer names the port it took");
+    }
+
+    /// A182: the memory is read when the old model is gone. Read before, it
+    /// would count the model that is about to give way as taken.
+    #[test]
+    fn a_phone_unloads_then_measures_then_loads() {
+        let chat = body_of("#[cfg(mobile)]\nfn start_bundled_engine_blocking(");
+        let embed = body_of("#[cfg(mobile)]\nfn start_bundled_embed_blocking(");
+        for (body, stop, load) in [
+            (chat, "stop_engine_locked(state);", "load_into(state, &model_path"),
+            (embed, "stop_embed_locked(state);", "inproc::launch_with_fallback("),
+        ] {
+            let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} is there"));
+            assert_eq!(body.matches("ram_guard(").count(), 1, "measured once");
+            assert!(at(stop) < at("ram_guard(&model_path)"), "{stop} comes first");
+            assert!(at("ram_guard(&model_path)") < at(load), "then the check, then {load}");
+        }
+    }
+
+    /// Every way a chat model gets loaded on Android ends with the watch.
+    #[test]
+    fn a_loaded_model_on_android_is_watched() {
+        let start = body_of("#[cfg(mobile)]\nfn start_bundled_engine_blocking(");
+        assert_eq!(start.matches("load_into(").count(), 2);
+        assert_eq!(start.matches("#[cfg(target_os = \"android\")]").count(), 2);
+        assert_eq!(start.matches("inproc::watch_memory(app);").count(), 2);
+        let stop = body_of("#[cfg(mobile)]\npub(crate) fn stop_engine_for_memory(");
+        assert!(stop.find("stopping_for_memory()").unwrap() < stop.find("stop_engine_locked(state)").unwrap(), "said before the stop");
     }
 
     #[test]
