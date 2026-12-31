@@ -88,7 +88,9 @@ export function FitStage({ picture, under, side, capVh, onDragOver, onDrop }: Pr
       onDrop={onDrop}
     >
       <div className={cn('m-auto flex max-w-full items-center', beside ? 'flex-row gap-6 p-5' : 'flex-col p-4')}>
-        <div className="flex min-w-0 flex-col items-center">
+        {/* Stacked, nothing but this holds the column inside the stage: the
+            line of facts under the picture ran past both edges. */}
+        <div className={cn('flex min-w-0 flex-col items-center', !beside && 'max-w-full')}>
           {picture(fit ? `min(${capVh}vh, ${fit.height}px)` : undefined)}
           {under && <div ref={underRef} className="flex max-w-full flex-col items-center">{under}</div>}
         </div>
