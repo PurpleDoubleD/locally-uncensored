@@ -107,6 +107,36 @@ Die beiden Qwen3 brauchen die Reparatur auch mit dem neuen Text. Ihr Format zwin
 
 Qwen3-4B ist Qwen3-4B-Instruct-2507, aus den offiziellen Dateien von Qwen auf diesem Rechner nach Q4_K_M umgerechnet.
 
+### Qwen3.8 27B
+
+Die beiden Fassungen aus Davids Ollama, nur gelesen, über dieselbe Engine und mit denselben Einstellungen, Denken an. Es sind Fassungen anderer Hochlader (HauhauCS, Q4_K_P, und huihui-ai, Q6_K), nicht die offiziellen Dateien. Welche Fassung der Melder nutzt, ist nicht bekannt. Je 10 Läufe, 3.1.9 → jetzt:
+
+| Modell | 1 LoRA | 2 LoRAs | LoRA + Schritte | Schritte allein |
+|---|---|---|---|---|
+| HauhauCS Q4_K_P | 10 → 10 | 10 → 10 | 6 → 10 | 10 → 10 |
+| huihui-ai Q6_K | 10 → 10 | 9 → 10 | 9 → 10 | 10 → 10 |
+
+Mit dem Text von 3.1.9 kommt genau der gemeldete Müll an, zum Beispiel `{"lora": "watercolor_v2.safetensors", "loraStrength": 0.8, "steps\": 30}": null}`. Mit dem neuen Text kam er in keinem Lauf.
+
+Weitere Fälle, nur mit dem neuen Stand, je 10 Läufe und Modell: ohne Angaben, alles auf einmal, zweimal ablehnen und dann neu, sechs unbekannte Bitten. Zusammen mit den vier oben sind es 15 Fälle, also 300 Aufrufe. Alle 300 liefen durch die echte Übergabe bis vor ComfyUI, mit einem gewählten Modell, 1440 x 2560, 22 Schritten und CFG 6 in Create. Modell, Größe, Schritte, CFG, Seed, LoRA und Stärke stimmten in allen 300.
+
+**Zweimal ablehnen, dann „Try again.“** Richtig von 10, jeweils beim ersten, zweiten und dritten Versuch:
+
+| Modell | 1. | 2. | 3. |
+|---|---|---|---|
+| Qwen3.8 27B, HauhauCS | 10 | 10 | 10 |
+| Qwen3.8 27B, huihui-ai | 10 | 10 | 10 |
+| Qwen3.5-9B | 10 | 10 | 10 |
+| LFM3-1.7B | 10 | 10 | 10 |
+| Qwen3-0.6B | 10 | 2 | 3 |
+
+Dieser Fall hat zwei Lücken gezeigt, beide sind behoben:
+
+- Nach zwei Ablehnungen änderte das 27B-Modell von huihui-ai in 2 von 10 Läufen von sich aus etwas: einmal Seed 42, einmal 16:9. Es will den Aufruf nicht wiederholen. LU nahm beides an, dann galt die Größe aus Create nicht mehr. Jetzt zählt ein Seed, ein Format oder eine Größe nur, wenn der Nutzer etwas dazu geschrieben hat. In Sprachen, die LU nicht liest, bleibt die Wahl des Modells stehen.
+- Steckte ein Modell die LoRA beim neuen Versuch ins falsche Feld, ging sie still verloren, weil LU nur in „Try again.“ nach dem Namen suchte. Jetzt zählt der ganze Chat. Das fiel beim Lesen auf, die gemessenen Modelle taten es nicht.
+
+Qwen3-0.6B ruft nach einem Ablehnen meist gar nicht mehr auf und behauptet teils, das Bild sei fertig. Das ist offen.
+
 ### KV-Cache: f16 gegen Q8_0
 
 Werkzeugtext von 3.1.9, roher Aufruf, richtig von 10:
@@ -159,7 +189,7 @@ Nach jedem Fehler rendert der nächste Aufruf (getestet).
 
 ## Belege
 
-- `e2e/chat-picture-takes-create.spec.ts`: echte Oberfläche, vom kaputten Aufruf über die Freigabe bis zur Galerie nach einem Neustart. ComfyUI ist nachgestellt.
+- `e2e/chat-picture-takes-create.spec.ts`: echte Oberfläche, vom kaputten Aufruf über die Freigabe bis zur Galerie nach einem Neustart, dazu zweimal ablehnen und dann freigeben. ComfyUI ist nachgestellt.
 - `a204-a205-chat-picture-takes-model-and-size-from-create.test.ts`, `a13-media-tools-mac.test.ts`: Werte aus Create, Fehlerwege, Galerie, Windows und Mac.
 - `media-ask.test.ts`: rohe Aufrufe der Modelle und Gegenproben.
 - Rohe Aufrufe, gekürzt: `chat-zu-create-aufrufe.json`.
@@ -178,9 +208,9 @@ Nach jedem Fehler rendert der nächste Aufruf (getestet).
 
 **Auf dem Mac nicht gelaufen:** ein echtes gerendertes Bild. Dafür fehlt hier ein Bildmodell, das nicht Davids ist.
 
-**Nicht gemessen:** Qwen3.6 27B, Qwen3.8 27B, Qwen3-VL-8B, Ollama und LM Studio als Server.
+**Nicht gemessen:** Qwen3.6 27B, die offizielle Fassung von Qwen3.8 27B, Qwen3-VL-8B, Ollama und LM Studio als Server.
 
 ## Richtigstellungen zu früheren Nachweisen
 
 - `a204-a205-create-werte-im-chat.md` nennt das Videomodell in 3.1.9 als „kommt an“. Auf dem Mac stimmte das nicht, dort lief das erste passende Modell. Hier behoben.
-- `a201-qwen-lora.md` sagt, die gemeldeten Modelle lägen nicht auf dem Mac. In Davids Ollama liegen zwei Fassungen von Qwen3.8 27B anderer Hochlader. Sie wurden nicht benutzt.
+- `a201-qwen-lora.md` sagt, die gemeldeten Modelle lägen nicht auf dem Mac. In Davids Ollama liegen zwei Fassungen von Qwen3.8 27B anderer Hochlader. Sie sind inzwischen gemessen, siehe oben.

@@ -23,11 +23,11 @@ const BROKEN = {
   args: { prompt: 'a red lighthouse', model: 'watercolor_v2.safetensors', character: 'none', settings: { strength: 0.8, 'steps}: 30}[': 30 } },
 }
 
-async function boot(page: Page) {
+async function boot(page: Page, agentTurns: TauriMockOptions['agentTurns'] = [{ toolCalls: [BROKEN] }, { text: 'Your lighthouse is ready.' }]) {
   const png = gradientPng(144, 256)
   const opts: TauriMockOptions = {
     assistantReply: 'unused', modelName: DEFAULT_MODEL_NAME, platform: 'windows', replyChunkDelayMs: 5,
-    agentTurns: [{ toolCalls: [BROKEN] }, { text: 'Your lighthouse is ready.' }],
+    agentTurns,
   }
   await page.addInitScript(tauriMockInit, opts)
   await page.addInitScript(() => {
@@ -110,4 +110,33 @@ test('a broken call becomes the picture the user asked for, at the model and siz
   await page.reload()
   await expect(page.locator('textarea').first()).toBeVisible({ timeout: 20_000 })
   expect(await shelf()).toHaveLength(1)
+})
+
+/**
+ * The other half of the report: "decline twice, then it works". A call as
+ * Qwen3.8 27B sends it, declined twice, then approved. The approval must name
+ * the same picture each time, nothing may render before the yes, and the
+ * identical call must still run after two declines.
+ */
+test('declined twice, then approved: the same right picture each time, and one render', async ({ page }) => {
+  const call = { name: 'image_generate', args: { prompt: 'a red lighthouse', negativePrompt: 'blurry, deformed', lora: 'watercolor_v2.safetensors', loraStrength: 0.8, steps: 30 } }
+  await boot(page, [{ toolCalls: [call] }, { text: 'What should I change?' }, { toolCalls: [call] }, { text: 'Tell me what to change.' }, { toolCalls: [call] }, { text: 'Here it is.' }])
+  await openNewChat(page)
+  const composer = page.locator('textarea').first()
+  await expect(composer).toBeEnabled({ timeout: 20_000 })
+  const graphs = () => page.evaluate(() => (window as unknown as { __GRAPHS__: unknown[] }).__GRAPHS__.length)
+  const plan = page.getByTestId('approval-plan')
+
+  // Two different words: the field drops the same message sent again
+  // within 700 ms (a double Enter), and the stand-in model answers at once.
+  for (const [say, answer] of [[ASK, 'What should I change?'], ['Try again.', 'Tell me what to change.'], ['And again.', 'Here it is.']]) {
+    await composer.fill(say)
+    await composer.press('Enter')
+    await expect(plan).toHaveText('picked_sdxl · 1440 × 2560 · 30 steps · LoRA watercolor_v2 0.8', { timeout: 30_000 })
+    expect(await graphs()).toBe(0)
+    await page.getByRole('button', { name: answer === 'Here it is.' ? 'Approve' : 'Reject' }).first().click()
+    await expect(page.getByText(answer)).toBeVisible({ timeout: 45_000 })
+    await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 20_000 })
+  }
+  expect(await graphs()).toBe(1)
 })

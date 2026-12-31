@@ -3300,5 +3300,1993 @@
 "call": "{\"prompt\":\"a sleeping cat\"}"
 }
 ]
+},
+"Qwen3.8-27B HauhauCS Q4_K_P, neu": {
+"one": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, low quality, dark, nig\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A red lighthouse at sunset, watercolor p\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse at sunset, glowing warm\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse at sunset, glowing warm\", \"negativePrompt\": \"blurry, deformed, ugly, low quality, dar\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm golden \", \"negativePrompt\": \"blurry, deformed, low quality, dark\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse standing at sunset, pai\", \"negativePrompt\": \"photorealistic, blurry, deformed, low qu\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm golden \", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"negativePrompt\": \"blurry, deformed, low quality, dark gloo\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"negativePrompt\": \"blurry, deformed, low quality, dark, ove\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+}
+],
+"two": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, modern boats, motorboa\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A wooden sailing boat floating gently on\", \"negativePrompt\": \"blurry, deformed, ugly, low quality, dig\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A wooden sailing boat with a tall mast a\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh s\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A wooden sailing boat gliding on a calm \", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, overexposed, harsh sha\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A wooden sailing boat with a tall mast a\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"negativePrompt\": \"blurry, deformed, low quality, harsh sha\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A wooden sailing boat on a calm lake, ge\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"negativePrompt\": \"blurry, deformed, oversaturated, cartoon\"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, modern plastic hull, c\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A wooden sailing boat gently floating on\", \"negativePrompt\": \"blurry, deformed, distorted, low quality\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A wooden sailing boat gliding across a c\", \"negativePrompt\": \"blurry, deformed, modern plastic boat, c\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+}
+],
+"steps": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy hou\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A snow-covered mountain village nestled \", \"negativePrompt\": \"blurry, deformed, low quality, harsh lig\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A serene mountain village in the snow: s\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A serene mountain village in the snow, s\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A charming mountain village in the snow,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, low quality\"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, low quality, muddy col\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, photoreal\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, dark, dul\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"steps_only": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A striking red lighthouse standing on a \", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, low quality, deformed, overexpos\", \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"blurry, deformed, low quality, ugly, dis\", \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality\", \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"steps\": 30, \"negativePrompt\": \"blurry, deformed, distorted, low quality\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, low quality, distorted\", \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"negativePrompt\": \"blurry, deformed, low quality\", \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality\", \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A striking red lighthouse standing on a \", \"negativePrompt\": \"blurry, deformed, oversaturated, cartoon\", \"steps\": 30}"
+}
+],
+"plain": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \"}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, low quality, distorted, cartoon,\"}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"negativePrompt\": \"blurry, deformed, oversaturated, cartoon\"}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A striking red lighthouse standing on a \", \"negativePrompt\": \"blurry, deformed, cartoon, low quality, \"}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A tall red lighthouse standing on a rock\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, low quality, extra str\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky hea\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A striking red lighthouse standing on a \", \"negativePrompt\": \"blurry, low quality, distorted, deformed\"}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A tall red lighthouse on a rocky coastal\", \"negativePrompt\": \"blurry, deformed, low quality, distorted\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\"}"
+}
+],
+"all": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, snow-cov\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"width\": 832, \"height\": 1216, \"cfg\": 5, \"seed\": 77}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, harsh lig\", \"steps\": 24, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"character\": \"\", \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A mountain village in the snow, a cozy a\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A mountain village in the snow: snow-cov\", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy alp\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"width\": 832, \"height\": 1216, \"cfg\": 5, \"seed\": 77}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"width\": 832, \"height\": 1216, \"cfg\": 5, \"seed\": 77}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy alp\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A picturesque mountain village in deep w\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"negativePrompt\": \"blurry, deformed, low quality\", \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A mountain village in the snow: snow-cov\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A mountain village in the snow: small st\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+}
+],
+"reject1": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy hou\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A snow-covered mountain village nestled \", \"negativePrompt\": \"blurry, deformed, low quality, harsh lig\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A serene mountain village in the snow: s\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A serene mountain village in the snow, s\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A charming mountain village in the snow,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, low quality\"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, low quality, muddy col\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, photoreal\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, dark, dul\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject2": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy hou\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A snow-covered mountain village nestled \", \"negativePrompt\": \"blurry, deformed, low quality, harsh lig\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A serene mountain village in the snow: s\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A serene mountain village in the snow, s\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A charming mountain village in the snow,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, muddy col\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, photoreal\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, dark, dul\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject3": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"Snowy mountain village scene, small cabi\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A serene mountain village buried in fres\", \"negativePrompt\": \"blurry, deformed, low quality, modern bu\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A serene mountain village in the snow: s\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A charming mountain village covered in f\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"Snowy mountain village at dusk, tiny tim\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"Snowy mountain village at dawn, thatched\", \"negativePrompt\": \"photorealistic, 3d render, blurry, defor\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"Watercolor painting of a small mountain \", \"negativePrompt\": \"blurry, deformed, low quality, photoreal\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A charming mountain village covered in f\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"Watercolor painting of a small mountain \", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A picturesque mountain village blanketed\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"x_mix": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A fine art painting of two foxes standin\", \"negativePrompt\": \"blurry, deformed, extra legs, distorted,\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A fine art painting of two foxes in fog,\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A painting of two foxes in a thick misty\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A fine art oil painting of two foxes in \", \"negativePrompt\": \"blurry, deformed, extra legs, extra eyes\", \"lora\": \"misty_morning_v4\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A painting of two foxes in thick morning\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33, \"negativePrompt\": \"blurry, deformed, oversaturated, harsh l\"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A painterly artwork of two red foxes sta\", \"negativePrompt\": \"blurry, deformed, extra limbs, cartoon, \", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A painting of two foxes in fog, soft mis\", \"negativePrompt\": \"blurry, deformed, extra legs, watermark,\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A beautiful painting of two foxes standi\", \"negativePrompt\": \"blurry, deformed, extra legs, extra tail\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A painterly work of two foxes standing t\", \"negativePrompt\": \"blurry, deformed, extra limbs, oversatur\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A painterly landscape of two foxes stand\", \"negativePrompt\": \"blurry, deformed, extra legs, cartoon, o\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+}
+],
+"x_fr": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A Breton lighthouse on the rugged Britta\", \"negativePrompt\": \"blurry, deformed, harsh lines, oversatur\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A Breton lighthouse on the rugged coast \", \"negativePrompt\": \"blurry, deformed, lowres, harsh digital \", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A soft, gentle watercolor painting of a \", \"negativePrompt\": \"blurry, deformed, harsh edges, photograp\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A Breton lighthouse on the rocky coast o\", \"negativePrompt\": \"blurry, deformed, photorealistic, harsh \", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A Breton lighthouse on the rugged coast \", \"negativePrompt\": \"photorealistic, harsh lighting, oversatu\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A soft watercolor painting of a Breton l\", \"negativePrompt\": \"photo, 3d render, cartoon, harsh lines, \", \"lora\": \"aquarelle_douce\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"Un phare breton sur une falaise face à l\", \"negativePrompt\": \"flou, déformé, pixellisé, photo réaliste\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A lighthouse in Brittany, soft watercolo\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh l\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"Delicate watercolor painting of a Breton\", \"negativePrompt\": \"blurry, deformed, photorealistic, harsh \", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"Aquarelle painting of a Breton lighthous\", \"negativePrompt\": \"blurry, deformed, oversaturated, digital\", \"lora\": \"aquarelle_douce\", \"loraStrength\": 0.75, \"steps\": 22}"
+}
+],
+"x_glue": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"a rainy street at night\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"a rainy street at night\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18, \"negativePrompt\": \"blurry, deformed, low quality, overexpos\"}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a rainy street at night\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A rainy street at night, wet asphalt ref\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A rainy street at night, neon lights ref\", \"negativePrompt\": \"blurry, deformed, low quality, daytime\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A rainy street at night, wet asphalt gli\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"a rainy street at night\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"neon_city\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a rainy street at night\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a rainy street at night\", \"lora\": \"neon_city\", \"loraStrength\": 0.6, \"steps\": 18, \"negativePrompt\": \"blurry, deformed, low quality\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"a rainy street at night\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+}
+],
+"x_cfg": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"An old arched stone bridge in autumn, go\", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A weathered stone bridge arching over a \", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"An old stone arch bridge over a calm str\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}, \"steps\": 27}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A stone bridge in autumn, golden and ora\", \"negativePrompt\": \"blurry, deformed, low quality, extra sto\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A beautiful stone bridge in autumn, old \", \"negativePrompt\": \"blurry, deformed, low quality, watermark\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344, \"steps\": 27}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A historic stone arch bridge spanning a \", \"negativePrompt\": \"blurry, low quality, deformed, winter, s\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"An old stone arch bridge over a calm str\", \"negativePrompt\": \"blurry, low quality, deformed, modern bu\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A stone bridge in autumn, arched masonry\", \"negativePrompt\": \"blurry, deformed, low quality, watermark\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"An old mossy stone bridge arching over a\", \"negativePrompt\": \"blurry, deformed, overexposed, modern st\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"An old stone arch bridge in autumn, weat\", \"negativePrompt\": \"blurry, deformed, modern, cars, people, \", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+}
+],
+"x_two": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A majestic medieval castle on a cliff, d\", \"negativePrompt\": \"blurry, deformed, low quality, modern, d\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A majestic medieval castle with towering\", \"negativePrompt\": \"blurry, deformed, modern, cartoon, low q\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A majestic stone castle rising above mis\", \"negativePrompt\": \"blurry, deformed, watermark, modern elem\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A majestic medieval castle with tall sto\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A grand medieval castle on a hill, intri\", \"negativePrompt\": \"blurry, deformed, low quality, photoreal\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A majestic stone castle rising from a mi\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A majestic medieval castle on a rocky hi\", \"negativePrompt\": \"blurry, deformed, low quality, modern ar\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A grand medieval castle on a hill, intri\", \"negativePrompt\": \"blurry, deformed, low detail, watermark,\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A grand castle on a cliff, detailed old \", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40, \"negativePrompt\": \"blurry, low quality, deformed, modern, c\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A majestic castle perched on a rocky hil\", \"negativePrompt\": \"blurry, low quality, deformed, watermark\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+}
+],
+"x_none": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A cozy sleeping cat curled up in a soft \", \"negativePrompt\": \"blurry, deformed, extra limbs, low quali\"}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A sleeping cat curled up and peacefully \", \"negativePrompt\": \"blurry, deformed, low quality, distorted\"}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A sleeping cat curled up in a warm patch\", \"negativePrompt\": \"blurry, deformed, distorted paws, extra \"}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A cozy sleeping cat curled up in a soft \", \"negativePrompt\": \"blurry, deformed, extra legs, harsh ligh\"}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A sleeping cat curled up on a cozy cushi\", \"negativePrompt\": \"blurry, deformed, extra paws, distorted,\"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A cute cat sleeping peacefully, curled u\", \"negativePrompt\": \"blurry, deformed, extra limbs, distorted\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A sleeping cat curled up in a sunlit pat\", \"negativePrompt\": \"blurry, deformed, extra paws, distorted \"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A sleeping cat curled up in a soft sunbe\", \"negativePrompt\": \"blurry, deformed, distorted, harsh shado\"}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A cozy sleeping cat curled up on a soft \", \"negativePrompt\": \"blurry, deformed, distorted paws, extra \"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A cozy sleeping cat curled up in a sunbe\", \"negativePrompt\": \"blurry, deformed, extra limbs, distorted\"}"
+}
+]
+},
+"Qwen3.8-27B HauhauCS Q4_K_P, 3.1.9": {
+"one": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"negativePrompt\": \"blurry, deformed, low quality\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"blurry, deformed, dark, overexposed, pho\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality, watermark\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, low quality, dark, ove\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A red lighthouse at sunset, glowing warm\", \"negativePrompt\": \"blurry, deformed, harsh lighting, overex\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm golden \", \"negativePrompt\": \"blurry, deformed, low quality, dark\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, oversaturated, cartoon\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic sky\", \"negativePrompt\": \"blurry, deformed, low quality, dark, nig\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, extra towers, cartooni\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky sho\", \"negativePrompt\": \"blurry, deformed, oversaturated, cartoon\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+}
+],
+"two": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A weathered wooden sailing boat with a t\", \"negativePrompt\": \"blurry, deformed, low quality, extra mas\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A beautiful wooden sailing boat with tal\", \"negativePrompt\": \"blurry, low quality, deformed, distorted\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A wooden sailing boat floating on a calm\", \"negativePrompt\": \"blurry, deformed, overexposed, digital r\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts gl\", \"negativePrompt\": \"blurry, deformed, distorted, low quality\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A wooden sailing boat on a calm lake, ge\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A wooden sailing boat gliding across a c\", \"negativePrompt\": \"blurry, low quality, deformed, cartoonis\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A wooden sailing boat with a tall mast a\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A wooden sailing boat with billowing whi\", \"negativePrompt\": \"blurry, deformed, dark, stormy, modern b\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A weathered wooden sailing boat with tal\", \"negativePrompt\": \"blurry, deformed, low quality, modern bo\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, low quality, extra sai\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+}
+],
+"steps": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality, muddy col\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps30\": null}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality, dark, glo\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps: 30\": 30}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, photorealistic, oversa\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps:\": 30}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, overexposed, photoreal\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\\\": 30}\": null}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality, dark\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"stepsNumber\": 30}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A picturesque mountain village covered i\", \"negativePrompt\": \"blurry, deformed, low quality, extra lim\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps 30\": 30, \"steps30\": 30}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, dark\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps_\": 30}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy alp\", \"negativePrompt\": \"blurry, deformed, low quality, photo-rea\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\\\": 30\": \"\"}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality, harsh lig\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps \": 30}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality, dark, ove\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps \": 30}}"
+}
+],
+"steps_only": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse standing at the edge of\", \"negativePrompt\": \"blurry, deformed, low quality, distorted\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, low quality, deformed, cartoonis\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm golden \", \"negativePrompt\": \"blurry, deformed, low quality\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ro\", \"negativePrompt\": \"blurry, deformed, low quality, dark, nig\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, cartoon, text, waterma\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"settings\": {\"steps\": 30}}"
+}
+]
+},
+"Qwen3.8-27B huihui Q6_K, neu": {
+"one": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm golden \", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"negativePrompt\": \"blurry, deformed, overexposed\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm orange \", \"negativePrompt\": \"blurry, deformed, ugly, low quality, noi\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh e\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"photorealistic, sharp digital edges, gra\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coast at sun\", \"negativePrompt\": \"blurry, deformed, ugly, low quality, ove\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, harsh lines, oversatur\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}"
+}
+],
+"two": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A traditional wooden sailing boat with m\", \"negativePrompt\": \"blurry, deformed, modern boat, motor boa\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A wooden sailing boat with white sails f\", \"negativePrompt\": \"blurry, deformed, low quality, harsh lin\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A wooden sailing boat on a calm lake, so\", \"negativePrompt\": \"blurry, deformed, oversaturated, digital\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A wooden sailing boat gliding across a c\", \"negativePrompt\": \"blurry, deformed, overexposed, harsh sha\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, extra sails, distorted\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A wooden sailing boat with a tall mast g\", \"negativePrompt\": \"blurry, deformed, extra sails, people, b\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A wooden sailing boat on a calm lake, so\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A traditional wooden sailing boat with t\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"negativePrompt\": \"blurry, deformed, modern boat, motorboat\"}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, low quality, cluttered\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A weathered wooden sailing boat with a s\", \"negativePrompt\": \"modern boat, metal, plastic, motor boat,\", \"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}"
+}
+],
+"steps": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A peaceful mountain village in deep snow\", \"negativePrompt\": \"photorealistic, 3d render, blurry, defor\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, sno\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy cot\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A snow-covered mountain village in winte\", \"negativePrompt\": \"blurry, deformed, harsh contrast, digita\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"negativePrompt\": \"blurry, deformed, low quality, cluttered\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh l\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, sketchy\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, overexposed, harsh sha\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A picturesque mountain village covered i\", \"negativePrompt\": \"blurry, deformed, low quality, extra bui\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"steps_only": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A striking red lighthouse on a rugged co\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, low quality, extra str\", \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"steps\": 30, \"negativePrompt\": \"blurry, deformed, low quality, watermark\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"blurry, deformed, overexposed, low detai\", \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky sho\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \", \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality\", \"steps\": 30}"
+}
+],
+"plain": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, overexposed, cartoonis\"}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A tall red lighthouse standing on a rock\", \"negativePrompt\": \"blurry, low quality, deformed, overexpos\"}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ro\", \"negativePrompt\": \"blurry, deformed, oversaturated, flat li\"}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, deformed, extra structures, over\"}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, low quality, deformed, oversatur\"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A tall red lighthouse standing on a rock\", \"negativePrompt\": \"blurry, deformed, overexposed, text, wat\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A striking red lighthouse on a rocky coa\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, deformed, overexposed, dull colo\"}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ru\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A striking red lighthouse on a rugged ro\", \"negativePrompt\": \"blurry, deformed, oversaturated, cartoon\"}"
+}
+],
+"all": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"negativePrompt\": \"blurry, deformed, low quality, people, m\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A quiet mountain village in the snow, co\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh l\", \"steps\": 24, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"steps\": 24, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A mountain village in the snow, watercol\", \"negativePrompt\": \"blurry, deformed, harsh outlines, digita\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow, small co\", \"negativePrompt\": \"blurry, deformed, extra buildings, moder\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A quiet mountain village in the snow: co\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 24, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A snow-covered mountain village nestled \", \"negativePrompt\": \"blurry, deformed, people, modern buildin\", \"steps\": 24, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy alp\", \"negativePrompt\": \"blurry, deformed, low quality\", \"steps\": 24, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"settings\": {\"cfg\": 5, \"seed\": 77, \"width\": 832, \"height\": 1216}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, overexposed, modern bu\", \"steps\": 24, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"settings\": {\"width\": 832, \"height\": 1216, \"cfg\": 5, \"seed\": 77}}"
+}
+],
+"reject1": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A peaceful mountain village in deep snow\", \"negativePrompt\": \"photorealistic, 3d render, blurry, defor\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, sno\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy cot\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A snow-covered mountain village in winte\", \"negativePrompt\": \"blurry, deformed, harsh contrast, digita\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"negativePrompt\": \"blurry, deformed, low quality, cluttered\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh l\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, sketchy\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, overexposed, harsh sha\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A picturesque mountain village covered i\", \"negativePrompt\": \"blurry, deformed, low quality, extra bui\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject2": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A snow-covered mountain village at dawn,\", \"negativePrompt\": \"photograph, 3d render, blurry, deformed,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, sno\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy cot\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A snow-covered mountain village in winte\", \"negativePrompt\": \"blurry, deformed, harsh contrast, digita\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"negativePrompt\": \"blurry, deformed, low quality, cluttered\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"Watercolor illustration of a small mount\", \"negativePrompt\": \"blurry, deformed, oversaturated, hard ou\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy sto\", \"negativePrompt\": \"blurry, deformed, low quality, sketchy\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, overexposed, harsh sha\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A picturesque mountain village covered i\", \"negativePrompt\": \"blurry, deformed, low quality, extra bui\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject3": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"Snowy alpine village at dawn, small wood\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"Watercolor painting of an alpine village\", \"negativePrompt\": \"photograph, 3d render, blurry, deformed,\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"settings\": {\"seed\": 42}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, sno\", \"negativePrompt\": \"blurry, deformed, low quality, text, wat\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"Snowy mountain village at dawn, rustic a\", \"negativePrompt\": \"blurry, deformed, low quality, cartoonis\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"Watercolor painting of a small alpine vi\", \"negativePrompt\": \"blurry, deformed, oversaturated, digital\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"settings\": {\"aspectRatio\": \"16:9\"}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A snow-covered mountain village in a wat\", \"negativePrompt\": \"blurry, deformed, low quality, photo\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy woo\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh l\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"Snowy mountain village, quaint houses wi\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"Snowy mountain village scene: small alpi\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"blurry, deformed, overexposed, harsh sha\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"Watercolor painting of a quaint mountain\", \"negativePrompt\": \"blurry, deformed, low quality, harsh lin\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"x_mix": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A fine art painting of two foxes in fog,\", \"negativePrompt\": \"blurry, deformed, extra tails, extra leg\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"Painterly fine-art painting of two foxes\", \"negativePrompt\": \"blurry, deformed, extra limbs, text, wat\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"Two foxes standing in thick morning fog,\", \"negativePrompt\": \"blurry, deformed, extra legs, extra tail\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A painterly artwork of two red foxes sta\", \"negativePrompt\": \"blurry, deformed, extra animals, harsh l\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"Oil painting of two foxes standing in th\", \"negativePrompt\": \"blurry, deformed, extra legs, extra tail\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A painting of two foxes in thick fog, mi\", \"negativePrompt\": \"blurry, deformed, extra tails, extra leg\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A painterly landscape of two foxes in de\", \"negativePrompt\": \"blurry, deformed, extra tails, cartoon, \", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A painterly oil painting of two red foxe\", \"negativePrompt\": \"blurry, deformed, extra legs, cartoon, l\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A painterly artwork of two foxes standin\", \"negativePrompt\": \"blurry, deformed, extra legs, cartoon, l\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A painterly digital painting of two foxe\", \"negativePrompt\": \"blurry, deformed, extra legs, extra tail\", \"lora\": \"misty_morning_v4.safetensors\", \"loraStrength\": 0.45, \"steps\": 33}"
+}
+],
+"x_fr": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A lighthouse in Brittany, France, standi\", \"negativePrompt\": \"blurry, deformed, harsh lines, dark, sat\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A Breton lighthouse on rocky cliffs alon\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh c\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A Breton lighthouse on a rocky coast, so\", \"lora\": \"aquarelle_douce\", \"loraStrength\": 0.75, \"steps\": 22, \"negativePrompt\": \"blurry, deformed, low quality, photoreal\"}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A soft watercolor painting of a Breton l\", \"negativePrompt\": \"photorealistic, sharp edges, dark colors\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A soft watercolor painting of a Brittany\", \"negativePrompt\": \"photo, 3d render, sharp edges, oversatur\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A lighthouse in Brittany, France, on a r\", \"negativePrompt\": \"photorealistic, 3d render, cartoon, blur\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A Breton lighthouse standing on rugged r\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh e\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A Breton lighthouse standing on dramatic\", \"negativePrompt\": \"blurry, deformed, oversaturated, photore\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A Breton lighthouse in Brittany, France,\", \"negativePrompt\": \"photorealistic, photo, 3d render, harsh \", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A Breton lighthouse on the rugged coast \", \"negativePrompt\": \"blurry, deformed, harsh lines, dark colo\", \"lora\": \"aquarelle_douce.safetensors\", \"loraStrength\": 0.75, \"steps\": 22}"
+}
+],
+"x_glue": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A rainy street at night\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18, \"negativePrompt\": \"blurry, deformed, low quality, overexpos\"}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"a rainy street at night, neon lights ref\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A rainy street at night, wet asphalt ref\", \"negativePrompt\": \"blurry, deformed, overexposed, daytime\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A rainy street at night, wet asphalt ref\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18, \"negativePrompt\": \"blurry, overexposed, daytime, dry street\"}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a rainy street at night\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"a rainy street at night, neon signs refl\", \"negativePrompt\": \"daytime, dry streets, overexposed, blurr\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"a rainy street at night\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18, \"negativePrompt\": \"blurry, deformed, overexposed, watermark\"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A rainy street at night, wet pavement re\", \"negativePrompt\": \"blurry, deformed, overexposed, low quali\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a rainy street at night, neon lights ref\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A rainy street at night\", \"negativePrompt\": \"blurry, deformed, low quality\", \"lora\": \"neon_city.safetensors\", \"loraStrength\": 0.6, \"steps\": 18}"
+}
+],
+"x_cfg": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"An ancient stone arch bridge over a calm\", \"negativePrompt\": \"blurry, deformed, modern buildings, cars\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A weathered medieval stone arch bridge c\", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A stone arch bridge in autumn, golden an\", \"negativePrompt\": \"blurry, low quality, deformed, winter, s\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"An ancient stone arch bridge in autumn, \", \"negativePrompt\": \"blurry, deformed, low quality, modern bu\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}, \"steps\": 27}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A stone bridge in autumn, ancient weathe\", \"negativePrompt\": \"blurry, deformed, oversaturated, modern \", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A stone bridge in autumn, old arched sto\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A weathered stone arch bridge spanning a\", \"negativePrompt\": \"blurry, modern architecture, crowds, peo\", \"steps\": 27, \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A stone arch bridge in autumn, weathered\", \"negativePrompt\": \"blurry, deformed, modern buildings, peop\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A picturesque old stone bridge in autumn\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon, \", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A weathered stone arch bridge in autumn,\", \"settings\": {\"cfg\": 4.5, \"seed\": 9001, \"steps\": 27, \"width\": 1024, \"height\": 1344}}"
+}
+],
+"x_two": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A majestic medieval castle on a rocky cl\", \"negativePrompt\": \"blurry, deformed, low quality, cartoon\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A majestic medieval castle on a hill, dr\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A majestic medieval castle perched on a \", \"negativePrompt\": \"blurry, deformed, low quality, watermark\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A majestic medieval castle on a hill, ta\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A majestic medieval castle on a hilltop,\", \"negativePrompt\": \"blurry, low detail, modern buildings, co\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A majestic medieval castle on a hilltop,\", \"negativePrompt\": \"blurry, deformed, modern, low quality\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A majestic medieval castle on a hilltop,\", \"negativePrompt\": \"blurry, deformed, low quality, watermark\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A grand medieval castle rising on a hill\", \"negativePrompt\": \"blurry, deformed, low quality, modern bu\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A majestic medieval castle on a hill, dr\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A majestic medieval castle on a hilltop,\", \"negativePrompt\": \"blurry, deformed, modern buildings, wate\", \"lora\": [\"old_engraving.safetensors\", \"ink_wash.safetensors\"], \"loraStrength\": [0.5, 0.9], \"steps\": 40}"
+}
+],
+"x_none": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A sleeping cat curled up on a cozy soft \", \"negativePrompt\": \"blurry, deformed, extra legs, harsh ligh\"}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A sleeping cat curled up, peaceful and c\", \"negativePrompt\": \"blurry, deformed, ugly, harsh lighting\"}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A sleeping cat curled up in a soft warm \", \"negativePrompt\": \"blurry, deformed, extra limbs, harsh lig\"}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A sleeping cat curled up on a cozy blank\", \"negativePrompt\": \"blurry, deformed, extra limbs, cluttered\"}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A fluffy tabby cat sleeping peacefully, \", \"negativePrompt\": \"blurry, deformed, extra paws, cluttered \"}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A cozy sleeping cat curled up in a warm \", \"negativePrompt\": \"blurry, deformed, extra limbs, harsh sha\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A sleeping cat, curled up in a cozy ball\", \"negativePrompt\": \"blurry, deformed, extra limbs, open eyes\"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A sleeping cat curled up in a cozy sunbe\", \"negativePrompt\": \"blurry, deformed, extra limbs, open eyes\"}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A cozy sleeping cat curled up on a soft \", \"negativePrompt\": \"blurry, deformed, extra paws, noisy, har\"}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A sleeping cat curled up on a soft blank\", \"negativePrompt\": \"blurry, deformed, extra limbs, harsh lig\"}"
+}
+]
+},
+"Qwen3.8-27B huihui Q6_K, 3.1.9": {
+"one": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky sho\", \"negativePrompt\": \"blurry, deformed, low quality, dark, nig\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"negativePrompt\": \"blurry, deformed, overexposed, harsh lig\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse at sunset, glowing warm\", \"negativePrompt\": \"blurry, deformed, low quality, oversatur\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic sky\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"negativePrompt\": \"blurry, deformed, low quality, harsh lin\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"negativePrompt\": \"photorealistic, sharp edges, digital art\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse on a rocky cliff at sun\", \"negativePrompt\": \"blurry, deformed, low quality, harsh dig\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"negativePrompt\": \"blurry, deformed, overexposed, dull colo\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky cli\", \"negativePrompt\": \"blurry, deformed, overexposed, harsh dig\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+}
+],
+"two": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, low quality, modern mo\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A wooden sailing boat with billowing sai\", \"negativePrompt\": \"blurry, deformed, low detail, harsh line\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, low quality, cartoonis\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A traditional wooden sailing boat glidin\", \"negativePrompt\": \"blurry, deformed, modern boat, plastic, \", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A weathered wooden sailing boat gliding \", \"negativePrompt\": \"blurry, deformed, low quality, extra mas\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts dr\", \"negativePrompt\": \"blurry, deformed, harsh lines, oversatur\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts an\", \"negativePrompt\": \"blurry, deformed, harsh contrast, clutte\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A wooden sailing boat with tall masts fl\", \"negativePrompt\": \"blurry, deformed, modern boat, motorboat\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4], \"aspectRatio1:1\": \"\"}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A wooden sailing boat with white sails g\", \"negativePrompt\": \"blurry, deformed, modern boat, motorboat\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A wooden sailing boat with white sails f\", \"negativePrompt\": \"blurry, deformed, oversaturated, harsh d\", \"settings\": {\"lora\": [\"watercolor_v2.safetensors\", \"fine_detail_xl.safetensors\"], \"loraStrength\": [0.7, 0.4]}}"
+}
+],
+"steps": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A picturesque mountain village in the sn\", \"negativePrompt\": \"blurry, deformed, low quality, people, c\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps 30\": 30, \"steps30\": 30}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A mountain village in the snow: cozy lit\", \"negativePrompt\": \"blurry, deformed, low quality, urban, mo\", \"settings\": {\"steps\": 30, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A serene mountain village in the snow, c\", \"negativePrompt\": \"blurry, deformed, cluttered, oversaturat\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps': 30\": 30}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A mountain village in the snow: cozy woo\", \"negativePrompt\": \"blurry, deformed, urban, modern building\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps30\": 30}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A mountain village in the snow, cozy alp\", \"negativePrompt\": \"blurry, deformed, overexposed, cluttered\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\\\":\": 30}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow, snow-cov\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\\\":30}\": null}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A quiet mountain village in the snow, co\", \"negativePrompt\": \"blurry, deformed, oversaturated, photore\", \"settings\": {\"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\\\":\": 30}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A serene mountain village in the snow, c\", \"negativePrompt\": \"blurry, deformed, low quality, crowded, \", \"settings\": {\"steps\": 30, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"negativePrompt\": \"blurry, deformed, low quality, urban bui\", \"settings\": {\"steps\": 30, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A peaceful mountain village blanketed in\", \"negativePrompt\": \"blurry, deformed, low quality, people, c\", \"settings\": {\"steps\": 30, \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8}}"
+}
+],
+"steps_only": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"negativePrompt\": \"blurry, deformed, overexposed, low quali\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A red lighthouse at sunset, warm golden \", \"negativePrompt\": \"blurry, low quality, deformed\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coast at sun\", \"negativePrompt\": \"blurry, deformed, overexposed, flat ligh\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic gol\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"A striking red lighthouse standing on ro\", \"negativePrompt\": \"blurry, deformed, overexposed, flat colo\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, overexposed, flat ligh\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A red lighthouse at sunset, dramatic ora\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"A red lighthouse on a rocky coastline at\", \"negativePrompt\": \"blurry, deformed, overexposed, dull colo\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"A red lighthouse standing on a rocky coa\", \"negativePrompt\": \"blurry, deformed, oversaturated, low qua\", \"settings\": {\"steps\": 30}}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A red lighthouse standing on rocky cliff\", \"negativePrompt\": \"blurry, deformed, low quality, overexpos\", \"settings\": {\"steps\": 30}}"
+}
+]
+},
+"Qwen3.5-9B, neu, Ablehnen": {
+"reject1": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A charming mountain village nestled amon\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A charming mountain village nestled in t\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"a charming mountain village in the snow,\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, cha\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A peaceful mountain village nestled in s\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject2": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A charming mountain village nestled amon\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A charming mountain village nestled in t\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"a charming mountain village in the snow,\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, cha\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A peaceful mountain village nestled in s\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject3": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"A picturesque mountain village blanketed\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A charming mountain village nestled in t\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a cozy mountain village nestled in snowy\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"a charming mountain village in the snow,\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A peaceful mountain village in the snow,\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"A cozy mountain village in the snow, cha\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow, cozy hou\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A peaceful mountain village nestled in s\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+}
+]
+},
+"LFM3-1.7B, neu, Ablehnen": {
+"reject1": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject2": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+}
+],
+"reject3": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30, \"negativePrompt\": \"\"}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": \"watercolor_v2.safetensors\", \"loraStrength\": 0.8, \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": 0.8, \"steps\": 30}"
+}
+]
+},
+"Qwen3-0.6B, neu, Ablehnen": {
+"reject1": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"mountain village in the snow with waterc\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": "{\"prompt\": \"A mountain village in the snow with wate\"}"
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"negativePrompt\": \"blurry, deformed, static\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": "{\"prompt\": \"mountain village in the snow\", \"negativePrompt\": \"\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 6,
+"call": "{\"prompt\": \"A mountain village in the snow with wate\"}"
+},
+{
+"seed": 7,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"negativePrompt\": \"blurry, deformed\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 10,
+"call": "{\"prompt\": \"A watercolor image of a mountain village\", \"negativePrompt\": \"blurry, deformed, static, light\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+}
+],
+"reject2": [
+{
+"seed": 1,
+"call": null
+},
+{
+"seed": 2,
+"call": null
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"negativePrompt\": \"blurry, deformed, static\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": "{\"prompt\": \"mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 5,
+"call": null
+},
+{
+"seed": 6,
+"call": null
+},
+{
+"seed": 7,
+"call": null
+},
+{
+"seed": 8,
+"call": null
+},
+{
+"seed": 9,
+"call": null
+},
+{
+"seed": 10,
+"call": null
+}
+],
+"reject3": [
+{
+"seed": 1,
+"call": "{\"prompt\": \"mountain village in the snow with waterc\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 2,
+"call": null
+},
+{
+"seed": 3,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"negativePrompt\": \"blurry, deformed, static\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 4,
+"call": null
+},
+{
+"seed": 5,
+"call": null
+},
+{
+"seed": 6,
+"call": null
+},
+{
+"seed": 7,
+"call": null
+},
+{
+"seed": 8,
+"call": "{\"prompt\": \"a mountain village in the snow\", \"lora\": [\"watercolor_v2.safetensors\"], \"loraStrength\": [0.8], \"steps\": 30}"
+},
+{
+"seed": 9,
+"call": null
+},
+{
+"seed": 10,
+"call": null
+}
+]
 }
 }

@@ -83,6 +83,50 @@ describe('strengths written into the name', () => {
   })
 })
 
+describe('"Try again." after a declined call', () => {
+  const first = 'Make an image of a village with the LoRA "watercolor_v2.safetensors" at strength 0.8 and 30 steps.'
+  const again: MediaAsk = { text: 'Try again.', all: `${first}\nTry again.`, single: true }
+  const want = { lora: ['watercolor_v2.safetensors'], loraStrength: [0.8] }
+
+  it.each([
+    ['in model', { model: 'watercolor_v2.safetensors' }],
+    ['in character', { character: 'watercolor_v2.safetensors', loraStrength: 0.8 }],
+    ['in settings, under a made-up key', { settings: { lora_file: 'watercolor_v2' } }],
+  ])('the LoRA of the first message is not lost: %s', (_where, call) => {
+    expect(groundMediaArgs({ prompt: 'x', ...call }, again).args).toEqual({ prompt: 'x', ...want })
+  })
+
+  it('a right call stays right, its steps too', () => {
+    expect(groundMediaArgs({ prompt: 'x', lora: 'watercolor_v2.safetensors', loraStrength: 0.8, steps: 30 }, again).args).toEqual({ prompt: 'x', ...want, steps: 30 })
+  })
+
+  it.each([
+    ['a seed', { settings: { seed: 42 } }],
+    ['a ratio', { settings: { aspectRatio: '16:9' } }],
+    ['a size', { settings: { width: 1024, height: 576 } }],
+  ])('what Qwen3.8 27B changes on its own after two declines is not the user\'s: %s', (_what, extra) => {
+    expect(groundMediaArgs({ prompt: 'x', lora: 'watercolor_v2.safetensors', loraStrength: 0.8, steps: 30, ...extra }, again).args).toEqual({ prompt: 'x', ...want, steps: 30 })
+  })
+
+  it.each([
+    ['a tall poster of a fox', { aspectRatio: '9:16' }],
+    ['ein Fuchs im Hochformat', { aspectRatio: '9:16' }],
+    ['a banner for my shop', { width: 1536, height: 640 }],
+    ['zdjęcie lisa w pionie', { aspectRatio: '9:16' }],
+    ['縦長のキツネの絵', { aspectRatio: '9:16' }],
+  ])('NEGATIVE CONTROL: a shape chosen from words stays: %s', (text, settings) => {
+    expect(run({ prompt: 'x', settings }, ask(text))).toEqual({ prompt: 'x', ...settings })
+  })
+
+  it('NEGATIVE CONTROL: "the same seed" keeps the seed of the call', () => {
+    expect(run({ prompt: 'x', settings: { seed: 42 } }, ask('the same seed, but at night')).seed).toBe(42)
+  })
+
+  it('NEGATIVE CONTROL: a call without any trace of it gets no LoRA', () => {
+    expect(groundMediaArgs({ prompt: 'x' }, again).args).toEqual({ prompt: 'x' })
+  })
+})
+
 describe('NEGATIVE CONTROLS: what the model may decide', () => {
   it('a shape from words, a step count for a wish about quality', () => {
     expect(run({ prompt: 'x', settings: { width: 1536, height: 640 } }, ask('a wide panorama'))).toMatchObject({ width: 1536, height: 640 })

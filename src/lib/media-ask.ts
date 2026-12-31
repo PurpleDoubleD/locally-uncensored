@@ -15,6 +15,7 @@
 // or a strength the model chose from words ("tall", "a little") stays.
 // Pure: no store, no I/O. The prompt itself is never touched.
 
+import { detectorReads } from './chat-tool-intent'
 import { loraFileStem } from './mac-tool-loras'
 import { defaultLoraStrength } from './lora-strength'
 
@@ -110,11 +111,16 @@ const NOTHING = /^\s*(?:attachment n|none|null|undefined|n\/?a|nil|no[ _-]\w+|no
 const TOPIC: Record<string, RegExp> = {
   steps: /step|schritt|krok|paso|étape|passi|stappen|шаг|quality|qualität|detail|schnell|fast|quick/i,
   cfg: /cfg|guidance|prompt strength/i,
-  seed: /seed|same|gleich|again|nochmal|wieder|repeat/i,
+  // Not "again": after a declined call that is all the message says, and the
+  // model makes up a seed so that its call is not the same one.
+  seed: /seed|same|gleich/i,
   sampler: /sampler|euler|dpm|ddim|lcm|uni_?pc|heun|res_/i,
   scheduler: /scheduler|karras|exponential|simple|normal|beta|sgm/i,
   vae: /vae/i,
 }
+
+/** Words that say something about the shape or the size of a picture. */
+const SHAPE = /tall|wide|wider|narrow|portrait|landscape|square|vertical|horizontal|upright|format|aspect|ratio|size|resolution|pixel|\bpx\b|\b[248]k\b|\bhd\b|\d{3,4}p\b|big|large|small|tiny|huge|banner|poster|wallpaper|background|cover|header|thumbnail|icon|avatar|logo|sticker|panorama|cinema|phone|mobile|desktop|screen|story|stories|reel|tiktok|instagram|youtube|full[- ]?(?:body|length)|head to toe|hoch|quer|breit|schmal|quadrat|gro(?:ß|ss)|klein|aufl(?:ö|oe)sung|hintergrund|titelbild|ganzk(?:ö|oe)rper|handy|bildschirm/i
 
 const KEYS: Record<string, string> = {
   guidance: 'cfg', guidancescale: 'cfg', cfgscale: 'cfg', samplername: 'sampler', numsteps: 'steps', numinferencesteps: 'steps',
@@ -209,13 +215,15 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
   const sent = sentLoras(a.lora)
   const own = sent.map((l) => l.name).filter((n) => mentioned(n, ask.all))
   // Files named in this very message are the list, whatever the call made of
-  // them. Else the call's, or what of the message left a trace in the call.
+  // them. Else the call's, or what of the chat left a trace in the call:
+  // after a declined call the message is only "Try again.".
   const named = asked.loras.filter((l) => !isTheModel(l.name, ask.text)).map((l) => l.name)
+  const earlier = known.filter((l) => !isTheModel(l.name, ask.all)).map((l) => l.name)
   const listed = ask.single && named.length > 0
     ? named
     : own.length > 0
       ? own.map((n) => known.find((l) => loraFileStem(l.name) === loraFileStem(n))?.name ?? n)
-      : named.filter((n) => everything.includes(loraFileStem(n)))
+      : [...named, ...earlier].filter((n) => everything.includes(loraFileStem(n)))
   const strengths = numbers(a.loraStrength)
   delete a.lora
   delete a.loraStrength
@@ -253,6 +261,13 @@ export function groundMediaArgs(raw: Record<string, unknown>, ask?: MediaAsk): {
   }
   for (const k of ['sampler', 'scheduler', 'vae'] as const) {
     if (a[k] !== undefined && !(typeof a[k] === 'string' && (mentioned(a[k], ask.all) || TOPIC[k].test(wish)))) delete a[k]
+  }
+  // A shape nobody wrote about is Create's to give. Only where the words can be
+  // read: in another language the model's choice stays.
+  if (!asked.size && !asked.aspectRatio && !namedIn(ask.all).size && !SHAPE.test(ask.all) && !/\d\s*[x×:]\s*\d/.test(ask.all.replace(FILE, ' ')) && detectorReads(ask.all)) {
+    delete a.width
+    delete a.height
+    delete a.aspectRatio
   }
   if (asked.size && ask.single) { Object.assign(a, asked.size); delete a.aspectRatio }
   else if (asked.aspectRatio && ask.single) { a.aspectRatio = asked.aspectRatio; delete a.width; delete a.height }
