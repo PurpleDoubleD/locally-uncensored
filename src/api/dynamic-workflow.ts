@@ -588,6 +588,8 @@ export function dedupeLoraStack(
   return out
 }
 
+const looseName = (s: string) => s.toLowerCase().replace(/^.*[\\/]/, '').replace(/\.(safetensors|pt|ckpt|bin)$/i, '').replace(/[-_\s]+/g, '')
+
 /** Resolve requested LoRA names against ComfyUI's installed LoraLoader enum.
  *  Per name: exact → normalized (case/extension/path-separator insensitive)
  *  → basename → unique substring. A miss throws an actionable error listing
@@ -597,6 +599,10 @@ export function resolveLoraNames(requested: string[], installed: string[]): stri
   return requested.map((req) => {
     const hit = resolveLoaderName(req, installed)
     if (!hit) {
+      const several = installed.filter((c) => looseName(c).includes(looseName(req)))
+      if (several.length > 1) {
+        throw new Error(`LoRA "${req}" fits several files: ${several.slice(0, 12).join(', ')}. Call again with the full file name of one, or ask the user which one they mean.`)
+      }
       const list = installed.length ? installed.slice(0, 12).join(', ') : '(none installed)'
       throw new Error(
         `LoRA "${req}" is not installed in ComfyUI. Installed LoRAs: ${list}. ` +

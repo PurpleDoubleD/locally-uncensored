@@ -56,7 +56,8 @@ face('looking', 'Looking', 'Preparing to look', 'look at the screen', ['screensh
 // Computer control clicks and types as well as looks. The mark keeps the
 // viewfinder; the word says that the work happens on the screen.
 face('looking', 'Working on the screen', 'Preparing to work on the screen', 'work on the screen', ['computer_use', 'computer_task'])
-face('creating', 'Creating', 'Preparing to create', 'create a picture or a video', ['image_generate', 'video_generate'])
+face('creating', 'Creating', 'Preparing to create', 'create a picture', ['image_generate'])
+face('creating', 'Creating', 'Preparing to create', 'create a video', ['video_generate'])
 face('delegating', 'Delegating', 'Preparing to delegate', 'hand work to another agent', ['delegate_task', 'check_tasks', 'message_agent'])
 
 const GENERIC_FACE: ToolFace = { kind: 'tool', word: 'Using tool', preparing: 'Preparing a tool', asking: 'use a tool' }

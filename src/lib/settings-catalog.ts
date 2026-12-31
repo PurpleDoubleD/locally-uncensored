@@ -413,9 +413,9 @@ export const CATALOG: readonly CatalogEntry[] = [
   e('create.videoModel', 'Create video model', 'general', 'Video model of the Create tab and of clips from the chat. An installed one, by name.', text(300), {
     store: 'create', area: 'create', allowed: 'the name of an installed video model', synonyms: ['videomodell', 'video model'],
   }),
-  e('create.steps', 'Create steps', 'general', 'Sampling steps of an image.', int(1, 200), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['schritte'] }),
-  e('create.cfgScale', 'Create CFG', 'general', 'Prompt strength (CFG scale).', real(0, 30), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['cfg', 'guidance'] }),
-  e('create.size', 'Create size', 'general', 'Width x height in pixels, 64–4096 each, e.g. 1024x1024.', {
+  e('create.steps', 'Create steps', 'general', 'Sampling steps of an image, in Create and from the chat.', int(1, 200), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['schritte'] }),
+  e('create.cfgScale', 'Create CFG', 'general', 'Prompt strength (CFG scale) of an image, in Create and from the chat.', real(0, 30), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['cfg', 'guidance'] }),
+  e('create.size', 'Create size', 'general', 'Width x height in pixels, 64–4096 each, e.g. 1024x1024. Pictures and clips from the chat take the size set for them in Create.', {
     allowed: 'WIDTHxHEIGHT, 64–4096 each',
     parse: (v) => {
       const m = /^\s*(\d{2,4})\s*[x×*,]\s*(\d{2,4})\s*$/i.exec(String(v ?? ''))
@@ -426,19 +426,19 @@ export const CATALOG: readonly CatalogEntry[] = [
     },
     show: (s) => (Array.isArray(s) ? `${s[0]}×${s[1]}` : String(s)),
   }, { store: 'create', area: 'create', applies: 'next-render', synonyms: ['auflösung', 'aufloesung', 'resolution', 'größe', 'groesse', 'format'] }),
-  e('create.sampler', 'Create sampler', 'general', 'ComfyUI sampler name, e.g. euler, dpmpp_2m.', {
+  e('create.sampler', 'Create sampler', 'general', 'ComfyUI sampler name, e.g. euler, dpmpp_2m. For images in Create and from the chat.', {
     ...text(64), allowed: 'a ComfyUI sampler name',
     parse: (v) => { const s = String(v ?? '').trim().toLowerCase(); return /^[a-z0-9_+-]{1,64}$/.test(s) ? { ok: true, value: s } : { ok: false, error: 'expects a sampler name like euler' } },
   }, { store: 'create', area: 'create', applies: 'next-render' }),
-  e('create.scheduler', 'Create scheduler', 'general', 'ComfyUI scheduler name, e.g. normal, karras, simple.', {
+  e('create.scheduler', 'Create scheduler', 'general', 'ComfyUI scheduler name, e.g. normal, karras, simple. For images in Create and from the chat.', {
     ...text(64), allowed: 'a ComfyUI scheduler name',
     parse: (v) => { const s = String(v ?? '').trim().toLowerCase(); return /^[a-z0-9_+-]{1,64}$/.test(s) ? { ok: true, value: s } : { ok: false, error: 'expects a scheduler name like karras' } },
   }, { store: 'create', area: 'create', applies: 'next-render' }),
   e('create.batchSize', 'Images per run', 'general', 'How many images one click on Create makes.', int(1, 8), { store: 'create', area: 'create', applies: 'next-render' }),
   e('create.batchPacket', 'Batch size', 'general', 'How many of them ComfyUI makes at once (8: all in one batch).', int(1, 8), { store: 'create', area: 'create', applies: 'next-render' }),
-  e('create.frames', 'Create video frames', 'general', 'Frames of a clip.', int(1, 2_000), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['frames'] }),
-  e('create.fps', 'Create video fps', 'general', 'Frames per second of a clip.', int(1, 120), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['fps'] }),
-  e('create.hiresFixEnabled', 'Create hires fix', 'general', 'Second, upscaled pass for images.', bool(), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['hires', 'upscale'] }),
+  e('create.frames', 'Create video frames', 'general', 'Frames of a clip, in Create and from the chat.', int(1, 2_000), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['frames'] }),
+  e('create.fps', 'Create video fps', 'general', 'Frames per second of a clip, in Create and from the chat.', int(1, 120), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['fps'] }),
+  e('create.hiresFixEnabled', 'Create hires fix', 'general', 'Second, upscaled pass for images, in Create and from the chat.', bool(), { store: 'create', area: 'create', applies: 'next-render', synonyms: ['hires', 'upscale'] }),
 
   // Memory (stores/memoryStore.ts, MemorySettings).
   e('memory.autoExtractEnabled', 'Remember facts automatically', 'agent', 'Save memories from chats by itself. Costs one extra model call per answer.', bool(), { store: 'memory', area: 'memory' }),

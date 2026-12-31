@@ -54,6 +54,8 @@ import { reachPromptLine } from '../lib/agent-reach'
 import { buildHermesToolPrompt, buildHermesToolResult, buildHermesToolCall, parseHermesToolCalls, stripToolCallTags, hasToolCallTags } from '../api/hermes-tool-calling'
 import { streamProviderTurn, type StreamedProviderTurn } from '../lib/provider-stream'
 import { createHermesDisplayFilter, createThinkStreamSplitter, createTurnThinkingSink } from '../lib/hermes-stream'
+import { mediaPlanLine } from '../lib/media-plan-line'
+import { mediaAskOf } from '../lib/media-ask'
 import { beginAgentRun, endAgentRun, getActiveWorkspace, setActiveAgentModel, type AgentRunContext } from '../api/agent-context'
 import { resolveChatWorkspaceSlug } from '../api/workspace-slug'
 import { codexModeKnobs, isCodexMode, stricterCodexMode, type CodexMode } from '../lib/codex-mode'
@@ -1168,6 +1170,7 @@ export function useCodex() {
     // a delegate_task sub-agent runs (audit AGT-1). Assigned here rather than
     // in beginAgentRun because the controller does not exist that early.
     run.abortSignal = abort.signal
+    run.mediaAsk = opts?.hiddenUser ? undefined : mediaAskOf(useChatStore.getState().conversations.find((c) => c.id === convId), instruction, false)
     // The proof `run-slot.ts`s `runsInHeldLane` checks (Opus-Review Runde 4,
     // bau/review-w2lane.md): a nested run_workflow or a foreground
     // delegate_task threads this straight back into runInLane instead of
@@ -2607,6 +2610,8 @@ export function useCodex() {
             id: toolCallId, toolName, args: toolArgs,
             status: 'running', timestamp: Date.now(),
           }
+          const plan = mediaPlanLine(toolName, toolArgs, run.mediaAsk)
+          if (plan) ac.plan = plan
           addBlock({
             id: blockId, phase: 'tool_call', content: `Running: ${toolName}`,
             toolCall: ac, toolCalls: [ac], timestamp: Date.now(),
@@ -2765,7 +2770,7 @@ export function useCodex() {
                   // renderApprovalPreview + CodexConfirmRequest.command: the
                   // old one-field preview showed `python3 -` while the script
                   // rode in on stdin, unseen and unapproved.
-                  command: renderApprovalPreview(req.toolName, a),
+                  command: [batch.find((e) => e.ac.id === req.id)?.ac.plan, renderApprovalPreview(req.toolName, a)].filter(Boolean).join('\n'),
                   args: a,
                   // "we ask because it is a cloud model" only holds when the
                   // user did not ask for it themselves and Ask mode is not
@@ -2784,7 +2789,7 @@ export function useCodex() {
               const scope = ruleScope(getActiveWorkspace(req.run), convId)
               return useCodexConfirmStore.getState().ask({
                 toolName: req.toolName,
-                command: renderApprovalPreview(req.toolName, a),
+                command: [batch.find((e) => e.ac.id === req.id)?.ac.plan, renderApprovalPreview(req.toolName, a)].filter(Boolean).join('\n'),
                 args: a,
                 cloudReason: false,
                 ...(convId ? { conversationId: convId } : {}),

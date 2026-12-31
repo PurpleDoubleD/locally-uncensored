@@ -62,6 +62,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { portraitFrame, wantsFullFigure } from '../lib/subject-framing'
 import {
   getImageModels,
+  listedLoras,
   getVideoModels,
   detectVideoBackend,
   getSystemVRAM,
@@ -84,9 +85,10 @@ import {
   hidreamSampling,
   flux3Sampling,
   isPromptQueued,
+  legacyBuilderFits,
   type VideoBackend,
 } from './comfyui'
-import type { GenerateParams, ModelType } from './comfyui'
+import type { GenerateParams, ModelType, VideoParams } from './comfyui'
 import type { ModelCapabilities } from './comfyui-nodes'
 import { getActiveAgentModel } from './agent-context'
 import { comfyWS, CLIENT_ID } from './comfyui-ws'
@@ -96,6 +98,12 @@ import { comfyHoldsNoVram } from '../lib/comfy-device'
 import { log } from '../lib/logger'
 import { renderStallLimitMs } from '../lib/tool-timeout'
 import { aspectFrame, parseAspectRatio } from '../lib/aspect-frame'
+import { chatImageFrame } from '../lib/chat-image-size'
+import type { ChatMedia } from '../lib/create-for-chat'
+import { resolveRunSeed } from '../lib/run-seed'
+import { resultMediaUrl } from '../lib/chat-media-refs'
+import { boxedEditCanvas } from '../lib/edit-shape'
+import { wantsTransparent } from '../lib/transparent-image'
 import { buildWithFixups, wasDeclined } from '../lib/render-fixups'
 import { renderFixupDeps } from './render-fixup-deps'
 import { cancelFreeAfterRender, freeAfterRenderMode, scheduleFreeAfterRender } from '../lib/free-after-render'
@@ -128,34 +136,35 @@ async function comfyRendersOnCpu(): Promise<boolean> {
  * exact match, requested-is-substring-of-model, model-is-substring, then token
  * overlap. Returns null when nothing matches confidently, so the caller reports
  * it instead of silently generating with the wrong model.
+ *
+ * `preferred` is the model picked in Create. A casual name often fits several
+ * files ("sdxl"), and the first of the list is only the first in the folder:
+ * when the picked one is among them, it is the one meant (A204).
  */
 export function resolveModelName(
   requested: string,
   installed: { name: string }[],
+  preferred?: string | null,
 ): string | null {
+  const first = (fits: { name: string }[]) => (fits.find((m) => m.name === preferred) ?? fits[0])?.name
   const norm = (s: string) =>
     s.toLowerCase().replace(/\.(safetensors|ckpt|pt|pth|gguf|sft|bin)$/i, '').replace(/[^a-z0-9]+/g, '')
   const r = norm(requested)
   if (!r || installed.length === 0) return null
   // 1) exact normalized filename match
-  let hit = installed.find((m) => norm(m.name) === r)
-  if (hit) return hit.name
+  let hit = installed.find((m) => m.name === requested)?.name ?? first(installed.filter((m) => norm(m.name) === r))
+  if (hit) return hit
   // 2) casual name contained in a model filename ("framepack" → "framepacki2v…")
-  hit = installed.find((m) => norm(m.name).includes(r))
-  if (hit) return hit.name
+  hit = first(installed.filter((m) => norm(m.name).includes(r)))
+  if (hit) return hit
   // 3) a model filename contained in the (longer) requested string
-  hit = installed.find((m) => norm(m.name).length >= 3 && r.includes(norm(m.name)))
-  if (hit) return hit.name
+  hit = first(installed.filter((m) => norm(m.name).length >= 3 && r.includes(norm(m.name))))
+  if (hit) return hit
   // 4) token overlap — most request words appear in the model filename
   const tokens = requested.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2)
-  let best: { name: string } | null = null
-  let bestScore = 0
-  for (const m of installed) {
-    const mn = norm(m.name)
-    const score = tokens.filter((t) => mn.includes(t)).length
-    if (score > bestScore) { bestScore = score; best = m }
-  }
-  return best && bestScore > 0 ? best.name : null
+  const score = (m: { name: string }) => tokens.filter((t) => norm(m.name).includes(t)).length
+  const best = Math.max(...installed.map(score))
+  return best > 0 ? first(installed.filter((m) => score(m) === best)) ?? null : null
 }
 
 export type HandoffPhase =
@@ -899,6 +908,12 @@ export interface HandoffOptions {
    *  after ComfyUI is up, so the installed list and the saved choice are
    *  read from a running server instead of falling back to the first file. */
   pickModel?: boolean
+  /** What the call does not name comes from Create (A205, lib/create-for-chat):
+   *  size, LoRAs and the advanced options. Only a call from a chat on this
+   *  computer: a job from the phone and a chat background bring their own. */
+  fromCreate?: boolean
+  /** The finished picture or clip and what it was made with. */
+  onMade?: (made: ChatMedia) => void
 }
 
 export async function vramHandoffGenerate(
@@ -907,7 +922,7 @@ export async function vramHandoffGenerate(
 ): Promise<string> {
   const { signal } = opts
   if (signal?.aborted) return `${label(kind)} generation cancelled.`
-  return enqueueHandoff(kind, conversationId, (seq) => runHandoff(kind, args, seq, conversationId, undefined, opts.pickModel === true), signal)
+  return enqueueHandoff(kind, conversationId, (seq) => runHandoff(kind, args, seq, conversationId, undefined, opts), signal)
 }
 
 /**
@@ -979,7 +994,7 @@ function enqueueHandoff(
 
 async function runHandoff(
   kind: 'image' | 'video', args: VramHandoffArgs, seq: number, conversationId: string | null, lane?: HandoffLane,
-  pickModel = false,
+  opts: HandoffOptions = {},
 ): Promise<string> {
   // Fresh run — re-arm the cancel channel (clears any flag/notify left over from
   // a previous cancelled gen).
@@ -1048,7 +1063,7 @@ async function runHandoff(
   // The model picker reads ComfyUI's list. Before A13 it ran before this
   // start, found nothing while ComfyUI was down, and the run took the first
   // file instead of the model chosen in Create or saved in the picker.
-  if (pickModel && !(typeof args.model === 'string' && args.model)) {
+  if (opts.pickModel === true && !(typeof args.model === 'string' && args.model)) {
     const { pickModelForGeneration } = await import('./model-pick')
     const picked = await raceCancel(pickModelForGeneration(kind, args))
     if (picked === CANCELLED) {
@@ -1062,6 +1077,11 @@ async function runHandoff(
   // ── (a) DECIDE — resolve target model (no side effects yet) ──────
   let targetModel: string
   let videoBackend: VideoBackend = 'none'
+  // The model picked in Create answers a name that fits several files, and a
+  // call without one whenever the picker gate above had no answer (A204).
+  const { useCreateStore } = await import('../stores/createStore')
+  const inCreate = kind === 'image' ? useCreateStore.getState().imageModel : useCreateStore.getState().videoModel
+  const pickedOrFirst = (list: { name: string }[]) => (list.find((m) => m.name === inCreate) ?? list[0]).name
   try {
     if (lane) {
       // A lane brings its model and its graph; nothing to pick here.
@@ -1073,14 +1093,14 @@ async function runHandoff(
         return 'Error: No image model installed. Download one from Models → Get new (e.g. "FLUX.1 [schnell] FP8", "Z-Image Turbo", or "Juggernaut XL V9") and try again.'
       }
       if (typeof args.model === 'string' && args.model) {
-        const resolved = resolveModelName(args.model, models)
+        const resolved = resolveModelName(args.model, models, inCreate)
         if (!resolved) {
           emitHandoff('error', { kind, detail: 'model not found' })
           return `Error: No installed image model matches "${args.model}". Installed: ${models.map((m) => m.name).join(', ')}. Try one of those names (a partial name like "FLUX" or "SDXL" works).`
         }
         targetModel = resolved
       } else {
-        targetModel = models[0].name
+        targetModel = pickedOrFirst(models)
       }
     } else {
       const [models, backend] = await Promise.all([getVideoModels(), detectVideoBackend()])
@@ -1094,14 +1114,14 @@ async function runHandoff(
           return 'Error: Image-to-video needs an I2V model such as SVD. Install one from Models → Get new (e.g. "SVD-XT 1.1 (Image to Video)"), then try again.'
         }
         if (typeof args.model === 'string' && args.model) {
-          const resolved = resolveModelName(args.model, i2vModels)
+          const resolved = resolveModelName(args.model, i2vModels, inCreate)
           if (!resolved) {
             emitHandoff('error', { kind, detail: 'i2v model not found' })
             return `Error: No installed image-to-video model matches "${args.model}". Installed I2V: ${i2vModels.map((m) => m.name).join(', ')}. A partial name like "SVD" or "FramePack" works.`
           }
           targetModel = resolved
         } else {
-          targetModel = i2vModels[0].name
+          targetModel = pickedOrFirst(i2vModels)
         }
         videoBackend = backend
       } else {
@@ -1116,14 +1136,14 @@ async function runHandoff(
           return 'Error: No text-to-video model installed. Download one from Models → Get new (e.g. "Wan 2.1 · 1.3B (Lightweight)" for 8 to 10 GB VRAM or "HunyuanVideo 1.5 T2V FP8" for 12+ GB). Or generate an image first and animate it with an I2V model like "SVD-XT 1.1".'
         }
         if (typeof args.model === 'string' && args.model) {
-          const resolved = resolveModelName(args.model, t2vModels)
+          const resolved = resolveModelName(args.model, t2vModels, inCreate)
           if (!resolved) {
             emitHandoff('error', { kind, detail: 't2v model not found' })
             return `Error: No installed text-to-video model matches "${args.model}". Installed T2V: ${t2vModels.map((m) => m.name).join(', ')}. A partial name like "Wan" or "Hunyuan" works.`
           }
           targetModel = resolved
         } else {
-          targetModel = t2vModels[0].name
+          targetModel = pickedOrFirst(t2vModels)
         }
         videoBackend = backend
       }
@@ -1381,8 +1401,8 @@ async function runHandoff(
     const genPromise = lane
       ? generateLane(lane, seq)
       : kind === 'image'
-        ? generateImage(prompt, targetModel, args, seq)
-        : generateVideo(prompt, targetModel, videoBackend, args, seq)
+        ? generateImage(prompt, targetModel, args, seq, opts)
+        : generateVideo(prompt, targetModel, videoBackend, args, seq, opts)
     const result = await raceCancel(genPromise)
     if (result === CANCELLED) return `${label(kind)} generation cancelled.`
     return result
@@ -1512,6 +1532,7 @@ async function generateImage(
   model: string,
   args: VramHandoffArgs,
   seq: number,
+  opts: HandoffOptions,
 ): Promise<string> {
   const { buildDynamicWorkflow } = await import('./dynamic-workflow')
   try {
@@ -1540,7 +1561,13 @@ async function generateImage(
     // this very model picked, its values are the user's values for it and the
     // chat run takes them. A value the call names itself still wins.
     const { useCreateStore } = await import('../stores/createStore')
-    const fromCreate = createSamplingFor(model, useCreateStore.getState())
+    const { imageFromCreate } = await import('../lib/create-for-chat')
+    const editing = typeof args.inputImage === 'string' && !!args.inputImage
+    const create = imageFromCreate(editing)
+    // The options of Create that belong to the picked model.
+    const extra = opts.fromCreate && create.imageModel === model ? create : null
+    const startedAt = Date.now()
+    const fromCreate = createSamplingFor(model, create)
     const tun = resolveTunables(args, caps, fromCreate ?? { steps: idef.steps, cfg: idef.cfg, sampler: idef.sampler, scheduler: idef.scheduler })
     if (tun.reject) return `Cannot generate: ${tun.reject}`
     // A75 (GH #272): the steps and CFG this run really uses, for the gallery
@@ -1551,37 +1578,47 @@ async function generateImage(
     // GH #142: a whole figure in the model's square default comes out as a
     // close-up. Nobody named a size and the prompt wants the full figure, so
     // it gets the portrait frame the model was trained on (lib/subject-framing).
-    // A13: an asked aspect ratio wins over the full-figure guess, at the
-    // pixel count of the model's own size.
-    const ratio = parseAspectRatio(a.aspectRatio)
-    const frame = a.width == null && a.height == null && ratio != null
-      ? aspectFrame(ratio, idef.width, idef.height)
-      : a.width == null && a.height == null && !args.inputImage && wantsFullFigure(prompt)
-        ? portraitFrame(idef.width)
-        : { width: idef.width, height: idef.height }
+    // A205: a size the user set in Create comes before that guess, and an
+    // asked aspect ratio (A13) before both (lib/chat-image-size).
+    const frame = chatImageFrame({
+      args: a, own: { width: idef.width, height: idef.height }, create: opts.fromCreate ? create : null,
+      sameModel: create.imageModel === model, sameFamily: type !== 'unknown' && create.imageModelType === type,
+      portrait: !args.inputImage && wantsFullFigure(prompt) ? portraitFrame(idef.width) : null,
+    })
     const width = clampInt(a.width, frame.width, 64, 4096)
     const height = clampInt(a.height, frame.height, 64, 4096)
-    const seed = (typeof a.seed === 'number' && Number.isFinite(a.seed)) ? Math.floor(a.seed) : -1
+    // Drawn here, so the shelf can say which one it was (as Create, #110).
+    const seed = resolveRunSeed(typeof a.seed === 'number' ? a.seed : -1)
     const batchSize = clampInt(a.batchSize ?? a.batch_size, 1, 1, 8)
 
     // Image-to-image: resolve the referenced output image into ComfyUI's input
     // folder, then let buildDynamicWorkflow wire LoadImage → VAEEncode + denoise.
     let inputImage: string | undefined
     let denoise: number | undefined
+    let source: { width: number; height: number } | null = null
     if (typeof args.inputImage === 'string' && args.inputImage) {
-      inputImage = (await resolveInputImage(args.inputImage)).name
+      const resolved = await resolveInputImage(args.inputImage)
+      inputImage = resolved.name
+      source = resolved
       // 0.75 since A13: at 0.6 the A12 box run kept the picture and lost the
       // asked change ("make it snow" came back with hardly any snow).
-      denoise = clampFloat(args.denoise, 0.75, 0.05, 1.0)
+      denoise = clampFloat(args.denoise, extra?.denoise ?? 0.75, 0.05, args.denoise === undefined ? 0.95 : 1.0)
     }
     // Qwen-Image 2.1: the agent loads the text encoder the user picked in
     // Create's advanced settings, so a picture made in chat reads the prompt
     // with the same one.
     const qwenTextEncoder = useCreateStore.getState().qwenTextEncoder
+    const { loras, note: loraNote } = await chatLoras(a, extra?.loras ?? [], type)
+    const hasMask = stagedNames([a.maskImage]).length > 0
+    const boxed = extra && source && !hasMask && (type === 'qwenimage' || type === 'minimaxh3image')
+      ? boxedEditCanvas(extra.editShape, source, width, height, type)
+      : null
+    const transparent = !!extra && wantsTransparent({ enabled: extra.transparent, intent: 'image', isImageToImage: !!inputImage, isSpecializedLane: false, modelType: type })
     const params: GenerateParams = {
         prompt,
         negativePrompt: typeof args.negativePrompt === 'string' ? args.negativePrompt : '',
         model,
+        ...(transparent ? { transparent: true } : {}),
         ...(qwenTextEncoder !== 'auto' ? { qwenTextEncoder } : {}),
         sampler: tun.sampler,
         scheduler: tun.scheduler,
@@ -1591,22 +1628,13 @@ async function generateImage(
         height,
         seed,
         batchSize,
-        // Multi-LoRA: accept a single name, an array, or a comma-
-        // joined string; same for strengths. buildDynamicWorkflow normalizes
-        // and chains them — invalid shapes are simply dropped here.
-        ...(typeof a.lora === 'string' && a.lora
-          ? { lora: a.lora as string }
-          : Array.isArray(a.lora) && (a.lora as unknown[]).some((x) => typeof x === 'string' && x)
-            ? { lora: (a.lora as unknown[]).filter((x): x is string => typeof x === 'string' && !!x) }
-            : {}),
-        ...(typeof a.loraStrength === 'number'
-          ? { loraStrength: a.loraStrength as number }
-          : Array.isArray(a.loraStrength) && (a.loraStrength as unknown[]).some((x) => typeof x === 'number')
-            ? { loraStrength: (a.loraStrength as unknown[]).filter((x): x is number => typeof x === 'number') }
-            : {}),
-        ...(typeof a.vae === 'string' && a.vae ? { vae: a.vae as string } : {}),
-        ...(typeof a.clipSkip === 'number' ? { clipSkip: a.clipSkip as number } : {}),
+        ...(loras.length ? { lora: loras.map((l) => l.name), loraStrength: loras.map((l) => l.strength) } : {}),
+        ...(typeof a.vae === 'string' && a.vae ? { vae: a.vae } : extra?.vae ? { vae: extra.vae } : {}),
+        ...(typeof a.clipSkip === 'number' ? { clipSkip: a.clipSkip } : extra?.clipSkip ? { clipSkip: extra.clipSkip } : {}),
         ...(inputImage ? { inputImage, denoise } : {}),
+        ...(inputImage && extra?.editStrength ? { editStrength: extra.editStrength } : {}),
+        ...(boxed || (extra && source && !hasMask && extra.editShape === 'canvas') ? { editShape: 'canvas' as const } : {}),
+        ...(boxed ?? {}),
         // Edit (Create over the desktop): further references and a mask,
         // already in ComfyUI's input folder, as Create hands them over.
         ...(inputImage && stagedNames(a.referenceImages).length ? { referenceImages: stagedNames(a.referenceImages) } : {}),
@@ -1621,9 +1649,27 @@ async function generateImage(
     // aside the same way. Before, the chat always built LU's own graph, so a
     // model that only runs with its own workflow could not be used here.
     const own = await ownWorkflowFor(model, type, listed?.source)
-    const workflow = own
+    let workflow = own
       ? await injectParameters(own.workflow, own.parameterMap, params, type, own.overrides)
       : await buildFixable('image', () => buildDynamicWorkflow(params, type))
+    // Create's HiRes pass. A graph it does not fit runs without it, and the
+    // answer says so: nobody asked for it in the chat.
+    let out = { width: params.width, height: params.height }
+    let hiresNote: string | null = null
+    if (extra?.hires && type !== 'minimaxh3image' && !hasMask) {
+      const { applyNativeHiresFix, latentDownscale } = await import('./hires-fix')
+      const { editHiresBase } = await import('../lib/edit-hires')
+      const base = source ? editHiresBase({ source, width, height, modelType: type, modelName: model, editShape: extra.editShape }) : null
+      try {
+        const hires = applyNativeHiresFix(workflow, {
+          ...extra.hires, baseWidth: base?.width ?? params.width, baseHeight: base?.height ?? params.height, latentDownscale: latentDownscale(type),
+        })
+        workflow = hires.workflow
+        out = { width: hires.width, height: hires.height }
+      } catch (e) {
+        hiresNote = `HiRes from Create was left out: ${e instanceof Error ? e.message : String(e)}`
+      }
+    }
     if (own) log.info('vram_handoff.image.own_workflow', { model, workflow: own.name })
     // C72: a workflow set aside for its loader is said in the answer, as
     // Create says it under the result, not only in the log.
@@ -1638,11 +1684,52 @@ async function generateImage(
     const promptId = submitted
     log.info('vram_handoff.image.submitted', { promptId })
     const made = await pollAndExtract(promptId, prompt, label('image'), getImageTimeoutMs())
-    return setAside ? `${made}\n\nNote: ${setAside}` : made
+    const notes = [setAside, loraNote, hiresNote].filter(Boolean).join(' ')
+    shelve(opts, made, {
+      type: 'image', prompt, negativePrompt: params.negativePrompt, model, modelType: type, seed, steps: tun.steps, cfgScale: tun.cfg,
+      sampler: tun.sampler, scheduler: tun.scheduler, ...out, intent: inputImage ? 'edit' : 'image', renderMs: Date.now() - startedAt,
+      ...(loras.length ? { loras } : {}), ...(notes ? { runNote: notes } : {}), ...(transparent && !own ? { transparent: true } : {}),
+    })
+    return withNote(made, notes)
   } catch (err) {
     // Surface ComfyUI's message verbatim — an OOM must NOT be masked.
     return buildErrorResult('image', err)
   }
+}
+
+/**
+ * A result with a note, the address still on its last line: the chat finds an
+ * earlier picture by it (lib/chat-media-refs), and a note behind it made that
+ * picture unusable for "now animate it".
+ */
+function withNote(result: string, note: string): string {
+  const url = note && resultMediaUrl(result)
+  return url ? `${result.slice(0, result.lastIndexOf('\n'))}\n\nNote: ${note}\n${url}` : result
+}
+
+/** A finished render handed on with its file, for Create's shelf. */
+function shelve(opts: HandoffOptions, result: string, made: Omit<ChatMedia, 'filename'>): void {
+  const file = comfyViewRef(resultMediaUrl(result) ?? '')
+  if (!opts.onMade || !file) return
+  opts.onMade({ ...made, filename: file.filename, subfolder: file.subfolder, comfyType: file.type })
+}
+
+/**
+ * The LoRAs of a call with their real file names, or Create's when it names
+ * none. A name that is not there, or fits several files, is an error that
+ * lists what is there (resolveLoraNames).
+ */
+async function chatLoras(a: Record<string, unknown>, picks: { name: string; strength: number }[], type: ModelType) {
+  const names = [a.lora].flat().flatMap((x) => (typeof x === 'string' ? x.split(/[,;]+/) : [])).map((x) => x.trim()).filter(Boolean)
+  if (names.length === 0 && picks.length === 0) return { loras: [], note: null }
+  const { lorasForChatRun } = await import('../lib/create-for-chat')
+  const { resolveLoraNames } = await import('./dynamic-workflow')
+  const listed = await listedLoras().catch(() => null)
+  const strengths = Array.isArray(a.loraStrength) ? a.loraStrength : names.map(() => a.loraStrength)
+  return lorasForChatRun({
+    names: listed ? resolveLoraNames(names, listed) : names,
+    strengths: names.map((_, i) => (typeof strengths[i] === 'number' && Number.isFinite(strengths[i]) ? strengths[i] : undefined)),
+  }, picks, listed, type)
 }
 
 /**
@@ -1675,6 +1762,9 @@ export async function ownWorkflowSetAsideNote(model: string, type: ModelType, so
   return ownWorkflowMisfitNote(wf.name, apiNodes(wf.workflow).map(([, n]) => n.class_type), type, source)
 }
 
+const laneSampling = (lane: { steps: number; cfgScale: number; sampler: string; scheduler: string } | null) =>
+  lane && { steps: lane.steps, cfg: lane.cfgScale, sampler: lane.sampler, scheduler: lane.scheduler }
+
 /** Video path — buildTxt2VidWorkflow with MODEL_TYPE_DEFAULTS + snapToVideoGrid. */
 async function generateVideo(
   prompt: string,
@@ -1682,9 +1772,56 @@ async function generateVideo(
   backend: VideoBackend,
   args: VramHandoffArgs,
   seq: number,
+  opts: HandoffOptions,
 ): Promise<string> {
   try {
     const type = classifyModel(model)
+    const { videoFromCreate } = await import('../lib/create-for-chat')
+    const fromImage = typeof args.inputImage === 'string' && !!args.inputImage
+    const create = videoFromCreate(fromImage)
+    // Create's values for the model picked there; any other model runs at its own.
+    const lane = opts.fromCreate && create.videoModel === model ? create : null
+    // A shape comes from the start picture; a size the user set comes first.
+    const laneSize = lane && (!fromImage || lane.width !== lane.own.width || lane.height !== lane.own.height) ? lane : null
+    const startedAt = Date.now()
+    const { loras, note: loraNote } = await chatLoras(args, lane?.loras ?? [], type)
+    const seed = resolveRunSeed(typeof args.seed === 'number' ? args.seed : -1)
+    const { buildDynamicWorkflow } = await import('./dynamic-workflow')
+
+    /** LU's graph, or the workflow the user gave this model, as in Create. */
+    const run = async (made: Omit<VideoParams, 'prompt' | 'negativePrompt' | 'model' | 'seed' | 'batchSize'>, mode: 'i2v' | 't2v'): Promise<string> => {
+      const params: VideoParams = {
+        prompt, negativePrompt: typeof args.negativePrompt === 'string' ? args.negativePrompt : '', model, seed, batchSize: 1, ...made,
+        ...(loras.length ? { lora: loras.map((l) => l.name), loraStrength: loras.map((l) => l.strength) } : {}),
+      }
+      const source = (await getVideoModels().catch(() => [])).find((m) => m.name === model)?.source
+      const own = await ownWorkflowFor(model, type, source)
+      const workflow = own
+        ? await injectParameters(own.workflow, own.parameterMap, params, type, own.overrides)
+        : await buildFixable('video', async () => {
+          try {
+            return await buildDynamicWorkflow(params, type)
+          } catch (e) {
+            // As in Create: the old graph only for the families it was made for.
+            if ((e instanceof Error && e.name === 'WorkflowUnavailableError') || mode === 'i2v' || !legacyBuilderFits(type, true)) throw e
+            return buildTxt2VidWorkflow(params, backend)
+          }
+        })
+      const setAside = own ? null : await ownWorkflowSetAsideNote(model, type, source)
+      log.info('vram_handoff.video.submit', { model, mode, family: type, own: own?.name, steps: params.steps, cfg: params.cfgScale })
+      const promptId = await submitCancellable(workflow, seq)
+      if (promptId === CANCELLED) return `${label('video')} generation cancelled.`
+      log.info('vram_handoff.video.submitted', { promptId })
+      const result = await pollAndExtract(promptId, prompt, label('video'), getVideoTimeoutMs())
+      const notes = [setAside, loraNote].filter(Boolean).join(' ')
+      shelve(opts, result, {
+        type: 'video', prompt, negativePrompt: params.negativePrompt, model, modelType: type, seed, steps: params.steps, cfgScale: params.cfgScale,
+        sampler: params.sampler, scheduler: params.scheduler, width: params.width, height: params.height,
+        intent: mode === 'i2v' ? 'animate' : 'video', renderMs: Date.now() - startedAt,
+        ...(loras.length ? { loras } : {}), ...(notes ? { runNote: notes } : {}),
+      })
+      return withNote(result, notes)
+    }
     // Capability-aware (decision 2): real per-model limits/enums from ComfyUI.
     const caps = await fetchCaps(model, 'video')
 
@@ -1698,7 +1835,6 @@ async function generateVideo(
     // frame, so one graph serves both modes, at 24 fps and up to ~15 s. LTX 2.5
     // does the same through a first frame pinned into its latent.
     if (type === 'wan22' || type === 'minimaxh3' || type === 'ltx25') {
-      const { buildDynamicWorkflow } = await import('./dynamic-workflow')
       const d = MODEL_TYPE_DEFAULTS[type]
       const av = args as Record<string, unknown>
 
@@ -1719,51 +1855,22 @@ async function generateVideo(
       // 24 fps native; Wan up to ~7 s (169 frames), MiniMax H3 up to ~15 s
       // (362, the top of its trained range). resolveClip honors `seconds`/`frames`.
       const vMax = caps?.frameRange?.max ?? (type === 'minimaxh3' ? 362 : type === 'ltx25' ? LTX25_MAX_FRAMES : 169)
-      const { frames, fps } = resolveClip(args, { defFps: d.fps, defFrames: d.frames, maxFrames: vMax })
-      const tun = resolveTunables(args, caps, { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler })
+      const { frames, fps } = resolveClip(args, { defFps: lane?.fps ?? d.fps, defFrames: lane?.frames ?? d.frames, maxFrames: vMax })
+      const tun = resolveTunables(args, caps, laneSampling(lane) ?? { steps: d.steps, cfg: d.cfg, sampler: d.sampler, scheduler: d.scheduler })
       if (tun.reject) return `Cannot generate: ${tun.reject}`
-      // resolveTunables falls back to the generic KSampler caps default (cfg 8 /
-      // 20 steps) over our model default. Wan 2.2 5B over-cooks at cfg 8 — its
-      // known-good sampling is cfg ~5 / ~30 steps. Honor an explicit user ask,
-      // else force the Wan default (2026-06-11: "Qualität muss stimmen").
-      const avq = args as Record<string, unknown>
-      const tunSteps = avq.steps !== undefined ? tun.steps : d.steps
-      const tunCfg = (avq.cfg ?? avq.cfg_scale ?? avq.cfgScale) !== undefined ? tun.cfg : d.cfg
 
       // I2V → resolution from the source aspect (faithful framing); T2V → model default.
       // A13: from text, an asked aspect ratio at the model's own pixel count.
       const ratio = parseAspectRatio(av.aspectRatio)
-      const base = inputImage
-        ? resolveI2VResolution(type, srcW, srcH)
-        : ratio != null ? aspectFrame(ratio, d.width, d.height, 32) : { width: d.width, height: d.height }
+      const home = laneSize ?? d
+      const base = ratio != null && !inputImage
+        ? aspectFrame(ratio, home.width, home.height, 32)
+        : laneSize ?? (inputImage ? resolveI2VResolution(type, srcW, srcH) : d)
       const snapped = snapToVideoGrid(clampInt(av.width, base.width, 64, 2048), clampInt(av.height, base.height, 64, 2048))
-      const seed = (typeof av.seed === 'number' && Number.isFinite(av.seed)) ? Math.floor(av.seed) : -1
-
-      const workflow = await buildFixable('video', () => buildDynamicWorkflow(
-        {
-          prompt,
-          negativePrompt: typeof args.negativePrompt === 'string' ? args.negativePrompt : '',
-          model,
-          sampler: tun.sampler,
-          scheduler: tun.scheduler,
-          steps: tunSteps,
-          cfgScale: tunCfg,
-          width: snapped.width,
-          height: snapped.height,
-          seed,
-          batchSize: 1,
-          frames,
-          fps,
-          ...(inputImage ? { inputImage } : {}),
-        },
-        type,
-      ))
-      log.info('vram_handoff.video.submit', { model, mode: inputImage ? 'i2v' : 't2v', family: type, steps: tunSteps, cfg: tunCfg })
-      const submitted = await submitCancellable(workflow, seq)
-      if (submitted === CANCELLED) return `${label('video')} generation cancelled.`
-      const promptId = submitted
-      log.info('vram_handoff.video.submitted', { promptId })
-      return await pollAndExtract(promptId, prompt, label('video'), getVideoTimeoutMs())
+      return await run({
+        sampler: tun.sampler, scheduler: tun.scheduler, steps: tun.steps, cfgScale: tun.cfg, ...snapped, frames, fps,
+        ...(inputImage ? { inputImage } : {}),
+      }, inputImage ? 'i2v' : 't2v')
     }
 
     // ── Image-to-video (SVD / FramePack) ───────────────────────────
@@ -1771,7 +1878,6 @@ async function generateVideo(
     // dynamic builder's I2V strategy. Conservative size + low frame count keep
     // it inside 12 GB; SVD bundles its own CLIP-vision + VAE in the checkpoint.
     if (typeof args.inputImage === 'string' && args.inputImage && isI2VModel(model)) {
-      const { buildDynamicWorkflow } = await import('./dynamic-workflow')
       // Resolve the source still. A name that is not there fails with the
       // reason; the executor adds the pictures of this chat (A13).
       const resolved = await resolveInputImage(args.inputImage)
@@ -1784,47 +1890,23 @@ async function generateVideo(
       const frameRej = videoFrameReject(model, args, caps)
       if (frameRej) return frameRej
       const i2vMax = caps?.frameRange?.max ?? (type === 'framepack' ? FRAMEPACK_MAX_FRAMES : 25)
-      const { frames, fps } = resolveClip(args, { defFps, defFrames: type === 'framepack' ? 49 : 25, maxFrames: i2vMax })
-      const tun = resolveTunables(args, caps, { steps: type === 'framepack' ? 25 : 20, cfg: 3, sampler: 'euler', scheduler: 'normal' })
+      const { frames, fps } = resolveClip(args, { defFps: lane?.fps ?? defFps, defFrames: lane?.frames ?? (type === 'framepack' ? 49 : 25), maxFrames: i2vMax })
+      const tun = resolveTunables(args, caps, laneSampling(lane) ?? { steps: type === 'framepack' ? 25 : 20, cfg: 3, sampler: 'euler', scheduler: 'normal' })
       if (tun.reject) return `Cannot generate: ${tun.reject}`
       const av = args as Record<string, unknown>
       // Resolution from the SOURCE aspect ratio (2026-06-11: portrait
       // stills came back as squished landscape that no longer matched the
       // input). An explicit user width/height still wins; otherwise we pick the
       // model's native bucket and an ImageScale(crop:center) fills it cleanly.
-      const native = resolveI2VResolution(type, resolved.width, resolved.height)
+      const native = laneSize ?? resolveI2VResolution(type, resolved.width, resolved.height)
       const snapped = snapToVideoGrid(
         clampInt(av.width, native.width, 64, 2048),
         clampInt(av.height, native.height, 64, 2048),
       )
-      const seed = (typeof av.seed === 'number' && Number.isFinite(av.seed)) ? Math.floor(av.seed) : -1
       const motionBucketId = clampInt(av.motionBucketId ?? av.motion_bucket_id, 90, 1, 255)
-      const workflow = await buildFixable('video', () => buildDynamicWorkflow(
-        {
-          prompt,
-          negativePrompt: typeof args.negativePrompt === 'string' ? args.negativePrompt : '',
-          model,
-          sampler: tun.sampler,
-          scheduler: tun.scheduler,
-          steps: tun.steps,
-          cfgScale: tun.cfg,
-          width: snapped.width,
-          height: snapped.height,
-          seed,
-          batchSize: 1,
-          frames,
-          fps,
-          inputImage,
-          motionBucketId,
-        },
-        type,
-      ))
-      log.info('vram_handoff.video.submit', { model, i2v: true })
-      const submitted = await submitCancellable(workflow, seq)
-      if (submitted === CANCELLED) return `${label('video')} generation cancelled.`
-      const promptId = submitted
-      log.info('vram_handoff.video.submitted', { promptId })
-      return await pollAndExtract(promptId, prompt, label('video'), getVideoTimeoutMs())
+      return await run({
+        sampler: tun.sampler, scheduler: tun.scheduler, steps: tun.steps, cfgScale: tun.cfg, ...snapped, frames, fps, inputImage, motionBucketId,
+      }, 'i2v')
     }
 
     // ── Text-to-video ──────────────────────────────────────────────
@@ -1834,39 +1916,15 @@ async function generateVideo(
     const tFrameRej = videoFrameReject(model, args, caps)
     if (tFrameRej) return tFrameRej
     const t2vMax = caps?.frameRange?.max ?? Math.max(defaults.frames, 161)
-    const { frames, fps } = resolveClip(args, { defFps: defaults.fps, defFrames: defaults.frames, maxFrames: t2vMax })
-    const tun = resolveTunables(args, caps, { steps: defaults.steps, cfg: defaults.cfg, sampler: defaults.sampler, scheduler: defaults.scheduler })
+    const { frames, fps } = resolveClip(args, { defFps: lane?.fps ?? defaults.fps, defFrames: lane?.frames ?? defaults.frames, maxFrames: t2vMax })
+    const tun = resolveTunables(args, caps, laneSampling(lane) ?? { steps: defaults.steps, cfg: defaults.cfg, sampler: defaults.sampler, scheduler: defaults.scheduler })
     if (tun.reject) return `Cannot generate: ${tun.reject}`
     const av = args as Record<string, unknown>
     const tRatio = parseAspectRatio(av.aspectRatio)
-    const tBase = tRatio != null ? aspectFrame(tRatio, defaults.width, defaults.height) : { width: defaults.width, height: defaults.height }
+    const home = laneSize ?? defaults
+    const tBase = tRatio != null ? aspectFrame(tRatio, home.width, home.height) : home
     const snapped = snapToVideoGrid(clampInt(av.width, tBase.width, 64, 2048), clampInt(av.height, tBase.height, 64, 2048))
-    const seed = (typeof av.seed === 'number' && Number.isFinite(av.seed)) ? Math.floor(av.seed) : -1
-
-    const workflow = await buildTxt2VidWorkflow(
-      {
-        prompt,
-        negativePrompt: typeof args.negativePrompt === 'string' ? args.negativePrompt : '',
-        model,
-        sampler: tun.sampler,
-        scheduler: tun.scheduler,
-        steps: tun.steps,
-        cfgScale: tun.cfg,
-        width: snapped.width,
-        height: snapped.height,
-        seed,
-        batchSize: 1,
-        frames,
-        fps,
-      },
-      backend,
-    )
-    log.info('vram_handoff.video.submit', { model, i2v: false, backend })
-    const submitted = await submitCancellable(workflow, seq)
-    if (submitted === CANCELLED) return `${label('video')} generation cancelled.`
-    const promptId = submitted
-    log.info('vram_handoff.video.submitted', { promptId })
-    return await pollAndExtract(promptId, prompt, label('video'), getVideoTimeoutMs())
+    return await run({ sampler: tun.sampler, scheduler: tun.scheduler, steps: tun.steps, cfgScale: tun.cfg, ...snapped, frames, fps }, 't2v')
   } catch (err) {
     return buildErrorResult('video', err)
   }

@@ -52,7 +52,7 @@ describe('#192 part 3: the chat image tool takes the workflow assigned to the mo
 
   it('the image path injects into the assigned workflow before it falls back to the builder', () => {
     const src = readFileSync(resolve(__dirname, '../vram-handoff.ts'), 'utf8')
-    expect(src).toMatch(/const own = await ownWorkflowFor\(model, type, listed\?\.source\)\s+const workflow = own\s+\? await injectParameters\(own\.workflow, own\.parameterMap, params, type, own\.overrides\)\s+: await buildFixable\('image', \(\) => buildDynamicWorkflow\(params, type\)\)/)
+    expect(src).toMatch(/const own = await ownWorkflowFor\(model, type, listed\?\.source\)\s+let workflow = own\s+\? await injectParameters\(own\.workflow, own\.parameterMap, params, type, own\.overrides\)\s+: await buildFixable\('image', \(\) => buildDynamicWorkflow\(params, type\)\)/)
   })
 
   it('C72: a workflow set aside says so in the answer of the tool, with the words of Create', async () => {
@@ -64,6 +64,7 @@ describe('#192 part 3: the chat image tool takes the workflow assigned to the mo
     assign(null)
     expect(await ownWorkflowSetAsideNote('x.safetensors', 'sdxl', 'checkpoint')).toBeNull()
     const src = readFileSync(resolve(__dirname, '../vram-handoff.ts'), 'utf8')
-    expect(src).toContain('return setAside ? `${made}\\n\\nNote: ${setAside}` : made')
+    expect(src).toContain('const notes = [setAside, loraNote, hiresNote]')
+    expect(src).toContain('return withNote(made, notes)')
   })
 })

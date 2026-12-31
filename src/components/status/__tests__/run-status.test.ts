@@ -73,7 +73,7 @@ describe('the face of a tool', () => {
 
   it.each([
     ['file_read', 'read files'], ['file_write', 'change a file'], ['file_edit', 'change a file'], ['shell_execute', 'run a command'],
-    ['web_fetch', 'use the web'], ['computer_task', 'work on the screen'], ['image_generate', 'create a picture or a video'],
+    ['web_fetch', 'use the web'], ['computer_task', 'work on the screen'], ['image_generate', 'create a picture'],
     ['mcp__notes__add', 'use a tool'],
   ])('the question before %s says "wants to %s", never the name', (name, words) => {
     expect(askingWord(name)).toBe(words)

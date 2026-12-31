@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Save, Check, Loader2, Settings2, X } from 'lucide-react'
 import { useModelPickStore, MODEL_PICK_TIMEOUT_MS, type ModelPickKind, type ModelPickRequest } from '../../stores/modelPickStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useCreateStore } from '../../stores/createStore'
 import { getImageModels, getVideoModels, isI2VModel, isT2VCapable } from '../../api/comfyui'
 import type { AgentToolCall } from '../../types/agent-mode'
 import type { ToolArgs } from '../../api/mcp/types'
@@ -149,6 +150,9 @@ export function ChangeModelInline({ kind }: { kind: ModelPickKind }) {
   const prefKey = PICK_PREF_KEY[kind]
   const preferred = useSettingsStore((s) => s.settings[prefKey])
   const updateSettings = useSettingsStore((s) => s.updateSettings)
+  const createAnswers = useCreateStore((s) => (kind === 'image'
+    ? !!s.imageModel
+    : !!s.videoModel && (kind === 'video-i2v' ? isI2VModel(s.videoModel) : isT2VCapable(s.videoModel))))
   const [open, setOpen] = useState(false)
   const [models, setModels] = useState<string[] | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -173,7 +177,10 @@ export function ChangeModelInline({ kind }: { kind: ModelPickKind }) {
     return () => { cancelled = true }
   }, [open, models, kind])
 
-  if (!preferred) return null
+  // The model picked in Create comes before the saved one (api/model-pick.ts).
+  // With one there, this line named a model that did not make the picture, and
+  // changing it changed nothing (A204).
+  if (!preferred || createAnswers) return null
 
   return (
     <div className="ml-5 mt-0.5" data-testid="change-model-inline">

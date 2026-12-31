@@ -49,10 +49,19 @@ import { isMlxImageHost, generateMlxImageDataUrl, listMlxImageModels, mlxModelTy
 const mlxLoraFamily = (m: Pick<MlxImageModel, 'id' | 'defaultSize'>) => (m.id.startsWith('flux2') ? 'flux2' : mlxModelType(m))
 import { isMlxEnhancer } from '../../lib/image-engines'
 import { listMlxLoras } from '../mlx-loras'
+import { checkedMediaSettings, loraToolArgs, modelIsTheDefault, modelIsTheLora } from '../../lib/media-tool-args'
 import { askedLoraNames, loraFamily, macToolLoras, type ToolLora } from '../../lib/mac-tool-loras'
-import { getVideoStatus, listVideoModels, generateVideo as generateMlxVideo, getVideoProgress, cancelVideo, mlxVideoStartImage, type VideoModel } from '../mlx-video'
+import {
+  getVideoStatus, listVideoModels, generateVideo as generateMlxVideo, getVideoProgress, cancelVideo, mlxVideoStartImage, mlxVideoRunSize, mlxVideoRunSteps,
+  mlxVideoSeconds, stageStartImage, type VideoModel,
+} from '../mlx-video'
+import { blobFromUrl } from '../../lib/render/data-url'
+import { macHiresPass } from '../../lib/mac-hires'
+import { transparentPrompt, wantsTransparent } from '../../lib/transparent-image'
+import { resolveRunSeed } from '../../lib/run-seed'
 import { fileUrlToPath, pathToFileUrl } from '../../lib/local-media-url'
-import { chatChoicesLine, chatResultMedia, resolveChatInputRef, withChatChoices } from '../../lib/chat-media-refs'
+import { chatChoicesLine, chatResultMedia, resolveChatInputRef, resultMediaUrl, withChatChoices } from '../../lib/chat-media-refs'
+import { groundMediaArgs } from '../../lib/media-ask'
 import { attachmentLabel, chatImageAttachments, stagedAttachmentName } from '../../lib/chat-attachment-input'
 import { searchUserAgentArg } from '../../lib/search-user-agent'
 import { searchProviderLabel, webSearchResultText } from '../../lib/search-providers'
@@ -72,6 +81,8 @@ import type { VramHandoffArgs } from '../vram-handoff'
 import { renderStallLimitMs } from '../../lib/tool-timeout'
 import { macEditSide } from '../../lib/image-engines'
 import { aspectFrame, aspectRatioReject, parseAspectRatio } from '../../lib/aspect-frame'
+import { chatImageFrame } from '../../lib/chat-image-size'
+import type { ChatMedia } from '../../lib/create-for-chat'
 import { CHARACTER_ARG_SCHEMA, characterImageArgs, characterVideoArgs, type CharacterChatDeps } from '../../lib/character-chat'
 import { blockMessageFor, checkPromptSafety } from '../../lib/render/safety'
 import { dropSecretLines, secretAccessOf, secretRefusal } from '../../lib/secret-paths'
@@ -216,38 +227,31 @@ function missingArgs(tool: string, args: ToolArgs, ...keys: string[]): string | 
 // ── Tool Definitions ────────────────────────────────────────────
 
 /**
- * The `settings` sub-schema image_generate and video_generate share (A6).
+ * The `settings` object image_generate and video_generate share (A6).
  *
- * The two carried byte-identical copies of eight properties plus the same
- * paragraph of prose about limits, and every creative turn paid for both. Two
- * copies also drift: video's sampler and width already explained themselves
- * differently from image's for no reason a model can use. One definition, one
- * wording, each tool adding only what is genuinely its own.
+ * On the wire it is an OPEN object: its keys stand in the description, not in
+ * `properties` (A201). The built-in engine turns a tool schema into a grammar,
+ * and that grammar takes the keys of an object only in the order the schema
+ * lists them. A model that wrote `lora` first could no longer write `steps`:
+ * the key was forbidden, `additionalProperties` allowed every other one, and
+ * the call arrived as {"lora": "…", "steps}: 30}[": 30}. An object without
+ * `properties` takes any key in any order. What the keys must hold is checked
+ * after the call, against `MEDIA_SETTINGS_TYPES` (lib/media-tool-args.ts).
  */
 const MEDIA_SETTINGS_HINT =
   'Optional fine-tuning. Set ONLY what the user asked for, omit the rest. '
   + 'A value beyond the installed model\'s real limit is rejected with the actual limit. '
-  + 'A flat top-level argument wins over the same key here.'
+  + 'A flat top-level argument wins over the same key here. Keys: '
 
-const SHARED_MEDIA_SETTINGS: Record<string, JSONSchemaProp> = {
-  steps: { type: 'number', description: 'Sampling steps.' },
-  cfg: { type: 'number', description: 'CFG / guidance scale.' },
-  sampler: { type: 'string', description: 'Sampler name, must be one this model supports.' },
-  scheduler: { type: 'string', description: 'Scheduler name, must be one this model supports.' },
-  seed: { type: 'number', description: 'Seed; omit or -1 for random.' },
-  width: { type: 'number', description: 'Output width in px, 64 to 4096.' },
-  height: { type: 'number', description: 'Output height in px, 64 to 4096.' },
-  aspectRatio: { type: 'string', description: 'Shape instead of width/height, e.g. "16:9", "9:16", "1:1".' },
-  negativePrompt: { type: 'string', description: 'Things to avoid.' },
-}
+const SHARED_MEDIA_KEYS =
+  'cfg (number, guidance scale), sampler, scheduler (names this model supports), seed (number, omit for random), '
+  + 'width and height (numbers, 64 to 4096 px), aspectRatio ("16:9", "9:16", "1:1", instead of width and height), negativePrompt'
 
-/** The shared eight plus the keys only one of the two pipelines understands. */
-function mediaSettingsSchema(own: Record<string, JSONSchemaProp>): JSONSchemaProp {
+function mediaSettingsSchema(ownKeys: string): JSONSchemaProp {
   return {
     type: 'object',
-    description: MEDIA_SETTINGS_HINT,
+    description: `${MEDIA_SETTINGS_HINT}${SHARED_MEDIA_KEYS}${ownKeys ? `, ${ownKeys}` : ''}.`,
     additionalProperties: true,
-    properties: { ...SHARED_MEDIA_SETTINGS, ...own },
   }
 }
 
@@ -543,27 +547,30 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + '`inputImage` takes "attachment N" for a picture the user attached, or the file name of a picture an earlier call made in this chat. Never invent a file name; an unknown one is refused with the list of pictures this chat has. '
       + 'It cannot remove a background, upscale, extend a clip or make sound: those are in the Create tab, and so is a mask in Edit to repaint an area. '
       + 'Takes up to the image timeout in Settings (20 minutes unless changed); the chat model may pause while the image model loads. One call per turn. '
-      + 'Optional `settings` (size, aspectRatio, steps, LoRA): a value beyond the model\'s limit is refused with the limit.',
+      + 'Steps, size, shape or a LoRA only when the user asks. What you leave out comes from Create: model, size, steps, CFG, sampler, LoRAs and advanced options, as set there for the model that runs. A value beyond the model\'s limit is refused with the limit.',
     inputSchema: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'What the picture shows, in English (image models read English), whatever language the user writes in. For an edit: the whole picture as it should look after the change.' },
         negativePrompt: { type: 'string', description: 'Things to avoid (blurry, deformed, etc.)' },
-        model: { type: 'string', description: 'Optional image model filename to use. Omit to auto-select the first installed image model.' },
+        // Flat, not in `settings` (A201): a model that has to look for the LoRA
+        // one level down put its file name into `character` or `model`. Before
+        // `model`, because in a call written as JSON the order here is the order
+        // the engine takes: asked for `model` first, Qwen3 put the LoRA there.
+        lora: { type: ['string', 'array'], items: { type: 'string' }, description: 'LoRA filename the user names, or an ARRAY of filenames to stack several. Matched against the installed LoRAs, extension optional; an unknown name is rejected with the installed list.' },
+        loraStrength: { type: ['number', 'array'], items: { type: 'number' }, description: 'LoRA strength, usually 0 to 2, accepted from -20 to 20. One number applies to every LoRA; an array gives one strength per LoRA in the same order. Omit for the strength set in Create.' },
+        steps: { type: 'number', description: 'Sampling steps, only when the user names a number.' },
+        model: { type: 'string', description: 'Optional image model filename to use. Omit it unless the user names one: LU takes the model chosen in Create, or another installed one that fits.' },
         inputImage: { type: 'string', description: 'Optional picture to change: "attachment N", or the file name of a picture made earlier in this chat. Omit for a new picture from text.' },
-        denoise: { type: 'number', description: 'With inputImage only, and only when the user asks for a light or strong change: how much changes, 0.05 to 0.95. Omit it otherwise (default 0.75).' },
+        denoise: { type: 'number', description: 'With inputImage only, and only when the user asks for a light or strong change: how much changes, 0.05 to 0.95. Omit it otherwise.' },
         character: CHARACTER_ARG_SCHEMA,
-        settings: mediaSettingsSchema({
-          denoise: { type: 'number', description: 'Image-to-image strength 0.05 to 1.0 (only with inputImage).' },
-          lora: { type: ['string', 'array'], items: { type: 'string' }, description: 'LoRA filename, or an ARRAY of filenames to stack several (chained in order). Matched against the installed LoRAs, extension optional; an unknown name is rejected with the installed list.' },
-          loraStrength: { type: ['number', 'array'], items: { type: 'number' }, description: 'LoRA strength, usually 0 to 2, accepted from -20 to 20. One number applies to every LoRA; an array gives one strength per LoRA in the same order.' },
-          vae: { type: 'string', description: 'Override VAE filename.' },
-        }),
+        settings: mediaSettingsSchema('denoise (number, with inputImage only), vae (filename)'),
       },
       required: ['prompt'],
     },
     category: 'image',
     source: 'builtin',
+    readsOwnArgs: true,
   },
   {
     name: 'video_generate',
@@ -572,23 +579,23 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
       + 'USE for "make a video of", and to animate a picture: pass it as `inputImage` ("attachment N", or the file name of a picture made earlier in this chat; never invent one). '
       + 'Pass `seconds` for the length. inputImage must be a still picture: a clip cannot be continued or edited here. '
       + 'Local video is slow: it takes up to the video timeout in Settings (60 minutes unless changed) and the chat model pauses meanwhile. Write ONE clear prompt and call once per turn. '
-      + 'Optional `settings`: a value beyond the model\'s limit is refused with the limit.',
+      + 'What you leave out comes from Create: model, length, size, steps, sampler and LoRAs, as set there for the model that runs. A value beyond the model\'s limit is refused with the limit.',
     inputSchema: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'What happens in the clip, in English (video models read English), whatever language the user writes in.' },
         negativePrompt: { type: 'string', description: 'Things to avoid (static, blurry, deformed, etc.)' },
-        model: { type: 'string', description: 'Optional video model filename to use. Omit to auto-select the first installed video model.' },
+        // Flat and before `model`, as in image_generate (A201).
+        lora: { type: ['string', 'array'], items: { type: 'string' }, description: 'LoRA filename the user names, or an ARRAY of filenames to stack several. Matched against the installed LoRAs, extension optional; an unknown name is rejected with the installed list.' },
+        loraStrength: { type: ['number', 'array'], items: { type: 'number' }, description: 'LoRA strength, usually 0 to 2, accepted from -20 to 20. One number applies to every LoRA; an array gives one strength per LoRA in the same order. Omit for the strength set in Create.' },
+        steps: { type: 'number', description: 'Sampling steps, only when the user names a number.' },
+        model: { type: 'string', description: 'Optional video model filename to use. Omit it unless the user names one: LU takes the model chosen in Create, or another installed one that fits.' },
         seconds: { type: 'number', description: 'Desired clip length in seconds (e.g. 4). PREFER this over frames for "an N second video". Image-to-video (SVD) effectively maxes near 3-4s; text-to-video can be longer.' },
-        frames: { type: 'number', description: 'Advanced: exact frame count (rejected if beyond the model max; e.g. ~81 for Wan, ~25 for SVD). Prefer `seconds`. Omit for the model default.' },
-        fps: { type: 'number', description: 'Frames per second of the output clip (e.g. 16). Omit for the model default.' },
+        frames: { type: 'number', description: 'Advanced: exact frame count (rejected if beyond the model max; e.g. ~81 for Wan, ~25 for SVD). Prefer `seconds`. Omit for the length set in Create.' },
+        fps: { type: 'number', description: 'Frames per second of the output clip (e.g. 16). Omit for the rate set in Create.' },
         inputImage: { type: 'string', description: 'Optional still picture to animate: "attachment N", or the file name of a picture made earlier in this chat. Omit for a clip from text.' },
         character: CHARACTER_ARG_SCHEMA,
-        settings: mediaSettingsSchema({
-          seconds: { type: 'number', description: 'Clip length in seconds (preferred length control).' },
-          frames: { type: 'number', description: 'Exact frame count, rejected if beyond the model max.' },
-          fps: { type: 'number', description: 'Frames per second of the output clip.' },
-        }),
+        settings: mediaSettingsSchema(''),
       },
       // prompt intentionally NOT required: image-to-video can animate a still
       // without an explicit text prompt, and small models sometimes omit it —
@@ -597,6 +604,7 @@ const BUILTIN_TOOLS: MCPToolDefinition[] = [
     },
     category: 'video',
     source: 'builtin',
+    readsOwnArgs: true,
   },
 
   // Workflow
@@ -1808,7 +1816,10 @@ function generationOwnerOf(run?: AgentRunContext): string | null {
   return run?.generationOwner ?? run?.conversationId ?? null
 }
 
-async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signal?: AbortSignal): Promise<string> {
+/** `fromChat`: what the call leaves open comes from Create, and the result goes
+ *  onto Create's shelf. Not for a job of the phone or a chat background: they
+ *  bring their own values, and the phone's runner files its results itself. */
+async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signal?: AbortSignal, fromChat = true): Promise<string> {
   // Feature EE (v2.5.0): the whole generation flow now goes through the VRAM
   // hand-off orchestrator. It resolves the image model (args.model or first
   // installed), decides whether the resident local text model has to be evicted
@@ -1820,7 +1831,14 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
   const rawPrompt = args.prompt || args.description || ''
   if (!rawPrompt) return 'Error: No prompt provided for image generation.'
   const prompt = String(rawPrompt)
-  const merged = mergeMediaArgs(args)
+  // The prompt check first, on the call exactly as the model wrote it: what
+  // is put right below may leave words out.
+  const raw = localRenderBlocked({ ...callAsSent(args), prompt })
+  if (raw) return raw
+  const read = readMediaCall(args, run)
+  if (typeof read === 'string') return read
+  const { merged } = read
+  let { note } = read
   // A13: the call's own Stop and timeout. Before, neither reached the Mac
   // engines at all, and on ComfyUI a Stop at the model picker still started
   // the render once the picker gave up waiting.
@@ -1832,6 +1850,8 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // before it, and the checks below cover what the character adds.
   const asked = localRenderBlocked({ ...merged, prompt })
   if (asked) return asked
+  const onMade = fromChat ? await shelfForChat() : undefined
+  note = [note, await withoutCharacterNobodyTrained(merged, run)].filter(Boolean).join(' ')
 
   // Hard rule: on macOS, local image generation is Apple MLX only — ComfyUI
   // never runs there (see isMlxImageHost() / useCreate.ts's MLX image
@@ -1844,7 +1864,7 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
     // disk first: the Mac engines read their inputs from there.
     const staged = await stageChatInputOnMac(merged, run)
     if (staged) return `Image generation failed: ${staged}`
-    const character = characterArg(args)
+    const character = characterArg(merged)
     if (character) {
       const withChar = await characterImageArgs(character, merged, await macCharacterChatDeps(stop))
       if (typeof withChar === 'string') return withChar
@@ -1852,11 +1872,11 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
       delete merged.character
       const blocked = localRenderBlocked({ ...merged, prompt: String(merged.prompt ?? prompt) })
       if (blocked) return blocked
-      return executeImageGenerateMlx(String(merged.prompt ?? prompt), merged, stop)
+      return executeImageGenerateMlx(String(merged.prompt ?? prompt), merged, stop, { fromCreate: fromChat, onMade, note })
     }
     const blocked = localRenderBlocked({ ...merged, prompt })
     if (blocked) return blocked
-    return executeImageGenerateMlx(prompt, merged, stop)
+    return executeImageGenerateMlx(prompt, merged, stop, { fromCreate: fromChat, onMade, note })
   }
 
   // A picture attached in the chat goes to ComfyUI's input folder first.
@@ -1866,7 +1886,7 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
 
   // A character brings its model, LoRA and trigger word (lib/character-chat).
   // The model is set, so the picker gate below lets it through.
-  const character = characterArg(args)
+  const character = characterArg(merged)
   if (character) {
     const withChar = await characterImageArgs(character, merged, await characterChatDeps(run, stop))
     if (typeof withChar === 'string') return withChar
@@ -1885,11 +1905,11 @@ async function executeImageGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // Blocker 4 (review-lanes.md): thread the owning conversation through so
   // requestGenerationCancel(convId) can tell this generation apart from one
   // a DIFFERENT conversation's agent started.
-  const out = await vramHandoffGenerate('image', merged, generationOwnerOf(run), { signal: stop, pickModel: true })
-  return withChatChoices(out, await chatMessages(run))
+  const out = await vramHandoffGenerate('image', merged, generationOwnerOf(run), { signal: stop, pickModel: true, fromCreate: fromChat, onMade })
+  return withChatChoices(noted(out, note), await chatMessages(run))
 }
 
-async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signal?: AbortSignal): Promise<string> {
+async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signal?: AbortSignal, fromChat = true): Promise<string> {
   // Feature EE (v2.5.0): text-to-video via the same hand-off orchestrator.
   // Picks the first installed video model (or args.model), detects the video
   // backend (Wan / AnimateDiff), evicts the local text model from VRAM if it
@@ -1901,7 +1921,12 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // defaults a gentle-motion prompt for video, normalizes a snake_case
   // input_image alias, and falls back to the last generated image — so the
   // "animate the image you just made" chain works even with a sloppy call.
-  const merged = mergeMediaArgs(args)
+  const raw = localRenderBlocked(callAsSent(args))
+  if (raw) return raw
+  const read = readMediaCall(args, run)
+  if (typeof read === 'string') return read
+  const { merged } = read
+  let { note } = read
   const stop = signal ?? run?.abortSignal
   if (stop?.aborted) return 'Video generation cancelled.'
   const sizeRej = mediaSizeReject(merged)
@@ -1910,6 +1935,8 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // and that picture must not start on a prompt the gate refuses.
   const asked = localRenderBlocked(merged)
   if (asked) return asked
+  const onMade = fromChat ? await shelfForChat() : undefined
+  note = [note, await withoutCharacterNobodyTrained(merged, run)].filter(Boolean).join(' ')
 
   // Hard rule: on macOS, local video generation is Apple MLX only — ComfyUI
   // never runs there. Route around vram-handoff entirely (no VRAM juggling —
@@ -1920,7 +1947,7 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
     const staged = await stageChatInputOnMac(merged, run)
     if (staged) return `Video generation failed: ${staged}`
     // A character: its picture on mflux first, the clip from it on MLX.
-    const character = characterArg(args)
+    const character = characterArg(merged)
     if (character) {
       const withChar = await characterVideoArgs(character, { ...merged, prompt }, await macCharacterChatDeps(stop))
       if (typeof withChar === 'string') return withChar
@@ -1929,7 +1956,7 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
     }
     const blocked = localRenderBlocked({ ...merged, prompt })
     if (blocked) return blocked
-    return executeVideoGenerateMlx(prompt, merged, stop)
+    return executeVideoGenerateMlx(prompt, merged, stop, { fromCreate: fromChat, onMade, note })
   }
 
   // A picture attached in the chat: the start image, in ComfyUI's input folder.
@@ -1940,7 +1967,7 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // A character: the same chain as Create, its image first, the clip from it
   // (lib/character-chat). The image is in place before the picker gate, so
   // the gate offers models that take a start image.
-  const character = characterArg(args)
+  const character = characterArg(merged)
   if (character) {
     const withChar = await characterVideoArgs(character, merged, await characterChatDeps(run, stop))
     if (typeof withChar === 'string') return withChar
@@ -1954,8 +1981,8 @@ async function executeVideoGenerate(args: ToolArgs, run?: AgentRunContext, signa
   // separate saved preferences (disjoint capability sets).
   const { vramHandoffGenerate } = await import('../vram-handoff')
   // Blocker 4 (review-lanes.md): see executeImageGenerate above.
-  const out = await vramHandoffGenerate('video', merged, generationOwnerOf(run), { signal: stop, pickModel: true })
-  return withChatChoices(out, await chatMessages(run))
+  const out = await vramHandoffGenerate('video', merged, generationOwnerOf(run), { signal: stop, pickModel: true, fromCreate: fromChat, onMade })
+  return withChatChoices(noted(out, note), await chatMessages(run))
 }
 
 /** The messages of the chat this call belongs to (empty outside a chat). */
@@ -2082,7 +2109,7 @@ function mediaSizeReject(merged: VramHandoffArgs): string | null {
     const v = a[key]
     if (v == null) continue
     const n = typeof v === 'number' ? v : Number(v)
-    if (!Number.isFinite(n) || n < 64 || n > 4096) return `Cannot generate: ${key} must be a number from 64 to 4096 pixels (you passed ${JSON.stringify(v)}). Omit it for the model's own size.`
+    if (!Number.isFinite(n) || n < 64 || n > 4096) return `Cannot generate: ${key} must be a number from 64 to 4096 pixels (you passed ${JSON.stringify(v)}). Omit it for the usual size.`
     a[key] = Math.round(n)
   }
   if (a.aspectRatio == null && a.aspect_ratio != null) a.aspectRatio = a.aspect_ratio
@@ -2137,7 +2164,7 @@ export function generateMediaForRemote(kind: 'image' | 'video', args: ToolArgs, 
     mode: null,
     artifacts: [],
   }
-  return kind === 'image' ? executeImageGenerate(args, run) : executeVideoGenerate(args, run)
+  return kind === 'image' ? executeImageGenerate(args, run, undefined, false) : executeVideoGenerate(args, run, undefined, false)
 }
 
 /** The `character` argument, trimmed, or '' when the call has none. */
@@ -2203,7 +2230,7 @@ async function macCharacterChatDeps(signal?: AbortSignal): Promise<CharacterChat
  * renders it inline; only the url is a local blob: URL instead of a ComfyUI
  * /view URL.
  */
-async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, signal?: AbortSignal): Promise<string> {
+async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, signal?: AbortSignal, { fromCreate = false, onMade, note = '' }: MacRunOptions = {}): Promise<string> {
   let installed: MlxImageModel[]
   try {
     // A prompt enhancer and an upscaler are in the same catalogue and make no
@@ -2234,6 +2261,18 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
     if ('error' in picked) return picked.error
     loras = picked.use
   }
+  // Dynamic, like the ComfyUI gate's store reads in api/model-pick.ts: a
+  // static import of the create store pulls api/comfyui in at module load
+  // and closes an import cycle through the tool registry.
+  const { imageFromCreate, lorasForChatRun } = await import('../../lib/create-for-chat')
+  const create = imageFromCreate(typeof merged.inputImage === 'string' && !!merged.inputImage)
+  // A strength the call left open is the one set for the file in Create.
+  if (loras.length > 0) {
+    const asked = [a.loraStrength].flat()
+    loras = lorasForChatRun({
+      names: loras.map((l) => l.name), strengths: loras.map((l, i) => (typeof (asked[i] ?? asked[0]) === 'number' ? l.strength : undefined)),
+    }, [], null, 'unknown').loras
+  }
   const family = loraFamily(loras)
   let model: MlxImageModel
   if (requested) {
@@ -2243,17 +2282,13 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
     }
     model = resolved
   } else {
-    // Dynamic, like the ComfyUI gate's store reads in api/model-pick.ts: a
-    // static import of the create store pulls api/comfyui in at module load
-    // and closes an import cycle through the tool registry.
-    const { useCreateStore } = await import('../../stores/createStore')
     const fitting = family ? installed.filter((m) => mlxLoraFamily(m) === family.family) : []
     // A13: with an input picture the default is a model that edits; the
     // engine refuses an image on any other, and without one the input used
     // to be dropped in silence.
     const editing = editPath ? installed.filter((m) => (m.editImages ?? 0) > 0) : []
-    model = fitting[0] ?? (editPath ? defaultMlxImageModel(editing, useCreateStore.getState().imageModel) : undefined)
-      ?? defaultMlxImageModel(installed, useCreateStore.getState().imageModel)!
+    model = fitting[0] ?? (editPath ? defaultMlxImageModel(editing, create.imageModel) : undefined)
+      ?? defaultMlxImageModel(installed, create.imageModel)!
   }
   if (editPath && !((model.editImages ?? 0) > 0)) {
     const editing = installed.filter((m) => (m.editImages ?? 0) > 0).map((m) => m.name)
@@ -2275,7 +2310,29 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
   // The edit's canvas as Create works it out for one image: the pixel budget
   // of the asked size (1024 square when none), off the side the engine moves.
   const ratio = parseAspectRatio((merged as Record<string, unknown>).aspectRatio)
-  const framed = ratio != null && merged.width == null && merged.height == null ? aspectFrame(ratio, 1024, 1024) : null
+  const noSize = merged.width == null && merged.height == null
+  // A205: Create's size, steps and guidance, as Create itself sends them to
+  // the Mac engines (useCreate); api/mlx-image drops steps and guidance for
+  // the packs that run at their own.
+  const inCreate = resolveMlxModel(create.imageModel, installed)
+  const sameModel = inCreate?.id === model.id
+  const ownSide = model.defaultSize || 1024
+  // Create's options, for the model picked there (lib/create-for-chat).
+  const extra = fromCreate && sameModel ? create : null
+  let loraNote: string | null = null
+  if (extra && loras.length === 0 && extra.loras.length > 0 && model.loras) {
+    const listed = await listMlxLoras().then((l) => l.loras.map((f) => f.name)).catch(() => null)
+    const picked = lorasForChatRun({ names: [], strengths: [] }, extra.loras, listed, mlxModelType(model))
+    loras = picked.loras
+    loraNote = picked.note?.replace('models/loras', 'the LoRA folder') ?? null
+  }
+  // Nothing set anywhere: the engine's own size, by leaving it out.
+  const framed = noSize && (ratio != null || (fromCreate && inCreate))
+    ? chatImageFrame({
+      args: a, own: ratio != null ? { width: 1024, height: 1024 } : { width: ownSide, height: ownSide }, create: fromCreate ? create : null,
+      sameModel, sameFamily: !!inCreate && mlxLoraFamily(inCreate) === mlxLoraFamily(model),
+    })
+    : null
   const width = typeof merged.width === 'number' ? merged.width : framed?.width
   const height = typeof merged.height === 'number' ? merged.height : framed?.height
   const { qwenEditResolution } = await import('../dynamic-workflow')
@@ -2286,7 +2343,7 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
         // Create's own default is 1: the instruction model starts from noise
         // and keeps the picture through its image input. A denoise the model
         // passed is taken as the edit's strength.
-        strength: Number.isFinite(denoise) ? denoise : 1,
+        strength: Number.isFinite(denoise) ? denoise : extra?.editStrength ?? 1,
       }
     : { width, height }
 
@@ -2296,15 +2353,28 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
   const { evictChatBackendsForRender, restoreChatBackendsAfterRender } = await import('../vram-handoff')
   const eviction = await evictChatBackendsForRender().catch(() => null)
   try {
-    const { dataUrl, localPath } = await generateMlxImageDataUrl({
-      prompt,
-      model: model.id,
-      steps: typeof merged.steps === 'number' ? merged.steps : undefined,
-      seed: typeof merged.seed === 'number' ? merged.seed : undefined,
-      negativePrompt: typeof merged.negativePrompt === 'string' ? merged.negativePrompt : undefined,
-      ...edit,
-      ...(loras.length ? { loras } : {}),
-    }, { signal })
+    const startedAt = Date.now()
+    const seed = resolveRunSeed(typeof merged.seed === 'number' ? merged.seed : -1)
+    const guidance = typeof merged.cfg === 'number' ? merged.cfg : sameModel ? create.cfgScale : undefined
+    const steps = typeof merged.steps === 'number' ? merged.steps : sameModel ? create.steps : undefined
+    const negativePrompt = typeof merged.negativePrompt === 'string' ? merged.negativePrompt : undefined
+    const transparent = !!extra && wantsTransparent({
+      enabled: extra.transparent, intent: 'image', isImageToImage: !!editPath, isSpecializedLane: false, modelType: mlxModelType(model),
+    })
+    const shared = {
+      prompt: transparent ? transparentPrompt(prompt) : prompt, model: model.id, seed, guidance, negativePrompt, ...(loras.length ? { loras } : {}),
+    }
+    const first = await generateMlxImageDataUrl({ ...shared, steps, ...edit }, { signal })
+    if (signal?.aborted) return 'Image generation cancelled.'
+    // Create's HiRes pass, for a model that edits (lib/mac-hires, as useCreate).
+    const pass = extra?.hires && (model.editImages ?? 0) > 0 ? macHiresPass(first.width || width || ownSide, first.height || height || ownSide, extra.hires) : null
+    const made = pass
+      ? await generateMlxImageDataUrl({
+        ...shared, steps: pass.steps, images: [first.localPath ?? await stageStartImage(await blobFromUrl(first.dataUrl))],
+        resolution: pass.resolution, width: pass.width, height: pass.height, strength: pass.strength,
+      }, { signal })
+      : first
+    const { dataUrl, localPath } = made
     if (signal?.aborted) return 'Image generation cancelled.'
     // B3: the result string is PERSISTED with the conversation, so what goes on
     // this line has to outlive the window. The Rust side already wrote the PNG
@@ -2313,7 +2383,13 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
     // launch, which quietly emptied every generated picture out of the history.
     if (localPath) {
       const filename = localPath.split(/[\\/]/).pop() || `mlx-${Date.now()}.png`
-      return `Image generated: ${filename} (prompt: "${prompt}")\n${pathToFileUrl(localPath)}`
+      onMade?.({
+        type: 'image', filename, localPath, dataUrl, prompt, negativePrompt: negativePrompt ?? '', model: model.name, modelType: mlxModelType(model), seed,
+        steps: first.steps ?? steps ?? 0, cfgScale: first.guidance ?? guidance ?? 0, sampler: '', scheduler: '',
+        width: made.width || width || ownSide, height: made.height || height || ownSide, intent: editPath ? 'edit' : 'image',
+        renderMs: Date.now() - startedAt, ...(loras.length ? { loras } : {}), ...(loraNote ? { runNote: loraNote } : {}), ...(transparent ? { transparent: true } : {}),
+      })
+      return noted(`Image generated: ${filename} (prompt: "${prompt}")\n${pathToFileUrl(localPath)}`, [note, loraNote].filter(Boolean).join(' '))
     }
     // No path means the disk write failed on the Rust side. The bytes are still
     // in hand, so show them rather than losing the render; a data: URL is
@@ -2337,7 +2413,7 @@ async function executeImageGenerateMlx(prompt: string, merged: VramHandoffArgs, 
  * "init_image not found: ...", the same honest-rejection shape this codebase
  * uses for every other unsupported value, rather than silently ignoring it.
  */
-async function executeVideoGenerateMlx(prompt: string, merged: VramHandoffArgs, signal?: AbortSignal): Promise<string> {
+async function executeVideoGenerateMlx(prompt: string, merged: VramHandoffArgs, signal?: AbortSignal, { fromCreate = false, onMade, note = '' }: MacRunOptions = {}): Promise<string> {
   let status: Awaited<ReturnType<typeof getVideoStatus>>
   try {
     status = await getVideoStatus()
@@ -2358,6 +2434,8 @@ async function executeVideoGenerateMlx(prompt: string, merged: VramHandoffArgs, 
   }
   const requested = typeof merged.model === 'string' && merged.model ? merged.model : undefined
   const inputImage = typeof merged.inputImage === 'string' && merged.inputImage ? merged.inputImage : undefined
+  const { videoFromCreate, lorasForChatRun } = await import('../../lib/create-for-chat')
+  const create = videoFromCreate(!!inputImage)
   let model: VideoModel
   if (requested) {
     const resolved = resolveMlxModel(requested, catalog)
@@ -2367,8 +2445,9 @@ async function executeVideoGenerateMlx(prompt: string, merged: VramHandoffArgs, 
     model = resolved
   } else {
     // Without a start image the default must be a model that runs from text,
-    // with one a model that takes it.
-    model = catalog.find((m) => (inputImage ? mlxVideoStartImage(m) !== 'none' : !m.requiresImage)) ?? catalog[0]
+    // with one a model that takes it. The one picked in Create comes first.
+    const fits = catalog.filter((m) => (inputImage ? mlxVideoStartImage(m) !== 'none' : !m.requiresImage))
+    model = resolveMlxModel(create.videoModel, fits) ?? fits[0] ?? catalog[0]
   }
   if (model.requiresImage && !inputImage) {
     const fromText = catalog.filter((m) => !m.requiresImage).map((m) => m.name)
@@ -2383,15 +2462,52 @@ async function executeVideoGenerateMlx(prompt: string, merged: VramHandoffArgs, 
   }
   const negative = model.negativePrompt && typeof merged.negativePrompt === 'string' ? merged.negativePrompt : undefined
 
+  // Create's clip values, for the model picked there: length, size and steps
+  // as far as the entry of the model takes them (api/mlx-video).
+  const lane = fromCreate && resolveMlxModel(create.videoModel, catalog)?.id === model.id ? create : null
   const a = merged as Record<string, unknown>
-  if (a.aspectRatio != null || a.width != null || a.height != null) {
-    return 'Cannot generate: the video engine on this Mac renders each model at its own size; aspectRatio, width and height are not available here. Omit them.'
+  const clip = {
+    width: model.defaultWidth, height: model.defaultHeight, sizeGrid: model.sizeGrid ?? undefined, maxPixels: model.maxPixels,
+    minSide: model.minSide, maxSide: model.maxSide, steps: model.steps ?? undefined, maxSteps: model.maxSteps,
   }
+  const ratio = parseAspectRatio(a.aspectRatio)
+  const wantsSize = ratio != null || a.width != null || a.height != null
+  if (wantsSize && !clip.sizeGrid) {
+    return `Cannot generate: ${model.name} makes every clip at ${clip.width} x ${clip.height}. Call again without a size or ratio.`
+  }
+  const asked = ratio != null && a.width == null && a.height == null
+    ? aspectFrame(ratio, clip.width, clip.height)
+    : { width: Number(a.width ?? lane?.width ?? clip.width), height: Number(a.height ?? lane?.height ?? clip.height) }
+  const size = clip.sizeGrid && (wantsSize || lane) ? mlxVideoRunSize(asked.width, asked.height, clip) : null
+  const steps = typeof merged.steps === 'number' ? mlxVideoRunSteps(merged.steps, clip) : lane ? mlxVideoRunSteps(lane.steps, clip) : undefined
+  if (seconds == null && lane?.frames) seconds = mlxVideoSeconds(lane.frames, model.fps)
+  let loras: ToolLora[] = []
+  let loraNote: string | null = null
+  if (askedLoraNames(a.lora).length > 0 || (lane && lane.loras.length > 0 && model.loras)) {
+    if (!model.loras) return `Error: ${model.name} takes no LoRA on this Mac. Call again without the LoRA, or with another video model.`
+    const listed = await listMlxLoras().then((l) => l.loras.map((f) => f.name)).catch(() => null)
+    const named = macToolLoras(a.lora, a.loraStrength, listed ?? [])
+    if ('error' in named) return named.error
+    const picked = lorasForChatRun({ names: named.use.map((l) => l.name), strengths: named.use.map((l) => (a.loraStrength === undefined ? undefined : l.strength)) }, lane?.loras ?? [], listed, 'unknown')
+    loras = picked.loras
+    loraNote = picked.note?.replace('models/loras', 'the LoRA folder') ?? null
+  }
+  const seed = resolveRunSeed(typeof merged.seed === 'number' ? merged.seed : -1)
+  const startedAt = Date.now()
   if (signal?.aborted) return 'Video generation cancelled.'
   const { evictChatBackendsForRender, restoreChatBackendsAfterRender } = await import('../vram-handoff')
   const eviction = await evictChatBackendsForRender().catch(() => null)
   try {
-    return await runMlxVideoJob(prompt, model, { seconds, fps, negative, inputImage, seed: typeof merged.seed === 'number' ? merged.seed : undefined }, signal)
+    const out = await runMlxVideoJob(prompt, model, { seconds, fps, negative, inputImage, seed, steps, loras, size }, signal)
+    const path = fileUrlToPath(resultMediaUrl(out) ?? '')
+    if (path) {
+      onMade?.({
+        type: 'video', filename: path.split(/[\\/]/).pop() ?? 'clip.mp4', localPath: path, prompt, negativePrompt: negative ?? '', model: model.name, seed,
+        steps: steps ?? model.steps ?? 0, cfgScale: 0, sampler: '', scheduler: '', width: size?.width ?? clip.width, height: size?.height ?? clip.height,
+        intent: inputImage ? 'animate' : 'video', renderMs: Date.now() - startedAt, ...(loras.length ? { loras } : {}), ...(loraNote ? { runNote: loraNote } : {}),
+      })
+    }
+    return noted(out, [note, loraNote].filter(Boolean).join(' '))
   } finally {
     if (eviction) void restoreChatBackendsAfterRender(eviction).catch(() => {})
   }
@@ -2404,7 +2520,7 @@ async function executeVideoGenerateMlx(prompt: string, merged: VramHandoffArgs, 
 async function runMlxVideoJob(
   prompt: string,
   model: VideoModel,
-  o: { seconds?: number; fps?: number; negative?: string; inputImage?: string; seed?: number },
+  o: { seconds?: number; fps?: number; negative?: string; inputImage?: string; seed?: number; steps?: number; loras?: ToolLora[]; size?: { width: number; height: number } | null },
   signal?: AbortSignal,
 ): Promise<string> {
   const { seconds, fps, negative, inputImage } = o
@@ -2418,6 +2534,9 @@ async function runMlxVideoJob(
       seed: o.seed,
       initImage: inputImage,
       negativePrompt: negative,
+      ...(o.steps ? { steps: o.steps } : {}),
+      ...(o.loras?.length ? { loras: o.loras } : {}),
+      ...(o.size ?? {}),
     })
   } catch (e) {
     return `Video generation failed: ${e instanceof Error ? e.message : String(e)}`
@@ -2666,22 +2785,64 @@ async function executeRunWorkflow(args: ToolArgs, run?: AgentRunContext, abort?:
  * pipeline takes: the nested `settings` first, then the flat top-level args on
  * top (an explicit flat argument wins; `undefined` never clobbers a setting).
  *
+ * A setting of the wrong type is refused here, as a text for the model: the
+ * schema on the wire leaves `settings` open (see mediaSettingsSchema).
+ *
  * The result is a `VramHandoffArgs`, whose named fields the pipeline reads
  * with its own `typeof` guards and whose index signature carries everything
  * else. The keys are copied one by one rather than spread because a spread
  * would have to claim the arbitrary foreign values match the named fields;
  * writing through the index signature claims nothing that isn't true.
  */
-function mergeMediaArgs(args: ToolArgs): VramHandoffArgs {
-  const rawSettings = args.settings
-  const settings: Record<string, unknown> =
-    rawSettings && typeof rawSettings === 'object' ? { ...rawSettings } : {}
+function readMediaCall(args: ToolArgs, run?: AgentRunContext): { merged: VramHandoffArgs; note: string } | string {
+  const { args: grounded, unknown } = groundMediaArgs(args, run?.mediaAsk)
+  const checked = checkedMediaSettings(grounded)
+  if (typeof checked === 'string') return checked
   const merged: VramHandoffArgs = {}
-  for (const [k, v] of Object.entries(settings)) merged[k] = v
-  for (const [k, v] of Object.entries(args)) {
-    if (k !== 'settings' && v !== undefined) merged[k] = v
-  }
-  return merged
+  for (const [k, v] of Object.entries(checked)) merged[k] = v
+  Object.assign(merged, loraToolArgs(merged))
+  if (modelIsTheLora(merged) || modelIsTheDefault(merged.model)) delete merged.model
+  return { merged, note: unknown.length ? `Not used, this tool has no such setting: ${unknown.join(', ')}.` : '' }
+}
+
+/** The call as the model wrote it, `settings` laid out, for the prompt check. */
+function callAsSent(args: ToolArgs): Record<string, unknown> {
+  const { settings, ...flat } = args
+  return { ...(settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}), ...flat }
+}
+
+/** What a Mac run gets beside its arguments, as HandoffOptions on ComfyUI. */
+interface MacRunOptions {
+  fromCreate?: boolean
+  onMade?: (made: ChatMedia) => void
+  /** Goes with the delivered result. */
+  note?: string
+}
+
+/** A note on a delivered result, in front of its address on the last line. */
+function noted(result: string, note: string): string {
+  return note && resultMediaUrl(result) ? result.replace(/\n(?=[^\n]*$)/, () => `\n\nNote: ${note}\n`) : result
+}
+
+/**
+ * Small models put the subject ("sailor") into `character`. Where no character
+ * is trained at all it cannot name one: the picture is made from the words,
+ * and the note says so. With characters there, the list comes back as before.
+ */
+async function withoutCharacterNobodyTrained(merged: VramHandoffArgs, run?: AgentRunContext): Promise<string> {
+  const name = characterArg(merged)
+  if (!name || !run?.mediaAsk) return ''
+  const { listLocalCharacters } = await import('../../lib/characters')
+  const trained = await listLocalCharacters().catch(() => null)
+  if (!trained || trained.length > 0) return ''
+  delete merged.character
+  return `No character is trained on this computer, so "${name}" was made from the prompt alone.`
+}
+
+/** Where a finished picture or clip of the chat is filed. */
+async function shelfForChat() {
+  const { shelveChatMedia } = await import('../../lib/create-for-chat')
+  return shelveChatMedia
 }
 
 function formatBytes(bytes: number): string {
