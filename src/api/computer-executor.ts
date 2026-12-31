@@ -23,6 +23,7 @@ import { GOAL_CHECK_PROMPT, GOAL_CHECK_SCHEMA, executorFormatFor, executorSchema
 import type { ExecutorFormat } from '../lib/computer/executor-format'
 import { useComputerStore } from '../stores/computerStore'
 import { useModelStore } from '../stores/modelStore'
+import { shortReply } from '../lib/thought-room'
 import { listBundledModels } from './engine'
 import { isBuiltinEngineEntry, type InstalledModelLike } from '../lib/lmstudio-match'
 import type { AIModel } from '../types/models'
@@ -125,19 +126,18 @@ const MAX_ANSWER_TOKENS = 250
 export async function askExecutor(executor: ResolvedExecutor, messages: ChatMessage[], signal?: AbortSignal, elements = true): Promise<string> {
   const { provider, modelId } = getProviderForModel(executor.model)
   const timeout = AbortSignal.timeout(EXECUTOR_ANSWER_TIMEOUT_MS)
-  const answer = await provider.chatWithTools(modelId, messages, [], {
+  return shortReply(executor.model, MAX_ANSWER_TOKENS, (maxTokens) => provider.chatWithTools(modelId, messages, [], {
     // Holo is trained for 0.8 in a loop; a general model clicks most
     // reliably without sampling noise.
     temperature: executor.format === 'holo' ? 0.8 : 0,
-    maxTokens: MAX_ANSWER_TOKENS,
+    maxTokens,
     maxTokensIsDefault: true,
     // The step itself carries a one line thought. Reasoning on top of it
     // costs seconds per step.
     thinking: false,
     jsonSchema: executorSchema(executor.format, elements),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  })
-  return answer.content
+  }))
 }
 
 /** What a goal check is shown: the goal, what was done, and the screen as it is now. */
@@ -164,13 +164,13 @@ export async function checkGoalReached(executor: ResolvedExecutor, input: GoalCh
   lines.push('Is the goal reached?')
   const question: ChatMessage = { role: 'user', content: lines.join('\n') }
   if (input.frame && executor.sees) question.images = [input.frame]
-  const answer = await provider.chatWithTools(modelId, [{ role: 'system', content: GOAL_CHECK_PROMPT }, question], [], {
+  const answer = await shortReply(executor.model, 200, (maxTokens) => provider.chatWithTools(modelId, [{ role: 'system', content: GOAL_CHECK_PROMPT }, question], [], {
     temperature: 0,
-    maxTokens: 200,
+    maxTokens,
     maxTokensIsDefault: true,
     thinking: false,
     jsonSchema: GOAL_CHECK_SCHEMA,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  })
-  return parseGoalCheck(answer.content)
+  }))
+  return parseGoalCheck(answer)
 }

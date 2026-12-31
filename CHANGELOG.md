@@ -63,6 +63,13 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **Long chats on your own server are compacted again (#494).** With a
+  reasoning model on an OpenAI-compatible server the summary ended in the
+  middle every time, because its thinking used up the room for the answer.
+  LU now leaves room for thinking, asks again with more when it was not
+  enough, keeps the thinking out of the summary, and reads a very long chat
+  in parts. Memory, Improve prompt, Edit Audio and screen control had the
+  same limit.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

@@ -14,7 +14,7 @@
 import { backendCall } from './backend'
 import { getProviderForModel } from './providers'
 import { isLocalModelByName } from './agents/model-locality'
-import { settleThinking } from '../lib/thinking-stripper'
+import { shortAnswer } from '../lib/thought-room'
 
 export interface AudioSegment {
   start: number
@@ -162,13 +162,8 @@ export async function chooseParts(
   for (let w = 0; w < windows.length; w++) {
     if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
     const prompt = selectionPrompt(instruction, segments, windows[w], w + 1, windows.length)
-    let raw = ''
-    const stream = provider.chatStream(modelId, [{ role: 'user', content: prompt }], { temperature: 0, thinking: false, maxTokens: 600, signal })
-    for await (const chunk of stream) {
-      if (chunk.content) raw += chunk.content
-      if (chunk.done) break
-    }
-    const answer = settleThinking(raw, '', false).content
+    const answer = await shortAnswer(model, 600, (maxTokens) =>
+      provider.chatStream(modelId, [{ role: 'user', content: prompt }], { temperature: 0, thinking: false, maxTokens, signal }))
     for (const i of parseKeep(answer, windows[w])) kept.add(i)
     onProgress({ done: w + 1, total: windows.length })
   }

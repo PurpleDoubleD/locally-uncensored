@@ -87,13 +87,25 @@ import {
   targetCharsFor,
   answerCeilingFor,
   COMPACT_TARGET_CHARS,
+  REASONING_EXTRA_TIMEOUT_MS,
   standInSummariser,
   type CompactModelMeta,
   type SummariserRow,
 } from './compact-call'
 import {
+  lessRoom,
+  moreRoom,
+  ranOutOfRoom,
+  refusesTheSize,
+  rememberThoughtRoom,
+  thinkingIsUnknown,
+  thoughtRoomFor,
+} from './thought-room'
+import { splitTurns, transcriptLength } from './compact-parts'
+import {
   buildCompactPrompt,
   cutOffRecord,
+  recordInAnswer,
   MAX_SUMMARY_SHARE,
   buildMergePrompt,
   keepVerbatimFromPrevious,
@@ -103,6 +115,7 @@ import {
   isEmptySummary,
   isUsableSummary,
   summaryCouldEverFit,
+  summaryTokens,
   renderTranscript,
   EMPTY_SUMMARY,
   DEFAULT_TRANSCRIPT_CHARS,
@@ -146,6 +159,27 @@ export const CUT_OFF_DETAIL = 'cut-off'
  * more than it may write, so the answer could only end cut off.
  */
 export const STATE_TOO_LARGE_DETAIL = 'state-too-large'
+
+/** `detail` of an answer that was reasoning only, up to the limit (GH #494). */
+export const ONLY_REASONING_DETAIL = 'only reasoning'
+
+/** At most this many parts per compaction; longer histories lose the middle of a part. */
+export const MAX_PARTS = 8
+
+/** Requests beyond one per part that a compaction may cost before it gives up. */
+export const MAX_EXTRA_CALLS = 3
+
+/** Refused requests on top of that. A refusal is quick and costs nothing. */
+const MAX_REFUSALS = 5
+
+/** An OPEN section longer than this in a cut off answer is not a list of open items. */
+const OPEN_MAX_CHARS = 1000
+
+/** A part shorter than this is not split again. */
+const MIN_SPLIT_CHARS = 8000
+
+/** The share of the window that reasoning and record may take together. */
+const OUTPUT_WINDOW_SHARE = 0.5
 
 export interface CompactRunInput {
   /** The turns about to be dropped — what the summary must stand in for. */
@@ -218,6 +252,12 @@ export interface CompactRunResult {
    * wallet (also 429) is not this.
    */
   throttled?: boolean
+  /** HTTP status of a call the server refused. */
+  status?: number
+  /** The budget of the call was used up before the record was whole (GH #494). */
+  outOfRoom?: boolean
+  /** The model reasoned, whatever it was told (GH #494). */
+  reasoned?: boolean
   /** The model that wrote the record, when it was not the chat model (A103). */
   summariser?: string
 }
@@ -232,10 +272,19 @@ const PROMPT_OVERHEAD_TOKENS = 1000
  * Never above DEFAULT_TRANSCRIPT_CHARS, never below a floor that still holds
  * a few steps.
  */
-export function transcriptCharsFor(window: number | undefined, previousTokens = 0, outputTokens = COMPACT_MAX_TOKENS): number {
+export function transcriptCharsFor(window: number | undefined, previousTokens = 0, outputTokens = COMPACT_MAX_TOKENS, most = DEFAULT_TRANSCRIPT_CHARS): number {
   if (!(typeof window === 'number' && Number.isFinite(window) && window > 0)) return DEFAULT_TRANSCRIPT_CHARS
   const room = (window - outputTokens - PROMPT_OVERHEAD_TOKENS - previousTokens) * 3
-  return Math.max(4000, Math.min(DEFAULT_TRANSCRIPT_CHARS, Math.floor(room)))
+  return Math.max(4000, Math.min(most, Math.floor(room)))
+}
+
+/**
+ * The most text one request shows this model. LU Cloud bills per request and
+ * its models read far more than the default at once, so a long stretch goes
+ * there in one request where the window allows it, not in parts.
+ */
+function mostTranscriptChars(model: string): number {
+  return getProviderIdFromModel(model) === 'lu-cloud' ? 3 * DEFAULT_TRANSCRIPT_CHARS : DEFAULT_TRANSCRIPT_CHARS
 }
 
 /** A 429 for the request limit; the empty wallet carries its own code. */
@@ -284,13 +333,148 @@ export async function runCompactSummary(input: CompactRunInput): Promise<Compact
   const stand = standInSummariser(input.activeModel, storeRows())
   if (stand) {
     const meta: CompactModelMeta = { thinkMode: stand.thinkMode, effortLevels: stand.effortLevels, effortDefault: stand.effortDefault }
-    const r = await summariseWith({ ...input, activeModel: stand.name, modelMeta: meta })
+    // One request per part here: when it fails, the chat model is the next step.
+    const r = await summariseInParts({ ...input, activeModel: stand.name, modelMeta: meta }, 0)
     if ((r.ok && !r.cutOff) || settledWithoutCall(r)) return { ...r, summariser: stand.name }
   }
-  return summariseWith(input)
+  // Every further request is billed there, and the cloud says how its models
+  // think: one more try, not three.
+  return summariseInParts(input, getProviderIdFromModel(input.activeModel) === 'lu-cloud' ? 1 : MAX_EXTRA_CALLS)
 }
 
-async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> {
+/** Room for the reasoning of this call, inside the window it has to fit. */
+function roomInWindow(reserve: number, answerTokens: number, window: number | undefined): number {
+  if (!(typeof window === 'number' && Number.isFinite(window) && window > 0)) return reserve
+  return Math.max(0, Math.min(reserve, Math.floor(window * OUTPUT_WINDOW_SHARE) - answerTokens))
+}
+
+/** The first reserve to try, before the window is looked at. */
+function firstReserve(input: CompactRunInput, meta: CompactModelMeta | undefined): number {
+  return Math.max(compactCallShape(meta).reasoningReserve, meta?.thinkMode === 'always' ? 0 : thoughtRoomFor(input.activeModel, meta?.thinkMode))
+}
+
+/**
+ * The whole stretch, in as many requests as it takes (GH #494).
+ *
+ * Usually one. A stretch longer than one request may carry goes in parts, each
+ * merged into the record of the parts before it, so its middle is read and not
+ * left out. An answer that ran out of room is asked for again with more of it,
+ * and when there is no more, with half of the text: a model reasons less about
+ * less. A server that refuses the size gets a smaller request. `extra` bounds
+ * all of that together; a part that then still fails ends the attempt, and
+ * nothing of it is stored.
+ */
+async function summariseInParts(input: CompactRunInput, extra: number): Promise<CompactRunResult> {
+  const turns = input.turns.filter(
+    (t) => typeof t?.content === 'string' && t.content.trim() !== '',
+  )
+  if (turns.length === 0) return fail('empty-input')
+  const meta = input.modelMeta ?? metaFromStore(input.activeModel)
+  const previous = input.previous && !isEmptySummary(input.previous) ? input.previous : undefined
+
+  let reserve = firstReserve(input, meta)
+  /** A server that refused a budget is not asked for that much again. */
+  let reserveCap = Infinity
+  let budget = extra
+  let refusals = extra > 0 ? MAX_REFUSALS : 0
+  const begin = reserve
+  let state = previous
+  let restored = 0
+  let cutOff = false
+  let usability: UsabilityResult | undefined
+
+  /** Transcript characters one request can carry with the reserve as it stands. */
+  const roomFor = (record: CompactSummary | undefined) => {
+    const recordTokens = record ? estimateTokens(renderCompactSummary(record)) : 0
+    const answer = record ? Math.min(MERGE_MAX_TOKENS, recordTokens + COMPACT_MAX_TOKENS) : COMPACT_MAX_TOKENS
+    return transcriptCharsFor(input.window, recordTokens, answer + roomInWindow(reserve, answer, input.window), mostTranscriptChars(input.activeModel))
+  }
+
+  const queue = splitTurns(turns, roomFor(previous), MAX_PARTS)
+  let first = true
+  while (queue.length > 0) {
+    const part = queue[0]
+    const r = await summariseWith({
+      ...input, turns: part, previous: state, modelMeta: meta,
+      skipOversizedMerge: first && input.skipOversizedMerge,
+    }, reserve)
+
+    if (r.ok) {
+      queue.shift()
+      first = false
+      if (reserve !== begin) rememberThoughtRoom(input.activeModel, reserve)
+      state = r.summary
+      restored += r.restored ?? 0
+      cutOff = Boolean(r.cutOff)
+      usability = r.usability
+      continue
+    }
+
+    const next = Math.min(reserveCap, moreRoom(reserve))
+    const grows = roomInWindow(next, MERGE_MAX_TOKENS, input.window) > roomInWindow(reserve, MERGE_MAX_TOKENS, input.window)
+    const split = () => {
+      if (transcriptLength(part) < 2 * MIN_SPLIT_CHARS) return false
+      queue.splice(0, 1, ...splitTurns(part, Math.ceil(transcriptLength(part) / 2), 2))
+      return true
+    }
+    if (refusals > 0 && r.reason === 'call-failed' && refusesTheSize(r.status)) {
+      refusals--
+      // First the room we added: many servers allow only so long an answer.
+      if (reserve > 0) { reserve = reserveCap = lessRoom(reserve); continue }
+      if (split()) continue
+    }
+    if (budget > 0 && r.outOfRoom && worthMoreRoom(input.activeModel, meta, r)) {
+      if (grows) {
+        reserve = next
+        budget--
+        continue
+      }
+      if (split()) { budget--; continue }
+    }
+    // A later part that will not merge: its own record beside the one so far.
+    if (!first && state && r.reason === 'unusable' && budget > 0) {
+      budget--
+      const alone = await summariseWith({ ...input, turns: part, previous: undefined, modelMeta: meta }, reserve)
+      if (alone.ok) {
+        queue.shift()
+        state = joinRecords(state, alone.summary)
+        cutOff = Boolean(alone.cutOff)
+        continue
+      }
+    }
+    return r
+  }
+
+  return {
+    ok: true, summary: state ?? { ...EMPTY_SUMMARY }, reason: 'ok', usability,
+    ...(previous ? { merged: true, restored } : {}),
+    ...(cutOff ? { cutOff: true } : {}),
+  }
+}
+
+/**
+ * Would more room help? Only where reasoning can be what used it up: it was
+ * seen, or nobody said how this model thinks. A model that is known to have
+ * its reasoning off and still ran into the limit wrote too much, and asking
+ * again would only buy the same answer twice (A103).
+ */
+function worthMoreRoom(model: string, meta: CompactModelMeta | undefined, r: CompactRunResult): boolean {
+  return r.reasoned === true || meta?.thinkMode === 'always' || thinkingIsUnknown(model, meta?.thinkMode)
+}
+
+/** Two records of neighbouring stretches, section by section. */
+function joinRecords(a: CompactSummary, b: CompactSummary): CompactSummary {
+  const out = { ...a }
+  for (const key of Object.keys(out) as Array<keyof CompactSummary>) {
+    // The task was asked once; the older record has it first hand.
+    if (key === 'task' && out.task.trim()) continue
+    out[key] = [out[key], b[key]].map((t) => (t ?? '').trim()).filter(Boolean).join('\n')
+  }
+  return out
+}
+
+/** One request: the turns, and the record they are merged into if there is one. */
+async function summariseWith(input: CompactRunInput, reserve: number): Promise<CompactRunResult> {
   const turns = input.turns.filter(
     (t) => typeof t?.content === 'string' && t.content.trim() !== '',
   )
@@ -300,7 +484,7 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
   // earlier summary already stripped — not against the raw turns. Judging a
   // summary "not smaller" against material that was never sent would reject
   // good summaries of very long histories.
-  const transcript = renderTranscript(turns)
+  const transcript = renderTranscript(turns, mostTranscriptChars(input.activeModel))
   const replacedChars = transcript.length
   const previous = input.previous && !isEmptySummary(input.previous) ? input.previous : undefined
   const previousChars = previous ? renderCompactSummary(previous).length : 0
@@ -352,9 +536,9 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
   })
   const answerTokens = Math.min(MERGE_MAX_TOKENS, Math.max(ANSWER_FLOOR_TOKENS, answerCeilingFor(targetChars)))
   // A model that always reasons pays its reasoning from the same budget.
-  const shape = compactCallShape(input.modelMeta ?? metaFromStore(input.activeModel))
-  const maxTokens = answerTokens + shape.reasoningReserve
-  const maxTranscriptChars = transcriptCharsFor(input.window, previousTokens, maxTokens)
+  const shape = compactCallShape(input.modelMeta)
+  const maxTokens = answerTokens + roomInWindow(reserve, answerTokens, input.window)
+  const maxTranscriptChars = transcriptCharsFor(input.window, previousTokens, maxTokens, mostTranscriptChars(input.activeModel))
   const prompt = previous
     ? buildMergePrompt(previous, turns, { focus: input.focus, maxTranscriptChars, maxSummaryChars: targetChars })
     : buildCompactPrompt(turns, { focus: input.focus, maxTranscriptChars, maxSummaryChars: targetChars })
@@ -372,7 +556,18 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
     ? undefined
     : Math.max(localReplyMs ?? 0, COMPACT_TIMEOUT_MS + shape.extraTimeoutMs))
   const deadline = new AbortController()
-  const timer = timeoutMs === undefined ? undefined : setTimeout(() => deadline.abort(), timeoutMs)
+  let timer = timeoutMs === undefined ? undefined : setTimeout(() => deadline.abort(), timeoutMs)
+  const startedAt = Date.now()
+  // #494: a model that reasons although nobody said so needs the time of one
+  // that is known to. Granted once, when its reasoning shows up.
+  let reasoned = false
+  const sawReasoning = () => {
+    if (reasoned) return
+    reasoned = true
+    if (timeoutMs === undefined || input.timeoutMs !== undefined || shape.extraTimeoutMs > 0) return
+    clearTimeout(timer)
+    timer = setTimeout(() => deadline.abort(), Math.max(0, timeoutMs + REASONING_EXTRA_TIMEOUT_MS - (Date.now() - startedAt)))
+  }
   const onOuterAbort = () => deadline.abort()
   input.signal?.addEventListener('abort', onOuterAbort)
 
@@ -413,7 +608,11 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
       signal: deadline.signal,
     })
     for await (const chunk of stream) {
-      if (chunk.content) raw += chunk.content
+      if (chunk.thinking) sawReasoning()
+      if (chunk.content) {
+        raw += chunk.content
+        if (!reasoned && /^\s*<(?:think|thought|reasoning)>/i.test(raw.slice(0, 40))) sawReasoning()
+      }
       if (chunk.done) { finishReason = chunk.finishReason; break }
     }
 
@@ -428,8 +627,15 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
 
     // Hazards 2 and 3: strip the reasoning that rides inside the content, and
     // never read the separate reasoning channel at all.
-    const content = settleThinking(raw, '', false).content.trim()
-    if (!content) return fail('unusable', 'empty answer')
+    const settled = settleThinking(raw, '', false).content.trim()
+    if (settled !== raw.trim()) reasoned = true
+    // #494: reasoning without any marks stands in front of the record.
+    const content = recordInAnswer(settled, finishReason === 'length').trim()
+    if (content !== settled && settled.length - content.length > 200) reasoned = true
+    const outOfRoom = ranOutOfRoom({ answer: content, finishReason, reasoned })
+    if (!content) {
+      return { ...fail('unusable', settled ? CUT_OFF_DETAIL : reasoned ? ONLY_REASONING_DETAIL : 'empty answer'), outOfRoom, reasoned }
+    }
     // A83 (GH #275): stopped by its token limit, the summary misses its tail
     // and would still stand in for every turn it replaces. A merge that fails
     // here is retried by the caller as a summary of the new part only.
@@ -442,7 +648,12 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
     let cutOff = false
     if (finishReason === 'length') {
       const kept = cutOffRecord(content)
-      if (!kept) return fail('unusable', CUT_OFF_DETAIL)
+      // #494: a long OPEN section of a model nobody knows is its thinking,
+      // going on behind a draft of the record.
+      const lostLine = content.length - content.lastIndexOf('\n')
+      const thinksOn = kept !== null && kept.open.length + lostLine > OPEN_MAX_CHARS
+        && thinkingIsUnknown(input.activeModel, input.modelMeta?.thinkMode)
+      if (!kept || thinksOn) return { ...fail('unusable', CUT_OFF_DETAIL), outOfRoom, reasoned }
       summary = kept
       cutOff = true
     } else {
@@ -451,6 +662,12 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
       // fallback.
       summary = parseCompactSummary(content)
       if (isEmptySummary(summary)) summary = summaryFromLooseText(content)
+    }
+
+    // The room for reasoning is not room for a longer record: a state stays
+    // under the ceiling it always had.
+    if (reserve > 0 && summaryTokens(summary) > Math.max(MERGE_MAX_TOKENS, previousTokens + MERGE_NEW_ROOM_TOKENS)) {
+      return fail('unusable', 'too-long')
     }
 
     // Gemessen wird die Antwort des MODELLS, vor dem Wiederanhaengen. Was die
@@ -477,7 +694,8 @@ async function summariseWith(input: CompactRunInput): Promise<CompactRunResult> 
     if (input.signal?.aborted) return fail('aborted')
     const msg = err instanceof Error ? err.message : String(err)
     const failed = fail('call-failed', deadline.signal.aborted ? `timed out (${msg})` : msg)
-    return isThrottle(err) ? { ...failed, throttled: true } : failed
+    const status = httpStatusOf(err)
+    return { ...failed, ...(status > 0 ? { status } : {}), ...(isThrottle(err) ? { throttled: true } : {}) }
   } finally {
     clearTimeout(timer)
     input.signal?.removeEventListener('abort', onOuterAbort)

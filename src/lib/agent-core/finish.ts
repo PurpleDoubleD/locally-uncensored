@@ -13,6 +13,7 @@
  */
 import type { ChatMessage } from '../../api/providers/types'
 import { settleThinking } from '../thinking-stripper'
+import { shortReply } from '../thought-room'
 import { stripToolCallTags } from '../../api/hermes-tool-calling'
 
 export const FINISH_PROMPT =
@@ -28,7 +29,7 @@ interface Chatty {
     messages: ChatMessage[],
     tools: never[],
     options?: { signal?: AbortSignal; maxTokens?: number },
-  ): Promise<{ content: string }>
+  ): Promise<{ content: string; thinking?: string }>
 }
 
 /** The summary, or null when the pass failed, timed out or said nothing. */
@@ -46,13 +47,13 @@ export async function finishWithoutTools(opts: {
   const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? FINISH_TIMEOUT_MS)
   try {
     const provider = opts.provider as Chatty
-    const turn = await provider.chatWithTools(
+    const reply = await shortReply(opts.model, 600, (maxTokens) => provider.chatWithTools(
       opts.model,
       [...opts.messages, { role: 'user', content: FINISH_PROMPT }],
       [],
-      { signal: ctrl.signal, maxTokens: 600 },
-    )
-    const text = stripToolCallTags(settleThinking(turn?.content || '', '', false).content).trim()
+      { signal: ctrl.signal, maxTokens },
+    ))
+    const text = stripToolCallTags(settleThinking(reply, '', false).content).trim()
     return text || null
   } catch {
     return null

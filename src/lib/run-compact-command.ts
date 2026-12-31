@@ -385,7 +385,7 @@ export function autoCompactFailMessage(outcome: CompactOutcome & { ok: false }):
   const next = 'Your message is sent without a summary; if the chat no longer fits, its oldest turns are left out.'
   if (compactTimedOut(outcome)) return `Auto-compaction took too long and was skipped. ${next}`
   if (outcome.reason === 'unusable' && outcome.detail === 'not-smaller') return `Auto-compaction was skipped: these turns are already short. ${next}`
-  if (outcome.reason === 'unusable') return `Auto-compaction was skipped: the model's summary was not usable. ${next}`
+  if (outcome.reason === 'unusable') return `Auto-compaction was skipped: the model's summary was not usable. ${next} To shorten the chat, pick another model and type /compact.`
   return `Auto-compaction was skipped: the model did not answer the summary request. ${next}`
 }
 
@@ -442,7 +442,7 @@ export function compactOutcomeMessage(outcome: CompactOutcome): string {
       if (outcome.detail === 'not-smaller') {
         return 'These turns are already short — a summary would take up more room than they do, so nothing changed.'
       }
-      return 'The model did not produce a usable summary, so nothing changed. Older turns still get shortened automatically when the context fills up.'
+      return 'The model did not produce a usable summary, so nothing changed. Pick another model and type /compact again. Until then older turns get shortened when the context fills up.'
     default:
       return 'The summary could not be written, so nothing changed. Older turns still get shortened automatically when the context fills up.'
   }
