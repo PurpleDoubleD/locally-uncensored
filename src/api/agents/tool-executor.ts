@@ -29,6 +29,8 @@ import type { ToolArgs } from '../mcp/types'
 import { isGenericCallName } from '../../lib/loose-tool-parse'
 
 export interface ExecutorToolDef {
+  /** See MCPToolDefinition.readsOwnArgs. */
+  readsOwnArgs?: boolean
   name: string
   inputSchema?: JsonSchema
 }
@@ -317,7 +319,9 @@ async function runSingle(
   let validationError: string | undefined
   if (tool.inputSchema) {
     const v = validateToolArgs(req.args ?? {}, tool.inputSchema)
-    if (!v.valid) {
+    const required = tool.inputSchema.required ?? []
+    const readable = tool.readsOwnArgs === true && v.errors.every((e) => !required.some((k) => e.path === k || e.path.startsWith(`${k}.`)))
+    if (!v.valid && !readable) {
       schemaValidated = false
       validationError = formatValidationErrors(v.errors)
       // Build a concrete retry hint from the tool's schema: list required
@@ -326,7 +330,6 @@ async function runSingle(
       // not just "matching the tool schema". Example output:
       //   "file_write requires {path: string, content: string}. You sent
       //    {command}. Retry with both required fields."
-      const required = Array.isArray(tool.inputSchema.required) ? tool.inputSchema.required : []
       const props = tool.inputSchema.properties ?? {}
       const schemaStr = required.length
         ? required

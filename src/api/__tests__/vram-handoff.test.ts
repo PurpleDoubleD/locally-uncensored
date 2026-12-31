@@ -618,10 +618,10 @@ describe('vramHandoffGenerate — video path', () => {
 
     await vramHandoffGenerate('video', { prompt: 'a wave' })
     // The model handed to buildTxt2VidWorkflow must be the Wan one, never SVD.
-    expect(buildTxt2VidWorkflow.mock.calls[0][0].model).toBe('wan2.1_t2v.safetensors')
+    expect(buildDynamicWorkflow.mock.calls[0][0].model).toBe('wan2.1_t2v.safetensors')
   })
 
-  it('builds a video workflow via buildTxt2VidWorkflow and returns the URL', async () => {
+  it('builds a video workflow with Create\'s builder, falls back to buildTxt2VidWorkflow and returns the URL', async () => {
     getActiveAgentModel.mockReturnValue({ name: 'gpt-4o', providerId: 'openai', remote: false })
     getVideoModels.mockResolvedValue([{ name: 'wan2.1.safetensors', type: 'wan', source: 'diffusion_model' }])
     detectVideoBackend.mockResolvedValue('wan')
@@ -632,6 +632,8 @@ describe('vramHandoffGenerate — video path', () => {
       outputs: { '9': { gifs: [{ filename: 'clip.mp4', subfolder: '', type: 'output' }] } },
     })
 
+    // Create's builder first; the old graph only where that one cannot build.
+    buildDynamicWorkflow.mockRejectedValueOnce(new Error('no strategy'))
     const out = await vramHandoffGenerate('video', { prompt: 'a wave', frames: 81, fps: 16 })
     expect(buildTxt2VidWorkflow).toHaveBeenCalled()
     // Spec: video uses Wan backend; the backend arg is the 2nd param.

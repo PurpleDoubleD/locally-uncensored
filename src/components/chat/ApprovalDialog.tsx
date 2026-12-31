@@ -101,6 +101,12 @@ export function ApprovalDialog({ toolCall, onApprove, onReject, question }: Prop
           </span>
         </div>
 
+        {toolCall.plan && (
+          <div data-testid="approval-plan" className="px-2.5 pb-1.5 t-micro text-gray-600 dark:text-gray-400 break-words">
+            {toolCall.plan}
+          </div>
+        )}
+
         <AnimatePresence>
           {argsOpen && (
             <motion.div

@@ -1415,6 +1415,24 @@ function imageLaneParams(s: Pick<CreateState, 'imageModel' | 'imageModelType' | 
   return params
 }
 
+/**
+ * What the image tab stands on, whichever tab is open: the values a picture
+ * from the chat takes over (api/vram-handoff, the Mac path in builtin-tools).
+ * The sliders are one set of fields for every tab, so on a video tab they hold
+ * the clip's steps, CFG and 1344 x 768, and Music holds its 50 steps.
+ */
+export function imageLaneValues(s: Pick<CreateState,
+  'mode' | 'cloudOp' | 'backend' | 'imageModel' | 'imageModelType' | 'imageLaneKept'> & ImageLaneParams) {
+  const { steps, cfgScale, sampler, scheduler, width, height } = onImageLane(s) ? s : imageLaneParams(s)
+  const own = imageModelParams(s)
+  return {
+    imageModel: s.imageModel, imageModelType: s.imageModelType,
+    steps, cfgScale, sampler, scheduler, width, height,
+    own: { width: own.width, height: own.height },
+    cloud: s.backend === 'cloud',
+  }
+}
+
 /** The model family whose size and sampling values a phone sends with a cloud
  *  clip while no local video model exists. 16:9, like the default cloud model. */
 export const MOBILE_CLOUD_VIDEO_FAMILY: ModelType = 'minimaxh3'
@@ -1453,6 +1471,22 @@ function videoModelParams(model: string, list: readonly ClassifiedModel[] | null
     // A Wan on the Mac runs its config's steps (50 or 40) unless asked, and
     // the slider starts there, not at the family's ComfyUI count.
     ...(clip?.steps ? { steps: clip.steps } : {}),
+  }
+}
+
+/** The same for a clip. Only the two plain video tabs hold a clip's values;
+ *  from any other tab they are the picked model's own, which is where Create
+ *  puts the sliders when the video tab opens. */
+export function videoLaneValues(s: Pick<CreateState,
+  'mode' | 'cloudOp' | 'backend' | 'videoModel' | 'videoModelList' | 'videoSpeed' | 'videoSubMode'
+  | 'steps' | 'cfgScale' | 'sampler' | 'scheduler' | 'width' | 'height' | 'frames' | 'fps'>, fromImage: boolean) {
+  const own = { frames: undefined, fps: undefined, ...videoModelParams(s.videoModel, s.videoModelList, fromImage ? 'animate' : 'video', s.videoSpeed) }
+  const live = s.mode === 'video' && !s.cloudOp && s.backend === 'local' ? s : own
+  return {
+    videoModel: s.videoModel,
+    steps: live.steps, cfgScale: live.cfgScale, sampler: live.sampler, scheduler: live.scheduler,
+    width: live.width, height: live.height, frames: live.frames, fps: live.fps,
+    own: { width: own.width, height: own.height },
   }
 }
 

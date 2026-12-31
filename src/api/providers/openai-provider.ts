@@ -26,6 +26,7 @@ import { parseSSEStream } from '../sse'
 import { idleAbortGuard, isStreamIdleTimeout } from '../stream-idle'
 import { sendWithTransientRetry } from './retry'
 import { repairJson } from '../../lib/tool-call-repair'
+import { engineToolSchemas } from '../../lib/engine-tool-schema'
 import { signalCreditsExhausted } from '../../lib/credits-exhausted'
 import { parseRetryAfter } from '../../lib/http-status'
 import { requestLimitMessage } from '../../lib/request-limit'
@@ -1272,7 +1273,7 @@ export class OpenAIProvider implements ProviderClient {
     // Streaming tool turn: same wire shape as chatWithTools, but the calls
     // come back as deltas which the accumulator below already merges.
     if (options?.tools?.length) {
-      body.tools = options.tools
+      body.tools = this.config.managed === true ? engineToolSchemas(options.tools) : options.tools
       body.tool_choice = 'auto'
     }
     await this.applyMaxTokens(model, body, options)
@@ -1522,7 +1523,7 @@ export class OpenAIProvider implements ProviderClient {
     }
 
     if (tools.length > 0) {
-      body.tools = tools
+      body.tools = this.config.managed === true ? engineToolSchemas(tools) : tools
       body.tool_choice = 'auto'
     }
 

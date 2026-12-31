@@ -19,6 +19,7 @@
  * legacy shared folder.
  */
 
+import type { MediaAsk } from '../lib/media-ask'
 import type { AgentWorkspace } from '../types/agent-workspace'
 import type { HeldLocalLane } from '../lib/run-lanes'
 import { pathKey } from '../lib/dev-fs-jail'
@@ -103,6 +104,13 @@ export interface AgentRunContext {
    * image_read leaves the decision to the feedback step.
    */
   canSeeImages?: () => Promise<boolean>
+  /**
+   * What the user wrote, for the two media tools (lib/media-ask): a call that
+   * lost the LoRA or the steps on the way is put right against it. Set by a
+   * loop that answers a user; absent for a workflow or a job of the phone,
+   * whose arguments are nobody's sentence.
+   */
+  mediaAsk?: MediaAsk
   artifacts: CapturedArtifact[]
   /**
    * Stop button of the run that owns this context (audit AGT-1).

@@ -55,7 +55,8 @@ import { runInLane } from "../lib/run-slot"
 import { laneOf, currentLaneFacts } from "../lib/run-lane-of-model"
 import { yieldSilentRunsTo } from "../lib/silent-runs-yield"
 import { yieldSilentLocalRuns } from "../lib/silent-runs"
-import { resolveChatToolRoute, CHAT_TOOLS, noToolRanNote, type ChatToolRouteMsg } from "../lib/chat-tool-intent"
+import { detectChatToolCapability, resolveChatToolRoute, CHAT_TOOLS, noToolRanNote, type ChatToolRouteMsg } from "../lib/chat-tool-intent"
+import { honestMediaAnswer } from '../lib/media-owed'
 import { localMediaToolsExist } from "../lib/mobile-tools"
 import { asksForLocalFiles, LOCAL_FILES_NOTICE } from "../lib/local-file-intent"
 import { useChatNoticeStore } from "../stores/chatNoticeStore"
@@ -2071,6 +2072,12 @@ export function useChat() {
             const settled = settleThinking(run.content, run.thinking, keepThinking)
             run.content = continued ? withLead(run.content, settled.content) : settled.content
             run.thinking = settled.thinking
+          }
+          // The plain chat makes no picture: a model that says it did is
+          // corrected here too (lib/media-owed.ts).
+          {
+            const asked = detectChatToolCapability(content, !!images?.length)
+            if (asked === 'image' || asked === 'video') run.content = honestMediaAnswer(run.content, asked, 'no-call')
           }
           useChatStore
             .getState()

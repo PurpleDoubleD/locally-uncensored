@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const io = vi.hoisted(() => ({
   conversations: [] as Array<{ id: string; messages: Array<Record<string, unknown>> }>,
   imageCalls: [] as Array<{ args: Record<string, unknown>; signal?: AbortSignal }>,
+  videoModels: [] as Array<Record<string, unknown>>,
   videoCalls: [] as Array<Record<string, unknown>>,
   staged: 0,
   cancelVideo: 0,
@@ -56,18 +57,21 @@ vi.mock('../../mlx-image', async (orig) => ({
     return Promise.resolve({ dataUrl: 'data:image/png;base64,AA', width: 1024, height: 1024, localPath: '/Users/t/Library/LU/images/mlx-2.png' })
   },
 }))
+vi.mock('../../mlx-loras', async (orig) => ({
+  ...(await orig<typeof import('../../mlx-loras')>()),
+  listMlxLoras: async () => ({ loras: [{ name: 'ink.safetensors' }] }),
+}))
 vi.mock('../../mlx-video', async (orig) => ({
   ...(await orig<typeof import('../../mlx-video')>()),
   stageStartImage: async () => { io.staged += 1; return `/Users/t/Library/LU/video/start-images/staged-${io.staged}.png` },
   getVideoStatus: async () => ({ available: true, mlxInstalled: true, ltx2MlxInstalled: true }),
-  listVideoModels: async () => [
-    { id: 'ltx-2.3', name: 'LTX 2.3', installed: true, fps: 24, acceptsImage: true, requiresImage: false, negativePrompt: false },
-  ],
+  listVideoModels: async () => io.videoModels,
   generateVideo: async (p: Record<string, unknown>) => { io.videoCalls.push(p); return { output: '/Users/t/Library/LU/video/clip-1.mp4' } },
   getVideoProgress: async () => ({ status: io.videoStatus }),
   cancelVideo: async () => { io.cancelVideo += 1; return { ok: true } },
 }))
 
+import { useCreateStore } from '../../../stores/createStore'
 import { registerBuiltinTools } from '../builtin-tools'
 import { ToolRegistry } from '../tool-registry'
 import type { AgentRunContext } from '../../agent-context'
@@ -104,10 +108,34 @@ beforeEach(() => {
     { id: 'sd-turbo', name: 'SD-Turbo', installed: true, editImages: 0 },
     { id: 'qwen-image-2.1', name: 'Qwen-Image 2.1', installed: true, editImages: 3, loras: true },
   ]
+  io.videoModels = [{ id: 'ltx-2.3', name: 'LTX 2.3', installed: true, fps: 24, acceptsImage: true, requiresImage: false, negativePrompt: false, defaultWidth: 768, defaultHeight: 512 }]
   io.conversations = [{ id: 'c1', messages: [{ role: 'user', content: 'hi' }] }]
+  useCreateStore.setState({ backend: 'local', imageModel: '', imageModelType: 'unknown', imageLaneKept: null, mode: 'image', selectedLoras: [], loraLanes: {}, gallery: [] })
 })
 
 describe('image_generate on a Mac', () => {
+  it('A204, A205: model, size, steps and guidance from Create; a value in the call wins', async () => {
+    useCreateStore.getState().setIntent('image')
+    useCreateStore.getState().setImageModel('Qwen-Image 2.1', 'qwenimage')
+    useCreateStore.setState({ width: 1440, height: 2560, steps: 31, cfgScale: 2 })
+    await registry.execute('image_generate', { prompt: 'a lighthouse' }, 1, run)
+    expect(io.imageCalls[0].args).toMatchObject({ model: 'qwen-image-2.1', width: 1440, height: 2560, steps: 31, guidance: 2 })
+    await registry.execute('image_generate', { prompt: 'a lighthouse', steps: 9, settings: { width: 512, height: 768 } }, 1, run)
+    expect(io.imageCalls[1].args).toMatchObject({ width: 512, height: 768, steps: 9 })
+    // The picture is on Create's shelf, with its file on disk.
+    expect(useCreateStore.getState().gallery[0]).toMatchObject({ type: 'image', localPath: '/Users/t/Library/LU/images/mlx-2.png', model: 'Qwen-Image 2.1' })
+    // LoRAs and the HiRes pass set in Create.
+    useCreateStore.setState({ selectedLoras: [{ name: 'ink.safetensors', strength: 0.6 }], hiresFixEnabled: true, hiresScale: 1.5, hiresSteps: 10, hiresDenoise: 0.5, width: 1024, height: 1024 })
+    io.imageCalls.length = 0
+    await registry.execute('image_generate', { prompt: 'a lighthouse' }, 1, run)
+    expect(io.imageCalls.map((c) => [c.args.loras, c.args.width])).toEqual([[[{ name: 'ink.safetensors', strength: 0.6 }], 1024], [[{ name: 'ink.safetensors', strength: 0.6 }], 1536]])
+    useCreateStore.setState({ hiresFixEnabled: false, selectedLoras: [] })
+    io.imageCalls.length = 2
+    // Another model than the one in Create runs at its own steps.
+    await registry.execute('image_generate', { prompt: 'a lighthouse', model: 'sd-turbo' }, 1, run)
+    expect(io.imageCalls[2].args.steps).toBeUndefined()
+  })
+
   it('a picture from text: a file on disk, shown in the chat after a restart too, memory handed over and back', async () => {
     const out = await registry.execute('image_generate', { prompt: 'a lighthouse', settings: { aspectRatio: '9:16' } }, 1, run)
     expect(out).toBe('Image generated: mlx-2.png (prompt: "a lighthouse")\nfile:///Users/t/Library/LU/images/mlx-2.png')
@@ -197,9 +225,28 @@ describe('video_generate on a Mac', () => {
     expect(mediaCallSucceeded('video_generate', out)).toBe(false)
   })
 
+  it('what the call leaves open comes from Create: model, length, steps, size, LoRAs; the clip is filed', async () => {
+    io.videoStatus = 'complete'
+    io.videoModels = [
+      { id: 'ltx-2.3', name: 'LTX 2.3', installed: true, fps: 24, acceptsImage: true, defaultWidth: 768, defaultHeight: 512 },
+      { id: 'wan-5b', name: 'Wan 5B', installed: true, fps: 16, acceptsImage: true, defaultWidth: 1280, defaultHeight: 704, sizeGrid: 32, minSide: 256, maxSide: 1280, maxPixels: 1280 * 704, steps: 40, maxSteps: 50, loras: true },
+    ]
+    useCreateStore.setState({
+      mode: 'video', videoSubMode: 't2v', cloudOp: null, videoModel: 'Wan 5B', steps: 22, width: 704, height: 704, frames: 33, fps: 16,
+      selectedLoras: [{ name: 'ink.safetensors', strength: 0.5 }], gallery: [],
+    })
+    await registry.execute('video_generate', { prompt: 'waves' }, 1, run)
+    expect(io.videoCalls[0]).toMatchObject({ id: 'wan-5b', steps: 22, width: 704, height: 704, loras: [{ name: 'ink.safetensors', strength: 0.5 }] })
+    expect(Math.floor(Number(io.videoCalls[0].seconds) * 16)).toBe(33)
+    expect(useCreateStore.getState().gallery).toMatchObject([{ type: 'video', localPath: '/Users/t/Library/LU/video/clip-1.mp4', model: 'Wan 5B', steps: 22 }])
+    await registry.execute('video_generate', { prompt: 'waves', seconds: 4, model: 'LTX' }, 1, run)
+    expect(io.videoCalls[1]).toMatchObject({ id: 'ltx-2.3', seconds: 4 })
+    expect(io.videoCalls[1].steps).toBeUndefined()
+  })
+
   it('a size or shape the Mac engine does not take: refused, not ignored', async () => {
     const out = await registry.execute('video_generate', { prompt: 'x', settings: { aspectRatio: '9:16' } }, 1, run)
-    expect(out).toMatch(/renders each model at its own size/)
+    expect(out).toMatch(/makes every clip at/)
     expect(io.videoCalls).toHaveLength(0)
   })
 })
