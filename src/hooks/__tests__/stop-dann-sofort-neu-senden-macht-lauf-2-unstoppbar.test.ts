@@ -162,7 +162,7 @@ describe('Stop, dann sofort neu senden auf derselben Unterhaltung', () => {
 
     // Run 1: send, let it reach the point where it has registered its
     // aborter and is reading the stream.
-    let runA!: Promise<void>
+    let runA!: Promise<unknown>
     await act(async () => {
       runA = result.current.sendAgentMessage('task-1')
       await tick()
@@ -175,7 +175,7 @@ describe('Stop, dann sofort neu senden auf derselben Unterhaltung', () => {
     // AbortController synchronously, but generationStore.aborters[convA]
     // still holds run 1's (now-stale) aborter; only run 1's OWN finally
     // clears that, and it has not run yet (the stream has not errored).
-    let runB!: Promise<void>
+    let runB!: Promise<unknown>
     await act(async () => {
       result.current.stopAgent(convA)
       // Immediate resend on the SAME conversation, before run 1's finally

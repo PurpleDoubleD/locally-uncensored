@@ -106,7 +106,7 @@ describe('a question asked while a document is being read', () => {
     useRAGStore.setState({ documents: { [convId]: [oldDoc] }, chunks: [oldChunk], ragEnabled: { [convId]: true } })
     const endReading = beginDocumentJob()
     const { result } = renderHook(() => useChat())
-    let done: Promise<void> = Promise.resolve()
+    let done: Promise<unknown> = Promise.resolve()
     await act(async () => {
       done = result.current.sendMessage('What is the cargo code of Zephyr-08?')
       await new Promise((r) => setTimeout(r, 20))
@@ -128,7 +128,7 @@ describe('a question asked while a document is being read', () => {
     const convId = openChat()
     const endReading = beginDocumentJob()
     const { result } = renderHook(() => useChat())
-    let done: Promise<void> = Promise.resolve()
+    let done: Promise<unknown> = Promise.resolve()
     await act(async () => {
       done = result.current.sendMessage('What is the cargo code of Zephyr-08?')
       await new Promise((r) => setTimeout(r, 20))

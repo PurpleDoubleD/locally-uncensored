@@ -71,7 +71,7 @@ describe('a question that waits for a document', () => {
     const convId = openChat()
     const endReading = beginDocumentJob()
     const { result } = renderHook(() => useChat())
-    let done: Promise<void> = Promise.resolve()
+    let done: Promise<unknown> = Promise.resolve()
     await act(async () => {
       done = result.current.sendMessage('Capital of France?')
       await new Promise((r) => setTimeout(r, 20))
@@ -107,7 +107,7 @@ describe('a question that waits for a document', () => {
     const convId = openChat()
     const endReading = beginDocumentJob()
     const { result } = renderHook(() => useChat())
-    let done: Promise<void> = Promise.resolve()
+    let done: Promise<unknown> = Promise.resolve()
     await act(async () => {
       done = result.current.sendMessage('Capital of France?')
       await new Promise((r) => setTimeout(r, 20))

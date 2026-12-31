@@ -1,3 +1,4 @@
+import { optionalEmbedding } from '../lib/run-abandon'
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { v4 as uuid } from 'uuid'
@@ -1298,7 +1299,7 @@ export const useMemoryStore = create<MemoryState>()(
           if (singleModelSlot()) return fallback()
           const model = currentEmbedModel()
           let queryVec: number[] = []
-          const [vec] = await _embedFn([query], 'query', model)
+          const [vec] = await optionalEmbedding(() => _embedFn([query], 'query', model))
           if (vec && vec.length > 0) queryVec = vec
 
           // No usable query vector → fall back to keyword.

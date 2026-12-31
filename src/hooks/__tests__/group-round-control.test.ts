@@ -206,7 +206,7 @@ describe('GH #200: order, who answers, skip', () => {
     const id = openGroup()
     hang.add('walt')
     const { result } = renderHook(() => useChat())
-    let round!: Promise<void>
+    let round!: Promise<unknown>
     act(() => { round = result.current.sendMessage('go') })
     await vi.waitFor(() => expect(useGroupRoundStore.getState().live[id]).toMatchObject({ speaker: A, index: 0, total: 3 }))
     await vi.waitFor(() => expect(asked()).toEqual(['walt']))
@@ -224,7 +224,7 @@ describe('GH #200: order, who answers, skip', () => {
     hang.add('walt')
     hang.add('baron')
     const { result } = renderHook(() => useChat())
-    let round!: Promise<void>
+    let round!: Promise<unknown>
     act(() => { round = result.current.sendMessage('go') })
     await vi.waitFor(() => expect(asked()).toEqual(['walt']))
     const t = Date.now()
@@ -246,7 +246,7 @@ describe('GH #200: order, who answers, skip', () => {
     const id = openGroup()
     hang.add('walt')
     const { result } = renderHook(() => useChat())
-    let round!: Promise<void>
+    let round!: Promise<unknown>
     act(() => { round = result.current.sendMessage('go') })
     await vi.waitFor(() => expect(asked()).toEqual(['walt']))
     useChatStore.getState().setGroupModels(id, [A, B])
@@ -265,7 +265,7 @@ describe('GH #200: order, who answers, skip', () => {
     const id = openGroup()
     partial.add('walt')
     const { result } = renderHook(() => useChat())
-    let round!: Promise<void>
+    let round!: Promise<unknown>
     act(() => { round = result.current.sendMessage('go') })
     await vi.waitFor(() => expect(asked()).toEqual(['walt']))
     await new Promise((r) => setTimeout(r, 50))
@@ -279,7 +279,7 @@ describe('GH #200: order, who answers, skip', () => {
     const id = openGroup()
     hang.add('walt')
     const { result } = renderHook(() => useChat())
-    let round!: Promise<void>
+    let round!: Promise<unknown>
     act(() => { round = result.current.sendMessage('go') })
     await vi.waitFor(() => expect(asked()).toEqual(['walt']))
     act(() => { result.current.stopGeneration() })

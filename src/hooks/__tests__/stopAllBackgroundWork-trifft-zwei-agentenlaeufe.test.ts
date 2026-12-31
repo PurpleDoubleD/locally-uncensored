@@ -156,8 +156,8 @@ describe('stopAllBackgroundWork() beendet zwei gleichzeitig laufende Agentenlaeu
 
     const { result } = renderHook(() => useAgentChat())
 
-    let runA!: Promise<void>
-    let runB!: Promise<void>
+    let runA!: Promise<unknown>
+    let runB!: Promise<unknown>
     await act(async () => {
       useChatStore.getState().setActiveConversation(convA)
       runA = result.current.sendAgentMessage('task-A')

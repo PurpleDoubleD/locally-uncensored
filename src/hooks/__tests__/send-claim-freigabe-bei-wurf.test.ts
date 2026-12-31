@@ -45,6 +45,7 @@ import { useGenerationStore } from '../../stores/generationStore'
 import { useRAGStore } from '../../stores/ragStore'
 import { __resetRunLanesForTests, localLaneHolder } from '../../lib/run-lanes'
 import { DEFAULT_SETTINGS } from '../../lib/constants'
+import { useChatNoticeStore } from '../../stores/chatNoticeStore'
 
 const MODEL = 'lu-cloud::zai-org/GLM-5.3'
 
@@ -109,10 +110,10 @@ describe('Claim und Freigabe in sendMessage: JEDER Ausgang gibt frei (Auflage 1)
     const { result } = renderHook(() => useChat())
 
     await act(async () => {
-      await expect(result.current.sendMessage('erste Nachricht, wirft')).rejects.toThrow(
-        'erzwungener Wurf zwischen Claim und dem ersten inneren try (Auflage 1)',
-      )
+      await result.current.sendMessage('erste Nachricht, wirft')
     })
+    // Der Wurf ging frueher an einen Aufrufer, der nicht zuhoerte; jetzt steht er im Chat.
+    expect(useChatNoticeStore.getState().notices.map((n) => n.id)).toContain('send-returned')
 
     // Der Claim darf den Wurf nicht ueberleben: ohne den Fix bliebe die
     // Unterhaltung hier fuer immer in `activeChatRuns` stehen, gesperrt.

@@ -92,7 +92,7 @@ describe('/compact bucht die lokale Spur', () => {
     const convA = seed(LOCAL_MODEL)
     const { result } = renderHook(() => useChat())
 
-    let compactCall: Promise<void> = Promise.resolve()
+    let compactCall: Promise<unknown> = Promise.resolve()
     await act(async () => {
       compactCall = result.current.sendMessage('/compact')
       for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -124,7 +124,7 @@ describe('/compact bucht die lokale Spur', () => {
     const convA = seed(LOCAL_MODEL)
     const { result } = renderHook(() => useChat())
 
-    let compactCall: Promise<void> = Promise.resolve()
+    let compactCall: Promise<unknown> = Promise.resolve()
     await act(async () => {
       compactCall = result.current.sendMessage('/compact')
       await Promise.resolve()
@@ -151,7 +151,7 @@ describe('/compact bucht die lokale Spur', () => {
     const convA = seed(LOCAL_MODEL)
     const { result } = renderHook(() => useChat())
 
-    let compactCall: Promise<void> = Promise.resolve()
+    let compactCall: Promise<unknown> = Promise.resolve()
     await act(async () => {
       compactCall = result.current.sendMessage('/compact')
       for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -184,7 +184,7 @@ describe('/compact bucht die lokale Spur', () => {
     seed(CLOUD_MODEL)
     const { result } = renderHook(() => useChat())
 
-    let compactCall: Promise<void> = Promise.resolve()
+    let compactCall: Promise<unknown> = Promise.resolve()
     await act(async () => {
       compactCall = result.current.sendMessage('/compact')
       for (let i = 0; i < 10; i++) await Promise.resolve()

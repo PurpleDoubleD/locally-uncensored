@@ -35,6 +35,7 @@ const ICON: Record<ChatNoticeId, typeof Paperclip> = {
   'file-mention': AtSign,
   rewind: RotateCcw,
   'agent-start-failed': AlertCircle,
+  'send-returned': AlertCircle,
   'cost-brake': Coins,
   'chat-branched': GitBranch,
 }

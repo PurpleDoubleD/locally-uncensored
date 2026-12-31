@@ -109,7 +109,7 @@ describe('Stop pressed while the run is still preparing', () => {
     const convId = useChatStore.getState().createConversation(MODEL, '')
     useChatStore.getState().setActiveConversation(convId)
     useAgentModeStore.getState().setAgentModeActive(convId, true)
-    let run!: Promise<void>
+    let run!: Promise<unknown>
     act(() => { run = result.current.sendAgentMessage('write a poem') })
     await waitFor(() => expect(gate.held!.reached).toBe(true))
     expect(result.current.isAgentRunning).toBe(true)

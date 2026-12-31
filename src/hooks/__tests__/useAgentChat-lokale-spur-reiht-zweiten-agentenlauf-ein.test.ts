@@ -124,7 +124,7 @@ describe('sendAgentMessage reiht einen zweiten lokalen Agentenlauf ein', () => {
 
     const { result } = renderHook(() => useAgentChat())
 
-    let runB!: Promise<void>
+    let runB!: Promise<unknown>
     await act(async () => {
       useChatStore.getState().setActiveConversation(convA)
       const runA = result.current.sendAgentMessage('task-A')

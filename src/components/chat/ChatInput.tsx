@@ -13,6 +13,7 @@ import { useVoiceStore } from '../../stores/voiceStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { composerHint, composerPlaceholder, composerSends, dictationKeyAction, enterKeyMode } from '../../lib/enter-key'
 import { isMacOS } from '../../lib/device-kind'
+import { SEND_RETURNED } from '../../lib/send-lands'
 import { t, useT } from '../../i18n'
 import { useUIStore } from '../../stores/uiStore'
 import { useModelStore } from '../../stores/modelStore'
@@ -23,7 +24,7 @@ import type { AgentToolCall } from '../../types/agent-mode'
 import type { ImageAttachment } from '../../types/chat'
 import { DROP_WITHOUT_FILES, dropMissedItsFiles } from '../../lib/chat-drop'
 import { useComposerFillStore } from '../../stores/composerFillStore'
-import { loadChatDrafts, newChatKey, storeChatDrafts, type ChatDrafts } from '../../lib/chat-drafts'
+import { loadChatDrafts, newChatKey, storeChatDrafts, type ChatDraft, type ChatDrafts } from '../../lib/chat-drafts'
 import { MAX_CHAT_IMAGES, prepareChatImages } from '../../lib/chat-image-input'
 import { fileKind } from '../../lib/media-file'
 import { blindModelNotice } from '../../lib/chat-attachment-input'
@@ -51,7 +52,8 @@ import {
 } from '../../lib/file-mentions'
 
 interface Props {
-  onSend: (content: string, images?: ImageAttachment[], files?: ChatFileInput[], media?: PendingMedia[]) => void
+  /** Answers SEND_RETURNED when nothing took the message on (lib/send-lands). */
+  onSend: (content: string, images?: ImageAttachment[], files?: ChatFileInput[], media?: PendingMedia[]) => unknown
   onStop: () => void
   /** THIS conversation is answering: the slot shows Stop. */
   isGenerating: boolean
@@ -282,12 +284,13 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
   // and comes back on the next mount (3.0.8). The ref only carries the last
   // committed values to the cleanup; it is written in an effect, never in
   // render.
-  const ablage = useRef({ entwuerfe, input, images, files, media, conversationId, draftScope })
+  const ablage = useRef({ entwuerfe, input, images, files, media, conversationId, draftScope, closed: false })
   useEffect(() => {
-    ablage.current = { entwuerfe, input, images, files, media, conversationId, draftScope }
+    ablage.current = { entwuerfe, input, images, files, media, conversationId, draftScope, closed: false }
   })
   useEffect(() => () => {
     const a = ablage.current
+    a.closed = true
     const offen = a.conversationId ?? newChatKey(a.draftScope)
     storeChatDrafts({ ...a.entwuerfe, [offen]: { text: a.input, bilder: a.images, dateien: a.files, media: a.media } })
   }, [])
@@ -686,9 +689,35 @@ export function ChatInput({ onSend, onStop, isGenerating, waitingForLocalLane, p
     // The third argument only exists for a message that carries files, so a
     // send without them reaches its handler exactly as it always did.
     // And the fourth only for one that carries a clip or a sound track.
-    if (media.length > 0) onSend(trimmed || '(attachment)', pictures, sendFiles.length > 0 ? sendFiles : undefined, media)
-    else if (sendFiles.length > 0) onSend(text, pictures, sendFiles)
-    else onSend(text, pictures)
+    const sent = media.length > 0 ? onSend(trimmed || '(attachment)', pictures, sendFiles.length > 0 ? sendFiles : undefined, media)
+      : sendFiles.length > 0 ? onSend(text, pictures, sendFiles)
+      : onSend(text, pictures)
+    // The field is emptied below at once. What nothing took on comes back,
+    // in front of what was typed since.
+    void Promise.resolve(sent).then((result) => {
+      if (result !== SEND_RETURNED) return
+      const now = ablage.current
+      const back = (d?: ChatDraft): ChatDraft => ({
+        text: [trimmed, d?.text].filter(Boolean).join('\n\n'),
+        bilder: [...images, ...(d?.bilder ?? [])],
+        dateien: [...files, ...(d?.dateien ?? [])],
+        media: [...media, ...(d?.media ?? [])],
+      })
+      if (now.closed) {
+        const key = conversationId ?? newChatKey(draftScope)
+        const shelf = loadChatDrafts()
+        storeChatDrafts({ ...shelf, [key]: back(shelf[key]) })
+      } else if (conversationId && now.conversationId !== conversationId) {
+        // The user is in another chat by now: it waits in the one it was for.
+        setEntwuerfe((all) => ({ ...all, [conversationId]: back(all[conversationId]) }))
+      } else {
+        const d = back({ text: now.input, bilder: now.images, dateien: now.files, media: now.media })
+        setInput(d.text)
+        setImages(d.bilder)
+        setFiles(d.dateien)
+        setMedia(d.media ?? [])
+      }
+    }, () => {})
     // Sent while dictating: the words in the field went out, the take ends
     // here and leaves nothing to fill the emptied field again.
     if (isVoiceRecording) voiceRef.current?.endOnSend()

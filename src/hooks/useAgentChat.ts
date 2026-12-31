@@ -90,6 +90,8 @@ import { speaksOpenAIProtocol } from '../api/providers/compat-id'
 import { useSendSizeStore } from '../stores/sendSizeStore'
 import { resolveAgentNumCtx } from '../lib/agent-num-ctx'
 import { ensureBuiltinAgentCtx } from '../api/builtin-ensure'
+import { SEND_RETURNED, sendDidNotStart, sendDuringRun, sendWithoutModel } from '../lib/send-lands'
+import { untilAbandoned } from '../lib/run-abandon'
 import { ensureImagePartLoaded, explainImageRefusal } from '../api/image-part-heal'
 import { approvalIsMoot } from '../api/mcp/builtin-tools'
 import { useMemoryStore } from '../stores/memoryStore'
@@ -146,7 +148,7 @@ import { useAgentTaskStore } from '../stores/agentTaskStore'
 import { useAgentGoalStore, renderGoalSection } from '../stores/agentGoalStore'
 import { endLoopUnlessRearmed, useAgentLoopStore } from '../stores/agentLoopStore'
 import { beginRun, isRunStopped, stopRun } from '../lib/run-stop'
-import { noteStoppedIfEmpty } from '../lib/stopped-note'
+import { noteStoppedIfEmpty, noteStoppedUnanswered } from '../lib/stopped-note'
 import { REJECTED_CALL_FOR_MODEL } from '../lib/rejected-call'
 import { buildLoopRecheck, loopPassSaysDone } from '../lib/agent-commands'
 import { applyStoredCompaction } from '../lib/compact-summary'
@@ -476,7 +478,8 @@ export function useAgentChat() {
     const store = useChatStore.getState()
     const persona = useSettingsStore.getState().getActivePersona()
 
-    if (!activeModel) return
+    const own = !opts?.loop && !opts?.hiddenUser
+    if (!activeModel) return sendWithoutModel(own)
 
     // ── Workflow trigger detection ──────────────────────────
     // R2, bau/review-wfgate.md klein 1: "run workflow <name>: <input>" lets
@@ -542,7 +545,8 @@ export function useAgentChat() {
         // turn is live is cleanly refused instead of stealing its slot.
         if (activeAgentRuns.has(convId)) {
           log.info('agent.duplicate_send_blocked', { activeModel, convId })
-          return
+          if (!own) return
+          return sendDuringRun(convId, userContent, false)
         }
 
         // R2, bau/review-wfgate.md klein 1/2: a workflow that asks a
@@ -859,14 +863,6 @@ export function useAgentChat() {
       }
     }
 
-    // ── Resolve provider + tool calling strategy ────────────
-    // G26/G32/G37b: the SAME layered resolution as Code, the Agent toggle and
-    // the workflow engine (proven capability cache > the server's own answer >
-    // family name), for EVERY provider. This block used to be an inline copy
-    // of resolveToolCallingStrategy and the copies drifted (that was G32b);
-    // now there is one resolution and every surface calls it.
-    const { strategy, modelToUse, modelId, providerId, provider } = await resolveToolCallingStrategy(activeModel)
-
     // Create or get conversation. Resolved HERE, before the guard below, so
     // the guard is keyed to the conversation this call belongs to instead of
     // the whole hook instance (B2 NEUER FUND, see the AgentRunState doc
@@ -883,8 +879,8 @@ export function useAgentChat() {
     // OWN per-turn over-generation caps (maxImageGen/maxVideoGen), so each
     // fired its own image/video tool, live repro: ONE prompt sent twice ran
     // video_generate 4x (gemma4:e4b + SVD-XT, 2026-06-16). Claim the
-    // lock synchronously HERE, strategy resolution above can await, the
-    // critical section (message add, run state, the loop) is all below, so
+    // lock synchronously HERE, nothing above awaits and the critical
+    // section (message add, run state, the loop) is all below, so
     // a racing second call for the SAME conversation bails before
     // duplicating anything.
     //
@@ -895,8 +891,10 @@ export function useAgentChat() {
     // started. Keying it to `convId` restores the original double-submit
     // protection and drops the cross-conversation false positive.
     if (activeAgentRuns.has(convId)) {
+      // Never dropped: it waits in the queue the run reads (lib/send-lands).
       log.info('agent.duplicate_send_blocked', { activeModel, convId })
-      return
+      if (!own) return
+      return sendDuringRun(convId, opts?.displayContent ?? userContent, !!(userImages?.length || opts?.files?.length || opts?.media?.length))
     }
     const abort = new AbortController()
     const runState: AgentRunState = { convId, content: '', thinking: '', blocks: [], abort }
@@ -943,10 +941,80 @@ export function useAgentChat() {
     let laneOutcome: Awaited<ReturnType<typeof runInLane>> | undefined
     // Edit stays shut until nothing can write this answer (stores/replyWriteStore.ts).
     let endReplyWrite = () => {}
+    // Is the message in the transcript yet? If the run ends before that, the
+    // text goes back into the field.
+    let userShown = false
+    const startedAt = Date.now()
     try {
     laneOutcome = await runInLane(
       { conversationId: convId, lane, abort: () => abort.abort() },
-      async (heldLocalLane) => {
+      (heldLocalLane) => untilAbandoned((async () => {
+
+    // THIS chat is busy from here on, so its composer shows Stop also while
+    // another chat runs (the composer reads this flag per conversation).
+    if (!abort.signal.aborted) {
+      useGenerationStore.getState().setGenerating(convId, true)
+      useGenerationStore.getState().registerAborter(convId, () => { abort.abort(); requestGenerationCancel(convId) })
+    }
+
+    const fileSurface = opts?.chatToolsMode === true ? 'chat' : 'workspace'
+
+    // Create on: the model learns what hangs on the message (a model without
+    // eyes would not see an image, and no model sees a clip). The customer
+    // still sees only their own text.
+    const media = opts?.media ?? []
+    // A12 (Discord 20.10.2026): an attached picture is the input of
+    // image_generate / video_generate by its number in the chat, never by a
+    // filename the model has to guess (lib/chat-attachment-input). Create in
+    // chat has its own handles; a Mac's image engine takes no input picture.
+    const imageToolTakesAttachments = !opts?.createTools && !opts?.readOnly && !isMlxImageHost()
+      && !!toolRegistry.getToolByName('image_generate')
+      && (!opts?.curatedTools || opts.curatedTools.includes('image_generate'))
+    const imageToolNote = imageToolTakesAttachments && !!userImages?.length
+    const priorImages = chatImageAttachments(useChatStore.getState().conversations.find((c) => c.id === convId)?.messages ?? []).length
+    const createNote = opts?.createTools
+      ? attachmentNote(userImages ?? [], media)
+      : imageToolNote ? imageAttachmentNote(userImages ?? [], priorImages + 1) : ''
+
+    // In the transcript before the first step that can take its time. Attached
+    // files need the folder first.
+    const showUserMessage = (files: Parameters<typeof fileMessageFields>[1]) => {
+      if (userShown) return
+      userShown = true
+      const fileFields = fileMessageFields(userContent, files, fileSurface)
+      // Add user message
+      const userMessage = {
+        id: uuid(),
+        role: 'user' as const,
+        // With files: the typed text plus one summary block per file, and the
+        // typed text alone as what the bubble shows. `userContent` itself stays
+        // the typed text for retrieval, memory and tool selection below.
+        ...fileFields,
+        ...(createNote ? { content: `${fileFields.content}\n\n${createNote}`, displayContent: fileFields.displayContent ?? userContent } : {}),
+        // Slash command: show "/commit" to the user, keep the expansion in content.
+        ...(opts?.displayContent ? { displayContent: opts.displayContent } : {}),
+        ...(opts?.hiddenUser ? { hidden: true } : {}),
+        ...(media.length ? { media: media.map(({ kind, mimeType, name, size }) => ({ kind, mimeType, name, size })) } : {}),
+        images: userImages,
+        timestamp: Date.now(),
+      }
+      registerMessageMedia(userMessage.id, media.map((m) => m.blob))
+      useChatStore.getState().addMessage(convId, userMessage)
+    }
+    // The first message renames the chat, and the folder is named after the
+    // title it had before.
+    const titleBefore = useChatStore.getState().conversations.find((c) => c.id === convId)?.title
+    if (!opts?.files?.length) showUserMessage(undefined)
+
+    // ── Resolve provider + tool calling strategy ────────────
+    // G26/G32/G37b: the SAME layered resolution as Code, the Agent toggle and
+    // the workflow engine (proven capability cache > the server's own answer >
+    // family name), for EVERY provider. This block used to be an inline copy
+    // of resolveToolCallingStrategy and the copies drifted (that was G32b);
+    // now there is one resolution and every surface calls it.
+    // Inside the claim: asked before it, a server that did not answer kept the
+    // chat on Send with nothing on screen, and nothing to stop.
+    const { strategy, modelToUse, modelId, providerId, provider } = await resolveToolCallingStrategy(activeModel)
 
     // Z36 finding 2: an agent turn carries the tool catalogue and outgrows
     // the built-in engine's 8192 start default, and llama-server's ctx is a
@@ -955,7 +1023,7 @@ export function useAgentChat() {
     // BEFORE resolveAgentNumCtx reads the started ctx as the run budget.
     // No-op for every other provider; never throws.
     try {
-      await ensureBuiltinAgentCtx(modelToUse)
+      if (providerId === 'openai') await ensureBuiltinAgentCtx(modelToUse)
     } catch { /* run with whatever the engine has */ }
 
     const memoryScope = store.conversations.find(c => c.id === convId)?.memoryScope
@@ -972,8 +1040,7 @@ export function useAgentChat() {
     // every turn meant the app's own auto-rename moved the folder mid-run and
     // the agent lost its files between round one and round two (counter-check
     // round 2, 2026-08-29). See api/workspace-slug.ts.
-    const convForSlug = useChatStore.getState().conversations.find((c) => c.id === convId)
-    const slug = await resolveChatWorkspaceSlug(convId, convForSlug?.title)
+    const slug = await resolveChatWorkspaceSlug(convId, titleBefore)
 
     // Multi-Repo Agent (B15) + workspace unification (B17): pin the
     // resolved workspace so chatCtx() in builtin-tools.ts threads it
@@ -1048,7 +1115,6 @@ export function useAgentChat() {
     // GH #171: an attached text goes out whole when it fits, and as far as it
     // fits otherwise, with a line saying so. Chat Tools sends in the chat
     // window; full Agent mode in the agent window, beside its tool catalogue.
-    const fileSurface = opts?.chatToolsMode === true ? 'chat' : 'workspace'
     attachedFiles = await fitFilesForSend({
       files: attachedFiles,
       models: [modelToUse],
@@ -1056,43 +1122,9 @@ export function useAgentChat() {
       otherText: requestTextOf(useChatStore.getState().conversations.find((c) => c.id === convId), userContent),
       surface: fileSurface,
     })
-    const fileFields = fileMessageFields(userContent, attachedFiles, fileSurface)
-
-    // Create on: the model learns what hangs on the message (a model without
-    // eyes would not see an image, and no model sees a clip). The customer
-    // still sees only their own text.
-    const media = opts?.media ?? []
-    // A12 (Discord 20.10.2026): an attached picture is the input of
-    // image_generate / video_generate by its number in the chat, never by a
-    // filename the model has to guess (lib/chat-attachment-input). Create in
-    // chat has its own handles; a Mac's image engine takes no input picture.
-    const imageToolTakesAttachments = !opts?.createTools && !opts?.readOnly && !isMlxImageHost()
-      && !!toolRegistry.getToolByName('image_generate')
-      && (!opts?.curatedTools || opts.curatedTools.includes('image_generate'))
-    const imageToolNote = imageToolTakesAttachments && !!userImages?.length
-    const priorImages = chatImageAttachments(useChatStore.getState().conversations.find((c) => c.id === convId)?.messages ?? []).length
-    const createNote = opts?.createTools
-      ? attachmentNote(userImages ?? [], media)
-      : imageToolNote ? imageAttachmentNote(userImages ?? [], priorImages + 1) : ''
-
-    // Add user message
-    const userMessage = {
-      id: uuid(),
-      role: 'user' as const,
-      // With files: the typed text plus one summary block per file, and the
-      // typed text alone as what the bubble shows. `userContent` itself stays
-      // the typed text for retrieval, memory and tool selection below.
-      ...fileFields,
-      ...(createNote ? { content: `${fileFields.content}\n\n${createNote}`, displayContent: fileFields.displayContent ?? userContent } : {}),
-      // Slash command: show "/commit" to the user, keep the expansion in content.
-      ...(opts?.displayContent ? { displayContent: opts.displayContent } : {}),
-      ...(opts?.hiddenUser ? { hidden: true } : {}),
-      ...(media.length ? { media: media.map(({ kind, mimeType, name, size }) => ({ kind, mimeType, name, size })) } : {}),
-      images: userImages,
-      timestamp: Date.now(),
-    }
-    registerMessageMedia(userMessage.id, media.map((m) => m.blob))
-    useChatStore.getState().addMessage(convId, userMessage)
+    showUserMessage(attachedFiles)
+    // Stopped while it was getting ready: no answer is begun for it.
+    if (abort.signal.aborted) { endAgentRun(run); return }
 
     // Add empty assistant message
     const assistantMessage = {
@@ -2358,7 +2390,7 @@ export function useAgentChat() {
             if (stepNo !== 1) return
             log.event('agent.first_wait', {
               provider: providerId,
-              setupMs: requestAt - userMessage.timestamp,
+              setupMs: requestAt - startedAt,
               readMs: (firstSignAt || Date.now()) - requestAt,
               promptTokens: estPrompt,
               tools: tools.length,
@@ -4369,17 +4401,16 @@ export function useAgentChat() {
         }
       }
     }
-      },
+      })(), abort.signal),
     )
+    // Given back: a step that answers after all must not write it into the chat too.
+    if (own && !userShown) { userShown = true; return SEND_RETURNED }
+    if (abort.signal.aborted && !activeAgentRuns.has(convId)) noteStoppedUnanswered(convId)
     } catch (err) {
       log.warn('agent.setup_threw', { convId, message: err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300) })
       // Say it where the user is looking, once, in their words.
-      useChatNoticeStore.getState().show(
-        'agent-start-failed',
-        'The agent could not start this time. Send your message again; if it keeps happening, start a new chat.',
-        'fehler',
-        CHAT_NOTICE_MS,
-      )
+      if (own) return sendDidNotStart(opts?.displayContent ?? userContent, startedAt)
+      useChatNoticeStore.getState().show('agent-start-failed', 'The agent could not start this time.', 'fehler', CHAT_NOTICE_MS)
     } finally {
     endReplyWrite()
     // Whatever way the body ended, a claim still held by THIS run is a leak:
@@ -4456,6 +4487,8 @@ export function useAgentChat() {
     const runToStop = stoppedConvId ? activeAgentRuns.get(stoppedConvId) : undefined
     if (runToStop) {
       runToStop.abort.abort()
+      // The flag stands from the first step on, so it falls with the claim.
+      useGenerationStore.getState().abortConversation(stoppedConvId)
       activeAgentRuns.delete(stoppedConvId!)
       setIsAgentRunning(activeAgentRuns.size > 0)
     }

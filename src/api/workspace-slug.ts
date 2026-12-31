@@ -29,6 +29,8 @@
  * read per app session and keeps old work reachable.
  */
 
+import { orAfter } from '../lib/run-abandon'
+import { useChatStore } from '../stores/chatStore'
 import { backendCall } from './backend'
 import { chatWorkspaceSlug, workspaceIdPart } from './agent-context'
 import { useAgentModeStore } from '../stores/agentModeStore'
@@ -102,7 +104,16 @@ export async function resolveChatWorkspaceSlug(
   const pinned = store.workspaceSlugs?.[convId]
   if (pinned) return pinned
 
-  const legacy = pickLegacyWorkspaceSlug(await listWorkspaceDirs(), convId)
+  // A listing that never answers (a home folder on a drive that is gone) must
+  // not hold the run. A chat without an answer yet has no old folder, so its
+  // name is pinned as usual. An older one uses the name unpinned, and the next
+  // turn asks the same listing again, which may have answered by then.
+  const dirs = await orAfter<string[] | null>(listWorkspaceDirs(), null)
+  if (!dirs) {
+    const conv = useChatStore.getState().conversations.find((c) => c.id === convId)
+    if (conv?.messages.some((m) => m.role === 'assistant')) return chatWorkspaceSlug(convId, title)
+  }
+  const legacy = pickLegacyWorkspaceSlug(dirs ?? [], convId)
   const slug = legacy ?? chatWorkspaceSlug(convId, title)
   useAgentModeStore.getState().pinWorkspaceSlug(convId, slug)
   return slug

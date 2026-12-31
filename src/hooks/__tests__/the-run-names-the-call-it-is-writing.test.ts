@@ -93,7 +93,7 @@ describe('the run names the call it is writing', () => {
     useChatStore.getState().setActiveConversation(convId)
     useAgentModeStore.getState().setAgentModeActive(convId, true)
 
-    let run!: Promise<void>
+    let run!: Promise<unknown>
     act(() => { run = result.current.sendAgentMessage('note a todo: buy milk') })
     await waitFor(() => expect(calls).toBe(1))
     await waitFor(() => expect(push).toBeTypeOf('function'))

@@ -60,6 +60,7 @@ import { useProviderStore } from '../../stores/providerStore'
 import { useGenerationStore } from '../../stores/generationStore'
 import { __resetRunLanesForTests, localLaneHolder } from '../../lib/run-lanes'
 import { DEFAULT_SETTINGS } from '../../lib/constants'
+import { useChatNoticeStore } from '../../stores/chatNoticeStore'
 
 const GROUP_MODEL_1 = 'openai::local-group-speaker-1'
 const GROUP_MODEL_2 = 'openai::local-group-speaker-2'
@@ -111,10 +112,10 @@ describe('Claim und Freigabe in runGroupRound: JEDER Ausgang gibt frei (Auflage 
     const { result } = renderHook(() => useChat())
 
     await act(async () => {
-      await expect(result.current.sendMessage('erste Runde, wirft')).rejects.toThrow(
-        'erzwungener Wurf zwischen Claim und runInLane (Auflage 8)',
-      )
+      await result.current.sendMessage('erste Runde, wirft')
     })
+    // Der Wurf ging frueher an einen Aufrufer, der nicht zuhoerte; jetzt steht er im Chat.
+    expect(useChatNoticeStore.getState().notices.map((n) => n.id)).toContain('send-returned')
 
     // Der Claim darf den Wurf nicht ueberleben: ohne den Fix bliebe die
     // Unterhaltung hier fuer immer in `activeChatRuns` stehen.

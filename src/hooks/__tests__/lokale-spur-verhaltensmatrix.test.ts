@@ -115,7 +115,7 @@ describe('die lokale Spur: die volle Verhaltensmatrix aus Schritt 6', () => {
 
     const { result } = renderHook(() => useChat())
 
-    let runB: Promise<void> = Promise.resolve()
+    let runB: Promise<unknown> = Promise.resolve()
     await act(async () => {
       useChatStore.getState().setActiveConversation(convA)
       const runA = result.current.sendMessage('erste-A')
@@ -217,7 +217,7 @@ describe('die lokale Spur: die volle Verhaltensmatrix aus Schritt 6', () => {
 
     const { result } = renderHook(() => useChat())
 
-    let runB: Promise<void> = Promise.resolve()
+    let runB: Promise<unknown> = Promise.resolve()
     await act(async () => {
       useChatStore.getState().setActiveConversation(convA)
       const runA = result.current.sendMessage('erste-A')

@@ -106,7 +106,7 @@ describe('Fenster schliessen / Abmelden / App beenden setzt den Sendeknopf wirkl
 
     const { result } = renderHook(() => useChat())
 
-    let sendPromise!: Promise<void>
+    let sendPromise!: Promise<unknown>
     await act(async () => {
       sendPromise = result.current.sendMessage('CLOSE-me')
       await tick()
@@ -158,8 +158,8 @@ describe('Fenster schliessen / Abmelden / App beenden setzt den Sendeknopf wirkl
 
     const { result } = renderHook(() => useChat())
 
-    let runA!: Promise<void>
-    let runB!: Promise<void>
+    let runA!: Promise<unknown>
+    let runB!: Promise<unknown>
     await act(async () => {
       useChatStore.getState().setActiveConversation(convA)
       runA = result.current.sendMessage('msg-A')

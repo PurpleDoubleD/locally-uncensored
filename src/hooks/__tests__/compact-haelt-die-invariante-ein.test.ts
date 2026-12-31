@@ -110,7 +110,7 @@ describe('/compact reiht sich in die activeChatRuns-Invariante ein', () => {
     const { result } = renderHook(() => useChat())
 
     const convA = seed(CLOUD_MODEL)
-    let runA!: Promise<void>
+    let runA!: Promise<unknown>
     await act(async () => {
       runA = result.current.sendMessage('msg-A')
       await tick()
@@ -127,7 +127,7 @@ describe('/compact reiht sich in die activeChatRuns-Invariante ein', () => {
       settings: { ...DEFAULT_SETTINGS, appMode: 'local', cavemanMode: 'off' },
     })
     const convB = seed(LOCAL_MODEL)
-    let compactCall!: Promise<void>
+    let compactCall!: Promise<unknown>
     await act(async () => {
       compactCall = result.current.sendMessage('/compact')
       for (let i = 0; i < 5; i++) await Promise.resolve()
@@ -163,7 +163,7 @@ describe('/compact reiht sich in die activeChatRuns-Invariante ein', () => {
     })
     seed(LOCAL_MODEL)
 
-    let compactCall!: Promise<void>
+    let compactCall!: Promise<unknown>
     await act(async () => {
       compactCall = result.current.sendMessage('/compact')
       for (let i = 0; i < 5; i++) await Promise.resolve()

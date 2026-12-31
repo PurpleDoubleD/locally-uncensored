@@ -226,7 +226,7 @@ describe('Stop: der laufende Fortschrittsblock haelt an, der Lauf raeumt sich ab
     const { result } = renderHook(() => useAgentChat())
     const convId = seed()
 
-    let sendDone!: Promise<void>
+    let sendDone!: Promise<unknown>
     await act(async () => {
       sendDone = result.current.sendAgentMessage('run workflow Progress Blocked')
       await tick()
