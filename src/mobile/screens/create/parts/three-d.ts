@@ -8,6 +8,7 @@
  * "From image". Built after the desktop row (ThreeDControls.tsx), not taken
  * from it.
  */
+import { claimPlace } from '../../../../lib/create/late-input'
 import { create } from 'zustand'
 import { useCreateStore, type ImageRef, type ThreeDDetail, type ThreeDWay } from '../../../../stores/createStore'
 import { cloudDetailOf, threeDControlFacts, threeDDetailField } from '../../../../lib/three/three-d-models'
@@ -120,6 +121,7 @@ export function fitPicks(maxViews: number): void {
 
 /** Forget the video and its frames. */
 export function clearVideo(): void {
+  claimPlace('threeDVideo') // a video that is still being read does not come back
   useThreeDVideo.setState({ ...EMPTY })
   const st = useCreateStore.getState()
   st.setSource(null)
@@ -140,18 +142,24 @@ export async function readVideoFrames(file: File, maxViews: number): Promise<Rea
   if (st.intent() !== '3d') st.setIntent('3d')
   if (useCreateStore.getState().threeDWay !== 'video') useCreateStore.getState().setThreeDWay('video')
   useThreeDVideo.setState({ reading: true, name: file.name })
+  const wanted = claimPlace('threeDVideo')
   const url = URL.createObjectURL(file)
   try {
     const blobs = await framesAcrossVideo(url, FRAME_CHOICES)
     const base = file.name.replace(/\.[^.]+$/, '') || 'video'
     const frames: ImageRef[] = []
     for (const [i, b] of blobs.entries()) frames.push(await loadPhoneImageFromBlob(b, `${base}-frame-${i + 1}.jpg`))
+    if (!wanted()) return { ok: true }
     if (!frames.length) throw new Error('no frames')
     const want = Math.max(1, Math.min(4, maxViews))
     useThreeDVideo.setState({ frames, picked: evenPick(frames.length, want), reading: false })
-    applyPicks(maxViews)
+    // Read to the end after the user left: the frames wait for the way "From
+    // video" (pickWay), the picture of the tool open now stays.
+    const now = useCreateStore.getState()
+    if (now.intent() === '3d' && now.threeDWay === 'video') applyPicks(maxViews)
     return { ok: true }
   } catch {
+    if (!wanted()) return { ok: true }
     useThreeDVideo.setState({ ...EMPTY })
     return { ok: false, reason: 'unreadable' }
   } finally {

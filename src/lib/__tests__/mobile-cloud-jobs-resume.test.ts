@@ -235,6 +235,18 @@ describe('after a kill, the result still lands', () => {
     expect(shelf.waitForTrainedLora).toHaveBeenCalledWith(expect.objectContaining({ id: 'train-2' }))
   })
 
+  it('a finished voice does not replace the sound the user added meanwhile', async () => {
+    standOn(HANDHELDS[0])
+    const own = { blob: new Blob(['x']), name: 'mine.wav', url: 'blob:mine' }
+    useCreateStore.setState({ audioInput: own })
+    afterAKill(entry('voice-2', { kind: 'audio', op: 'tts', landing: 'voice', prompt: 'Hello', item: { prompt: 'Hello', intent: 'lipsync' } }))
+    cloud.pollJob.mockResolvedValue(finished('voice-2', { kind: 'audio' }))
+    await resumePendingCloudJobs()
+    expect(useCreateStore.getState().audioInput).toBe(own)
+    expect(useCreateStore.getState().voiceFromJob).toBeNull()
+    useCreateStore.setState({ audioInput: null })
+  })
+
   it('a finished voice is in the gallery and picked for the talking character', async () => {
     standOn('iphone')
     afterAKill(entry('voice-1', { kind: 'audio', op: 'tts', landing: 'voice', prompt: 'Hello there', item: { prompt: 'Hello there', intent: 'lipsync' } }))

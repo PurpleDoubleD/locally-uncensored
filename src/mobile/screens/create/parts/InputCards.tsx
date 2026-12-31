@@ -3,6 +3,7 @@
  * reference photos, target size, character, presenter and voice, music text,
  * the clip to extend, the motion video.
  */
+import { claimBesideSource } from '../../../../lib/create/late-input'
 import { useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { AudioLines, Brush, Clapperboard, ImagePlus, Plus, UserRound, Video as VideoIcon } from 'lucide-react'
@@ -103,9 +104,11 @@ export function ReferenceCard({ f, disabled }: { f: CreateFacts; disabled: boole
     if (picked.length === 0) return
     setBusy(true)
     let failed: unknown = null
+    const wanted = claimBesideSource()
     for (const p of picked.slice(0, f.referenceSlots - st().references.length)) {
       try {
-        st().addReference(await loadPhoneImage(p.file))
+        const ref = await loadPhoneImage(p.file)
+        if (wanted()) st().addReference(ref)
       } catch (err) {
         failed = err
       }

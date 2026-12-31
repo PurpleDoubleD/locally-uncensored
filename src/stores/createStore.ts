@@ -128,6 +128,8 @@ export interface SwapFigure {
   /** The character of the Character area this person becomes, by name, so
    *  the row says "→ Bean". Unset for a photo picked by hand. */
   character?: string | null
+  /** A picture for this person is being read (lib/create/late-input fillFigure). */
+  loading?: number
 }
 
 /** The page "New character" on its way to the training and back. */

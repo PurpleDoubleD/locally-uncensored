@@ -18,6 +18,7 @@ import { animatePickerModels, useCloudCatalogStore } from '../../../stores/cloud
 import { laneImageModel } from '../../../lib/image-engines'
 import { imageRefWords, withImageRef } from '../../../lib/image-ref-names'
 import { loadImageRef } from './loadImage'
+import { claimEndImage } from '../../../lib/create/late-input'
 import { GALLERY_DRAG_TYPE, fetchGalleryItemBlob } from './galleryUrl'
 import { cn } from '../ui/cn'
 
@@ -84,8 +85,10 @@ export function EndImageSlot() {
     }
     setLoading(true)
     setError(null)
+    const wanted = claimEndImage()
     try {
-      setEndImage(await loadImageRef(file))
+      const ref = await loadImageRef(file)
+      if (wanted()) setEndImage(ref)
     } catch (err) {
       setError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`)
     } finally {

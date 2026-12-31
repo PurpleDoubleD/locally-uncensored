@@ -5,6 +5,7 @@ import { useCreateStore } from '../../../stores/createStore'
 import { MAX_STORED_REFERENCES } from '../../../lib/edit-references'
 import { frameFileName } from '../../../lib/video-frames'
 import { loadImageRef } from './loadImage'
+import { claimBesideSource, claimSource } from '../../../lib/create/late-input'
 import type { ImageRef } from '../../../lib/image-ref'
 import { mediaRefFrom } from './mediaRef'
 
@@ -38,12 +39,16 @@ export async function loadPhotosAsReferences(
   const room = keepSource ? MAX_STORED_REFERENCES - st.references.length : MAX_STORED_REFERENCES + 1
   const files = asFiles(name, photos).slice(0, Math.max(0, room))
   if (files.length === 0) return 0
+  // Beside a picture the photos only need it to stay; without one the first
+  // of them becomes the source, and a picture picked meanwhile goes first.
+  const fits = keepSource ? claimBesideSource() : claimSource()
   const refs: ImageRef[] = []
   for (const file of files) {
     const ref = await loadImageRef(file)
     if (area.wanted && !area.wanted()) return 0
     refs.push(area.character ? { ...ref, character: area.character } : ref)
   }
+  if (!fits()) return 0
   const now = useCreateStore.getState()
   if (keepSource && now.source) {
     now.setReferences([...now.references, ...refs].slice(0, MAX_STORED_REFERENCES))

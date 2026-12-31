@@ -80,6 +80,8 @@ import { characterBaseModel, characterRunBlock } from '../../../lib/character-ba
 import { HINWEIS_TEXT } from '../../../lib/hinweis'
 import { clipLastFrame } from '../../../lib/clip-last-frame'
 import { loadImageRef } from './loadImage'
+import type { ImageRef } from '../../../lib/image-ref'
+import { claimSource, fillFigure } from '../../../lib/create/late-input'
 import { mediaRefFrom } from './mediaRef'
 import { fetchGalleryItemBlob } from './galleryUrl'
 import { Button } from '../ui/Button'
@@ -383,7 +385,13 @@ function LocalTrainControls() {
   // switch. The same reading the Model Manager uses (one probe per app run).
   const cardGb = useGraphicsCardGb()
   const vramHint = trainVramSuggestion(cardGb, trainVramPreset, { standard: base.vramGb.standard * 1024, 'low-vram': base.vramGb.lowVram * 1024 })
-  const [status, setStatus] = useState<TrainerStatus | null>(null)
+  const baseRef = useRef(trainBaseId)
+  // An answer counts for the base it was asked for. Of two bases picked in
+  // quick succession the slower answer used to stand, and until the first one
+  // the old base's "ready" stood over the new one.
+  const [answer, setAnswer] = useState<{ base: string; status: TrainerStatus | null } | null>(null)
+  const status = answer?.base === trainBaseId ? answer.status : null
+  const setStatus = useCallback((base: string, s: TrainerStatus | null) => { if (base === baseRef.current) setAnswer({ base, status: s }) }, [])
   const [busy, setBusy] = useState<'install' | 'bases' | null>(null)
   const [note, setNote] = useState<string | null>(null)
   // D23: the bar of the base download, 0-100, null while none runs.
@@ -417,16 +425,15 @@ function LocalTrainControls() {
   const [reinstallOpen, setReinstallOpen] = useState(false)
 
   const refresh = useCallback(() => {
-    characterTrainerStatus(trainBaseId).then(setStatus).catch(() => setStatus(null))
-  }, [trainBaseId])
+    baseRef.current = trainBaseId
+    characterTrainerStatus(trainBaseId).then((s) => setStatus(trainBaseId, s)).catch(() => setStatus(trainBaseId, null))
+  }, [trainBaseId, setStatus])
   useEffect(() => { refresh() }, [refresh])
 
   // Only the files this machine lacks get downloaded, named and sized (box
   // run: z_image_bf16 alone was missing, the line said 19 GB). The poll below
   // reads them through the ref so its interval does not restart per status.
   const missingBases = useMemo(() => (status ? missingTrainerBases(status, trainBaseId) : []), [status, trainBaseId])
-  const baseRef = useRef(trainBaseId)
-  useEffect(() => { baseRef.current = trainBaseId }, [trainBaseId])
   const missingRef = useRef(missingBases)
   useEffect(() => { missingRef.current = missingBases }, [missingBases])
   // Files of this click that did not start, with the reason. The progress
@@ -466,9 +473,10 @@ function LocalTrainControls() {
     if (!busy) return
     const t = setInterval(async () => {
       if (busy === 'install') {
-        const s = await characterTrainerStatus(baseRef.current).catch(() => null)
+        const asked = baseRef.current
+        const s = await characterTrainerStatus(asked).catch(() => null)
         if (!s) return
-        setStatus(s)
+        setStatus(asked, s)
         const last = s.install.logs[s.install.logs.length - 1]
         if (last) setNote(last)
         if (s.install.status !== 'installing') {
@@ -492,8 +500,10 @@ function LocalTrainControls() {
         }
         setBasePct(null)
         const failed = files.map((f) => prog[f.filename]).find((r) => r?.status === 'error')
-        const s = await characterTrainerStatus(baseRef.current).catch(() => null)
-        if (s) setStatus(s)
+        const asked = baseRef.current
+        const s = await characterTrainerStatus(asked).catch(() => null)
+        if (asked !== baseRef.current) return
+        if (s) setStatus(asked, s)
         if (failed) {
           setNote(failed.error ?? 'Download failed. Check your connection and retry.')
           setBusy(null)
@@ -508,7 +518,7 @@ function LocalTrainControls() {
       }
     }, 2000)
     return () => clearInterval(t)
-  }, [busy])
+  }, [busy, setStatus])
 
   const runInstall = async (path: string) => {
     setBusy('install')
@@ -575,7 +585,7 @@ function LocalTrainControls() {
     // may be readable to the trainer now (it asks the same folders), so look
     // again before saying anything.
     const s = await characterTrainerStatus(trainBaseId).catch(() => null)
-    if (s) setStatus(s)
+    if (s) setStatus(trainBaseId, s)
     setBusy(null)
     setNote(s?.basesReady ? null : baseStartFailedNote(alreadyThere, startProblems.current))
   }
@@ -746,14 +756,17 @@ function MacTrainControls() {
   const base = trainBase(trainBaseId)
   const setView = useUIStore((s) => s.setView)
   const setCategoryFilter = useModelStore((s) => s.setCategoryFilter)
-  const [status, setStatus] = useState<MacTrainStatus | null>(null)
-  const [failed, setFailed] = useState(false)
+  // The answer names its base: the old base's "ready" never stands over the
+  // one that was just picked, and a failure ends with the next answer.
+  const [answer, setAnswer] = useState<{ base: string; status: MacTrainStatus | null } | null>(null)
+  const status = answer?.base === trainBaseId ? answer.status : null
+  const failed = answer?.base === trainBaseId && answer.status === null
 
   useEffect(() => {
     let live = true
     getMacTrainStatus(trainBaseId)
-      .then((s) => { if (live) setStatus(s) })
-      .catch(() => { if (live) setFailed(true) })
+      .then((s) => { if (live) setAnswer({ base: trainBaseId, status: s }) })
+      .catch(() => { if (live) setAnswer({ base: trainBaseId, status: null }) })
     return () => { live = false }
   }, [isGenerating, trainBaseId])
 
@@ -1512,10 +1525,13 @@ function LocalExtendControls() {
   const adopt = async (getClip: () => Promise<Blob>, label: string) => {
     setBusy(true)
     setError(null)
+    const wanted = claimSource()
     try {
       const blob = await getClip()
-      const frame = await lastFrameFile(blob, label)
-      setSource(await loadImageRef(frame))
+      const frame = await loadImageRef(await lastFrameFile(blob, label))
+      // Clip, frame and name go together, or none of them.
+      if (!wanted()) return
+      setSource(frame)
       // B18: the clip itself goes along too. Wan and LTX 2.5 continue from
       // its last frames instead of the one still, and the result is the
       // whole clip, longer (lib/long-video-run).
@@ -1697,6 +1713,11 @@ function PortraitLine({ empty }: { empty: string }) {
   const source = useCreateStore((s) => s.source)
   const setSource = useCreateStore((s) => s.setSource)
   const name = source?.character?.name ?? null
+  const take = (load: () => Promise<ImageRef | null>) => {
+    const wanted = claimSource()
+    load().then((r) => { if (r && wanted()) setSource(r) })
+      .catch((err: unknown) => { if (wanted()) useCreateStore.getState().setError(errorText(err)) })
+  }
   return (
     <HubLine data-portrait-line>
       <span className="hub-text w-[110px] shrink-0">Character</span>
@@ -1706,11 +1727,8 @@ function PortraitLine({ empty }: { empty: string }) {
         name={name}
         image={source?.url ?? null}
         label="Character image"
-        onPhoto={(f) => { void loadImageRef(f).then(setSource) }}
-        onCharacter={(c) => {
-          void hubPortrait(c).then((r) => { if (r) setSource(r) })
-            .catch((err: unknown) => useCreateStore.getState().setError(errorText(err)))
-        }}
+        onPhoto={(f) => take(() => loadImageRef(f))}
+        onCharacter={(c) => take(() => hubPortrait(c))}
       />
       {source && (
         <button onClick={() => setSource(null)} className="hub-dim p-1" title="Remove" aria-label="Remove the character image">
@@ -1984,6 +2002,9 @@ export function SwapControls({ oneClick, local }: {
   // quick succession would otherwise drop the first one.
   const setFigure = (i: number, patch: Partial<SwapFigure>) =>
     setFigures(useCreateStore.getState().swapFigures.map((f, j) => (j === i ? { ...f, ...patch } : f)))
+  const fill = (i: number, load: () => Promise<ImageRef | null>, character: string | null) => {
+    void fillFigure(i, load, character).catch((err: unknown) => useCreateStore.getState().setError(errorText(err)))
+  }
   // Locally any length runs; the first seconds are used.
   const limits = local ? { min: 0, max: swapCan(SWAP_LOCAL_MODEL).maxSeconds } : swapClipLimits(model)
   const video = videoSeconds !== undefined ? Math.floor(videoSeconds + 0.05) : undefined
@@ -2021,11 +2042,8 @@ export function SwapControls({ oneClick, local }: {
                 label={`Character for person ${i + 1}`}
                 inputData={{ 'data-swap-photo-input': String(i + 1) }}
                 disabled={isGenerating}
-                onPhoto={(file) => { void loadImageRef(file).then((image) => setFigure(i, { image, character: null })) }}
-                onCharacter={(c) => {
-                  void hubPortrait(c).then((image) => { if (image) setFigure(i, { image, character: c.name }) })
-                    .catch((err: unknown) => useCreateStore.getState().setError(errorText(err)))
-                }}
+                onPhoto={(file) => fill(i, () => loadImageRef(file), null)}
+                onCharacter={(c) => fill(i, () => hubPortrait(c), c.name)}
               />
               {figures.length > 1 && (
                 <button

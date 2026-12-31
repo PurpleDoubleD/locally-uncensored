@@ -13,6 +13,7 @@
  * of the app runs before anything leaves the phone; every result has the
  * report button, like a cloud result.
  */
+import { claimPlace } from '../../../lib/create/late-input'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ListTodo, Brush, Camera, Download, Ellipsis, Flag, Image as ImageIcon, Images, LayoutGrid, Paperclip, Share2, Sparkles, Square, UserRound, Video } from 'lucide-react'
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
@@ -27,7 +28,7 @@ import { dataUrlToBlob } from '../../../lib/render/data-url'
 import { saveWithToast, shareWithToast } from './parts/actions'
 import { clearComputerBlocked, cancelComputerJob, dismissComputerError, startComputerJob, useComputerRun } from './parts/computer-run'
 import { MAX_LYRICS, jobBodyOf, modelFor, shownValue, sizeNote, summaryOf, useComputerForm, type StartImage } from './parts/computer-form'
-import { useComputerAvailability, useComputerCaps } from './parts/computer-source'
+import { useComputerAvailability, useComputerCaps, useCreateSource } from './parts/computer-source'
 import { mediaOfTool, modelOptional, toolPrompt, toolTakesMask, type ComputerTool } from './parts/computer-tools'
 import { useComputerTool, type ComputerToolView } from './parts/computer-use'
 import { loadPhoneImage } from './parts/photos'
@@ -140,10 +141,13 @@ async function addPhotos(view: ComputerToolView, files: PickedFile[]): Promise<v
   if (room <= 0 || files.length === 0) return
   const limit = view.capsOk?.limits.maxUploadBytes ?? 0
   const read: StartImage[] = []
+  // A newer photo for the one place, or another tool: these are not asked for any more.
+  const wanted = claimPlace(view.limits.max === 1 ? 'computerPhoto' : `computerPhotos:${files.length}:${files[0]?.file.name}`, () => useCreateSource.getState().tool)
   for (const f of files.slice(0, room)) {
     const img = await readPhoto(f.file, limit)
     if (img) read.push(img)
   }
+  if (!wanted()) return
   if (files.length > room) toast(C.photosLeftOut(view.limits.max), { testid: 'create-computer-photos-left-out' })
   // Keep only what this tool uses, then add: a tool with one photo takes the new one.
   if (view.limits.max === 1 && read.length > 0) {

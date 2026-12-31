@@ -97,7 +97,7 @@ function land(entry: PendingCloudJob, job: CloudJob): Outcome {
   // live run already landed is only re-signed) and it never moves the model
   // picker, which a result from the last session has no business doing.
   st.mergeGallery([galleryItemForResumedJob(entry, job)])
-  if (entry.landing === 'voice' && !st.voiceFromJob) {
+  if (entry.landing === 'voice' && !st.voiceFromJob && !st.audioInput) {
     const label = entry.prompt.length > 40 ? `${entry.prompt.slice(0, 40)}…` : entry.prompt
     st.setVoiceFromJob({ jobId: job.id, label })
   }

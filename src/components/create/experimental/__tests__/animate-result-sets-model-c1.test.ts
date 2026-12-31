@@ -40,7 +40,7 @@ describe('animateResult sets the video model chip to what the run will really us
     const fn = body('const animateResult = useCallback(async (item: GalleryItem) => {')
     const setIntentAt = fn.indexOf("setIntent('animate')")
     const setModelAt = fn.indexOf("setCloudVideoModel(modelForOp('video', 'animate'")
-    const setSourceAt = fn.indexOf('setSource(await adoptResult(item))')
+    const setSourceAt = fn.indexOf('await adoptResult(item)')
     expect(setIntentAt).toBeGreaterThan(-1)
     expect(setModelAt).toBeGreaterThan(-1)
     expect(setSourceAt).toBeGreaterThan(-1)

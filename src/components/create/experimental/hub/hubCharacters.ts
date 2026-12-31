@@ -26,6 +26,7 @@ import { trainingPhotos } from '../../../../lib/character-photos'
 import { useSavedCharacters } from '../SavedCharacters'
 import { loadImageRef } from '../loadImage'
 import { loadPhotosAsReferences } from '../characterPhotos'
+import { claimSource, fillFigure } from '../../../../lib/create/late-input'
 
 export interface HubCharacterList {
   list: HubCharacter[]
@@ -205,15 +206,21 @@ export async function openHubAction(action: HubAction, c: HubCharacter | null, r
   // as the source, and coming back from Image brings that source back, W120.)
   if (leftBehind(held(), c)) put(null)
   if (!c) return null
-  const before = held()
-  if (before && !replace) return null
-  try {
+  if (held() && !replace) return null
+  // Read too late: another character, action or tab was picked, or the user
+  // put a picture there.
+  const here = () => mine === asked && useCreateStore.getState().intent() === intentOfAction(action)
+  const load = async (): Promise<ImageRef | null> => {
     const picture = await hubPortrait(c)
-    if (!picture) return null
-    // Read too late: another character, action or tab was picked, or the user
-    // put a picture there.
-    if (mine !== asked || useCreateStore.getState().intent() !== intentOfAction(action) || held() !== before) return null
-    put({ ...picture, character: { key: c.key, name: c.name, byArea: true } })
+    return picture && { ...picture, character: { key: c.key, name: c.name, byArea: true } }
+  }
+  try {
+    if (action === 'swap') await fillFigure(0, load, c.name, here)
+    else {
+      const wanted = claimSource()
+      const picture = await load()
+      if (picture && here() && wanted()) put(picture)
+    }
     return null
   } catch (err) {
     if (mine !== asked) return null

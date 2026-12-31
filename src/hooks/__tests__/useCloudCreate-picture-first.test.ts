@@ -129,6 +129,33 @@ describe('Picture first in the cloud', () => {
     expect(st.isGenerating).toBe(false)
   })
 
+  it('went on to Edit with a picture of the own: it stays there, the chain still ends', async () => {
+    const own = { filename: '', url: 'data:own', width: 8, height: 8 }
+    hoisted.pollJob.mockImplementationOnce(async (id: string) => {
+      useCreateStore.getState().setIntent('edit')
+      useCreateStore.getState().setSource(own)
+      return { id, kind: 'image', model: 'z-image', status: 'succeeded', result_url: 'https://storage.example/picture.jpg', attestation: null, created_at: '', error: null }
+    })
+    await useCloudCreate().generate()
+    const st = useCreateStore.getState()
+    expect(st.source).toBe(own)
+    expect(st.gallery.map((g) => g.type)).toEqual(['3d', 'image'])
+  })
+
+  it('a voice made for Talk does not replace the sound uploaded meanwhile', async () => {
+    const own = { blob: new Blob(['x']), name: 'mine.wav', url: 'blob:mine' }
+    useCreateStore.setState({ audioInput: null, voiceFromJob: null })
+    hoisted.pollJob.mockImplementationOnce(async (id: string) => {
+      useCreateStore.getState().setAudioInput(own)
+      return { id, kind: 'audio', model: 'qwen3-tts', status: 'succeeded', result_url: 'https://storage.example/v.wav', attestation: null, created_at: '', error: null }
+    })
+    await useCloudCreate().makeVoice({ text: 'Hello there', mode: 'speak', voice: 'Serena' })
+    const st = useCreateStore.getState()
+    expect(st.audioInput).toBe(own)
+    expect(st.voiceFromJob).toBeNull()
+    expect(st.gallery).toHaveLength(1)
+  })
+
   it('a failed model keeps the picture and says so', async () => {
     hoisted.meshResult.status = 'failed'
     hoisted.meshResult.error = 'provider error'

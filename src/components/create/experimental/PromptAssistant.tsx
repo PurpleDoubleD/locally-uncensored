@@ -66,11 +66,12 @@ export function PromptAssistant({ onUse, align = 'left' }: {
     setRefining(true)
     setNote('')
     const out = await improvePrompt(draft, refineTarget(kind, family, runModel), own.signal)
-    abort.current = null
-    setRefining(false)
+    if (abort.current === own) { abort.current = null; setRefining(false) }
+    // Stopped, or the keywords or the template changed meanwhile: not this draft's any more.
+    if (own.signal.aborted) return
     if (out.status === 'improved') setRefined(out.prompt)
     else if (out.status === 'unchanged') setNote('The chat model kept the draft as it is.')
-    else if (!own.signal.aborted) setNote('The chat model did not answer. The draft is still yours to use.')
+    else setNote('The chat model did not answer. The draft is still yours to use.')
   }
 
   return (
@@ -102,7 +103,7 @@ export function PromptAssistant({ onUse, align = 'left' }: {
             </div>
             <TextArea
               value={keywords}
-              onChange={(e) => { setKeywords(e.target.value); setRefined(null); setNote('') }}
+              onChange={(e) => { abort.current?.abort(); setKeywords(e.target.value); setRefined(null); setNote('') }}
               placeholder="A few keywords, separated by commas: red fox, snowy forest, dusk"
               rows={2}
               className="w-full resize-none rounded-md bg-white/[0.04] border border-white/[0.08] px-2 py-1.5 t-control text-gray-200 placeholder:text-gray-600 focus:outline-none focus:border-white/20"
@@ -116,7 +117,7 @@ export function PromptAssistant({ onUse, align = 'left' }: {
                   type="button"
                   role="radio"
                   aria-checked={t.id === template.id}
-                  onClick={() => { setTemplateId(t.id); setRefined(null); setNote('') }}
+                  onClick={() => { abort.current?.abort(); setTemplateId(t.id); setRefined(null); setNote('') }}
                   className={cn(
                     'rounded-md border px-2 py-0.5 t-control transition-colors',
                     t.id === template.id ? 'border-white/20 bg-white/[0.07] text-gray-200' : 'border-white/[0.07] text-gray-500 hover:text-gray-300',

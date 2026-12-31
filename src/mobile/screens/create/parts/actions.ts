@@ -3,6 +3,7 @@
  * result sheet, the viewer and the gallery do the same thing for the same
  * button.
  */
+import { claimSource } from '../../../../lib/create/late-input'
 import { useCreateStore, type CreateIntent, type GalleryItem, type ImageRef } from '../../../../stores/createStore'
 import { MAX_BATCH_IMAGES } from '../../../../lib/batch-edit'
 import { galleryLabelShort } from '../../../../lib/render/gallery-label'
@@ -83,13 +84,18 @@ export async function addSourceFiles(files: readonly File[]): Promise<AddResult>
     return { ok: false, message: T.file.undecodable }
   }
   let first: ImageRef
+  const wanted = claimSource()
+  // A newer photo, or a tool without one: this one is not asked for any more.
+  const dropped: AddResult = { ok: true, batch: 0, leftOut: 0, skipped: 0 }
   try {
     first = await loadPhoneImage(usable[0])
   } catch (err) {
-    return { ok: false, message: fileProblemText(err) }
+    return wanted() ? { ok: false, message: fileProblemText(err) } : dropped
   }
-  takeImageAsSource(first, target)
-  if (usable.length < 2 || !toolFacts(target).batch) return { ok: true, batch: 0, leftOut: 0, skipped }
+  if (!wanted()) return dropped
+  // The tool the user stands in now, when it was changed while the photo was read.
+  takeImageAsSource(first, store().intent() === intent ? target : undefined)
+  if (usable.length < 2 || !toolFacts(store().intent()).batch) return { ok: true, batch: 0, leftOut: 0, skipped }
   const taken = usable.slice(0, MAX_BATCH_IMAGES)
   store().setBatchSources(taken.map((f) => mediaRefFrom(f)))
   return { ok: true, batch: taken.length, leftOut: usable.length - taken.length, skipped }
@@ -97,12 +103,15 @@ export async function addSourceFiles(files: readonly File[]): Promise<AddResult>
 
 /** A result of the gallery as the source of `tool`. Fetches the bytes, so it can fail. */
 export async function takeItemAsSource(item: GalleryItem, tool: ToolId): Promise<boolean> {
+  const wanted = claimSource()
   try {
     const blob = await fetchItemBlob(item)
     const ref = await loadPhoneImageFromBlob(blob, `${item.id}.png`)
+    if (!wanted()) return false
     takeImageAsSource(ref, tool)
     return true
   } catch (err) {
+    if (!wanted()) return false
     toast(err instanceof ResultGoneError ? T.result.gone : err instanceof ImageLoadError ? fileProblemText(err) : T.result.gone, { tone: 'error', testid: 'create-source-failed' })
     return false
   }

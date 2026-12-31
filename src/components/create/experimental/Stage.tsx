@@ -26,6 +26,7 @@ import { ICON_STROKE_MARK } from '../../ui/icon-size'
 import { Button } from '../ui/Button'
 import { cn } from '../ui/cn'
 import { loadImageRef } from './loadImage'
+import { claimPlace, claimSource } from '../../../lib/create/late-input'
 import { usePasteImage } from './usePasteImage'
 import { maskTintUrl } from '../canvas/mask-pixels'
 import { mediaRefFrom } from './mediaRef'
@@ -251,8 +252,10 @@ export function Stage({ hub = false, displayed, onOpenMaskEditor, onEditResult, 
     : null
   usePasteImage(stageRef, pasteInto === null ? null : (file) => {
     void (async () => {
+      const wanted = pasteInto === 'source' ? claimSource() : claimPlace('paste', () => useCreateStore.getState().intent())
       try {
         const ref = await loadImageRef(file)
+        if (!wanted()) return
         setPasteError(null)
         if (pasteInto === 'source') setPastedSource(ref)
         else addPastedReference(ref)
@@ -489,10 +492,12 @@ function InputSlot() {
   const adoptFromGallery = async (item: GalleryItem) => {
     setLoading(true)
     setError(null)
+    const wanted = claimSource()
     try {
       const blob = await fetchGalleryItemBlob(item)
       const file = new File([blob], item.filename || 'source.png', { type: blob.type || 'image/png' })
-      setSource(await loadImageRef(file))
+      const ref = await loadImageRef(file)
+      if (wanted()) setSource(ref)
     } catch (err) {
       setError(`Could not load that gallery image: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
@@ -511,8 +516,10 @@ function InputSlot() {
     }
     setLoading(true)
     setError(null)
+    const wanted = claimSource()
     try {
-      setSource(await loadImageRef(file))
+      const ref = await loadImageRef(file)
+      if (wanted()) setSource(ref)
     } catch (err) {
       setError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
@@ -820,8 +827,10 @@ function ChangeImageButton({ onChange }: { onChange: (r: Awaited<ReturnType<type
       return
     }
     setError(null)
+    const wanted = claimSource()
     try {
-      onChange(await loadImageRef(file))
+      const ref = await loadImageRef(file)
+      if (wanted()) onChange(ref)
     } catch (err) {
       setError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`)
     }

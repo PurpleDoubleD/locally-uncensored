@@ -11,6 +11,7 @@ import { useCreateStore, type ImageRef, type ThreeDDetail, type ThreeDWay } from
 import { clipFramesAcross } from '../../../lib/clip-frames'
 import { THREE_D_TEXT as T } from '../../../lib/three/three-d-text'
 import { loadImageRef } from './loadImage'
+import { claimPlace } from '../../../lib/create/late-input'
 import { Segmented } from '../ui/Segmented'
 import { cn } from '../ui/cn'
 import { cloudDetailOf, threeDDetailField } from '../../../lib/three/three-d-models'
@@ -106,9 +107,13 @@ function SideStrip({ maxViews }: { maxViews: number }) {
   }
   const onFile = async (f: File | undefined) => {
     if (!f) return
+    // The way (picture, video, words) clears the sides, and 3D is one tab.
+    const wanted = claimPlace(`threeDSide:${slot}`, () => `${useCreateStore.getState().intent()}|${useCreateStore.getState().threeDWay}`)
     try {
       const ref = await loadImageRef(f)
-      const next = [...views]
+      if (!wanted()) return
+      // The sides as they are now: another one may have come in meanwhile.
+      const next = [...useCreateStore.getState().threeDViews]
       next[slot] = ref
       setViews(next.filter(Boolean))
     } catch (err) {
@@ -175,6 +180,7 @@ function VideoFrames({ maxViews }: { maxViews: number }) {
 
   const onFile = async (f: File | undefined) => {
     if (!f) return
+    const wanted = claimPlace('threeDVideo')
     setReading(true)
     setName(f.name)
     const url = URL.createObjectURL(f)
@@ -185,13 +191,14 @@ function VideoFrames({ maxViews }: { maxViews: number }) {
       for (const [i, b] of blobs.entries()) {
         refs.push(await loadImageRef(new File([b], `${f.name.replace(/\.[^.]+$/, '')}-frame-${i + 1}.jpg`, { type: b.type || 'image/jpeg' })))
       }
+      if (!wanted()) return
       setFrames(refs)
       setPicked(evenPick(refs.length, want))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (wanted()) setError(err instanceof Error ? err.message : String(err))
     } finally {
       URL.revokeObjectURL(url)
-      setReading(false)
+      if (wanted()) setReading(false)
     }
   }
 
