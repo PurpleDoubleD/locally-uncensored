@@ -3,7 +3,7 @@
  *
  * The review panel (Code tab, Ask mode): every hunk has its own Accept and
  * Reject, a decided hunk folds and can be undone, the last decision resolves
- * the file, and the panel closes to one line.
+ * the file. In the transcript only one line stands.
  *
  * Run: npx vitest run src/components/chat/__tests__/review-per-hunk.test.tsx
  */
@@ -18,7 +18,7 @@ const lib = vi.hoisted(() => ({
 }))
 vi.mock('../../../lib/staged-apply', () => lib)
 
-const { StagedChangesPanel } = await import('../StagedChangesPanel')
+const { StagedChangesPanel, StagedChangesBar } = await import('../StagedChangesPanel')
 const { useStagedChangesStore } = await import('../../../stores/stagedChangesStore')
 
 const CHAT = 'chat-review'
@@ -36,14 +36,9 @@ function stageTwoHunks(): string {
   })
 }
 
-function setNarrow(narrow: boolean) {
-  window.matchMedia = ((q: string) => ({ matches: narrow && q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
-}
-
 beforeEach(() => {
   useStagedChangesStore.setState({ byChat: {}, notes: {} })
   Object.values(lib).forEach((f) => f.mockClear())
-  setNarrow(false)
 })
 afterEach(cleanup)
 
@@ -110,28 +105,34 @@ describe('per hunk review', () => {
   })
 })
 
-describe('the one line bar', () => {
-  it('starts closed on a phone width, with Review and Apply all on the line', () => {
-    setNarrow(true)
+describe('the line in the transcript', () => {
+  it('counts, opens the panel, and decides everything at once', () => {
     stageTwoHunks()
     useStagedChangesStore.getState().stage(CHAT, { path: 'b.ts', oldContent: '', newContent: 'x\n', diff: '' })
-    render(createElement(StagedChangesPanel, { chatId: CHAT }))
-    expect(screen.queryByTestId('staged-changes-list')).toBeNull()
-    const bar = screen.getByTestId('staged-changes-header')
+    const onReview = vi.fn()
+    render(createElement(StagedChangesBar, { chatId: CHAT, onReview }))
+    const bar = screen.getByTestId('staged-changes-bar')
     expect(within(bar).getByText('2 changes waiting')).toBeTruthy()
-    expect(within(bar).getByText('Review')).toBeTruthy()
-    expect(within(bar).getByText('Apply all')).toBeTruthy()
-
-    fireEvent.click(within(bar).getByText('Review'))
-    expect(screen.getByTestId('staged-changes-list')).toBeTruthy()
-    expect(within(bar).getByText('Hide')).toBeTruthy()
+    // The diffs are in the panel, not over the transcript.
+    expect(screen.queryByTestId('staged-changes-list')).toBeNull()
+    fireEvent.click(within(bar).getByTestId('staged-changes-review'))
+    expect(onReview).toHaveBeenCalledOnce()
+    fireEvent.click(within(bar).getByTestId('reject-all'))
+    expect(lib.rejectAllStagedChanges).toHaveBeenCalledWith(CHAT)
   })
 
-  it('starts open on a desktop width and can be closed', () => {
+  it('a change that could not be applied opens the panel, where the reason stands', async () => {
     stageTwoHunks()
-    render(createElement(StagedChangesPanel, { chatId: CHAT }))
-    expect(screen.getByTestId('staged-changes-list')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('staged-changes-review'))
-    expect(screen.queryByTestId('staged-changes-list')).toBeNull()
+    lib.applyStagedChange.mockRejectedValueOnce(new Error('disk is full'))
+    const onReview = vi.fn()
+    render(createElement('div', null, createElement(StagedChangesBar, { chatId: CHAT, onReview }), createElement(StagedChangesPanel, { chatId: CHAT })))
+    fireEvent.click(within(screen.getByTestId('staged-changes-bar')).getByTestId('apply-all'))
+    await waitFor(() => expect(onReview).toHaveBeenCalled())
+    expect(screen.getByTestId('staged-change').textContent).toContain('disk is full')
+  })
+
+  it('is not there when nothing waits', () => {
+    render(createElement(StagedChangesBar, { chatId: CHAT, onReview: () => {} }))
+    expect(screen.queryByTestId('staged-changes-bar')).toBeNull()
   })
 })

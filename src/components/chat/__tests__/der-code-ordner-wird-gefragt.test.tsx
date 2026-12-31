@@ -28,7 +28,7 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react'
 // seconds a test has (red three times in full runs on 08.10.2026).
 import * as backend from '../../../api/backend'
 import { useCodexStore } from '../../../stores/codexStore'
-import { ExplorerPanel } from '../ExplorerPanel'
+import { FilesView } from '../../panel/FilesView'
 
 describe('die Code-Reiter-Kopfzeile fragt den gemerkten Ordner zuerst', () => {
   afterEach(() => {
@@ -53,7 +53,7 @@ describe('die Code-Reiter-Kopfzeile fragt den gemerkten Ordner zuerst', () => {
     // Installation nicht mehr kennt (geleerte Daten, frischer Rechner).
     useCodexStore.setState({ workingDirectory: '/Users/x/stale-project' })
 
-    render(createElement(ExplorerPanel, { onApprovePlan: () => {} }))
+    render(createElement(FilesView, { surface: 'code', width: 340 }))
 
     // Bis die Ablehnung da ist, nicht eine feste Zeit lang.
     const fehler = await screen.findByTestId('explorer-error')
@@ -75,7 +75,7 @@ describe('die Code-Reiter-Kopfzeile fragt den gemerkten Ordner zuerst', () => {
     })
     useCodexStore.setState({ workingDirectory: '/Users/x/still-allowed' })
 
-    render(createElement(ExplorerPanel, { onApprovePlan: () => {} }))
+    render(createElement(FilesView, { surface: 'code', width: 340 }))
 
     await waitFor(() => {
       expect(fsListCalls, 'fs_list wurde nie gerufen, obwohl der Ordner erlaubt ist').toContain(

@@ -141,6 +141,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
   // Shows its keys, Ctrl+, (Cmd+, on a Mac), GH #342.
   out.push({ id: 'view-settings', label: 'Settings', group: GROUP_VIEW, keys: ctx.keysFor('open-settings'), run: () => ctx.setView('settings') })
   out.push({ id: 'toggle-sidebar', label: 'Toggle sidebar', group: GROUP_VIEW, run: ctx.toggleSidebar })
+  out.push(withKeys('toggle-panel', 'Toggle right panel', GROUP_VIEW))
   out.push(withKeys('toggle-theme', 'Toggle dark/light mode', GROUP_VIEW))
 
   // Modellwechsel. Das aktive Modell bekommt keinen Eintrag — er täte nichts.

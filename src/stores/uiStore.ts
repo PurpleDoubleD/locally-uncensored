@@ -27,44 +27,6 @@ export type CloudTeaserTarget =
     }
   | { surface: 'create-model'; kind: 'image' | 'video'; modelId: string }
 
-/** Explorer panel geometry (2.6.6 C3). 280px is wide enough for a nested
- *  path, 200 is the floor where names stop being readable, and the ceiling is
- *  half the window so the panel can never eat the transcript. */
-export const EXPLORER_DEFAULT_WIDTH = 280
-export const EXPLORER_MIN_WIDTH = 200
-
-/** Clamp a dragged width against the current window. Pure so the drag maths
- *  is testable without a DOM. */
-export function clampExplorerWidth(width: number, viewportWidth: number): number {
-  if (!Number.isFinite(width)) return EXPLORER_DEFAULT_WIDTH
-  const half = Math.floor((Number.isFinite(viewportWidth) ? viewportWidth : 0) / 2)
-  const max = Math.max(EXPLORER_MIN_WIDTH, half)
-  return Math.round(Math.min(Math.max(width, EXPLORER_MIN_WIDTH), max))
-}
-
-/**
- * Geometrie des Agenten-Panels (2.6.8).
- *
- * Schmaler als der Explorer: dort steht ein verschachtelter Pfad, hier eine
- * Zielzeile und ein Zustand. 240 statt 280, Boden 180.
- *
- * Die Klemme ist bewusst DIESELBE Rechnung wie beim Explorer und keine
- * gemeinsame Funktion mit zwei Parametersaetzen: die beiden Panels teilen
- * heute die Regel "nie mehr als das halbe Fenster", aber nicht ihren Grund.
- * Ein Explorer darf breit werden, weil Pfade lang sind; dieses Panel soll es
- * gar nicht wollen. Eine geteilte Funktion haette die zweite Begruendung
- * unsichtbar gemacht.
- */
-export const AGENT_PANEL_DEFAULT_WIDTH = 240
-export const AGENT_PANEL_MIN_WIDTH = 180
-
-export function clampAgentPanelWidth(width: number, viewportWidth: number): number {
-  if (!Number.isFinite(width)) return AGENT_PANEL_DEFAULT_WIDTH
-  const half = Math.floor((Number.isFinite(viewportWidth) ? viewportWidth : 0) / 2)
-  const max = Math.max(AGENT_PANEL_MIN_WIDTH, half)
-  return Math.round(Math.min(Math.max(width, AGENT_PANEL_MIN_WIDTH), max))
-}
-
 /**
  * Geometrie der Chatspalte links (D1, 02.09.2026).
  *
@@ -77,10 +39,9 @@ export function clampAgentPanelWidth(width: number, viewportWidth: number): numb
  * anpassen koennen. `--ui-scale` hilft nicht, denn `zoom` skaliert Kasten und
  * Text gemeinsam und aendert das VERHAELTNIS nicht.
  *
- * EIN DRITTEL statt der Haelfte, die Explorer und Agenten-Panel nehmen, und
- * das ist keine Nachlaessigkeit: die beiden sind ARBEITSFLAECHEN, ein
- * verschachtelter Pfad darf lang sein, eine Agentenzeile auch. Diese Spalte
- * ist NAVIGATION. Eine Navigation, die das halbe Fenster nimmt, hat den Zweck
+ * EIN DRITTEL, und damit weniger, als das rechte Panel nehmen darf
+ * (sidePanelStore.ts): das ist eine ARBEITSFLAECHE, diese Spalte ist
+ * NAVIGATION. Eine Navigation, die das halbe Fenster nimmt, hat den Zweck
  * verfehlt, fuer den man sie aufzieht.
  *
  * Dazu eine absolute Decke: ein Sitzungsname braucht nie mehr als 480 px, und
@@ -106,16 +67,15 @@ export function clampSidebarWidth(width: number, viewportWidth: number): number 
  *
  * Die Klemmen oben liefen nur beim ZIEHEN. Ein Fenster, das schmal startet
  * oder schmal gezogen wird, behielt die gespeicherte Breite: die Chatspalte
- * blieb bei ~290 px und der Verlauf daneben wurde ein 30-px-Streifen, im
- * Code-Reiter blieb der Explorer offen und der Composer stapelte seine
- * Knoepfe senkrecht.
+ * blieb bei ~290 px und der Verlauf daneben wurde ein 30-px-Streifen.
  *
- * Unter dieser Breite starten beide Seitenpanels zugeklappt. Das ist ein
+ * Unter dieser Breite startet die Chatspalte zugeklappt, und das rechte Panel
+ * auch (sidePanelStore.ts, `narrowOpen`). Das ist ein
  * Zustand des FENSTERS, keine Vorliebe: die gespeicherte Wahl fuer breite
  * Fenster liegt solange in `narrowStash`, `partialize` schreibt sie statt des
  * schmalen Werts, und beim Breiterwerden kommt sie zurueck. Wer im schmalen
  * Fenster ein Panel ausdruecklich aufklappt, bekommt es als Ueberlagerung
- * (Sidebar.tsx, ExplorerPanel.tsx), der Verlauf darunter behaelt seine Breite.
+ * (Sidebar.tsx, SidePanel.tsx), der Verlauf darunter behaelt seine Breite.
  * 640 ist die `sm`-Stufe von Tailwind, dieselbe Grenze, ab der die App
  * ueberhaupt zwei Spalten nebeneinander tragen will.
  */
@@ -138,13 +98,11 @@ export function isNarrowViewport(viewportWidth: number): boolean {
 /** Die Wahl fuer breite Fenster, waehrend das Fenster schmal ist. */
 export interface NarrowStash {
   sidebarOpen: boolean
-  explorerCollapsed: boolean
 }
 
 export interface ViewportSlice {
   viewportWidth: number
   sidebarOpen: boolean
-  explorerCollapsed: boolean
   narrowStash: NarrowStash | null
 }
 
@@ -160,15 +118,13 @@ export function fitPanelsToViewport(state: ViewportSlice, viewportWidth: number)
     return {
       viewportWidth: vw,
       sidebarOpen: false,
-      explorerCollapsed: true,
-      narrowStash: { sidebarOpen: state.sidebarOpen, explorerCollapsed: state.explorerCollapsed },
+      narrowStash: { sidebarOpen: state.sidebarOpen },
     }
   }
   if (!state.narrowStash) return { ...state, viewportWidth: vw }
   return {
     viewportWidth: vw,
     sidebarOpen: state.narrowStash.sidebarOpen,
-    explorerCollapsed: state.narrowStash.explorerCollapsed,
     narrowStash: null,
   }
 }
@@ -203,14 +159,6 @@ interface UIState {
   cloudOfferDismissed: boolean
   /** Breite der Chatspalte links in px, persistiert. */
   sidebarWidth: number
-  /** Agent panel width in px, persisted. */
-  agentPanelWidth: number
-  /** Agent panel collapsed to its rail, persisted. */
-  agentPanelCollapsed: boolean
-  /** Explorer panel width in px, persisted. */
-  explorerWidth: number
-  /** Explorer panel collapsed to its rail, persisted. */
-  explorerCollapsed: boolean
   /** Current window width in px (fitToViewport). Never persisted. */
   viewportWidth: number
   /** The wide-window choice while the window is narrow, see
@@ -257,10 +205,6 @@ interface UIState {
   setPendingCloudModel: (name: string | null) => void
   setCloudOfferDismissed: (dismissed: boolean) => void
   setSidebarWidth: (width: number, viewportWidth: number) => void
-  setAgentPanelWidth: (width: number, viewportWidth: number) => void
-  setAgentPanelCollapsed: (collapsed: boolean) => void
-  setExplorerWidth: (width: number, viewportWidth: number) => void
-  setExplorerCollapsed: (collapsed: boolean) => void
   /** Re-fit the side panels to the window (AppShell, on mount and resize). */
   fitToViewport: (viewportWidth: number) => void
 }
@@ -316,12 +260,6 @@ export const useUIStore = create<UIState>()(
       pendingCloudModel: null,
       cloudOfferDismissed: false,
       sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
-      agentPanelWidth: AGENT_PANEL_DEFAULT_WIDTH,
-      // Zugeklappt ist die Vorgabe: das Panel soll sich melden, wenn etwas
-      // laeuft, und sonst keinen Platz nehmen.
-      agentPanelCollapsed: true,
-      explorerWidth: EXPLORER_DEFAULT_WIDTH,
-      explorerCollapsed: false,
       viewportWidth: readViewportWidth(),
       narrowStash: null,
       settingsFocus: null,
@@ -359,18 +297,11 @@ export const useUIStore = create<UIState>()(
       setSidebarWidth: (width, viewportWidth) =>
         set({ sidebarWidth: clampSidebarWidth(width, viewportWidth) }),
 
-      setAgentPanelWidth: (width, viewportWidth) =>
-        set({ agentPanelWidth: clampAgentPanelWidth(width, viewportWidth) }),
-      setAgentPanelCollapsed: (collapsed) => set({ agentPanelCollapsed: collapsed }),
-      setExplorerWidth: (width, viewportWidth) =>
-        set({ explorerWidth: clampExplorerWidth(width, viewportWidth) }),
-      setExplorerCollapsed: (collapsed) => set({ explorerCollapsed: collapsed }),
       fitToViewport: (viewportWidth) =>
         set((state) => {
           const next = fitPanelsToViewport(state, viewportWidth)
           return next.viewportWidth === state.viewportWidth &&
             next.sidebarOpen === state.sidebarOpen &&
-            next.explorerCollapsed === state.explorerCollapsed &&
             next.narrowStash === state.narrowStash
             ? state
             : next
@@ -392,23 +323,13 @@ export const useUIStore = create<UIState>()(
       // otherwise reopen on whatever tab was left behind, or come up with the
       // cloud gate on screen.
       partialize: (state) => ({
-        // The two explorer fields (plan C3 / R1).
-        explorerWidth: state.explorerWidth,
-        // Im schmalen Fenster die Wahl fuer breite Fenster, nicht der
-        // erzwungene Zustand (NARROW_VIEWPORT_WIDTH): sonst kaeme nach einem
-        // Neustart im breiten Fenster alles zugeklappt hoch.
-        explorerCollapsed: state.narrowStash?.explorerCollapsed ?? state.explorerCollapsed,
         // Joined in the web-parity round: the rail-or-list choice is a stated
         // preference ("I want the rail" / "I want the list"), and the app
-        // would forget it on every restart otherwise.
+        // would forget it on every restart otherwise. Im schmalen Fenster die
+        // Wahl fuer breite Fenster, nicht der erzwungene Zustand
+        // (NARROW_VIEWPORT_WIDTH).
         sidebarOpen: state.narrowStash?.sidebarOpen ?? state.sidebarOpen,
-        // 2.6.8: die zwei Felder des Agenten-Panels. Geometrie ist eine
-        // Vorliebe und ueberlebt einen Neustart; die AUFGABEN selbst tun das
-        // ausdruecklich nicht (siehe agentTaskStore), ein wiederhergestelltes
-        // "laeuft" waere eine Luege ueber den Zustand der Maschine.
-        agentPanelWidth: state.agentPanelWidth,
-        agentPanelCollapsed: state.agentPanelCollapsed,
-        // Dieselbe Begruendung: eine gezogene Spaltenbreite ist eine Vorliebe.
+        // Eine gezogene Spaltenbreite ist eine Vorliebe.
         // Ohne diese Zeile waere jede Ziehbewegung beim naechsten Start
         // vergessen, der haeufigste Weg, so eine Funktion nutzlos zu machen.
         sidebarWidth: state.sidebarWidth,

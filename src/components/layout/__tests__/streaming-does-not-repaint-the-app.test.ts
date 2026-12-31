@@ -206,7 +206,7 @@ describe('ChatView subscribes to what it paints', () => {
 
 describe('AppShell subscribes to what it paints', () => {
   it('no whole-store uiStore subscription — the resize handle writes to it', () => {
-    // ExplorerPanel's divider calls setExplorerWidth on every pointermove.
+    // The chat list's divider calls setSidebarWidth on every pointermove.
     // With `useUIStore()` here, that re-rendered Titlebar, Header, Sidebar and
     // the whole active view at pointer-event frequency.
     expect(appShell).not.toMatch(/useUIStore\(\)/)

@@ -103,6 +103,7 @@ describe('which keys are kept', () => {
       'lu_comfy_notice': 'desktop only',
       'lu_release_notes': 'which notes were read: shown once more at worst',
       'locally-uncensored-ui': 'window geometry of the desktop',
+      'lu-side-panel': 'desktop only (4.0.0): width and tab of the right panel; the phone has screens instead',
       'locally-uncensored-codex': 'desktop only',
       'locally-uncensored-mcp-servers': 'desktop only',
       'locally-uncensored-agent': 'a key of an older build',

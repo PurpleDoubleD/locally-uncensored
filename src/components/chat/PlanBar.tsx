@@ -148,6 +148,20 @@ interface Props {
   onContinue?: (text: string) => void
 }
 
+/**
+ * Is anything still running in this conversation. Both sources are subscribed
+ * on their own so the list redraws when the run ends; the verdict comes from
+ * `run-idle.ts` (AS-08). `generating` alone is the half that the coding
+ * agent's stop clears first. Shared with the Tasks view of the right panel.
+ */
+export function useRunActive(conversationId: string | null | undefined): boolean {
+  const generating = useGenerationStore((s) => (conversationId ? s.generating[conversationId] === true : false))
+  const threadStatus = useCodexStore((s) => (conversationId ? s.threads[conversationId]?.status : undefined))
+  return isActiveCodexStatus(
+    runStatusFrom(generating, threadStatus, isRunStopped(conversationId), isRunQueued(conversationId)),
+  )
+}
+
 export function PlanBar({ conversationId, onContinue }: Props) {
   const todos = useTodoStore((s) => (conversationId ? s.byConversation[conversationId] : undefined))
   // Ticking off every step is not the same as the work being on disk. In
@@ -155,15 +169,7 @@ export function PlanBar({ conversationId, onContinue }: Props) {
   // done" on a run whose six file changes had all been refused (2026-08-11).
   const pending = useStagedChangesStore((s) => (conversationId ? (s.byChat[conversationId]?.length ?? 0) : 0))
   const clearTodos = useTodoStore((s) => s.clearTodos)
-  // Is anything still running in this conversation. Both sources subscribed
-  // on their own so the list redraws when the run ends; the verdict comes from
-  // `run-idle.ts` (AS-08). `generating` alone is the half that the coding
-  // agent's stop clears first.
-  const generating = useGenerationStore((s) => (conversationId ? s.generating[conversationId] === true : false))
-  const threadStatus = useCodexStore((s) => (conversationId ? s.threads[conversationId]?.status : undefined))
-  const runActive = isActiveCodexStatus(
-    runStatusFrom(generating, threadStatus, isRunStopped(conversationId), isRunQueued(conversationId)),
-  )
+  const runActive = useRunActive(conversationId)
   // Once the user writes again the plan leaves the chat and keeps a folded
   // row at its answer (lib/plan-pin.ts). A boolean, so a streaming answer does
   // not redraw the list on every token.
@@ -291,10 +297,16 @@ export function PlanBar({ conversationId, onContinue }: Props) {
 /** The steps, one row each: a tick when done, the spinner on the one that
  *  runs, an open circle otherwise. Shared by the pinned plan and the folded
  *  row it leaves in the transcript. */
-function PlanSteps({ todos, states, runActive }: { todos: TodoItem[]; states: PlanRowState[]; runActive: boolean }) {
+export function PlanSteps({ todos, states, runActive, full }: {
+  todos: TodoItem[]
+  states: PlanRowState[]
+  runActive: boolean
+  /** In the panel every step shows; pinned in the chat the list is capped. */
+  full?: boolean
+}) {
   return (
     // Capped so a fifteen-step plan cannot cover the transcript it pins to.
-    <ul className="mt-1 space-y-0.5 max-h-56 overflow-y-auto scrollbar-thin" data-testid="plan-steps">
+    <ul className={`mt-1 space-y-0.5 ${full ? '' : 'max-h-56 overflow-y-auto scrollbar-thin'}`} data-testid="plan-steps">
       {todos.map((t, i) => {
         const state = states[i]
         const halted = !runActive && t.status === 'in_progress'

@@ -1520,6 +1520,15 @@ pub fn run() {
             commands::bg_tasks::shell_task_status,
             commands::bg_tasks::shell_task_kill,
             commands::bg_tasks::shell_task_list,
+            // 4.0.0: the Terminal view of the right panel, the user's own shell.
+            #[cfg(desktop)]
+            commands::pty::pty_open,
+            #[cfg(desktop)]
+            commands::pty::pty_write,
+            #[cfg(desktop)]
+            commands::pty::pty_resize,
+            #[cfg(desktop)]
+            commands::pty::pty_close,
             // 314: approvals for shell_execute, execute_code and shell_task_start.
             #[cfg(desktop)]
             agent_approval::agent_approval_status,

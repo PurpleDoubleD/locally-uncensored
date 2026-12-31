@@ -25,8 +25,8 @@
  *     INSIDE the transcript, on every surface (MessageList for Chat and Agent,
  *     CodexView's transcript for Code). David, 13.11.2026: like the Claude Code
  *     desktop app. It is part of the conversation, not of the prompt box.
- *   - Approve-and-run (PlanApprovalBar): the BOTTOM of the Explorer column on
- *     Code, below the tree and the file preview.
+ *   - Approve-and-run (PlanApprovalBar) and the same list once more: the Tasks
+ *     view of the right panel (4.0.0; until then the bottom of the Explorer).
  *
  * Run: npx vitest run src/components/chat/__tests__/the-prompt-window-is-the-prompt-window.test.ts
  */
@@ -44,7 +44,7 @@ const THE_RULE =
 
 const WHERE_IT_BELONGS =
   'The plan has a home: pinned under the newest message inside the transcript (PlanBar in ' +
-  'MessageList and in CodexView\'s transcript), and Approve-and-run at the bottom of the Explorer column. Put it there.'
+  'MessageList and in CodexView\'s transcript), and Approve-and-run in the Tasks view of the right panel. Put it there.'
 
 /** Every component file under src/components, by component name. */
 function componentFiles(dir: string, out: Record<string, string> = {}): Record<string, string> {
@@ -221,41 +221,22 @@ describe('and nothing sits immediately at the prompt box either', () => {
     expect(src).not.toMatch(/PlanApprovalBar/)
     // The approve callback still leaves from here, because this view owns the
     // send. Losing this line would leave an Approve button that runs nothing.
-    expect(src).toMatch(/<ExplorerPanel onApprovePlan=\{\(text\) => sendInstruction\(text\)\} \/>/)
+    expect(src).toMatch(/<SidePanel surface="code" onApprovePlan=\{\(text\) => sendInstruction\(text\)\} \/>/)
   })
 })
 
-describe('the Code panel keeps the approval card at the bottom', () => {
-  // 2026-08-22: the plan sitting at the TOP of the column made no sense
-  // to him. Files first, plan as the footer of the column.
-  const src = readFileSync(resolve(CHAT, 'ExplorerPanel.tsx'), 'utf8')
-  const tree = src.indexOf('{rows.map((row) => {')
-  const preview = src.indexOf('<FilePreview')
-  const approval = src.indexOf('<PlanApprovalBar')
-  // The progress list left this column (CA, 13.11.2026); only the approval
-  // card is still here, and the column does not repeat the list.
-  it('without the progress list', () => {
-    expect(src).not.toMatch(/<PlanBar\b/)
+describe('the right panel holds the approval card', () => {
+  const tasks = readFileSync(resolve(COMPONENTS, 'panel/TasksView.tsx'), 'utf8')
+  const panel = readFileSync(resolve(COMPONENTS, 'panel/SidePanel.tsx'), 'utf8')
+
+  it('in its Tasks view, handed the send of the Code view', () => {
+    expect(tasks).toMatch(/<PlanApprovalBar onApprove=\{onApprovePlan\} \/>/)
+    expect(panel).toMatch(/<TasksView onApprovePlan=\{onApprovePlan\} \/>/)
   })
 
-  it('below the file tree', () => {
-    expect(tree).toBeGreaterThan(-1)
-    expect(approval).toBeGreaterThan(tree)
-  })
-
-  it('below the file preview, so it is the last section in the column', () => {
-    expect(preview).toBeGreaterThan(-1)
-    expect(approval).toBeGreaterThan(preview)
-  })
-
-  it('with the approval card, which came down from the composer with it', () => {
-    expect(src).toMatch(/<PlanApprovalBar onApprove=\{onApprovePlan\} \/>/)
-  })
-
-  it('and a collapsed column still says a plan is waiting', () => {
-    // The column can be collapsed to a 7px rail. Without this the only
-    // Approve-and-run button in the app would be unreachable.
-    expect(src).toMatch(/data-testid="explorer-plan-waiting"/)
-    expect(src).toMatch(/A plan is waiting for your approval/)
+  it('and a folded panel still says a plan is waiting', () => {
+    // Without this the only Approve-and-run button in the app would be out of
+    // reach. That it shows: panel/__tests__/side-panel.test.tsx.
+    expect(panel).toMatch(/A plan is waiting for your approval/)
   })
 })

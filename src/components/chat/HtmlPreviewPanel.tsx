@@ -7,8 +7,10 @@ import { usePreviewSource } from './usePreviewSource'
 interface Props {
   code: string
   language?: string
-  /** Inline under the code block, or filling the modal. */
-  variant: 'inline' | 'modal'
+  /** Inline under the code block, filling the modal, or in the right panel. */
+  variant: 'inline' | 'modal' | 'panel'
+  /** The name of the page, shown in the panel. */
+  title?: string
   onClose: () => void
   onExpand?: () => void
 }
@@ -22,7 +24,7 @@ const ICON_BTN =
  * opaque origin and no network; the globe switch opens https for this one page
  * after a second, explicit yes, and closing the preview forgets it.
  */
-export function HtmlPreviewPanel({ code, language, variant, onClose, onExpand }: Props) {
+export function HtmlPreviewPanel({ code, language, variant, title, onClose, onExpand }: Props) {
   const [viewport, setViewport] = useState<Viewport>('desktop')
   const [reloadKey, setReloadKey] = useState(0)
   const [allowNetwork, setAllowNetwork] = useState(false)
@@ -37,7 +39,8 @@ export function HtmlPreviewPanel({ code, language, variant, onClose, onExpand }:
   return (
     <div className="flex flex-col min-h-0 h-full font-sans" data-testid="html-preview-panel" data-network={allowNetwork ? 'on' : 'off'}>
       <div className="flex items-center justify-between gap-2 px-2 py-1 border-b border-gray-200 dark:border-white/5 bg-gray-50 dark:bg-white/[0.03]">
-        <ViewportSwitcher viewport={viewport} onChange={setViewport} compact={variant === 'inline'} />
+        <ViewportSwitcher viewport={viewport} onChange={setViewport} compact={variant !== 'modal'} />
+        {title && <span className="t-micro min-w-0 flex-1 truncate text-gray-800 dark:text-gray-300" title={title}>{title}</span>}
         <div className="flex items-center gap-0.5">
           <button
             onClick={toggleNetwork}

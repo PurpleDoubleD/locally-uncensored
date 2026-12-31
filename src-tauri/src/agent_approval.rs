@@ -945,6 +945,29 @@ async fn system_yes(title: &str, body: &str, yes: &str, no: &str) -> bool {
         || matches!(&answer, rfd::MessageDialogResult::Custom(label) if label == yes)
 }
 
+/// The user opens a terminal of their own (commands/pty.rs). With the guard
+/// off nothing changes. With it on, in either position, a window of the
+/// system asks: a shell answers no approval for what is typed into it, so a
+/// script in the WebView must not be able to open one.
+#[cfg(desktop)]
+pub(crate) async fn allow_terminal(folder: &Path) -> Result<(), String> {
+    if current().mode == Mode::Off {
+        return Ok(());
+    }
+    if let Some(why) = crate::agent_sandbox::ask_window_missing() {
+        return Err(format!("Not opened: {why}"));
+    }
+    let body = format!(
+        "LU wants to open a terminal in:\n\n{}\n\nCommands typed there run without LU's approval. Allow it only if you just started a terminal in LU.",
+        shorten(&folder.display().to_string(), 300)
+    );
+    if system_yes("Open a terminal?", &body, "Open", "Don't open").await {
+        Ok(())
+    } else {
+        Err("The terminal was not opened.".into())
+    }
+}
+
 #[cfg(desktop)]
 fn status() -> Status {
     let s = current();

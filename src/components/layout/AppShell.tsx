@@ -149,8 +149,8 @@ export function AppShell() {
   useRemoteRecovery()
   useRemoteAnywhere()
   // Targeted, NOT `useUIStore()`. A whole-store subscription here put the
-  // entire app tree behind every uiStore write — and the explorer's resize
-  // handle writes `explorerWidth` on every pointermove, so dragging the
+  // entire app tree behind every uiStore write — and the chat list's resize
+  // handle writes `sidebarWidth` on every pointermove, so dragging the
   // divider re-rendered Titlebar, Header, Sidebar and the whole active view at
   // pointer-event frequency. Only `currentView` matters to this component.
   const currentView = useUIStore((s) => s.currentView)

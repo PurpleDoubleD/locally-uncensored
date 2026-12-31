@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Check, X, ChevronDown, ChevronRight, FileText, Undo2 } from 'lucide-react'
+import { create } from 'zustand'
+import { Check, X, FileText, Undo2 } from 'lucide-react'
 import { useStagedChangesStore, type StagedChange } from '../../stores/stagedChangesStore'
 import { applyStagedChange, rejectStagedChange, rejectAllStagedChanges } from '../../lib/staged-apply'
 import { displayPath } from '../../lib/diff'
 import { buildHunks, type Hunk, type HunkLine } from '../../lib/hunks'
 import { log } from '../../lib/logger'
 import { HINWEIS_TEXT, HINWEIS_ZEILE } from '../../lib/hinweis'
-import { DIFF_TONE, DIFF_LINE_NO, DIFF_ADDED_COUNT, DIFF_REMOVED_COUNT, DIFF_SURFACE, DIFF_HUNK_HEAD } from './diff-tones'
+import { DIFF_TONE, DIFF_LINE_NO, DIFF_ADDED_COUNT, DIFF_REMOVED_COUNT, DIFF_HUNK_HEAD } from './diff-tones'
 
 interface Props {
   /** Active conversation id — the panel scopes itself to this chat. */
@@ -14,8 +15,8 @@ interface Props {
 }
 
 /**
- * The review of Codex's staged `file_write` / `file_edit` calls (Ask mode),
- * at the top of the Code transcript.
+ * The review of the coding agent's staged `file_write` / `file_edit` calls
+ * (Ask mode): one line in the transcript, the diffs in the right panel.
  *
  * Review like an editor does it: every hunk of a file can be accepted or
  * rejected on its own, a file as a whole, or everything at once. Applying a
@@ -38,16 +39,6 @@ const EMPTY_CHANGES: readonly StagedChange[] = Object.freeze([])
  *  otherwise stall the transcript. */
 const MAX_LINES_PER_FILE = 160
 
-/** A phone width starts closed: the open list would push the transcript
- *  off the screen (375 px shot, 3.1.0 review). */
-function startsOpen(): boolean {
-  try {
-    return !(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 639px)').matches)
-  } catch {
-    return true
-  }
-}
-
 // The hunk buttons show on hover where there is hover and room; on touch and
 // narrow screens there is no hover, so they stay visible.
 const HOVER_ONLY =
@@ -55,13 +46,18 @@ const HOVER_ONLY =
   '[@media(hover:hover)_and_(min-width:640px)]:group-hover/hunk:opacity-100 ' +
   '[@media(hover:hover)_and_(min-width:640px)]:group-focus-within/hunk:opacity-100'
 
-export function StagedChangesPanel({ chatId }: Props) {
+/** Why a change could not be applied, by change. Shared, because Apply all is
+ *  also in the transcript's line and the reason stands at the file. */
+const useApplyErrors = create<{ byId: Record<string, string> }>(() => ({ byId: {} }))
+
+/** What the review can do, for the line in the transcript and the list in the
+ *  panel alike. */
+function useStagedReview(chatId: string | null) {
   const changes = useStagedChangesStore((s) =>
     chatId ? s.byChat[chatId] ?? EMPTY_CHANGES : EMPTY_CHANGES,
   ) as StagedChange[]
-  const [expanded, setExpanded] = useState(startsOpen)
   const [applying, setApplying] = useState<Set<string>>(new Set())
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const errors = useApplyErrors((s) => s.byId)
 
   const totals = useMemo(() => {
     let added = 0
@@ -75,15 +71,13 @@ export function StagedChangesPanel({ chatId }: Props) {
     return { added, removed }
   }, [changes])
 
-  if (!chatId || changes.length === 0) return null
-
   async function applyOne(change: StagedChange) {
     if (!chatId) return
     setApplying((prev) => new Set(prev).add(change.id))
-    setErrors((prev) => {
-      if (!(change.id in prev)) return prev
-      const { [change.id]: _gone, ...rest } = prev
-      return rest
+    useApplyErrors.setState((s) => {
+      if (!(change.id in s.byId)) return s
+      const { [change.id]: _gone, ...rest } = s.byId
+      return { byId: rest }
     })
     try {
       await applyStagedChange(chatId, change)
@@ -93,7 +87,7 @@ export function StagedChangesPanel({ chatId }: Props) {
       // is REFUSED, and the reason is the whole point.
       log.error('[StagedChangesPanel] apply failed', { err: e })
       const message = e instanceof Error ? e.message : String(e)
-      setErrors((prev) => ({ ...prev, [change.id]: message }))
+      useApplyErrors.setState((s) => ({ byId: { ...s.byId, [change.id]: message } }))
     } finally {
       setApplying((prev) => {
         const next = new Set(prev)
@@ -139,82 +133,101 @@ export function StagedChangesPanel({ chatId }: Props) {
     else void applyOne(latest)
   }
 
-  const count = changes.length
-  return (
-    // Neutral skin like the other sections of the column; the count is the
-    // signal (`lib/hinweis.ts`).
-    <div className="shrink-0 border-b border-gray-200 dark:border-white/[0.04]" data-testid="staged-changes-panel">
-      {/* One line, open or closed: what waits, Review, Reject all, Apply all.
-          Apply all and Reject all live here and not under the list, so they
-          never scroll away with the diffs (t14 on the box, 2026-09-06). */}
-      <div className="flex items-center gap-1 px-2 py-1" data-testid="staged-changes-header">
-        <button
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded py-0.5 text-left hover:bg-gray-100/70 dark:hover:bg-white/[0.04] transition-colors"
-          data-testid="staged-changes-toggle"
-        >
-          {expanded ? (
-            <ChevronDown size={12} className="shrink-0 hidden sm:block text-gray-500 dark:text-gray-400" />
-          ) : (
-            <ChevronRight size={12} className="shrink-0 hidden sm:block text-gray-500 dark:text-gray-400" />
-          )}
-          <FileText size={12} className="shrink-0 hidden sm:block text-gray-500 dark:text-gray-400" />
-          <span className="t-micro font-semibold truncate text-gray-800 dark:text-gray-200">
-            {count} {count === 1 ? 'change' : 'changes'} waiting
-          </span>
-          <span className="t-mono shrink-0 hidden sm:inline">
-            {totals.added > 0 && <span className={DIFF_ADDED_COUNT}>+{totals.added}</span>}
-            {totals.removed > 0 && <span className={`${DIFF_REMOVED_COUNT} pl-1`}>-{totals.removed}</span>}
-          </span>
-        </button>
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="shrink-0 px-1.5 py-1 rounded t-micro font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/[0.06] transition-colors"
-          data-testid="staged-changes-review"
-        >
-          {expanded ? 'Hide' : 'Review'}
-        </button>
-        <button
-          onClick={rejectAll}
-          title="Reject all"
-          aria-label="Reject all"
-          // Closed on a phone the bar is "N changes waiting, Review, Apply all";
-          // Reject all joins once the list is open.
-          className={`shrink-0 items-center gap-1 px-1.5 py-1 rounded t-micro font-medium text-gray-600 ${expanded ? 'flex' : 'hidden sm:flex'} hover:text-red-700 hover:bg-red-50 dark:text-gray-300 dark:hover:text-red-300 dark:hover:bg-red-500/10 transition-colors`}
-          data-testid="reject-all"
-        >
-          <X size={12} />
-          <span className="hidden sm:inline">Reject all</span>
-        </button>
-        <button
-          onClick={applyAll}
-          className="shrink-0 px-2 py-1 rounded-md t-micro font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-          data-testid="apply-all"
-        >
-          Apply all
-        </button>
-      </div>
+  return { changes, totals, applying, errors, applyOne, applyAll, rejectOne, rejectAll, decide }
+}
 
-      {/* The list scrolls inside a cap. Without it two staged files with
-          long diffs took the whole column and the shell approval card below
-          sat behind the composer (t10 on the box, 2026-09-06). With the
-          header line the panel stays under ~40 % of the window. */}
-      {expanded && (
-        <div className="px-1.5 pb-2 space-y-1.5 max-h-[30vh] sm:max-h-[36vh] overflow-y-auto scrollbar-thin" data-testid="staged-changes-list">
-          {changes.map((change) => (
-            <StagedFile
-              key={change.id}
-              change={change}
-              busy={applying.has(change.id)}
-              error={errors[change.id]}
-              onAccept={() => applyOne(change)}
-              onReject={() => rejectOne(change)}
-              onDecide={(hunk, d) => decide(change, hunk, d)}
-            />
-          ))}
-        </div>
-      )}
+function CountLine({ count, totals }: { count: number; totals: { added: number; removed: number } }) {
+  return (
+    <>
+      <span className="t-micro truncate font-semibold text-gray-800 dark:text-gray-200">
+        {count} {count === 1 ? 'change' : 'changes'} waiting
+      </span>
+      <span className="t-mono hidden shrink-0 sm:inline">
+        {totals.added > 0 && <span className={DIFF_ADDED_COUNT}>+{totals.added}</span>}
+        {totals.removed > 0 && <span className={`${DIFF_REMOVED_COUNT} pl-1`}>-{totals.removed}</span>}
+      </span>
+    </>
+  )
+}
+
+function AllButtons({ onRejectAll, onApplyAll }: { onRejectAll: () => void; onApplyAll: () => void }) {
+  return (
+    <>
+      <button
+        onClick={onRejectAll}
+        title="Reject all"
+        aria-label="Reject all"
+        className="flex shrink-0 items-center gap-1 px-1.5 py-1 rounded t-micro font-medium text-gray-600 hover:text-red-700 hover:bg-red-50 dark:text-gray-300 dark:hover:text-red-300 dark:hover:bg-red-500/10 transition-colors"
+        data-testid="reject-all"
+      >
+        <X size={12} />
+        <span className="hidden sm:inline">Reject all</span>
+      </button>
+      <button
+        onClick={onApplyAll}
+        className="shrink-0 px-2 py-1 rounded-md t-micro font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+        data-testid="apply-all"
+      >
+        Apply all
+      </button>
+    </>
+  )
+}
+
+/**
+ * The line at the top of the Code transcript while changes wait: how many,
+ * Review (opens them in the right panel), Reject all, Apply all. Until 4.0.0
+ * the whole list opened here and took a third of the transcript.
+ */
+export function StagedChangesBar({ chatId, onReview }: Props & { onReview: () => void }) {
+  const { changes, totals, applyAll, rejectAll } = useStagedReview(chatId)
+  if (!chatId || changes.length === 0) return null
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 border-b border-gray-200 px-3 py-1 dark:border-white/[0.04]" data-testid="staged-changes-bar">
+      <FileText size={12} className="hidden shrink-0 text-gray-500 dark:text-gray-400 sm:block" />
+      <span className="flex min-w-0 flex-1 items-center gap-1.5"><CountLine count={changes.length} totals={totals} /></span>
+      <button
+        onClick={onReview}
+        className="shrink-0 px-1.5 py-1 rounded t-micro font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:text-white dark:hover:bg-white/[0.06] transition-colors"
+        data-testid="staged-changes-review"
+      >
+        Review
+      </button>
+      {/* What could not be applied stays in the queue: open it, the reason
+          stands at the file. */}
+      <AllButtons
+        onRejectAll={rejectAll}
+        onApplyAll={() => void applyAll().then(() => { if (useStagedChangesStore.getState().byChat[chatId]?.length) onReview() })}
+      />
+    </div>
+  )
+}
+
+/** The changes that wait, file by file, in the Changes view of the panel. */
+export function StagedChangesPanel({ chatId }: Props) {
+  const { changes, totals, applying, errors, applyOne, applyAll, rejectOne, rejectAll, decide } = useStagedReview(chatId)
+  if (!chatId || changes.length === 0) return null
+  return (
+    <div data-testid="staged-changes-panel">
+      {/* Sticks, so Apply all and Reject all never scroll away with the diffs
+          (t14 on the box, 2026-09-06). */}
+      <div className="sticky top-0 z-10 flex min-h-8 items-center gap-1.5 border-b border-gray-200 bg-gray-50 px-3 dark:border-white/[0.06] dark:bg-lu-panel" data-testid="staged-changes-header">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5"><CountLine count={changes.length} totals={totals} /></span>
+        <AllButtons onRejectAll={rejectAll} onApplyAll={() => void applyAll()} />
+      </div>
+      <div data-testid="staged-changes-list">
+        {changes.map((change) => (
+          <StagedFile
+            key={change.id}
+            change={change}
+            busy={applying.has(change.id)}
+            error={errors[change.id]}
+            onAccept={() => void applyOne(change)}
+            onReject={() => rejectOne(change)}
+            onDecide={(hunk, d) => decide(change, hunk, d)}
+          />
+        ))}
+      </div>
     </div>
   )
 }
@@ -245,10 +258,11 @@ function StagedFile({ change, busy, error, onAccept, onReject, onDecide }: {
   const hiddenParts = hunks.length - visible.length
 
   return (
-    <div className={`rounded border ${DIFF_SURFACE} overflow-hidden`} data-testid="staged-change">
+    <div className="border-b border-gray-200 dark:border-white/[0.06]" data-testid="staged-change">
       <div className="flex items-center gap-1.5 px-2 py-1 border-b border-gray-100 dark:border-white/[0.06]">
-        <span className="t-mono min-w-0 flex-1 truncate text-gray-800 dark:text-gray-200" title={change.path}>
-          {displayPath(change.path)}
+        {/* The end of a path says which file it is, so the start gives way. */}
+        <span className="t-mono min-w-0 flex-1 truncate text-left text-gray-800 dark:text-gray-200" dir="rtl" title={change.path}>
+          <bdi>{displayPath(change.path)}</bdi>
         </span>
         {/* On a phone the path needs the room; the header line has the totals. */}
         <span className="t-mono shrink-0 hidden sm:inline">
@@ -312,7 +326,7 @@ function StagedFile({ change, busy, error, onAccept, onReject, onDecide }: {
   )
 }
 
-function hunkLabel(h: Hunk): string {
+export function hunkLabel(h: Hunk): string {
   const [start, n] = h.newCount > 0 ? [h.newStart, h.newCount] : [h.oldStart, h.oldCount]
   return n <= 1 ? `Line ${start}` : `Lines ${start}-${start + n - 1}`
 }
@@ -383,7 +397,7 @@ function HunkBlock({ hunk, single, decision, busy, onDecide }: {
   )
 }
 
-function DiffRow({ line }: { line: HunkLine }) {
+export function DiffRow({ line }: { line: HunkLine }) {
   const tone = DIFF_TONE[line.kind]
   const no = line.kind === 'remove' ? line.oldLine : line.newLine
   const sign = line.kind === 'add' ? '+' : line.kind === 'remove' ? '-' : ' '

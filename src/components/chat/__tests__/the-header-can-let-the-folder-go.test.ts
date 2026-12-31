@@ -31,13 +31,13 @@ vi.mock('../../../api/backend', () => ({
   isMacOS: () => false,
 }))
 vi.mock('../ChatInput', () => ({ ChatInput: () => null }))
-vi.mock('../ExplorerPanel', () => ({ ExplorerPanel: () => null }))
+vi.mock('../../panel/SidePanel', () => ({ SidePanel: () => null }))
 vi.mock('../../models/ModelSelector', () => ({ ModelSelector: () => null }))
 vi.mock('../TokenCounter', () => ({ TokenCounter: () => null }))
 vi.mock('../ContextDropdown', () => ({ ContextDropdown: () => null }))
 vi.mock('../PluginsDropdown', () => ({ PluginsDropdown: () => null }))
 vi.mock('../SmallModelModeToggle', () => ({ SmallModelModeToggle: () => null }))
-vi.mock('../StagedChangesPanel', () => ({ StagedChangesPanel: () => null }))
+vi.mock('../StagedChangesPanel', () => ({ StagedChangesBar: () => null }))
 vi.mock('../CodexConfirmDialog', () => ({ CodexConfirmDialog: () => null }))
 
 const { CodexView } = await import('../CodexView')
@@ -47,7 +47,7 @@ const { useAgentLoopStore } = await import('../../../stores/agentLoopStore')
 const { useAgentModeStore } = await import('../../../stores/agentModeStore')
 const { useSettingsStore } = await import('../../../stores/settingsStore')
 const { useChatStore } = await import('../../../stores/chatStore')
-const { useUIStore } = await import('../../../stores/uiStore')
+const { useSidePanelStore } = await import('../../../stores/sidePanelStore')
 const { DEFAULT_SETTINGS } = await import('../../../lib/constants')
 
 const WINDOWS_PATH = 'C:\\Users\\alice\\Documents\\huge-tree'
@@ -69,7 +69,7 @@ beforeEach(() => {
   useAgentModeStore.setState({ workspaces: {} })
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } })
   useChatStore.setState({ conversations: [], activeConversationId: null })
-  useUIStore.setState({ explorerCollapsed: false })
+  useSidePanelStore.setState({ open: { code: true, chat: false }, tab: { code: 'files', chat: 'results' } })
 })
 afterEach(() => cleanup())
 
@@ -84,7 +84,7 @@ describe('the header shows the folder, so it also gives it back', () => {
     // The column hides its own Remove control when collapsed; the header is
     // the exit the report asked for, so it must not depend on that state.
     act(() => useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH))
-    act(() => useUIStore.getState().setExplorerCollapsed(true))
+    act(() => useSidePanelStore.getState().setOpen('code', false))
     await show()
     expect(removeButton()).not.toBeNull()
   })
@@ -150,7 +150,7 @@ describe('the header shows the folder, so it also gives it back', () => {
     act(() => {
       useCodexStore.getState().setWorkingDirectory(WINDOWS_PATH)
       useCodexStore.getState().beginSend()
-      useUIStore.getState().setExplorerCollapsed(true)
+      useSidePanelStore.getState().setOpen('code', false)
     })
     await show()
     const lock = screen.getByTestId('codex-workdir-lock')
