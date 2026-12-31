@@ -55,6 +55,7 @@ from .latency import LatencyReport
 from .log import pipeline_error_line, safe_error_text
 from .sight import Sight
 from .ollama_native import OllamaNativeTransport
+from .refused import may_drop_a_field
 from .speech import HttpSTTService, HttpTTSService, SharedPocketTTSService, SharedWhisperSTTService
 from .thinking import (
     CHARS_PER_TOKEN,
@@ -134,6 +135,9 @@ def fold_announcements(messages: list) -> list | None:
 # The request fields that are about thinking. A change of the Thinking switch
 # replaces these and leaves every other field of the session alone.
 THINKING_FIELDS = ("reasoning_effort", "extra_body")
+
+# LU Cloud hands on the reason of every refusal (refused.py).
+LU_CLOUD_HOST = "lu-labs.ai"
 
 # Said once when the user talks while the model cannot answer (see set_hold).
 HOLD_SENTENCE = "One moment, I am still working on the screen."
@@ -368,6 +372,15 @@ class ChatModelService(OpenAILLMService):
         params["messages"] = messages
         return params
 
+    def _fields(self, direct: bool, bare: bool = False) -> dict:
+        """The optional fields a try sends."""
+        if bare:
+            return {}
+        return {**self._settings.extra, **(self._direct_extra if direct else {})}
+
+    def _is_lu_cloud(self) -> bool:
+        return self._client.base_url.host == LU_CLOUD_HOST
+
     async def _one_try(self, context, direct: bool, bare: bool = False) -> tuple[ThinkingTurn, bool]:
         """One request. Returns the turn and whether the server refused it."""
         turn = ThinkingTurn(direct=direct, bare=bare, budget_chars=self._budget_chars)
@@ -381,8 +394,12 @@ class ChatModelService(OpenAILLMService):
             logger.info("The model thought past the set length; asking again without thinking.")
         except APIStatusError as e:
             # A server that does not know a thinking field refuses the whole
-            # request. The next try sends less.
-            if bare or e.status_code not in (400, 422):
+            # request. The next try sends less, when a field can be the reason
+            # and there is one to leave out. Any other refusal comes back the
+            # same however often it is sent.
+            if e.status_code not in (400, 422) or not self._fields(direct, bare):
+                raise
+            if not may_drop_a_field(e.response.text, says_why=self._is_lu_cloud()):
                 raise
             refused = True
             logger.info("The model server refused the request (HTTP %d); asking again with fewer fields." % e.status_code)
@@ -395,13 +412,16 @@ class ChatModelService(OpenAILLMService):
     async def _process_context(self, context):
         try:
             refused = False
+            same = False
             if not self._always_direct:
                 turn, refused = await self._one_try(context, direct=False)
+                # The second way sends the very fields that were refused.
+                same = refused and self._fields(True) == self._fields(False)
                 if not self._wanted and turn.thought_chars > 0:
                     self._always_direct = True
                 if turn.answered:
                     return
-            turn, refused_again = await self._one_try(context, direct=True)
+            turn, refused_again = await self._one_try(context, direct=True, bare=same)
             if turn.answered:
                 return
             if refused_again:

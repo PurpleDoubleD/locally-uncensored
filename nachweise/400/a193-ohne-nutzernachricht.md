@@ -1,6 +1,6 @@
 # A193: Anfrage ohne Nutzernachricht
 
-Stand 30.12.2026, Zweig `fix-400-a193-ohne-nutzernachricht`, Basis `kandidat/319`. Alles gegen einen nachgestellten Server mit der Regel der Qwen3.5-Vorlage, kein bezahlter Lauf.
+Stand 31.12.2026, Zweig `fix-400-a193-ohne-nutzernachricht`, Basis `kandidat/319`. Alles gegen einen nachgestellten Server mit der Regel der Qwen3.5-Vorlage, kein bezahlter Lauf.
 
 ## Nachgestellt
 Neuer Cloud-Chat mit Qwen3.5-9B, Denken an, Frage gesendet und gelöscht, während LU die Antwort vorbereitet: **sechs** Anfragen nur mit dem Systemtext, jede mit 400 abgelehnt. Das ist die gemeldete Zahl. Ob das betroffene Konto genau das getan hat, zeigt das Protokoll nicht.
@@ -22,11 +22,28 @@ Neuer Cloud-Chat mit Qwen3.5-9B, Denken an, Frage gesendet und gelöscht, währe
 | Verlauf beginnt mit Werkzeugergebnis, nur Systemtext | im Test an der Sendestelle, behoben |
 | Begrüßung einer Persona | war schon richtig, Test ergänzt |
 | Neu erzeugen, Bearbeiten, nur ein Bild gesendet, Workflow, Unteragent, Gedächtnis, Vergleich, Handy-Agent, Zusammenfassung | nur gelesen: enthalten immer eine Nutzernachricht |
-| Sprachmodus | nur gelesen: fragt erst, nachdem jemand gesprochen hat. Nach einem 400 fragt er bis zu zweimal mit weniger Feldern nach; nicht geändert |
+| Sprachmodus | nur gelesen: fragt erst, nachdem jemand gesprochen hat |
+
+## Eine Regel für alle, die nach einem 400 noch einmal fragen
+Die Regel steht einmal in `mobile-client/agent-core.js` (`mayDropAField`). Von dort nehmen sie die App, die Handy-App und die Handy-Seite im Browser. Der Sprachmodus ist Python und trägt dieselben drei Muster in `refused.py`; ein Test vergleicht sie Zeichen für Zeichen, und beide Seiten laufen über dieselbe Fall-Liste (`refused.json`).
+
+| Stelle | Vorher bei einer Absage des Gesprächs | Jetzt |
+|---|---|---|
+| Sprachmodus | dreimal gesendet (nachgestellt), ohne Zusatzfelder sogar mit denselben Feldern | einmal |
+| Anthropic, Chat und Werkzeuge | zweimal im Anbieter, der Chat fragte danach noch einmal | einmal |
+| Handy-App, Chat und Agent | zweimal | einmal |
+| Handy-Seite im Browser, Chat und Agent | zweimal | einmal |
+| LU Cloud, eigene Server, Ollama | im ersten Teil behoben | einmal |
+
+Ohne eigenes Wiederholen, sie fragen über dieselben Anbieter: Vergleich, Unteragenten, Workflows, Gedächtnis, Zusammenfassung, Architekt, Bildschirmsteuerung, Prompt-Verbesserung. Einen eigenen Aufruf für Chat-Titel gibt es nicht.
+
+Weiter erlaubt, weil sich dabei das Gespräch selbst ändert: ein zu langer Verlauf wird gekürzt noch einmal gesendet, ein Bild wird weggelassen, wenn das Modell keine Bilder liest.
 
 ## Tests
 - Ohne den Fix rot: 4 von 9 Fällen in Chat, Agent und Code, der Gruppenfall und 12 von 16 zu Form und Wiederholung.
+- Zweiter Teil ohne den Fix rot: 4 Fälle im Sprachmodus (dazu die Erkennung von LU Cloud), je einer für Anthropic Chat, Anthropic Werkzeuge, Handy-App, Handy-Seite Chat und Handy-Seite Agent.
+- Sprachmodus: 344 Tests grün, 3 übersprungen (brauchen die Sprachmodelle). Handy-Seite: die 9 Tests zum Zusammenbau grün.
 - Mit dem Fix: vitest ganz grün, `tsc -b` und eslint sauber. Rust unverändert.
 
 ## Nicht geprüft
-Ein echter Lauf gegen LU Cloud und die gebaute App.
+Ein echter Lauf gegen LU Cloud, ein echtes Gespräch im Sprachmodus, ein echtes Handy und die gebaute App.

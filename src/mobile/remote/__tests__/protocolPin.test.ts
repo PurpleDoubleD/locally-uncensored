@@ -122,7 +122,7 @@ describe('client.js macht noch, was der Client nachmacht', () => {
     expect(page.includes("r.headers.get('x-lu-refreshed-token')"), "r.headers.get('x-lu-refreshed-token')").toBe(true)
     expect(page.includes("Promise.all([authJson('/remote-api/config'), authJson('/api/tags')])"), "Promise.all([authJson('/remote-api/config'), authJson('/api/tags')])").toBe(true)
     expect(page.includes('var body = {model:currentModel, messages:apiMsgs, stream:true, options:{num_predict:16384}};'), 'var body = {model:currentModel, messages:apiMsgs, stream:true, options:{num_predict:16384}};').toBe(true)
-    expect(page.includes("if(r.status===400 && ('think' in body)){"), "if(r.status===400 && ('think' in body)){").toBe(true)
+    expect(page.includes("if(r.status===400 && ('think' in body) && mayDropAField(t)){"), "if(r.status===400 && ('think' in body) && mayDropAField(t)){").toBe(true)
     expect(page.includes("body: JSON.stringify({tool:tool, args:args||{}, chatId: currentChatId || ''})"), "body: JSON.stringify({tool:tool, args:args||{}, chatId: currentChatId || ''})").toBe(true)
     expect(page.includes('}, 10*60*1000);'), '}, 10*60*1000);').toBe(true)
   })

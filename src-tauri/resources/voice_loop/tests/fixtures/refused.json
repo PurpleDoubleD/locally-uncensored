@@ -1,0 +1,17 @@
+[
+  {"answer": "No user query found in messages.", "cloud": false, "other": false},
+  {"answer": "Conversation roles must alternate user/assistant/user/assistant/...", "cloud": false, "other": false},
+  {"answer": "{%- if enable_thinking %} {{- raise_exception('No user query found in messages.') }}", "cloud": false, "other": false},
+  {"answer": "System message must be at the beginning.", "cloud": false, "other": false},
+  {"answer": "This model's maximum context length is 32768 tokens.", "cloud": false, "other": false},
+  {"answer": "prompt is too long: 210000 tokens > 200000 maximum", "cloud": false, "other": false},
+  {"answer": "messages: at least one message is required", "cloud": false, "other": true},
+  {"answer": "messages must be a non-empty array", "cloud": false, "other": false},
+  {"answer": "The request was blocked.", "cloud": false, "other": true},
+  {"answer": "Bad Request", "cloud": false, "other": true},
+  {"answer": "", "cloud": false, "other": true},
+  {"answer": "\"llama3\" does not support thinking", "cloud": true, "other": true},
+  {"answer": "Unrecognized request argument supplied: stream_options", "cloud": true, "other": true},
+  {"answer": "Input should be 'low', 'medium' or 'high'", "cloud": true, "other": true},
+  {"answer": "chat_template_kwargs: Extra inputs are not permitted", "cloud": true, "other": true}
+]

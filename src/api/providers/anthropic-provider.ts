@@ -9,6 +9,7 @@ import { resolveMessageAttachments } from '../../lib/chat-attachments'
  * - No /models endpoint — model list is hardcoded
  */
 
+import { markAsked, mayDropAField } from '../../lib/refused-request'
 import type {
   ProviderClient, ProviderModel, ProviderConfig, ChatMessage, ChatOptions,
   ChatStreamChunk, ToolCall, ToolDefinition,
@@ -361,7 +362,7 @@ export class AnthropicProvider implements ProviderClient {
       // Claude versions don't support `thinking`). With applyThinking building
       // an API-conform body this is a genuine fallback again rather than the
       // request that always ran.
-      if (!res.ok && res.status === 400 && 'thinking' in body) {
+      if (!res.ok && res.status === 400 && 'thinking' in body && mayDropAField(await res.clone().text())) {
         delete body.thinking
         res = await this.send(body, guard.signal, true)
       }
@@ -560,7 +561,7 @@ export class AnthropicProvider implements ProviderClient {
     let res = await this.send(body, options?.signal, false)
 
     // Retry without extended thinking if the model rejects it.
-    if (!res.ok && res.status === 400 && 'thinking' in body) {
+    if (!res.ok && res.status === 400 && 'thinking' in body && mayDropAField(await res.clone().text())) {
       delete body.thinking
       res = await this.send(body, options?.signal, false)
     }
@@ -751,6 +752,11 @@ export class AnthropicProvider implements ProviderClient {
   // ── Error parsing ────────────────────────────────────────────
 
   private async parseError(res: Response): Promise<ProviderError> {
+    const err = await this.readError(res)
+    return res.status === 400 ? markAsked(err) : err
+  }
+
+  private async readError(res: Response): Promise<ProviderError> {
     let message = 'Anthropic: Request failed'
     let code: string = 'network'
     let serverMessage: string | undefined
