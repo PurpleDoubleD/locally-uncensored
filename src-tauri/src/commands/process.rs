@@ -305,13 +305,17 @@ fn begin_comfy_output(state: &AppState, first_line: String, command: &str, note:
     }
 }
 
+/// How long the end of ComfyUI waits for its last lines (`note_comfy_exit`).
+const LAST_LINES_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Read stdout and stderr of a ComfyUI that LU started, on two threads, so
 /// its pipes never fill. Every line goes to the console, to the ring buffer
 /// behind `comfyui_last_output` and to `comfyui.log`. Both start paths use
 /// this: until GH #368 the boot start only printed, to a console the shipped
 /// app does not have, so a ComfyUI started with LU left nothing to read.
 ///
-/// Returns how many of the two readers have reached the end of their pipe.
+/// Returns how many of the two readers have reached the end of their pipe,
+/// and keeps it in `comfy_readers` for whoever records the end.
 fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<std::sync::atomic::AtomicU32> {
     // P3, on a German Windows: `main.py` died with "OSError: [WinError 126] Das
     // angegebene Modul wurde nicht gefunden." and that sentence went straight
@@ -362,6 +366,9 @@ fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<
             done.fetch_add(1, std::sync::atomic::Ordering::Release);
         });
     }
+    if let Ok(mut readers) = state.comfy_readers.lock() {
+        *readers = Some((child.id(), done.clone()));
+    }
     reader(child.stdout.take(), state.comfy_output.clone(), state.comfy_log.clone(), done.clone());
     reader(child.stderr.take(), state.comfy_output.clone(), state.comfy_log.clone(), done.clone());
     done
@@ -371,7 +378,19 @@ fn drain_comfy_output(state: &AppState, child: &mut std::process::Child) -> Arc<
 /// line that names it, in `comfy_last_exit`, in comfyui.log and in the app
 /// log. Every place that reaps the tracked child calls this, so whichever
 /// sees the end first records it. The same pid twice is one end.
+///
+/// The process can be gone while its last lines are still in the pipes, and
+/// those name the reason. So the readers get a moment to reach the end first;
+/// a child of ComfyUI that keeps the pipes open costs no more than that.
 pub(crate) fn note_comfy_exit(state: &AppState, pid: u32, status: &std::process::ExitStatus) {
+    let noted = state.comfy_last_exit.lock().is_ok_and(|e| e.as_ref().is_some_and(|e| e.pid == pid));
+    let readers = state.comfy_readers.lock().ok().and_then(|r| r.as_ref().filter(|(of, _)| *of == pid).map(|(_, done)| done.clone()));
+    if let Some(done) = readers.filter(|_| !noted) {
+        let deadline = std::time::Instant::now() + LAST_LINES_WAIT;
+        while done.load(std::sync::atomic::Ordering::Acquire) < 2 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
     note_comfy_exit_in(&state.comfy_last_exit, &state.comfy_output, &state.comfy_log, &state.comfy_careful, pid, status);
 }
 
@@ -7150,6 +7169,36 @@ mod comfy_crash_tests {
         assert!(log.contains("got prompt"), "{log}");
         assert!(log.contains("CUDA out of memory"), "{log}");
         assert!(log.contains(&format!("ComfyUI (pid {pid}) ended on its own: graphics card out of memory, exit 1")), "{log}");
+    }
+
+    /// The process is gone and its last line is still in the pipe: a status
+    /// poll or the look after a failed run is often there before the readers.
+    /// The reason was lost then, and with it the more careful next start.
+    #[cfg(unix)]
+    #[test]
+    fn an_end_seen_before_the_last_line_was_read_still_names_its_reason() {
+        let dir = crate::os_paths::test_dir("comfy-crash-late-line");
+        let state = state_with_log(&dir);
+        let pid = start_stand_in(&state, "echo 'got prompt'; (sleep 0.4; echo 'torch.OutOfMemoryError: CUDA out of memory' >&2) & exit 1");
+        std::thread::sleep(Duration::from_millis(100));
+        let answer = comfyui_after_crash_blocking(&state, true, |_| Ok(()));
+        assert_eq!(answer["exit"]["pid"], pid, "{answer}");
+        assert_eq!(answer["exit"]["kind"], "graphicsMemory", "{answer}");
+    }
+
+    /// Something ComfyUI started can hold its pipes for ever. That must not
+    /// hold up whoever asks.
+    #[cfg(unix)]
+    #[test]
+    fn pipes_that_stay_open_do_not_hold_up_the_answer() {
+        let dir = crate::os_paths::test_dir("comfy-crash-held-pipe");
+        let state = state_with_log(&dir);
+        start_stand_in(&state, "sleep 6 & exit 1");
+        std::thread::sleep(Duration::from_millis(100));
+        let asked = Instant::now();
+        let answer = comfyui_after_crash_blocking(&state, true, |_| Ok(()));
+        assert_eq!(answer["exit"]["code"], "1", "{answer}");
+        assert!(asked.elapsed() < Duration::from_secs(4), "{:?}", asked.elapsed());
     }
 
     /// The whole way with a real process: ComfyUI dies in every run. Each end

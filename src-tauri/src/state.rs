@@ -438,6 +438,9 @@ pub struct AppState {
     /// Everything ComfyUI prints, also on disk: `comfyui.log` in the log
     /// folder, shown under Settings, Troubleshoot (GH #368).
     pub comfy_log: Arc<crate::commands::comfy_exit::ComfyLog>,
+    /// The tracked ComfyUI's pid and how many of its two output readers are
+    /// through: its last lines name why it ended (`note_comfy_exit`).
+    pub comfy_readers: Mutex<Option<(u32, Arc<std::sync::atomic::AtomicU32>)>>,
     /// The memory settings the running ComfyUI was started with, None on the
     /// processor (comfy_careful.rs, GH #368).
     pub comfy_careful: Arc<Mutex<Option<crate::commands::comfy_careful::CarefulStart>>>,
@@ -564,6 +567,7 @@ impl AppState {
             comfy_output: Arc::new(Mutex::new(std::collections::VecDeque::new())),
             comfy_last_exit: Arc::new(Mutex::new(None)),
             comfy_log: Arc::new(crate::commands::comfy_exit::ComfyLog::in_log_dir()),
+            comfy_readers: Mutex::new(None),
             comfy_careful: Arc::new(Mutex::new(None)),
             comfy_crash_restarts: Mutex::new(std::collections::VecDeque::new()),
             comfy_start_at: Mutex::new(None),
