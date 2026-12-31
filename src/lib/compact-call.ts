@@ -35,6 +35,7 @@
  * budget, and the answer never starts.
  */
 import { effortChoices } from './effort'
+import { REASONING_RESERVE_TOKENS, UNBOUNDED_REASONING_RESERVE_TOKENS } from './thought-room'
 
 /** What the model list says about thinking, as far as this call needs it. */
 export interface CompactModelMeta {
@@ -68,10 +69,7 @@ export interface CompactCallShape {
  *    of reasoning for one summary, and with a reserve of 8,000 the answer
  *    was still cut off.
  */
-export const REASONING_RESERVE_TOKENS = 4000
-
-/** The reserve of a model that always reasons and cannot be told to do less. */
-export const UNBOUNDED_REASONING_RESERVE_TOKENS = 20000
+export { REASONING_RESERVE_TOKENS, UNBOUNDED_REASONING_RESERVE_TOKENS }
 
 /**
  * More time for that reasoning. Abliterated Large V2 wrote about 180 tokens

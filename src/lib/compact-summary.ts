@@ -432,6 +432,52 @@ export function parseCompactSummary(text: string): CompactSummary {
   return out
 }
 
+/** Section names an answer has to carry before text in front of them is dropped. */
+const RECORD_MIN_HEADINGS = 4
+
+/** More text than this in front of a record is reasoning, not a polite opening. */
+const OPENING_MAX_CHARS = 200
+
+const DECO = '[\\s>*_#:.\\-=]*'
+const isHeading = (line: string, heading: string) => new RegExp(`^${DECO}${esc(heading)}${DECO}$`, 'i').test(line)
+
+/**
+ * The record inside an answer that thinks out loud without any marks (GH #494).
+ *
+ * Some servers put the reasoning of a model into the answer as plain text.
+ * It stands in front of the record, and it often holds a draft of it, so the
+ * first TASK in the text need not be the one of the record. The record starts
+ * at the last TASK line that still has all the sections behind it; what comes
+ * before is reasoning or a polite opening and goes nowhere. An answer without
+ * such a start comes back as it is.
+ *
+ * `cutOff`: the answer was stopped at its limit. Then a draft inside the
+ * reasoning can look like a record, so text that thinks first and has no
+ * record at its last TASK line gives back nothing.
+ */
+export function recordInAnswer(text: string, cutOff = false): string {
+  const lines = (text || '').split('\n')
+  const starts: number[] = []
+  let fenced = false
+  lines.forEach((line, i) => {
+    // A record handed back inside a code fence is unwrapped by the parser.
+    if (/^ {0,3}(`{3,}|~{3,})/.test(line)) fenced = !fenced
+    else if (!fenced && isHeading(line, SECTIONS[0].heading)) starts.push(i)
+  })
+  if (starts.length === 0) return text
+  const sectionsAfter = (start: number) =>
+    SECTIONS.filter((sec) => lines.slice(start).some((line) => isHeading(line, sec.heading))).length
+  const last = starts[starts.length - 1]
+  if (cutOff) {
+    if (lines.slice(0, last).join('\n').trim().length <= OPENING_MAX_CHARS) return text
+    return sectionsAfter(last) >= RECORD_MIN_HEADINGS && starts.length > 1 ? lines.slice(last).join('\n') : ''
+  }
+  const most = sectionsAfter(starts[0])
+  if (most < RECORD_MIN_HEADINGS) return text
+  const start = starts.findLast((at) => sectionsAfter(at) === most) ?? starts[0]
+  return lines.slice(start).join('\n')
+}
+
 /**
  * What can be kept of an answer stopped at its token limit (A103), or null.
  *

@@ -11,6 +11,7 @@ import type { ChatMessage } from '../../api/providers/types'
 import { modelSeesImages } from '../../api/computer-executor'
 import { useModelStore } from '../../stores/modelStore'
 import { runInLane } from '../run-slot'
+import { shortAnswer } from '../thought-room'
 import { isThinkingCompatible } from '../model-compatibility'
 import { laneOf, currentLaneFacts } from '../run-lane-of-model'
 import { cleanTrainDescription } from '../train-captions'
@@ -130,19 +131,15 @@ export async function describeTrainPhoto(blob: Blob, signal?: AbortSignal, kind:
         if (own.signal.aborted) return
         timer = setTimeout(stop, DESCRIBE_TIMEOUT_MS)
         const read = (async () => {
-          const stream = provider.chatStream(modelId, messages, {
+          text = await shortAnswer(model, DESCRIBE_MAX_TOKENS, (maxTokens) => provider.chatStream(modelId, messages, {
             temperature: 0.2,
-            maxTokens: DESCRIBE_MAX_TOKENS,
+            maxTokens,
             thinking: canThink ? false : undefined,
             reasoningEffort: 'low',
             effortLevels,
             effortDefault,
             signal: own.signal,
-          })
-          for await (const chunk of stream) {
-            if (chunk.content) text += chunk.content
-            if (chunk.done) break
-          }
+          }))
           return true as const
         })()
         read.catch(() => {})

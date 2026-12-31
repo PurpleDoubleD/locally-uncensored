@@ -39,6 +39,7 @@ import { silentCallAllowed, pickSilentCallModel } from '../lib/silent-model-call
 import type { MemoryFile } from '../types/agent-mode'
 import { useCloudAuthStore } from '../stores/cloudAuthStore'
 import { runInLane } from '../lib/run-slot'
+import { shortAnswer } from '../lib/thought-room'
 import { laneOf, currentLaneFacts } from '../lib/run-lane-of-model'
 
 interface MemoryWriteGuard {
@@ -293,25 +294,19 @@ export async function extractMemoriesFromPair(
           .slice(-20).map(e => `- [${e.type}] ${e.title}`).join('\n')
         const rules = [...extractionContextRules(options.persona), ...(phone ? PHONE_EXTRACTION_RULES : [])]
         const messages = buildExtractionPrompt(userMessage, assistantResponse, existingSummary, rules)
-        // Collect full response via streaming
-        let fullResponse = ''
-        const stream = provider.chatStream(modelId, messages, {
+        // 800 tokens leaves headroom for models that pad the JSON with prose
+        // or a short think block. At 500 the extraction tore off mid-object
+        // and the whole turn was lost without a word. Same number as the web.
+        // A model that reasons unasked gets room for that on top (#494).
+        const fullResponse = await shortAnswer(callModel, 800, (maxTokens) => provider.chatStream(modelId, messages, {
           temperature: 0.1,
-          // 800 tokens leaves headroom for models that pad the JSON with prose
-          // or a short think block. At 500 the extraction tore off mid-object
-          // and the whole turn was lost without a word. Same number as the web.
-          maxTokens: 800,
+          maxTokens,
           // No window of its own (see the option).
           window: turnWindow,
           thinking,
           signal: extractionAbort.signal,
-        })
-
-        for await (const chunk of stream) {
-          if (!guard.current()) return
-          if (chunk.content) fullResponse += chunk.content
-          if (chunk.done) break
-        }
+        }), () => guard.current())
+        if (!guard.current()) return
 
         // Parse and save: each memory goes through embedding-based
         // write-decision resolution (ADD / UPDATE / NOOP) instead of a blind
@@ -507,16 +502,11 @@ async function resolveAndSaveMemory(memory: ExtractedMemory, conversationId: str
       { title: memory.title, content: memory.content },
       topK,
     )
-    let full = ''
     // Like the extraction call a moment ago, no window of its own.
-    const stream = provider.chatStream(modelId, messages, {
-      temperature: 0.1, maxTokens: 300, window: turnWindow, thinking: silentThinking(callModel), signal: abortSignal,
-    })
-    for await (const chunk of stream) {
-      if (!guard.current()) return
-      if (chunk.content) full += chunk.content
-      if (chunk.done) break
-    }
+    const full = await shortAnswer(callModel, 300, (maxTokens) => provider.chatStream(modelId, messages, {
+      temperature: 0.1, maxTokens, window: turnWindow, thinking: silentThinking(callModel), signal: abortSignal,
+    }), () => guard.current())
+    if (!guard.current()) return
     decision = parseResolutionResponse(full, topK.map((t) => t.id))
   } catch {
     // Resolution call failed → leave the candidate as a plain ADD.

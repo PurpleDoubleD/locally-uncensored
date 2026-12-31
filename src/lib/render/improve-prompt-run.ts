@@ -16,6 +16,7 @@ import { platformText } from '../platform-text'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { isThinkingCompatible } from '../model-compatibility'
 import { runInLane } from '../run-slot'
+import { shortAnswer } from '../thought-room'
 import { helperModelFor, currentHelperModel } from '../cloud-helper-model'
 import type { AppMode } from '../../types/settings'
 import { laneOf, currentLaneFacts } from '../run-lane-of-model'
@@ -93,9 +94,9 @@ export async function improvePrompt(
         // chat turn on the local card.
         timer = setTimeout(stop, limit)
         const read = (async () => {
-          const stream = provider.chatStream(modelId, buildImproveMessages(target, prompt), {
+          text = await shortAnswer(activeModel, IMPROVE_MAX_TOKENS, (maxTokens) => provider.chatStream(modelId, buildImproveMessages(target, prompt), {
             temperature: 0.4,
-            maxTokens: IMPROVE_MAX_TOKENS,
+            maxTokens,
             // A model that can switch its reasoning off gets it off, one that
             // cannot gets the lowest rung. A rewrite has no use for a long think.
             thinking: canThink ? false : undefined,
@@ -103,11 +104,7 @@ export async function improvePrompt(
             effortLevels,
             effortDefault,
             signal: own.signal,
-          })
-          for await (const chunk of stream) {
-            if (chunk.content) text += chunk.content
-            if (chunk.done) break
-          }
+          }))
           return true as const
         })()
         read.catch(() => {})

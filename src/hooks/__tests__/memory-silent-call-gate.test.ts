@@ -316,6 +316,18 @@ describe('the budget the extraction asks for', () => {
     expect(addMemory).toHaveBeenCalledWith(expect.objectContaining({ content: padding }), { auto: true })
   })
 
+  it('#494: a model that reasons first on the user\'s own server still gets its fact saved', async () => {
+    activeModel = 'openai::own-reasoner'
+    chatStream.mockImplementation((_m: string, _x: unknown, o: { maxTokens: number }) => (async function* () {
+      yield { content: '', thinking: 'hmm', done: false }
+      // 3,000 tokens of reasoning come out of the same budget as the answer.
+      if (o.maxTokens > 3200) yield { content: JSON.stringify({ shouldSave: true, memories: [{ type: 'user', title: 'Job', description: 'Job', content: 'Works as a baker', tags: [] }] }), done: false }
+      yield { content: '', done: true, finishReason: o.maxTokens > 3200 ? 'stop' : 'length' }
+    })())
+    await threeTurns()
+    expect(addMemory).toHaveBeenCalledWith(expect.objectContaining({ content: 'Works as a baker' }), { auto: true })
+  })
+
   it('R5-25: a think block around the answer is not stored as a memory', async () => {
     activeModel = 'qwen3:8b'
     chatStream.mockImplementation(() => (async function* () {
