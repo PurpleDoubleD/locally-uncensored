@@ -69,7 +69,7 @@ vi.mock('../../api/comfyui-ws', () => ({
     on: () => () => {},
   },
 }))
-const afterCrash = vi.hoisted(() => ({ asked: 0, answer: null as unknown }))
+const afterCrash = vi.hoisted(() => ({ asked: 0, answer: null as unknown, onAsk: null as null | (() => void) }))
 vi.mock('../../api/backend', async (orig) => {
   const real = (await orig()) as Record<string, unknown> & { backendCall: (...a: unknown[]) => Promise<unknown> }
   return {
@@ -77,6 +77,7 @@ vi.mock('../../api/backend', async (orig) => {
     backendCall: vi.fn(async (cmd: string, ...rest: unknown[]) => {
       if (cmd === 'comfyui_after_crash') {
         afterCrash.asked++
+        afterCrash.onAsk?.()
         return afterCrash.answer
       }
       return real.backendCall(cmd, ...rest)
@@ -149,6 +150,8 @@ beforeEach(() => {
   seen.calls = 0
   seen.historyGone = false
   seen.onBuild = null
+  afterCrash.onAsk = null
+  seen.mode = 'healthy'
   videoRuns.clear()
 })
 afterEach(() => { vi.useRealTimers() })
@@ -166,6 +169,35 @@ describe('GH #368: a ComfyUI that died during the run is named, not just "stoppe
     const err = useCreateStore.getState().error ?? ''
     expect(err).toMatch(/^Generation failed: ComfyUI ran out of graphics memory and closed\. LU is starting it again\./)
     expect(err).toContain('GGUF or fp8')
+  })
+
+  it('safer memory settings: the same run goes out again by itself and its pictures arrive', async () => {
+    seen.mode = 'gone'
+    seen.historyGone = true
+    afterCrash.asked = 0
+    afterCrash.answer = { state: 'exited', exit: { kind: 'crash', code: '0xC0000409', careful: true }, restarted: true, limited: false }
+    arrange()
+    // The backend starts it with the new settings, and it survives.
+    afterCrash.onAsk = () => { seen.mode = 'healthy'; seen.historyGone = false }
+    expect(await createFor(300_000)).toBe(true)
+    expect(afterCrash.asked).toBe(1)
+    expect(seen.builds.map((b) => b.batchSize)).toEqual([2, 2, 1])
+    expect(seen.builds[1].seed).toBe(seen.builds[0].seed)
+    expect(useCreateStore.getState().error).toBeNull()
+    expect(useCreateStore.getState().gallery.length).toBeGreaterThan(0)
+  })
+
+  it('a run that takes every ComfyUI down is sent three times and then ends', async () => {
+    seen.historyGone = true
+    afterCrash.asked = 0
+    afterCrash.answer = { state: 'exited', exit: { kind: 'crash', code: '0xC0000005', careful: true }, restarted: true, limited: false }
+    arrange()
+    // Up again after every crash, gone in every run.
+    seen.onBuild = () => { seen.mode = 'gone' }
+    afterCrash.onAsk = () => { seen.mode = 'healthy' }
+    expect(await createFor(600_000)).toBe(true)
+    expect(afterCrash.asked).toBe(3)
+    expect(useCreateStore.getState().error).toMatch(/ComfyUI crashed/)
   })
 
   it('NEGATIVE CONTROL: no end of our own ComfyUI keeps the old sentence', async () => {
