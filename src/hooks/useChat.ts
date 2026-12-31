@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react"
+import { questionWithdrawn } from '../lib/question-withdrawn'
 import { noteSentSystemPrompt } from '../stores/contextBreakdownStore'
 import { create } from "zustand"
 import { frameFlush } from '../lib/frame-flush'
@@ -679,6 +680,8 @@ export function useChat() {
       log.info('chat.duplicate_group_round_blocked', { convId })
       return false
     }
+    // The line this round answers (A193, lib/question-withdrawn.ts).
+    let questionId = ''
     const myRunToken = Symbol(convId)
     activeChatRuns.set(convId, myRunToken)
 
@@ -726,8 +729,9 @@ export function useChat() {
           use: 'chat',
           otherText: requestTextOf(useChatStore.getState().conversations.find((c) => c.id === convId), content),
         })
+        questionId = uuid()
         useChatStore.getState().addMessage(convId, {
-          id: uuid(),
+          id: questionId,
           role: 'user',
           // An attached file reaches every speaker as its summary, inside the
           // one user line they all share (lib/chat-files.ts).
@@ -778,6 +782,8 @@ export function useChat() {
         try {
           for (const [index, model] of models.entries()) {
             if (abort.signal.aborted) break
+            // Taken back while the one before was talking: the round is over.
+            if (questionId && questionWithdrawn(convId, questionId)) break
             // Taken out of the group while the round ran: it does not speak
             // in it any more, like a member set to sit out (T1 2026-10-29,
             // A10: one wrote 63 623 characters after it was removed).
@@ -1593,6 +1599,10 @@ export function useChat() {
     }
     // Re-read: a compaction just wrote a record, and the payload below has to
     // see it. The binding above was taken before the turn started.
+    if (questionWithdrawn(convId, userMessage.id)) {
+      useChatStore.getState().deleteMessage(convId, assistantMessage.id)
+      return
+    }
     const convNow = useChatStore.getState().conversations.find((c) => c.id === convId) ?? conv
 
     // GH #180: a thread that has been a group keeps who said what. The other

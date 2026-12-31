@@ -1,4 +1,5 @@
 import { chatBackendsBack } from '../../lib/chat-backends-gate'
+import { markAsked, mayDropAField } from '../../lib/refused-request'
 import { ollamaSamplerOptions } from './sampler-fields'
 import { ollamaCustomOptions } from '../../lib/custom-params'
 import { resolveMessageAttachments } from '../../lib/chat-attachments'
@@ -205,7 +206,7 @@ export class OllamaProvider implements ProviderClient {
       // Older Ollama builds / non-thinking models reject ANY `think` field
       // with HTTP 400. Retry once without it so the user's request still
       // succeeds, we just fall back to model-default behaviour.
-      if (!res.ok && res.status === 400 && 'think' in body) {
+      if (!res.ok && res.status === 400 && 'think' in body && mayDropAField(await res.clone().text())) {
         delete body.think
         res = await localFetchStream(this.apiUrl('/chat'), {
           method: 'POST',
@@ -367,7 +368,7 @@ export class OllamaProvider implements ProviderClient {
     }
 
     let res = await localFetch(this.apiUrl('/chat'), fetchOptions(body))
-    if (!res.ok && res.status === 400 && 'think' in body) {
+    if (!res.ok && res.status === 400 && 'think' in body && mayDropAField(await res.clone().text())) {
       delete body.think
       res = await localFetch(this.apiUrl('/chat'), fetchOptions(body))
     }
@@ -524,6 +525,11 @@ export class OllamaProvider implements ProviderClient {
    * preload, same error class).
    */
   private async buildError(res: Response, fallback: string, model?: string): Promise<ProviderError> {
+    const err = await this.readError(res, fallback, model)
+    return res.status === 400 ? markAsked(err) : err
+  }
+
+  private async readError(res: Response, fallback: string, model?: string): Promise<ProviderError> {
     const status = res.status
     try {
       const { parseOllamaError, chatStyleMessage } = await import('../../lib/ollama-errors')

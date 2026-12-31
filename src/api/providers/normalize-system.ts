@@ -315,6 +315,20 @@ export function mergeSameRoleTurns<T extends ContractMessage>(messages: T[]): T[
   return changed ? out : messages
 }
 
+const isToolResponseText = (content: unknown) => {
+  const text = textOf(content)?.trim()
+  return !!text && text.startsWith('<tool_response>') && text.endsWith('</tool_response>')
+}
+
+/**
+ * Does the user say anything in here? A tool result written as a user turn
+ * does not count: the Qwen3.5 template looks for a user message that is more
+ * than that and raises "No user query found in messages" without one (A193).
+ */
+export function hasUserQuery(messages: readonly RoledMessage[]): boolean {
+  return messages.some((m) => m?.role === 'user' && !isToolResponseText(m.content))
+}
+
 /**
  * A user turn first, behind the optional system message. Applies to EVERY
  * endpoint, not only to the ones that render a template.
@@ -328,12 +342,18 @@ export function mergeSameRoleTurns<T extends ContractMessage>(messages: T[]): T[
  * case, so a template sees the greeting as an answer to a short user line;
  * the transcript on screen is untouched.
  *
+ * A193: the same line goes in when no user turn is left at all, so there is
+ * no request a template has to refuse for that: a kept window that opens on a
+ * tool result, or a system prompt alone.
+ *
  * Returns the SAME array reference when the payload already opens on a user
- * turn (or has no turn at all), which is every chat without a greeting.
+ * turn, which is every chat without a greeting.
  */
 export function userTurnFirst<T extends RoledMessage>(messages: T[]): T[] {
-  const lead = messages.findIndex((m) => m?.role !== 'system')
-  if (lead < 0 || messages[lead]?.role !== 'assistant') return messages
+  if (messages.length === 0) return messages
+  const first = messages.findIndex((m) => m?.role !== 'system')
+  const lead = first < 0 ? messages.length : first
+  if (messages[lead]?.role !== 'assistant' && hasUserQuery(messages)) return messages
   return [
     ...messages.slice(0, lead),
     { role: 'user', content: BRIDGE_USER } as unknown as T,
