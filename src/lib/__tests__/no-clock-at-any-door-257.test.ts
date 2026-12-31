@@ -72,7 +72,7 @@ describe('GH #257: the chat template', () => {
 
   it('LU Cloud never gets the field', async () => {
     share(false)
-    expect('chat_template_kwargs' in (await sentBody({ id: 'lu-cloud', baseUrl: 'https://uselu.app/v1', isLocal: false }))).toBe(false)
+    expect('chat_template_kwargs' in (await sentBody({ id: 'lu-cloud', baseUrl: 'https://cloud.example/v1', isLocal: false }))).toBe(false)
   })
 })
 
