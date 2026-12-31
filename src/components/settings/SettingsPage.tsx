@@ -1676,8 +1676,11 @@ function SearchResults({ query, flags, onOpen }: { query: string; flags: Setting
   )
 }
 
+/** Runs a step after a pause; the page drops the steps still waiting when it closes. */
+type Later = (step: () => void, ms: number) => void
+
 /** Mark the row a search result meant, for a moment. */
-function markSetting(section: string, label?: string) {
+function markSetting(later: Later, section: string, label?: string) {
   const root = document.getElementById(sectionAnchorId(section))
   if (!root) return
   const find = () => label
@@ -1688,16 +1691,16 @@ function markSetting(section: string, label?: string) {
   if (closed.length > 0) {
     // The setting is behind a "more" line: whoever picked it wants to see it.
     closed.forEach((b) => b.click())
-    window.setTimeout(() => showRow(find() ?? root, root), 60)
+    later(() => showRow(later, find() ?? root, root), 60)
     return
   }
-  showRow(row ?? root, root)
+  showRow(later, row ?? root, root)
 }
 
-function showRow(target: HTMLElement, root: HTMLElement) {
+function showRow(later: Later, target: HTMLElement, root: HTMLElement) {
   target.scrollIntoView({ block: target === root ? 'start' : 'center' })
   target.classList.add('set-hit')
-  window.setTimeout(() => target.classList.remove('set-hit'), 1600)
+  later(() => target.classList.remove('set-hit'), 1600)
 }
 
 export function SettingsPage() {
@@ -1722,7 +1725,8 @@ export function SettingsPage() {
   }
 
   // Where the button that opened this page wanted to land.
-  const [wanted, setWanted] = useState<SettingsPageId>(() => useUIStore.getState().settingsFocus?.page ?? storedPage(window.localStorage.getItem(SETTINGS_TAB_KEY)))
+  const first = useRef(useUIStore.getState().settingsFocus)
+  const [wanted, setWanted] = useState<SettingsPageId>(() => first.current?.page ?? storedPage(window.localStorage.getItem(SETTINGS_TAB_KEY)))
   // A page can go away under the user: Cloud mode has no voice calls.
   const page = sectionsFor(wanted, flags).length > 0 ? wanted : (pagesOf(groupOf(wanted), flags)[0] ?? 'appearance')
   const sections = sectionsFor(page, flags)
@@ -1741,24 +1745,38 @@ export function SettingsPage() {
     return () => el.removeEventListener('scroll', save)
   }, [])
 
+  // Marking a row waits for the page to be drawn. Closing the settings ends
+  // that wait, otherwise it would reach into whatever is on screen by then.
+  const waiting = useRef(new Set<number>())
+  const later: Later = (step, ms) => {
+    const id = window.setTimeout(() => { waiting.current.delete(id); step() }, ms)
+    waiting.current.add(id)
+  }
+
   const go = (next: SettingsPageId, section?: string, label?: string) => {
     setQuery('')
     setWanted(next)
     if (scrollRef.current) scrollRef.current.scrollTop = 0
-    if (section) window.setTimeout(() => markSetting(section, label), 60)
+    if (section) later(() => markSetting(later, section, label), 60)
   }
 
   // A link into the settings: the one that opened this page (`wanted` starts
   // on it), and one that comes while the settings are open (the tray).
   useEffect(() => {
-    const first = useUIStore.getState().settingsFocus
-    if (first?.section) window.setTimeout(() => markSetting(first.section!), 60)
+    const pending = waiting.current
+    const section = first.current?.section
+    if (section) later(() => markSetting(later, section), 60)
     useUIStore.getState().clearSettingsFocus()
-    return useUIStore.subscribe(({ settingsFocus }) => {
+    const stop = useUIStore.subscribe(({ settingsFocus }) => {
       if (!settingsFocus) return
       go(settingsFocus.page, settingsFocus.section)
       useUIStore.getState().clearSettingsFocus()
     })
+    return () => {
+      stop()
+      pending.forEach((id) => window.clearTimeout(id))
+      pending.clear()
+    }
   }, [])
 
   useEffect(() => {

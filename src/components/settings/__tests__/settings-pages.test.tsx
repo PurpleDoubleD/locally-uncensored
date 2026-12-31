@@ -4,6 +4,7 @@
  * setting reachable from the rail and from the search. Rendered for real, on
  * both kinds of computer, in Local and in Cloud mode.
  */
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
@@ -144,6 +145,55 @@ describe('the rail', () => {
     expect(storedPage('voice-remote')).toBe('dictation')
     expect(storedPage(null)).toBe('appearance')
     expect(storedPage('nonsense')).toBe('appearance')
+  })
+})
+
+describe('a link into the settings', () => {
+  const marked = () => document.querySelector('.set-hit')
+  // Whatever stands under the same anchor after the settings are gone.
+  const leaveSomethingBehind = (id: string) => {
+    const el = document.createElement('div')
+    el.id = id
+    document.body.append(el)
+    return el
+  }
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); document.body.replaceChildren() })
+
+  const openAt = (strict = false) => {
+    host.mac = false
+    useSettingsStore.getState().updateSettings({ appMode: 'local' })
+    const section = sectionsFor('storage', flagsFor(HOSTS[0]))[0]
+    useUIStore.getState().openSettingsAt({ page: 'storage', section })
+    const view = render(strict ? <StrictMode><SettingsPage /></StrictMode> : <SettingsPage />)
+    return { ...view, id: sectionAnchorId(section) }
+  }
+
+  it.each([false, true])('marks its section for a moment (StrictMode: %s)', (strict) => {
+    const { id } = openAt(strict)
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(marked()?.id).toBe(id)
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(marked()).toBeNull()
+  })
+
+  it('closing the page ends the wait: nothing is marked afterwards', () => {
+    const { id, unmount } = openAt()
+    unmount()
+    const other = leaveSomethingBehind(id)
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(other.className).toBe('')
+  })
+
+  it('the same for a link that comes while the page is open', () => {
+    const { unmount } = openAt()
+    act(() => { vi.advanceTimersByTime(5000) })
+    const section = sectionsFor('memory', flagsFor(HOSTS[0]))[0]
+    act(() => { useUIStore.getState().openSettingsAt({ page: 'memory', section }) })
+    unmount()
+    const other = leaveSomethingBehind(sectionAnchorId(section))
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(other.className).toBe('')
   })
 })
 
