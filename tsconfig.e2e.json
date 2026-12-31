@@ -39,6 +39,8 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
+    /* A few app files under test take shared rules from mobile-client/*.js. */
+    "allowJs": true,
     "noEmit": true,
 
     /* Linting — dieselbe Strenge wie app und node. Eine e2e-Zone mit

@@ -1,4 +1,5 @@
 import { stripSourcesMarker } from '../lib/web-evidence'
+import { questionWithdrawn } from '../lib/question-withdrawn'
 import { billingOf, creditRatesOf } from '../lib/agent-core/credit-rates'
 import { cloudAgentStopOf, LOOP_HALT_CLOUD_AGENT_STOP } from '../lib/agent-core/cloud-agent-stop'
 import { emptyAnswerExplanation, truncationNotice } from '../lib/answer-notes'
@@ -751,8 +752,9 @@ export function useCodex() {
 
     // Add user message to chat store. For a slash command the UI shows the raw
     // "/cmd args" (displayContent) while the model receives the expansion.
+    const questionId = uuid()
     useChatStore.getState().addMessage(convId, {
-      id: uuid(), role: 'user', timestamp: Date.now(),
+      id: questionId, role: 'user', timestamp: Date.now(),
       // With files: the instruction plus one summary block per file, and the
       // typed text as what the transcript shows.
       ...fileMessageFields(instruction, attachedFiles, 'workspace'),
@@ -1041,6 +1043,8 @@ export function useCodex() {
       // A83: with the run's own question about the stored payload.
       await maybeAutoCompact({ conversationId: convId, activeModel, agentRun: { systemPrompt } })
     }
+    // The question was deleted while the run got ready: see `abort` below.
+    const withdrawn = questionWithdrawn(convId, questionId)
     const convForPayload =
       useChatStore.getState().conversations.find(c => c.id === convId) ?? conv
 
@@ -1163,6 +1167,10 @@ export function useCodex() {
 
     // Setup
     const abort = new AbortController()
+    if (withdrawn) {
+      useChatStore.getState().deleteMessage(convId, assistantMsg.id)
+      abort.abort()
+    }
     queueAbort = abort
     // Hand Stop to everything this run starts, including the nested ReAct loop
     // a delegate_task sub-agent runs (audit AGT-1). Assigned here rather than
@@ -1211,7 +1219,7 @@ export function useCodex() {
     // reflection block so the user can see what context the editor
     // model received. Wrapped in try/catch — a failed plan or repo
     // walk must not block the loop from starting.
-    if (settings.codexArchitectMode) {
+    if (settings.codexArchitectMode && !withdrawn) {
       const archModel = settings.codexArchitectModel?.trim() || activeModel
       const cloudOk = isLocalModelByName(archModel) || settings.codexArchitectAllowCloud
       if (!cloudOk) {

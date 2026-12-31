@@ -367,6 +367,16 @@ describe('Chat', () => {
     expect(desktop.chatRequests.map((r) => 'think' in r.body)).toEqual([true, false])
   })
 
+  it('eine Absage des Gespraechs geht nur einmal hinaus (A193)', async () => {
+    desktop = await startFakeDesktop({ reply: 'ok' })
+    desktop.rejectThink = 'No user query found in messages.'
+    const { client } = clientFor(desktop)
+    await client.pair('123456')
+    expect(await caught(client.streamChat({ model: 'qwen3:8b', messages: ask, think: false }))).toBeInstanceOf(RemoteBackendError)
+    expect(await caught(client.chatWithTools({ model: 'qwen3:8b', messages: ask, tools: [], think: false }))).toBeInstanceOf(RemoteBackendError)
+    expect(desktop.chatRequests).toHaveLength(2)
+  })
+
   it('meldet ein totes Modell-Backend und ein unbekanntes Modell als Backend-Fehler', async () => {
     desktop = await startFakeDesktop()
     const { client } = clientFor(desktop)

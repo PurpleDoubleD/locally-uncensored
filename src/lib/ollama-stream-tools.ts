@@ -1,4 +1,5 @@
 import { resolveMessageAttachments } from './chat-attachments'
+import { markAsked, mayDropAField } from './refused-request'
 import type { ChatMessage, ToolCall, ToolDefinition } from '../api/providers/types'
 import { ollamaUrl, localFetchStream } from '../api/backend'
 import { ollamaWindowOption } from '../api/ollama'
@@ -113,7 +114,7 @@ export async function streamOllamaChatWithTools(
     signal: options.signal,
   })
 
-  if (!response.ok && response.status === 400 && 'think' in body) {
+  if (!response.ok && response.status === 400 && 'think' in body && mayDropAField(await response.clone().text())) {
     delete body.think
     response = await localFetchStream(url, {
       method: 'POST',
@@ -133,7 +134,7 @@ export async function streamOllamaChatWithTools(
     const err: HttpStatusError = Object.assign(new Error(nachricht), {
       statusCode: response.status,
     })
-    throw err
+    throw response.status === 400 ? markAsked(err) : err
   }
 
   const reader = response.body!.getReader()

@@ -100,8 +100,8 @@ export interface FakeDesktop {
   reply: string
   delivery: 'buffered' | 'chunked'
   delayMs: number
-  /** Lehnt Anfragen mit `think`-Feld mit 400 ab, wie ein altes Ollama. */
-  rejectThink: boolean
+  /** Lehnt Anfragen mit `think`-Feld mit 400 ab, wie ein altes Ollama. Ein Text ersetzt die Absage. */
+  rejectThink: boolean | string
   /** Das Modell-Backend des Desktops ist nicht erreichbar: 502. */
   backendDown: boolean
   /** Naechste Antwort auf einen Aufruf mit Werkzeugen. */
@@ -491,7 +491,7 @@ export async function startFakeDesktop(options: FakeDesktopOptions = {}): Promis
       }
       if (state.rejectThink && 'think' in body) {
         finished = true
-        return sendJson(res, 400, { error: 'registry.ollama.ai/library/x does not support thinking' }, extra)
+        return sendJson(res, 400, { error: typeof state.rejectThink === 'string' ? state.rejectThink : 'registry.ollama.ai/library/x does not support thinking' }, extra)
       }
       if (!models.includes(String(body.model))) {
         finished = true

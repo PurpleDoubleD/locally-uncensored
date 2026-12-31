@@ -392,6 +392,31 @@ import { stripNonCanonicalTags } from './personas.js'
     return pause;
   }
 
+  // ── What a refused request (HTTP 400 or 422) allows, A193 ──
+  // The one rule for the desktop app, the phone app and this page. Why it is
+  // like this stands in src/lib/refused-request.ts. The voice mode is Python
+  // and carries the same three patterns (lu_voice_loop/refused.py), held to
+  // these by src/lib/__tests__/refused-request.test.ts.
+
+  // A chat template refused the order of the messages. Asked first: an engine
+  // quotes the template around it, and that can name a field.
+  var REFUSED_ORDER = /no user query|roles? must alternate|conversation roles|system message must|last message must/i;
+  // The answer names one of the fields that can be left out, or the values
+  // such a field may have.
+  var REFUSED_FIELD = /reasoning|effort|think|stream_options|include_usage|chat_template_kwargs|(unknown|unrecogni[sz]ed|unexpected|extra|unsupported)\W+(\w+\W+)?(field|param|argument|input|key|name)|input should be|not one of/i;
+  // The answer is about the messages or their length.
+  var REFUSED_MESSAGES = /messages\W+(must|cannot|is|are|array|required|too)|too many messages|context (length|window|size)|maximum context|input length|prompt is too long/i;
+
+  // May the same conversation be asked again with fewer fields? `saysWhy`: the
+  // server always passes the reason on (LU Cloud), so it has to name a field.
+  // Another server may refuse a field without a word.
+  function mayDropAField(answer, saysWhy){
+    var text = String(answer || '');
+    if(REFUSED_ORDER.test(text)) return false;
+    if(REFUSED_FIELD.test(text)) return true;
+    return !saysWhy && !REFUSED_MESSAGES.test(text);
+  }
+
 /*@@LU_TOOLING_ONLY@@*/
 // Cut out by src-tauri/build.rs — see caveman.js.
 export {
@@ -405,6 +430,9 @@ export {
   DECAY_RESULT_CHARS,
   IMAGE_KEEP_RECENT,
   MARKER_SLACK,
+  REFUSED_FIELD,
+  REFUSED_MESSAGES,
+  REFUSED_ORDER,
   RESTORE_RESULT_CHARS,
   TRUNCATION_MARKER,
   buildToolDefs,
@@ -417,6 +445,7 @@ export {
   extractToolCallsFromContent,
   isDecayedAt,
   isSystemPromptEcho,
+  mayDropAField,
   msgChars,
   repairToolCallArgs,
   stripRanges,

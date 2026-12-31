@@ -30,6 +30,7 @@ import {
   extractToolCallsFromContent,
   isDecayedAt,
   isSystemPromptEcho,
+  mayDropAField,
   repairToolCallArgs,
   stripRanges,
   stripThinkTags,
@@ -193,14 +194,15 @@ import {
     return doPost(body).then(function(r){
       if(r.status===401){ clearAuthAndReload(); throw new Error('401'); }
       if(!r.ok){
-        if(r.status===400 && ('think' in body)){
-          var retry = {}; for(var k in body) retry[k]=body[k]; delete retry.think;
-          return doPost(retry).then(function(rr){
-            if(!rr.ok) return rr.text().then(function(t){throw new Error('HTTP '+rr.status+': '+t);});
-            return rr.json();
-          });
-        }
         return r.text().then(function(t){
+          // Once more without the think field, when that can be the reason.
+          if(r.status===400 && ('think' in body) && mayDropAField(t)){
+            var retry = {}; for(var k in body) retry[k]=body[k]; delete retry.think;
+            return doPost(retry).then(function(rr){
+              if(!rr.ok) return rr.text().then(function(tt){throw new Error('HTTP '+rr.status+': '+tt);});
+              return rr;
+            });
+          }
           // Detect "model does not support tools" errors
           if(t.indexOf('does not support tools') >= 0 || t.indexOf('does not support tool') >= 0){
             throw new Error('TOOLS_NOT_SUPPORTED');
@@ -208,8 +210,8 @@ import {
           throw new Error('HTTP '+r.status+': '+t);
         });
       }
-      return r.json();
-    }).then(function(data){
+      return r;
+    }).then(function(r){ return r.json(); }).then(function(data){
       var msg = data.message || {};
       var rawContent = msg.content || '';
       var rawThinking = msg.thinking || '';
@@ -1740,14 +1742,18 @@ import {
           finishStream();
           return;
         }
+        var failed = function(){
+          msgs[msgs.length-1].content='Error: HTTP '+r.status;
+          finishStream();
+        };
         // Retry without the think field at all if the server rejects it
         // (old Ollama or model that refuses the flag).
-        if(r.status===400 && ('think' in body)){
+        if(r.status===400 && ('think' in body)) return r.text().then(function(t){
+          if(!mayDropAField(t)){ failed(); return; }
           delete body.think;
           return fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify(body),signal:abortCtrl.signal}).then(absorbRefresh).then(streamResponse);
-        }
-        msgs[msgs.length-1].content='Error: HTTP '+r.status;
-        finishStream();
+        });
+        failed();
         return;
       }
       streamResponse(r);

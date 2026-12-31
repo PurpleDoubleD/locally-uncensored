@@ -1,4 +1,5 @@
 import { stripSourcesMarker } from '../lib/web-evidence'
+import { questionWithdrawn } from '../lib/question-withdrawn'
 import { billingOf, creditRatesOf } from '../lib/agent-core/credit-rates'
 import { cloudAgentStopOf, LOOP_HALT_CLOUD_AGENT_STOP } from '../lib/agent-core/cloud-agent-stop'
 import { isServerLoopCut, LOOP_HALT_COST, LOOP_HALT_GUARD, LOOP_HALT_SERVER_LOOP, SERVER_LOOP_MESSAGE, SERVER_LOOP_RETRIES } from '../lib/agent-core/server-loop-cut'
@@ -1494,6 +1495,12 @@ export function useAgentChat() {
     if (!abort.signal.aborted && autoCompactOn(useSettingsStore.getState().settings)) {
       // A83: with the run's own question about the stored payload.
       await maybeAutoCompact({ conversationId: convId, activeModel, agentRun: { systemPrompt: agentSystemPrompt } })
+    }
+    // The question was deleted while the run got ready: it ends here, the loop
+    // below sees the signal and sends nothing.
+    if (questionWithdrawn(convId, userMessage.id)) {
+      useChatStore.getState().deleteMessage(convId, assistantMessage.id)
+      abort.abort()
     }
     const convForPayload =
       useChatStore.getState().conversations.find((c) => c.id === convId) ?? conv

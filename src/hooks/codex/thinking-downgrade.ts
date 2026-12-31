@@ -2,6 +2,7 @@ import { httpStatusOf } from '../../lib/http-status'
 import { isCloudFinalCode } from '../../lib/cloud-final-codes'
 import { errorText } from '../../types/json-guards'
 import { contextOverflowOf } from './context-overflow'
+import { fieldsTried } from '../../lib/refused-request'
 
 /**
  * "Dieses Modell kann nicht denken" — die eine Frage, DREIMAL gestellt.
@@ -102,6 +103,9 @@ export function isThinkingUnsupportedError(err: unknown): boolean {
   // LU Cloud's own "this cannot work as sent" (lib/cloud-final-codes): the
   // thinking flag has nothing to do with it.
   if (isCloudFinalCode((err as { code?: unknown } | null)?.code)) return false
+  // The provider has asked without the thinking field already, or the refusal
+  // is not about a field (A193, lib/refused-request).
+  if (fieldsTried(err)) return false
   const status = httpStatusOf(err)
   // 400 und 422 sind hier EINE Klasse — siehe den Modulkopf, Abschnitt
   // "DIE 422-FRAGE". Dieselbe Paarung steht an der Quelle des 422, in

@@ -1,4 +1,5 @@
 import { resolveMessageAttachments } from '../../lib/chat-attachments'
+import { markAsked, mayDropAField } from '../../lib/refused-request'
 import { finalCodeOf, isCloudFinalCode } from '../../lib/cloud-final-codes'
 import { isCloudAgentStopCode } from '../../lib/agent-core/cloud-agent-stop'
 import { unknownFieldsIn } from './unknown-fields'
@@ -1035,6 +1036,11 @@ export class OpenAIProvider implements ProviderClient {
       { signal },
     )
     const refused = (res: Response) => !res.ok && (res.status === 400 || res.status === 422)
+    const ownCloud = this.config.id === 'lu-cloud'
+    // A193: only a refusal that can be about a field is asked again without
+    // it (lib/refused-request.ts). Read from every answer anew.
+    const fieldRefused = async (res: Response) =>
+      refused(res) && mayDropAField(await res.clone().text().catch(() => ''), ownCloud)
 
     await this.fitEffortToTemplate(body, model)
 
@@ -1081,7 +1087,7 @@ export class OpenAIProvider implements ProviderClient {
       if (res.ok) OpenAIProvider.refusedFields.set(this.baseUrl, dropped)
     }
 
-    if (!stopped() && refused(res) && body.reasoning_effort === 'none') {
+    if (!stopped() && body.reasoning_effort === 'none' && await fieldRefused(res)) {
       body.reasoning_effort = 'minimal'
       res = await post()
     }
@@ -1090,7 +1096,7 @@ export class OpenAIProvider implements ProviderClient {
     // refuses the template kwargs must not be remembered as one that cannot
     // think. Dropped for the whole endpoint once it succeeds without it, so
     // the extra round trip is paid once and not on every message.
-    if (!stopped() && refused(res) && 'chat_template_kwargs' in body) {
+    if (!stopped() && 'chat_template_kwargs' in body && await fieldRefused(res)) {
       delete body.chat_template_kwargs
       const held = OpenAIProvider.engineEffortHeld.get(body)
       if (held !== undefined) body.reasoning_effort = held
@@ -1098,12 +1104,12 @@ export class OpenAIProvider implements ProviderClient {
       if (res.ok) OpenAIProvider.templateKwargsRefused.add(this.baseUrl)
     }
 
-    if (!stopped() && refused(res) && 'stream_options' in body) {
+    if (!stopped() && 'stream_options' in body && await fieldRefused(res)) {
       delete body.stream_options
       res = await post()
     }
 
-    if (!stopped() && refused(res) && 'reasoning_effort' in body) {
+    if (!stopped() && 'reasoning_effort' in body && await fieldRefused(res)) {
       delete body.reasoning_effort
       res = await post()
     }
@@ -2277,6 +2283,13 @@ export class OpenAIProvider implements ProviderClient {
   // ── Error parsing ────────────────────────────────────────────
 
   private async parseError(res: Response, toolsSent = false): Promise<ProviderError> {
+    const err = await this.readError(res, toolsSent)
+    // sendChat has left out what can be left out: the chat's own "again
+    // without thinking" would send the last request once more.
+    return res.status === 400 || res.status === 422 ? markAsked(err) : err
+  }
+
+  private async readError(res: Response, toolsSent: boolean): Promise<ProviderError> {
     let message = `${this.config.name}: Request failed`
     let code: string = 'network'
     let hasServerMessage = false

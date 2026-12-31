@@ -98,6 +98,10 @@ catalogue.
   HEOJUNFO (#352).
 - **Ollama vision** comes from what Ollama reports, not from the name. Thanks
   to Paxadazic (#262).
+- **A question deleted right after sending is no longer sent without its
+  text.** While LU was still getting the answer ready, the request went out
+  empty, and some models refused it several times in a row. Now nothing is
+  sent. A refusal that is about the chat itself is no longer repeated.
 - **Image 1** is shown on the picture an edit starts from (#310).
 - **Custom size** shows the size that really comes out (#313).
 - **Deleting many files fast** while a video renders no longer risks a crash

@@ -352,6 +352,43 @@ async def test_a_server_that_refuses_every_thinking_field_is_asked_without_them(
     assert harness.llm.requests[2]["temperature"] == 0.5
 
 
+def refusing(harness, message: str, thinks: bool = True) -> dict:
+    harness.llm.status = 400
+    harness.llm.refusal = json.dumps({"error": {"message": message}})
+    extra = {"reasoning_effort": "low"} if thinks else {}
+    direct = {"reasoning_effort": "none"} if thinks else {}
+    return harness.config(
+        llm={"base_url": harness.llm_url, "model": "fake", "extra": extra},
+        thinking={"wanted": thinks, "direct_extra": direct},
+    )
+
+
+@pytest.mark.parametrize("message", [
+    "No user query found in messages.",
+    "Conversation roles must alternate user/assistant/user/assistant/...",
+    "This model's maximum context length is 32768 tokens.",
+])
+async def test_a_refusal_of_the_conversation_is_asked_once(harness, message):
+    async with harness.session(refusing(harness, message)) as s:
+        await s.send(say("Hello"))
+        await s.wait_for("error")
+    assert len(harness.llm.requests) == 1
+
+
+async def test_without_a_field_to_leave_out_a_refused_request_is_not_sent_again(harness):
+    async with harness.session(refusing(harness, "Bad Request", thinks=False)) as s:
+        await s.send(say("Hello"))
+        await s.wait_for("error")
+    assert len(harness.llm.requests) == 1
+
+
+async def test_a_server_that_gives_no_reason_gets_the_smaller_requests_and_none_twice(harness):
+    async with harness.session(refusing(harness, "Bad Request")) as s:
+        await s.send(say("Hello"))
+        await s.wait_for("error")
+    assert [body.get("reasoning_effort") for body in harness.llm.requests] == ["low", "none", None]
+
+
 async def test_the_thinking_switch_works_in_a_running_session(harness):
     config = harness.config(llm={"base_url": harness.llm_url, "model": "fake", "extra": {"reasoning_effort": "none", "seed": 7}})
     async with harness.session(config) as s:

@@ -14,6 +14,7 @@
  * ueber das fetch von Node.
  */
 
+import { mayDropAField } from '../../lib/refused-request'
 import { THINKING_COMPATIBLE, isPlainTextPlanner, stripNonCanonicalTags } from '../../../mobile-client/personas.js'
 import { PASSCODE_LENGTH, classifyHost, normalizePasscode } from './pairingLink'
 import {
@@ -740,7 +741,8 @@ export function createRemoteClient(options: RemoteClientOptions): RemoteClient {
         // Altes Ollama oder ein Modell, das das Feld ablehnt: einmal ohne.
         if (opened.res.status === 400 && req.think !== undefined) {
           opened.finish()
-          await opened.res.text().catch(() => '')
+          const text = await opened.res.text().catch(() => '')
+          if (!mayDropAField(text)) throw fail({ status: 400, text, memoryRevoked: false })
           opened = await send(false)
         }
       } catch (err) {
@@ -799,7 +801,7 @@ export function createRemoteClient(options: RemoteClientOptions): RemoteClient {
           signal: req.signal,
         })
       let r = await post(true)
-      if (r.status === 400 && req.think !== undefined) r = await post(false)
+      if (r.status === 400 && req.think !== undefined && mayDropAField(r.text)) r = await post(false)
       if (r.status < 200 || r.status >= 300) throw fail(r)
       const data = asRecord(parseJson(r.text))
       if (!data) throw new RemoteProtocolError(r.status, r.text.slice(0, 200))

@@ -50,11 +50,11 @@ describe('userTurnFirst', () => {
     expect(userTurnFirst([{ role: 'assistant', content: 'hi' }]).map((m) => m.role)).toEqual(['user', 'assistant'])
   })
 
-  it('returns the same array when a user turn already leads, or there is no turn', () => {
+  it('returns the same array when a user turn already leads', () => {
     const fine = [{ role: 'system', content: 's' }, { role: 'user', content: 'u' }]
     expect(userTurnFirst(fine)).toBe(fine)
-    const onlySystem = [{ role: 'system', content: 's' }]
-    expect(userTurnFirst(onlySystem)).toBe(onlySystem)
+    // A193: a system prompt alone is refused by Qwen3.5, so it gets the line too.
+    expect(userTurnFirst([{ role: 'system', content: 's' }]).map((m) => m.role)).toEqual(['system', 'user'])
   })
 
   it('holds on both contracts, also where alternation is off', () => {
