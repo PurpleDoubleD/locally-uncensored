@@ -287,8 +287,11 @@ pub async fn pty_close(window: tauri::WebviewWindow, id: String) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The tests that open a shell are Unix ones; so are their helpers.
+    #[cfg(unix)]
     use std::time::Instant;
 
+    #[cfg(unix)]
     fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
         let end = Instant::now() + Duration::from_secs(20);
         while !ok() {
@@ -297,7 +300,9 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     type Seen = Arc<Mutex<(String, Option<Option<u32>>)>>;
+    #[cfg(unix)]
     fn listen() -> (Seen, impl Fn(PtyEvent) -> bool + Send + 'static) {
         let seen: Seen = Arc::default();
         let to = seen.clone();
