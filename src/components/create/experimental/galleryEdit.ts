@@ -1,5 +1,6 @@
 import { useCreateStore, type GalleryItem } from '../../../stores/createStore'
 import type { loadImageRef } from './loadImage'
+import { claimSource } from '../../../lib/create/late-input'
 
 type ImageRef = Awaited<ReturnType<typeof loadImageRef>>
 
@@ -21,10 +22,13 @@ export async function editGalleryPicture(
   const st = useCreateStore.getState()
   st.setIntent('edit')
   if (prompt !== undefined) st.setPrompt(prompt)
+  const wanted = claimSource()
   try {
-    useCreateStore.getState().setSource(await adopt(item))
+    const ref = await adopt(item)
+    if (wanted()) useCreateStore.getState().setSource(ref)
     return null
   } catch (err) {
+    if (!wanted()) return null
     return `Could not load the picture for editing: ${err instanceof Error ? err.message : String(err)}`
   }
 }

@@ -26,6 +26,7 @@ import { trainingPhotos } from '../../../../lib/character-photos'
 import { useSavedCharacters } from '../SavedCharacters'
 import { loadImageRef } from '../loadImage'
 import { loadPhotosAsReferences } from '../characterPhotos'
+import { claimSource, fillFigure } from '../../../../lib/create/late-input'
 
 export interface HubCharacterList {
   list: HubCharacter[]
@@ -106,14 +107,6 @@ export function useCharacterPhotos(c: HubCharacter | null): { photos: string[]; 
   return { photos: image ? [image] : [], loading: false }
 }
 
-/** Which character a loaded picture came from, by its address, so a line
- *  says "→ Bean" for the portrait it put there. */
-const portraitNames = new Map<string, string>()
-
-export function hubPortraitName(url: string | null | undefined): string | null {
-  return url ? portraitNames.get(url) ?? null : null
-}
-
 /** The picture of a character as an input image: the first saved photo, or
  *  the base look / last preview of a cloud character. null for a local LoRA
  *  file, which has no picture. */
@@ -130,8 +123,17 @@ export async function hubPortrait(c: HubCharacter | null): Promise<ImageRef | nu
     const blob = await res.blob()
     ref = await loadImageRef(new File([blob], `${c.name}.jpg`, { type: blob.type || 'image/jpeg' }))
   }
-  portraitNames.set(ref.url, c.name)
-  return ref
+  return { ...ref, character: { key: c.key, name: c.name } }
+}
+
+/** The last thing asked of the area. Pictures are read in the background, so
+ *  an answer that comes in after the next click is dropped. */
+let asked = 0
+
+/** A picture the area put there for a character that is not on the stage any
+ *  more. What the user picked or uploaded is theirs and never counts. */
+function leftBehind(image: ImageRef | null | undefined, c: HubCharacter | null): boolean {
+  return !!image?.character?.byArea && image.character.key !== c?.key
 }
 
 /** Image with a local LoRA character: the LoRA joins the chain (one character
@@ -155,6 +157,7 @@ function applyLocalLora(c: HubCharacter): void {
  *  its own, so the run is an Edit with its photos as references, and it
  *  stays in the Character area instead of jumping to the Edit tab. */
 export async function imageFromPhotos(c: HubCharacter): Promise<string | null> {
+  const mine = ++asked
   const st = useCreateStore.getState()
   st.setSelectedCharacter(null)
   st.setIntent('edit')
@@ -164,7 +167,11 @@ export async function imageFromPhotos(c: HubCharacter): Promise<string | null> {
   st.setReferences([])
   st.setMask(null)
   try {
-    await loadPhotosAsReferences(c.name, c.photos ?? [])
+    await loadPhotosAsReferences(c.name, c.photos ?? [], {
+      character: { key: c.key, name: c.name, byArea: true },
+      // Any tab or action picked meanwhile takes hubPhotoImage away.
+      wanted: () => mine === asked && useCreateStore.getState().hubPhotoImage?.key === c.key,
+    })
     return null
   } catch (err) {
     return err instanceof Error ? err.message : String(err)
@@ -176,8 +183,9 @@ export async function imageFromPhotos(c: HubCharacter): Promise<string | null> {
  *  LoRA to run). Returns a sentence when the picture could not be loaded;
  *  the action is open all the same. */
 export async function openHubAction(action: HubAction, c: HubCharacter | null, replace = false): Promise<string | null> {
-  const st = useCreateStore.getState()
   if (action === 'image' && c?.photos?.length && !c.ref) return imageFromPhotos(c)
+  const mine = ++asked
+  const st = useCreateStore.getState()
   st.setIntent(intentOfAction(action))
   if (action === 'image') {
     st.setCharacterTab('use')
@@ -185,26 +193,46 @@ export async function openHubAction(action: HubAction, c: HubCharacter | null, r
     else st.setSelectedCharacter(c?.ref ?? null)
     return null
   }
-  if (!c) return null
-  try {
-    const picture = await hubPortrait(c)
-    if (!picture) return null
+  // The input this action takes the character's picture in.
+  const held = () => (action === 'swap' ? useCreateStore.getState().swapFigures[0]?.image : useCreateStore.getState().source) ?? null
+  const put = (image: ImageRef | null) => {
     const now = useCreateStore.getState()
-    if (action === 'swap') {
-      const figures = now.swapFigures
-      if (replace || !figures[0]?.image) now.setSwapFigures(figures.map((f, i) => (i === 0 ? { ...f, image: picture, character: c.name } : f)))
-    } else if (replace || !now.source) {
-      now.setSource(picture)
+    if (action === 'swap') now.setSwapFigures(now.swapFigures.map((f, i) => (i === 0 ? { ...f, image, character: image?.character?.name ?? null } : f)))
+    else now.setSource(image)
+  }
+  // The picture of the character that was on the stage before does not stand
+  // in for this one, not even until its own picture is read: a run would
+  // render the wrong person. (Image with a photo character loads its photos
+  // as the source, and coming back from Image brings that source back, W120.)
+  if (leftBehind(held(), c)) put(null)
+  if (!c) return null
+  if (held() && !replace) return null
+  // Read too late: another character, action or tab was picked, or the user
+  // put a picture there.
+  const here = () => mine === asked && useCreateStore.getState().intent() === intentOfAction(action)
+  const load = async (): Promise<ImageRef | null> => {
+    const picture = await hubPortrait(c)
+    return picture && { ...picture, character: { key: c.key, name: c.name, byArea: true } }
+  }
+  try {
+    if (action === 'swap') await fillFigure(0, load, c.name, here)
+    else {
+      const wanted = claimSource()
+      const picture = await load()
+      if (picture && here() && wanted()) put(picture)
     }
     return null
   } catch (err) {
+    if (mine !== asked) return null
     return err instanceof Error ? err.message : String(err)
   }
 }
 
 /** An action picked on the stage. */
 export async function openStageAction(action: HubAction, c: HubCharacter | null, replace = false): Promise<string | null> {
-  const err = await openHubAction(action, c, replace)
+  // The stage opens at once: after the pictures are read the user may already
+  // be on another page of the area.
+  const filled = openHubAction(action, c, replace)
   useCreateStore.getState().setHubStep('panel')
-  return err
+  return filled
 }

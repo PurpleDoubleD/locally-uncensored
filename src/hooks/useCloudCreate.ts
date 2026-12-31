@@ -45,6 +45,7 @@ import { THREE_D_TEXT } from '../lib/three/three-d-text'
 import { isPictureFirstRun, pictureFirstPictureCredits, pictureFirstPictureModel } from '../lib/three/picture-first'
 import { runCloudPictureFirst } from '../lib/three/cloud-picture-first'
 import { loadImageRef } from '../components/create/experimental/loadImage'
+import { claimVoice, stillFromWords } from '../lib/create/late-input'
 import { bumpSeed, runImageCount } from '../lib/render/image-count'
 import { STUDIO_MODELS, studioFields } from '../lib/render/studio-contract'
 import { modelLabel } from '../lib/render/preset-models'
@@ -311,6 +312,7 @@ async function runPictureFirst(args: {
   const timeoutMs = runDeadlineMs('3d', 'studio')
   const startedAt = Date.now()
   let stepStarted = startedAt
+  const onStage = stillFromWords()
   // What each job adds to the bare job in the gallery (also the entry a
   // phone lands after a restart, lib/pending-cloud-jobs.ts).
   const pictureFields = (picturePrompt: string) => ({
@@ -390,6 +392,8 @@ async function runPictureFirst(args: {
         const blob = await res.blob()
         const ref = await loadImageRef(new File([blob], 'picture.png', { type: blob.type || 'image/png' }))
         const now = useCreateStore.getState()
+        // Who went on to another tab, or put a picture there, keeps it.
+        if (!onStage()) return
         now.setThreeDWay('image')
         now.setSource(ref)
       } catch {
@@ -1437,6 +1441,7 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
       s.setProgress(10, 'Submitting to the render queue…')
       const ac = new AbortController()
       activeAbort = ac
+      const voiceWanted = claimVoice()
       try {
         const model = opts.mode === 'design' ? 'qwen3-tts-design' : 'qwen3-tts'
         const requestId = crypto.randomUUID()
@@ -1488,7 +1493,8 @@ export function useCloudCreate(opts: { onQuotaChange?: () => void } = {}) {
             prompt: text,
             intent: 'lipsync',
           })
-          st.setVoiceFromJob({ jobId: job.id, label })
+          // Another voice picked meanwhile stays; this one is in the gallery.
+          if (voiceWanted()) st.setVoiceFromJob({ jobId: job.id, label })
         } else if (job.status !== 'canceled') {
           st.setError(job.error ?? 'Voice generation failed.')
           onQuotaChange?.()

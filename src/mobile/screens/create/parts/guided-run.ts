@@ -100,7 +100,11 @@ export interface GuidedState {
 
 const EMPTY_STEP = { prompt: '', options: {}, paths: {}, attached: {}, uploading: null, trouble: null, error: null, booked: null, quote: null, quotedKey: '', quoting: false, rateLimited: false, measured: null } as const
 
+/** Counts the starts of a preset: "Start over" is a new one on the same first step. */
+let starts = 0
+
 function fresh(): GuidedState {
+  starts++
   return { preset: null, index: 0, ...EMPTY_STEP, options: {}, paths: {}, attached: {}, picked: {}, done: {}, submitting: false, activeJob: null, startedAt: null, cancelling: false, round: 0 }
 }
 
@@ -248,6 +252,8 @@ async function putIntoSlot(key: string, files: readonly { blob: () => Promise<Bl
   if (!s.preset || !view || !input || s.uploading || runBusy(s) || files.length === 0) return false
   const { preset, index } = s
   const model = view.model
+  const start = starts
+  const here = () => start === starts && sameStep(preset, index, model)
   set({ uploading: key, trouble: null, error: null })
   try {
     const taken = input.many ? files : files.slice(0, 1)
@@ -259,7 +265,7 @@ async function putIntoSlot(key: string, files: readonly { blob: () => Promise<Bl
       uploaded.push(await uploadInput(blob, uploadRoleOf(key)))
     }
     // The user moved on while the file went up: it belongs to a step that is gone.
-    if (!sameStep(preset, index, model)) return false
+    if (!here()) return false
     const now = get()
     const before = now.attached[key]
     if (before?.url) URL.revokeObjectURL(before.url)
@@ -270,10 +276,10 @@ async function putIntoSlot(key: string, files: readonly { blob: () => Promise<Bl
     })
     return true
   } catch (err) {
-    if (sameStep(preset, index, model)) set({ trouble: { key, problem: troubleOf(err) } })
+    if (here()) set({ trouble: { key, problem: troubleOf(err) } })
     return false
   } finally {
-    if (get().uploading === key) set({ uploading: null })
+    if (start === starts && get().uploading === key) set({ uploading: null })
   }
 }
 

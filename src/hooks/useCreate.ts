@@ -155,6 +155,7 @@ import { MacScenesStopped, runMacScenes } from '../lib/mac-scenes-run'
 import { lastFrame } from '../lib/video-frames'
 import { settleSeams } from '../api/video-settle'
 import { ownWorkflowMisfitNote } from '../lib/own-workflow-fit'
+import { claimVoice, stillFromWords } from '../lib/create/late-input'
 import { ensureLocalFilename, loadImageRef } from '../components/create/experimental/loadImage'
 import { localClipFrames, swapLocalFrames, swapLocalModels, swapLocalProblem, swapLocalSize, SWAP_LOCAL_NO_MODEL } from '../lib/create/swap-local'
 import { mediaSeconds } from '../components/create/experimental/useStudioPrice'
@@ -359,6 +360,8 @@ async function speakLocally(text: string, abortRef: { current: AbortController |
   st.setProgressPhase('sampling')
   st.setProgress(0, 'Starting the voice...')
   const started = Date.now()
+  // Another voice picked for Talk meanwhile stays; this one is in the gallery.
+  const voiceWanted = claimVoice()
   try {
     // The voice engine's module is loaded with the first spoken text, as
     // Read aloud loads it (hooks/useVoice), not with the Create tab. The phone
@@ -383,6 +386,7 @@ async function speakLocally(text: string, abortRef: { current: AbortController |
       width: 0, height: 0, batchSize: 1,
       createdAt: Date.now(), builderUsed: 'dynamic', intent: 'sound',
     })
+    if (!voiceWanted()) return
     now.setVoiceFromJob(null)
     now.setAudioInput({ name: speechFileName(words), url: URL.createObjectURL(blob), blob })
   } catch (e) {
@@ -1099,7 +1103,7 @@ export function useCreate() {
     if (intent === 'edit' && mask && !stagedMask && !isMlxImageHost()) {
       try {
         const ref = await ensureLocalFilename(mask, 'mask.png')
-        state.setMask(ref)
+        if (useCreateStore.getState().mask === mask) state.setMask(ref)
         stagedMask = ref.filename
       } catch {
         setError('The mask could not be sent to ComfyUI. Paint it again.')
@@ -3168,6 +3172,7 @@ export function useCreate() {
       const pick = lane.find((m) => m.name === s.imageModel) ?? lane[0]
       if (!pick) { s.setError(THREE_D_TEXT.needImageModel); return }
       const before = new Set(s.gallery.map((g) => g.id))
+      const onStage = stillFromWords()
       await runOnce({
         mode: 'image', imageSubMode: 'text2img', cloudOp: null, utilityOp: null, removebg: false,
         imageModel: pick.name, imageModelType: pick.type,
@@ -3183,6 +3188,9 @@ export function useCreate() {
       try {
         const blob = await fetchGalleryItemBlob(made)
         const ref = await loadImageRef(new File([blob], made.filename || 'picture.png', { type: blob.type || 'image/png' }))
+        // Who went on to another tab, or put a picture there, keeps it. The
+        // new one is in the gallery.
+        if (!onStage()) return
         after.setThreeDWay('image')
         after.setSource(ref)
       } catch (e) {

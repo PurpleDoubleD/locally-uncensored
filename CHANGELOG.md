@@ -118,6 +118,18 @@ catalogue.
 - LU finds Ollama again when `OLLAMA_HOST` is set to `0.0.0.0` or `::` so that
   Ollama answers in your network. LU took that for the address to connect to
   and left out port 11434. An address saved this way is corrected at start.
+- **Character: the wrong picture in Motion, Talk and Swap.** After Image with
+  a photo character, another character on the stage kept the first one's photo
+  as its input. The input now always follows the character on the stage; a
+  photo or character you picked there yourself stays.
+- **Create keeps your last pick.** A photo, voice or video that was still
+  loading could replace the one you picked after it, come back after you took
+  it away, or land in another tab. In Swap it could go to the wrong person
+  when you removed one. Now the last pick stands everywhere in Create, on the
+  desktop and on the phone, and also when you switch from Cloud to Local.
+- **Phone: offline shown as online.** When the network went at the very moment
+  LU checked it, Create stayed open without a connection for up to 45 seconds.
+- **Memory settings** say again how many memories the collection holds.
 
 ### Changed
 - Pinned GitHub Actions moved to verified release tags; checked npm updates

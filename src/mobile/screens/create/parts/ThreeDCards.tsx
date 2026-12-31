@@ -3,6 +3,7 @@
  * (Text, Image, Video), the further sides of a model that takes several, the
  * still frames of a video, and the detail step.
  */
+import { claimPlace } from '../../../../lib/create/late-input'
 import { useEffect, useState } from 'react'
 import { Plus, Video as VideoIcon } from 'lucide-react'
 import { useCreateStore, type ThreeDWay } from '../../../../stores/createStore'
@@ -47,8 +48,11 @@ export function ThreeDSidesCard({ f, disabled }: { f: CreateFacts; disabled: boo
     const [picked] = await pickPhotos({ multiple: false })
     if (!picked) return
     setBusy(true)
+    // Another way (picture, video, words) or another tool has no use for this side.
+    const wanted = claimPlace('threeDSide', () => `${useCreateStore.getState().intent()}|${useCreateStore.getState().threeDWay}`)
     try {
       const ref = await loadPhoneImage(picked.file)
+      if (!wanted()) return
       const st = useCreateStore.getState()
       st.setThreeDViews([...st.threeDViews.slice(0, sides.length), ref].slice(0, sides.length))
     } catch (err) {

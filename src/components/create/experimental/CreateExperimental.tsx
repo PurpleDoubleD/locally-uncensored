@@ -55,6 +55,7 @@ import { editGalleryPicture } from './galleryEdit'
 import { mlxTakesEditImage } from '../../../lib/image-engines'
 import { fetchGalleryItemBlob } from './galleryUrl'
 import { loadImageRef } from './loadImage'
+import { claimSource } from '../../../lib/create/late-input'
 
 /** The redesigned Create surface. Mounted by AppShell for currentView==='create'. */
 export function CreateExperimental() {
@@ -334,10 +335,14 @@ function CreateExperimentalInner() {
 
   const editResultWithMask = useCallback(async (item: GalleryItem) => {
     useCreateStore.getState().setIntent('edit')
+    const wanted = claimSource()
     try {
-      useCreateStore.getState().setSource(await adoptResult(item))
+      const ref = await adoptResult(item)
+      if (!wanted()) return
+      useCreateStore.getState().setSource(ref)
       setMaskOpen(true)
     } catch (err) {
+      if (!wanted()) return
       setError(`Could not load the result for editing: ${err instanceof Error ? err.message : String(err)}`)
     }
   }, [adoptResult, setError])
@@ -365,9 +370,12 @@ function CreateExperimentalInner() {
     const state = useCreateStore.getState()
     state.setIntent('animate')
     state.setCloudVideoModel(modelForOp('video', 'animate', state.cloudVideoModel))
+    const wanted = claimSource()
     try {
-      state.setSource(await adoptResult(item))
+      const ref = await adoptResult(item)
+      if (wanted()) state.setSource(ref)
     } catch (err) {
+      if (!wanted()) return
       setError(`Could not load the result for animating: ${err instanceof Error ? err.message : String(err)}`)
     }
   }, [adoptResult, setError])

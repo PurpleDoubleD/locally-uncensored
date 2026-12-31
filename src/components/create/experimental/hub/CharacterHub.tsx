@@ -157,7 +157,13 @@ export function CharacterHub({ stage, onOpenGallery }: Props) {
     body = (
       <HubNewCharacter
         onBack={() => toStage(picked ? 'what' : 'who')}
-        onSaved={(c) => { setHubCharacter(c); toStage(c ? 'what' : 'who') }}
+        onSaved={(c) => {
+          // A LoRA file takes a while to copy. Who left the page meanwhile
+          // stays where they are; the character is in the row.
+          if (useCreateStore.getState().hubStep !== 'new') return
+          setHubCharacter(c)
+          toStage(c ? 'what' : 'who')
+        }}
         onOpenGallery={onOpenGallery}
       />
     )

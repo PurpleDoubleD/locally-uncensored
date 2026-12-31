@@ -26,6 +26,7 @@ import { SavedCharacterChips } from './SavedCharacters'
 import { TrainedCharacterChips } from './TrainedCharacterChips'
 import { loadPhotosAsReferences } from './characterPhotos'
 import { loadImageRef } from './loadImage'
+import { claimBesideSource } from '../../../lib/create/late-input'
 import { GALLERY_DRAG_TYPE, fetchGalleryItemBlob } from './galleryUrl'
 import { cn } from '../ui/cn'
 
@@ -110,8 +111,10 @@ export function ReferenceStrip() {
   const add = async (load: () => Promise<File>) => {
     setLoading(true)
     setError(null)
+    const wanted = claimBesideSource()
     try {
-      addReference(await loadImageRef(await load()))
+      const ref = await loadImageRef(await load())
+      if (wanted()) addReference(ref)
     } catch (err) {
       setError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`)
     } finally {

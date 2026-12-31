@@ -24,6 +24,7 @@ import { describeSubmitError, failedJobText } from '../../../lib/create/engine'
 import { signalCreditsExhausted } from '../../../lib/credits-exhausted'
 import { SCENE_VIDEO_ACCEPT, SCENE_VIDEO_TYPES, sceneAspect, useSceneClip } from './SceneControls'
 import { loadImageRef } from './loadImage'
+import { claimPlace } from '../../../lib/create/late-input'
 import { mediaRefFrom } from './mediaRef'
 import { useCreateExp } from './CreateContext'
 import { cn } from '../ui/cn'
@@ -76,8 +77,9 @@ function OwnFrame({ videoUrl, first, model }: {
     if (!f || locked) return
     if (!f.type.startsWith('image/')) { setError('That file type is not supported. Use PNG, JPG or WebP.'); return }
     setError(null)
+    const wanted = claimPlace('sceneFrame', () => `${useCreateStore.getState().videoInput?.url ?? ''}|${useCreateStore.getState().scene.frame?.url ?? ''}`)
     void loadImageRef(f).then(
-      (img) => setScene({ frame: { kind: 'upload', url: img.url, width: img.width ?? 0, height: img.height ?? 0, videoUrl } }),
+      (img) => wanted() && setScene({ frame: { kind: 'upload', url: img.url, width: img.width ?? 0, height: img.height ?? 0, videoUrl } }),
       (err: unknown) => setError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`),
     )
   }
@@ -95,7 +97,8 @@ function OwnFrame({ videoUrl, first, model }: {
         { uploadInput: (file, role) => uploadInput(file, role), submitCloudJob, pollJob, cancelJob, signal: ac.signal, onStep: setStep },
       )
       if (job.status === 'succeeded' && job.result_url) {
-        setScene({ frame: { kind: 'designed', jobId: job.id, url: job.result_url, model: job.model, videoUrl } })
+        // The clip was changed while the frame was made: it belongs to the old one.
+        if ((useCreateStore.getState().videoInput?.url ?? '') === videoUrl) setScene({ frame: { kind: 'designed', jobId: job.id, url: job.result_url, model: job.model, videoUrl } })
       } else if (job.status !== 'canceled') {
         setError(failedJobText(job))
       }

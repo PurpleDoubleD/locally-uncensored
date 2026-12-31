@@ -9,6 +9,7 @@
  * States: the photo is being prepared, the file is too large, the format
  * cannot be read.
  */
+import { claimSource } from '../../../lib/create/late-input'
 import { useEffect, useState } from 'react'
 import { Camera, Film, FolderOpen, Images, LayoutGrid, Trash2, UsersRound } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
@@ -59,10 +60,11 @@ function SavedCharacters({ onDone }: { onDone: () => void }) {
   }
   const use = async (c: SavedCharacter) => {
     setBusy(c.id)
+    const wanted = claimSource()
     try {
       const refs = []
       for (const [i, photo] of c.photos.slice(0, MAX_STORED_REFERENCES + 1).entries()) refs.push(await loadPhoneImageFromBlob(photo, `${c.name}-${i + 1}.jpg`))
-      if (refs.length === 0) return
+      if (refs.length === 0 || !wanted()) return
       takeImageAsSource(refs[0])
       useCreateStore.getState().setReferences(refs.slice(1))
       onDone()

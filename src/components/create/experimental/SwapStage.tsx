@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { ArrowRight, Film, ImagePlus, Sparkles } from 'lucide-react'
 import { useCreateStore } from '../../../stores/createStore'
 import { loadImageRef } from './loadImage'
+import { fillFigure } from '../../../lib/create/late-input'
 import { mediaRefFrom } from './mediaRef'
 import { cn } from '../ui/cn'
 
@@ -42,7 +43,6 @@ export function SwapStage() {
   const videoInput = useCreateStore((s) => s.videoInput)
   const setVideoInput = useCreateStore((s) => s.setVideoInput)
   const figures = useCreateStore((s) => s.swapFigures)
-  const setFigures = useCreateStore((s) => s.setSwapFigures)
   const first = figures[0]?.image ?? null
   const many = figures.length > 1
 
@@ -81,7 +81,7 @@ export function SwapStage() {
             <Pick
               accept="image/*"
               label={first ? 'Change photo of the new person' : 'Add photo of the new person'}
-              onFile={(f) => { void loadImageRef(f).then((image) => setFigures(useCreateStore.getState().swapFigures.map((g, i) => (i === 0 ? { ...g, image } : g)))) }}
+              onFile={(f) => { void fillFigure(0, () => loadImageRef(f), null).catch((err: unknown) => useCreateStore.getState().setError(err instanceof Error ? err.message : String(err))) }}
               className={cn(CARD, first ? FILLED : EMPTY)}
             >
               {first

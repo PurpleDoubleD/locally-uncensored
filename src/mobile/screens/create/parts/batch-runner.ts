@@ -7,6 +7,7 @@
  *
  * The state lives at module level: the batch goes on when the page is left.
  */
+import { claimSource } from '../../../../lib/create/late-input'
 import { create } from 'zustand'
 import { useCreateStore, type ImageRef, type MediaRef } from '../../../../stores/createStore'
 import { takeCloudRunStop } from '../../../../hooks/useCloudCreate'
@@ -57,11 +58,9 @@ export const batchRunning = (): boolean => useCreateStore.getState().batchRun !=
 async function showAsSource(ref: MediaRef | undefined): Promise<void> {
   const st = useCreateStore.getState()
   if (!ref) return
-  try {
-    st.setSource(await loadPhoneImage(fileOf(ref)))
-  } catch {
-    st.setSource(null)
-  }
+  const wanted = claimSource()
+  const loaded = await loadPhoneImage(fileOf(ref)).catch(() => null)
+  if (wanted()) st.setSource(loaded)
 }
 
 /** Take one image out of the waiting list. A list of one is the single source again. */
@@ -75,11 +74,9 @@ export async function removeBatchEntry(index: number): Promise<void> {
     const file = head ? fileOf(head) : null
     st.setBatchSources([])
     if (file) {
-      try {
-        useCreateStore.getState().setSource(await loadPhoneImage(file))
-      } catch {
-        useCreateStore.getState().setSource(null)
-      }
+      const wanted = claimSource()
+      const loaded = await loadPhoneImage(file).catch(() => null)
+      if (wanted()) useCreateStore.getState().setSource(loaded)
     } else useCreateStore.getState().setSource(null)
     return
   }
@@ -175,11 +172,9 @@ export async function runBatchNow(runOne: () => void | Promise<void>, opts: { sl
       const last = rest[0] ? fileOf(rest[0]) : null
       st.setBatchSources([])
       if (last) {
-        try {
-          useCreateStore.getState().setSource(await loadPhoneImage(last))
-        } catch {
-          useCreateStore.getState().setSource(null)
-        }
+        const wanted = claimSource()
+        const loaded = await loadPhoneImage(last).catch(() => null)
+        if (wanted()) useCreateStore.getState().setSource(loaded)
       }
     }
     // The page of the batch says how it ended. K1 does not show the last image's error as its own.

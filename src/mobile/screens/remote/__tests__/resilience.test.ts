@@ -16,10 +16,13 @@ function world(start: { link: boolean; reachable: boolean; cloud?: boolean }) {
   const linkListeners = new Set<(online: boolean) => void>()
   const foreground = new Set<() => void>()
   const state = { reachable: start.reachable, probes: 0, cloud: start.cloud ?? true }
+  let held: Promise<void> | null = null
   const monitor = createOnlineMonitor({
     probe: async () => {
       state.probes += 1
-      return state.reachable
+      const answer = state.reachable
+      if (held) await held
+      return answer
     },
     probeWanted: () => state.cloud,
     linkExists: () => link,
@@ -76,6 +79,16 @@ function world(start: { link: boolean; reachable: boolean; cloud?: boolean }) {
       await settle()
     },
     pending: () => timers.length,
+    /** Every probe from now on waits for its answer until the returned function is called. */
+    holdProbes() {
+      let release = () => {}
+      held = new Promise<void>((r) => { release = r })
+      return async () => {
+        held = null
+        release()
+        await settle()
+      }
+    },
   }
 }
 
@@ -100,6 +113,19 @@ describe('the online state behind the offline line', () => {
     await w.pass(CONFIRM_MISS_MS)
     expect(w.monitor.get()).toEqual({ online: false, state: 'offline' })
     expect(seen.at(-1)).toBe(false)
+  })
+
+  it('an answer from before the link went does not bring the app back online', async () => {
+    const w = world({ link: true, reachable: true })
+    const answer = w.holdProbes()
+    w.monitor.subscribe(() => {})
+    await w.settle()
+    await w.setLink(false)
+    expect(w.monitor.get()).toEqual({ online: false, state: 'offline' })
+    await answer()
+    expect(w.monitor.get()).toEqual({ online: false, state: 'offline' })
+    await w.setLink(true)
+    expect(w.monitor.get()).toEqual({ online: true, state: 'online' })
   })
 
   it('a single lost probe does not flash the line', async () => {

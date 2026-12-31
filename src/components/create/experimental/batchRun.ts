@@ -17,6 +17,7 @@ import {
 } from '../../../lib/batch-edit'
 import { needsMaskFor } from './maskGate'
 import { loadImageRef } from './loadImage'
+import { claimSource } from '../../../lib/create/late-input'
 import { mediaRefFrom } from './mediaRef'
 
 type Snapshot = ReturnType<typeof useCreateStore.getState>
@@ -71,8 +72,10 @@ const sameFile = (a: MediaRef, b: MediaRef) => a.name === b.name && a.blob.size 
 
 async function showAsSource(ref: MediaRef): Promise<void> {
   const st = useCreateStore.getState()
+  const wanted = claimSource()
   try {
-    st.setSource(await loadImageRef(fileOf(ref)))
+    const loaded = await loadImageRef(fileOf(ref))
+    if (wanted()) st.setSource(loaded)
   } catch (err) {
     st.setError(`Could not load ${ref.name}: ${err instanceof Error ? err.message : String(err)}`)
   }
@@ -92,8 +95,10 @@ export async function addBatchFiles(files: readonly File[]): Promise<void> {
   if (pick.accepted.length === 0) return
 
   if (existing === 0 && pick.accepted.length === 1) {
+    const wanted = claimSource()
     try {
-      st.setSource(await loadImageRef(pick.accepted[0]))
+      const loaded = await loadImageRef(pick.accepted[0])
+      if (wanted()) st.setSource(loaded)
     } catch (err) {
       st.setError(`Could not load the image: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -129,8 +134,10 @@ export async function removeBatchEntry(index: number): Promise<void> {
   const head = next[0] ? fileOf(next[0]) : null
   st.setBatchSources(next.length < 2 ? [] : next)
   if (index !== 0 || !head) return
+  const wanted = claimSource()
   try {
     const ref = await loadImageRef(head)
+    if (!wanted()) return
     useCreateStore.getState().setSource(ref)
     // The original left the list, the new first image takes its place.
     useCreateStore.getState().setBatchOriginal(ref)
@@ -251,8 +258,9 @@ export async function runBatchEdit(
       const last = rest[0] ? fileOf(rest[0]) : null
       st.setBatchSources([])
       if (last) {
-        try { useCreateStore.getState().setSource(await loadImageRef(last)) }
-        catch { useCreateStore.getState().setSource(null) }
+        const wanted = claimSource()
+        const ref = await loadImageRef(last).catch(() => null)
+        if (wanted()) useCreateStore.getState().setSource(ref)
       } else if (original) {
         // Not through setSource: that would date the source after the last
         // result, and the Stage would hide the result behind it.

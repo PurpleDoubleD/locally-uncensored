@@ -181,18 +181,25 @@ export function CreateExpProvider({ children }: { children: ReactNode }) {
     if (backend !== 'local' || connected !== true) return
     const s = useCreateStore.getState()
     if (s.source && !s.source.filename) {
-      ensureLocalFilename(s.source, 'source.png')
-        .then((ref) => useCreateStore.getState().setSource(ref))
+      const was = s.source
+      ensureLocalFilename(was, 'source.png')
+        // Only onto the picture it was staged for: another one may stand there by now.
+        .then((ref) => { if (useCreateStore.getState().source === was) useCreateStore.getState().setSource(ref) })
         .catch(() => { /* next generate surfaces the error */ })
     }
     if (s.references.some((r) => !r.filename)) {
-      Promise.all(s.references.map((r, i) => ensureLocalFilename(r, `reference-${i + 2}.png`)))
-        .then((refs) => useCreateStore.getState().setReferences(refs))
+      const were = s.references
+      Promise.all(were.map((r, i) => ensureLocalFilename(r, `reference-${i + 2}.png`)))
+        .then((refs) => {
+          const now = useCreateStore.getState()
+          now.setReferences(now.references.map((r) => refs[were.indexOf(r)] ?? r))
+        })
         .catch(() => { /* next generate surfaces the error */ })
     }
     if (s.mask && !s.mask.filename) {
-      ensureLocalFilename(s.mask, 'mask.png')
-        .then((ref) => useCreateStore.getState().setMask(ref))
+      const was = s.mask
+      ensureLocalFilename(was, 'mask.png')
+        .then((ref) => { if (useCreateStore.getState().mask === was) useCreateStore.getState().setMask(ref) })
         .catch(() => { /* next generate surfaces the error */ })
     }
   }, [backend, connected])

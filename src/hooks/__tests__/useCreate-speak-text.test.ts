@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
-const seen = vi.hoisted(() => ({ texts: [] as string[], staged: 0, outcome: 'ok' as 'ok' | 'miss' | 'abort' }))
+const seen = vi.hoisted(() => ({ texts: [] as string[], staged: 0, outcome: 'ok' as 'ok' | 'miss' | 'abort', meanwhile: null as null | (() => void) }))
 vi.mock('../../api/pocket-speech', () => ({
   speakToWav: vi.fn(async (text: string, opts: { onPiece?: (d: number, t: number) => void }) => {
     seen.texts.push(text)
@@ -16,6 +16,7 @@ vi.mock('../../api/pocket-speech', () => ({
     if (seen.outcome === 'miss') throw Object.assign(new Error('not-installed'), { miss: { kind: 'not-installed' } })
     if (seen.outcome === 'abort') throw new DOMException('stopped', 'AbortError')
     opts.onPiece?.(2, 2)
+    seen.meanwhile?.()
     return { wav: new ArrayBuffer(48), seconds: 3.2, language: 'english', voice: 'alba' }
   }),
 }))
@@ -37,6 +38,7 @@ beforeEach(() => {
   seen.texts.length = 0
   seen.staged = 0
   seen.outcome = 'ok'
+  seen.meanwhile = null
   globalThis.URL.createObjectURL = vi.fn(() => 'blob:speech')
   useCreateStore.setState({ backend: 'local', isGenerating: false, error: null, gallery: [], audioInput: null, voiceFromJob: { jobId: 'j', label: 'old' } } as never)
 })
@@ -53,6 +55,15 @@ describe('Speak text', () => {
     expect(state().audioInput?.name).toBe('Hello there, how are you?.wav')
     expect(state().voiceFromJob).toBeNull()
     expect(state().isGenerating).toBe(false)
+  })
+
+  it('a voice picked for Talk while it speaks stays; the track is in the gallery', async () => {
+    seen.meanwhile = () => state().setVoiceFromJob({ jobId: 'mine', label: 'my pick' })
+    const { result } = renderHook(() => useCreate())
+    await act(async () => { await result.current.speakText('Hello') })
+    expect(state().voiceFromJob).toEqual({ jobId: 'mine', label: 'my pick' })
+    expect(state().audioInput).toBeNull()
+    expect(state().gallery).toHaveLength(1)
   })
 
   it('says where to install the voice when it is missing', async () => {
