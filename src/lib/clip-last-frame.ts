@@ -4,9 +4,10 @@
  *
  * First the window itself: a video element, a seek, a canvas
  * (lib/video-frames lastFrame). That is how it works on Windows and the Mac.
- * On Linux the window is WebKitGTK, which plays video through GStreamer; the
- * AppImage brings its own GStreamer without an H.264 decoder, and a system
- * without gst-libav has none either. There an MP4 does not even load, and the
+ * On Linux the window is WebKitGTK, which plays video through GStreamer. The
+ * AppImage brings an H.264 decoder of its own since #413
+ * (scripts/appimage-video-plugins.sh); the deb and the rpm use the system's,
+ * and one without gst-libav has none. There an MP4 does not even load, and the
  * desktop app reads the frame with ffmpeg instead (api/video-last-frame,
  * src-tauri commands/video_last_frame.rs).
  */

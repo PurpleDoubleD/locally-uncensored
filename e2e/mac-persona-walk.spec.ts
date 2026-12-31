@@ -878,6 +878,8 @@ test('on Windows a video whose file cannot be read shows its sentence and no pla
     const invoke = w.__TAURI_INTERNALS__.invoke
     w.__TAURI_INTERNALS__.invoke = (command, args) => {
       if (command === 'proxy_localhost' && String(args?.url ?? '').includes('/system_stats')) return Promise.resolve(JSON.stringify({ devices: [] }))
+      // The app asks ComfyUI for the file itself before it says so (#394), and Rust passes the 404 on.
+      if (command === 'proxy_localhost_stream' && /:8188\/view\?/.test(String(args?.url ?? ''))) return Promise.reject('HTTP 404: ')
       return invoke(command, args)
     }
   })
