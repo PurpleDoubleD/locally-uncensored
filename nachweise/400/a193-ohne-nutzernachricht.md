@@ -47,3 +47,6 @@ Weiter erlaubt, weil sich dabei das Gespräch selbst ändert: ein zu langer Verl
 
 ## Nicht geprüft
 Ein echter Lauf gegen LU Cloud, ein echtes Gespräch im Sprachmodus, ein echtes Handy und die gebaute App.
+
+## Zusammenführen
+Mit PR 484 und PR 492 gibt es je einen Konflikt und je eine Stelle, die Git **nicht** meldet. Die genauen Zeilen stehen im Text von PR 487. Beides durchgespielt (erst 492, dann 484): `tsc -b` sauber, 19.258 Tests aus `src/api`, `src/hooks` und `src/lib` grün.
