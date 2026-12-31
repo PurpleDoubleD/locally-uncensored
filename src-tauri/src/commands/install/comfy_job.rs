@@ -147,9 +147,7 @@ impl ComfyJobSlot {
         }
     }
 
-    /// Which job owns the runtime right now, if any. Used by the tests to
-    /// assert the guard releases; production code only ever needs `try_acquire`.
-    #[allow(dead_code)]
+    /// Which job owns the runtime right now, if any.
     pub(crate) fn current(&self) -> Option<ComfyJob> {
         *self.current.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -160,6 +158,11 @@ impl ComfyJobSlot {
 /// tests exercise their own instead of racing on this one.
 pub(super) static COMFY_JOB: once_cell::sync::Lazy<ComfyJobSlot> =
     once_cell::sync::Lazy::new(ComfyJobSlot::default);
+
+/// An install, repair or update holds the ComfyUI folder right now.
+pub(crate) fn comfy_job_running() -> bool {
+    COMFY_JOB.current().is_some()
+}
 
 /// Refusal text for a job that arrived while another one owns the runtime.
 ///

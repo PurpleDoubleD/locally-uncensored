@@ -939,13 +939,14 @@ export { COMPONENT_REGISTRY } from './component-registry'
  *  heartbeat's check (the proxy's own default is five minutes). */
 export const COMFY_PROBE_LIMIT_MS = 15_000
 
-/** Does ComfyUI answer. `limitMs` bounds the wait (none: the proxy's default). */
 /**
- * Does ComfyUI answer? `'queue'` is the check for a run in progress (A29):
- * /system_stats reads the CUDA allocator on ComfyUI's one event loop
- * (comfy/model_management.py get_free_memory), and while a large run holds
- * the allocator its answer waits past any limit, so a working ComfyUI read
- * as busy. GET /prompt is the queue count, plain Python, no graphics card.
+ * Does ComfyUI answer? `limitMs` bounds the wait (none: the proxy's default).
+ *
+ * `'queue'` (A29): /system_stats reads the CUDA allocator on ComfyUI's one
+ * event loop (comfy/model_management.py get_free_memory), and while a large
+ * run holds the allocator its answer waits past any limit, so a working
+ * ComfyUI read as gone. GET /prompt is the queue count, plain Python, no
+ * graphics card. Whoever shows whether ComfyUI runs asks that way too (A209).
  */
 export async function checkComfyConnection(limitMs?: number, what: 'stats' | 'queue' = 'stats'): Promise<boolean> {
   try {

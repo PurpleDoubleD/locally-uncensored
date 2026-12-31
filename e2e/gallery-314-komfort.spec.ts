@@ -61,7 +61,7 @@ async function boot(page: Page, theme: 'light' | 'dark', gallery: unknown[] = GA
       if (command === 'comfy_upload_image') return Promise.resolve(JSON.stringify({ name: String(args.filename), subfolder: '', type: 'input' }))
       const url = String(args?.url ?? '')
       if (command === 'proxy_localhost_stream' && url.includes('/view?')) return Promise.resolve(png)
-      if (command === 'proxy_localhost' && url.includes('/system_stats')) return Promise.resolve(JSON.stringify({ devices: [] }))
+      if (command === 'proxy_localhost' && /:8188\/(system_stats|prompt)$/.test(url)) return Promise.resolve(JSON.stringify({ devices: [] }))
       return invoke(command, args)
     }
   }, [theme, gallery, FOLDERS, extra, [...PNG]] as const)

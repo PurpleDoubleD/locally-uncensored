@@ -877,7 +877,7 @@ test('on Windows a video whose file cannot be read shows its sentence and no pla
     const w = window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: Record<string, unknown>) => Promise<unknown> } }
     const invoke = w.__TAURI_INTERNALS__.invoke
     w.__TAURI_INTERNALS__.invoke = (command, args) => {
-      if (command === 'proxy_localhost' && String(args?.url ?? '').includes('/system_stats')) return Promise.resolve(JSON.stringify({ devices: [] }))
+      if (command === 'proxy_localhost' && /:8188\/(system_stats|prompt)$/.test(String(args?.url ?? ''))) return Promise.resolve(JSON.stringify({ devices: [] }))
       return invoke(command, args)
     }
   })

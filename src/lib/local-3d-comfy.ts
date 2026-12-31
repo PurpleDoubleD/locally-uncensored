@@ -20,6 +20,8 @@ import {
 } from '../api/dynamic-workflow'
 import { getThreeDBundles } from '../api/model-bundles'
 import type { ComfyApiGraph, ComfyHistoryEntry } from '../types/comfy-graph'
+import { comfyCrashText } from './comfy-crash'
+import { onComfyEndedInRun } from './comfy-ended'
 import { MESH3D_PHASE_TEXT, type Mesh3dPhase } from './mac-3d'
 import { resolveRunSeed } from './run-seed'
 
@@ -192,11 +194,15 @@ export async function runComfyThreeD(opts: RunComfyThreeDOptions): Promise<Comfy
       if (settled) return
       settled = true
       off?.()
+      offEnded()
       if (poll) clearInterval(poll)
       signal?.removeEventListener('abort', onAbort)
       fn()
     }
     const fail = (message: string) => finish(() => reject(new Error(message)))
+    // A dead ComfyUI answers nothing, and nothing was "not known": the run
+    // waited until somebody started it again (A209).
+    const offEnded = onComfyEndedInRun((end) => fail(comfyCrashText(end)))
     const fromHistory = (history: ComfyHistoryEntry | null): boolean => {
       if (!history) return false
       const status = history.status?.status_str

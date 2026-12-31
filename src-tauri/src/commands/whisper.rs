@@ -261,7 +261,12 @@ pub async fn whisper_status(app: tauri::AppHandle) -> Result<serde_json::Value, 
 
 fn whisper_status_blocking(state: &AppState) -> Result<serde_json::Value, String> {
     let (running, ready, backend) = {
-        let whisper = state.whisper.lock().unwrap();
+        let mut whisper = state.whisper.lock().unwrap();
+        // The handle outlives the process: a server that died while it loaded
+        // read as "loading" until the next dictation.
+        if whisper.is_running() && whisper.has_exited() {
+            whisper.stop();
+        }
         (whisper.process.is_some(), whisper.ready, whisper.backend.clone())
     };
     // Report INSTALLED-on-disk, not merely "server process running". The whisper

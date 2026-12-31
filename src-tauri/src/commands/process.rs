@@ -1,4 +1,5 @@
 use crate::os_error;
+use crate::commands::comfy_alive::Port;
 use crate::commands::comfy_attention;
 use crate::commands::comfy_careful;
 use crate::commands::comfy_exit;
@@ -1919,9 +1920,17 @@ fn walk_for_comfyui<F: FnMut(PathBuf)>(dir: &Path, depth: i32, cb: &mut F) {
 }
 
 pub(crate) fn is_comfyui_running_on_port(port: u16) -> bool {
-    reqwest::blocking::get(format!("http://localhost:{}/system_stats", port))
-        .map(|r| r.status().is_success())
-        .unwrap_or(false)
+    super::comfy_alive::look_blocking("localhost", port) == Port::Answers
+}
+
+/// The same question for a caller that would start, stop or rebuild it: one
+/// that LU started and that is too busy to answer is there as well.
+pub(crate) fn comfyui_serves_port(state: &AppState, port: u16) -> bool {
+    let own_child_alive = || {
+        state.comfy_process.lock().is_ok_and(|mut p| p.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))))
+    };
+    let found = super::comfy_alive::look_blocking("localhost", port);
+    super::comfy_alive::serves(found, found == Port::Silent && own_child_alive(), || find_orphaned_comfyui(port).is_some())
 }
 
 /// Kill whatever process listens on `port` (2026-07-17, "Let me do it
@@ -2504,7 +2513,7 @@ pub(crate) fn start_comfyui_blocking(state: &AppState) -> Result<serde_json::Val
 
     let port = *state.comfy_port.lock().unwrap();
 
-    if is_comfyui_running_on_port(port) {
+    if comfyui_serves_port(state, port) {
         // T-68: say WHOSE ComfyUI that is. "already_running" alone is what let
         // an orphan of a hard-killed session look identical to a ComfyUI the
         // user started — and Stop behaved as if both were untouchable.
@@ -3296,7 +3305,7 @@ pub(crate) fn stop_comfyui_blocking(state: &AppState) -> Result<serde_json::Valu
         }));
     }
     let port = *state.comfy_port.lock().unwrap();
-    if !is_comfyui_running_on_port(port) {
+    if !comfyui_serves_port(state, port) {
         return Ok(serde_json::json!({"status": "not_running"}));
     }
 
@@ -3373,6 +3382,10 @@ const AFTER_CRASH_FRESH: std::time::Duration = std::time::Duration::from_secs(12
 pub async fn comfyui_after_crash(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
     tokio::task::spawn_blocking(move || {
         let state = app.state::<AppState>();
+        // The watch sees every end first and starts ComfyUI again.
+        if let Some(answer) = super::comfy_alive::wait_for_handled_end(&state) {
+            return answer;
+        }
         comfyui_after_crash_blocking(&state, comfy_supported_here(), |s| start_comfyui_blocking(s).map(|_| ()))
     })
     .await
@@ -3470,24 +3483,18 @@ pub(crate) fn comfyui_after_crash_blocking(
 
 #[tauri::command]
 pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    comfyui_status_of(&state).await
+}
+
+pub(crate) async fn comfyui_status_of(state: &AppState) -> Result<serde_json::Value, String> {
     // B9: a Comfy Desktop that came up after LU is found on the panel's next
     // poll, not only at the next launch.
-    let port = follow_comfy_port_async(&state).await;
+    let port = follow_comfy_port_async(state).await;
     let host = state.comfy_host.lock().unwrap().clone();
     let is_local = is_local_host(&host);
 
-    // Probe the configured host (not just localhost). Remote ComfyUI
-    // still reports running: true if the /system_stats endpoint responds.
-    let running = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-        .ok().map(|c| c.get(format!("http://{}:{}/system_stats", host, port)))
-        .map(|req| async move { req.send().await.map(|r| r.status().is_success()).unwrap_or(false) })
-    ;
-    let running = match running {
-        Some(fut) => fut.await,
-        None => false,
-    };
+    // Probe the configured host (not just localhost), a remote one too.
+    let found_on_port = super::comfy_alive::look(&host, port).await;
 
     // Reap the spawned child so a crash-on-startup doesn't read as "alive".
     // We store the Child from start_comfyui in state.comfy_process. If that
@@ -3505,7 +3512,7 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
             Some(child) => match child.try_wait() {
                 Ok(Some(status)) => {
                     error!(exit = ?status, "comfyui process exited early (crash on startup?) — clearing handle");
-                    note_comfy_exit(&state, child.id(), &status);
+                    note_comfy_exit(state, child.id(), &status);
                     *proc = None;
                     false
                 }
@@ -3546,14 +3553,11 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
         true
     };
 
-    let since_start = state.comfy_start_at.lock().unwrap().map(|t| t.elapsed());
-    let (starting, stalled) = comfy_starting_state(process_alive, running, since_start);
-
     // B2 (final review 19.09.2026): only scan the process table when the
     // cheap answer (this run's own handle) does not already settle it. A
     // live `process_alive` is always `Own`, and nothing running at all is
     // always `NotRunning`, so the sysinfo walk only ever runs for the one
-    // case that needs it, a port answering with no handle from this run.
+    // case that needs it, a port held with no handle from this run.
     //
     // R2-k2 (final review Runde 2, 19.09.2026): that walk is
     // `process_table_with_cmdlines`, a full sysinfo snapshot with command
@@ -3563,13 +3567,21 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
     // ComfyUI keeps running, and again after every app restart until the
     // customer's next click. `spawn_blocking` moves the scan off the async
     // worker so it cannot stall other commands sharing that thread.
-    let orphan_pid = if is_local && running && !process_alive {
+    let orphan_pid = if is_local && found_on_port != Port::Nobody && !process_alive {
         tokio::task::spawn_blocking(move || find_orphaned_comfyui(port))
             .await
             .unwrap_or(None)
     } else {
         None
     };
+    // GH #368 (A209): one that is too busy to answer runs. It read as stopped
+    // or "Not responding" here, with Start and Repair environment next to it.
+    let running = super::comfy_alive::serves(found_on_port, process_alive, || !is_local || orphan_pid.is_some());
+    let busy = running && found_on_port == Port::Silent;
+
+    let since_start = state.comfy_start_at.lock().unwrap().map(|t| t.elapsed());
+    let (starting, stalled) = comfy_starting_state(process_alive, running, since_start);
+
     let owned_by_app = is_local && running && matches!(
         classify_comfyui_ownership(running, process_alive, orphan_pid),
         ComfyOwnership::Own,
@@ -3577,6 +3589,7 @@ pub async fn comfyui_status(state: State<'_, AppState>) -> Result<serde_json::Va
 
     Ok(serde_json::json!({
         "running": running,
+        "busy": busy,
         "starting": starting,
         "stalled": stalled,
         "found": found,
@@ -4079,34 +4092,25 @@ pub(crate) fn follow_comfy_port(state: &AppState) -> u16 {
 /// `follow_comfy_port` for the async status poll: the same decision, the
 /// probes over the async client, and only one probe while the current port
 /// answers.
-async fn follow_comfy_port_async(state: &AppState) -> u16 {
+pub(crate) async fn follow_comfy_port_async(state: &AppState) -> u16 {
     let current = *state.comfy_port.lock().unwrap();
     let host = state.comfy_host.lock().unwrap().clone();
     if !is_local_host(&host) || comfy_port_user_set() {
         return current;
     }
-    let Ok(client) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(2)).build() else {
-        return current;
-    };
-    let probe = |port: u16| {
-        let client = client.clone();
-        async move {
-            match client.get(format!("http://localhost:{port}/system_stats")).send().await {
-                Ok(r) if r.status().is_success() => {
-                    r.json::<serde_json::Value>().await.is_ok_and(|v| is_comfy_system_stats(&v))
-                }
-                _ => false,
-            }
-        }
-    };
+    // Asked by its queue, not /system_stats (A209): that answer waits for the
+    // graphics card, and a ComfyUI in the middle of a run lost its port to the
+    // default one, so the run's own questions went where nobody is.
     let mut answering: Vec<u16> = Vec::new();
-    if probe(current).await {
-        answering.push(current);
-    } else {
-        for candidate in [COMFY_DEFAULT_PORT, COMFY_DESKTOP_PORT] {
-            if candidate != current && probe(candidate).await {
-                answering.push(candidate);
-                break;
+    match super::comfy_alive::is_comfyui(current).await {
+        None => return current,
+        Some(true) => answering.push(current),
+        Some(false) => {
+            for candidate in [COMFY_DEFAULT_PORT, COMFY_DESKTOP_PORT] {
+                if candidate != current && super::comfy_alive::is_comfyui(candidate).await == Some(true) {
+                    answering.push(candidate);
+                    break;
+                }
             }
         }
     }
@@ -7082,7 +7086,7 @@ mod a139_tests {
 /// driven from here, so stand-in processes die the ways ComfyUI does: with an
 /// out of memory line and exit 1, by a signal, or by LU's own Stop.
 #[cfg(test)]
-mod comfy_crash_tests {
+pub(crate) mod comfy_crash_tests {
     use super::*;
     use crate::commands::comfy_exit::{ComfyLog, COMFY_LOG_FILE};
     // Only the Unix stand-ins die on their own; Windows runs the other tests.
@@ -7092,7 +7096,7 @@ mod comfy_crash_tests {
     use std::time::Duration;
     use std::time::Instant;
 
-    fn state_with_log(dir: &Path) -> AppState {
+    pub(crate) fn state_with_log(dir: &Path) -> AppState {
         let mut state = AppState::new();
         state.comfy_log = Arc::new(ComfyLog::new(dir.join(COMFY_LOG_FILE), 1024 * 1024));
         *state.comfy_host.lock().unwrap() = "localhost".to_string();
@@ -7101,7 +7105,7 @@ mod comfy_crash_tests {
 
     /// Start a stand-in the way both start paths start ComfyUI.
     #[cfg(unix)]
-    fn start_stand_in(state: &AppState, script: &str) -> u32 {
+    pub(crate) fn start_stand_in(state: &AppState, script: &str) -> u32 {
         let mut child = std::process::Command::new("sh")
             .args(["-c", script])
             .stdin(Stdio::null())

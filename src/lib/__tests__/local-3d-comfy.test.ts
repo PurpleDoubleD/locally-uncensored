@@ -28,6 +28,8 @@ vi.mock('../../api/comfyui-ws', () => ({
     on: (l: (e: unknown) => void) => { wsListeners.push(l); return () => { wsListeners.splice(wsListeners.indexOf(l), 1) } },
   },
 }))
+const ended = vi.hoisted(() => ({ tell: null as null | ((end: unknown) => void) }))
+vi.mock('../comfy-ended', () => ({ onComfyEndedInRun: (cb: (end: unknown) => void) => { ended.tell = cb; return () => { ended.tell = null } } }))
 const buildLocalThreeDWorkflow = vi.fn()
 vi.mock('../../api/dynamic-workflow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/dynamic-workflow')>()),
@@ -199,6 +201,19 @@ describe('runComfyThreeD', () => {
     await vi.waitFor(() => expect(wsListeners.length).toBe(1))
     wsListeners[0]({ type: 'executing', data: { node: null, prompt_id: 'p1' } })
     await expect(run).rejects.toThrow(/no 3D model came out/)
+  })
+
+  // A209: a dead ComfyUI answers nothing, so neither "error" nor "gone" ever
+  // came and the run waited until somebody started ComfyUI again.
+  it('ends with the reason when ComfyUI crashed', async () => {
+    vi.useFakeTimers()
+    promptQueueState.mockRejectedValue(new Error('refused'))
+    const run = runComfyThreeD({ imageName: 'chair.png', detail: 'fine', cutout: true })
+    const done = expect(run).rejects.toThrow(/ComfyUI crashed \(error 0xC0000409\)\. LU is starting it again/)
+    await vi.advanceTimersByTimeAsync(600_000)
+    ended.tell!({ state: 'exited', exit: { kind: 'crash', code: '0xC0000409' }, restarted: true })
+    await done
+    expect(ended.tell).toBeNull()
   })
 
   it('gives up on a prompt ComfyUI no longer has', async () => {

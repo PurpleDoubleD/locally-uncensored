@@ -22,6 +22,7 @@ import { submitWorkflow, getHistory, freeMemory, abandonPrompt } from './comfyui
 import { comfyWS, type ComfyWSEvent } from './comfyui-ws'
 import { WorkflowUnavailableError } from './dynamic-workflow'
 import { enhancedOutcome, QWEN_ENHANCER_LIMIT_MINUTES, type EnhancerPhase, type QwenEnhancerMode } from '../lib/render/qwen-enhancer'
+import { onComfyEndedInRun } from '../lib/comfy-ended'
 import type { ImproveOutcome } from '../lib/render/improve-prompt'
 import { QWEN_PE_I2I_SYSTEM_PROMPT, QWEN_PE_T2I_SYSTEM_PROMPT } from './qwen-enhancer-prompts'
 
@@ -218,6 +219,8 @@ export async function runQwenEnhancer(
     }
   }
   let off: (() => void) | null = null
+  let ended = false
+  const offEnded = onComfyEndedInRun(() => { ended = true })
   try {
     report({ phase: 'queued' })
     promptId = await submitWorkflow(workflow, opts.clientId)
@@ -226,6 +229,7 @@ export async function runQwenEnhancer(
     const stallMs = opts.stallMs ?? QWEN_ENHANCER_STALL_MS
     for (;;) {
       if (signal?.aborted || Date.now() > deadline) break
+      if (ended) { promptId = null; break }
       // Silence only counts once the stream has spoken for this job.
       if (lastSign && comfyWS.connected && Date.now() - lastSign > stallMs) break
       const entry = await getHistory(promptId)
@@ -245,6 +249,7 @@ export async function runQwenEnhancer(
     return { status: 'failed' }
   } finally {
     off?.()
+    offEnded()
     // Cancelled or out of time: our job must not keep the card busy.
     if (promptId) await abandonPrompt(promptId).catch(() => {})
     await freeMemory()

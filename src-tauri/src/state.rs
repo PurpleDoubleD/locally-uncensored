@@ -441,6 +441,10 @@ pub struct AppState {
     /// The memory settings the running ComfyUI was started with, None on the
     /// processor (comfy_careful.rs, GH #368).
     pub comfy_careful: Arc<Mutex<Option<crate::commands::comfy_careful::CarefulStart>>>,
+    /// What the watch made of the last end, for a run that asks (comfy_alive.rs).
+    pub comfy_handled_end: Mutex<Option<crate::commands::comfy_alive::HandledEnd>>,
+    /// The watch is starting ComfyUI again right now.
+    pub comfy_restarting: std::sync::atomic::AtomicBool,
     /// When LU restarted ComfyUI on its own after a crash, for the budget
     /// in `comfy_exit::take_restart`.
     pub comfy_crash_restarts: Mutex<std::collections::VecDeque<std::time::Instant>>,
@@ -565,6 +569,8 @@ impl AppState {
             comfy_last_exit: Arc::new(Mutex::new(None)),
             comfy_log: Arc::new(crate::commands::comfy_exit::ComfyLog::in_log_dir()),
             comfy_careful: Arc::new(Mutex::new(None)),
+            comfy_handled_end: Mutex::new(None),
+            comfy_restarting: std::sync::atomic::AtomicBool::new(false),
             comfy_crash_restarts: Mutex::new(std::collections::VecDeque::new()),
             comfy_start_at: Mutex::new(None),
             install_mlx_diffusion: crate::install_state::InstallSlot::default(),

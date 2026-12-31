@@ -1691,6 +1691,8 @@ pub fn run() {
             // timer and emits `lu-sidecar-gone`, so the panel can be right
             // while it is standing open.
             commands::engine::spawn_sidecar_watch(app.handle().clone());
+            // The same for ComfyUI, and it brings it back (GH #368, A209).
+            commands::comfy_alive::spawn_comfy_watch(app.handle().clone());
 
             // ─── Watchers ───
             // The list of the last quit becomes the hints, then the clock

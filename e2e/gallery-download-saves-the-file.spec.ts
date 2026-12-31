@@ -37,7 +37,7 @@ test('Download in the gallery strip opens the native Save dialog with the render
       }
       const url = String(args?.url ?? '')
       if (command === 'proxy_localhost_stream' && url.includes('/view?')) return Promise.resolve([137, 80, 78, 71, 1, 2, 3])
-      if (command === 'proxy_localhost' && url.includes('/system_stats')) return Promise.resolve(JSON.stringify({ devices: [] }))
+      if (command === 'proxy_localhost' && /:8188\/(system_stats|prompt)$/.test(url)) return Promise.resolve(JSON.stringify({ devices: [] }))
       return invoke(command, args)
     }
   }, [FILE] as const)

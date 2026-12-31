@@ -5,6 +5,8 @@ import { createContext, useContext, useState, useEffect, useLayoutEffect, useRef
 import { withDetail } from '../../lib/error-text'
 import { ArrowLeft, RotateCcw, Sun, Moon, Check, X, Loader2, Shield, Lock, User, Download, AlertTriangle, Search } from 'lucide-react'
 import { type SettingsTab } from '../../lib/settings-reset'
+import { comfyCrashText } from '../../lib/comfy-crash'
+import { onComfyEnded } from '../../lib/comfy-ended'
 import { runSettingsReset } from '../../lib/run-settings-reset'
 import { armedScopeFor, type ResetArm, type ResetArmScope } from '../../lib/reset-arming'
 import {
@@ -679,6 +681,8 @@ export function ImportLocalModels() {
  */
 interface ComfyStatusResponse {
   running: boolean
+  /** It runs and is too busy to answer: a render (A209). */
+  busy?: boolean
   found: boolean
   /** Tauri sendet immer; der Dev-Server nur `running`/`starting`/`found`/`path`. */
   starting?: boolean
@@ -770,6 +774,8 @@ export function ComfyUISettings() {
   // was still no reason anywhere on screen while the traceback sat in our own
   // ring buffer. An error is not allowed to be silence.
   const [startError, setStartError] = useState('')
+  // How ComfyUI ended on its own, until it runs again (GH #368, A209).
+  const [endedLine, setEndedLine] = useState('')
   // 3.0.7: the line ComfyUI prints at start to say what it runs on. After a
   // switch of the ComfyUI GPU mode this is where the user sees it took.
   const [deviceLine, setDeviceLine] = useState('')
@@ -862,8 +868,15 @@ export function ComfyUISettings() {
     }
     check()
     const interval = setInterval(check, 5000)
-    return () => { cancelled = true; clearInterval(interval) }
+    // GH #368 (A209): an end shows at once, with what happened to it.
+    const offEnded = onComfyEnded((end) => {
+      setEndedLine(comfyCrashText(end))
+      void check()
+    })
+    return () => { cancelled = true; clearInterval(interval); offEnded() }
   }, [])
+  const comfyIsUp = status?.running === true
+  useEffect(() => { if (comfyIsUp) setEndedLine('') }, [comfyIsUp])
 
   // Read the Device line once per run of our own ComfyUI. The ring buffer
   // holds only what LU's own child printed, so a ComfyUI started elsewhere is
@@ -1086,7 +1099,7 @@ export function ComfyUISettings() {
                 THIS run and reads LU's own orphaned ComfyUI from an earlier
                 session as foreign after every app restart.
                 `ownedByApp` is the backend's one shared answer instead. */}
-            {status?.running ? (status?.ownedByApp === false ? 'Running (started outside LU)' : 'Running')
+            {status?.running ? (status?.ownedByApp === false ? 'Running (started outside LU)' : status?.busy ? 'Running, busy' : 'Running')
               : status?.stalled ? 'Not responding'
               : status?.starting ? 'Starting'
               : status?.found ? 'Stopped' : 'Not Installed'}
@@ -1103,6 +1116,9 @@ export function ComfyUISettings() {
         <pre role="alert" className="whitespace-pre-wrap break-words t-micro leading-relaxed text-red-400 bg-red-500/[0.06] border border-red-500/20 rounded p-2 max-h-40 overflow-y-auto">
           {startError}
         </pre>
+      )}
+      {endedLine && !startError && !status?.running && (
+        <p role="status" className={`t-micro ${HINWEIS_TEXT.ruhig}`} data-testid="comfy-ended-line">{endedLine}</p>
       )}
       {/* Ein Start, der nicht ankommt, ist der Fehlerton und nicht der halbe:
           hier muss jemand ins Protokoll sehen, sonst bleibt ComfyUI stehen. */}

@@ -63,6 +63,7 @@ import {
 } from '../api/vram-handoff'
 import { cpuCauseSuffix } from '../lib/render-budget'
 import { backendCall, isWindows } from '../api/backend'
+import { onComfyEnded, onComfyEndedInRun } from '../lib/comfy-ended'
 import { ComfyStopped, comfyStoppedError, RUN_TRIES, type ComfyAfterCrash } from '../lib/comfy-crash'
 import {
   ensureComfyForRender, comfyGuardMessage, type ComfyGuardStatus,
@@ -296,6 +297,9 @@ async function runLocalThreeD(state: CreateState, seed: number, abortRef: { curr
  * stuck on "Generating…" with no error.
  */
 /** GH #368: how LU's ComfyUI ended, and a restart of it (process.rs). */
+/** Two seconds each: as long as a restart in a run is waited for. */
+const COMFY_BACK_LOOKS = 60
+
 const askAfterCrash = () => backendCall<ComfyAfterCrash>('comfyui_after_crash')
 
 function historyMessages(entry: ComfyHistoryEntry | null): [string, ComfyExecutionMessage][] {
@@ -483,13 +487,33 @@ export function useCreate() {
   }, [])
 
   const checkConnection = useCallback(async () => {
-    const ok = await checkComfyConnection()
+    const ok = await checkComfyConnection(undefined, 'queue')
     setConnected(ok)
     // Mirror into createStore so the header-level Lichtschalter in
     // CreateTopControls stays in sync with the deeper useCreate state.
     useCreateStore.getState().setComfyRunning(ok)
     return ok
   }, [])
+
+  // GH #368 (A209): the answer above is from when the tab opened. When
+  // ComfyUI ends, the tab says so at once, and when it is back it says that.
+  useEffect(() => {
+    if (isMlxImageHost()) return
+    let timer: ReturnType<typeof setInterval> | null = null
+    const stop = () => { if (timer) clearInterval(timer); timer = null }
+    const off = onComfyEnded((end) => {
+      setConnected(false)
+      useCreateStore.getState().setComfyRunning(false)
+      stop()
+      if (!end.restarting && !end.restarted) return
+      let looks = 0
+      timer = setInterval(() => {
+        if (++looks > COMFY_BACK_LOOKS) { stop(); return }
+        void checkConnection().then((up) => { if (up) stop() })
+      }, 2000)
+    })
+    return () => { stop(); off() }
+  }, [checkConnection])
 
   const zeroModelRetries = useRef(0)
 
@@ -568,7 +592,7 @@ export function useCreate() {
       // still displayed the MLX catalog. Pressing Create in that state said
       // "No image model selected. Add checkpoints or FLUX models to ComfyUI."
       // (caught by the MLX e2e, MAC-5.)
-      const comfyOk = mlxHost ? false : await checkComfyConnection()
+      const comfyOk = mlxHost ? false : await checkComfyConnection(undefined, 'queue')
       if (!mlxHost) {
         setConnected(comfyOk)
         useCreateStore.getState().setComfyRunning(comfyOk)
@@ -779,7 +803,7 @@ export function useCreate() {
         fetchModels()
         return
       }
-      const ok = await checkComfyConnection()
+      const ok = await checkComfyConnection(undefined, 'queue')
       if (ok) {
         console.log('[useCreate] Retrying model fetch...')
         fetchModels()
@@ -2106,7 +2130,7 @@ export function useCreate() {
     const guard = await ensureComfyForRender({
       // W32 follow-up: asked with a limit of its own, not the proxy's five
       // minutes in front of every batch.
-      probe: () => checkComfyConnection(COMFY_PROBE_LIMIT_MS),
+      probe: () => checkComfyConnection(COMFY_PROBE_LIMIT_MS, 'queue'),
       status: () => backendCall<ComfyGuardStatus>('comfyui_status').catch(() => null),
       start: async () => { await backendCall('start_comfyui') },
       onProgress: (line) => setProgress(0, line),
@@ -2860,7 +2884,14 @@ export function useCreate() {
 
           let abortCheck: ReturnType<typeof setInterval> | null = null
 
+          const offEnded = onComfyEndedInRun((end) => {
+            if (completionHandled) return
+            completionHandled = true
+            cleanup()
+            reject(new ComfyStopped(end))
+          })
           const cleanup = () => {
+            offEnded()
             line.stop()
             clearInterval(timeoutTimer)
             clearInterval(heartbeat)
@@ -2978,6 +3009,7 @@ export function useCreate() {
         })
       } else {
         // ── Polling fallback (original approach) ──
+        let offEnded = () => {}
         await new Promise<void>((resolve, reject) => {
           let attempts = 0
           let comfyCheckCounter = 0
@@ -2986,6 +3018,10 @@ export function useCreate() {
           // when the prompt has also LEFT ComfyUI's queue — a slow render
           // that is still queued extends its own window.
           let lastActivity = Date.now()
+          offEnded = onComfyEndedInRun((end) => {
+            if (pollRef.current) clearInterval(pollRef.current)
+            reject(new ComfyStopped(end))
+          })
 
           pollRef.current = setInterval(async () => {
             if (abortRef.current?.signal.aborted) {
@@ -3078,7 +3114,7 @@ export function useCreate() {
               console.warn('[useCreate] Poll error:', err)
             }
           }, 1000)
-        })
+        }).finally(() => offEnded())
       }
     } catch (err) {
       // However this render ended — Stop, the stall watchdog, a dead ComfyUI,
