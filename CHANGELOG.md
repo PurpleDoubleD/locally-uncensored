@@ -63,6 +63,12 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **Character training on a Mac runs to its end.** A training was stopped after
+  twelve hours even while it made progress, and everything it had learned was
+  lost. Now only a trainer that says nothing for ten minutes is ended. The
+  training is saved every 15 minutes, so one that was stopped, crashed or cut
+  off by a restart can be continued. The page says how long a training takes,
+  worked out from the last one on your Mac, and the time left while it runs.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

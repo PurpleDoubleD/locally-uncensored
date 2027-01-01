@@ -28,7 +28,7 @@ import { refreshComfyModels } from '../../../api/comfyui'
 import { isMlxImageHost } from '../../../api/mlx-image'
 import { buildMlxVideoModels, listVideoModels, mlxTalkingEntry, mlxVideoModelIdFor } from '../../../api/mlx-video'
 import { openMlxLoraFolder } from '../../../api/mlx-loras'
-import { getMacTrainStatus, macTrainMissing, macTrainNote, type MacTrainStatus } from '../../../api/mlx-train'
+import { discardMacTraining, getMacTrainStatus, macTrainMissing, macTrainNote, macTrainTime, type MacTrainStatus, type MacUnfinishedTraining } from '../../../api/mlx-train'
 import { useUIStore } from '../../../stores/uiStore'
 import { useModelStore } from '../../../stores/modelStore'
 import { characterLoraFile } from '../../../lib/characters'
@@ -729,6 +729,53 @@ function LocalTrainControls() {
   )
 }
 
+/** A training that ended before its character was made: where it stands, and
+ *  the two things to do with it. */
+function UnfinishedTraining({ run, onGone }: { run: MacUnfinishedTraining; onGone: () => void }) {
+  const start = useHubRun((s) => s.trainStart)
+  const [asking, setAsking] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const goOn = () => {
+    const store = useCreateStore.getState()
+    // The page shows the training that runs, and its end is told for it.
+    store.setTrainKind(run.kind)
+    store.setTrainBase(run.trainBase)
+    store.setTriggerWord(run.trigger)
+    store.setTrainResume(run.job)
+    start?.run()
+  }
+  const remove = async () => {
+    setAsking(false)
+    try {
+      await discardMacTraining(run.job)
+      onGone()
+    } catch (e) {
+      setFailed(errorText(e))
+    }
+  }
+  return (
+    <div className="flex flex-col items-center gap-2 text-center" data-testid="mac-train-unfinished">
+      <span className="hub-text hub-fs-13">
+        {`The training of “${run.trigger}” on ${trainBase(run.trainBase).label} is not finished. It is saved at step ${run.step} of ${run.steps}.`}
+      </span>
+      <span className="inline-flex items-center gap-2">
+        <Button size="sm" variant="primary" disabled={!start} onClick={goOn}>Continue</Button>
+        <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>Delete</Button>
+      </span>
+      {failed && <span role="alert" className={cn('hub-fs-125', HINWEIS_TEXT.fehler)}>{failed}</span>}
+      <Modal open={asking} onClose={() => setAsking(false)} title="Delete training">
+        <p className="text-[0.7rem] text-gray-600 dark:text-gray-300 mb-3">
+          Delete the unfinished training of <span className="text-gray-900 dark:text-white font-mono">{run.trigger}</span>? Its {run.step} steps are lost.
+        </p>
+        <ModalActions>
+          <ModalButton variant="quiet" onClick={() => setAsking(false)}>Cancel</ModalButton>
+          <ModalButton variant="danger" onClick={() => void remove()} data-testid="mac-train-unfinished-delete">Delete</ModalButton>
+        </ModalActions>
+      </Modal>
+    </div>
+  )
+}
+
 // Training a character on the Mac: the trainer of the Mac's own image engine
 // (api/mlx-train.ts), on the Z-Image Turbo pack Create runs. The inputs are
 // the ones of the Windows trainer; the gates are the Mac's: the Z-Image pack
@@ -748,6 +795,7 @@ function MacTrainControls() {
   const setCategoryFilter = useModelStore((s) => s.setCategoryFilter)
   const [status, setStatus] = useState<MacTrainStatus | null>(null)
   const [failed, setFailed] = useState(false)
+  const [asked, setAsked] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -755,7 +803,16 @@ function MacTrainControls() {
       .then((s) => { if (live) setStatus(s) })
       .catch(() => { if (live) setFailed(true) })
     return () => { live = false }
-  }, [isGenerating, trainBaseId])
+  }, [isGenerating, trainBaseId, asked])
+
+  // Cancel frees the page before the trainer is gone: asked at that moment,
+  // the run is still under way and not yet one to continue.
+  const ending = !isGenerating && !!status?.running
+  useEffect(() => {
+    if (!ending) return
+    const again = setTimeout(() => setAsked((n) => n + 1), 1000)
+    return () => clearTimeout(again)
+  }, [ending, asked])
 
   if (failed) {
     return <div className="t-label text-gray-600 text-center" data-testid="mac-train-note">The trainer could not be asked whether it is ready. Restart the app and try again.</div>
@@ -786,9 +843,13 @@ function MacTrainControls() {
     <div className="hub-train" data-testid="mac-train-controls">
       <TrainHead
         now={missing ? 'bases' : 'train'}
-        title={missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
-        line={`${trainImages.length} of ${maxTrainImages('local')} ${trainKind === 'style' ? 'pictures' : 'photos'}${trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}.`}
+        title={isGenerating ? 'Training' : missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
+        // A continued training has photos of its own, not the ones on the page.
+        line={isGenerating ? undefined : `${trainImages.length} of ${maxTrainImages('local')} ${trainKind === 'style' ? 'pictures' : 'photos'}${trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}.`}
       />
+      {!isGenerating && status.unfinished?.map((run) => (
+        <UnfinishedTraining key={run.job} run={run} onGone={() => setAsked((n) => n + 1)} />
+      ))}
       {missing && (
         <>
           <span className="hub-muted hub-fs-13 max-w-[460px] text-center" data-testid="mac-train-note">{missing}</span>
@@ -814,6 +875,11 @@ function MacTrainControls() {
           options={presets.map((p) => ({ value: String(p.steps), label: p.label }))}
         />
       </TrainRow>
+      {!isGenerating && (
+        <span className="hub-dim hub-fs-125 max-w-[460px] text-balance text-center" data-testid="mac-train-time">
+          {macTrainTime(trainSteps, Math.max(trainImages.length, MIN_TRAIN_IMAGES), status.secondsPerStep)}
+        </span>
+      )}
       <TrainStart hint={trainImages.length < MIN_TRAIN_IMAGES ? `Add at least ${MIN_TRAIN_IMAGES} photos first.` : 'Type a trigger word first.'} />
       {!isGenerating && (
         <TrainMore open={trainKind === 'style'}>

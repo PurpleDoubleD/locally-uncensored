@@ -100,6 +100,7 @@ export function registerMlxMediaStubs(routes: RouteMount): void {
     '/local-api/mlx-train-start',
     '/local-api/mlx-train-progress',
     '/local-api/mlx-train-cancel',
+    '/local-api/mlx-train-discard',
   ]
   const mlxDevModeStub: Connect.SimpleHandleFunction = (_req, res) => {
     res.writeHead(501, { 'Content-Type': 'application/json' })

@@ -288,10 +288,17 @@ pub(crate) const MIN_PHOTOS: usize = 4;
 const MAX_PHOTOS: usize = 100;
 const MAX_PHOTO_BYTES: usize = 40 * 1024 * 1024;
 
-/// A run is ended after this long whatever it says, and after this long of
-/// silence. A step prints a line, the loading of the model takes a minute.
-const RUN_TIMEOUT: Duration = Duration::from_secs(12 * 60 * 60);
+/// A run is ended after this long of silence, and for no other reason: a
+/// step prints a line, the loading of the model takes a minute. Until 4.0.0
+/// it was also ended after twelve hours, steps or not, and a Standard run of
+/// Krea 2 on an M1 (over 36 s a step) never came to its end.
 const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
+
+/// How often a run keeps its state on disk, in seconds, so that a stopped or
+/// interrupted one goes on from there. By the clock and not by steps: a step
+/// takes 7 seconds on one Mac and a minute on another. Not more often: a
+/// state of Krea 2 is 640 MB, written twice by the engine, and a run is long.
+const SAVE_EVERY_SECS: u64 = 15 * 60;
 
 // ── Where it lives ────────────────────────────────────────────────────
 
@@ -313,9 +320,17 @@ fn sets_root(root: &Path) -> PathBuf {
     mflux::scratch(root).join("train-sets")
 }
 
-/// The folder of one run: its config, its job and the engine's checkpoints.
-/// It goes when the run is over.
+/// The folders of the runs: config, job, photos and the kept state. A
+/// folder goes when its character is made; that of a run that ended before
+/// stays as long as it can be continued. Beside the packs and not in the
+/// app's cache, which the system empties: there are hours of work in it.
 fn runs_root(root: &Path) -> PathBuf {
+    root.join("_train-runs")
+}
+
+/// Where the folders of the runs were until 4.0.0. None could be continued.
+#[cfg(any(target_os = "macos", test))]
+fn old_runs_root(root: &Path) -> PathBuf {
     mflux::scratch(root).join("train-runs")
 }
 
@@ -398,6 +413,10 @@ pub fn train_status(_state: &AppState, args: &Value) -> CmdResult {
         "trainBase": train_base.suffix(),
         "trainBaseRefusal": mac_refusal(train_base, crate::commands::system::total_memory_bytes()),
         "krea2MinRamGB": KREA2_MIN_RAM_GB,
+        // The seconds a step of this base took in the last run on this Mac,
+        // null before one was measured.
+        "secondsPerStep": paces(&root).get(train_base.suffix()).copied(),
+        "unfinished": unfinished(&root, running_job().as_deref()),
         // The base the picked model fetches on its first run: whether it is
         // here, how much it is and what it is called. None for Z-Image.
         "fetchedBase": fetched_base(train_base).map(|b| json!({
@@ -503,6 +522,119 @@ pub fn train_clear(_state: &AppState, args: &Value) -> CmdResult {
     Ok(json!({ "ok": true }))
 }
 
+// ── A run that can go on ──────────────────────────────────────────────
+
+/// What a run is, written beside it, so that it can be continued after a
+/// stop, a crash or a restart.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct RunNote {
+    job: String,
+    trigger: String,
+    /// "character" or "style".
+    kind: String,
+    train_base: String,
+    /// The folder of the model it trains on.
+    model: String,
+    photos: usize,
+    steps: u32,
+}
+
+/// A run that ended before its character was made, as the panel shows it.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+struct Unfinished {
+    #[serde(flatten)]
+    run: RunNote,
+    /// The step its kept state is at.
+    step: u32,
+    bytes: u64,
+}
+
+fn note_file(work: &Path) -> PathBuf {
+    work.join("run.json")
+}
+
+/// Where the runner puts a finished state (`keep_the_state`). The engine
+/// finds the photos from here as well when the folder was moved.
+fn kept_dir(work: &Path) -> PathBuf {
+    work.join("checkpoints").join("kept")
+}
+
+/// The newest state of a run and its step: `0000640_checkpoint.zip`.
+fn kept_state(work: &Path) -> Option<(u32, PathBuf)> {
+    std::fs::read_dir(kept_dir(work))
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let step = e.file_name().to_str()?.strip_suffix("_checkpoint.zip")?.parse().ok()?;
+            Some((step, e.path()))
+        })
+        .max_by_key(|(step, _)| *step)
+}
+
+fn run_folders(root: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(runs_root(root)).map(|it| it.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
+}
+
+/// The runs that can go on, the last one first. `running` is not one of them.
+fn unfinished(root: &Path, running: Option<&str>) -> Vec<Unfinished> {
+    let mut found: Vec<(std::time::SystemTime, Unfinished)> = run_folders(root)
+        .into_iter()
+        .filter_map(|work| {
+            let run: RunNote = serde_json::from_slice(&std::fs::read(note_file(&work)).ok()?).ok()?;
+            let (step, state) = kept_state(&work)?;
+            let meta = std::fs::metadata(&state).ok()?;
+            let its_own = work.file_name().and_then(|n| n.to_str()) == Some(run.job.as_str());
+            (its_own && running != Some(run.job.as_str())).then(|| (meta.modified().unwrap_or(std::time::UNIX_EPOCH), Unfinished { run, step, bytes: meta.len() }))
+        })
+        .collect();
+    found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    found.into_iter().map(|(_, u)| u).collect()
+}
+
+/// The folders of runs that kept no state: nothing can go on from them.
+#[cfg(any(target_os = "macos", test))]
+fn sweep_runs(root: &Path, running: Option<&str>) {
+    for work in run_folders(root) {
+        let under_way = running.is_some() && work.file_name().and_then(|n| n.to_str()) == running;
+        if !under_way && kept_state(&work).is_none() {
+            let _ = std::fs::remove_dir_all(&work);
+        }
+    }
+    let _ = std::fs::remove_dir_all(old_runs_root(root));
+}
+
+/// The photos of the set as the run reads them, in a folder of its own: the
+/// set of that name is emptied by the next training of the same name.
+fn copy_photos(set: &Path, data: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(data)?;
+    for entry in std::fs::read_dir(set)?.flatten().filter(|e| e.path().is_file()) {
+        std::fs::copy(entry.path(), data.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+// ── How long a step takes ─────────────────────────────────────────────
+
+/// Fewer steps than this say nothing about the next run.
+const PACE_STEPS: u32 = 5;
+
+fn pace_file(root: &Path) -> PathBuf {
+    runs_root(root).join("pace.json")
+}
+
+/// The seconds of a step per base, from the last run of each on this Mac.
+fn paces(root: &Path) -> std::collections::BTreeMap<String, f64> {
+    std::fs::read(pace_file(root)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn keep_pace(root: &Path, base: TrainBase, seconds: f64) {
+    let mut all = paces(root);
+    all.insert(base.suffix().to_string(), (seconds * 10.0).round() / 10.0);
+    let _ = std::fs::create_dir_all(runs_root(root));
+    let _ = std::fs::write(pace_file(root), json!(all).to_string());
+}
+
 // ── The run ───────────────────────────────────────────────────────────
 
 /// The epochs that make at least `steps` steps over `photos` photos.
@@ -600,7 +732,8 @@ fn config_json(model_path: &Path, data: &Path, out: &Path, epochs: u32) -> Value
         "cache_limit_gb": CACHE_LIMIT_GB,
         "training_loop": { "num_epochs": epochs, "batch_size": 1, "timestep_low": 0, "timestep_high": 9, "timestep_type": "sigmoid" },
         "optimizer": { "name": "AdamW", "learning_rate": LEARNING_RATE },
-        // One checkpoint, the one the engine writes at the end anyway.
+        // By steps never: the runner keeps the state by the clock
+        // (`keep_the_state`).
         "checkpoint": { "save_frequency": 1_000_000, "output_path": out },
         "lora_layers": { "targets": targets },
     })
@@ -657,6 +790,15 @@ fn qwen21_job_json(config: &Path, work: &Path, output: &Path, photos: usize) -> 
     })
 }
 
+/// What every job carries so that the run keeps its state, and the state it
+/// goes on from.
+fn with_state(mut job: Value, work: &Path, from: Option<&Path>) -> Value {
+    job["kept"] = json!(kept_dir(work));
+    job["save_every"] = json!(SAVE_EVERY_SECS);
+    job["resume"] = json!(from);
+    job
+}
+
 /// The runner: fetch the adapter when it is not there, hand the engine its
 /// local path, train, and write the LoRA where the app wants it. Its lines
 /// that start with `LU-TRAIN ` are for the app; the rest is the engine's.
@@ -666,6 +808,57 @@ from pathlib import Path
 
 def say(**kw):
     print("LU-TRAIN " + json.dumps(kw), flush=True)
+
+def keep_the_state(job):
+    # The engine can save a run and go on from it: the LoRA, the optimizer,
+    # the order of the photos and the random numbers. It saves every so many
+    # steps into the file it is read from, so an end in the middle leaves a
+    # broken one. Here it saves by the clock, and a state counts only when it
+    # is whole on the disk. The one before goes then.
+    import fcntl, os, time, types, zipfile
+    from mflux.models.common.training.state import training_state as engine
+    kept = Path(job["kept"])
+    saved_at = [time.monotonic()]
+    # The numbers of a LoRA do not get smaller: packing them only takes time.
+    engine.zipfile = types.SimpleNamespace(ZipFile=zipfile.ZipFile, ZIP_DEFLATED=zipfile.ZIP_STORED)
+    write = engine.TrainingState.save
+    def save(self, adapter, spec):
+        step = self.iterator.num_iterations
+        made = Path(spec.checkpoint.output_path) / "checkpoints" / f"{step:07d}_checkpoint.zip"
+        try:
+            write(self, adapter, spec)
+            with open(made, "rb+") as f:
+                fcntl.fcntl(f, fcntl.F_FULLFSYNC)
+            kept.mkdir(parents=True, exist_ok=True)
+            os.replace(made, kept / made.name)
+            # A continued run copies its settings out of the state it came
+            # from every time it saves; from now on that is this one.
+            if spec.checkpoint_path:
+                spec.checkpoint_path = str(kept / made.name)
+            for old in kept.glob("*_checkpoint.zip"):
+                if old.name != made.name:
+                    old.unlink()
+            say(phase="kept", step=step)
+        except Exception as e:
+            # A full disk costs the chance to go on, not the run.
+            made.unlink(missing_ok=True)
+            print(f"The state at step {step} was not saved: {type(e).__name__}: {e}", flush=True)
+        saved_at[0] = time.monotonic()
+    engine.TrainingState.save = save
+    engine.TrainingState.should_save = lambda self, spec: time.monotonic() - saved_at[0] >= job["save_every"]
+
+def keep_it_trainable():
+    # At 0.22.0 the engine reads the LoRA of a saved Krea 2 run back the way
+    # it reads one for a picture: melted into the model. Nothing is left to
+    # train then ("[grad] Must specify at least one argument"). Its Z-Image
+    # and FLUX.2 adapters ask for the LoRA to stay one, so Krea 2 does here.
+    from mflux.models.common.lora.mapping.lora_loader import LoRALoader
+    apply = LoRALoader.load_and_apply_lora
+    def apart(*a, **kw):
+        if kw.get("role") == "train":
+            kw["bake_lora"] = False
+        return apply(*a, **kw)
+    LoRALoader.load_and_apply_lora = staticmethod(apart)
 
 job = json.loads(Path(sys.argv[sys.argv.index("--lu-train-job") + 1]).read_text())
 family = job.get("family", "zimage")
@@ -722,7 +915,11 @@ try:
         say(phase="encode", done=data_id, total=total)
         return encode(self, data_id=data_id, **kw)
     Adapter.encode_data = encode_said
-    trained, spec = TrainingRunner.train(config_path=job["config"], resume_path=None)
+    keep_the_state(job)
+    resume = job["resume"]
+    if resume:
+        keep_it_trainable()
+    trained, spec = TrainingRunner.train(config_path=None if resume else job["config"], resume_path=resume)
     say(phase="save")
     part = Path(job["work"]) / "lora.safetensors"
     trained.save_lora_adapter(path=part, training_spec=spec)
@@ -979,6 +1176,13 @@ struct View {
     /// What the base being fetched or loaded is called, for the panel.
     #[serde(rename = "baseLabel")]
     base_label: Option<String>,
+    /// The seconds of a step, measured since this run's first one. The time
+    /// the Mac slept is not in it.
+    #[serde(rename = "secondsPerStep")]
+    seconds_per_step: Option<f64>,
+    /// The step this run could go on from.
+    #[serde(rename = "keptStep")]
+    kept_step: u32,
     logs: Vec<String>,
 }
 
@@ -991,6 +1195,8 @@ struct Runs {
     /// Whether the steps of the engine's bar are the training's: the
     /// download of the adapter draws a bar of the same kind before.
     training: AtomicBool,
+    /// The step the bar of this run began at, and when.
+    first: Mutex<Option<(u32, Instant)>>,
 }
 
 impl Runs {
@@ -1012,11 +1218,25 @@ impl Runs {
                 bytes_done: 0,
                 bytes_total: 0,
                 base_label: None,
+                seconds_per_step: None,
+                kept_step: 0,
                 logs: Vec::new(),
             }),
             heard: Mutex::new(None),
             training: AtomicBool::new(false),
+            first: Mutex::new(None),
         }
+    }
+
+    fn first(&self) -> std::sync::MutexGuard<'_, Option<(u32, Instant)>> {
+        self.first.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What this run says about the next one: the seconds of a step.
+    fn pace(&self) -> Option<f64> {
+        let (from, _) = (*self.first())?;
+        let view = self.view();
+        view.seconds_per_step.filter(|_| view.step.saturating_sub(from) >= PACE_STEPS)
     }
 
     fn pid(&self) -> std::sync::MutexGuard<'_, Option<u32>> {
@@ -1046,6 +1266,7 @@ impl Runs {
         }
         self.stopped.store(false, SeqCst);
         self.training.store(false, SeqCst);
+        *self.first() = None;
         *held = Some(run);
         *self.view() = View {
             job: Some(job.to_string()),
@@ -1129,6 +1350,7 @@ impl Runs {
                     }
                     self.training.store(true, SeqCst);
                 }
+                "kept" => view.kept_step = said["step"].as_u64().unwrap_or(0) as u32,
                 "save" => {
                     view.phase = "Saving the character".to_string();
                     view.percent = view.percent.max(99);
@@ -1141,6 +1363,10 @@ impl Runs {
         }
         if self.training.load(SeqCst) {
             if let Some((done, total)) = bar_progress(line) {
+                let (from, at) = *self.first().get_or_insert((done, Instant::now()));
+                if done > from && done != view.step {
+                    view.seconds_per_step = Some(at.elapsed().as_secs_f64() / f64::from(done - from));
+                }
                 view.phase = "Training".to_string();
                 view.step = done.min(total);
                 view.steps = total;
@@ -1196,13 +1422,19 @@ pub(crate) fn busy() -> bool {
     RUNS.busy()
 }
 
+/// The job of the run under way.
+fn running_job() -> Option<String> {
+    let view = RUNS.view();
+    (view.status == "running").then(|| view.job.clone()).flatten()
+}
+
 /// End the run. The quit path calls this: the child holds a whole model.
 pub(crate) fn stop() -> bool {
     RUNS.stop()
 }
 
 const STOPPED: &str = "The training was stopped.";
-const HUNG: &str = "The trainer said nothing for ten minutes and was ended. Start the training again.";
+const HUNG: &str = "The trainer said nothing for ten minutes and was ended.";
 
 fn start(runs: &Runs, mut cmd: Command, pid_file: &Path) -> Result<std::process::Child, String> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -1223,9 +1455,8 @@ fn start(runs: &Runs, mut cmd: Command, pid_file: &Path) -> Result<std::process:
     Ok(child)
 }
 
-fn finish(runs: &Runs, mut child: std::process::Child, out: &Path, pid_file: &Path, limit: Duration, stall: Duration) -> Result<(), String> {
+fn finish(runs: &Runs, mut child: std::process::Child, out: &Path, pid_file: &Path, stall: Duration) -> Result<(), String> {
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    let started = Instant::now();
     let status = std::thread::scope(|scope| {
         scope.spawn(|| crate::commands::music::read_lines(stdout, |line| runs.note(line)));
         scope.spawn(|| crate::commands::music::read_lines(stderr, |line| runs.note(line)));
@@ -1235,15 +1466,9 @@ fn finish(runs: &Runs, mut child: std::process::Child, out: &Path, pid_file: &Pa
                 Ok(None) => {}
                 Err(e) => break Err(e),
             }
-            if started.elapsed() > limit {
-                let _ = crate::process_util::kill_tree(&mut child);
-                let _ = child.wait();
-                break Ok(None);
-            }
             if runs.silent_for() > stall {
                 let _ = crate::process_util::kill_tree(&mut child);
                 let _ = child.wait();
-                runs.view().error = Some(HUNG.to_string());
                 break Ok(None);
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -1259,16 +1484,13 @@ fn finish(runs: &Runs, mut child: std::process::Child, out: &Path, pid_file: &Pa
 }
 
 /// How a run ended, as `Ok` or the sentence for the user. `status` is `None`
-/// when the app ended the process because it ran too long or hung.
+/// when the app ended the process because it hung.
 fn outcome(status: Option<&std::process::ExitStatus>, wrote_lora: bool, said: Option<&str>, stopped: bool) -> Result<(), String> {
     if stopped {
         return Err(STOPPED.to_string());
     }
     let Some(status) = status else {
-        return Err(match said {
-            Some(HUNG) => HUNG.to_string(),
-            _ => "The training did not finish within twelve hours and was stopped.".to_string(),
-        });
+        return Err(HUNG.to_string());
     };
     if status.success() && wrote_lora {
         return Ok(());
@@ -1285,9 +1507,45 @@ fn outcome(status: Option<&std::process::ExitStatus>, wrote_lora: bool, said: Op
     Err("The trainer was ended by macOS. This usually means the run did not fit into memory. Close other apps and try again.".to_string())
 }
 
+/// The end of a run on disk and in the view. Its folder goes with the
+/// character made, and when nothing was kept; otherwise it stays, and the
+/// reason of the end says from where the run goes on.
+fn settle(runs: &Runs, root: &Path, base: TrainBase, work: &Path, out: &Path, verdict: Result<(), String>) {
+    if let Some(seconds) = runs.pace() {
+        keep_pace(root, base, seconds);
+    }
+    let verdict = match verdict {
+        Ok(()) => {
+            runs.view().output = Some(out.to_string_lossy().to_string());
+            let _ = std::fs::remove_dir_all(work);
+            Ok(())
+        }
+        Err(why) => {
+            tracing::error!("[train] {why}");
+            let state = kept_state(work);
+            if state.is_none() {
+                let _ = std::fs::remove_dir_all(work);
+            }
+            Err(match (state, why == STOPPED) {
+                (_, true) => why,
+                (Some((step, _)), _) => format!("{why} It is saved up to step {step}. Press Continue to go on from there."),
+                (None, _) if why == HUNG => format!("{why} Start the training again."),
+                (None, _) => why,
+            })
+        }
+    };
+    runs.conclude(&verdict);
+}
+
 #[derive(Deserialize)]
 struct StartArgs {
+    /// The job of an unfinished run to go on with. It knows its own photos,
+    /// name, steps and base; the fields below are for a new one.
+    #[serde(default)]
+    resume: Option<String>,
+    #[serde(default)]
     set: String,
+    #[serde(default)]
     trigger: String,
     #[serde(default)]
     steps: Option<u32>,
@@ -1304,16 +1562,23 @@ struct StartArgs {
 pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     super::ensure_image_engine_supported()?;
     let a: StartArgs = serde_json::from_value(args.clone()).map_err(|e| bad_request(e.to_string()))?;
-    let trigger = crate::commands::trainer::sanitize_component(&a.trigger);
+    let root = mflux::models_root();
+    let earlier = match &a.resume {
+        Some(job) => {
+            let found = unfinished(&root, running_job().as_deref()).into_iter().find(|u| u.run.job == *job);
+            Some(found.ok_or_else(|| bad_request("The saved training is no longer there. Start a new one."))?.run)
+        }
+        None => None,
+    };
+    let trigger = crate::commands::trainer::sanitize_component(earlier.as_ref().map_or(&a.trigger, |r| &r.trigger));
     if trigger.is_empty() {
         return Err(bad_request("Pick a trigger word first, e.g. davechar. It becomes the token that summons your character."));
     }
-    let train_base = TrainBase::from_arg(a.train_base.as_deref());
+    let train_base = TrainBase::from_arg(earlier.as_ref().map(|r| r.train_base.as_str()).or(a.train_base.as_deref()));
     if let Some(why) = mac_refusal(train_base, crate::commands::system::total_memory_bytes()) {
         return Err(bad_request(why));
     }
     let fetched = fetched_base(train_base);
-    let root = mflux::models_root();
     if !mflux::engine_ready() {
         return Err(bad_request("The MLX image engine is not set up. Install Z-Image Turbo in the Model Manager first."));
     }
@@ -1321,6 +1586,12 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     // on their base, which the run fetches itself when it is not there.
     let base_dir = if let Some(b) = fetched {
         b.dir_in(&root)
+    } else if let Some(run) = &earlier {
+        // It goes on with the pack it began on.
+        match BASES.into_iter().find(|p| p.dir == run.model && mflux::pack_complete(&root.join(p.dir))) {
+            Some(p) => root.join(p.dir),
+            None => return Err(bad_request(format!("This training runs on {}, which is not installed any more. Install it in the Model Manager, then continue.", run.model))),
+        }
     } else {
         match base_pack(&root) {
             Some(p) => root.join(p.dir),
@@ -1331,8 +1602,14 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     if let Some(refusal) = memory_refusal(crate::commands::system::total_memory_bytes()) {
         return Err(bad_request(refusal));
     }
-    let data = set_dir(&root, &a.set).map_err(bad_request)?;
-    let photos = count_photos(&data);
+    let (set, photos) = match &earlier {
+        Some(run) => (None, run.photos),
+        None => {
+            let set = set_dir(&root, &a.set).map_err(bad_request)?;
+            let photos = count_photos(&set);
+            (Some(set), photos)
+        }
+    };
     if photos < MIN_PHOTOS {
         return Err(bad_request(format!("Add at least {MIN_PHOTOS} photos first.")));
     }
@@ -1350,7 +1627,7 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     if state.video_process().lock().map(|p| p.is_some()).unwrap_or(true) {
         return Err(bad_request("A video is being generated on this Mac. Wait for it to finish, then train."));
     }
-    let job = uuid::Uuid::new_v4().simple().to_string();
+    let job = earlier.as_ref().map_or_else(|| uuid::Uuid::new_v4().simple().to_string(), |r| r.job.clone());
     let claim = RUNS
         .claim(a.run.clone(), &job, &trigger)
         .ok_or_else(|| bad_request("A training is already running on this Mac. Wait for it to finish."))?;
@@ -1372,16 +1649,34 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
         return Err(bad_request(why));
     }
 
-    let steps = a.steps.unwrap_or(DEFAULT_STEPS).clamp(MIN_STEPS, MAX_STEPS);
-    let epochs = epochs_for(steps, photos);
+    let epochs = match &earlier {
+        Some(run) => epochs_for(run.steps, photos),
+        None => epochs_for(a.steps.unwrap_or(DEFAULT_STEPS).clamp(MIN_STEPS, MAX_STEPS), photos),
+    };
     let work = runs_root(&root).join(&job);
     let loras = crate::commands::mlx_loras::loras_root();
-    let kind = crate::commands::trainer::TrainKind::from_arg(a.kind.as_deref());
+    let kind = match &earlier {
+        Some(run) => crate::commands::trainer::TrainKind::from_arg(Some(&run.kind)),
+        None => crate::commands::trainer::TrainKind::from_arg(a.kind.as_deref()),
+    };
     let output = loras.join(trained_file(kind, &trigger, train_base));
     let config = work.join("config.json");
     let job_file = work.join("job.json");
+    let data = work.join("data");
+    let note = RunNote {
+        job: job.clone(),
+        trigger: trigger.clone(),
+        kind: if kind == crate::commands::trainer::TrainKind::Style { "style" } else { "character" }.to_string(),
+        train_base: train_base.suffix().to_string(),
+        model: base_name.clone(),
+        photos,
+        steps: epochs * photos as u32,
+    };
+    let from = kept_state(&work).map(|(_, state)| state);
     let written = std::fs::create_dir_all(&work)
         .and_then(|_| std::fs::create_dir_all(&loras))
+        .and_then(|_| set.as_deref().map_or(Ok(()), |set| copy_photos(set, &data)))
+        .and_then(|_| std::fs::write(note_file(&work), json!(note).to_string()))
         .and_then(|_| {
             let checkpoints = work.join("checkpoints");
             let conf = for_kind(match train_base {
@@ -1396,12 +1691,11 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
                 Some(b) => fetched_job_json(b, &root, &config, &work, &output, photos),
                 None => job_json(&root, &config, &work, &output, photos),
             };
-            std::fs::write(&job_file, job.to_string())
+            std::fs::write(&job_file, with_state(job, &work, from.as_deref()).to_string())
         });
     if let Err(e) = written {
         let why = format!("Could not prepare the training: {}", os_error::english(&e));
-        RUNS.conclude(&Err(why.clone()));
-        let _ = std::fs::remove_dir_all(&work);
+        settle(&RUNS, &root, train_base, &work, &output, Err(why.clone()));
         return Err(internal(why));
     }
     tracing::info!("[train] {} on {}: {photos} photos, {epochs} epochs", trigger, base_name);
@@ -1416,14 +1710,9 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
         std::thread::spawn(move || {
             let verdict = fetch_base(&RUNS, base, &thread_root).and_then(|()| {
                 let child = start(&RUNS, run_command(&thread_root, &thread_work, &job_file), &pid_file)?;
-                finish(&RUNS, child, &out, &pid_file, RUN_TIMEOUT, STALL_AFTER)
+                finish(&RUNS, child, &out, &pid_file, STALL_AFTER)
             });
-            match &verdict {
-                Ok(()) => RUNS.view().output = Some(out.to_string_lossy().to_string()),
-                Err(why) => tracing::error!("[train] {why}"),
-            }
-            RUNS.conclude(&verdict);
-            let _ = std::fs::remove_dir_all(&thread_work);
+            settle(&RUNS, &thread_root, train_base, &thread_work, &out, verdict);
             drop(claim);
         });
         return Ok(json!({
@@ -1440,21 +1729,15 @@ pub async fn train_start(state: &AppState, args: &Value) -> CmdResult {
     let child = match start(&RUNS, run_command(&root, &work, &job_file), &pid_file) {
         Ok(child) => child,
         Err(why) => {
-            RUNS.conclude(&Err(why.clone()));
-            let _ = std::fs::remove_dir_all(&work);
+            settle(&RUNS, &root, train_base, &work, &output, Err(why.clone()));
             return Err(internal(why));
         }
     };
     let pid = child.id();
     let out = output.clone();
     std::thread::spawn(move || {
-        let verdict = finish(&RUNS, child, &out, &pid_file, RUN_TIMEOUT, STALL_AFTER);
-        match &verdict {
-            Ok(()) => RUNS.view().output = Some(out.to_string_lossy().to_string()),
-            Err(why) => tracing::error!("[train] {why}"),
-        }
-        RUNS.conclude(&verdict);
-        let _ = std::fs::remove_dir_all(&work);
+        let verdict = finish(&RUNS, child, &out, &pid_file, STALL_AFTER);
+        settle(&RUNS, &root, train_base, &work, &out, verdict);
         drop(claim);
     });
     Ok(json!({
@@ -1503,6 +1786,26 @@ pub fn train_cancel(_state: &AppState, args: &Value) -> CmdResult {
     Ok(json!({ "ok": true, "stopped": RUNS.stop_run(a.run.as_deref()) }))
 }
 
+#[derive(Deserialize)]
+struct DiscardArgs {
+    job: String,
+}
+
+/// Delete an unfinished run for good: its copies of the photos and its kept state.
+pub fn train_discard(_state: &AppState, args: &Value) -> CmdResult {
+    let a: DiscardArgs = serde_json::from_value(args.clone()).map_err(|e| bad_request(e.to_string()))?;
+    discard_at(&mflux::models_root(), &a.job, running_job().as_deref()).map_err(bad_request)?;
+    Ok(json!({ "ok": true }))
+}
+
+/// Only a folder that `unfinished` lists, so no name leads anywhere else.
+fn discard_at(root: &Path, job: &str, running: Option<&str>) -> Result<(), String> {
+    if !unfinished(root, running).iter().any(|u| u.run.job == job) {
+        return Ok(());
+    }
+    std::fs::remove_dir_all(runs_root(root).join(job)).map_err(|e| format!("Could not delete the saved training: {}", os_error::english(&e)))
+}
+
 // ── A run that outlived the app ───────────────────────────────────────
 //
 // After a crash or a Force Quit nothing ends a running training: macOS has
@@ -1526,7 +1829,15 @@ fn is_orphaned_run(row: &Leftover, runs: &Path) -> bool {
 #[cfg(target_os = "macos")]
 pub(crate) fn reap_orphaned_run() -> Option<u32> {
     let root = mflux::models_root();
-    let pid_file = run_pid_file(&root);
+    let ended = reap_in(&runs_root(&root)).or_else(|| reap_in(&old_runs_root(&root)));
+    // Only now: what the ended run kept is whole, and it can be continued.
+    sweep_runs(&root, running_job().as_deref());
+    ended
+}
+
+#[cfg(target_os = "macos")]
+fn reap_in(runs: &Path) -> Option<u32> {
+    let pid_file = runs.join("run.pid");
     let pid: u32 = std::fs::read_to_string(&pid_file).ok()?.trim().parse().ok()?;
     let table = crate::process_util::process_table_with_cmdlines();
     let Some(process) = table.process(sysinfo::Pid::from_u32(pid)) else {
@@ -1534,7 +1845,7 @@ pub(crate) fn reap_orphaned_run() -> Option<u32> {
         return None;
     };
     let row = Leftover { parent: process.parent().map(|p| p.as_u32()), cmd: crate::process_util::cmdline_of(process) };
-    if !is_orphaned_run(&row, &runs_root(&root)) {
+    if !is_orphaned_run(&row, runs) {
         if row.parent == Some(1) {
             let _ = std::fs::remove_file(&pid_file);
         }
@@ -1907,8 +2218,7 @@ mod tests {
         assert!(outcome(Some(&failed), false, Some("ValueError: x"), false).unwrap_err().contains("ValueError: x"));
         assert!(outcome(Some(&failed), false, None, false).unwrap_err().contains("exit code 1"));
         assert!(outcome(Some(&killed), false, None, false).unwrap_err().contains("ended by macOS"));
-        assert_eq!(outcome(None, false, Some(HUNG), false).unwrap_err(), HUNG);
-        assert!(outcome(None, false, None, false).unwrap_err().contains("twelve hours"));
+        assert_eq!(outcome(None, false, None, false).unwrap_err(), HUNG);
     }
 
     #[test]
@@ -1962,6 +2272,192 @@ mod tests {
             assert!(start.find(before).unwrap() < claim, "{before}");
         }
         assert!(claim < start.find("mlx_unload(").unwrap());
+    }
+
+    /// A stand-in for the trainer: a shell that says what the engine says.
+    #[cfg(unix)]
+    fn said_by_a_shell(script: &str, runs: &Runs, dir: &Path, stall: Duration) -> Result<(), String> {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.arg("-c").arg(script).current_dir(dir);
+        let pid_file = dir.join("run.pid");
+        let child = start(runs, cmd, &pid_file).unwrap();
+        finish(runs, child, &dir.join("out.safetensors"), &pid_file, stall)
+    }
+
+    /// Twelve steps, each well inside the silence that ends a run, and all of
+    /// them together far past it. Until 4.0.0 a clock over the whole run ended
+    /// one like it, twelve hours in, however well it went (Discord,
+    /// 31.12.2026: Krea 2 on an M1, Standard).
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_goes_on_is_never_ended_however_long_it_takes() {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = Runs::new();
+        let _claim = runs.claim(None, "j", "luxfox").unwrap();
+        let began = Instant::now();
+        let steps = r#"echo 'LU-TRAIN {"phase":"encode","done":0,"total":4}'; echo ' 0%| | 0/12 [00:00<?, ?it/s]'
+            i=1; while [ $i -le 12 ]; do sleep 0.25; echo " 8%|# | $i/12 [00:01<00:10, 1.0s/it]"; i=$((i+1)); done; : > out.safetensors"#;
+        assert_eq!(said_by_a_shell(steps, &runs, dir.path(), Duration::from_millis(1500)), Ok(()));
+        assert!(began.elapsed() > Duration::from_millis(3000), "the run was longer than the silence that ends one");
+        let view = runs.view().clone();
+        assert_eq!((view.step, view.steps), (12, 12));
+        let pace = runs.pace().expect("measured");
+        assert!((0.2..1.0).contains(&pace), "{pace}");
+        // And no clock over the whole run is left to end it.
+        let all = production();
+        let finish = &all[all.find("\nfn finish(").unwrap()..all.find("\nfn outcome(").unwrap()];
+        assert!(!finish.contains("Instant::now()"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_says_nothing_is_still_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = Runs::new();
+        let _claim = runs.claim(None, "j", "luxfox").unwrap();
+        let began = Instant::now();
+        assert_eq!(said_by_a_shell("echo started; sleep 30", &runs, dir.path(), Duration::from_millis(600)).unwrap_err(), HUNG);
+        assert!(began.elapsed() < Duration::from_secs(10));
+        assert!(runs.pid().is_none(), "its process is gone");
+    }
+
+    fn note_of(job: &str) -> RunNote {
+        RunNote { job: job.into(), trigger: "luxfox".into(), kind: "character".into(), train_base: "krea2".into(), model: "krea-2-raw-4bit-train".into(), photos: 16, steps: 1200 }
+    }
+
+    /// A run folder as `train_start` and the runner leave it.
+    fn run_on_disk(root: &Path, job: &str, states: &[u32]) -> PathBuf {
+        let work = runs_root(root).join(job);
+        std::fs::create_dir_all(kept_dir(&work)).unwrap();
+        std::fs::write(note_file(&work), json!(note_of(job)).to_string()).unwrap();
+        for step in states {
+            std::fs::write(kept_dir(&work).join(format!("{step:07}_checkpoint.zip")), b"state").unwrap();
+        }
+        work
+    }
+
+    #[test]
+    fn a_run_that_ended_early_keeps_its_state_and_says_from_where_it_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let out = root.join("char_luxfox_krea2.safetensors");
+        let runs = Runs::new();
+        let work = run_on_disk(root, "a", &[600, 640]);
+
+        settle(&runs, root, TrainBase::Krea2, &work, &out, Err("The trainer was ended by macOS.".into()));
+        assert_eq!(runs.view().status, "error");
+        assert_eq!(runs.view().error.as_deref(), Some("The trainer was ended by macOS. It is saved up to step 640. Press Continue to go on from there."));
+        let left = unfinished(root, None);
+        assert_eq!(left.len(), 1);
+        assert_eq!((left[0].step, &left[0].run), (640, &note_of("a")));
+        assert!(unfinished(root, Some("a")).is_empty(), "the run under way is not an unfinished one");
+        let shown = serde_json::to_value(&left[0]).unwrap();
+        assert_eq!((&shown["job"], &shown["trainBase"], &shown["steps"], &shown["step"]), (&json!("a"), &json!("krea2"), &json!(1200), &json!(640)));
+
+        // A stop is no error, and can be continued too.
+        settle(&runs, root, TrainBase::Krea2, &work, &out, Err(STOPPED.into()));
+        assert_eq!(runs.view().status, "cancelled");
+        assert_eq!(unfinished(root, None).len(), 1);
+
+        // The character made: nothing is left behind.
+        settle(&runs, root, TrainBase::Krea2, &work, &out, Ok(()));
+        assert_eq!(runs.view().status, "complete");
+        assert!(!work.exists());
+    }
+
+    #[test]
+    fn a_run_that_kept_nothing_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = run_on_disk(dir.path(), "a", &[]);
+        let runs = Runs::new();
+        settle(&runs, dir.path(), TrainBase::ZImage, &work, &dir.path().join("o"), Err(HUNG.into()));
+        assert!(!work.exists());
+        assert_eq!(runs.view().error.as_deref(), Some("The trainer said nothing for ten minutes and was ended. Start the training again."));
+    }
+
+    #[test]
+    fn the_start_of_the_app_clears_what_cannot_go_on_and_keeps_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let (kept, empty, live) = (run_on_disk(root, "kept", &[40]), run_on_disk(root, "empty", &[]), run_on_disk(root, "live", &[]));
+        std::fs::create_dir_all(old_runs_root(root).join("x")).unwrap();
+        sweep_runs(root, Some("live"));
+        assert!(kept.exists() && live.exists());
+        assert!(!empty.exists() && !old_runs_root(root).exists());
+    }
+
+    #[test]
+    fn only_a_saved_training_can_be_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let work = run_on_disk(root, "a", &[40]);
+        let other = root.join("photos");
+        std::fs::create_dir_all(&other).unwrap();
+        for job in ["../photos", "", ".", "b"] {
+            discard_at(root, job, None).unwrap();
+        }
+        discard_at(root, "a", Some("a")).unwrap();
+        assert!(other.exists() && work.exists());
+        discard_at(root, "a", None).unwrap();
+        assert!(!work.exists());
+    }
+
+    #[test]
+    fn a_run_reads_photos_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let (set, data) = (dir.path().join("set"), dir.path().join("run").join("data"));
+        stage_in(&set, PNG, "luxfox").unwrap();
+        std::fs::create_dir_all(set.join(".mflux_cache")).unwrap();
+        copy_photos(&set, &data).unwrap();
+        std::fs::remove_dir_all(&set).unwrap();
+        assert_eq!(count_photos(&data), 1);
+        assert!(!data.join(".mflux_cache").exists());
+        let start = &production()[production().find("pub async fn train_start").unwrap()..];
+        assert!(start.contains("krea2_config_json(&base_dir, &data, &checkpoints, epochs)") && start.contains("let data = work.join(\"data\");"));
+    }
+
+    #[test]
+    fn the_seconds_of_a_step_are_kept_per_base_and_not_from_a_few_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert!(paces(root).is_empty(), "nothing is promised before a run was measured");
+        keep_pace(root, TrainBase::Krea2, 38.26);
+        keep_pace(root, TrainBase::ZImage, 7.0);
+        assert_eq!(paces(root).get("krea2"), Some(&38.3));
+        assert_eq!(paces(root).get("zimage"), Some(&7.0));
+        assert!(unfinished(root, None).is_empty(), "the file of the paces is no run");
+
+        let runs = Runs::new();
+        let _claim = runs.claim(None, "j", "x").unwrap();
+        runs.note(r#"LU-TRAIN {"phase":"encode","done":0,"total":4}"#);
+        // A continued run begins at its step, and only its own steps count.
+        runs.note(" 50%|#####     | 600/1200 [00:00<?, ?it/s]");
+        assert_eq!(runs.view().seconds_per_step, None);
+        std::thread::sleep(Duration::from_millis(40));
+        runs.note(" 50%|#####     | 602/1200 [00:00<?, ?it/s]");
+        assert!(runs.view().seconds_per_step.is_some_and(|s| (0.01..2.0).contains(&s)));
+        assert_eq!(runs.pace(), None, "two steps say nothing about the next run");
+        runs.note(" 50%|#####     | 605/1200 [00:00<?, ?it/s]");
+        assert!(runs.pace().is_some());
+    }
+
+    #[test]
+    fn a_run_keeps_its_state_by_the_clock_and_goes_on_from_it() {
+        let work = Path::new("/r/j");
+        let fresh = with_state(json!({}), work, None);
+        assert_eq!(fresh["resume"], Value::Null);
+        assert_eq!(fresh["save_every"], SAVE_EVERY_SECS);
+        // Well under an hour: what an interruption costs at most.
+        const { assert!(SAVE_EVERY_SECS <= 15 * 60) };
+        let state = kept_dir(work).join("0000640_checkpoint.zip");
+        let again = with_state(json!({}), work, Some(&state));
+        assert_eq!(Path::new(again["resume"].as_str().unwrap()), state);
+        for key in ["kept", "save_every", "resume"] {
+            assert!(RUNNER.contains(&format!("job[\"{key}\"]")), "{key}");
+        }
+        let runs = Runs::new();
+        runs.note(r#"LU-TRAIN {"phase": "kept", "step": 640}"#);
+        assert_eq!(runs.view().kept_step, 640);
     }
 
     #[test]

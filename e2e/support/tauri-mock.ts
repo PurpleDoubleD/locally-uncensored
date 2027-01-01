@@ -71,6 +71,12 @@ export interface TauriMockOptions {
     trainPolls?: number
     /** The training ends with this error instead of completing. */
     trainError?: string
+    /** Trainings that ended early and can go on (`unfinished` of `mlx_train_status`). */
+    trainUnfinished?: Array<{ job: string; trigger: string; kind: string; trainBase: string; photos: number; step: number; steps: number }>
+    /** The step a cancelled training is saved at. Default: nothing was saved. */
+    trainKeepsStep?: number
+    /** The seconds of a step the last training on this Mac took. Default none. */
+    trainSecondsPerStep?: number
     /** `mlx_train_status` says the training adapter is on disk. Default false. */
     trainAdapterReady?: boolean
     /**
@@ -600,6 +606,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
   // Character training on the Mac (commands/mlx_train.rs): the photos of the
   // set, and the one run.
   const trainSets = new Map<string, number>()
+  let trainEnds = 0
+  const unfinishedTrains = [...(opts.mlx?.trainUnfinished ?? [])]
   let trainRun: { job: string; polls: number; cancelled: boolean; trigger: string; steps: number; file: string } | null = null
   // One install slot per kind, exactly like the Rust side: null means idle
   // (nothing was ever started), a number counts polls since the install began.
@@ -1838,7 +1846,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
         const base = mlx.mfluxEngineInstalled && mlx.images.has('z-image-turbo-4bit') ? 'z-image-turbo-4bit' : null
         return Promise.resolve({
           engineReady: mlx.mfluxEngineInstalled, base, adapterReady: opts.mlx?.trainAdapterReady ?? false,
-          adapterBytes: 340_194_488, minRamGB: 24, memoryRefusal: null, running: !!trainRun && !trainRun.cancelled && trainRun.polls < (opts.mlx?.trainPolls ?? 2),
+          adapterBytes: 340_194_488, minRamGB: 24, memoryRefusal: null, running: !!trainRun && (trainRun.cancelled ? Date.now() < trainEnds : trainRun.polls < (opts.mlx?.trainPolls ?? 2)),
+          secondsPerStep: opts.mlx?.trainSecondsPerStep ?? null, unfinished: Date.now() < trainEnds ? [] : unfinishedTrains,
         })
       }
       case 'mlx_train_clear':
@@ -1852,6 +1861,14 @@ export function tauriMockInit(opts: TauriMockOptions) {
         return Promise.resolve({ staged: `photo-${trainSets.get(set)}.png` })
       }
       case 'mlx_train_start': {
+        if (m?.resume) {
+          const at = unfinishedTrains.findIndex((u) => u.job === m.resume)
+          record('__E2E_MLX_CALLS__', { cmd, resume: m.resume, run: m.run })
+          if (at < 0) return Promise.reject('The saved training is no longer there. Start a new one.')
+          const [u] = unfinishedTrains.splice(at, 1)
+          trainRun = { job: u.job, polls: 0, cancelled: false, trigger: u.trigger, steps: u.steps, file: `${u.kind === 'style' ? 'style' : 'char'}_${u.trigger}_${u.trainBase}.safetensors` }
+          return Promise.resolve({ ok: true, jobId: u.job })
+        }
         record('__E2E_MLX_CALLS__', { cmd, set: m?.set, trigger: m?.trigger, steps: m?.steps, run: m?.run, kind: m?.kind })
         const photos = trainSets.get(String(m?.set)) ?? 0
         if (photos < 4) return Promise.reject('Add at least 4 photos of your character first.')
@@ -1880,9 +1897,20 @@ export function tauriMockInit(opts: TauriMockOptions) {
           output: status === 'complete' ? `/tmp/lu-e2e/loras/${trainRun.file}` : null, logs: [], running: status === 'running',
         })
       }
+      case 'mlx_train_discard': {
+        record('__E2E_MLX_CALLS__', { cmd, job: m?.job })
+        const at = unfinishedTrains.findIndex((u) => u.job === m?.job)
+        if (at >= 0) unfinishedTrains.splice(at, 1)
+        return Promise.resolve({ ok: true })
+      }
       case 'mlx_train_cancel':
         record('__E2E_MLX_CALLS__', { cmd, run: m?.run })
-        if (trainRun) trainRun.cancelled = true
+        if (trainRun && !trainRun.cancelled) {
+          trainRun.cancelled = true
+          // The trainer is gone a moment later, and what it saved can go on.
+          trainEnds = Date.now() + 700
+          if (opts.mlx?.trainKeepsStep) unfinishedTrains.push({ job: trainRun.job, trigger: trainRun.trigger, kind: 'character', trainBase: 'zimage', photos: 5, step: opts.mlx.trainKeepsStep, steps: trainRun.steps })
+        }
         return Promise.resolve({ ok: true, stopped: !!trainRun })
       case 'mlx_music_cancel':
         record('__E2E_MLX_CALLS__', { cmd, run: m?.run })

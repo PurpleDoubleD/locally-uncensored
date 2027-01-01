@@ -576,6 +576,9 @@ export interface CreateState {
    *  Normal to Low VRAM because the card is too small for Normal. Shown
    *  under the trainer while it is set. Runtime only. */
   trainNotice: string | null
+  /** The unfinished Mac training the next start goes on with. Runtime only,
+   *  taken by that start. */
+  trainResume: string | null
   /** 3.0.9 P8: what the local trainer learns, a character or a style /
    *  concept / pose (lib/train-kind.ts). Persisted like the steps. */
   trainKind: TrainKind
@@ -932,6 +935,7 @@ export interface CreateState {
   setTrainCaption: (name: string, text: string) => void
   setTrainVramPreset: (p: TrainVramPreset) => void
   setTrainBase: (b: TrainBaseId) => void
+  setTrainResume: (job: string | null) => void
   setTrainNotice: (text: string | null) => void
   setTrainKind: (k: TrainKind) => void
   setTrainStyleTrigger: (on: boolean) => void
@@ -1558,6 +1562,7 @@ export const useCreateStore = create<CreateState>()(
       trainVramPreset: TRAIN_VRAM_PRESET_DEFAULT as TrainVramPreset,
       trainBase: TRAIN_BASE_DEFAULT as TrainBaseId,
       trainNotice: null as string | null,
+      trainResume: null as string | null,
       trainKind: TRAIN_KIND_DEFAULT as TrainKind,
       trainStyleTrigger: true,
       selectedCharacter: null as CharacterRef | null,
@@ -2015,6 +2020,7 @@ export const useCreateStore = create<CreateState>()(
       }),
       setTrainVramPreset: (p) => set({ trainVramPreset: isTrainVramPreset(p) ? p : TRAIN_VRAM_PRESET_DEFAULT }),
       setTrainBase: (b) => set({ trainBase: isTrainBaseId(b) ? b : TRAIN_BASE_DEFAULT }),
+      setTrainResume: (trainResume) => set({ trainResume }),
       setTrainNotice: (text) => set({ trainNotice: text && text.trim() ? text.trim() : null }),
       // The steps follow the mode: each has its own three presets, and a
       // number of the other mode would match none of the switch's options.

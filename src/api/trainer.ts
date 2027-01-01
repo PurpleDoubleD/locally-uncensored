@@ -54,6 +54,8 @@ export interface TrainingRunStatus {
   logs: string[]
   step: number
   totalSteps: number
+  /** Mac: the seconds of a step, measured by the trainer's side. */
+  secondsPerStep?: number
   /** 3.1.4 (Mac): the bytes of the base download while it runs. */
   bytesDone?: number
   bytesTotal?: number
@@ -275,6 +277,14 @@ export async function startCharacterTraining(
   // The Mac trainer has one recipe; Normal / Low VRAM is a CUDA matter (D20).
   if (mac) return mac.startMacTraining(setId, name, steps, kind, base)
   return backendCall('start_character_training', { setId, name, triggerWord, steps: steps ?? null, preset: preset ?? null, kind: kind ?? null, base: base ?? null })
+}
+
+/** Go on with a training that ended early (Mac only, `unfinished` of
+ *  api/mlx-train.ts). */
+export async function resumeCharacterTraining(job: string): Promise<void> {
+  const mac = await onMac()
+  if (!mac) throw new Error('Only a training on a Mac can be continued.')
+  return mac.resumeMacTraining(job)
 }
 
 export async function characterTrainingStatus(): Promise<TrainingRunStatus> {
