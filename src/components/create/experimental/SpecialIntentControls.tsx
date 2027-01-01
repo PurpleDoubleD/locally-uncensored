@@ -834,8 +834,9 @@ function MacTrainControls() {
     <div className="hub-train" data-testid="mac-train-controls">
       <TrainHead
         now={missing ? 'bases' : 'train'}
-        title={missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
-        line={`${trainImages.length} of ${maxTrainImages('local')} ${trainKind === 'style' ? 'pictures' : 'photos'}${trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}.`}
+        title={isGenerating ? 'Training' : missing ? 'Install Z-Image Turbo' : trainImages.length < MIN_TRAIN_IMAGES ? `Add ${MIN_TRAIN_IMAGES - trainImages.length} more photos` : !triggerWord.trim() ? 'Type a trigger word' : 'Ready to train'}
+        // A continued training has photos of its own, not the ones on the page.
+        line={isGenerating ? undefined : `${trainImages.length} of ${maxTrainImages('local')} ${trainKind === 'style' ? 'pictures' : 'photos'}${trainImages.length < MIN_TRAIN_IMAGES ? `, need at least ${MIN_TRAIN_IMAGES}` : ''}.`}
       />
       {!isGenerating && status.unfinished?.map((run) => (
         <UnfinishedTraining key={run.job} run={run} onGone={() => setAsked((n) => n + 1)} />
@@ -866,7 +867,7 @@ function MacTrainControls() {
         />
       </TrainRow>
       {!isGenerating && (
-        <span className="hub-dim hub-fs-125 max-w-[460px] text-center" data-testid="mac-train-time">
+        <span className="hub-dim hub-fs-125 max-w-[460px] text-balance text-center" data-testid="mac-train-time">
           {macTrainTime(trainSteps, Math.max(trainImages.length, MIN_TRAIN_IMAGES), status.secondsPerStep)}
         </span>
       )}

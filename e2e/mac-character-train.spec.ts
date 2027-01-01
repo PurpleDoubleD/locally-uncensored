@@ -180,7 +180,7 @@ test('mac: frames of a video go through Use frames for a character into the Mac 
 const STOPPED_KREA = { job: 'stopped-1', trigger: 'luxfox', kind: 'character', trainBase: 'krea2', photos: 16, step: 1040, steps: 1200 }
 
 test('mac: a training that ended early goes on without its photos and ends as a character', async ({ page }) => {
-  await openTrainTab(page, { ...ZIMAGE_MAC, mlx: { ...ZIMAGE_MAC.mlx, trainPolls: 3, trainUnfinished: [STOPPED_KREA] } })
+  await openTrainTab(page, { ...ZIMAGE_MAC, mlx: { ...ZIMAGE_MAC.mlx, trainPolls: 4, trainUnfinished: [STOPPED_KREA] } })
   const card = page.getByTestId('mac-train-unfinished')
   await expect(card).toContainText('The training of “luxfox” on Krea 2 is not finished. It is saved at step 1040 of 1200.', { timeout: 15_000 })
   await card.getByRole('button', { name: 'Continue' }).click()
@@ -193,6 +193,7 @@ test('mac: a training that ended early goes on without its photos and ends as a 
   expect(await calls(page, 'mlx_train_stage')).toHaveLength(0)
   await expect(page.getByText(/Training \d+\/1200/).first()).toBeVisible({ timeout: 15_000 })
   await expect(card).toHaveCount(0)
+  await expect(page.getByText(/Add \d+ more photos/)).toHaveCount(0)
   await expect(page.getByRole('tab', { name: /^luxfox/ })).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText(/Training failed/)).toHaveCount(0)
 })
