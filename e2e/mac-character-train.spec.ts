@@ -227,3 +227,17 @@ test('mac: with a measured step the page says how long, before the start', async
   await page.getByRole('radio', { name: 'Standard', exact: true }).click()
   await expect(page.getByTestId('mac-train-time')).toContainText('Takes about 12 h 46 min')
 })
+
+test('mac: a cancelled training can be continued at once, from the same page', async ({ page }) => {
+  await openTrainTab(page, { ...ZIMAGE_MAC, mlx: { ...ZIMAGE_MAC.mlx, trainPolls: 400, trainKeepsStep: 250 } })
+  await page.getByTestId('mac-train-controls').getByPlaceholder('Trigger word, e.g. davechar').fill('luxfox')
+  await addPhotos(page, 5)
+  await page.getByRole('button', { name: 'Start training' }).last().click()
+  await expect(page.getByText(/Training \d+\/\d+/).first()).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: /^Cancel$/ }).first().click()
+  const card = page.getByTestId('mac-train-unfinished')
+  await expect(card).toContainText('saved at step 250 of 400', { timeout: 10_000 })
+  await card.getByRole('button', { name: 'Continue' }).click()
+  await expect.poll(async () => (await calls(page, 'mlx_train_start')).length, { timeout: 15_000 }).toBe(2)
+  expect((await calls(page, 'mlx_train_start'))[1].raw.resume).toBe('e2e-train-1')
+})

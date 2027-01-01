@@ -3470,6 +3470,8 @@ export function useCreate() {
   // so a second click racing the first must be blocked SYNCHRONOUSLY — two
   // fast clicks were live-reproduced queueing two ComfyUI jobs.
   const generateInFlight = useRef(false)
+  // A start pressed while a cancelled training is still ending.
+  const startsAfterTraining = useRef(false)
   const speakText = useCallback((text: string) => speakLocally(text, abortRef), [])
 
 
@@ -3477,6 +3479,21 @@ export function useCreate() {
     // A run of another tab is going (a training, a render): this tab starts
     // nothing until it is over (foreign-run.ts).
     if (foreignRun(useCreateStore.getState())) return
+    if (generateInFlight.current && trainingActive.current && trainingCancelRequested.current) {
+      // The page is free, the cancelled training is still ending (a few
+      // seconds). The start waits for it instead of being swallowed.
+      if (startsAfterTraining.current) return
+      startsAfterTraining.current = true
+      const resume = useCreateStore.getState().trainResume
+      useCreateStore.getState().setTrainResume(null)
+      useCreateStore.getState().setIsGenerating(true)
+      useCreateStore.getState().setProgress(1, 'The last training is ending...')
+      while (generateInFlight.current) await new Promise((r) => setTimeout(r, 100))
+      // A Cancel in between took the start back.
+      if (!startsAfterTraining.current) return
+      startsAfterTraining.current = false
+      useCreateStore.getState().setTrainResume(resume)
+    }
     if (generateInFlight.current) {
       useCreateStore.getState().setTrainResume(null)
       // Not a double click: the run was cancelled, the surface is free, and
@@ -3499,6 +3516,7 @@ export function useCreate() {
     abortRef.current?.abort()
     // A character chain between or inside its two steps stops whole.
     chainAbort.current?.abort()
+    startsAfterTraining.current = false
     if (trainingActive.current) {
       // The run's poll loop reads this: it holds the card until the backend
       // confirms the run is gone, and re-sends the cancel if it is not.

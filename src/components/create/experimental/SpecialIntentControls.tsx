@@ -805,6 +805,15 @@ function MacTrainControls() {
     return () => { live = false }
   }, [isGenerating, trainBaseId, asked])
 
+  // Cancel frees the page before the trainer is gone: asked at that moment,
+  // the run is still under way and not yet one to continue.
+  const ending = !isGenerating && !!status?.running
+  useEffect(() => {
+    if (!ending) return
+    const again = setTimeout(() => setAsked((n) => n + 1), 1000)
+    return () => clearTimeout(again)
+  }, [ending, asked])
+
   if (failed) {
     return <div className="t-label text-gray-600 text-center" data-testid="mac-train-note">The trainer could not be asked whether it is ready. Restart the app and try again.</div>
   }

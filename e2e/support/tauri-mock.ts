@@ -73,6 +73,8 @@ export interface TauriMockOptions {
     trainError?: string
     /** Trainings that ended early and can go on (`unfinished` of `mlx_train_status`). */
     trainUnfinished?: Array<{ job: string; trigger: string; kind: string; trainBase: string; photos: number; step: number; steps: number }>
+    /** The step a cancelled training is saved at. Default: nothing was saved. */
+    trainKeepsStep?: number
     /** The seconds of a step the last training on this Mac took. Default none. */
     trainSecondsPerStep?: number
     /** `mlx_train_status` says the training adapter is on disk. Default false. */
@@ -604,6 +606,7 @@ export function tauriMockInit(opts: TauriMockOptions) {
   // Character training on the Mac (commands/mlx_train.rs): the photos of the
   // set, and the one run.
   const trainSets = new Map<string, number>()
+  let trainEnds = 0
   const unfinishedTrains = [...(opts.mlx?.trainUnfinished ?? [])]
   let trainRun: { job: string; polls: number; cancelled: boolean; trigger: string; steps: number; file: string } | null = null
   // One install slot per kind, exactly like the Rust side: null means idle
@@ -1843,8 +1846,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
         const base = mlx.mfluxEngineInstalled && mlx.images.has('z-image-turbo-4bit') ? 'z-image-turbo-4bit' : null
         return Promise.resolve({
           engineReady: mlx.mfluxEngineInstalled, base, adapterReady: opts.mlx?.trainAdapterReady ?? false,
-          adapterBytes: 340_194_488, minRamGB: 24, memoryRefusal: null, running: !!trainRun && !trainRun.cancelled && trainRun.polls < (opts.mlx?.trainPolls ?? 2),
-          secondsPerStep: opts.mlx?.trainSecondsPerStep ?? null, unfinished: unfinishedTrains,
+          adapterBytes: 340_194_488, minRamGB: 24, memoryRefusal: null, running: !!trainRun && (trainRun.cancelled ? Date.now() < trainEnds : trainRun.polls < (opts.mlx?.trainPolls ?? 2)),
+          secondsPerStep: opts.mlx?.trainSecondsPerStep ?? null, unfinished: Date.now() < trainEnds ? [] : unfinishedTrains,
         })
       }
       case 'mlx_train_clear':
@@ -1902,7 +1905,12 @@ export function tauriMockInit(opts: TauriMockOptions) {
       }
       case 'mlx_train_cancel':
         record('__E2E_MLX_CALLS__', { cmd, run: m?.run })
-        if (trainRun) trainRun.cancelled = true
+        if (trainRun && !trainRun.cancelled) {
+          trainRun.cancelled = true
+          // The trainer is gone a moment later, and what it saved can go on.
+          trainEnds = Date.now() + 700
+          if (opts.mlx?.trainKeepsStep) unfinishedTrains.push({ job: trainRun.job, trigger: trainRun.trigger, kind: 'character', trainBase: 'zimage', photos: 5, step: opts.mlx.trainKeepsStep, steps: trainRun.steps })
+        }
         return Promise.resolve({ ok: true, stopped: !!trainRun })
       case 'mlx_music_cancel':
         record('__E2E_MLX_CALLS__', { cmd, run: m?.run })
