@@ -4,7 +4,7 @@
 //! let the web view's own ones run. The files go to
 //! commands/dropped_files.rs, which hands them to the page after the drop.
 
-use crate::commands::dropped_files::{note_drop, note_files};
+use crate::commands::dropped_files::{note_drop, note_files, note_gone};
 use gtk::glib;
 use gtk::prelude::*;
 use webkit2gtk::WebView;
@@ -24,6 +24,11 @@ pub fn listen(view: &WebView) {
         let outside = from_outside(ctx);
         // Only files of this computer: glib turns down any other address.
         note_files(uris.iter().filter(|_| outside).filter_map(|u| glib::filename_from_uri(u).ok()).filter(|(_, host)| host.is_none()).map(|(path, _)| path).collect());
+    });
+    // GTK says "left" before every drop too. The drop follows at once, so what
+    // is left when the loop is idle again left for good.
+    view.connect_drag_leave(|_, _, _| {
+        glib::idle_add_local_once(note_gone);
     });
     view.connect_drag_drop(|_, ctx, _, _, _| {
         if from_outside(ctx) {

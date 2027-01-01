@@ -160,6 +160,24 @@ test('a file dropped beside every place is refused, LU stays', async ({ page }) 
   expect(left).toBe(true)
 })
 
+test('a real drop of the browser, with a file from the disk', async ({ page }) => {
+  await openCloudCreate(page)
+  await page.getByRole('radio', { name: /^Scene to Video/ }).click()
+  const url = page.url()
+  const give = async (on: Locator) => {
+    const box = (await on.boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, data: { items: [], files: [`${import.meta.dirname}/fixtures/scene-room.mp4`], dragOperationsMask: 1 } }
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', { type, ...at })
+  }
+  // Beside every place: nothing opens.
+  await give(page.getByRole('button', { name: /^Settings$/ }).first())
+  await page.waitForTimeout(500)
+  expect(page.url()).toBe(url)
+  await give(page.locator('[data-prompt-window]'))
+  await expect(page.locator('[data-scene-previews] figcaption').first()).toHaveText('Scene · 5.0 s · 16:9')
+})
+
 // ── Linux ──────────────────────────────────────────────────────────────────
 
 /** A drop of the browser itself, from outside, with the address of a file and

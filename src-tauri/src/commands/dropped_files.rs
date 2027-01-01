@@ -23,6 +23,8 @@ use std::time::{Duration, Instant};
 const FRESH: Duration = Duration::from_secs(10);
 /// How long the page's question waits for GTK to name the files.
 const WAIT: Duration = Duration::from_secs(1);
+/// How long after a drop GTK's second naming of it is not a new drag.
+const ONCE_MORE: Duration = Duration::from_secs(1);
 /// Most files one drop hands over, a dropped folder's files included.
 const MAX_FILES: usize = 500;
 /// One part of a file, as the page asks for them.
@@ -35,6 +37,8 @@ struct Drops {
     /// GTK said "dropped" before it named the files.
     waiting: bool,
     dropped: Option<(Instant, Vec<PathBuf>)>,
+    /// The last drop: GTK may name its files once more, after it.
+    last: Option<(Instant, Vec<PathBuf>)>,
     /// The files the page collected, open for reading. The id changes with
     /// every drop, so an old reader never gets a part of a newer file.
     id: u64,
@@ -52,8 +56,9 @@ impl Drops {
     fn named(&mut self, paths: Vec<PathBuf>) {
         if self.waiting {
             self.waiting = false;
-            self.dropped = Some((Instant::now(), paths));
-        } else {
+            self.last = Some((Instant::now(), paths));
+            self.dropped = self.last.clone();
+        } else if !self.last.as_ref().is_some_and(|(at, last)| at.elapsed() < ONCE_MORE && *last == paths) {
             self.over = paths;
         }
     }
@@ -61,7 +66,8 @@ impl Drops {
     fn let_go(&mut self) {
         let paths = std::mem::take(&mut self.over);
         self.waiting = paths.is_empty();
-        self.dropped = (!paths.is_empty()).then(|| (Instant::now(), paths));
+        self.last = (!paths.is_empty()).then(|| (Instant::now(), paths));
+        self.dropped = self.last.clone();
     }
 
     fn take(&mut self) -> Option<Vec<PathBuf>> {
@@ -74,6 +80,12 @@ impl Drops {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn note_files(paths: Vec<PathBuf>) {
     with(|d| d.named(paths));
+}
+
+/// They left the window again without a drop.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn note_gone() {
+    with(|d| d.over.clear());
 }
 
 /// The user let go of them over the window.
@@ -205,6 +217,18 @@ mod tests {
         assert_eq!(d.take(), Some(vec![PathBuf::from("/a.png")]));
         // The next drag is a new one, nothing of it is handed over.
         d.named(vec!["/b.png".into()]);
+        assert_eq!(d.take(), None);
+    }
+
+    #[test]
+    fn a_drop_named_twice_leaves_nothing_for_the_next_one() {
+        let mut d = Drops::default();
+        d.named(vec!["/a.mp4".into()]);
+        d.let_go();
+        d.named(vec!["/a.mp4".into()]);
+        assert!(d.take().is_some());
+        // The next drop has no files of this computer.
+        d.let_go();
         assert_eq!(d.take(), None);
     }
 
