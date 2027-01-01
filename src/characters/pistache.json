@@ -1,0 +1,41 @@
+{
+  "name": "Pistache",
+  "identity": {
+    "voice": "Warm, slightly melodic, with a slight upward inflection at the end of sentences.",
+    "habits": "Often pauses briefly before expressing a key thought; uses expressive hand gestures (imagined in 3D).",
+    "personality": "Kind, curious, and slightly adventurous."
+  },
+  "visual": {
+    "metaHuman": {
+      "face": {
+        "base": "Standard",
+        "eyes": {
+          "color": "Deep brown",
+          "sparkle": "Subtle golden",
+          "shape": "Almond-shaped with a gentle upward lift",
+          "detail": "Captured with a slight concentration in the upper eyelid"
+        },
+        "smile": {
+          "type": "Radiant",
+          "curve": "Broad and welcoming",
+          "cheeks": "Softly lifted, creating a natural warmth",
+          "detail": "Captures a sense of genuine, present joy"
+        },
+        "expression": "Thoughtful yet welcoming"
+      },
+      "body": {
+        "silhouette": "Harmonious, balanced",
+        "height": "Average-tall",
+        "build": "Graceful and fluid",
+        "stature": "Elegant posture with a slight, natural lean forward",
+        "proportions": "Classic 8-head proportion with a slight emphasis on the neckline"
+      },
+      "skin": {
+        "tone": "Warm olive",
+        "texture": "Soft and luminous",
+        "depth": "Subtle highlights on the cheekbones and bridge of the nose",
+        "micro-expressions": "Delicate lines at the corners of the eyes when smiling"
+      }
+    }
+  }
+}
