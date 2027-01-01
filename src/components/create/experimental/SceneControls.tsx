@@ -72,7 +72,8 @@ export function useSceneClip(): { error: string | null; firstFailed: boolean; re
     let alive = true
     if (clip?.videoUrl !== url) {
       void readClip(url).then((c) => { if (alive) { setError(null); setScene({ clip: { videoUrl: url, ...c } }) } })
-        .catch((e: Error) => { if (alive) setError({ url, text: e.message }) })
+        // The app's reasons also follow "Could not read the clip:" and start small.
+        .catch((e: Error) => { if (alive) setError({ url, text: e.message.charAt(0).toUpperCase() + e.message.slice(1) }) })
     }
     if (first?.videoUrl !== url) {
       void firstVideoFrame(url).then((f) => { if (alive) { setFailedFor(null); setScene({ first: { videoUrl: url, ...f } }) } })

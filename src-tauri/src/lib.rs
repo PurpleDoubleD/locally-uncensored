@@ -24,6 +24,9 @@ mod linux_ipc;
 #[cfg(target_os = "linux")]
 mod linux_drop;
 mod app_identity;
+// A file dropped on LU never takes its place.
+#[cfg(desktop)]
+mod stay_in_lu;
 // The app's own commands under Tauri's ACL. build.rs uses the file to write
 // the app manifest; the crate only needs it for its tests.
 #[cfg(test)]
@@ -694,6 +697,9 @@ pub fn run() {
     // phone), before the page runs. The page decides by it which interface
     // loads, instead of guessing from the navigator (host_kind.rs).
     let builder = builder.plugin(host_kind::plugin());
+    // A dropped file never opens in place of LU (stay_in_lu.rs).
+    #[cfg(desktop)]
+    let builder = builder.plugin(stay_in_lu::plugin());
     // Linux: removes the script message handler from every web view, so
     // calls reach the app only through the ipc: protocol, which carries the
     // calling frame's origin for the ACL (linux_ipc.rs).
