@@ -25,7 +25,7 @@ function Pick({ accept, label, onFile, children, className }: {
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
-    <button type="button" aria-label={label} onClick={() => ref.current?.click()} className={cn(className, 'cursor-pointer hover:border-lu-accent/60')}>
+    <button type="button" data-file-drop aria-label={label} onClick={() => ref.current?.click()} className={cn(className, 'cursor-pointer hover:border-lu-accent/60')}>
       {children}
       <input
         ref={ref}

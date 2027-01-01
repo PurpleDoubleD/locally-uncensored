@@ -378,23 +378,23 @@ function BackgroundSection() {
       {target === 'chat' && persona && !bg && backgrounds[bgKeyForPersona(persona.id)] && (
         <p className={QUIET}>This chat shows the picture of {persona.name}. A picture set here wins.</p>
       )}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1" data-file-drop="as-picked">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void apply('file', () => storeBackground(f))
+          }}
+        />
         <button type="button" className={BTN} disabled={!!busy} onClick={() => fileRef.current?.click()}><Upload size={10} /> {busy === 'file' ? 'Saving...' : 'From file'}</button>
         <button type="button" className={BTN} disabled={!!busy} onClick={() => setPicking((p) => !p)} aria-expanded={picking}><Images size={10} /> From gallery</button>
         <button type="button" className={BTN} disabled={!!busy} onClick={startScene} data-testid="chat-bg-scene"><Sparkles size={10} /> From this scene</button>
         {bg && <button type="button" className={`${BTN} hover:text-red-500`} disabled={!!busy} onClick={() => removeBackground(key)}><Trash2 size={10} /> Remove</button>}
       </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (f) void apply('file', () => storeBackground(f))
-        }}
-      />
       {picking && <GalleryPicker disabled={!!busy} onPick={(blob) => apply('gallery', () => blob().then(storeBackground))} />}
       {prompt !== null && (
         <div className="space-y-1 rounded-md border border-gray-200 dark:border-white/10 p-2">

@@ -20,7 +20,13 @@ mod linux_media;
 // Linux: the app's commands only through the ipc: protocol (linux_ipc.rs).
 #[cfg(target_os = "linux")]
 mod linux_ipc;
+// Linux: the files of a drop, which WebKitGTK may keep from the page.
+#[cfg(target_os = "linux")]
+mod linux_drop;
 mod app_identity;
+// A file dropped on LU never takes its place.
+#[cfg(desktop)]
+mod stay_in_lu;
 // The app's own commands under Tauri's ACL. build.rs uses the file to write
 // the app manifest; the crate only needs it for its tests.
 #[cfg(test)]
@@ -691,6 +697,9 @@ pub fn run() {
     // phone), before the page runs. The page decides by it which interface
     // loads, instead of guessing from the navigator (host_kind.rs).
     let builder = builder.plugin(host_kind::plugin());
+    // A dropped file never opens in place of LU (stay_in_lu.rs).
+    #[cfg(desktop)]
+    let builder = builder.plugin(stay_in_lu::plugin());
     // Linux: removes the script message handler from every web view, so
     // calls reach the app only through the ipc: protocol, which carries the
     // calling frame's origin for the ACL (linux_ipc.rs).
@@ -1258,6 +1267,14 @@ pub fn run() {
             // window cannot play it (#286).
             #[cfg(desktop)]
             commands::video_last_frame::video_probe,
+            // The files of a drop, where the window keeps them from the page
+            // (Linux, #498).
+            #[cfg(desktop)]
+            commands::dropped_files::dropped_files,
+            #[cfg(desktop)]
+            commands::dropped_files::dropped_file_part,
+            #[cfg(desktop)]
+            commands::dropped_files::dropped_files_done,
             // The music engine of the Mac (ACE-Step 1.5). See commands/music.rs.
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_status,
@@ -1641,7 +1658,10 @@ pub fn run() {
             // answers for it, and on Linux nobody else asks the user.
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.with_webview(|webview| linux_media::answer_microphone_requests(&webview.inner()));
+                let _ = window.with_webview(|webview| {
+                    linux_media::answer_microphone_requests(&webview.inner());
+                    linux_drop::listen(&webview.inner());
+                });
             }
 
             // ─── Erststart: Onboarding im eigenen Fenster ───

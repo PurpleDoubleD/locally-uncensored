@@ -70,31 +70,56 @@ function firstFrameInWindow(url: string, maxSide: number): Promise<{ url: string
   })
 }
 
-/** Draws the first frame as soon as a video is there and puts it in the store. */
-export function useSwapFirstFrame(): void {
+/** Draws the first frame as soon as a video is there and puts it in the store.
+ *  `failed` once nothing on this computer could read it (never "Reading"
+ *  forever); `retry` reads it again. */
+export function useSwapFirstFrame(): { failed: boolean; retry: () => void } {
   const videoInput = useCreateStore((s) => s.videoInput)
   const swapFrame = useCreateStore((s) => s.swapFrame)
   const setSwapFrame = useCreateStore((s) => s.setSwapFrame)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!videoInput) { if (swapFrame) setSwapFrame(null); return }
     if (swapFrame?.videoUrl === videoInput.url) return
     let alive = true
     void firstVideoFrame(videoInput.url)
       .then((f) => { if (alive) setSwapFrame({ ...f, videoUrl: videoInput.url }) })
-      .catch(() => { if (alive) setSwapFrame(null) })
+      .catch(() => { if (alive) { setSwapFrame(null); setFailedFor(videoInput.url) } })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoInput?.url])
+  }, [videoInput?.url, attempt])
+  return {
+    failed: !!videoInput && failedFor === videoInput.url,
+    retry: () => { setFailedFor(null); setAttempt((n) => n + 1) },
+  }
 }
 
 /** The first frame, large, with a numbered mark per tapped person. A tap sets
  *  a mark, a tap on the mark takes it away again. */
-export function SwapFramePicker({ max, onCount }: { max: number; onCount: (people: number) => void }) {
+export function SwapFramePicker({ max, onCount, failed, onRetry, onRemove }: {
+  max: number
+  onCount: (people: number) => void
+  failed: boolean
+  onRetry: () => void
+  onRemove: () => void
+}) {
   const frame = useCreateStore((s) => s.swapFrame)
   const figures = useCreateStore((s) => s.swapFigures)
   const setFigures = useCreateStore((s) => s.setSwapFigures)
   const isGenerating = useCreateStore((s) => s.isGenerating)
   const box = useRef<HTMLDivElement>(null)
+  if (!frame && failed) {
+    return (
+      <div className="hub-dim flex min-h-24 w-full flex-col items-center justify-center gap-1 text-center hub-fs-125" data-swap-frame="failed" role="alert">
+        <span>The first frame of this video could not be read on this computer.</span>
+        <span className="flex gap-3">
+          <button type="button" onClick={onRetry} className="underline underline-offset-2">Try again</button>
+          <button type="button" onClick={onRemove} className="underline underline-offset-2">Use another video</button>
+        </span>
+      </div>
+    )
+  }
   if (!frame) {
     return (
       <div className="hub-dim flex h-24 w-full items-center justify-center hub-fs-125" data-swap-frame="loading">

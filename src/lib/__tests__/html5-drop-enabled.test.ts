@@ -97,6 +97,15 @@ describe('the assumptions that make it safe', () => {
     walk(join(root, 'src-tauri/src'), (file, body) => {
       if (/DragDrop|drag_drop|FileDrop|file_drop/.test(body)) users.push(file)
     })
-    expect(users).toEqual([])
+    // Decided for Linux (#498): GTK only tells which files were dropped. It
+    // is no Tauri handler, the setting stays off, and the page keeps the drop.
+    expect(users.map((f) => f.split(/[\\/]/).pop())).toEqual(['linux_drop.rs'])
+  })
+
+  it('the Linux listener leaves every drop to the page', () => {
+    const src = readFileSync(join(root, 'src-tauri/src/linux_drop.rs'), 'utf8')
+    const handler = src.slice(src.indexOf('connect_drag_drop('))
+    expect(handler).toMatch(/\n {8}false\n {4}\}\);/)
+    expect(handler).not.toMatch(/\btrue\b|drop_finish|drag_finish/)
   })
 })

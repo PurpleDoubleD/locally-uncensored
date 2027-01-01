@@ -44,6 +44,8 @@ function deps(over: Partial<ClipFramesDeps> = {}): ClipFramesDeps & { outside: R
     outsidePossible: () => true,
     toJpeg: vi.fn(async (p: Blob, maxSide?: number) => ({ blob: await jpegOf(p), width: maxSide ? 2048 : 1280, height: maxSide ? 1152 : 720 })),
     probe: vi.fn(async () => ({ seconds: 6.5, width: 720, height: 1280 })),
+    // The clip here is eight bytes long, its header says nothing.
+    header: vi.fn(async () => null),
     ...over,
   } as never
 }
@@ -64,6 +66,20 @@ describe('frames across a clip on Linux (3D "From video", frames for a character
     expect(frames).toHaveLength(8)
     expect(frames.every((f) => f.type === 'image/jpeg')).toBe(true)
     expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  })
+
+  it('a clip whose sound plays but whose picture the window cannot decode goes there too (Windows, A191)', async () => {
+    const target = new EventTarget()
+    const real = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => (tag !== 'video' ? real(tag) : {
+      muted: false, preload: '', playsInline: false, videoWidth: 0, videoHeight: 0, duration: 4, readyState: 4,
+      addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target),
+      removeAttribute: () => {}, load: () => {},
+      set src(_u: string) { queueMicrotask(() => target.dispatchEvent(new Event('loadeddata'))) },
+    })) as typeof document.createElement)
+    const d = deps()
+    expect(await clipFramesAcross('blob:clip', 8, {}, d)).toHaveLength(8)
+    expect(d.outside).toHaveBeenCalledWith(clip, { even: 8 })
   })
 
   it('asks for a count inside the range the window takes too', async () => {
@@ -177,6 +193,7 @@ describe('length and size of a clip on Linux (Scene, Swap, Motion)', () => {
     const d = deps()
     expect(await clipSeconds('https://cdn.example/clip.mp4', async () => undefined, d)).toBeUndefined()
     expect(d.fetchClip).not.toHaveBeenCalled()
+    expect(d.header).not.toHaveBeenCalled()
     expect(await clipSeconds('blob:clip', async () => undefined, deps({ probe: () => Promise.reject('no ffmpeg') }))).toBeUndefined()
     expect(await clipSeconds('blob:clip', async () => undefined, deps({ outsidePossible: () => false }))).toBeUndefined()
   })

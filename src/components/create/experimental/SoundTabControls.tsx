@@ -96,7 +96,7 @@ function AddSoundPart() {
   const modelId = model ? mlxVideoModelIdFor(model.name) : null
 
   return (
-    <div className="space-y-2" data-add-sound>
+    <div className="space-y-2" data-add-sound data-file-drop>
       <input
         ref={fileRef}
         type="file"

@@ -5,19 +5,25 @@
  * frames out of a video: the 3D tab's "From video", "Use frames for a
  * character", and the first frame of a clip for Swap Character and Scene.
  * The places that read only a clip's length and size (Scene, the length of
- * a Swap or Motion clip) fall back the same way (clipFacts, clipSeconds).
+ * a Swap or Motion clip) take them from the file's own header first
+ * (lib/clip-header, A217): that needs no decoder at all. Only a file whose
+ * header does not say it goes the way below (clipFacts, clipSeconds).
  *
  * First the window itself: a video element, a seek, a canvas
- * (lib/video-frames). That is how it works on Windows and the Mac. On Linux
+ * (lib/video-frames). That is how it works on Windows and the Mac, except for
+ * a clip of which the window decodes only the sound (A191: HEVC on a Windows
+ * without the codec, ProRes): it loads, but has no picture. On Linux
  * the window is WebKitGTK, which plays video through GStreamer; the AppImage
  * brings its own GStreamer without an H.264 decoder, and a system without
  * gst-libav has none either. There an MP4 does not even load, and the
- * desktop app reads the frames with ffmpeg instead (api/video-frames-ffmpeg).
+ * desktop app reads the frames instead (api/video-frames-ffmpeg), with ffmpeg
+ * or else with ComfyUI's own PyAV.
  * Its PNGs are turned into the same JPEGs the window makes, so nothing after
  * this can tell the two ways apart.
  */
 import { clampFrameCount, framesAcrossVideo } from './video-frames'
 import { blobFromUrl } from './render/data-url'
+import { clipHeaderFacts } from './clip-header'
 import { framesByFfmpeg, probeByFfmpeg, type ClipFacts, type FfmpegPick } from '../api/video-frames-ffmpeg'
 import { lastFrameByFfmpegPossible } from '../api/video-last-frame'
 
@@ -38,6 +44,8 @@ export interface ClipFramesDeps {
   toJpeg: (png: Blob, maxSide?: number) => Promise<JpegFrame>
   /** Length and size as the desktop app reads them. */
   probe: (clip: Blob) => Promise<ClipFacts>
+  /** Length and size out of the file's header, null when it does not say. */
+  header: (clip: Blob) => Promise<ClipFacts | null>
 }
 
 /** A picture drawn again as a JPEG, as lib/video-frames grabFrame makes one. */
@@ -67,6 +75,7 @@ const defaults: ClipFramesDeps = {
   outsidePossible: lastFrameByFfmpegPossible,
   toJpeg: pictureAsJpeg,
   probe: probeByFfmpeg,
+  header: clipHeaderFacts,
 }
 
 /** A rejected Tauri call answers its message as a plain string. */
@@ -151,15 +160,27 @@ function dataUrlOf(blob: Blob): Promise<string> {
   })
 }
 
+/** What the header of a clip held here says, null when that is not enough. */
+async function fromHeader(url: string, deps: ClipFramesDeps): Promise<ClipFacts | null> {
+  if (!heldHere(url)) return null
+  try {
+    return await deps.header(await deps.fetchClip(url))
+  } catch {
+    return null
+  }
+}
+
 /**
- * Length and size of the clip at `url`: the window's own reading first
- * (`inWindow`), the desktop app's when the window cannot play the clip.
+ * Length and size of the clip at `url`: what its header says, else the
+ * window's reading (`inWindow`), else the desktop app's.
  */
 export async function clipFacts(
   url: string,
   inWindow: (url: string) => Promise<ClipFacts>,
   deps: ClipFramesDeps = defaults,
 ): Promise<ClipFacts> {
+  const said = await fromHeader(url, deps)
+  if (said) return said
   try {
     return await inWindow(url)
   } catch (e) {
@@ -178,14 +199,17 @@ const heldHere = (url: string) => url.startsWith('blob:') || url.startsWith('dat
 
 /**
  * The length of the clip at `url` in seconds, undefined when it cannot be
- * told: the window's reading (`inWindow`, which answers undefined instead of
- * failing), else the desktop app's for a clip held here.
+ * told: what its header says, else the window's reading (`inWindow`, which
+ * answers undefined instead of failing), else the desktop app's. Header and
+ * app only for a clip held here.
  */
 export async function clipSeconds(
   url: string,
   inWindow: (url: string) => Promise<number | undefined>,
   deps: ClipFramesDeps = defaults,
 ): Promise<number | undefined> {
+  const said = await fromHeader(url, deps)
+  if (said) return said.seconds
   const own = await inWindow(url)
   if (own !== undefined || !heldHere(url) || !deps.outsidePossible()) return own
   try {

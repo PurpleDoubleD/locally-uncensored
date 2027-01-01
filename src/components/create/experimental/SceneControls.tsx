@@ -32,9 +32,9 @@ export function sceneAspect(width: number, height: number): string {
   return `${width / g}:${height / g}`
 }
 
-/** Length and size of a clip, read in the WebView; where it cannot play the
- *  clip (Linux without an H.264 decoder, #286) the app reads them with
- *  ffmpeg (lib/clip-frames). */
+/** Length and size of a clip. The file's own header says them, whatever the
+ *  WebView can decode (A217, #498); only when it does not, the WebView and
+ *  then the app are asked (lib/clip-frames). */
 function readClip(url: string): Promise<{ seconds: number; width: number; height: number }> {
   return clipFacts(url, readClipInWindow)
 }
@@ -72,7 +72,8 @@ export function useSceneClip(): { error: string | null; firstFailed: boolean; re
     let alive = true
     if (clip?.videoUrl !== url) {
       void readClip(url).then((c) => { if (alive) { setError(null); setScene({ clip: { videoUrl: url, ...c } }) } })
-        .catch((e: Error) => { if (alive) setError({ url, text: e.message }) })
+        // The app's reasons also follow "Could not read the clip:" and start small.
+        .catch((e: Error) => { if (alive) setError({ url, text: e.message.charAt(0).toUpperCase() + e.message.slice(1) }) })
     }
     if (first?.videoUrl !== url) {
       void firstVideoFrame(url).then((f) => { if (alive) { setFailedFor(null); setScene({ first: { videoUrl: url, ...f } }) } })

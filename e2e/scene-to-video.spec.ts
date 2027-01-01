@@ -24,6 +24,13 @@ import { routeCloud, seedOnboardingDone, signInViaGate, cloudSwitch } from './su
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CLIP = readFileSync(join(HERE, 'fixtures', 'scene-room.mp4'))
+/** MPEG-4 Part 2, which Chromium does not decode (A217). With sound it loads and
+ *  has no picture, as HEVC on a Windows without the codec; without sound it
+ *  ends in an error, as H.264 in a Linux window without the decoder. */
+const NO_DECODER = {
+  'with sound': readFileSync(join(HERE, 'fixtures', 'scene-not-decodable.mp4')),
+  silent: readFileSync(join(HERE, 'fixtures', 'scene-not-decodable-silent.mp4')),
+}
 const SHORT = readFileSync(join(HERE, 'fixtures', 'scene-short.mp4'))
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 const SHOTS = process.env.LU_SCENE_SHOTS
@@ -334,6 +341,66 @@ test('local: a clip under two seconds is named before anything runs', async ({ p
   await promptField(page).fill('a room')
   await expect(createButton(page)).toBeDisabled()
   await shoot(page, 'local-06-too-short')
+})
+
+/** A file dropped on `on`, as the browser hands it over. Answers whether the
+ *  page took the drop (the browser would open the file otherwise). */
+async function dropFile(on: Locator, name: string, type: string, bytes: Buffer): Promise<boolean> {
+  return on.evaluate((el, f) => {
+    const data = new DataTransfer()
+    data.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.type }))
+    const event = (kind: string) => new DragEvent(kind, { dataTransfer: data, bubbles: true, cancelable: true })
+    el.dispatchEvent(event('dragover'))
+    return !el.dispatchEvent(event('drop'))
+  }, { name, type, b64: bytes.toString('base64') })
+}
+
+// Issue #498 (A217): a good MP4 was turned away because the window had no
+// decoder for its picture, and nothing on the stage led to another video.
+for (const [kind, bytes] of Object.entries(NO_DECODER)) {
+  test(`local: a clip the window cannot decode is taken, and runs (${kind})`, async ({ page }) => {
+    await openLocal(page, { models: [VACE], depth: true })
+    await scenePill(page).click()
+    await page.getByTestId('scene-stage-input').setInputFiles({ name: 'small.mp4', mimeType: 'video/mp4', buffer: bytes })
+    await expect(page.locator('[data-scene-previews] figcaption').first()).toHaveText('Scene · 3.0 s · 16:9', { timeout: 15_000 })
+    await expect(page.locator('[data-scene-no-preview]')).toBeVisible()
+    await expect(page.locator('[data-scene-note][role="alert"]')).toHaveCount(0)
+    await promptField(page).fill('a cozy living room')
+    await expect(createButton(page)).toBeEnabled()
+    await shoot(page, `local-07-no-decoder-${kind.replace(' ', '-')}`)
+    await createButton(page).click()
+    await expect.poll(async () => (await posted(page)).length, { timeout: 30_000 }).toBe(1)
+  })
+}
+
+test('local: after a video that cannot be read the next one goes in at once, by click or by drop', async ({ page }) => {
+  await openLocal(page, { models: [VACE], depth: true })
+  await scenePill(page).click()
+  const broken = { name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.from('this is no video') }
+  const caption = page.locator('[data-scene-previews] figcaption').first()
+  const refused = page.locator('[data-scene-note][role="alert"]')
+  await page.getByTestId('scene-stage-input').setInputFiles(broken)
+  await expect(refused).toBeVisible({ timeout: 20_000 })
+  await shoot(page, 'local-08-refused')
+
+  // By click, with the button on the stage.
+  const other = page.locator('[data-scene-change]')
+  await expectClickable(other)
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), other.click()])
+  await chooser.setFiles({ name: 'room.mp4', mimeType: 'video/mp4', buffer: CLIP })
+  await expect(caption).toHaveText('Scene · 5.0 s · 16:9', { timeout: 15_000 })
+  await expect(refused).toHaveCount(0)
+
+  // By drop, anywhere on the stage, the field for the first frame included.
+  await page.getByTestId('scene-stage-input').setInputFiles(broken)
+  await expect(refused).toBeVisible({ timeout: 20_000 })
+  expect(await dropFile(page.locator('[data-scene-own]'), 'room.mp4', 'video/mp4', CLIP)).toBe(true)
+  await expect(caption).toHaveText('Scene · 5.0 s · 16:9', { timeout: 15_000 })
+  await expect(refused).toHaveCount(0)
+
+  // Or back to the empty stage.
+  await page.locator('[data-scene-remove]').click()
+  await expect(page.locator('[data-scene-empty]')).toBeVisible()
 })
 
 // ── Mac ────────────────────────────────────────────────────────────────────

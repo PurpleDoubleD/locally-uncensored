@@ -227,7 +227,7 @@ export function CharacterHub({ stage, onOpenGallery }: Props) {
   return (
     <HubCharactersContext.Provider value={list}>
       {/* The column of the prompt window under it (index.css, .lu-hub-row). */}
-      <section className="lu-hub hub-column" data-character-hub={step} aria-label="Character">
+      <section className="lu-hub hub-column" data-character-hub={step} aria-label="Character" data-file-drop>
         {body}
       </section>
     </HubCharactersContext.Provider>
