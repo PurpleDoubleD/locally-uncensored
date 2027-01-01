@@ -70,7 +70,8 @@ catalogue.
 - **Drop a file wherever you can pick one (#498).** Scene, Swap, Motion, 3D,
   Extend and the other places in Create take a picture or video by drag and
   drop, and so do the chat background, character cards and your profile
-  picture. On Linux a dropped file is read by the app.
+  picture. On Linux a dropped file never reached LU; now it does, and one
+  dropped beside a place no longer opens instead of LU.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.
