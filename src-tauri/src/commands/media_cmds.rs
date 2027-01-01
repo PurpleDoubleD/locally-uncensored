@@ -445,6 +445,11 @@ pub async fn mlx_train_cancel(app: AppHandle, args: Value) -> Result<Value, Stri
     off_main(app, args, crate::commands::mlx::train::train_cancel).await
 }
 
+#[tauri::command]
+pub async fn mlx_train_discard(app: AppHandle, args: Value) -> Result<Value, String> {
+    off_main(app, args, crate::commands::mlx::train::train_discard).await
+}
+
 // ── Media playback (video → blob URL) ───────────────────────────────────
 //
 // MLX video never touches the sidecar HTTP surface the image path uses

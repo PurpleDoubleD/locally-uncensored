@@ -34,8 +34,8 @@ vi.mock('../backend', async (orig) => ({
   }),
 }))
 
-import { stageTrainingImage, clearTrainingSet, startCharacterTraining, characterTrainingStatus, cancelCharacterTraining } from '../trainer'
-import { macTrainNote, macTrainRunStatus, type MacTrainProgress } from '../mlx-train'
+import { stageTrainingImage, clearTrainingSet, startCharacterTraining, resumeCharacterTraining, characterTrainingStatus, cancelCharacterTraining } from '../trainer'
+import { discardMacTraining, macTrainNote, macTrainRunStatus, macTrainTime, type MacTrainProgress } from '../mlx-train'
 
 const progress = (extra: Partial<MacTrainProgress>): MacTrainProgress => ({
   job: 'j', status: 'running', phase: 'Training', percent: 40, step: 120, steps: 400, trigger: 'luxfox',
@@ -99,5 +99,44 @@ describe('off the Mac', () => {
       'clear_training_set', 'stage_training_image', 'start_character_training', 'character_training_status', 'cancel_character_training',
     ])
     expect(io.backend[1].args).toEqual({ setId: 'luxfox', filename: 'a.png', fileBytes: [1, 2], caption: 'c' })
+  })
+})
+
+describe('how long a training takes (Discord, 31.12.2026: Krea 2 on an M1)', () => {
+  it('names no time before a step of this base was measured on this Mac', () => {
+    for (const unknown of [null, undefined, 0]) {
+      expect(macTrainTime(1200, 16, unknown)).toBe('How long it takes depends on the model and your Mac. The time left shows after the first steps.')
+      expect(macTrainTime(1200, 16, unknown)).not.toMatch(/\d/)
+    }
+  })
+
+  it('works it out from the measured step and the steps that really run', () => {
+    // 16 photos: 1200 steps are 75 rounds. 38.3 s each are well over twelve hours.
+    expect(macTrainTime(1200, 16, 38.3)).toBe('Takes about 12 h 46 min, at the 38.3 s per step of the last training on this Mac.')
+    // 7 photos: 400 steps become 406, as `epochs_for` rounds up.
+    expect(macTrainTime(400, 7, 60)).toContain('6 h 46 min')
+    expect(macTrainTime(400, 4, 7)).toContain('47 min')
+  })
+
+  it('hands on the step the Mac measured, and nothing before', () => {
+    expect(macTrainRunStatus(progress({ secondsPerStep: 38.3 })).secondsPerStep).toBe(38.3)
+    expect(macTrainRunStatus(progress({ secondsPerStep: null }))).not.toHaveProperty('secondsPerStep')
+  })
+})
+
+describe('a training that ended early', () => {
+  it('goes on by its job alone, under the run a Cancel reaches', async () => {
+    await resumeCharacterTraining('job-1')
+    await cancelCharacterTraining()
+    await discardMacTraining('job-1')
+    expect(io.media.map((c) => c.cmd)).toEqual(['mlx_train_start', 'mlx_train_cancel', 'mlx_train_discard'])
+    expect(io.media[0].args).toEqual({ resume: 'job-1', run: io.media[1].args?.run })
+    expect(io.media[2].args).toEqual({ job: 'job-1' })
+  })
+
+  it('is a matter of the Mac', async () => {
+    io.mac = false
+    await expect(resumeCharacterTraining('job-1')).rejects.toThrow(/on a Mac/)
+    expect(io.backend).toHaveLength(0)
   })
 })

@@ -627,6 +627,7 @@ export async function backendCall<T = unknown>(
     mlx_train_start: { path: "/local-api/mlx-train-start", method: "POST" },
     mlx_train_progress: { path: "/local-api/mlx-train-progress" },
     mlx_train_cancel: { path: "/local-api/mlx-train-cancel", method: "POST" },
+    mlx_train_discard: { path: "/local-api/mlx-train-discard", method: "POST" },
     // Astra voice loop: installed and run by the Rust process only. Mapped so
     // the browser dev surface gets the desktop-only answer from
     // dev-server/voice-loop-stubs.ts instead of "Unknown backend command".

@@ -12,6 +12,20 @@
  */
 import { invokeMedia } from './mlx-invoke'
 import type { TrainBaseId } from '../lib/train-bases'
+import { formatEta } from '../lib/formatters'
+
+/** A training that ended before its character was made and can go on. */
+export interface MacUnfinishedTraining {
+  job: string
+  /** The trigger word, or the name of a style. */
+  trigger: string
+  kind: 'character' | 'style'
+  trainBase: TrainBaseId
+  photos: number
+  /** The step it is saved at, of `steps`. */
+  step: number
+  steps: number
+}
 
 export interface MacTrainStatus {
   engineReady: boolean
@@ -31,6 +45,10 @@ export interface MacTrainStatus {
   /** 3.1.4: the base the picked model fetches on its first run (FLUX.2
    *  Klein, Krea 2), null for Z-Image, which trains on the Turbo pack. */
   fetchedBase?: { label: string; ready: boolean; bytes: number } | null
+  /** What a step of this base took in its last run on this Mac, null before
+   *  one was measured. */
+  secondsPerStep?: number | null
+  unfinished?: MacUnfinishedTraining[]
 }
 
 export interface MacTrainProgress {
@@ -47,6 +65,8 @@ export interface MacTrainProgress {
   bytesDone?: number
   bytesTotal?: number
   baseLabel?: string | null
+  /** Measured since the run's first step, without the time the Mac slept. */
+  secondsPerStep?: number | null
   logs: string[]
   running: boolean
 }
@@ -74,6 +94,15 @@ export async function startMacTraining(set: string, trigger: string, steps?: num
   return { status: 'started' }
 }
 
+/** Go on with an unfinished training from the step it is saved at. */
+export async function resumeMacTraining(job: string): Promise<void> {
+  await invokeMedia('mlx_train_start', { resume: job, run: RUN })
+}
+
+export async function discardMacTraining(job: string): Promise<void> {
+  await invokeMedia('mlx_train_discard', { job })
+}
+
 export async function getMacTrainProgress(): Promise<MacTrainProgress> {
   return invokeMedia<MacTrainProgress>('mlx_train_progress')
 }
@@ -85,18 +114,29 @@ export async function cancelMacTraining(): Promise<void> {
 /** The progress of a Mac run in the shape the Windows trainer reports it
  *  (`TrainingRunStatus` of api/trainer.ts). A failed run carries its reason
  *  as the phase, which is where useCreate reads the message of a failure. */
-export function macTrainRunStatus(p: MacTrainProgress): { status: string; phase: string; logs: string[]; step: number; totalSteps: number; bytesDone?: number; bytesTotal?: number } {
+export function macTrainRunStatus(p: MacTrainProgress): { status: string; phase: string; logs: string[]; step: number; totalSteps: number; secondsPerStep?: number; bytesDone?: number; bytesTotal?: number } {
   return {
     status: p.status,
     phase: p.status === 'error' ? (p.error ?? p.phase) : p.phase,
     logs: Array.isArray(p.logs) ? p.logs : [],
     step: p.step,
     totalSteps: p.steps,
+    ...(p.secondsPerStep ? { secondsPerStep: p.secondsPerStep } : {}),
     ...(p.bytesTotal ? { bytesDone: p.bytesDone ?? 0, bytesTotal: p.bytesTotal } : {}),
   }
 }
 
-/** The line under the train inputs: how long and what the first run fetches. */
+/** How long a training takes, before it starts: from what a step of this base
+ *  took on this Mac, and no number before one was measured. A step takes 7
+ *  seconds with one model and a minute with another. */
+export function macTrainTime(steps: number, photos: number, secondsPerStep: number | null | undefined): string {
+  if (!secondsPerStep || !(secondsPerStep > 0)) return 'How long it takes depends on the model and your Mac. The time left shows after the first steps.'
+  // Every photo is trained on equally often (`epochs_for` in mlx_train.rs).
+  const each = Math.max(1, photos)
+  const all = Math.ceil(steps / each) * each
+  return `Takes about ${formatEta(all * secondsPerStep)}, at the ${secondsPerStep} s per step of the last training on this Mac.`
+}
+
 /** What a Mac lacks before it can train, or null. The standard Mac setup
  *  brings the image engine with SD-Turbo; the engine a run trains with
  *  arrives with Z-Image Turbo, so one install answers both (GH #194). */
@@ -119,7 +159,7 @@ export function macTrainNote(
   const first = fetched
     ? (fetched.ready || !fetched.bytes ? '' : ` The first run also downloads the ${fetched.label} base model, about ${Math.round(fetched.bytes / 1_073_741_824)} GB.`)
     : (s.adapterReady ? '' : ` The first run also downloads a ${Math.round(s.adapterBytes / 1_000_000)} MB training adapter.`)
-  return `Runs on this Mac and takes a while (${stepsNote}). The local chat model pauses for the run.${first} The ${kind === 'style' ? 'style' : 'character'} lands in your LoRA folder.`
+  return `Runs on this Mac and takes a while (${stepsNote}). The local chat model pauses for the run. It is saved every 15 minutes, so a training that was stopped can go on.${first} The ${kind === 'style' ? 'style' : 'character'} lands in your LoRA folder.`
 }
 
 function bytesToBase64(bytes: number[] | Uint8Array): string {

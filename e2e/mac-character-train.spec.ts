@@ -176,3 +176,53 @@ test('mac: frames of a video go through Use frames for a character into the Mac 
   await expect(page.getByRole('radio', { name: 'Character Studio', exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
   await expect(page.getByRole('tab', { name: /^foxclip/ })).toBeVisible({ timeout: 10_000 })
 })
+
+const STOPPED_KREA = { job: 'stopped-1', trigger: 'luxfox', kind: 'character', trainBase: 'krea2', photos: 16, step: 1040, steps: 1200 }
+
+test('mac: a training that ended early goes on without its photos and ends as a character', async ({ page }) => {
+  await openTrainTab(page, { ...ZIMAGE_MAC, mlx: { ...ZIMAGE_MAC.mlx, trainPolls: 3, trainUnfinished: [STOPPED_KREA] } })
+  const card = page.getByTestId('mac-train-unfinished')
+  await expect(card).toContainText('The training of “luxfox” on Krea 2 is not finished. It is saved at step 1040 of 1200.', { timeout: 15_000 })
+  await card.getByRole('button', { name: 'Continue' }).click()
+
+  await expect.poll(async () => (await calls(page, 'mlx_train_start')).length, { timeout: 30_000 }).toBe(1)
+  const [start] = await calls(page, 'mlx_train_start')
+  expect(start.raw.resume).toBe('stopped-1')
+  // The set of that name is not emptied and nothing is staged: the run has its own photos.
+  expect(await calls(page, 'mlx_train_clear')).toHaveLength(0)
+  expect(await calls(page, 'mlx_train_stage')).toHaveLength(0)
+  await expect(page.getByText(/Training \d+\/1200/).first()).toBeVisible({ timeout: 15_000 })
+  await expect(card).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /^luxfox/ })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/Training failed/)).toHaveCount(0)
+})
+
+test('mac: an unfinished training is deleted after a question, and the next start is a new one', async ({ page }) => {
+  await openTrainTab(page, { ...ZIMAGE_MAC, mlx: { ...ZIMAGE_MAC.mlx, trainPolls: 2, trainUnfinished: [STOPPED_KREA] } })
+  const card = page.getByTestId('mac-train-unfinished')
+  await card.getByRole('button', { name: 'Delete' }).click({ timeout: 15_000 })
+  await expect(page.getByText(/Its 1040 steps are lost/)).toBeVisible()
+  expect(await calls(page, 'mlx_train_discard')).toHaveLength(0)
+  await page.getByTestId('mac-train-unfinished-delete').click()
+  await expect(card).toHaveCount(0)
+  expect((await calls(page, 'mlx_train_discard')).map((c) => c.raw.job)).toEqual(['stopped-1'])
+
+  await page.getByTestId('mac-train-controls').getByPlaceholder('Trigger word, e.g. davechar').fill('newfox')
+  await addPhotos(page, 4)
+  await page.getByRole('button', { name: 'Start training' }).last().click()
+  await expect.poll(async () => (await calls(page, 'mlx_train_start')).length, { timeout: 30_000 }).toBe(1)
+  expect((await calls(page, 'mlx_train_start'))[0].raw).toMatchObject({ set: 'newfox', trigger: 'newfox' })
+})
+
+test('mac: the time a training takes comes from this Mac, and is no number before one ran', async ({ page }) => {
+  await openTrainTab(page, ZIMAGE_MAC)
+  await expect(page.getByTestId('mac-train-time')).toHaveText('How long it takes depends on the model and your Mac. The time left shows after the first steps.', { timeout: 15_000 })
+  await expect(page.getByTestId('mac-train-unfinished')).toHaveCount(0)
+})
+
+test('mac: with a measured step the page says how long, before the start', async ({ page }) => {
+  await openTrainTab(page, { ...ZIMAGE_MAC, mlx: { ...ZIMAGE_MAC.mlx, trainSecondsPerStep: 38.3 } })
+  await expect(page.getByTestId('mac-train-time')).toContainText('Takes about 4 h 15 min', { timeout: 15_000 })
+  await page.getByRole('radio', { name: 'Standard', exact: true }).click()
+  await expect(page.getByTestId('mac-train-time')).toContainText('Takes about 12 h 46 min')
+})

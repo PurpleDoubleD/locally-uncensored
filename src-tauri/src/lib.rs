@@ -1315,6 +1315,8 @@ pub fn run() {
             commands::media_cmds::mlx_train_progress,
             #[cfg(desktop)]
             commands::media_cmds::mlx_train_cancel,
+            #[cfg(desktop)]
+            commands::media_cmds::mlx_train_discard,
             // Astra voice loop: in-app setup and sidecar lifecycle. Desktop
             // only: it installs a private Python and starts a sidecar.
             #[cfg(desktop)]

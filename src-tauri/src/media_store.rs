@@ -60,7 +60,7 @@ impl Store {
 /// What lies in a store's folder without being stock: download scratch, and
 /// the files the system and this module leave there. A folder that holds
 /// nothing else has nothing to move and nothing to read.
-const NOT_STOCK: [&str; 4] = [".hf-cache", ".mflux-cache", ".DS_Store", BACKUP_MARKER];
+const NOT_STOCK: [&str; 5] = [".hf-cache", ".mflux-cache", ".DS_Store", "_train-runs", BACKUP_MARKER];
 
 /// Scratch that a whole folder takes along when it moves, and that goes back.
 const SCRATCH: [&str; 2] = [".hf-cache", ".mflux-cache"];

@@ -108,7 +108,7 @@ import { resolveRunSeed } from '../lib/run-seed'
 import { batchLabel, batchPlan, batchSeed, bumpSeed, imageCountApplies } from '../lib/render/image-count'
 import { collectLateResult, LATE_RESULT_PROMISE } from '../lib/render/late-result'
 import {
-  clearTrainingSet, stageTrainingImage, startCharacterTraining,
+  clearTrainingSet, stageTrainingImage, startCharacterTraining, resumeCharacterTraining,
   characterTrainingStatus, cancelCharacterTraining,
 } from '../api/trainer'
 import { getMacTrainStatus, macTrainMissing } from '../api/mlx-train'
@@ -811,10 +811,14 @@ export function useCreate() {
       setError(missingNameLine(kind))
       return
     }
+    // Continue (Mac): a training that ended early goes on from the state it
+    // was saved at, with the photos, steps and captions it began with.
+    const resume = state.trainResume
+    if (resume) state.setTrainResume(null)
     // Blobs are runtime-only — after an app restart the thumbnails would
     // still render (object URLs die too, but names persist) with no bytes.
     const staged = state.trainImages.filter((i) => i.blob instanceof Blob)
-    if (staged.length < MIN_TRAIN_IMAGES) {
+    if (!resume && staged.length < MIN_TRAIN_IMAGES) {
       setError(staged.length < state.trainImages.length
         ? 'Your photos did not survive the app restart. Re-add them, then train.'
         // The local trainer's cap (100), the one the drop zone names, not
@@ -865,9 +869,9 @@ export function useCreate() {
       // Edit hands out as that character's references (character_files.rs),
       // and clearing it for a style of the same name would take them.
       const setId = kind === 'style' ? `style-${trigger}` : trigger
-      await clearTrainingSet(setId)
+      if (!resume) await clearTrainingSet(setId)
       let n = 0
-      for (const img of staged) {
+      for (const img of resume ? [] : staged) {
         const bytes = Array.from(new Uint8Array(await img.blob.arrayBuffer()))
         // Musubi has no trigger flag, the token must lead every caption. A
         // photo's own description (D28: clothes, hair, place) follows it, so
@@ -899,7 +903,8 @@ export function useCreate() {
       if (trainingCancelRequested.current) return
       setProgress(8, 'Starting the training run...')
       useCreateStore.getState().setTrainNotice(null)
-      await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind, state.trainBase)
+      if (resume) await resumeCharacterTraining(resume)
+      else await startCharacterTraining(setId, trigger, trigger, state.trainSteps, state.trainVramPreset, kind, state.trainBase)
       let cancelRounds = 0
       // D23: the speed and the time left of the download and of the steps.
       const byteRate = new RunRate()
@@ -926,7 +931,10 @@ export function useCreate() {
             continue
           }
           if (s.totalSteps > 0) {
-            const perSec = stepRate.sample(s.step, s.totalSteps)
+            // The Mac's trainer measures its own steps and leaves out the
+            // time the Mac slept.
+            const sampled = stepRate.sample(s.step, s.totalSteps)
+            const perSec = s.secondsPerStep ? 1 / s.secondsPerStep : sampled
             setProgress(Math.min(95, 10 + Math.round((s.step / s.totalSteps) * 85)), trainStepLine(s.step, s.totalSteps, perSec))
           } else if (s.bytesTotal && s.bytesTotal > 0) {
             // The base a Mac run fetches on its first run: bytes of bytes,
@@ -3470,6 +3478,7 @@ export function useCreate() {
     // nothing until it is over (foreign-run.ts).
     if (foreignRun(useCreateStore.getState())) return
     if (generateInFlight.current) {
+      useCreateStore.getState().setTrainResume(null)
       // Not a double click: the run was cancelled, the surface is free, and
       // the engine is still at the image. Said, and not swallowed.
       if (imageStillFinishing.current) useCreateStore.getState().setError(PREVIOUS_IMAGE_FINISHING)
@@ -3479,6 +3488,9 @@ export function useCreate() {
     try {
       await generateInner()
     } finally {
+      // A Continue that never reached its training must not turn the next
+      // start into one.
+      if (useCreateStore.getState().trainResume) useCreateStore.getState().setTrainResume(null)
       generateInFlight.current = false
     }
   }, [generateInner])
