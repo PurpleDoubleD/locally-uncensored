@@ -143,7 +143,7 @@ describe('Agent and Codex', () => {
   it('both loops ask the model once whether it can see, and hand the picture on', () => {
     for (const file of ['useAgentChat.ts', 'useCodex.ts']) {
       const s = src(file)
-      expect(s, file).toContain('run.canSeeImages = onceAsked(() => modelCanSee(')
+      expect(s, file).toContain('run.canSeeImages = onceAsked(() => modelMayReadPicture(')
       expect(s, file).toContain('pictureAttached = true')
       expect(s, file).toMatch(/pictureAttached\)? && \(sendMessages[^\n]*images\?\.length\)\) \{\s*\n\s*await ensureImagePartLoaded\(/)
     }

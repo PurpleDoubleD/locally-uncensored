@@ -469,20 +469,24 @@ export async function getModelCapabilities(model: string): Promise<string[]> {
       body: JSON.stringify({ model }),
       timeoutMs: 8000,
     })
-    if (!res.ok) { _capCache.set(model, []); return [] }
+    // Only an answer is remembered. A server that was busy or still starting
+    // once left the model without eyes until the next start of LU (#501).
+    if (!res.ok) return []
     const data: unknown = await res.json()
     const caps: string[] = asStringArray(prop(data, 'capabilities'))
-    _capCache.set(model, caps)
+    if (caps.length > 0) _capCache.set(model, caps)
     return caps
   } catch {
-    _capCache.set(model, [])
     return []
   }
 }
 
-/** True when the model can take image input (multimodal/vision). */
-export async function modelSupportsVision(model: string): Promise<boolean> {
-  return (await getModelCapabilities(model)).includes("vision")
+/** Whether the model can take image input (multimodal/vision), or undefined
+ *  when Ollama did not say: an older version without the field, or no answer.
+ *  A model that is described always has at least "completion". */
+export async function modelSupportsVision(model: string): Promise<boolean | undefined> {
+  const caps = await getModelCapabilities(model)
+  return caps.length > 0 ? caps.includes("vision") : undefined
 }
 
 export interface ModelCapabilityCheck {

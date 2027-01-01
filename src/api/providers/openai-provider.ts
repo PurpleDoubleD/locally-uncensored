@@ -47,8 +47,10 @@ import {
   templateReadsEffort, templateEffortLevels, fitRungToTemplate, KOBOLD_EFFORT_LEVELS, LLAMACPP_EFFORT_LEVELS, type LocalEffortServer,
 } from '../../lib/local-effort'
 
+import { lmStudioSight, propsVision, type LmStudioSight } from '../../lib/server-vision'
+
 /** The server-wide facts cached per endpoint, see `serverFact`. */
-type ServerFactKind = 'props' | 'models' | 'kobold' | 'koboldVersion' | 'lmsV1Models'
+type ServerFactKind = 'props' | 'models' | 'kobold' | 'koboldVersion' | 'lmsV0Models' | 'lmsV1Models'
 import {
   parseOpenAIStreamChunk, parseOpenAIChatResponse, keyForUnindexedBlock,
   isRecord, prop, asString, asNumber, asBoolean, asRecordArray,
@@ -1601,6 +1603,8 @@ export class OpenAIProvider implements ProviderClient {
     const listed = await this.listedModels()
     // GitHub #112: ids this endpoint serves without listing them.
     const extra = useSettingsStore.getState().settings.extraModelIds?.[endpointKey(this.baseUrl)] ?? []
+    // #501: LM Studio answers for an id it does not list under /v1/models too.
+    const sight = extra.length > 0 && this.isLanBackend ? (await this.lmStudioAnswers(extra)).sight : null
     const rows = withExtraModels(listed, extra, (id) => ({
       id,
       name: id,
@@ -1608,6 +1612,7 @@ export class OpenAIProvider implements ProviderClient {
       providerName: this.config.name,
       contextLength: KNOWN_CONTEXT[id] ?? guessContextFromName(id),
       supportsTools: true,
+      supportsVision: sight?.get(id),
     }))
     // GitHub #173: every row of an additional entry names that entry, so its
     // picker id routes back here and not to the original slot.
@@ -1646,6 +1651,7 @@ export class OpenAIProvider implements ProviderClient {
       // (['tool_use', ...]); one fetch covers all models. Backends without
       // the enhanced API leave the map empty → optimistic as before.
       const { lanCaps, serverTools } = await this.liveToolCaps()
+      const sees = await this.localSight(models)
       return Promise.all(models.map(async m => {
         // A catalogue answer is a catalogue answer wherever the server sits.
         // This branch used to keep ONLY the id and the tool flag, which was
@@ -1680,7 +1686,7 @@ export class OpenAIProvider implements ProviderClient {
           supportsTools: lanCaps.has(m.id)
             ? lanCaps.get(m.id)!.includes('tool_use')
             : (serverTools ?? m.supports_tools ?? true),
-          supportsVision: m.input_modalities?.includes('image') || undefined,
+          supportsVision: sees(m),
           createInChat: m.create_in_chat,
           limitedCapacity: m.limited_capacity === true ? true : undefined,
           thinkMode: m.think,
@@ -1928,17 +1934,56 @@ export class OpenAIProvider implements ProviderClient {
    */
   private async fetchLanCapabilities(): Promise<Map<string, string[]>> {
     const map = new Map<string, string[]>()
-    const enhancedBase = this.baseUrl.replace(/\/v1\/?$/, '/api/v0')
-    if (enhancedBase === this.baseUrl) return map
-    try {
-      const res = await localFetch(`${enhancedBase}/models`, this.probeInit())
-      if (!res.ok) return map
-      const data = await res.json()
-      for (const m of (data?.data ?? [])) {
-        if (m?.id && Array.isArray(m.capabilities)) map.set(m.id, m.capabilities)
-      }
-    } catch { /* no enhanced API on this backend */ }
+    for (const m of asRecordArray(prop(await this.lmStudioListing(), 'data'))) {
+      const id = asString(m.id)
+      if (id && Array.isArray(m.capabilities)) map.set(id, m.capabilities.filter((x): x is string => typeof x === 'string'))
+    }
     return map
+  }
+
+  /** LM Studio's enhanced listing, one request for the tool and the picture
+   *  question. Undefined on a server without it. */
+  private async lmStudioListing(): Promise<unknown> {
+    const enhancedBase = this.baseUrl.replace(/\/v1\/?$/, '/api/v0')
+    if (enhancedBase === this.baseUrl) return undefined
+    return this.serverFact('lmsV0Models', `${enhancedBase}/models`)
+  }
+
+  /**
+   * #501: what LM Studio says about pictures, per model. The listings are
+   * kept for five minutes; a model in `wanted` that they do not know was
+   * added since, so an LM Studio is asked again for it.
+   */
+  private async lmStudioAnswers(wanted: readonly string[]): Promise<LmStudioSight> {
+    const ask = async () => lmStudioSight(
+      await this.lmStudioListing(),
+      await this.serverFact('lmsV1Models', `${serverRoot(this.baseUrl)}/api/v1/models`),
+    )
+    const first = await ask()
+    if (first.ids.size === 0 || wanted.every((id) => first.ids.has(id))) return first
+    const asked = OpenAIProvider.serverFacts.get(this.baseUrl)?.asked
+    delete asked?.lmsV0Models
+    delete asked?.lmsV1Models
+    return ask()
+  }
+
+  /**
+   * #501: can a model of this local server read pictures? Every source is the
+   * server's own word: the modalities in its listing (llama.cpp), LM Studio's
+   * two listings, and /props where the server has exactly one model (an older
+   * llama.cpp, KoboldCpp). Undefined when none of them says anything.
+   */
+  private async localSight(models: readonly OpenAIModelEntry[]): Promise<(m: OpenAIModelEntry) => boolean | undefined> {
+    const listed = (m: OpenAIModelEntry) => m.input_modalities?.includes('image')
+    // LU Cloud on a local address keeps its own reading: only a yes counts.
+    if (this.config.id === 'lu-cloud') return (m) => listed(m) || undefined
+    const open = models.filter((m) => listed(m) === undefined)
+    if (open.length === 0) return listed
+    const { sight } = await this.lmStudioAnswers(open.map((m) => m.id))
+    const whole = models.length === 1 && !sight.has(models[0].id)
+      ? propsVision(await this.serverFact('props', `${serverRoot(this.baseUrl)}/props`))
+      : undefined
+    return (m) => listed(m) ?? sight.get(m.id) ?? whole
   }
 
   /**

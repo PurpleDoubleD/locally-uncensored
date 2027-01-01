@@ -62,16 +62,26 @@ export interface VisionFeedbackMessage {
 /** Can this model be handed a picture? The app's own answer first, then the
  *  provider's, then the name. Shared by generated images and screenshots. */
 export async function modelCanSee(model: string, providerId: string, declaredVision?: boolean): Promise<boolean> {
-  if (declaredVision === false) return false
+  if (declaredVision !== undefined) return declaredVision
   try {
-    return declaredVision === true
-      ? true
-      : providerId === 'ollama'
-        ? await modelSupportsVision(model)
-        : modelNameSuggestsVision(model)
+    const said = providerId === 'ollama' ? await modelSupportsVision(model) : undefined
+    return said ?? modelNameSuggestsVision(model)
   } catch {
     return false
   }
+}
+
+/**
+ * The same question for a picture the user asked about (image_read). On a
+ * local server that says nothing about its model (vLLM lists only the id), a
+ * name LU does not know is no evidence that the model is blind (#501). The
+ * picture goes out, and a refusal from the server takes it back and is
+ * remembered for the run (lib/vision-heal). Pictures LU attaches by itself
+ * keep the strict answer above.
+ */
+export async function modelMayReadPicture(model: string, providerId: string, declaredVision: boolean | undefined, local: boolean): Promise<boolean> {
+  if (declaredVision === undefined && local && providerId !== 'ollama') return true
+  return modelCanSee(model, providerId, declaredVision)
 }
 
 const SCREEN_FRAME_GONE = 'An earlier screenshot was here. It is out of date; work from the newest one.'
@@ -106,12 +116,12 @@ async function buildScreenFeedback(model: string, result: string, providerId: st
  * The tool already refused a model the run knew to be blind; this check is
  * the same answer for a caller that did not say.
  */
-async function buildReadImageFeedback(model: string, result: string, providerId: string, declaredVision?: boolean): Promise<VisionFeedbackMessage | null> {
+async function buildReadImageFeedback(model: string, result: string, providerId: string, declaredVision: boolean | undefined, local: boolean): Promise<VisionFeedbackMessage | null> {
   const id = pictureIdInResult(result)
   if (id === null) return null
   const picture = takePicture(id)
   if (!picture) return null
-  if (!(await modelCanSee(model, providerId, declaredVision))) return null
+  if (!(await modelMayReadPicture(model, providerId, declaredVision, local))) return null
   return {
     role: 'user',
     content:
@@ -147,6 +157,7 @@ export function dropOlderScreenFrames(messages: { screenFrame?: true; images?: u
  * vision projector sits next to the GGUF (the file it turns into `--mmproj`),
  * and a server model listing reports its input modalities. Undefined means
  * nobody declared anything and the name heuristics decide, exactly as before.
+ * `local` says the model runs on the user's own server (modelMayReadPicture).
  */
 export async function buildVisionFeedback(
   model: string,
@@ -154,10 +165,11 @@ export async function buildVisionFeedback(
   result: string,
   providerId: string,
   declaredVision?: boolean,
+  local = false,
 ): Promise<VisionFeedbackMessage | null> {
   if (!result) return null
   if (toolName === COMPUTER_USE_TOOL_NAME) return buildScreenFeedback(model, result, providerId, declaredVision)
-  if (toolName === IMAGE_READ_TOOL) return buildReadImageFeedback(model, result, providerId, declaredVision)
+  if (toolName === IMAGE_READ_TOOL) return buildReadImageFeedback(model, result, providerId, declaredVision, local)
   // ONLY image_generate produces a still the vision model can read. A video_generate
   // result is ALWAYS a video — not just mp4/webm but also ComfyUI VHS animated .webp /
   // .gif previews, which slip past urlIsVideo's mp4/webm-only check; fed to Ollama as

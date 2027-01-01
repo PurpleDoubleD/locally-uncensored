@@ -82,7 +82,9 @@ import { useStagedChangesStore, flushStagedPersist } from '../stores/stagedChang
 import { log } from '../lib/logger'
 import type { AgentToolCall } from '../types/agent-mode'
 import { isThinkingCompatible, isPlainTextPlanner, declaredVision } from '../lib/model-compatibility'
-import { buildVisionFeedback, modelCanSee } from '../api/vision-feedback'
+import { buildVisionFeedback, modelMayReadPicture } from '../api/vision-feedback'
+import { isMultimodalUnsupportedError } from '../lib/ollama-errors'
+import { stripVisionFeedbackMessages } from '../lib/vision-heal'
 import { ensureImagePartLoaded } from '../api/image-part-heal'
 import { readPictureDropNote } from '../lib/context-images'
 
@@ -855,9 +857,9 @@ export function useCodex() {
     }
     // W76: image_read asks before it opens a picture, with the answer the
     // vision feedback after the results gives (api/vision-feedback).
-    run.canSeeImages = onceAsked(() => modelCanSee(modelToUse, providerId, declaredVision(
+    run.canSeeImages = onceAsked(() => modelMayReadPicture(modelToUse, providerId, declaredVision(
       useModelStore.getState().models.find((m) => m.name === activeModel),
-    )))
+    ), isLocalModelByName(activeModel)))
     // The merged shell_execute stays offered on read-only turns (it carries
     // git status/log/diff now); the executor refuses everything else while the
     // run's flag is up. The flag lives on the run object (set at
@@ -2169,6 +2171,16 @@ export function useCodex() {
         }
         overflowRetries = 0
         } catch (stepErr) {
+          // #501: image_read handed a picture to a model whose server never
+          // said whether it can look, and the server refused it. The picture
+          // becomes its line of text and the step goes out again, as in Agent
+          // mode (G22). A picture the user attached stays where it is.
+          if (isMultimodalUnsupportedError(errorText(stepErr)) && !abort.signal.aborted && stripVisionFeedbackMessages(messages)) {
+            settleLivePaint()
+            run.canSeeImages = async () => false
+            i--
+            continue
+          }
           // GH #140: the server held less than this step. Cut the history to
           // what fits and send the step again, instead of ending the pass on
           // HTTP 400 and, under /loop, firing the same refusal every interval.
@@ -2989,7 +3001,7 @@ export function useCodex() {
           if (tc.function.name !== IMAGE_READ_TOOL || result?.status !== 'completed' || !result.result) continue
           const vf = await buildVisionFeedback(modelToUse, tc.function.name, result.result, providerId, declaredVision(
             useModelStore.getState().models.find((m) => m.name === activeModel),
-          )).catch(() => null)
+          ), isLocalModelByName(activeModel)).catch(() => null)
           if (!vf) continue
           if (vf.readPicture && readPicturesThisRound >= MAX_READ_PICTURES_PER_ROUND) {
             messages.push({ role: 'user', content: pictureNotAttachedText(vf.readPicture) } as ChatMessage)
