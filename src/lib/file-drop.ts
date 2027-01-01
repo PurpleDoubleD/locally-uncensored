@@ -60,11 +60,14 @@ function fieldsOf(place: HTMLElement): HTMLInputElement[] {
 
 interface Place { el: HTMLElement; fields: HTMLInputElement[] }
 
-/** The marked places around `target` that have a field, the closest first. */
+/** The marked places around `target` that have a field, the closest first. A
+ *  window on top keeps its drops: what lies under it takes none. */
 function placesAround(target: EventTarget | null): Place[] {
   const out: Place[] = []
-  let el = target instanceof Element ? target.closest<HTMLElement>('[data-file-drop]') : null
-  for (; el; el = el.parentElement?.closest<HTMLElement>('[data-file-drop]') ?? null) {
+  const on = target instanceof Element ? target : null
+  const top = on?.closest('[role=dialog]')
+  let el = on?.closest<HTMLElement>('[data-file-drop]') ?? null
+  for (; el && (!top || top.contains(el)); el = el.parentElement?.closest<HTMLElement>('[data-file-drop]') ?? null) {
     const fields = fieldsOf(el)
     if (fields.length > 0) out.push({ el, fields })
   }

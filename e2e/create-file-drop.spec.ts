@@ -137,6 +137,12 @@ test('Extend on this computer: the clip', async ({ page }) => {
   const place = page.getByTestId('extend-clip')
   expect((await drop(place, VIDEO)).taken).toBe(true)
   await expect(place).toContainText('room.mp4', { timeout: 20_000 })
+
+  // The large empty stage over it takes the clip as well (Ubuntu, 01.01.2027).
+  await place.getByRole('button', { name: 'Clear' }).click()
+  await expect(place).not.toContainText('room.mp4')
+  expect(await drop(page.getByText('Get started'), VIDEO)).toEqual({ marked: true, taken: true })
+  await expect(place).toContainText('room.mp4', { timeout: 20_000 })
 })
 
 test('the profile picture in Settings', async ({ page }) => {
@@ -146,6 +152,20 @@ test('the profile picture in Settings', async ({ page }) => {
   await expect(place).toBeAttached()
   expect((await drop(place, PICTURE)).taken).toBe(true)
   await expect(place.locator('img')).toHaveAttribute('src', /^data:image\/png/)
+})
+
+test('a window on top of Create keeps the drop from what lies under it', async ({ page }) => {
+  await openCloudCreate(page)
+  await page.getByRole('radio', { name: /^Scene to Video/ }).click()
+  await expect(page.locator('[data-scene-empty]')).toBeVisible()
+  await page.locator('[data-scene-stage]').evaluate((el) => {
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.id = 'on-top'
+    el.append(dialog)
+  })
+  expect(await drop(page.locator('#on-top'), VIDEO)).toEqual({ marked: false, taken: true })
+  await expect(page.locator('[data-scene-empty]')).toBeVisible()
 })
 
 test('a file dropped beside every place is refused, LU stays', async ({ page }) => {

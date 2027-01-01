@@ -388,7 +388,8 @@ function CreateExperimentalInner() {
   }, [intent])
 
   return (
-    <div className="relative h-full w-full flex flex-col bg-white dark:bg-[#141414] text-gray-900 dark:text-gray-200 overflow-hidden">
+    // A file dropped beside the places of a tab still finds the field for it.
+    <div data-file-drop="source" className="relative h-full w-full flex flex-col bg-white dark:bg-[#141414] text-gray-900 dark:text-gray-200 overflow-hidden">
       <IntentBar />
 
       {/* Die Meldeleiste dieser Oberflaeche: vier Lagen, ZWEI Toene. Rot, wenn
