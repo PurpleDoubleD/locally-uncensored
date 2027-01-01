@@ -1536,7 +1536,7 @@ function LocalExtendControls() {
   const value = source && pickedLabel ? pickedLabel : null
   return (
     <div className="flex items-center justify-center">
-      <div ref={ref} className="relative flex items-center">
+      <div ref={ref} className="relative flex items-center" data-file-drop data-testid="extend-clip">
         <input
           ref={inputRef}
           type="file"
@@ -1930,7 +1930,7 @@ export function SwapControls({ oneClick, local }: {
   // SCAIL 2 and Kling: the first frame first, then the video (SwapFrameSteps).
   const twoStep = !local && swapUsesFrame(SWAP_INTENT, model)
   // The first frame to tap; for every model, the rows read their place from it.
-  useSwapFirstFrame()
+  const firstFrame = useSwapFirstFrame()
   // The length of the customer's video, measured in the app (as the price).
   const [measured, setMeasured] = useState<{ url: string; seconds: number | undefined } | null>(null)
   useEffect(() => {
@@ -2006,7 +2006,7 @@ export function SwapControls({ oneClick, local }: {
           </ul>
         </>
       ) : (
-        <SwapFramePicker max={markMax} onCount={() => {}} />
+        <SwapFramePicker max={markMax} onCount={() => {}} failed={firstFrame.failed} onRetry={firstFrame.retry} onRemove={() => setVideoInput(null)} />
       )}
 
       <div className="hub-line mt-1 border-t" data-swap-figures={figures.length}>

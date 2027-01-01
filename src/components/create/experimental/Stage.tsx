@@ -534,7 +534,7 @@ function InputSlot() {
     // collapses to a scroll when the dropzone + gallery strip exceed a short
     // window (e.g. a 1366×768 laptop) — previously the parent's overflow-hidden
     // clipped the "or pick from your gallery" strip.
-    <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin flex flex-col">
+    <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin flex flex-col" data-file-drop>
       <div className="m-auto w-full max-w-sm flex flex-col items-center p-6">
         <div
           onClick={() => (batchOffered ? pickFiles() : inputRef.current?.click())}
@@ -567,7 +567,7 @@ function InputSlot() {
             <div className="t-body text-gray-600">or click to browse, or paste with {PASTE_KEYS} · PNG, JPG, WebP</div>
             {batchOffered && <div className="t-body text-gray-600">Pick several to give them all the same run</div>}
           </div>
-          <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
+          <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = '' }} />
         </div>
         {batchOffered && (
           <>
@@ -781,7 +781,7 @@ function ResultInputs() {
   const batchOn = useBatchOffered() && batchCount > 1
   if (!source) return null
   return (
-    <div className="flex flex-col items-center mt-3" data-testid="result-source-actions">
+    <div className="flex flex-col items-center mt-3" data-testid="result-source-actions" data-file-drop="source">
       <div className="flex items-center gap-3">
         <div className="relative w-16 h-16 shrink-0">
           <img
@@ -829,7 +829,7 @@ function ChangeImageButton({ onChange }: { onChange: (r: Awaited<ReturnType<type
   return (
     <>
       <Button variant="ghost" icon={ImagePlus} onClick={() => inputRef.current?.click()}>Change image</Button>
-      <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f) }} />
+      <input ref={inputRef} type="file" accept="image/*" data-file-drop-for="source" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f); e.target.value = '' }} />
     </>
   )
 }

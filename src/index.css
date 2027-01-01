@@ -601,6 +601,12 @@ body > :not(#root) {
   margin-bottom: 0.25rem;
 }
 
+/* A place a dragged file can fall on (lib/file-drop.ts). */
+[data-file-over] {
+  outline: 2px dashed var(--color-lu-accent-ring);
+  outline-offset: -2px;
+}
+
 /* Custom scrollbar */
 .scrollbar-thin::-webkit-scrollbar {
   width: 6px;

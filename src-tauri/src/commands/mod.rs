@@ -124,6 +124,8 @@ pub mod video_thumb;
 // Desktop only: it starts a process.
 #[cfg(desktop)]
 pub mod video_last_frame;
+#[cfg(desktop)]
+pub mod dropped_files;
 // The same through ComfyUI's own PyAV where no ffmpeg reads the clip (A191).
 #[cfg(desktop)]
 mod video_clip_av;

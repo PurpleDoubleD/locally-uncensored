@@ -230,7 +230,7 @@ function BrowsePicture({ onPicked }: { onPicked: (name: string) => void }) {
     }
   }
   return (
-    <div className="shrink-0 flex flex-col items-end">
+    <div className="shrink-0 flex flex-col items-end" data-file-drop>
       <button type="button" disabled={busy} onClick={() => input.current?.click()}
         className="h-8 px-2.5 rounded-[var(--radius-control)] border border-white/[0.08] t-control text-gray-300 hover:border-white/20 disabled:opacity-50">
         {busy ? 'Adding…' : 'Browse…'}

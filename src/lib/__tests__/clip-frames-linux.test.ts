@@ -44,6 +44,8 @@ function deps(over: Partial<ClipFramesDeps> = {}): ClipFramesDeps & { outside: R
     outsidePossible: () => true,
     toJpeg: vi.fn(async (p: Blob, maxSide?: number) => ({ blob: await jpegOf(p), width: maxSide ? 2048 : 1280, height: maxSide ? 1152 : 720 })),
     probe: vi.fn(async () => ({ seconds: 6.5, width: 720, height: 1280 })),
+    // The clip here is eight bytes long, its header says nothing.
+    header: vi.fn(async () => null),
     ...over,
   } as never
 }
@@ -191,6 +193,7 @@ describe('length and size of a clip on Linux (Scene, Swap, Motion)', () => {
     const d = deps()
     expect(await clipSeconds('https://cdn.example/clip.mp4', async () => undefined, d)).toBeUndefined()
     expect(d.fetchClip).not.toHaveBeenCalled()
+    expect(d.header).not.toHaveBeenCalled()
     expect(await clipSeconds('blob:clip', async () => undefined, deps({ probe: () => Promise.reject('no ffmpeg') }))).toBeUndefined()
     expect(await clipSeconds('blob:clip', async () => undefined, deps({ outsidePossible: () => false }))).toBeUndefined()
   })

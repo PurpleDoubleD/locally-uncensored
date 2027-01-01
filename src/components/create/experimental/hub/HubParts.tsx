@@ -76,7 +76,7 @@ export function CharacterPick({ name, image, onCharacter, onPhoto, label, disabl
   // character shows as "Photo" with its own picture.
   if (current && !picked) options.unshift({ value: '__current', label: current, lead: <HubAvatar name={current} image={image} size={20} /> })
   return (
-    <span className="flex shrink-0 items-center gap-2.5">
+    <span className="flex shrink-0 items-center gap-2.5" data-file-drop>
       <ArrowRight size={13} className="hub-dim" aria-hidden />
       <input
         ref={file}
@@ -122,7 +122,7 @@ export function UploadLine({ icon, label, accept, onFile, note }: {
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
-    <HubLine className="hub-hover -mx-2 cursor-pointer rounded-sm px-2" onClick={() => ref.current?.click()} role="button" aria-label={label}>
+    <HubLine className="hub-hover -mx-2 cursor-pointer rounded-sm px-2" onClick={() => ref.current?.click()} role="button" aria-label={label} data-file-drop>
       <input
         ref={ref}
         type="file"

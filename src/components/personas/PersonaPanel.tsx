@@ -84,6 +84,7 @@ export function PersonaPanel() {
       </div>
 
       <div
+        data-file-drop="as-picked"
         className={
           'grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-1.5 mb-4 transition-opacity ' +
           (personasEnabled ? '' : 'opacity-50 pointer-events-none')

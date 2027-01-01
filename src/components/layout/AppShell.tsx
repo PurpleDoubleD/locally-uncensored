@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { installFileDrop } from '../../lib/file-drop'
+import { installLinuxFileDrop } from '../../lib/linux-file-drop'
+import { isLinux } from '../../api/backend'
 import { ComputerControlHost } from '../computer/ComputerControlHost'
 import { Header } from './Header'
 import { StaleModelsBanner } from './StaleModelsBanner'
@@ -217,6 +220,15 @@ export function AppShell() {
         if (typeof s?.host === 'string' && s.host.trim()) setComfyHost(s.host)
       } catch { /* backend not up yet — Settings' own mirror still applies later */ }
     })()
+  }, [])
+
+  // A dropped file goes into the file field of the place it falls on, and on
+  // Linux it comes from the app where the web view keeps it back (#498).
+  useEffect(() => {
+    const say = (text: string) => useCreateStore.getState().setError(text)
+    const stopLinux = installLinuxFileDrop(say)
+    const stop = installFileDrop(say, isLinux())
+    return () => { stopLinux(); stop() }
   }, [])
 
   // Create renders where the mode says: the global switch owns the axis the

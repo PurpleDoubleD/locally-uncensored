@@ -20,6 +20,9 @@ mod linux_media;
 // Linux: the app's commands only through the ipc: protocol (linux_ipc.rs).
 #[cfg(target_os = "linux")]
 mod linux_ipc;
+// Linux: the files of a drop, which WebKitGTK may keep from the page.
+#[cfg(target_os = "linux")]
+mod linux_drop;
 mod app_identity;
 // The app's own commands under Tauri's ACL. build.rs uses the file to write
 // the app manifest; the crate only needs it for its tests.
@@ -1258,6 +1261,14 @@ pub fn run() {
             // window cannot play it (#286).
             #[cfg(desktop)]
             commands::video_last_frame::video_probe,
+            // The files of a drop, where the window keeps them from the page
+            // (Linux, #498).
+            #[cfg(desktop)]
+            commands::dropped_files::dropped_files,
+            #[cfg(desktop)]
+            commands::dropped_files::dropped_file_part,
+            #[cfg(desktop)]
+            commands::dropped_files::dropped_files_done,
             // The music engine of the Mac (ACE-Step 1.5). See commands/music.rs.
             #[cfg(desktop)]
             commands::media_cmds::mlx_music_status,
@@ -1641,7 +1652,10 @@ pub fn run() {
             // answers for it, and on Linux nobody else asks the user.
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.with_webview(|webview| linux_media::answer_microphone_requests(&webview.inner()));
+                let _ = window.with_webview(|webview| {
+                    linux_media::answer_microphone_requests(&webview.inner());
+                    linux_drop::listen(&webview.inner());
+                });
             }
 
             // ─── Erststart: Onboarding im eigenen Fenster ───

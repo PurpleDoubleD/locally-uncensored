@@ -147,6 +147,7 @@ function AvatarSetting() {
 
   return (
     <SettingRow label="Profile picture" hint="Shown next to your messages. It stays on this computer.">
+      <div className="contents" data-file-drop="as-picked">
       {userAvatarDataUrl ? (
         <img src={userAvatarDataUrl} alt="" className="w-7 h-7 rounded-md object-cover" />
       ) : (
@@ -167,6 +168,7 @@ function AvatarSetting() {
         onChange={onPick}
         className="hidden"
       />
+      </div>
     </SettingRow>
   )
 }

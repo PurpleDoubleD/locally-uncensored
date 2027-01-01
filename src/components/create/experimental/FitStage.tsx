@@ -84,6 +84,8 @@ export function FitStage({ picture, under, side, capVh, onDragOver, onDrop }: Pr
       className="flex-1 min-h-0 overflow-y-auto scrollbar-thin flex flex-col"
       data-testid="fit-stage"
       data-layout={beside ? 'beside' : 'stacked'}
+      // The picture of the stage is its source; its slots come after it.
+      data-file-drop="source"
       onDragOver={onDragOver}
       onDrop={onDrop}
     >

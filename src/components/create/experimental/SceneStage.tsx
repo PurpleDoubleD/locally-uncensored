@@ -26,6 +26,7 @@ import { SCENE_VIDEO_ACCEPT, SCENE_VIDEO_TYPES, sceneAspect, useSceneClip } from
 import { loadImageRef } from './loadImage'
 import { mediaRefFrom } from './mediaRef'
 import { useCreateExp } from './CreateContext'
+import { typeOfName } from '../../../lib/file-drop'
 import { cn } from '../ui/cn'
 import { ICON_STROKE_MARK } from '../../ui/icon-size'
 
@@ -115,7 +116,15 @@ function OwnFrame({ videoUrl, first, model }: {
     <div
       onDragOver={(e) => { e.preventDefault(); if (!locked) setDrag(true) }}
       onDragLeave={() => setDrag(false)}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files[0]) }}
+      onDrop={(e) => {
+        setDrag(false)
+        // A video that falls on this field is the scene: the stage around it
+        // takes it (lib/file-drop).
+        const f = e.dataTransfer.files[0]
+        if (!f || !(f.type || typeOfName(f.name)).startsWith('image/')) return
+        e.preventDefault()
+        take(f)
+      }}
       // A click anywhere in the field picks an image, except on its buttons.
       onClick={(e) => { if (!(e.target as HTMLElement).closest('button, input') && !locked) pick.current?.click() }}
       className={cn('flex w-fit min-w-[min(100%,420px)] max-w-full flex-col items-center gap-1 rounded-[var(--radius-panel)] border border-dashed px-6 py-3 text-center', !locked && 'cursor-pointer', drag ? DASHED_DRAG : DASHED_IDLE)}
@@ -179,6 +188,10 @@ export function SceneStage() {
   const clip = scene.clip?.videoUrl === url ? scene.clip : null
   const first = scene.first?.videoUrl === url ? scene.first : null
   const frame = sceneFrameFor(scene, url)
+  // A clip this window has no picture for (no decoder, A217): its tile shows
+  // the first frame instead of an empty box. Kept per clip.
+  const [darkFor, setDarkFor] = useState<string | null>(null)
+  const dark = !!url && darkFor === url
   const ratio = clip ? `${clip.width} / ${clip.height}` : first ? `${first.width} / ${first.height}` : undefined
   const cloud = backend === 'cloud'
   const model = cloud ? createRunModel('scene', { image: '', video: '', op: cloudOpModel }) : null
@@ -203,7 +216,7 @@ export function SceneStage() {
 
   if (!videoInput) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin p-6" data-scene-stage>
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin p-6" data-scene-stage data-file-drop>
         <div className="m-auto flex w-full flex-col items-center">
           <div
             role="button"
@@ -235,11 +248,19 @@ export function SceneStage() {
 
   // Centred in the free space while it fits, from the top once it does not.
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin px-4 py-3" data-scene-stage>
+    <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto scrollbar-thin px-4 py-3" data-scene-stage data-file-drop>
       <div className="my-auto flex w-full max-w-[760px] flex-col items-center gap-3 [--scene-h:min(24vh,240px)]" data-scene-column>
         <div className="flex items-start justify-center gap-3" data-scene-previews>
           <Media caption={clip ? `Scene · ${clip.seconds.toFixed(1)} s · ${sceneAspect(clip.width, clip.height)}` : 'Scene'} ratio={ratio}>
-            <video src={videoInput.url} muted loop autoPlay playsInline className="h-full w-full object-contain" data-scene-video />
+            {dark
+              ? first
+                ? <img src={first.url} alt="Your scene" className="h-full w-full object-contain" data-scene-still />
+                : <div className="t-body grid h-full w-full place-items-center rounded-md border border-white/10 p-2 text-center text-gray-500" data-scene-no-preview>{clip ? 'No preview on this computer. Your video is used as it is.' : 'No preview'}</div>
+              : <video
+                  src={videoInput.url} muted loop autoPlay playsInline className="h-full w-full object-contain" data-scene-video
+                  onError={() => setDarkFor(videoInput.url)}
+                  onLoadedData={(e) => { if (!e.currentTarget.videoWidth) setDarkFor(videoInput.url) }}
+                />}
           </Media>
           <Media caption={frame ? 'Your first frame' : 'First frame'} ratio={ratio}>
             {(frame ?? first) && <img src={(frame ?? first)!.url} alt={frame ? 'Your first frame' : 'First frame of your scene'} className="h-full w-full object-contain" data-scene-frame={frame ? 'own' : 'taken'} />}
@@ -264,6 +285,18 @@ export function SceneStage() {
             {problem ?? note}
           </p>
         )}
+        {/* The way to the next video stands on the stage itself, above all
+            after one that did not work (A217). */}
+        <div className="flex items-center gap-4">
+          <button type="button" disabled={isGenerating} onClick={() => pick.current?.click()}
+            className="t-control inline-flex min-h-[32px] items-center gap-1.5 text-gray-300 hover:text-white disabled:opacity-40" data-scene-change>
+            <Film size={14} /> Choose another video
+          </button>
+          <button type="button" disabled={isGenerating} onClick={() => { setError(null); setVideoInput(null) }}
+            className="t-control inline-flex min-h-[32px] items-center gap-1.5 text-gray-500 hover:text-gray-200 disabled:opacity-40" data-scene-remove>
+            <X size={14} /> Remove
+          </button>
+        </div>
       </div>
       {input}
     </div>

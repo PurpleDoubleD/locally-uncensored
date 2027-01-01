@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Film, Plus, X } from 'lucide-react'
 import { useCreateStore, type ImageRef, type ThreeDDetail, type ThreeDWay } from '../../../stores/createStore'
 import { clipFramesAcross } from '../../../lib/clip-frames'
+import { accepts } from '../../../lib/file-drop'
 import { THREE_D_TEXT as T } from '../../../lib/three/three-d-text'
 import { loadImageRef } from './loadImage'
 import { Segmented } from '../ui/Segmented'
@@ -104,23 +105,23 @@ function SideStrip({ maxViews }: { maxViews: number }) {
     setSlot(i)
     inputRef.current?.click()
   }
-  const onFile = async (f: File | undefined) => {
+  const onFile = async (f: File | undefined, at = slot) => {
     if (!f) return
     try {
       const ref = await loadImageRef(f)
       const next = [...views]
-      next[slot] = ref
+      next[at] = ref
       setViews(next.filter(Boolean))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
   }
   return (
-    <div className="flex flex-col gap-1.5" data-testid="three-d-sides">
+    <div className="flex flex-col gap-1.5" data-testid="three-d-sides" data-file-drop>
       <span className="t-control text-gray-300">{T.moreSides}</span>
       <div className="flex gap-2">
         {sides.map((name, i) => (
-          <Slot key={name} name={name} image={views[i]} onPick={() => pick(i)} onClear={() => setViews(views.filter((_, k) => k !== i))} />
+          <Slot key={name} name={name} image={views[i]} onPick={() => pick(i)} onFile={(f) => void onFile(f, i)} onClear={() => setViews(views.filter((_, k) => k !== i))} />
         ))}
       </div>
       <span className="t-micro text-gray-500">{T.moreSidesSub}</span>
@@ -129,9 +130,26 @@ function SideStrip({ maxViews }: { maxViews: number }) {
   )
 }
 
-function Slot({ name, image, onPick, onClear, active }: { name: string; image?: ImageRef; onPick: () => void; onClear?: () => void; active?: boolean }) {
+function Slot({ name, image, onPick, onClear, onFile, active }: {
+  name: string
+  image?: ImageRef
+  onPick: () => void
+  onClear?: () => void
+  /** A picture dropped on this side. */
+  onFile?: (file: File) => void
+  active?: boolean
+}) {
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onDragOver={(e) => { if (onFile) e.preventDefault() }}
+      onDrop={(e) => {
+        const f = e.dataTransfer.files[0]
+        if (!onFile || !f || !accepts('image/*', f)) return
+        e.preventDefault()
+        onFile(f)
+      }}
+    >
       <button
         type="button"
         onClick={onPick}
@@ -206,7 +224,7 @@ function VideoFrames({ maxViews }: { maxViews: number }) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5" data-testid="three-d-video">
+    <div className="flex flex-col gap-1.5" data-testid="three-d-video" data-file-drop>
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
