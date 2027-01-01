@@ -63,6 +63,11 @@ catalogue.
 - **Settings… in the macOS app menu (#342)** with Cmd+,.
 
 ### Fixed
+- **Vision models in LM Studio (#501).** LU now asks LM Studio whether a model
+  reads pictures. Before, a list of model names decided, so the agent told a
+  model like Muse Glimmer that it cannot read pictures, and in a chat the
+  picture was gone with the second message. llama.cpp and KoboldCpp are asked
+  the same way.
 - **The agent stops halfway with local models (#314).** After writing a file
   the run forgot its earlier steps and ended at the next announcement; with
   thinking off part of the answer was lost. The Code tab had the same gap.

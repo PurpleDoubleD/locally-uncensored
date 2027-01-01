@@ -124,7 +124,7 @@ describe('the agent loop actually wires the N3 rules', () => {
 
   it('the loop hands its own capability answer to the vision feedback', () => {
     expect(hook).toContain('const declaredSight = declaredVision(')
-    expect(hook).toContain('result.result, providerId, declaredSight)')
+    expect(hook).toContain('result.result, providerId, declaredSight, isLocalModelByName(activeModel))')
   })
 
   it('the built-in engine reports the projector on disk as that answer', () => {

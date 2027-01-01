@@ -77,7 +77,7 @@ import {
 } from '../lib/background-tools'
 import { detachToolCall, runMessageStarted, runMessageEnded } from '../stores/backgroundJobStore'
 import { summarizeTurn } from '../lib/turn-summary'
-import { buildVisionFeedback, dropOlderScreenFrames, modelCanSee } from '../api/vision-feedback'
+import { buildVisionFeedback, dropOlderScreenFrames, modelMayReadPicture } from '../api/vision-feedback'
 import { MAX_READ_PICTURES_PER_ROUND, onceAsked, pictureNotAttachedText } from '../lib/agent-read-image'
 import { COMPUTER_TASK_TOOL_NAME, COMPUTER_USE_TOOL_NAME, onlyTheTaskForTheScreen, withComputerUsePrompt } from '../lib/computer/prompt'
 import { browserStepsAside, isLuBrowserTool, isScreenControlTool, screenStepsAside, withScreenTools } from '../lib/computer/screen-or-browser'
@@ -1581,10 +1581,10 @@ export function useAgentChat() {
     // guessing it holds the lane.
     run.heldLocalLane = heldLocalLane
     // W76: image_read asks before it opens a picture, with the answer the
-    // vision feedback below gives (api/vision-feedback modelCanSee).
-    run.canSeeImages = onceAsked(() => modelCanSee(modelToUse, providerId, declaredVision(
+    // vision feedback below gives (api/vision-feedback modelMayReadPicture).
+    run.canSeeImages = onceAsked(() => modelMayReadPicture(modelToUse, providerId, declaredVision(
       useModelStore.getState().models.find((m) => m.name === activeModel),
-    )))
+    ), isLocalModelByName(activeModel)))
     // Bind the generating flag to THIS conversation so the typing indicator
     // shows only in the chat whose turn is in flight (2026-06-12).
     // A Stop that landed before this point already released the slot, so the
@@ -2424,6 +2424,7 @@ export function useAgentChat() {
                   // too or the retry resends exactly what just failed.
                   stripVisionFeedbackMessages(sendMessages)
                   visionRefused = true
+                  run.canSeeImages = async () => false
                   log.warn('agent.vision_feedback_healed', { model: modelToUse })
                   continue
                 }
@@ -2532,6 +2533,7 @@ export function useAgentChat() {
                 if (isMultimodalUnsupportedError(errorText(thinkErr)) && stripVisionFeedbackMessages(agentMessages)) {
                   stripVisionFeedbackMessages(sendMessages)
                   visionRefused = true
+                  run.canSeeImages = async () => false
                   log.warn('agent.vision_feedback_healed', { model: modelToUse, provider: providerId })
                   continue
                 }
@@ -3918,7 +3920,7 @@ export function useAgentChat() {
           if (visionRefused) break
           if (result?.status === 'completed' && result.result) {
             try {
-              const vf = await buildVisionFeedback(modelToUse, tc.function.name, result.result, providerId, declaredSight)
+              const vf = await buildVisionFeedback(modelToUse, tc.function.name, result.result, providerId, declaredSight, isLocalModelByName(activeModel))
               if (vf) {
                 // W76: a picture past the round's number is said, not sent.
                 if (vf.readPicture && readPicturesThisRound >= MAX_READ_PICTURES_PER_ROUND) {

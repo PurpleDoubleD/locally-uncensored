@@ -341,6 +341,10 @@ export interface TauriMockOptions {
    * `window.__E2E_LMSTUDIO_UNLOADS__`.
    */
   lmStudioModels?: string[]
+  /** #501: LM Studio's own listings by path (`/api/v0/models`, `/api/v1/models`), as its REST docs show them. Needs `lmStudioModels`. */
+  lmStudioListings?: Record<string, unknown>
+  /** #501: the server refuses a chat that carries a picture, with this error body. */
+  chatRefusesPictures?: string
   /** What LM Studio lists as loaded when the page starts. Needs `lmStudioModels`. */
   lmStudioLoaded?: string[]
   /**
@@ -1924,6 +1928,9 @@ export function tauriMockInit(opts: TauriMockOptions) {
         if (opts.bundledModels && String(args?.body ?? '').includes('"image_url"') && !loaded.withPart) {
           return Promise.reject('{"error":{"code":500,"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj","type":"server_error"}}')
         }
+        if (opts.chatRefusesPictures && String(args?.body ?? '').includes('"image_url"')) {
+          return Promise.reject(opts.chatRefusesPictures)
+        }
         const channel = args?.onChunk
         const script = opts.agentTurns
         const parts = ollamaSpeaksItsOwnChat(args?.url || '')
@@ -2012,6 +2019,8 @@ export function tauriMockInit(opts: TauriMockOptions) {
           }))
         }
 
+        const listing = Object.entries(opts.lmStudioListings ?? {}).find(([path]) => url.endsWith(`:1234${path}`))
+        if (listing) return Promise.resolve(JSON.stringify(listing[1]))
         if (lmStudioLoaded && /:1234\/v1\/models(\?|$)/.test(url)) {
           return Promise.resolve(JSON.stringify({
             object: 'list',
